@@ -753,6 +753,51 @@ groups:
     for: 1h
     labels:
       severity: ticket
+  - alert: TaskiemBusinessChargedTwice
+    annotations:
+      description: A business paid an invoice that was already paid, or cancelled.
+        The payment changed nothing for it, so it is owed back. Up until someone refunds
+        it and says so (taskiem alarms close).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiembusinesschargedtwice
+      summary: A business paid Taskiem twice
+    expr: max(taskiem_money_alarms_open{kind="charged_twice"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemMoneyNoOwner
+    annotations:
+      description: 'Money reached a wallet at iswallet, under Taskiem''s client, that
+        no business or person on Taskiem holds: a closed account, or a connection
+        removed by hand. Up until someone finds whose it is and says so (taskiem alarms
+        close).'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneynoowner
+      summary: Money came in for a wallet nobody holds
+    expr: max(taskiem_money_alarms_open{kind="no_owner"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemClosedAccountMoney
+    annotations:
+      description: Moderators closed a person's account while its Taskiem wallet held
+        money, or could not say that it was empty. The money is still the person's.
+        Up until someone pays it out and says so (taskiem alarms close).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemclosedaccountmoney
+      summary: An account was closed with money in its wallet
+    expr: max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
+  - alert: TaskiemMoneyJobStopped
+    annotations:
+      description: 'A background job that moves or counts money has not finished a
+        round for 15 minutes to an hour, by the job: payments wait, or are not seen.
+        taskiem alarms lists the jobs, and why one cannot finish.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
+      summary: A background job that moves or counts money has stopped
+    expr: max by (money_job) (taskiem_money_job_stopped) > 0
+    for: 2m
+    labels:
+      severity: page
   - alert: TaskiemTargetDown
     annotations:
       description: Prometheus cannot scrape a Taskiem pod. If it serves traffic, the

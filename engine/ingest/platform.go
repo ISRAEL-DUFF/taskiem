@@ -14,6 +14,8 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
 // Platform is Taskiem's own client at a provider (decision 0052): the
@@ -113,6 +115,11 @@ func (h *Handler) platformEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if len(targets) == 0 {
+			// Before it is acknowledged: failed, the provider sends it again.
+			if err := h.moneyNoOwner(ctx, conn, mode, name, account, it.dedup, p.body, it.item); err != nil {
+				h.unavailable(w, r, err)
+				return
+			}
 			if _, err := h.Store.Pool.Exec(ctx, `SELECT taskiem_app_event_dropped($1, $2)`, ref, name); err != nil {
 				h.Logger.Warn("ingest: counting a platform event for no connection", "connector", ref, "err", err)
 			}
@@ -134,6 +141,33 @@ func (h *Handler) platformEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, results[0])
+}
+
+// moneyNoOwner raises the alarm on money that reached a wallet of
+// Taskiem's client that nobody holds (a person who closed their account, a
+// connection removed by hand): only money in, and only real money. What is
+// kept is the wallet, the payment's id and how much, never who paid.
+func (h *Handler) moneyNoOwner(ctx context.Context, conn *connector.Connector, mode, trigger, account, dedup string, body, item any) error {
+	if mode != "live" {
+		return nil
+	}
+	event, fields, err := conn.Manifest.EventOf(trigger, map[string]any{"body": body, "headers": map[string]any{}, "query": map[string]any{}, "item": item})
+	if err != nil {
+		return nil //nolint:nilerr // no movement of money, or one its mapping cannot read: logged and counted only
+	}
+	e, ok := moneylog.FromEvent(conn.Manifest.ID, event, fields)
+	if !ok || e.Direction != "in" || e.Status != "settled" {
+		return nil
+	}
+	id := e.Credit
+	if id == "" {
+		id = e.Reference
+	}
+	if id == "" {
+		id = dedup
+	}
+	return moneywatch.Raise(ctx, h.Store.Pool, moneywatch.Alarm{Kind: moneywatch.NoOwner, Ref: conn.Manifest.ID + ":" + id,
+		AmountKobo: e.AmountKobo, Detail: map[string]string{"wallet": account}})
 }
 
 // platformTargets are the connections Taskiem made under its own client

@@ -14,6 +14,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/settlements"
 )
 
@@ -34,10 +35,13 @@ func (s *Server) runSettlements(ctx context.Context) {
 	if reader.Log == nil {
 		reader.Log = &moneylog.Log{Pool: s.Store.Pool, PII: s.Store.PII}
 	}
+	s.moneyJobBegan(ctx, moneywatch.JobPayouts)
 	every(ctx, time.Minute, func() {
-		if err := reader.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := reader.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("money: payouts", "err", err)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobPayouts, err)
 	})
 }
 

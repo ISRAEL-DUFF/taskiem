@@ -98,6 +98,9 @@ Usage:
                                      Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
   taskiem payments stuck|check RUN|settle RUN --note WHY [--iswallet-told-us paid|not-paid]
                                      payments out of people's own wallets that nobody knows the end of: list them, ask iswallet, settle one (audited; docs/runbooks/stuck-withdrawals.md)
+  taskiem alarms [check | close ID --note HOW]
+                                     money only a person can put right (a business charged twice, money with no owner, a closed account's money)
+                                     and money jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)
   taskiem people keep-number PHONE --note WHY
                                      a long unused number is still its owner's: let them sign in with a code (audited; docs/runbooks/reissued-numbers.md)
   taskiem canary setup|probe|run     set up and run the synthetic end-to-end probe (docs/reliability.md)
@@ -166,6 +169,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return billingCmd(context.Background(), args[1:], stdout)
 	case "people":
 		return peopleCmd(args[1:], stdout)
+	case "alarms":
+		return alarmsCmd(context.Background(), args[1:], stdout)
 	case "payments":
 		return paymentsCmd(context.Background(), args[1:], stdout)
 	case "pools":

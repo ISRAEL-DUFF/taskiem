@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
 // Run is the billing job (scheduler role): it moves subscriptions along
@@ -20,15 +21,18 @@ func (s *Service) Run(ctx context.Context) error {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var lastSnap time.Time
+	moneywatch.Began(ctx, s.Pool, s.log(), moneywatch.JobBilling)
 	for {
+		var tickErr, payErr error
 		if s.On() {
-			if err := s.Tick(ctx); err != nil && ctx.Err() == nil {
-				s.log().Error("billing tick", "err", err)
+			if tickErr = s.Tick(ctx); tickErr != nil && ctx.Err() == nil {
+				s.log().Error("billing tick", "err", tickErr)
 			}
-			if err := s.Reconcile(ctx, 2*time.Minute); err != nil && ctx.Err() == nil {
-				s.log().Error("billing reconcile", "err", err)
+			if payErr = s.Reconcile(ctx, 2*time.Minute); payErr != nil && ctx.Err() == nil {
+				s.log().Error("billing reconcile", "err", payErr)
 			}
 		}
+		moneywatch.Beat(ctx, s.Pool, s.log(), moneywatch.JobBilling, tickErr, payErr)
 		if now := s.now(); now.Sub(lastSnap) >= time.Hour {
 			if err := s.SnapshotAll(ctx); err != nil && ctx.Err() == nil {
 				s.log().Error("usage snapshots", "err", err)

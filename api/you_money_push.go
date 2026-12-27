@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
 
@@ -43,29 +44,38 @@ const moneyInEvery = 15 * time.Second
 func (s *Server) runMoneyInPushes(ctx context.Context) {
 	tick := time.NewTicker(moneyInEvery)
 	defer tick.Stop()
+	s.moneyJobBegan(ctx, moneywatch.JobWallets)
 	for {
+		var errs []error
 		// The lines of transfers between wallets first: their pushes follow.
 		if _, err := s.WriteWalletTransfersIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("payments: writing the wallets paid their lines", "err", err)
+			errs = append(errs, err)
 		}
 		// A payment of an order, an invoice or a share card claimed and left
 		// with no run (the server stopped meanwhile): given back.
 		if _, err := s.FreeStuckYouPays(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: giving back payments claimed with no run", "err", err)
+			errs = append(errs, err)
 		}
 		// What a wallet paid (an order, an invoice, a share card), settled.
 		if _, err := s.SettleYouPays(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: settling what wallets paid", "err", err)
+			errs = append(errs, err)
 		}
 		if _, err := s.TellMoneyIn(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling money in", "err", err)
+			errs = append(errs, err)
 		}
 		if _, err := s.TellWithdrawals(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling withdrawals", "err", err)
+			errs = append(errs, err)
 		}
 		if _, err := s.TellYouPayments(ctx); err != nil && ctx.Err() == nil {
 			s.Logger.Error("you: telling payments' ends", "err", err)
+			errs = append(errs, err)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobWallets, errs...)
 		select {
 		case <-ctx.Done():
 			return

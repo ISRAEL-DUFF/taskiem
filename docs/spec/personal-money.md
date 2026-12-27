@@ -430,8 +430,10 @@ A review of phase 1 found these; each is fixed, with its test (migration
   told of it, no run starts, and a deposit after is not routed to it
   (`taskiem_platform_route_event` skips a deleted tenant): it is logged
   at error level and counted in `app_event_drops`, as for a wallet no
-  one holds. Its money log stays. Moderators closing an account with a
-  wallet log an error for operators. Closing the wallet at iswallet is
+  one holds. Its money log stays. Moderators closing an account whose
+  wallet is not known to be empty raises a money alarm
+  (docs/runbooks/money-alarms.md), as real money to a wallet no one
+  holds does. Closing the wallet at iswallet is
   still not built.
 - **Opening.** A wallet opened without its number is finished by `POST
   /v1/me/wallet` with no body (200): the email and BVN are not asked

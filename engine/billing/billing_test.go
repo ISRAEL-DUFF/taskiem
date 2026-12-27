@@ -20,6 +20,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	rt "github.com/israel-duff/taskiem/engine/runtime/runtimetest"
 )
@@ -1123,6 +1124,19 @@ func TestInvoicePaidTwice(t *testing.T) {
 	if paid != 1 || unapplied != 1 {
 		t.Fatalf("audits: %d paid, %d unapplied (want 1 and 1)", paid, unapplied)
 	}
+	// An alarm on the second, once, until someone says it was refunded.
+	body := chargeSuccess(b.Reference, b.Invoice.TotalKobo)
+	if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+		t.Fatal(err)
+	}
+	open, err := moneywatch.Open(ctx, w.e.DB.App)
+	if err != nil || len(open) != 1 {
+		t.Fatalf("alarms: %v %v", open, err)
+	}
+	if x := open[0]; x.Kind != moneywatch.ChargedTwice || x.Ref != b.Reference || x.Tenant == nil || *x.Tenant != tenant || x.AmountKobo == nil || *x.AmountKobo != b.Invoice.TotalKobo ||
+		x.Detail["why"] != "already_paid" || x.Detail["paid_reference"] != a.Reference || x.Detail["invoice"] != a.Invoice.Number {
+		t.Fatalf("the alarm: %+v", x)
+	}
 	var st, ref string
 	if err := w.e.DB.Admin.QueryRow(ctx, `SELECT p.status, i.paid_reference FROM billing_payments p JOIN invoices i ON i.id = p.invoice_id WHERE p.reference = $1`,
 		b.Reference).Scan(&st, &ref); err != nil || st != "success" || ref != a.Reference {
@@ -1194,5 +1208,34 @@ func TestDunningWaitsForPendingCharge(t *testing.T) {
 	}
 	if w.mail.count("payment due") == 0 {
 		t.Fatal("no reminder while the charge was pending")
+	}
+}
+
+// A payment that arrives for an invoice cancelled meanwhile raises the
+// alarm too.
+func TestPaymentOfACancelledInvoiceRaisesAnAlarm(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	if err := w.svc.Ensure(ctx, tenant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET billing_email = 'finance@acme.test' WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	res, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{}, "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'test' WHERE id = $1`, res.Invoice.ID); err != nil {
+		t.Fatal(err)
+	}
+	w.pay.pay(res.Reference, res.Invoice.TotalKobo)
+	body := chargeSuccess(res.Reference, res.Invoice.TotalKobo)
+	if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+		t.Fatal(err)
+	}
+	open, err := moneywatch.Open(ctx, w.e.DB.App)
+	if err != nil || len(open) != 1 || open[0].Kind != moneywatch.ChargedTwice || open[0].Ref != res.Reference || open[0].Detail["why"] != "cancelled" {
+		t.Fatalf("alarms: %+v %v", open, err)
 	}
 }

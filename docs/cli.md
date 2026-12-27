@@ -32,6 +32,8 @@ Deploy publishes to every environment not gated on another; `promote` carries a 
 
 `taskiem payments stuck|check|settle` is for payments out of people's own wallets that nobody knows the end of: `stuck` lists them, `check RUN` asks iswallet and changes nothing, `settle RUN --note WHY` settles one with iswallet's answer and tells the person (audited; [runbook](runbooks/stuck-withdrawals.md)).
 
+`taskiem alarms` lists the money alarms nobody has dealt with (a business charged twice, money for a wallet with no owner, a closed account holding money) and the money jobs that stopped; `alarms close ID --note HOW` says one was dealt with (audited), and `alarms check` prints a line for each kind up now, for the server's own check ([runbook](runbooks/money-alarms.md)).
+
 `taskiem people keep-number PHONE --note WHY` says a number unused for 180 days is still its owner's, once support is sure of the person: they sign in with a code without being asked "Is this a new number for you?" (audited; [runbook](runbooks/reissued-numbers.md)).
 
 ## Local development

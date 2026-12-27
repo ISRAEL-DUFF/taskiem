@@ -311,6 +311,36 @@ func RulesTestYAML() ([]byte, error) {
 				},
 			},
 			{
+				Name:     "a business is charged twice, until someone deals with it; the other money alarms stay down",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					// Two pods read the same database.
+					{Series: `taskiem_money_alarms_open{kind="charged_twice",instance="a"}`, Values: "0x10 1x20 0x20"},
+					{Series: `taskiem_money_alarms_open{kind="charged_twice",instance="b"}`, Values: "0x10 1x20 0x20"},
+					{Series: `taskiem_money_alarms_open{kind="no_owner",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_money_alarms_open{kind="closed_wallet",instance="a"}`, Values: "0x50"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "5m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{expect("TaskiemBusinessChargedTwice", map[string]string{"severity": "ticket"})}},
+					{EvalTime: "20m", Alertname: "TaskiemMoneyNoOwner", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemClosedAccountMoney", ExpAlerts: []promAlert{}},
+					{EvalTime: "40m", Alertname: "TaskiemBusinessChargedTwice", ExpAlerts: []promAlert{}},
+				},
+			},
+			{
+				Name:     "one money job stops: it pages, by its name, and the others do not",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_money_job_stopped{money_job="matching",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_money_job_stopped{money_job="billing",instance="a"}`, Values: "0x40"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{expect("TaskiemMoneyJobStopped", map[string]string{"severity": "page", "money_job": "matching"})}},
+				},
+			},
+			{
 				Name: "people chats' storage grows past its line",
 				// A sample every 5 minutes: Prometheus counts a sample as current
 				// for 5 minutes only, so hourly samples would leave the rule

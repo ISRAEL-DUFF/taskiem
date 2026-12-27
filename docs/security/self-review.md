@@ -269,7 +269,7 @@ The review also checked, and found holding:
 What remains, carried to the next round:
 
 - **R7** (undeploy without four eyes) and **R9** (the `ai` feature on repairs and WhatsApp building), as above.
-- **Refunds of a payment taken twice** are the operator's: `billing.payment.unapplied` is audited and logged at error level, but nothing alerts on it or refunds automatically (P4-B2).
+- **Refunds of a payment taken twice** are the operator's: `billing.payment.unapplied` is audited and raises an alarm until someone refunds it ([money alarms](../runbooks/money-alarms.md)); nothing refunds automatically (P4-B2).
 - **A checkout payment still pending** (a bank transfer on its way) does not hold back the dunning card retry; if both complete, the second is recorded for a refund (R1), not applied.
 - **The 3-minute budget for checks** still holds a tenant-code slot that long per submission; a separate check worker (B18) remains the later hardening.
 - **TOTP codes are not bound to an operation**, and **S22 masks known values only**, as before.

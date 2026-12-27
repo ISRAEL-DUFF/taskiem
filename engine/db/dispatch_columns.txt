@@ -2147,3 +2147,17 @@ accounts_set_aside.user_id
 user_phones.last_used_at
 payments.tenant_id
 payments.run_id
+money_alarms.amount_kobo
+money_alarms.closed_at
+money_alarms.closed_by
+money_alarms.detail
+money_alarms.id
+money_alarms.kind
+money_alarms.note
+money_alarms.raised_at
+money_alarms.ref
+money_alarms.tenant_id
+money_jobs.error_at
+money_jobs.job
+money_jobs.last_error
+money_jobs.last_ok_at

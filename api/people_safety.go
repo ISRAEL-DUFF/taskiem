@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/peoplesafety"
@@ -635,7 +636,11 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 // person stays unable to message anyone), the failure is audited
 // people.account.close.failed, and the next tick tries again.
 func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) error {
-	err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+	left, err := s.closedWallet(ctx, person)
+	if err != nil {
+		return fmt.Errorf("people safety: closing an account: its wallet: %w", err)
+	}
+	err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(ops.PlatformChain)); err != nil {
 			return err
 		}
@@ -655,6 +660,10 @@ func (s *Server) closeAccount(ctx context.Context, action, person uuid.UUID) err
 			note = "the account was already deleted"
 		} else if _, err := s.deletePersonTx(ctx, tx, person, "closed_by_moderators", ""); err != nil {
 			return err
+		} else if left != nil {
+			if err := moneywatch.Raise(ctx, tx, *left); err != nil {
+				return err
+			}
 		}
 		// deletePersonTx keeps the platform chain in scope.
 		if _, err := tx.Exec(ctx, `SELECT taskiem_people_closure_done($1, $2)`, action, note); err != nil {

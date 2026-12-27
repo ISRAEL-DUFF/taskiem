@@ -55,7 +55,7 @@ Before live bills traffic, also confirm with iswallet that its bills aggregator 
 
 ## Events for a wallet no business holds
 
-An event whose wallet no business's Taskiem connection holds in that mode is acknowledged (200), counted in `app_event_drops` (connector `iswallet@1`) and logged at error level ("a platform client's event names an account no business holds", with the wallet). Causes: a wallet made outside Taskiem under the client; a business whose connection was removed by hand; the wrong mode's subscription pointing here. Look up the wallet in `receive_money` and with iswallet. The event is not stored; for a business's own wallet, the look-back (every 15 minutes over 48 hours, `money_lookbacks`) reads its credits again, so a credit whose event went astray is still recorded once.
+An event whose wallet no business's Taskiem connection holds in that mode is acknowledged (200), counted in `app_event_drops` (connector `iswallet@1`) and logged at error level ("a platform client's event names an account no business holds", with the wallet). Real money in also raises a [money alarm](money-alarms.md#money-with-no-owner), kept until someone deals with it. Causes: a wallet made outside Taskiem under the client; a business whose connection was removed by hand; the wrong mode's subscription pointing here. Look up the wallet in `receive_money` and with iswallet. The event is not stored; for a business's own wallet, the look-back (every 15 minutes over 48 hours, `money_lookbacks`) reads its credits again, so a credit whose event went astray is still recorded once.
 
 ## Money and plans
 

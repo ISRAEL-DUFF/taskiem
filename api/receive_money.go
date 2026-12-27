@@ -88,6 +88,17 @@ type receiveMoney struct {
 	WithdrawWorkflow *uuid.UUID
 }
 
+// receiveMoneyOf is the tenant's Taskiem wallet, nil without one.
+func (s *Server) receiveMoneyOf(ctx context.Context, tenant uuid.UUID) (*receiveMoney, error) {
+	var m *receiveMoney
+	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		var err error
+		m, err = loadReceiveMoney(ctx, tx, tenant)
+		return err
+	})
+	return m, err
+}
+
 func loadReceiveMoney(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (*receiveMoney, error) {
 	var m receiveMoney
 	err := tx.QueryRow(ctx, `SELECT connection_id, mode, wallet_id, owner_type, account_reference, account_number, bank_name, account_name, account_problem,

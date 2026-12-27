@@ -62,6 +62,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -1636,6 +1637,9 @@ func serve(ctx context.Context, args []string) error {
 	_ = prometheus.Register(telemetry.QueueCollector{Pool: e.pool}) // already registered when serve runs twice in one process (tests)
 	_ = prometheus.Register(telemetry.PoolCollector{Pool: e.pool})
 	_ = prometheus.Register(telemetry.PeopleStorageCollector{Pool: e.pool})
+	_ = prometheus.Register(telemetry.MoneyCollector{Read: func(ctx context.Context) (map[string]int, map[string]bool, error) {
+		return moneywatch.Read(ctx, e.pool)
+	}})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.
 	metrics := http.NewServeMux()

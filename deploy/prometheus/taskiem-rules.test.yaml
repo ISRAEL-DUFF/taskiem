@@ -569,6 +569,65 @@ tests:
   interval: 1m
   name: the retention purge falls behind on one scheduler
 - alert_rule_test:
+  - alertname: TaskiemBusinessChargedTwice
+    eval_time: 5m
+    exp_alerts: []
+  - alertname: TaskiemBusinessChargedTwice
+    eval_time: 20m
+    exp_alerts:
+    - exp_annotations:
+        description: A business paid an invoice that was already paid, or cancelled.
+          The payment changed nothing for it, so it is owed back. Up until someone
+          refunds it and says so (taskiem alarms close).
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiembusinesschargedtwice
+        summary: A business paid Taskiem twice
+      exp_labels:
+        severity: ticket
+  - alertname: TaskiemMoneyNoOwner
+    eval_time: 20m
+    exp_alerts: []
+  - alertname: TaskiemClosedAccountMoney
+    eval_time: 20m
+    exp_alerts: []
+  - alertname: TaskiemBusinessChargedTwice
+    eval_time: 40m
+    exp_alerts: []
+  input_series:
+  - series: taskiem_money_alarms_open{kind="charged_twice",instance="a"}
+    values: 0x10 1x20 0x20
+  - series: taskiem_money_alarms_open{kind="charged_twice",instance="b"}
+    values: 0x10 1x20 0x20
+  - series: taskiem_money_alarms_open{kind="no_owner",instance="a"}
+    values: "0x50"
+  - series: taskiem_money_alarms_open{kind="closed_wallet",instance="a"}
+    values: "0x50"
+  interval: 1m
+  name: a business is charged twice, until someone deals with it; the other money
+    alarms stay down
+- alert_rule_test:
+  - alertname: TaskiemMoneyJobStopped
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemMoneyJobStopped
+    eval_time: 20m
+    exp_alerts:
+    - exp_annotations:
+        description: 'A background job that moves or counts money has not finished
+          a round for 15 minutes to an hour, by the job: payments wait, or are not
+          seen. taskiem alarms lists the jobs, and why one cannot finish.'
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
+        summary: A background job that moves or counts money has stopped
+      exp_labels:
+        money_job: matching
+        severity: page
+  input_series:
+  - series: taskiem_money_job_stopped{money_job="matching",instance="a"}
+    values: 0x10 1x30
+  - series: taskiem_money_job_stopped{money_job="billing",instance="a"}
+    values: "0x40"
+  interval: 1m
+  name: 'one money job stops: it pages, by its name, and the others do not'
+- alert_rule_test:
   - alertname: TaskiemPeopleStorageLarge
     eval_time: 20h
     exp_alerts: []

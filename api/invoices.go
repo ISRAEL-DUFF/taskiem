@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/leaks"
 	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
@@ -587,15 +588,22 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 			return s.matcher().LinkPaid(ctx, tenant, link, r)
 		}
 	}
+	for _, job := range []string{moneywatch.JobInvoicePayments, moneywatch.JobMatching, moneywatch.JobInvoiceRuns} {
+		s.moneyJobBegan(ctx, job)
+	}
 	go every(ctx, 30*time.Second, func() {
-		if err := s.Invoices.CheckPayments(ctx); err != nil && ctx.Err() == nil {
+		err := s.Invoices.CheckPayments(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: payments", "err", err)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobInvoicePayments, err)
 	})
 	go every(ctx, 10*time.Second, func() {
-		if err := s.matcher().Tick(ctx); err != nil && ctx.Err() == nil {
+		err := s.matcher().Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("invoices: matching", "err", err)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobMatching, err)
 	})
 	go every(ctx, 3*time.Second, func() {
 		// Receipts and credit notes into the chats (receipts.go).
@@ -611,15 +619,19 @@ func (s *Server) runInvoicePayments(ctx context.Context) {
 		}
 	})
 	every(ctx, time.Second, func() {
-		if err := s.Invoices.Drain(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: requests", "err", err)
+		issued := s.Invoices.Drain(ctx)
+		if issued != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: requests", "err", issued)
 		}
-		if err := s.Invoices.StartPaid(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: runs on paid", "err", err)
+		paid := s.Invoices.StartPaid(ctx)
+		if paid != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on paid", "err", paid)
 		}
-		if err := s.Invoices.StartPayments(ctx); err != nil && ctx.Err() == nil {
-			s.Logger.Error("invoices: runs on payments", "err", err)
+		payments := s.Invoices.StartPayments(ctx)
+		if payments != nil && ctx.Err() == nil {
+			s.Logger.Error("invoices: runs on payments", "err", payments)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobInvoiceRuns, issued, paid, payments)
 	})
 }
 

@@ -96,6 +96,10 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemRetentionPurgeBehind` | ticket | A run past retention has waited over 6 h to be purged | [runbook](#runbook-taskiemretentionpurgebehind) |
 | `TaskiemFormUnderAttack` | ticket | A form went over its own submission limit | [runbook](#runbook-taskiemformunderattack) |
 | `TaskiemPeopleStorageLarge` | ticket | People chats and groups take over 150 GiB, or grew over 8 GiB in a day | [runbook](#runbook-taskiempeoplestoragelarge) |
+| `TaskiemBusinessChargedTwice` | ticket | A business paid an invoice already paid or cancelled, until it is dealt with | [runbook](#runbook-taskiembusinesschargedtwice) |
+| `TaskiemMoneyNoOwner` | ticket | Money came in for a wallet nobody holds, until it is dealt with | [runbook](#runbook-taskiemmoneynoowner) |
+| `TaskiemClosedAccountMoney` | ticket | An account was closed with money in its wallet, until it is dealt with | [runbook](#runbook-taskiemclosedaccountmoney) |
+| `TaskiemMoneyJobStopped` | page | A job that moves or counts money has finished no round for 15 minutes to an hour | [runbook](#runbook-taskiemmoneyjobstopped) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
 Every alert carries `severity` and a `runbook_url` to its section below. Route `severity="page"` to the paging tool and `severity="ticket"` to the team's tracker or channel in Alertmanager:
@@ -397,6 +401,22 @@ People chats are kept until the people delete them or their account ([decision 0
 1. Which table: the "People chats' storage" row of the dashboard (its "Groups on disk" panel shows groups' tables and their day's growth). `people_files` and `group_files` are photos and files kept as `bytea`; they are expected to lead. A group's file is one copy for all its members, so one busy group can grow `group_files` fast: `SELECT f.group_id, count(*), sum(f.size) FROM group_files f JOIN group_messages m ON m.group_id = f.group_id AND m.id = f.message_id WHERE m.created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role.
 2. A sudden day's growth: look for one person sending many large files (`SELECT person_id, count(*), sum(size) FROM people_files WHERE created_at > now() - interval '1 day' GROUP BY 1 ORDER BY 3 DESC LIMIT 10` as the admin role); the per-chat limits on messages and the 25 MB file cap apply, and moderators can limit or suspend an account.
 3. Steady growth: plan the database's disk and backups with infra. Past a few hundred GiB, move `people_files` out of Postgres to object storage, as the As built of people chats notes ([people chatting](spec/people-chatting.md)); that is a planned change, not an incident.
+
+### Runbook: TaskiemBusinessChargedTwice
+
+`taskiem alarms` lists each payment. Refund it with the payment company, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#a-business-was-charged-twice)).
+
+### Runbook: TaskiemMoneyNoOwner
+
+`taskiem alarms` lists each payment with its wallet. Find whose it was with iswallet, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#money-with-no-owner)).
+
+### Runbook: TaskiemClosedAccountMoney
+
+`taskiem alarms` lists each wallet, with what it held. Pay the person their money, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#a-closed-account-holding-money)).
+
+### Runbook: TaskiemMoneyJobStopped
+
+`taskiem alarms` says which job, and why it cannot finish a round if it said. The alert goes by itself once a round finishes ([money alarms](runbooks/money-alarms.md#a-money-job-that-stopped)).
 
 ### Runbook: TaskiemTargetDown
 

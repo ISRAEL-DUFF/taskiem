@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -186,14 +187,17 @@ func (s *Server) runLinkMirrors(ctx context.Context) {
 	defer tick.Stop()
 	defer payments.Stop()
 	defer hourly.Stop()
+	s.moneyJobBegan(ctx, moneywatch.JobBillPayments)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-payments.C:
-			if _, err := s.BillPaymentsTick(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.BillPaymentsTick(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: settling bill payments", "err", err)
 			}
+			s.moneyJobBeat(ctx, moneywatch.JobBillPayments, err)
 		case <-tick.C:
 			if _, err := s.LinkMirrorTick(ctx); err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: mirroring bills", "err", err)

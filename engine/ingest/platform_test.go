@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/iswallet"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ingest"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -140,6 +141,18 @@ func TestPlatformEventsReachOnlyTheWalletsBusiness(t *testing.T) {
 	var drops int
 	if err := w.DB.Admin.QueryRow(ctx, `SELECT COALESCE(sum(hits), 0) FROM app_event_drops WHERE connector = 'iswallet@1'`).Scan(&drops); err != nil || drops != 2 {
 		t.Errorf("drops counted: %d %v", drops, err)
+	}
+	// Real money in for a wallet nobody holds raises an alarm, once a
+	// payment, with nothing of who paid; money going out does not.
+	w.send(t, "live", platformLive, credit("E4", "W-NOBODY"))
+	w.send(t, "live", platformLive, outflow("E9", "wallet.outflow.confirmed", "W-NOBODY", "OUT-9"))
+	w.send(t, "test", platformTest, credit("E10", "W-NOBODY"))
+	open, err := moneywatch.Open(ctx, w.DB.App)
+	if err != nil || len(open) != 2 {
+		t.Fatalf("alarms: %+v %v", open, err)
+	}
+	if a := open[1]; a.Kind != moneywatch.NoOwner || a.Ref != "iswallet:PR-E4" || a.AmountKobo == nil || *a.AmountKobo != 500000 || len(a.Detail) != 1 || a.Detail["wallet"] != "W-NOBODY" {
+		t.Errorf("the alarm: %+v", a)
 	}
 	// An event type no trigger sends is acknowledged; a payout's outcome
 	// reaches the payout trigger.

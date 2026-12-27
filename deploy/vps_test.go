@@ -63,6 +63,7 @@ case "$*" in
   *"ps -q"*) echo cid ;;
   *"config --services"*) echo taskiem ;;
   "image inspect"*) case "${@: -1}" in taskiem:good) echo revA ;; taskiem:broken) echo revB ;; taskiem:good2|taskiem:other-channel|taskiem:unstated) echo revC ;; taskiem:old) echo revA ;; esac ;;
+  *"exec -T taskiem /taskiem alarms check"*) [ -z "$ALARMS_FAIL" ] || exit 1; [ -z "$ALARMS" ] || echo "$ALARMS" ;;
   inspect*) [ "$img" = taskiem:broken ] && echo unhealthy || echo healthy ;;
 esac
 `)
@@ -490,5 +491,32 @@ fetch_kit main "$1" "$2"`, script, sum, dest)
 		if strings.Contains(string(b), "Type=oneshot") && !strings.Contains(string(b), "\nTimeoutStartSec=") {
 			t.Errorf("%s: a oneshot with no TimeoutStartSec can hang for ever", u)
 		}
+	}
+}
+
+// TestVPSTellsOfMoneyAlarms: the check sends the money alarms on, once
+// each, says when they cannot be read, and says when they are dealt with.
+func TestVPSTellsOfMoneyAlarms(t *testing.T) {
+	v := newVPS(t)
+	v.write(filepath.Join(v.dir, "etc", "vps.conf"), "ALERT_WEBHOOK='https://alerts.test/hook'\n")
+	check := func(env string) string {
+		t.Helper()
+		v.env = []string{env}
+		out, _ := v.run("", "check")
+		return out
+	}
+	check("ALARMS=")
+	before := len(v.alerts())
+	const twice = "money: a business was charged twice (latest 27 December 09:00 UTC): run taskiem alarms"
+	if out := check("ALARMS=" + twice); !strings.Contains(out, twice) {
+		t.Fatalf("the check does not say it: %s", out)
+	}
+	check("ALARMS=" + twice)
+	got := v.alerts()[before:]
+	if len(got) != 1 || !strings.Contains(got[0], "charged twice") {
+		t.Fatalf("alerts: %q, want one", got)
+	}
+	if out := check("ALARMS_FAIL=1"); !strings.Contains(out, "the money alarms could not be read") {
+		t.Fatalf("alarms that cannot be read: %s", out)
 	}
 }

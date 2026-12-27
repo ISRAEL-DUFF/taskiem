@@ -11,6 +11,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/lookback"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -252,6 +253,7 @@ func (s *Server) runSchoolAccounts(ctx context.Context) {
 	jobs, look := time.NewTicker(2*time.Second), time.NewTicker(time.Minute)
 	defer jobs.Stop()
 	defer look.Stop()
+	s.moneyJobBegan(ctx, moneywatch.JobLookBack)
 	for {
 		select {
 		case <-ctx.Done():
@@ -261,9 +263,11 @@ func (s *Server) runSchoolAccounts(ctx context.Context) {
 				s.Logger.Error("schools: issuing accounts", "err", err)
 			}
 		case <-look.C:
-			if err := looker.Tick(ctx); err != nil && ctx.Err() == nil {
+			err := looker.Tick(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("money: look-back", "err", err)
 			}
+			s.moneyJobBeat(ctx, moneywatch.JobLookBack, err)
 		}
 	}
 }

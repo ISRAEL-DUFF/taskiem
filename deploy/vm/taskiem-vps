@@ -926,6 +926,9 @@ run_checks() {
   public_healthy || echo "the public host (storefronts and forms) is not healthy: new business domains get no certificate"
   mail_healthy || echo "the mail server (email triggers) is not healthy: mail to workflows is refused until it is back, and senders retry"
   if compose logs --since 30h openbao-renew 2>/dev/null | grep 'RENEWAL FAILED' >/dev/null; then echo "OpenBao token renewal failed: secrets stop working when the token expires"; fi
+  # Money only a person can put right, and money jobs that stopped, a line
+  # each (docs/runbooks/money-alarms.md).
+  [ "$status" != healthy ] || compose exec -T taskiem /taskiem alarms check 2>/dev/null || echo "the money alarms could not be read"
   df -P / /var/lib/docker 2>/dev/null | awk 'NR>1 && $5+0 >= 85 {print "disk " $6 " is " $5 " full"}' | sort -u
   if [ -z "${TASKIEM_VPS_INSECURE_TLS:-}" ]; then
     days=$(echo | openssl s_client -connect 127.0.0.1:443 -servername "$domain" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)

@@ -182,6 +182,32 @@ var Alerts = []Alert{
 		Description: "People chats and groups are kept until the people delete them (decision 0069), so their tables only grow; a group keeps one copy of its messages and files (5b). Together they take over 150 GiB on disk, or grew by over 8 GiB in a day: plan the database's disk, and whether photos and files leave Postgres for object storage.",
 		Expr:        `sum(max by (table) (taskiem_people_storage_bytes)) > 161061273600 or (sum(max by (table) (taskiem_people_storage_bytes)) - sum(max by (table) (taskiem_people_storage_bytes offset 1d))) > 8589934592`,
 	},
+	// The money alarms (engine/moneywatch), the database's figures, which
+	// every pod says alike. Each stays up until someone deals with it.
+	{
+		Name: "TaskiemBusinessChargedTwice", Severity: "ticket", For: "0m",
+		Summary:     "A business paid Taskiem twice",
+		Description: "A business paid an invoice that was already paid, or cancelled. The payment changed nothing for it, so it is owed back. Up until someone refunds it and says so (taskiem alarms close).",
+		Expr:        `max(taskiem_money_alarms_open{kind="charged_twice"}) > 0`,
+	},
+	{
+		Name: "TaskiemMoneyNoOwner", Severity: "ticket", For: "0m",
+		Summary:     "Money came in for a wallet nobody holds",
+		Description: "Money reached a wallet at iswallet, under Taskiem's client, that no business or person on Taskiem holds: a closed account, or a connection removed by hand. Up until someone finds whose it is and says so (taskiem alarms close).",
+		Expr:        `max(taskiem_money_alarms_open{kind="no_owner"}) > 0`,
+	},
+	{
+		Name: "TaskiemClosedAccountMoney", Severity: "ticket", For: "0m",
+		Summary:     "An account was closed with money in its wallet",
+		Description: "Moderators closed a person's account while its Taskiem wallet held money, or could not say that it was empty. The money is still the person's. Up until someone pays it out and says so (taskiem alarms close).",
+		Expr:        `max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0`,
+	},
+	{
+		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
+		Summary:     "A background job that moves or counts money has stopped",
+		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. taskiem alarms lists the jobs, and why one cannot finish.",
+		Expr:        `max by (money_job) (taskiem_money_job_stopped) > 0`,
+	},
 	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",
 		Summary:     "A Taskiem pod's metrics cannot be scraped",

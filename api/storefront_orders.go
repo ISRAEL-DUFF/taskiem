@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -326,10 +327,14 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 	}
 	// The provider lookups run in a loop of their own (as invoices' do,
 	// invoices.go): a slow provider must not hold back the order inbox.
+	s.moneyJobBegan(ctx, moneywatch.JobOrderPayments)
+	s.moneyJobBegan(ctx, moneywatch.JobOrders)
 	go every(ctx, 30*time.Second, func() {
-		if err := s.Orders.CheckPayments(ctx); err != nil && ctx.Err() == nil {
+		err := s.Orders.CheckPayments(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("storefront: payments", "err", err)
 		}
+		s.moneyJobBeat(ctx, moneywatch.JobOrderPayments, err)
 	})
 	tick, bookings := time.NewTicker(time.Second), time.NewTicker(15*time.Second)
 	retention := time.NewTicker(time.Hour)
@@ -341,9 +346,11 @@ func (s *Server) RunStorefrontOrders(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
-			if err := s.Orders.Drain(ctx); err != nil && ctx.Err() == nil {
+			err := s.Orders.Drain(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("storefront: inbox", "err", err)
 			}
+			s.moneyJobBeat(ctx, moneywatch.JobOrders, err)
 		case <-retention.C:
 			// Ended orders past the business's retention lose their
 			// customer's details (docs/storefronts.md, Privacy).

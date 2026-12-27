@@ -441,11 +441,6 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 				space, person.String(), space.String(), how, wallet); err != nil {
 				return err
 			}
-			if wallet && how == "closed_by_moderators" {
-				// Moderators close an account without the person emptying
-				// their wallet first: its money needs an operator.
-				s.Logger.Error("you: a person's account was closed with a Taskiem wallet that may hold money", "tenant", space)
-			}
 		}
 		for _, b := range businesses {
 			threads, err := tx.Query(ctx, `SELECT id FROM customer_conversations WHERE tenant_id = $1 AND line = 'app' AND person_id = $2`, b, person)

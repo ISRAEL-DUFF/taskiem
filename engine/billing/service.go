@@ -17,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -549,6 +550,9 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 	if in.Status == "void" || sub == nil {
 		// Paid after it was voided (comped, superseded): record it for a
 		// refund by the operator; nothing else changes.
+		if err := chargedTwice(ctx, tx, tenant, ref, t.AmountKobo, in, "cancelled"); err != nil {
+			return false, err
+		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo})
 	}
 	if in.Status == "paid" && in.PaidReference != ref {
@@ -558,6 +562,9 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		// plan or a scheduled change to the invoice's, so it is recorded
 		// for a refund by the operator and nothing else changes.
 		s.log().Error("billing: invoice paid twice", "tenant", tenant, "invoice", in.Number, "reference", ref, "paid_reference", in.PaidReference)
+		if err := chargedTwice(ctx, tx, tenant, ref, t.AmountKobo, in, "already_paid"); err != nil {
+			return false, err
+		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref,
 			map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "already_paid", "paid_reference": in.PaidReference})
 	}
@@ -580,6 +587,16 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, err
 	}
 	return was == StatusPastDue || was == StatusDegraded, nil
+}
+
+// chargedTwice raises the alarm on a payment that is owed back, until
+// someone says it was refunded (docs/runbooks/money-alarms.md).
+func chargedTwice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, kobo int64, in Invoice, why string) error {
+	detail := map[string]string{"invoice": in.Number, "why": why}
+	if why == "already_paid" {
+		detail["paid_reference"] = in.PaidReference
+	}
+	return moneywatch.Raise(ctx, tx, moneywatch.Alarm{Kind: moneywatch.ChargedTwice, Ref: ref, Tenant: &tenant, AmountKobo: &kobo, Detail: detail})
 }
 
 // apply puts a paid invoice into effect on its subscription.
