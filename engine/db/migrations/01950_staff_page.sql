@@ -14,12 +14,6 @@ BEGIN
   IF v.status = 'active' THEN
     RAISE EXCEPTION '% is on the staff already', v.email USING ERRCODE = '55000';
   END IF;
-  IF v.id IS NOT NULL THEN
-    -- Someone back after being turned off: what signed them in then does not
-    -- now. Passkeys stay for the record, as a reset leaves them.
-    PERFORM taskiem_ops_operator_reset(v.email);
-    UPDATE operators o SET oidc_issuer = NULL, oidc_subject = NULL WHERE o.id = v.id;
-  END IF;
   SELECT a.id INTO v_id FROM taskiem_ops_operator_add(p_email, p_name, p_by, p_roles) a;
   RETURN v_id;
 END

@@ -19,6 +19,7 @@ CREATE FUNCTION taskiem_ops_operator_add(p_email text, p_name text, p_by text, p
 RETURNS TABLE (id uuid, roles text[]) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
   v_roles text[] := p_roles;
+  v operators%ROWTYPE;
 BEGIN
   -- One at a time: two first accounts made at once are not both the first.
   PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
@@ -30,6 +31,13 @@ BEGIN
       END IF;
       v_roles := '{owner}';
     END IF;
+  END IF;
+  SELECT * INTO v FROM operators o WHERE o.email = lower(trim(p_email));
+  IF v.status <> 'active' THEN
+    -- Someone back after being turned off: what signed them in then does not
+    -- now. Passkeys stay for the record, as a reset leaves them.
+    PERFORM taskiem_ops_operator_reset(v.email);
+    UPDATE operators o SET oidc_issuer = NULL, oidc_subject = NULL WHERE o.id = v.id;
   END IF;
   RETURN QUERY
   INSERT INTO operators AS o (id, email, name, created_by, roles) VALUES (gen_random_uuid(), lower(trim(p_email)), COALESCE(p_name, ''), p_by, v_roles)
@@ -46,6 +54,8 @@ RETURNS TABLE (id uuid, was text[]) LANGUAGE plpgsql VOLATILE SECURITY DEFINER S
 DECLARE
   v operators%ROWTYPE;
 BEGIN
+  -- After what an Owner who loses the role here is doing now, or before it.
+  PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
   SELECT * INTO v FROM operators o WHERE o.email = lower(trim(p_email)) AND o.status = 'active' FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'no active operator %', p_email USING ERRCODE = 'P0002';

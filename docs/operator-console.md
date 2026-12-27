@@ -20,7 +20,7 @@ taskiem operators reset ada@taskiem.example                    # lost device: re
 taskiem operators disable ada@taskiem.example                  # leaver: sessions and unused links end at once
 ```
 
-The enrolment link (`https://<public URL>/ops/enrol#<token>`) works once and lasts 24 hours (`--ttl`, at most 7 days). The token is in the URL fragment, which browsers never send to a server or in a `Referer`; the page removes it from the address bar. Give the link to the operator over a channel you trust: whoever opens it first enrols a passkey on the account. Opening it creates a passkey (fingerprint, face or PIN; user verification is required) and signs the operator in. `add` on an existing email reactivates it.
+The enrolment link (`https://<public URL>/ops/enrol#<token>`) works once and lasts 24 hours (`--ttl`, at most 7 days). The token is in the URL fragment, which browsers never send to a server or in a `Referer`; the page removes it from the address bar. Give the link to the operator over a channel you trust: whoever opens it first enrols a passkey on the account. Opening it creates a passkey (fingerprint, face or PIN; user verification is required) and signs the operator in. `add` on the email of someone turned off brings them back with nothing that signed them in before: they make a new passkey.
 
 To review catalogue submissions an operator must also be on the reviewer list (`taskiem catalogue reviewers add EMAIL`); the console shows the list but does not change it.
 

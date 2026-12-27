@@ -178,13 +178,12 @@ func TestRequestsThatEndOtherwise(t *testing.T) {
 	if n := mod.requests("waiting"); len(n) != 0 {
 		t.Errorf("asked by someone turned off: %v", n)
 	}
-	if _, err := ops.Add(ctx, w.env.Store.Pool, "fin@taskiem.test", "", "cli:test", ops.Finance); err != nil {
-		t.Fatal(err)
-	}
+	old := fk
+	fin, fk = enrolOperator(t, w, "fin@taskiem.test", ops.Finance)
+	opsSignIn(t, w, old, 401) // nor does the passkey they had before
 	mod.decide(mk, 409, q, "approve", "")
 
 	// Asked by someone who may not ask for it any more.
-	fin = opsSignIn(t, w, fk, 200)
 	q = ask()
 	if err := ops.SetRoles(ctx, w.env.Store.Pool, "fin@taskiem.test", []ops.Role{ops.Content}, "cli:test"); err != nil {
 		t.Fatal(err)
