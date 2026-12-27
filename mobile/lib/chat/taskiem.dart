@@ -1662,7 +1662,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
               return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, under: prev?.m.kind == 'money_in' && MoneyInData.parse(prev!.m.text)?.entryId == card.entryId, onSaid: d.merge);
             }
           }
-          // Who owes you, and a payment recorded (owing.dart).
+          // Debtors, and a payment recorded (owing.dart).
           if (m.kind == 'debtors') {
             final card = DebtorsCardData.parse(m.text);
             if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);

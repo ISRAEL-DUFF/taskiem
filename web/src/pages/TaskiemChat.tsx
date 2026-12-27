@@ -939,7 +939,7 @@ export function TaskiemPane({
                 </div>
               );
           }
-          // Who owes you, and a payment recorded (ChatOwing.tsx).
+          // Debtors, and a payment recorded (ChatOwing.tsx).
           if (m.kind === "debtors") {
             const card = parseDebtors(m.text);
             if (card)

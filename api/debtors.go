@@ -20,7 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3): the
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3): the
 // customers who owe, late first; finding a customer by a name typed
 // roughly; recording a debt; a payment previewed, then recorded against
 // their open invoices oldest first (or the ones chosen), the rest kept as

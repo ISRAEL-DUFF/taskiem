@@ -17,6 +17,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../kit/motion.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -1384,7 +1385,7 @@ const bubbleLineDrift = 0.31;
 /// thread (560 px at most), the tail's corner on the first of a run, its
 /// time in the corner of the last line ([inline]) or on a row of its own.
 class BubbleFrame extends StatelessWidget {
-  const BubbleFrame({super.key, required this.mine, required this.first, required this.stamp, required this.children, this.inline = true, this.last});
+  const BubbleFrame({super.key, required this.mine, required this.first, required this.stamp, required this.children, this.inline = true, this.last, this.photo, this.under = const []});
 
   final bool mine;
   final bool first;
@@ -1396,6 +1397,14 @@ class BubbleFrame extends StatelessWidget {
   final bool? last;
   final Widget stamp;
   final List<Widget> children;
+
+  /// A photo filling the bubble (kit/photo_bubble.dart), between [children]
+  /// and [under]: drawn at the width and with the corners it is given, the
+  /// stamp too when no words follow.
+  final Widget Function(double width, BorderRadius corners, Widget? stamp)? photo;
+
+  /// What follows [children], and the photo.
+  final List<Widget> under;
   final bool inline;
 
   @override
@@ -1417,7 +1426,13 @@ class BubbleFrame extends StatelessWidget {
           );
     return LayoutBuilder(
       builder: (context, box) {
-        final max = (box.maxWidth * 0.84).clamp(0.0, 560.0);
+        final photo = this.photo;
+        final max = photo != null ? photoBubble(box.maxWidth) : (box.maxWidth * 0.84).clamp(0.0, 560.0);
+        Widget words(List<Widget> list, {double top = 0}) => Padding(
+          padding: photoWords.copyWith(top: top),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: list),
+        );
+        final time = Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp));
         return Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
@@ -1434,13 +1449,22 @@ class BubbleFrame extends StatelessWidget {
                     Padding(
                       // `padding: 8px 12px 6px`; on the right 11.5, as Chrome
                       // fits a line its measure says is a hundredth wider.
-                      padding: const EdgeInsets.fromLTRB(12, 8 - bubbleLineDrift, 11.5, 6 - bubbleLineDrift),
+                      padding: photo != null
+                          ? EdgeInsets.fromLTRB(photoEdge, photoEdge, photoEdge, under.isEmpty ? photoEdge : 6 - bubbleLineDrift)
+                          : const EdgeInsets.fromLTRB(12, 8 - bubbleLineDrift, 11.5, 6 - bubbleLineDrift),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          ...children,
-                          if (!inline) Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp)),
+                          if (photo != null) ...[
+                            if (children.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: words(children, top: 4)),
+                            photo(max - 2 * photoEdge, photoCorners(radius, words: under.isNotEmpty), under.isEmpty ? stamp : null),
+                            if (under.isNotEmpty) words([...under, time], top: 5),
+                          ] else ...[
+                            ...children,
+                            ...under,
+                            if (!inline) time,
+                          ],
                         ],
                       ),
                     ),

@@ -1,7 +1,7 @@
-// Who owes you in the app (owing.dart; docs/spec/app-finishing-touches.md,
+// Debtors in the app (owing.dart; docs/spec/app-finishing-touches.md,
 // items 2 and 3): the customer picker in Someone owes you ("Did you mean"
 // before someone new, the id sent), Someone paid showing what it pays and
-// recording it once, the Who owes you card (late first, merge suggested,
+// recording it once, the Debtors card (late first, merge suggested,
 // Remind all asked first), a customer's sheet, and the Payment recorded
 // card with Undo; with many, four rows and See all opening its own page
 // (search, chips, Show more), and the card closed to one line. Pictured.
@@ -251,7 +251,7 @@ void main() {
     expect(accountChannel(''), isNull);
   });
 
-  testWidgets('the Who owes you card: late first, merge, Remind all asked first; the payment card with Undo', (t) async {
+  testWidgets('the Debtors card: late first, merge, Remind all asked first; the payment card with Undo', (t) async {
     phone(t, 1300);
     final api = _Api();
     _routes(api);
@@ -303,7 +303,7 @@ void main() {
     expect(find.text('ispend owes what it paid again.'), findsOneWidget);
   });
 
-  testWidgets('Who owes you with many: four rows, See all opens the page (search, chips, Show more); ✕ folds the card, Show opens it', (t) async {
+  testWidgets('Debtors with many: four rows, See all opens the page (search, chips, Show more); ✕ folds the card, Show opens it', (t) async {
     phone(t, 900);
     final semantics = t.ensureSemantics();
     final api = _Api();
@@ -391,10 +391,10 @@ void main() {
     // Back to the chat; ✕ closes the card to one line, Show opens it.
     await t.tap(find.bySemanticsLabel('Back to Taskiem'));
     await settle(t);
-    await t.tap(find.bySemanticsLabel('Close Who owes you'));
+    await t.tap(find.bySemanticsLabel('Close Debtors'));
     await settle(t);
     expect(find.text('₦1,234,567,890'), findsNothing);
-    expect(find.text('Who owes you · ₦1,234,567,890 · 48 customers'), findsOneWidget);
+    expect(find.text('Debtors · ₦1,234,567,890 · 48 customers'), findsOneWidget);
     expect(debtorsClosed(api.auth(), 'm-48'), isTrue);
     expect(debtorsClosed(api.auth(), 'm-49'), isFalse, reason: 'a new card starts open');
     await expectPressable(t);
@@ -613,7 +613,7 @@ void main() {
         mode: TkMode.light,
         home: Builder(
           builder: (context) => TkPageScreen(
-            title: 'Who owes you',
+            title: 'Debtors',
             children: [GestureDetector(onTap: () => openSomeonePaid(context, auth, who: Debtor.fromJson(_debtors[2]), amount: '17000'), child: const Text('Open'))],
           ),
         ),

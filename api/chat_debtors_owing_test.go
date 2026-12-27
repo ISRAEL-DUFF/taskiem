@@ -10,7 +10,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
-// Who owes you in the Taskiem chat (docs/spec/app-finishing-touches.md,
+// Debtors in the Taskiem chat (docs/spec/app-finishing-touches.md,
 // items 2 and 3), from the tester's report: ispend, sent an invoice by
 // email only, "ispend paid 17,000" was not found; now it is, the ₦200
 // over kept as credit, with the payment's card. A name a letter off is
@@ -97,7 +97,7 @@ func TestChatWhoOwesYou(t *testing.T) {
 
 	// Who owes: the card, under a line.
 	got = say("who owes me")
-	if r := words(got); !strings.Contains(r, "Who owes you: ₦5,000 in all, from 1.") || strings.Contains(r, "1. Chidi Eze") {
+	if r := words(got); !strings.Contains(r, "Debtors: ₦5,000 in all, from 1.") || strings.Contains(r, "1. Chidi Eze") {
 		t.Fatalf("who owes: %q", r)
 	}
 	if c := got.cards["debtors"]; c == nil || c["total_kobo"] != float64(500000) || c["count"] != float64(1) {

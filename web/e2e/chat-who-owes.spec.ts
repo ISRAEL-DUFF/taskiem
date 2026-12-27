@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
-// Who owes you in the web chat (docs/spec/app-finishing-touches.md, items 2
-// and 3; ChatOwing.tsx): the Who owes you card (late first, merge
+// Debtors in the web chat (docs/spec/app-finishing-touches.md, items 2
+// and 3; ChatOwing.tsx): the Debtors card (late first, merge
 // suggested, Remind all asked first), a customer's sheet, Someone paid
 // with what it pays, and the Payment recorded card with Undo. Each drawn
 // on a phone and a computer, light and dark, nothing scrolling sideways.
@@ -48,7 +48,7 @@ const plan = (kobo: number) => ({
 });
 
 for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1280, height: 900 }]] as const) {
-  test(`who owes you, in the chat, on ${size}, in light and dark`, async ({ browser }) => {
+  test(`debtors, in the chat, on ${size}, in light and dark`, async ({ browser }) => {
     test.setTimeout(120_000);
     const page = await (await browser.newContext({ viewport })).newPage();
     const r = await page.request.post("/v1/signup", {
@@ -90,7 +90,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
     await expect(done).toContainText("Payment recorded");
     await expect(done).toContainText("From ispend · Transfer");
     await expect(done).toContainText("ispend owes nothing now.");
-    await axeBoth(page, "who owes you");
+    await axeBoth(page, "debtors");
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(wide).toBeLessThanOrEqual(0);
     if (size === "a phone")
@@ -152,7 +152,7 @@ for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a co
 // reload, and Show opens it again. The page: the total on pine, a search
 // by name or number, chips, 20 rows then Show more, a row opens the
 // customer. At 390 px, light and dark, nothing scrolling sideways.
-test("who owes you, with many: four on the card, folded, and the page", async ({ browser }) => {
+test("debtors, with many: four on the card, folded, and the page", async ({ browser }) => {
   test.setTimeout(150_000);
   const shots = process.env.WHO_OWES_SHOTS;
   const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
@@ -190,38 +190,38 @@ test("who owes you, with many: four on the card, folded, and the page", async ({
   const pane = page.getByTestId("taskiem-pane");
   const card = pane.getByTestId("debtors-card");
   await expect(card).toContainText("48 customers · 13 late");
-  await expect(card.getByRole("list", { name: "Who owes you" }).getByRole("listitem")).toHaveCount(4);
+  await expect(card.getByRole("list", { name: "Debtors" }).getByRole("listitem")).toHaveCount(4);
   await expect(card).toContainText("Sule Bello");
   await expect(card).not.toContainText("Customer 5");
   await expect(card.getByText(/Show all/)).toHaveCount(0);
   await card.scrollIntoViewIfNeeded();
   await shoot("card-open");
-  await axeBoth(page, "who owes you, with many");
+  await axeBoth(page, "debtors, with many");
 
   // ✕ folds it into one line, kept after a reload; Show opens it.
-  await card.getByRole("button", { name: "Close Who owes you" }).click();
+  await card.getByRole("button", { name: "Close Debtors" }).click();
   const folded = pane.getByTestId("debtors-folded");
-  await expect(folded).toContainText(`Who owes you · ₦${(total / 100).toLocaleString("en-NG")} · 48 customers`);
+  await expect(folded).toContainText(`Debtors · ₦${(total / 100).toLocaleString("en-NG")} · 48 customers`);
   await expect(card).toHaveCount(0);
   await shoot("card-folded");
-  await axeBoth(page, "who owes you, folded");
+  await axeBoth(page, "debtors, folded");
   await page.reload();
   await expect(pane.getByTestId("debtors-folded")).toBeVisible();
   await expect(pane.getByTestId("debtors-card")).toHaveCount(0);
-  await pane.getByTestId("debtors-folded").getByRole("button", { name: "Show Who owes you" }).click();
+  await pane.getByTestId("debtors-folded").getByRole("button", { name: "Show Debtors" }).click();
   await expect(card).toBeVisible();
 
   // See all 48: the page.
   await card.getByRole("link", { name: "See all 48" }).click();
   await expect(page).toHaveURL(/\/money\/owed$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Who owes you" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Debtors" })).toBeVisible();
   const hero = page.getByTestId("owed-hero");
   await expect(hero).toContainText("Owed to you");
   await expect(hero).toContainText("48 customers · 13 late");
   const rows = page.getByTestId("owed-rows").getByRole("listitem");
   await expect(rows).toHaveCount(20);
   await shoot("page");
-  await axeBoth(page, "the who owes you page");
+  await axeBoth(page, "the debtors page");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await page.getByRole("button", { name: /^Show more/ }).click();
   await expect(rows).toHaveCount(40);

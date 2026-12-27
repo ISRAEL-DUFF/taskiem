@@ -262,7 +262,7 @@ export function voiceSeeWords(see: VoiceAnswer["see"], query = ""): string {
     case "invoices":
       return "See your invoices";
     case "owing":
-      return "See who owes you";
+      return "See your debtors";
     case "stock":
       return "See your stock";
     case "orders":

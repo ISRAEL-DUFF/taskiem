@@ -484,6 +484,15 @@ export function previewLine(
   return (m.mine ? "You: " : "") + words;
 }
 
+/** The message a reply answers, whose it is said over it: never "You" twice. */
+export function quoteLine(
+  m: Pick<LinkMessage, "mine" | "kind" | "body" | "card" | "attachment">,
+  other: string,
+): string {
+  const line = previewLine(m, other);
+  return m.mine && m.kind !== "card" && line.startsWith("You: ") ? line.slice(5) : line;
+}
+
 /** The day a message falls in, as the stream's divider says it. */
 export function dayLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);

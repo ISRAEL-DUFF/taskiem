@@ -84,15 +84,15 @@ void main() {
     // The words.
     await t.tap(find.bySemanticsLabel('Ask Taskiem').last);
     await settle(t);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
     await looks(t, 'tools-tray-ask');
     await t.tap(find.bySemanticsLabel('Close tools'));
     await settle(t);
-    expect(find.text('Who owes you'), findsNothing);
+    expect(find.text('Debtors'), findsNothing);
     expect(t.getTopLeft(box).dy, was);
     // Opened again on the tab used last.
     await open(t);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
   });
 
   testWidgets('a topic opens its choices in the tray; back is the topics, then the chat; one pressed is said', (t) async {
@@ -103,17 +103,17 @@ void main() {
     await t.tap(find.text('Riders'));
     await settle(t);
     expect(find.text('Add a rider'), findsOneWidget);
-    expect(find.text('Who owes you'), findsNothing);
+    expect(find.text('Debtors'), findsNothing);
     await looks(t, 'tools-tray-riders');
     await t.binding.handlePopRoute();
     await settle(t);
     expect(find.text('Add a rider'), findsNothing);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
     await t.tap(find.text('Riders'));
     await settle(t);
     await t.tap(find.bySemanticsLabel('Riders. Back to all topics'));
     await settle(t);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
     await t.binding.handlePopRoute();
     await settle(t);
     expect(find.bySemanticsLabel('Open tools'), findsOneWidget);

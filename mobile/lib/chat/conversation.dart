@@ -19,6 +19,7 @@ import '../kit/motion.dart';
 import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/modal.dart';
 import '../kit/slip.dart' show TkSlipClip, TkSlipFrame;
 import 'groups.dart' show askSure;
@@ -2373,7 +2374,9 @@ class _Bubble extends StatelessWidget {
     final reacted = (msg.reactions?.isNotEmpty ?? false) && out == null;
     // A voice note alone: its time ends its row (as drawn).
     final voiceOnly = msg.attachment?.kind == 'voice' && body.isEmpty && msg.preview == null;
-    final stamp = Row(
+    // A photo fills its bubble (kit/photo_bubble.dart).
+    final photo = msg.attachment != null && AttachmentView.photo(msg.attachment!.kind, out?.file);
+    final stamp = StampInk(meta: meta, builder: (meta) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (msg.starred == true) ...[
@@ -2403,11 +2406,11 @@ class _Bubble extends StatelessWidget {
           const SizedBox(width: 4),
           Semantics(
             label: msg.readAt != null ? 'Read' : 'Delivered',
-            child: TkIcon('tick-double', size: 16, stroke: 2, color: msg.readAt != null ? t.chatTickRead : meta),
+            child: Builder(builder: (context) => TkIcon('tick-double', size: 16, stroke: 2, color: msg.readAt != null ? TkPhotoInk.read(context) : meta)),
           ),
         ],
       ],
-    );
+    ));
     // `.bubble .text` (16 px, 1.4) in a block of the body's type: CSS's
     // line is as tall as both, 22.7 px; Flutter draws whole pixels a line.
     // ReadMore.tsx: a long message folded, "… Read more" unfolding it.
@@ -2476,7 +2479,43 @@ class _Bubble extends StatelessWidget {
       builder: (context, box) {
         // `max-width: min(84%, 560px)`; a card is a slip of paper, as wide
         // as slips are.
-        final max = card != null ? box.maxWidth : (box.maxWidth * 0.86).clamp(0.0, 560.0);
+        final max = card != null ? box.maxWidth : photo ? photoBubble(box.maxWidth) : (box.maxWidth * 0.86).clamp(0.0, 560.0);
+        // What is over and under its file.
+        final over = <Widget>[
+          if (msg.forwarded == true)
+            Text(
+              'Forwarded',
+              style: tkText(size: 12, color: t.muted).copyWith(fontStyle: FontStyle.italic),
+            ),
+          if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other),
+          // The first link's card, at the top as on WhatsApp.
+          if (msg.preview != null && out == null)
+            LinkPreviewCard(
+              preview: msg.preview!,
+              transport: files.transport,
+              path: '/v1/link-chats/${Uri.encodeComponent(msg.link)}/previews/${Uri.encodeComponent(msg.id)}',
+            ),
+        ];
+        final under = <Widget>[
+          if (body.isNotEmpty) text,
+          // Conversation.tsx: the invoices, bills and orders it
+          // names, each as its card, read now.
+          if (refs != null)
+            for (final x in docMentions(msg.mentions))
+              RefCard(
+                key: ValueKey('${x.kind}:${x.name}'),
+                auth: refs!.auth,
+                now: now,
+                load: () => refs!.auth.api.linkChatCard(link: refs!.link, kind: x.kind, name: x.name),
+              ),
+          if (!inline && !voiceOnly && !(photo && body.isEmpty))
+            Padding(
+              // `.stamp { margin-top: 1px }`, which collapses
+              // into an attachment's larger bottom margin.
+              padding: EdgeInsets.only(top: msg.attachment != null && body.isEmpty ? 0 : 1),
+              child: Align(alignment: Alignment.centerRight, child: stamp),
+            ),
+        ];
         return Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
@@ -2542,43 +2581,30 @@ class _Bubble extends StatelessWidget {
                             // Chrome's 22.69 (exact for two lines; a thread
                             // otherwise drifts a pixel every three lines).
                             // `.bubble.has-reactions { padding-bottom: 13px }` more.
-                            padding: EdgeInsets.fromLTRB(12, 8 - _lineDrift, 11.5, 7 - _lineDrift),
+                            padding: photo
+                                ? EdgeInsets.fromLTRB(photoEdge, photoEdge, photoEdge, under.isEmpty ? photoEdge : 7 - _lineDrift)
+                                : EdgeInsets.fromLTRB(12, 8 - _lineDrift, 11.5, 7 - _lineDrift),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (msg.forwarded == true)
-                                  Text(
-                                    'Forwarded',
-                                    style: tkText(size: 12, color: t.muted).copyWith(fontStyle: FontStyle.italic),
+                                if (photo) ...[
+                                  if (over.isNotEmpty) Padding(padding: photoWords.copyWith(top: 5, bottom: 4), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: over)),
+                                  AttachmentView(
+                                    m: msg,
+                                    files: files,
+                                    other: other,
+                                    room: max - 2 * photoEdge,
+                                    corners: photoCorners(radius, words: under.isNotEmpty),
+                                    local: out?.file,
+                                    stamp: body.isEmpty ? stamp : null,
                                   ),
-                                if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other),
-                                // The first link's card, at the top as on WhatsApp.
-                                if (msg.preview != null && out == null)
-                                  LinkPreviewCard(
-                                    preview: msg.preview!,
-                                    transport: files.transport,
-                                    path: '/v1/link-chats/${Uri.encodeComponent(msg.link)}/previews/${Uri.encodeComponent(msg.id)}',
-                                  ),
-                                if (msg.attachment != null) AttachmentView(m: msg, files: files, other: other, room: max - 24, local: out?.file, stamp: voiceOnly ? stamp : null),
-                                if (body.isNotEmpty) text,
-                                // Conversation.tsx: the invoices, bills and orders it
-                                // names, each as its card, read now.
-                                if (refs != null)
-                                  for (final x in docMentions(msg.mentions))
-                                    RefCard(
-                                      key: ValueKey('${x.kind}:${x.name}'),
-                                      auth: refs!.auth,
-                                      now: now,
-                                      load: () => refs!.auth.api.linkChatCard(link: refs!.link, kind: x.kind, name: x.name),
-                                    ),
-                                if (!inline && !voiceOnly)
-                                  Padding(
-                                    // `.stamp { margin-top: 1px }`, which collapses
-                                    // into an attachment's larger bottom margin.
-                                    padding: EdgeInsets.only(top: msg.attachment != null && body.isEmpty ? 0 : 1),
-                                    child: Align(alignment: Alignment.centerRight, child: stamp),
-                                  ),
+                                  if (under.isNotEmpty) Padding(padding: photoWords.copyWith(top: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: under)),
+                                ] else ...[
+                                  ...over,
+                                  if (msg.attachment != null) AttachmentView(m: msg, files: files, other: other, room: max - 24, local: out?.file, stamp: voiceOnly ? stamp : null),
+                                  ...under,
+                                ],
                               ],
                             ),
                           ),
@@ -2672,7 +2698,8 @@ class _Quote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final line = previewLine(
+    // Whose it is is said over it: never "You" twice.
+    final line = listPreview(
       LinkMessage(id: reply.pairId, link: '', mine: reply.mine, kind: reply.kind, body: reply.body, card: reply.card, createdAt: DateTime(2000)),
       other,
     );

@@ -13,7 +13,8 @@ import 'filters.dart' show TkChoiceChips;
 import 'icon.dart' show TkIcon;
 import 'list.dart' show TkEmpty;
 import 'look.dart' show TkFace;
-import 'mobile.dart' show TkListRow, TkPanel, tkInitials, tkWordsWide;
+import 'kit.dart' show TkPress;
+import 'mobile.dart' show TkListRow, TkPanel, TkRoundTick, tkInitials, tkWordsWide;
 import 'open.dart';
 import 'open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import 'open_pay.dart' show TkTaskRing;
@@ -213,6 +214,114 @@ class TkEndGoes extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [Text(words, style: tkOpenAmount(color: TkTheme.tokens(context).text)), const SizedBox(width: 10), const TkGoes()],
   );
+}
+
+/// One look to choose (Settings, Appearance): a small phone as it will be, in
+/// the app's own colours, its name and a round tick. [light] and [dark] both:
+/// half and half, as the phone is set.
+class TkLookChoice extends StatelessWidget {
+  const TkLookChoice({super.key, required this.label, required this.light, required this.dark, required this.on, required this.onTap});
+  final String label;
+  final bool light;
+  final bool dark;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    return Semantics(
+      container: true,
+      inMutuallyExclusiveGroup: true,
+      checked: on,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        onTap: onTap,
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: still ? Duration.zero : const Duration(milliseconds: 180),
+              curve: Curves.easeOut,
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: look.accent.withValues(alpha: on ? 1 : 0), width: 2),
+              ),
+              child: AspectRatio(
+                aspectRatio: 0.62,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: CustomPaint(painter: _SmallPhone(light: light, dark: dark, edge: look.line)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label, maxLines: 1, style: tkText(size: 15, weight: on ? 600 : 500, color: TkTheme.tokens(context).text)),
+            ),
+            const SizedBox(height: 8),
+            TkRoundTick(on),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The small phone of a [TkLookChoice]: the green top with its figure, rows
+/// with their faces, a button at the foot.
+class _SmallPhone extends CustomPainter {
+  const _SmallPhone({required this.light, required this.dark, required this.edge});
+  final bool light;
+  final bool dark;
+  final Color edge;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    void draw(TkTokens t, TkLook look) {
+      Paint p(Color c) => Paint()..color = c;
+      RRect r(double x, double y, double w, double h, double q) =>
+          RRect.fromRectAndRadius(Rect.fromLTWH(s.width * x, s.height * y, s.width * w, s.height * h), Radius.circular(q));
+      canvas
+        ..drawRect(Offset.zero & s, p(look.ground))
+        ..drawRRect(
+          RRect.fromRectAndCorners(Rect.fromLTWH(0, 0, s.width, s.height * 0.36), bottomLeft: const Radius.circular(14), bottomRight: const Radius.circular(14)),
+          p(TkPine.ground),
+        )
+        ..drawRRect(r(0.12, 0.1, 0.34, 0.028, 2), p(TkPine.soft))
+        ..drawRRect(r(0.12, 0.165, 0.56, 0.055, 3), p(TkPine.white))
+        ..drawRRect(r(0.12, 0.27, 0.26, 0.026, 2), p(TkPine.good));
+      for (final (i, c) in [look.lime, look.blue, look.orange].indexed) {
+        final y = 0.45 + i * 0.145;
+        canvas
+          ..drawCircle(Offset(s.width * 0.2, s.height * (y + 0.035)), s.width * 0.08, p(Color.alphaBlend(c.withValues(alpha: 0.3), look.ground)))
+          ..drawRRect(r(0.36, y + 0.005, 0.34, 0.026, 2), p(t.text))
+          ..drawRRect(r(0.36, y + 0.05, 0.48, 0.022, 2), p(t.muted.withValues(alpha: 0.45)));
+      }
+      canvas.drawRRect(r(0.12, 0.9, 0.76, 0.05, 6), p(look.accent));
+    }
+
+    if (light) draw(tkLight, tkLookOpenLight);
+    if (dark) {
+      canvas.save();
+      if (light) canvas.clipPath(Path()..addPolygon([Offset(s.width, 0), Offset(s.width, s.height), Offset(0, s.height)], true));
+      draw(tkDark, tkLookOpenDark);
+      canvas.restore();
+    }
+    canvas.drawRRect(
+      RRect.fromRectAndRadius((Offset.zero & s).deflate(0.5), const Radius.circular(16)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = edge,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SmallPhone old) => old.light != light || old.dark != dark || old.edge != edge;
 }
 
 /// One step of [TkStepsDown]: what to do, a line under it, a short action at

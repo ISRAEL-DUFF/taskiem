@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3): every
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3): every
 // customer with an open invoice, whoever they are to the invoices (a
 // customer of the book, a phone's, an email's or a key's), not only the
 // book's and the phones' that the name lookup knew. A customer whose

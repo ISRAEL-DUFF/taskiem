@@ -18,9 +18,11 @@ import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/composer.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/file_card.dart' show PdfViewerScreen, pdfPages;
+import 'package:taskiem/kit/photo_bubble.dart' show PhotoStamp;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _link = '828e255f-dc0f-4dd3-bb19-0ba2764778d3';
@@ -327,6 +329,53 @@ void main() {
     expect(fileSize(13050), '13 KB');
     expect(fileSize(1500000), '1.4 MB');
     expect(fileSize(10), '1 KB');
+  });
+
+  testWidgets('a photo fills its bubble: its words under it as wide, the time on it with none, a tall one from its top; an answer says You once', (t) async {
+    final form = File('test/samples/order-form.webp').readAsBytesSync(), rice = File('test/samples/rice.webp').readAsBytesSync();
+    Map<String, dynamic> msg(String id, bool mine, int min, {String? body, (int, int)? photo, Map<String, dynamic>? reply}) => {
+      'id': id, 'link': _link, 'mine': mine, 'kind': 'text', 'body': ?body, 'sender_name': mine ? 'Ada' : 'Funke', 'reply': ?reply,
+      if (photo != null) 'attachment': {'kind': 'photo', 'type': 'image/webp', 'size': 90000, 'name': '$id.webp', 'w': photo.$1, 'h': photo.$2},
+      if (mine) 'read_at': '2026-11-11T12:58:00Z',
+      'created_at': '2026-11-11T12:$min:00Z',
+    };
+    await open(t, also: (req) async {
+      if (req.method != 'GET') return null;
+      final p = req.url.path;
+      if (p.endsWith('/messages')) {
+        return http.Response(jsonEncode({'messages': [
+          msg('m1', false, 40, photo: (546, 1132), body: 'I don’t really understand what “Pick up only” means here.'),
+          msg('m2', true, 44, photo: (720, 480)),
+          msg('m3', false, 46, body: 'Send me three of these', reply: {'pair_id': 'm0', 'mine': true, 'kind': 'text', 'body': 'We have the 50 kg'}),
+        ]}), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      }
+      if (p.contains('/files/')) return http.Response.bytes(p.endsWith('m1') ? form : rice, 200, headers: {'content-type': 'image/webp'});
+      return null;
+    });
+    await settle(t);
+    await settle(t);
+    await t.pumpAndSettle();
+    final photos = find.byType(ChatPhoto);
+    expect(photos, findsNWidgets(2));
+    final tall = t.getSize(photos.first), wide = t.getSize(photos.last);
+    expect(tall.width, wide.width, reason: 'every photo as wide');
+    expect(tall.height / tall.width, closeTo(1.28, 0.01), reason: 'a very tall one, its top');
+    expect(wide.height / wide.width, closeTo(2 / 3, 0.01), reason: 'all of it');
+    // Its words, in the photo's width.
+    final words = t.getRect(find.textContaining('Pick up only'));
+    final at = t.getRect(photos.first);
+    expect(words.left, greaterThanOrEqualTo(at.left));
+    expect(words.right, lessThanOrEqualTo(at.right));
+    // The time: on the photo with no words, under the words with some.
+    expect(find.descendant(of: photos.last, matching: find.bySemanticsLabel('Read')), findsOneWidget);
+    expect(find.descendant(of: photos.first, matching: find.byType(PhotoStamp)), findsNothing);
+    // The answer: whose it is once.
+    expect(find.text('We have the 50 kg'), findsOneWidget);
+    expect(find.text('You: We have the 50 kg'), findsNothing);
+    await looks(t, 'chat-photos');
+    await t.tap(photos.last);
+    await t.pumpAndSettle();
+    expect(find.byType(InteractiveViewer), findsOneWidget);
   });
 }
 

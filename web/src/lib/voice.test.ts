@@ -75,7 +75,7 @@ describe("voice words", () => {
     expect(voiceFirstOf({ id: "a" })).toBe("a");
     expect(voiceSeePath("money")).toBe("/money");
     expect(voiceSeePath("bills")).toBe("/bills");
-    expect(voiceSeeWords("owing")).toBe("See who owes you");
+    expect(voiceSeeWords("owing")).toBe("See your debtors");
     expect(voiceSeeWords(undefined)).toBe("See it");
     // A page asked for by name (VT7), and only one of this app's.
     expect(voiceSeePath("page", "name=Payroll&path=%2Fpayroll")).toBe("/payroll");

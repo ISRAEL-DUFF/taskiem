@@ -29,7 +29,7 @@ order, Discover with a category, its Filters and its area, a product, a
 service, a business's page, and Settings; then **money owed and sales**
 (24 December 2026): Invoices, one invoice and its sheets (query, amend,
 void, a payment they say they made), a new invoice, Invoice settings, To
-match, Who owes you with a customer's sheet, Someone paid and a new debt, a
+match, Debtors with a customer's sheet, Someone paid and a new debt, a
 chat's Sales and Purchases, one sale, the statement, a receipt, a credit note
 and a recorded sale; then **products, stock, bookings and suppliers**
 (24 December 2026): Products and one product with all its sheets, price
@@ -101,7 +101,7 @@ pushed from an open screen is not under its `TkOpen`.
 | One order | The customer (face 60, their name at 24) and the total (26, how it is paid under it) lead; **Show** beside "Details hidden"; Call, WhatsApp, Map and Email as bare icons between two lines once shown. Then where it stands (22, amber while it waits, red when money is owed back) with its time at the end, and how far it has gone as a bar in parts (`TkSteps`). What they ordered with each thing's drawing or letter (`TkItemArt`), the total at 26. Not paid: a word under the total, all of it as Payment in About this order. **Cancel order** is last on the page; Take it back and Invoice this order are in the head's one ⋯ |
 | Transactions | All, Money in, Money out as words over one line, **Filter** at its end with how many are on; in and out side by side (`txInOut`), the net and what is pending under a line |
 | One transaction | A receipt: the mark on a round of 68, the amount at 40 (the one figure as large as that: the page is about nothing else), its state and when on one line; its lines between two dashed ones (`TkOpenLine(dashed:)`), Copy beside the reference, Show beside the payer (`TkInWords`); what happened down a line (`TkRail`); **Share receipt** fixed at the foot. Not matched yet: **Match** is the filled button, Not for an invoice… under it, and Share receipt is in words at the foot |
-| Money | The green holds the periods, the net, money in and money out, and the bars (`MoneyBars`): in and out side by side, the picked one lit. **Where it came from** is one list with what was By channel: a bar of shares, then every channel as its key (`TkKeyDot`) with its share, what went out, fees, movements and what is pending; one that only paid out is there with no share. Go to as bare icons |
+| Money | The green holds the periods, the net, money in and money out, and the bars (`MoneyBars`): in and out side by side, the picked one lit; **See the figures** is a sheet (`MoneyFigures`): a small table of the hours (or days) that had money, the newest first, In and Out, the total, and the quiet ones in one line; with large figures or large text In and Out go under the hour, whole. A period with no money says "No money in or out yet today" in place of the bars. **Where it came from** is one list with what was By channel: a bar of shares, then every channel as its key (`TkKeyDot`) with its share, what went out, fees, movements and what is pending; one that only paid out is there with no share. Go to as bare icons |
 | A field | What is typed on a line of the page (19), its name over it in quiet words (14), its hint under it; the line in the page's own mark while it is typed in, red when wrong; no box. What acts on it (Saved) at the line's end in words; the bank's name for a number under it with its tick (`TkCheckedName`). **How much?** is large (31, Inter, bold, the ₦ green right against it), its thousands apart as it is typed (`NairaGroups`), smaller as it grows, never out of sight. Choices are pills with a line round each, the one chosen filled |
 | A note on a page (`TkCallout`) | No box: a bare icon, its words, amber or red only where it warns or failed |
 | Confirming money, and after (`TkReceiptTop`, `TkReceiptLines`, `TkReceiptWords`) | As one transaction's receipt: who it goes to (a face of 68) or how it stands (a mark on a pale round), a few words, the amount at 40, the name at 21, the bank; the lines between two dashed ones; what to look at first in amber; how it is confirmed; then **After paying** as rows. A meter's token on one line at 25.5 with Copy |
@@ -125,7 +125,7 @@ pushed from an open screen is not under its `TkOpen`.
 | A page about what is owed or sold (`TkMoneyTop`, `TkMoneyShares`) | On the green: what the figure is with how many or how late at its end, the figure at 38, a line under it, what is late in amber; then a bar of shares with a line for each (Paid, Still owed). The cards of these in a chat stay the chat's own |
 | Invoices | What is owed on the green with how much is late; the states as words over a line; each customer's face, the invoice, when it is due and the amount left |
 | One invoice | What is left on the green, or a receipt's top once nothing is; the lines and the total, the customer's face, the payments, Messages about it. **Edit** and **Void** are under ⋯; amending and voiding each ask in a sheet |
-| Who owes you | The total on the green with how many owe and how much is late; Everyone, Late, Due soon as words over a line; a row a customer. A customer's sheet: the face, Owes at 40, what they owe, **Record payment**, then Send a reminder and Merge in words |
+| Debtors | The total on the green with how many owe and how much is late; Everyone, Late, Due soon as words over a line; a row a customer. A customer's sheet: the face, Owes at 40, what they owe, **Record payment**, then Send a reminder and Merge in words |
 | Someone paid | Received at 31, how as pills, what it pays with **Choose**, and Still owing after this |
 | A chat's Sales | On the green, Sales and Purchases where they trade both ways, over what was sold (or bought), paid and still owed; the credit as a row; the months as sections, a cancelled sale's amount struck |
 | One sale (`TkStageBar`, `TkTimeline`) | What it was, the amount at 38 with how it stands at its end in colour; the stages as a thick bar in parts; **What happened** as a dot a step down a line, each with its time, its document's facts as plain lines and View … in words; what is left once more at the foot (26). **See in chat** in words beside the one filled button |
@@ -398,7 +398,7 @@ and agreed, calm still:
   - Orders to suppliers: "Sent · 2 bags Rice 50kg", what is owed at the
     end, else the day. Every order opens its page, on Taskiem or not; its
     number, the time, who confirmed it and that it is paid are there.
-  - Who owes you: the name on one line, whole on the page it opens.
+  - Debtors: the name on one line, whole on the page it opens.
   - Results' classes: "Ready to check · 30 students"; who approved or
     published is on the class's page.
   - School clearance: "By override · Primary 4", "until 4 Dec". The reason
@@ -2506,7 +2506,10 @@ Settings is one list on the ground (`lib/screens/signed_in.dart`):
   - What this phone tells you, which opens the rest;
   - App lock as a switch: on locks every time Taskiem opens; the row opens
     the choice of when (at once, after a minute, after half an hour).
-- Appearance as a switch of three.
+- Appearance is a row that says the look (Light, Dark, Automatic) and opens
+  a sheet of three small phones (`TkLookChoice`), each as it will look, with a
+  round tick (the founder, 27 December 2026: not chips, which broke over two
+  lines). The app changes at once and the sheet stays.
 - Signing in: Passkeys and Your phones, each with its count, and PIN.
 - The chats you work from: WhatsApp, Telegram and Slack, each with
   whether it is linked.
@@ -3145,6 +3148,21 @@ Built 21 November 2026 in the same look, from the payments flow's part 1
   step (Pay the next one, Pay the rest, Get a new number) is the card's
   pine button; I need longer is a bold link.
 
+### A photo in a chat (27 December 2026)
+
+As WhatsApp's, in every chat (`kit/photo_bubble.dart`, `ChatPhoto`):
+
+- The photo fills its bubble with 3 px of the bubble's colour round it; the
+  bubble is three quarters of the chat's width (320 at most) and never wider
+  than its photo.
+- Shown whole, but a very tall one (a phone's screen, a form) shows its top, to
+  1.28 times as tall as wide. A tap opens all of it.
+- Its words go under it in the same width, the time at their end. With no words
+  the time and ticks are on the photo, white over a soft shade.
+- Before it has loaded, a soft colour in its place; it fades in.
+- A message answered says whose it is once: "You" over the quote, not "You: "
+  again in it.
+
 ## The school, as drawn
 
 A school's people get the school on the phone as it was drawn (drawn first, then built to the drawing, each screen compared at 340 px in light and dark). Nothing here is new on the server except the three chat additions at the end; every screen reads and sends what the web's Schools pages do (`docs/spec/schools.md`).
@@ -3189,13 +3207,18 @@ As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.
 - **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."
 - **From the wallet**, a person confirms as any payment (`payFromWallet`). A business's bill opens the PIN sheet: "Pay ₦1,400 to Kola Supplies", "For bill INV-0008 · From your Taskiem wallet", then "✓ Taskiem wallet to Taskiem wallet · Free · Arrives at once" in the accent, or the bank's words with the fee in a soft box; Wallet now and After paying; the amber warning when a transfer number is open; the dots and the pad, the fingerprint key where the phone has it, "Use passkey" and Forgot PIN? (one under the other with large text). Over the PIN's limit, one button for the passkey. A changed route shows the sheet again, saying so first.
 
-## Who owes you (18 December 2026)
+## Debtors (18 December 2026)
+
+Called "Who owes you" until 27 December 2026: one short word everywhere it is
+a name (the topic, the menu row, the card, the page, on the phone, the web and
+WhatsApp). Sentences and questions keep theirs ("Who owes you?", "Nobody owes
+you anything").
 
 As drawn with the founder (17 December 2026; docs/spec/app-finishing-touches.md, items 2 and 3, drawings 1 to 10). The phone app (`chat/owing.dart`) and the web chat (`ChatOwing.tsx`) draw the same.
 
 - **The customer picker** in Someone owes you and Send a customer their balance (a form field the server marks `picker: customer`): typing searches the customers, a row each with their face, name and "Owes ₦55,000 · 1 debt" (red when late, amber when due soon). A name that is no one's exactly says "No customer is called that. Did you mean" over the close ones, then "No, a new customer “…”" last (Someone owes you only). Picked, the customer sits in a soft box with Change. The form sends the customer's id; what was asked is shown by name. The buttons say what they do: Save debt, Send.
 - **Someone paid** is its own sheet: the customer with what they owe and how late, How much? with ₦, Cash or Transfer (Cash first; a transfer asks which account), then "It pays" (oldest first, Choose to pay one first): each invoice with its due date, how late in red, the amount and "Paid in full" or "₦5,000 of it" in the accent; money over what they owe in a note ("kept as credit for ispend, taken off their next invoice"); "Still owing after this" over the buttons; the button "Record ₦17,000". Recorded from the Taskiem chat, its card lands there.
-- **The Who owes you card** under "who owes me", on the phone a page of a debt book ("Paper slips"): "Who owes you", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
+- **The Debtors card** under "who owes me", on the phone a page of a debt book ("Paper slips"): "Debtors", the total as the figure, "5 customers · 1 late", a row each, late first (red "38 days late"), then the biggest; due soon in amber ("due Fri"). One due by a time says it: "Late since 5:00 pm" in red from that time, "Today, 5:00 pm" in amber (24 December 2026). Two who may be one: "X and Y may be the same customer." with Merge (the owner only; which name to keep is asked, Undo after). Remind all (asks "Send to N customers?") and Record payment, side by side. It reads the list live, so it is right whenever the chat is read.
 - **A row tapped**: the customer's sheet: their face, "Owes ₦55,000", debts, how late, their number masked; What they owe, a row each (what for, the invoice, due, late); Record payment, Send a reminder (asked first), Merge with another customer (the owner).
 - **Payment recorded**: "Payment recorded", the amount, "From ispend · Transfer"; each invoice it paid ("Paid" in the accent, or "Part paid"); "Kept as credit"; "ispend owes nothing now."; Undo (asked first; undone, the figure struck and "Payment undone" in red) and Receipt (the invoice's receipt, to read or share: receipts go to the customer by themselves, so nothing is sent twice).
 
@@ -3230,7 +3253,7 @@ plain head icon.
 
 The review, 22 December 2026 (selling, pages a business makes, chats
 around the edges, the business's settings): Stock's + a plain head icon;
-a long name on Who owes you said whole; a page's only list or board has
+a long name on Debtors said whole; a page's only list or board has
 its name under the page's title, its groups headed by their own names
 (Open, Done), a board's "Tap a card…" under ⋯; a row's amber state grey
 (red and the page's other colours kept); one money column at the row's

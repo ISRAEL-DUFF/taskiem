@@ -33,6 +33,7 @@ import {
   merge,
   paperPDF,
   previewLine,
+  quoteLine,
   receiptFacts,
   REACTIONS,
   reactionWords,
@@ -1003,7 +1004,7 @@ function Bubble({
         >
           <span className="quote-who">{m.reply.mine ? "You" : other}</span>
           <span className="quote-text">
-            {previewLine({ ...m.reply, mine: m.reply.mine }, other)}
+            {quoteLine(m.reply, other)}
           </span>
         </button>
       )}
@@ -1011,7 +1012,7 @@ function Bubble({
         <span className="quote" data-testid="chat-quote">
           <span className="quote-who">{m.reply.mine ? "You" : other}</span>
           <span className="quote-text">
-            {previewLine({ ...m.reply, mine: m.reply.mine }, other)}
+            {quoteLine(m.reply, other)}
           </span>
         </span>
       )}

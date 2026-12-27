@@ -54,7 +54,7 @@ var officePages = []chatPage{
 	{"pricelists", "/storefront/price-lists", "Price lists", []string{"price lists", "price list"}, permIn(PermStorefrontManage, areas.Links)},
 	{"storefront", "/storefront", "Storefront", []string{"storefront", "online shop", "shop", "store", "online store", "shop settings", "website", "catalogue", "products", "product"}, permIn(PermStorefrontManage, areas.Storefront)},
 	{"money", "/money", "Money", []string{"money", "sales", "cash", "finances", "finance", "accounts", "books", "expenses", "spending"}, permIn(PermInvoiceRead, areas.Money)},
-	{"owed", "/money/owed", "Who owes you", []string{"debts", "debtors", "who owes me", "who owes us", "debt book", "credit"}, permIn(PermInvoiceRead, areas.Money)},
+	{"owed", "/money/owed", "Debtors", []string{"debts", "who owes you", "who owes me", "who owes us", "debt book", "credit"}, permIn(PermInvoiceRead, areas.Money)},
 	{"transactions", "/money/transactions", "Transactions", []string{"transactions", "transaction history"}, permIn(PermInvoiceRead, areas.Money)},
 	{"wallet", "/money/wallet", "Wallet", []string{"wallet", "balance", "business wallet"}, permIn(PermInvoiceRead, areas.Money)},
 	{"invoices", "/invoices", "Invoices", []string{"invoices", "invoice"}, permIn(PermInvoiceRead, areas.Money)},

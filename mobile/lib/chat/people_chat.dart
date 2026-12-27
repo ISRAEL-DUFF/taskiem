@@ -32,6 +32,7 @@ import '../app/phone.dart' show showPhone;
 import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkOpen;
 import '../kit/open_chats.dart' show TkAgree;
@@ -1436,9 +1437,8 @@ class PeopleTicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     if (sending) return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
-    if (status == 'read' && readTicks) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead));
+    if (status == 'read' && readTicks) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: TkPhotoInk.read(context)));
     if (status == 'read' || status == 'delivered') return Semantics(label: 'Delivered', child: TkIcon('tick-double', size: 16, stroke: 2, color: meta));
     return Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta));
   }
@@ -1511,7 +1511,7 @@ class PeopleBubble extends StatelessWidget {
     final slip = c != null || (!deleted && m.location != null);
     final meta = mine && !slip ? t.chatOutMeta : t.muted;
     final ink = t.text;
-    final stamp = Row(
+    final stamp = StampInk(meta: meta, builder: (meta) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (m.starred == true) ...[Semantics(label: 'Starred', child: TkIcon('star', size: 12, stroke: 2, color: meta)), const SizedBox(width: 3)],
@@ -1519,7 +1519,7 @@ class PeopleBubble extends StatelessWidget {
         Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
         if (mine) ...[const SizedBox(width: 4), line.failed ? const NotSentMark() : PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
       ],
-    );
+    ));
     final forwarded = m.forwarded == true && !deleted
         ? Text(m.forwardedMany == true ? 'Forwarded many times' : 'Forwarded', style: tkText(size: 12, color: meta).copyWith(fontStyle: FontStyle.italic))
         : null;
@@ -1556,24 +1556,30 @@ class PeopleBubble extends StatelessWidget {
       shown = LayoutBuilder(
         builder: (context, box) {
           final room = (box.maxWidth * 0.78 - 24).clamp(120.0, 360.0);
+          final photo = a != null && AttachmentView.photo(a.kind, line.file);
           return BubbleFrame(
             mine: mine,
             first: first,
             last: last,
             stamp: stamp,
             inline: false,
+            photo: photo
+                ? (width, corners, stamp) => AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: width, corners: corners, stamp: stamp, local: line.file)
+                : null,
+            under: [
+              if (deleted)
+                Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
+              else if (words.isNotEmpty)
+                // Web addresses open in the browser tab; @mentions keep their mark.
+                LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink), plain: spans),
+            ],
             children: [
               ?head,
               ?forwarded,
               ?q,
               // The first link's card, at the top as on WhatsApp.
               if (m.preview != null && !deleted && !line.local) LinkPreviewCard(preview: m.preview!, transport: files.transport, path: previewPath),
-              if (a != null) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
-              if (deleted)
-                Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
-              else if (words.isNotEmpty)
-                // Web addresses open in the browser tab; @mentions keep their mark.
-                LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink), plain: spans),
+              if (a != null && !photo) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
             ],
           );
         },

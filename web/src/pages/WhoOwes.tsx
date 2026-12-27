@@ -10,7 +10,7 @@ import { EmptyState, ErrorBox, PageHeader, Skeleton } from "../ui";
 import { CustomerOwingSheet, DebtorRow, SomeonePaidSheet, remindAllDebtors } from "./ChatOwing";
 import { useConfirm } from "./ConfirmSheet";
 
-// Who owes you, all of it (the founder's drawing of 19 December 2026; the
+// Debtors, all of it (the founder's drawing of 19 December 2026; the
 // chat's card shows four and opens this): the total on pine, a search by
 // name or number, chips for Late, Due soon and Biggest first, 20 rows then
 // Show more. A row opens the customer, as on the card.
@@ -54,8 +54,8 @@ export function WhoOwesPage() {
           Money
         </Link>
       </p>
-      <PageHeader title="Who owes you" />
-      {!list && !error && <Skeleton rows={4} label="Loading who owes you…" />}
+      <PageHeader title="Debtors" />
+      {!list && !error && <Skeleton rows={4} label="Loading your debtors…" />}
       <ErrorBox error={error} />
       {list && (
         <>
@@ -95,7 +95,7 @@ export function WhoOwesPage() {
               {found.length === 0 ? (
                 <p className="sub owed-none">{search.trim() ? `No one who owes matches “${search.trim()}”.` : "No one here now."}</p>
               ) : (
-                <ul className="tk-owing-rows" aria-label="Who owes you" data-testid="owed-rows">
+                <ul className="tk-owing-rows" aria-label="Debtors" data-testid="owed-rows">
                   {shown.map((d) => (
                     <DebtorRow key={d.customer_id} d={d} amount onPick={() => setOpen(d)} />
                   ))}

@@ -400,4 +400,23 @@ void main() {
     final link = t.getSemantics(find.bySemanticsLabel('Link Telegram'));
     expect(link.flagsCollection.isEnabled, isNot(true), reason: 'nothing to press with');
   });
+
+  testWidgets('Appearance: one line saying the look; its sheet changes it at once and stays', (t) async {
+    final o = await open(t, user: {'id': 'u1', 'name': 'Ada Obi', 'email': 'ada@kitchen.ng', 'phone': '+2348031239001'});
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    expect(find.text('Light'), findsOneWidget);
+    expect(find.text('Dark'), findsNothing);
+    await t.tap(find.text('Appearance'));
+    await t.pumpAndSettle();
+    await looks(t, 'settings-appearance');
+    await t.tap(find.bySemanticsLabel('Automatic'));
+    await t.pumpAndSettle();
+    expect(o.prefs.theme, ThemeChoice.system);
+    expect(t.getSemantics(find.bySemanticsLabel('Automatic')), isSemantics(isChecked: true, isInMutuallyExclusiveGroup: true));
+    expect(find.text('Automatic follows your phone’s own setting.'), findsOneWidget, reason: 'the sheet stays');
+    await t.tap(find.bySemanticsLabel('Close').first);
+    await t.pumpAndSettle();
+    expect(find.text('Automatic'), findsOneWidget);
+  });
 }

@@ -74,6 +74,9 @@ class TkPine extends StatelessWidget {
 
   static const white = Color(0xFFFFFFFF);
 
+  /// The green as one colour (a small picture of the app).
+  static const ground = Color(0xFF0D4431);
+
   /// Words that wait on the green (a label, a date).
   static const soft = Color(0xFFB5CDBF);
 

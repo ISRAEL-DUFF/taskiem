@@ -9,7 +9,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/sender"
 )
 
-// Who owes you through the API (docs/spec/app-finishing-touches.md, items
+// Debtors through the API (docs/spec/app-finishing-touches.md, items
 // 2 and 3): the list, late first, with merges suggested to the owner; a
 // name typed roughly found; a debt recorded for a new name and for the
 // tester's ispend, known only by the email an invoice went to; a payment

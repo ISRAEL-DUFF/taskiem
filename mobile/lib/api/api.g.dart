@@ -3359,7 +3359,7 @@ class TaskiemApi {
     await _t.send('GET', '/v1/me/taskiem-chat/stream', headers: {'Last-Event-ID': ?lastEventId});
   }
 
-  /// Who owes you (`GET /v1/debtors`)
+  /// Debtors (`GET /v1/debtors`)
   Future<ListDebtorsResponse> listDebtors({String? reveal}) async {
     final j = await _t.send('GET', '/v1/debtors', query: {'reveal': ?reveal});
     return ListDebtorsResponse.fromJson(j as Map<String, dynamic>);
@@ -7814,9 +7814,9 @@ class TaskiemMessage {
   /// /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day's
   /// orders (one card a day, written with its first order to those who work the
   /// orders), its text the OrderDayCard JSON, the day's counts when the chat is
-  /// read and, once the day has ended, closed; debtors the Who owes you card
-  /// under the answer to "who owes me", its text JSON `{total_kobo, count}` as
-  /// it was asked, the list read live with GET /v1/debtors; debt_paid a payment
+  /// read and, once the day has ended, closed; debtors the Debtors card under
+  /// the answer to "who owes me", its text JSON `{total_kobo, count}` as it was
+  /// asked, the list read live with GET /v1/debtors; debt_paid a payment
   /// recorded in the chat, its text JSON with `entry_id`, `customer_id`,
   /// `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`,
   /// `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe),
@@ -33146,7 +33146,7 @@ class ListDebtorsResponse {
       };
 }
 
-/// A customer who owes, as Who owes you shows them
+/// A customer who owes, as Debtors shows them
 class Debtor {
   const Debtor({this.book, required this.creditKobo, required this.customerId, required this.daysLate, required this.dueSoon, this.email, this.from, this.late, required this.name, this.oldestDue, this.oldestTime, required this.open, required this.owedKobo, this.phone, this.score});
 

@@ -1177,7 +1177,7 @@ button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex;
 button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
 button.tk-filters-clearall:disabled { opacity: 0.5; }
 
-/* ---------- Who owes you (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
+/* ---------- Debtors (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
 
 .tk-owing { gap: 2px; }
 .tk-owing-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -1276,7 +1276,7 @@ button.tk-owing-row { cursor: pointer; }
 .tk-foot-two.stack > * { flex: none; }
 .tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }
 
-/* The Who owes you card's ✕, and the card folded into one line (drawn 19 December 2026). */
+/* The Debtors card's ✕, and the card folded into one line (drawn 19 December 2026). */
 .tk-owing { position: relative; }
 button.tk-owing-close, button.tk-owing-close:hover:not(:disabled) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
 button.tk-owing-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
@@ -1287,7 +1287,7 @@ p.tk-owing-folded { margin: 0; max-width: 420px; align-items: center; gap: 12px;
 p.tk-owing-folded:hover { background: var(--panel); }
 .tk-owing-folded .link { flex: none; font-weight: 600; }
 
-/* The Who owes you page (WhoOwes.tsx). */
+/* The Debtors page (WhoOwes.tsx). */
 .owed-actions { margin: 0 0 12px; }
 .owed-card { padding: 14px 16px; }
 .owed-card .tk-search.owed-search { margin: 0 0 12px; }

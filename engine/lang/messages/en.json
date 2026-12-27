@@ -1355,7 +1355,7 @@
       "context": "The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
     "menu.owe.list": {
-      "text": "Who owes you",
+      "text": "Debtors",
       "reviewed": true,
       "context": "A menu row's title (api/chat_actions.go), at most 24 characters"
     },
@@ -1975,7 +1975,7 @@
       "context": "A topic of the chat's menus (api/chat_actions.go)"
     },
     "menu.topic.owe": {
-      "text": "Who owes you",
+      "text": "Debtors",
       "reviewed": true,
       "context": "A topic of the chat's menus (api/chat_actions.go)"
     },
@@ -7815,7 +7815,7 @@
       "context": "no one owes anything"
     },
     "wa.debt.who_head": {
-      "text": "Who owes you: {total} in all, from {count}.",
+      "text": "Debtors: {total} in all, from {count}.",
       "reviewed": true,
       "context": "who owes me: first line"
     },

@@ -48,7 +48,7 @@ Taskiem chat's history like everything else Taskiem did, so it is never lost.
 **In a business's chat** the answer is also left in that conversation as a
 **note only you see**, the same note "@Taskiem" leaves (kind `taskiem`, built 21
 November 2026). The other business never sees it. This is what makes the menu
-useful there: "Who owes you" while chatting with a customer, and the answer
+useful there: "Debtors" while chatting with a customer, and the answer
 stays under the conversation.
 
 The menu component is moved out of the chat so every place uses one: the web's

@@ -10,7 +10,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 )
 
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3): every
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3): every
 // customer with an open invoice is a debtor, whoever they are to it (the
 // book's, an email's, a phone's); the late first, the latest first, then
 // the rest biggest first; what they owe, on how many, how late, and due

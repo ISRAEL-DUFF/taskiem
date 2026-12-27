@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { accountChannel, dueDay, foldedLine, isFolded, isLate, owedFilter, owedSub, setFolded, lateWords, owesLine, parseDebtPaid, parseDebtors, partLine, pickedNames, rowLine, shownValue, type Debtor } from "./owing";
 
-// Who owes you's words, as the phone app's owing.dart says them.
+// Debtors' words, as the phone app's owing.dart says them.
 const now = new Date(2026, 11, 17, 22, 5);
 const d = (x: Partial<Debtor>): Debtor => ({ customer_id: "c", name: "Ada", owed_kobo: 0, open: 1, days_late: 0, due_soon: false, credit_kobo: 0, ...x });
 
-describe("who owes you", () => {
+describe("debtors", () => {
   it("says what a customer owes as drawn", () => {
     const sule = d({ name: "Suleiman", owed_kobo: 650_000, days_late: 38, oldest_due: "2026-11-09" });
     expect(lateWords(sule, now)).toBe("38 days late");
@@ -57,8 +57,8 @@ describe("who owes you", () => {
   it("says the total's line and the folded card as drawn", () => {
     expect(owedSub(48, 12)).toBe("48 customers · 12 late");
     expect(owedSub(1, 0)).toBe("1 customer");
-    expect(foldedLine(128_450_000, 48)).toBe("Who owes you · ₦1,284,500 · 48 customers");
-    expect(foldedLine(50_000, 1)).toBe("Who owes you · ₦500 · 1 customer");
+    expect(foldedLine(128_450_000, 48)).toBe("Debtors · ₦1,284,500 · 48 customers");
+    expect(foldedLine(50_000, 1)).toBe("Debtors · ₦500 · 1 customer");
   });
 
   it("finds by name or phone digits, and keeps late, due soon or biggest first", () => {

@@ -6,6 +6,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -21,6 +22,7 @@ import '../app/now_playing.dart';
 import '../app/store.dart' show keepMediaBytes, keptMedia;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/tap_area.dart';
 import '../theme/theme.dart';
 import 'file_card.dart';
@@ -253,13 +255,6 @@ class ChatFiles extends ChangeNotifier {
   }
 }
 
-/// `.bubble .chat-photo img { max-width: 100%; max-height: 320px }`: the
-/// photo's size in a bubble whose content is [room] wide.
-Size photoSize(Size natural, double room) {
-  final s = [1.0, room / natural.width, 320 / natural.height].reduce((a, b) => a < b ? a : b);
-  return Size(natural.width * s, natural.height * s);
-}
-
 /// Hands a file to the phone's share sheet, from where it opens in a
 /// viewer or is kept (the web downloads it). A test stands in for it.
 typedef FileHandOff = Future<void> Function(Uint8List bytes, String name, String type, Rect? from);
@@ -332,7 +327,7 @@ class _PhotoView extends StatelessWidget {
 
 /// The attachment in its bubble.
 class AttachmentView extends StatelessWidget {
-  const AttachmentView({super.key, required this.m, required this.files, required this.other, required this.room, this.local, this.stamp});
+  const AttachmentView({super.key, required this.m, required this.files, required this.other, required this.room, this.local, this.stamp, this.corners = const BorderRadius.all(Radius.circular(8))});
 
   final LinkMessage m;
 
@@ -342,11 +337,18 @@ class AttachmentView extends StatelessWidget {
   final ChatFiles files;
   final String other;
 
-  /// The width the bubble's content may take.
+  /// The width the bubble's content may take; a photo is as wide.
   final double room;
 
-  /// A voice note's time and ticks, at the end of its row (as drawn).
+  /// The time and ticks: a voice note's at the end of its row (as drawn), a
+  /// photo's with no words on the photo.
   final Widget? stamp;
+
+  /// A photo's corners in its bubble ([photoCorners]).
+  final BorderRadius corners;
+
+  /// Whether it is drawn as a photo, filling its bubble.
+  static bool photo(String? kind, PickedFile? local) => local != null ? local.photo : kind == 'photo';
 
   @override
   Widget build(BuildContext context) {
@@ -355,7 +357,7 @@ class AttachmentView extends StatelessWidget {
     final l = local;
     if (l != null) {
       if (l.photo) {
-        return _LocalPhoto(file: l, room: room);
+        return _LocalPhoto(file: l, room: room, corners: corners, stamp: stamp);
       }
       if (!l.voice) return FileCard(m: m, files: files, other: other, room: room, local: l);
       return _fileRow(t, a);
@@ -366,57 +368,18 @@ class AttachmentView extends StatelessWidget {
           listenable: files,
           builder: (context, _) {
             final f = files.of(m);
-            final size = f?.size;
-            if (f == null || size == null) {
-              // At its own proportions before it has loaded, a soft colour
-              // in its place, so the chat does not jump (§1.1); a photo
-              // sent before its size was kept takes no room, as before.
-              final w = a.w, h = a.h;
-              if (w == null || h == null || w <= 0 || h <= 0) return const SizedBox(height: 6);
-              final s = photoSize(Size(w.toDouble(), h.toDouble()), room);
-              return Padding(
-                padding: const EdgeInsets.only(top: 2, bottom: 4),
-                child: Container(width: s.width, height: s.height, decoration: BoxDecoration(color: t.chatSelect, borderRadius: BorderRadius.circular(8))),
-              );
-            }
-            final s = photoSize(size, room);
-            void open() => showPhoto(context, f.bytes, m.mine ? 'Your photo' : 'Photo from $other');
-            return Padding(
-              padding: const EdgeInsets.only(top: 2, bottom: 4),
-              child: Semantics(
-                image: true,
-                button: true,
-                label: m.mine ? 'Your photo' : 'Photo from $other',
-                onTapHint: 'Open it',
-                onTap: open,
-                // As wide as the photo is (up to the room), the picture at
-                // its start: a tall photo leaves the bubble as wide as the
-                // web's, which sizes it by the photo's own width.
-                child: GestureDetector(
-                  // Said above, as one node with its words.
-                  excludeFromSemantics: true,
-                  onTap: open,
-                  child: SizedBox(
-                  width: size.width < room ? size.width : room,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: Image.memory(
-                        f.bytes,
-                        width: s.width,
-                        height: s.height,
-                        // Decoded at the size it is shown, not the camera's.
-                        cacheWidth: (s.width * MediaQuery.devicePixelRatioOf(context)).round(),
-                        fit: BoxFit.fill,
-                        gaplessPlayback: true,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                ),
-                ),
-              ),
+            // At its own proportions before it has loaded, a soft colour in
+            // its place, so the chat does not jump (§1.1).
+            final w = a.w ?? 0, h = a.h ?? 0;
+            final label = m.mine ? 'Your photo' : 'Photo from $other';
+            return ChatPhoto(
+              bytes: f?.size == null ? null : f!.bytes,
+              natural: f?.size ?? (w > 0 && h > 0 ? Size(w.toDouble(), h.toDouble()) : null),
+              width: room,
+              corners: corners,
+              label: label,
+              onOpen: f?.size == null ? null : () => showPhoto(context, f!.bytes, label),
+              stamp: stamp,
             );
           },
         );
@@ -477,9 +440,11 @@ class AttachmentView extends StatelessWidget {
 
 /// Our photo on its way, from this phone's own copy.
 class _LocalPhoto extends StatefulWidget {
-  const _LocalPhoto({required this.file, required this.room});
+  const _LocalPhoto({required this.file, required this.room, required this.corners, this.stamp});
   final PickedFile file;
   final double room;
+  final BorderRadius corners;
+  final Widget? stamp;
 
   @override
   State<_LocalPhoto> createState() => _LocalPhotoState();
@@ -501,19 +466,74 @@ class _LocalPhotoState extends State<_LocalPhoto> {
 
   @override
   Widget build(BuildContext context) {
-    final size = _size;
-    if (size == null) return const SizedBox(height: 6);
-    final s = photoSize(size, widget.room);
-    return Padding(
-      padding: const EdgeInsets.only(top: 2, bottom: 4),
-      child: Semantics(
-        image: true,
-        label: 'Your photo',
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: Image.memory(widget.file.bytes, width: s.width, height: s.height, cacheWidth: (s.width * MediaQuery.devicePixelRatioOf(context)).round(), fit: BoxFit.fill, gaplessPlayback: true),
-        ),
+    return ChatPhoto(bytes: widget.file.bytes, natural: _size, width: widget.room, corners: widget.corners, label: 'Your photo', stamp: widget.stamp);
+  }
+}
+
+/// A photo filling its bubble ([width] wide), whole when tapped; before it
+/// has loaded, a soft colour in its place, the picture fading in over it.
+/// [stamp], with no words under it: the time and ticks, on the photo.
+class ChatPhoto extends StatelessWidget {
+  const ChatPhoto({super.key, required this.bytes, required this.natural, required this.width, required this.corners, required this.label, this.onOpen, this.stamp});
+  final Uint8List? bytes;
+
+  /// Its own size; not known until it has loaded, for one sent before its
+  /// size was kept.
+  final Size? natural;
+  final double width;
+  final BorderRadius corners;
+  final String label;
+  final VoidCallback? onOpen;
+  final Widget? stamp;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final own = natural ?? const Size(4, 3);
+    final s = photoSize(own, width);
+    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    // Decoded at the size it is shown, not the camera's: a wide one cut at
+    // its sides is wider than its place.
+    final shown = math.max(s.width, s.height * own.width / own.height);
+    final photo = ClipRRect(
+      borderRadius: corners,
+      child: Container(
+        width: s.width,
+        height: s.height,
+        color: t.chatSelect,
+        child: bytes == null || natural == null
+            ? null
+            : Image.memory(
+                bytes!,
+                width: s.width,
+                height: s.height,
+                cacheWidth: (shown * MediaQuery.devicePixelRatioOf(context)).round(),
+                fit: BoxFit.cover,
+                alignment: own.height > own.width ? Alignment.topCenter : Alignment.center,
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+                frameBuilder: (context, child, frame, sync) =>
+                    sync || still ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 180), curve: Curves.easeOut, child: child),
+              ),
       ),
+    );
+    final said = bytes == null
+        ? photo
+        : Semantics(
+            image: true,
+            button: onOpen != null,
+            label: label,
+            onTapHint: onOpen == null ? null : 'Open it',
+            onTap: onOpen,
+            // Said above, as one node with its words.
+            child: GestureDetector(excludeFromSemantics: true, onTap: onOpen, child: photo),
+          );
+    if (stamp == null) return said;
+    return Stack(
+      children: [
+        said,
+        Positioned(left: 0, right: 0, bottom: 0, child: PhotoStamp(stamp: stamp!, corners: corners)),
+      ],
     );
   }
 }

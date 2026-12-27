@@ -721,7 +721,7 @@ youRunChatAction
 youChatActionChoices
 youTaskiemStream
 
-# Who owes you: the card, the customer picker, a payment previewed and
+# Debtors: the card, the customer picker, a payment previewed and
 # recorded (and undone), reminders, merging (debtors.go;
 # docs/spec/app-finishing-touches.md, items 2 and 3)
 listDebtors

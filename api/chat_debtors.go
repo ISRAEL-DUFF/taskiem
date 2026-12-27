@@ -1050,7 +1050,7 @@ func (s *Server) waPaidNow(ctx context.Context, c *chat, d *chatDebt) error {
 	return nil
 }
 
-// debtCardKind reports whether a kept message is a Who owes you card:
+// debtCardKind reports whether a kept message is a Debtors card:
 // Taskiem's own JSON (amounts, ids), kept as it is.
 func debtCardKind(kind string) bool { return kind == "debtors" || kind == "debt_paid" }
 
@@ -1128,7 +1128,7 @@ func debtPaidCardOf(paid debtPaid, customer, name string, amount int64, how stri
 	return card
 }
 
-// keepDebtCard keeps a Who owes you card in the person's Taskiem
+// keepDebtCard keeps a Debtors card in the person's Taskiem
 // conversation, and, on the web, in the answer to the message.
 func (s *Server) keepDebtCard(ctx context.Context, c *chat, kind string, body any) {
 	if c.p == nil {
@@ -1420,7 +1420,7 @@ func (s *Server) waWhoOwes(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.debt.nobody"))
 	}
 	if c.tools || c.cards() {
-		// The Taskiem chat shows them as the Who owes you card, read live
+		// The Taskiem chat shows them as the Debtors card, read live
 		// (GET /v1/debtors): the late first, each to tap.
 		if err := c.say(ctx, s, c.t("wa.debt.who_head", "total", invoicing.Naira(total), "count", strconv.Itoa(count))); err != nil {
 			return err

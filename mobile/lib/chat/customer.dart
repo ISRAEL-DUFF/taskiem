@@ -36,6 +36,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/icon.dart';
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/mobile.dart' show TkChips, afterSlideIn;
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
@@ -1479,7 +1480,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     local: m.file,
                                     preview: m.m.preview,
                                     previewPath: '/v1/customer-chats/${Uri.encodeComponent(d.id)}/previews/${Uri.encodeComponent(m.id)}',
-                                    stamp: Row(
+                                    stamp: StampInk(meta: meta, builder: (meta) => Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         if (marked) LineMark(line: line, color: meta),
@@ -1487,7 +1488,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                         Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
                                         if (m.m.mine) ...[const SizedBox(width: 4), _Delivery(x: m, meta: meta)],
                                       ],
-                                    ),
+                                    )),
                                   )),
                                 )));
                               }
@@ -1631,14 +1632,13 @@ class _Delivery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final d = x.m.delivery;
     if (x.failed) return const NotSentMark();
     if (x.local || d == 'sending') return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
     return switch (d) {
-      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: t.danger))),
+      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: TkPhotoInk.danger(context)))),
       'delivered' => Semantics(label: 'Delivered', child: TkIcon('tick-double', size: 16, stroke: 2, color: meta)),
-      'read' => Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead)),
+      'read' => Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: TkPhotoInk.read(context))),
       _ => Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta)),
     };
   }

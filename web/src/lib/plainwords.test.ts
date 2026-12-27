@@ -214,7 +214,7 @@ const OWNER_FILES = [
   "pages/CustomerChat.tsx",
   "pages/CustomerOrders.tsx",
   "pages/ChatMoney.tsx",
-  // Who owes you: the chat's card and its page.
+  // Debtors: the chat's card and its page.
   "pages/ChatOwing.tsx",
   "pages/WhoOwes.tsx",
   "pages/ChatRefCard.tsx",

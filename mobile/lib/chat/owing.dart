@@ -1,7 +1,7 @@
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3; the
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3; the
 // founder's drawings 1 to 10, 17 December 2026): the customer picker the
 // debt forms use, Someone paid with what the money pays before it is
-// recorded, the Who owes you card in the Taskiem chat, a customer's sheet
+// recorded, the Debtors card in the Taskiem chat, a customer's sheet
 // (Record payment, Send a reminder, Merge), and the Payment recorded card.
 // All of it reads /v1/debtors (api/debtors.go).
 
@@ -39,7 +39,7 @@ import 'words.dart' show initialsOf, naira;
 
 /// Told when a payment, a merge or a reminder changed who owes from outside
 /// the chat's own words (a sheet): the Taskiem chat reads itself again, and
-/// a Who owes you card reads its list again.
+/// a Debtors card reads its list again.
 final owingChanged = ValueNotifier<int>(0);
 
 /// The names the picker chose, by customer id: a form's values carry the
@@ -640,7 +640,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
   }
 }
 
-// --- The Who owes you card (drawings 4 and 5) ---
+// --- The Debtors card (drawings 4 and 5) ---
 
 /// The `debtors` card's body: what was owed when asked.
 class DebtorsCardData {
@@ -662,7 +662,7 @@ class DebtorsCardData {
 /// "48 customers · 12 late".
 String debtorsCountWords(int count, int late) => [count == 1 ? '1 customer' : '$count customers', if (late > 0) '$late late'].join(' · ');
 
-/// The Who owes you cards closed on this phone, by message id: kept in the
+/// The Debtors cards closed on this phone, by message id: kept in the
 /// phone's own store (the signed-in business's), and in memory where the
 /// phone keeps none (a test, the web preview).
 final _closedDebtors = <String>{};
@@ -711,7 +711,7 @@ Future<void> remindAllDebtors(BuildContext context, Auth auth, int n, {ValueChan
   }
 }
 
-/// Who owes you, as a card: the total, the first four (late first, then
+/// Debtors, as a card: the total, the first four (late first, then
 /// the biggest), See all for the rest on its own page; two who may be one,
 /// to merge; Remind all and Record payment. The list is read live, so it is
 /// right whenever the chat is read. ✕ folds it to one line where it was
@@ -787,7 +787,7 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
     final nobody = (l != null && list.isEmpty) || (l == null && count == 0);
     if (_closed) {
       return _DebtorsClosed(
-        words: nobody ? 'Who owes you · nobody' : 'Who owes you · ${naira(total)} · ${count == 1 ? '1 customer' : '$count customers'}',
+        words: nobody ? 'Debtors · nobody' : 'Debtors · ${naira(total)} · ${count == 1 ? '1 customer' : '$count customers'}',
         onShow: () => _close(false),
       );
     }
@@ -795,7 +795,7 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
     final none = l != null && list.isEmpty;
     return TkSlipFrame(
       width: 324,
-      label: none ? 'Who owes you: nobody' : 'Who owes you: ${naira(total)}',
+      label: none ? 'Debtors: nobody' : 'Debtors: ${naira(total)}',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -812,15 +812,15 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
                             ? Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text('Who owes you', style: quiet),
+                                  Text('Debtors', style: quiet),
                                   const SizedBox(height: 3),
                                   Text('Nobody owes you anything now.', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
                                 ],
                               )
-                            : TkSlipHead(label: 'Who owes you', figure: naira(total), line: debtorsCountWords(count, late)),
+                            : TkSlipHead(label: 'Debtors', figure: naira(total), line: debtorsCountWords(count, late)),
                       ),
                       const SizedBox(width: 10),
-                      TkSlipClose(semantics: 'Close Who owes you', onTap: () => _close(true)),
+                      TkSlipClose(semantics: 'Close Debtors', onTap: () => _close(true)),
                     ],
                   ),
                 ),
@@ -834,7 +834,7 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
                         _busy || list.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, list.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
                       ),
                       slipAnswer('Record payment', () => unawaited(openSomeonePaid(context, widget.auth, inChat: true))),
-                    ], named: 'Who owes you'),
+                    ], named: 'Debtors'),
                 ],
               ],
             ),
@@ -909,7 +909,7 @@ class _BookRow extends StatelessWidget {
   }
 }
 
-/// A closed Who owes you card: one line of the book where it was, with
+/// A closed Debtors card: one line of the book where it was, with
 /// Show to open it again.
 class _DebtorsClosed extends StatelessWidget {
   const _DebtorsClosed({required this.words, required this.onShow});
@@ -931,7 +931,7 @@ class _DebtorsClosed extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            TkSlipWord(slipAnswer('Show', onShow, said: 'Show Who owes you')),
+            TkSlipWord(slipAnswer('Show', onShow, said: 'Show Debtors')),
           ],
         ),
       ],
@@ -939,7 +939,7 @@ class _DebtorsClosed extends StatelessWidget {
   );
 }
 
-// --- Who owes you, everyone (See all on the card) ---
+// --- Debtors, everyone (See all on the card) ---
 
 /// Whom the page shows: everyone, the late, those due soon, or everyone
 /// biggest first.
@@ -1037,7 +1037,7 @@ class _WhoOwesPageState extends State<_WhoOwesPageOpen> {
     final drawn = found.take(_shown).toList();
     final typed = _search.text.trim();
     return TkPageScreen(
-      title: 'Who owes you',
+      title: 'Debtors',
       backLabel: 'Back to Taskiem',
       onRefresh: _load,
       hero: l != null && all.isEmpty
@@ -1084,9 +1084,9 @@ class _WhoOwesPageState extends State<_WhoOwesPageOpen> {
             ],
           ),
         if (_error case final e?)
-          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.redInk), title: 'Who owes you did not load', sub: e, color: look.red)
+          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.redInk), title: 'Your debtors did not load', sub: e, color: look.red)
         else if (l == null)
-          const TkSkeleton(rows: 6, label: 'Loading who owes you…')
+          const TkSkeleton(rows: 6, label: 'Loading your debtors…')
         else if (all.isEmpty)
           const TkSection(
             children: [TkListRow(title: 'Nobody owes you anything now', icon: 'b-check-ring', chevron: false)],
@@ -1171,7 +1171,7 @@ Future<void> mergeTwo(BuildContext context, Auth auth, Debtor a, Debtor b) async
 // --- A customer's sheet (drawing 6) ---
 
 /// [inChat]: opened from the chat's card, so a payment recorded is kept
-/// there as a card; from the Who owes you page, not.
+/// there as a card; from the Debtors page, not.
 Future<void> openCustomerOwing(BuildContext context, Auth auth, Debtor d, {bool inChat = true}) => showTkOpenSheet<void>(context, (_) => CustomerOwingSheet(auth: auth, debtor: d, inChat: inChat));
 
 /// One customer: what they owe, each debt, Record payment, Send a

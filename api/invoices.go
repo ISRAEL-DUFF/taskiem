@@ -50,7 +50,7 @@ func (s *Server) invoiceRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/invoice-settings/bank-account", s.putBankAccount) // owners, with a passkey
 	r.With(manage, s.tenantWide).Delete("/invoice-settings/bank-account", s.deleteBankAccount)
 	r.With(manage, s.tenantWide).Put("/invoice-settings/credit-terms", s.putCreditTerms)
-	s.debtorRoutes(r) // who owes you (debtors.go)
+	s.debtorRoutes(r) // Debtors (debtors.go)
 	s.matchingRoutes(r)
 	s.paymentClaimRoutes(r) // payments made outside Taskiem, confirmed (payment_claims.go)
 	s.receiptRoutes(r)      // receipts and credit notes (receipts.go)
