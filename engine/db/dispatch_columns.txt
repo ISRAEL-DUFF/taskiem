@@ -2199,3 +2199,5 @@ platform_totals.day
 platform_totals.flows
 platform_totals.levels
 platform_totals.missed
+receive_money.account_number
+receive_money.tenant_id

@@ -8,10 +8,11 @@ import type { ReactElement } from "react";
 import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
 import { Audit } from "./Audit";
+import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Featured } from "./Featured";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
-import { Publishers, Reviewers, Status, Tenant, Tenants } from "./Pages";
+import { Publishers, Reviewers, Status } from "./Pages";
 import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding } from "./People";
 import { Requests } from "./Requests";
 import { Queue, Submission } from "./Review";
@@ -31,6 +32,7 @@ export type Permission =
   | "featured"
   | "health.view"
   | "lawful"
+  | "revenue.view"
   | "staff"
   | "status.manage"
   | "status.view"
@@ -50,8 +52,8 @@ export const GROUPS = ["Businesses", "Trust and safety", "Platform health", "Gro
 export type Group = (typeof GROUPS)[number];
 
 export const PAGES: readonly OpsPage[] = [
-  { path: "/ops/tenants", needs: ["business.view"], element: () => <Tenants />, menu: { group: "Businesses", label: "All businesses", icon: "store" } },
-  { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Tenant /> },
+  { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses", label: "All businesses", icon: "store" } },
+  { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
 
   {
     path: "/ops/storefront-reviews",

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -498,37 +497,6 @@ type opsTenantRow struct {
 	Kind string `json:"kind"`
 }
 
-func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {
-	// The list pages: limit defaults to 50 (up to 200), offset to 0. One row
-	// more than the limit is read to know whether "load more" has anything.
-	// A limit of 0 must not reach the database: it clamps up to 1, which once
-	// showed only the newest tenant.
-	limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
-	if err != nil || limit < 1 {
-		limit = 50
-	}
-	limit = min(limit, 200)
-	offset, err := strconv.Atoi(r.URL.Query().Get("offset"))
-	if err != nil || offset < 0 {
-		offset = 0
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_tenants($1, $2, $3)`, strings.TrimSpace(r.URL.Query().Get("q")), limit+1, offset)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	more := len(out) > limit
-	if more {
-		out = out[:limit]
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenants": nonNil(out), "has_more": more})
-}
-
 // opsTenantAction suspends or resumes a tenant (decision 0027; Atlas part D
 // findings): what a partner does for its own sub-tenants, for any tenant,
 // with a passkey for that tenant and a reason, recorded in the platform
@@ -619,23 +587,20 @@ var errNotFoundTenant = errors.New("no such organisation")
 
 // opsTenantRow is one tenant as the list shows it, or errNotFoundTenant.
 func (s *Server) opsTenantRow(ctx context.Context, id uuid.UUID) (opsTenantRow, error) {
-	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_tenants($1, 1, 0)`, id.String())
-	if err != nil {
-		return opsTenantRow{}, err
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsTenantRow])
+	list, err := s.opsFindBusinesses(ctx, id.String(), "", 1, 0)
 	if err != nil {
 		return opsTenantRow{}, err
 	}
 	if len(list) == 0 || list[0].ID != id {
 		return opsTenantRow{}, errNotFoundTenant
 	}
-	return list[0], nil
+	return list[0].opsTenantRow, nil
 }
 
-// opsTenant is one tenant's plan, subscription state, limits, usage and
-// pool: what `taskiem tenants limits` and `taskiem pools` show, and no
-// more. Each view is recorded in the platform chain.
+// opsTenant is a business's page: its plan, subscription, limits, usage and
+// pool, and a card for each part of it (opsBusinessCards). A person's own
+// money space has none of that: only what is needed to hold it (suspend).
+// Each view is recorded in the platform chain.
 func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -650,6 +615,15 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	o := operatorFrom(ctx)
+	if row.Kind == areas.TenantPersonal {
+		if err := ops.Audit(ctx, s.Store.Pool, o.Actor(), "tenant.view", id.String(), nil); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"tenant": row})
 		return
 	}
 	type subscription struct {
@@ -667,6 +641,7 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 	var sub *subscription
 	var parts areas.State
 	var checked opsVerification
+	var cards *opsCards
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
 		// Which parts of Taskiem the business uses (docs/spec/business-areas.md).
 		var err error
@@ -674,6 +649,9 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if checked, err = opsVerificationTx(r, tx, id); err != nil {
+			return err
+		}
+		if cards, err = opsBusinessCards(ctx, tx, id, parts, o.Roles, s.previewDomain(), time.Now()); err != nil {
 			return err
 		}
 		var x subscription
@@ -695,12 +673,11 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	o := operatorFrom(ctx)
 	if err := ops.Audit(ctx, s.Store.Pool, o.Actor(), "tenant.view", id.String(), nil); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts)}
+	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "cards": cards, "verified": checked.Business, "limit_keys": opsLimitKeys()}
 	if ops.Can(o.Roles, ops.Trust) { // who gave a badge, who took it away and why
 		out["verification"] = checked
 	}

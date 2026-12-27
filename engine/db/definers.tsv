@@ -632,3 +632,4 @@ taskiem_totals_tenants()	@ISRAEL-DUFF (operator-console; to review)	The totals j
 taskiem_totals_people(date)	@ISRAEL-DUFF (operator-console; to review)	The totals job: how many accounts there are, and were made each day; numbers only (01960)
 taskiem_totals_put(date,jsonb,jsonb,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	The totals job: writes one day of Taskiem's own totals; sums only (01960)
 taskiem_ops_totals(date,date)	@ISRAEL-DUFF (operator-console; to review)	The operator console: Taskiem's own totals by day; sums only, nothing of one business (01960)
+taskiem_ops_find_businesses(text,text[],text[],text,text,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	The operator console's list: a business by its name, id, page address, website, WhatsApp number or account number; people's own money spaces by id only (01970)

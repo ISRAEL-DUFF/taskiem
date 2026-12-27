@@ -12,7 +12,7 @@ import { get } from "../api";
 import { useLoad } from "../ui";
 
 /** When the words below last changed, as the pages say it. */
-export const LEGAL_UPDATED = "20 November 2026";
+export const LEGAL_UPDATED = "27 December 2026";
 
 /** Where people write to Taskiem (TASKIEM_SUPPORT_EMAIL), when it is set. */
 function useSupportEmail(): string | undefined {
@@ -129,6 +129,11 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>The people you chat with</b> see your name and photo, and your number only if you choose to show it.
+          </li>
+          <li>
+            <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
+            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. Each time they look
+            is recorded.
           </li>
           <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver

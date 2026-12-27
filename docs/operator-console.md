@@ -31,6 +31,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | | Owner | Support | Finance | Moderator | Engineer | Content | Read-only |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
+| Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Suspend or resume a business | Yes | Ask | Ask | Yes | — | — | — |
 | Storefront reviews, reports, forms, badges, people's safety, field agents | Yes | — | — | Yes | — | — | — |
 | Lawful requests | Yes | — | — | — | — | — | — |
@@ -59,7 +60,6 @@ Some changes take two people: one asks, another approves, each with their passke
 | Request | Who asks | Who approves |
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
-
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -126,7 +126,7 @@ The menu groups the pages (Businesses, Trust and safety, Platform health, Growth
 | Connector publishers | Namespaces and their status; verify, suspend (with a note the publisher sees: every version stops loading at once), reinstate | `taskiem catalogue publishers` |
 | Connector reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
-| All businesses | Search by name or id, newest first, 50 at a time with a Load more button (`GET /v1/ops/tenants?q=&limit=&offset=`): status, plan, subscription state, worker pool; on one tenant's page, which parts of Taskiem it uses (read-only, [what your business uses](guide/what-your-business-uses.md)); one tenant's subscription dates, effective limits (and which are the tenant's own) and usage. Suspend or resume a tenant, with a reason, recorded in the platform chain and the tenant's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. Its verification: what was given, what was taken away and why, and taking the Verified badge away. Its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). Otherwise read-only. | `taskiem tenants limits`, `taskiem pools` |
+| All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -139,7 +139,26 @@ The menu groups the pages (Businesses, Trust and safety, Platform health, Growth
 
 **Storefront reviews open a business's page,** its catalogue, photos and reports, and nothing else of it: the review needs them, and every decision is recorded in the platform chain and the business's.
 
-**What the console shows about tenants** is what the CLI already shows: a tenant's id, name, status, plan, subscription state and dates, limits, usage counts and worker pool, and, for trust and safety, its verification records (levels, dates, who gave them) and its public forms' titles, addresses and state. Never its members, workflows, what people answered, runs, secrets, invoices or card details. Opening a tenant is recorded in the platform audit chain.
+## Find a business
+
+Newest first, 50 at a time. Search takes part of a business's name, or the **whole** of something its owner or customer has in hand: its page's address, its own website (one it gave and has not proven says so), its WhatsApp number, the number of the wallet account it is paid into, or its id. A result says which of these it was found by. **On trial**, **Plan unpaid** and **Suspended** narrow the list. A person's own money space is never listed or found by its number: it opens by its id only.
+
+## One business
+
+First, what is wrong or waiting, in a sentence each: its plan is unpaid, its page takes no orders and why, a payment the bank has not answered for, runs that stopped for a person. Then a card each for:
+
+- **Plan**: plan, state and dates, and [which parts of Taskiem it uses](guide/what-your-business-uses.md).
+- **Team**: its owners' names, how many have each role (roles it made itself are added up, not named), and when anyone was last here.
+- **Selling**: sales and orders, orders waiting for its answer, and its page: address (a link to it when it is live), state, whether it takes orders, what it sells as, and how many products, services, discount codes, places and websites it has.
+- **Money**: whether its wallet has an account number; money in and out, withdrawals waiting or failed, payments the bank has not answered for or refused; when its bank account last changed (never the number); unpaid invoices and credit sales, as counts.
+- **School**: how many pupils and classes, instalments missed in 30 days, and the term. Never which pupil.
+- **Automation**: workflows, runs and failures, runs to check, approvals waiting, and which services it is connected to.
+- **Channels**: WhatsApp, messages sent and failed, notices to staff and to people outside that could not be sent, websites, email addresses and USSD codes.
+- **Taskiem's invoices to it**: the last 12, for Owners, Support and Finance.
+
+Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
+
+**What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone. Opening a business's page is recorded in the platform audit chain.
 
 ## Totals
 

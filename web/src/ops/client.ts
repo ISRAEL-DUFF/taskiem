@@ -195,6 +195,125 @@ export interface TenantRow {
   kind: string;
 }
 
+/** A business in the list, and what of it was searched for. */
+export interface FoundRow extends TenantRow {
+  found: "" | "name" | "id" | "page" | "website" | "website_claimed" | "whatsapp" | "account";
+}
+
+/** Things waiting, and since when the oldest has. */
+export interface Waiting {
+  count: number;
+  oldest: string | null;
+}
+
+/** A business's subscription (api/ops_console.go). */
+export interface OpsSubscription {
+  plan: string;
+  interval: string;
+  status: string;
+  period_start: string;
+  period_end: string;
+  trial_end: string | null;
+  comp_until: string | null;
+  past_due_since: string | null;
+  cancel_at_period_end: boolean;
+  pending_plan: string | null;
+}
+
+/** An invoice of Taskiem's to a business. */
+export interface OpsBill {
+  number: string;
+  kind: string;
+  plan: string;
+  status: string;
+  total_kobo: number;
+  issued_at: string;
+  due_at: string;
+  paid_at: string | null;
+}
+
+/** How each part of a business is doing (api/ops_business.go). */
+export interface BusinessCards {
+  period: { now: Record<string, number>; before: Record<string, number> };
+  selling: {
+    page: {
+      address: string;
+      /** Where it is live; empty when it is not. */
+      url: string;
+      status: string;
+      published_at: string | null;
+      paused: string | null;
+      reopen_at: string | null;
+      catalogue_synced_at: string | null;
+      catalogue_failed: boolean;
+    } | null;
+    fronts: string[];
+    items: number;
+    services: number;
+    discount_codes: number;
+    places: number;
+    websites: { host: string; verified_at: string | null; failing_since: string | null }[];
+    to_accept: Waiting;
+  };
+  money: {
+    wallet: { mode: string; has_number: boolean; problem: boolean; tier: string | null; created_at: string } | null;
+    bank_set_at: string | null;
+    withdrawals_waiting: Waiting;
+    withdrawals_failed: number;
+    payments_unknown: Waiting;
+    payments_failed: number;
+    invoices_open: number;
+    invoices_overdue: number;
+    invoices_disputed: number;
+  };
+  schools: { pupils: number; classes: number; term: string | null; term_ends: string | null; behind: number } | null;
+  automation: {
+    workflows: number;
+    live: number;
+    runs: number;
+    failed: number;
+    to_check: Waiting;
+    approvals: Waiting;
+    connections: { service: string; status: string; count: number }[];
+    refused: { reason: string; hits: number; last_at: string }[];
+  };
+  channels: {
+    whatsapp: { status: string; own_app: boolean; since: string }[];
+    sent: number;
+    failed: number;
+    staff_failed: number;
+    /** Invoices, receipts and notices to people outside. */
+    notices_failed: number;
+    sites: number;
+    sites_failing: number;
+    email_addresses: number;
+    email_addresses_stopped: number;
+    ussd: number;
+  };
+  team: {
+    owners: { id: string; name: string; status: string }[];
+    /** With role "" the roles the business made itself. */
+    roles: { role: string; count: number }[];
+    invited: number;
+    riders: number;
+    last_seen: string | null;
+  };
+  /** null without the permission revenue.view. */
+  bills: OpsBill[] | null;
+}
+
+/** A business's page. A person's own money space has the row alone. */
+export interface BusinessView {
+  tenant: TenantRow;
+  subscription?: OpsSubscription | null;
+  limits?: { limits: Record<string, number | null>; overrides: Record<string, unknown>; usage: Record<string, unknown>; recent_hits: { limit: string; day: string; hits: number; last_at: string }[] };
+  limit_keys?: { key: string; what: string }[];
+  areas?: { area: string; name: string; enabled: boolean }[];
+  verified?: boolean;
+  verification?: OpsVerification;
+  cards?: BusinessCards;
+}
+
 export interface AuditEntry {
   seq: number;
   actor_type: string;

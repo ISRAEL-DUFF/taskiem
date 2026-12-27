@@ -54,6 +54,8 @@ const (
 	BusinessSuspend  Permission = "business.suspend"
 	// BusinessSuspendAsk is asking someone who may (api/ops_requests.go).
 	BusinessSuspendAsk Permission = "business.suspend.ask"
+	// Revenue is what businesses pay Taskiem: its invoices to them.
+	Revenue Permission = "revenue.view"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -78,6 +80,7 @@ var grants = map[Permission][]Role{
 	BusinessView:       {Support, Finance, Moderator, Engineer},
 	BusinessSuspend:    {Moderator},
 	BusinessSuspendAsk: {Support, Finance},
+	Revenue:            {Support, Finance},
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},

@@ -832,6 +832,15 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .sf-appeal, .sf-verify { margin-top: 12px; }
 .sf-verify { border-top: 1px solid var(--border); padding-top: 12px; }
 /* The operator console's photo grid for a storefront review. */
+.ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; margin: 12px 0 16px; }
+.ops-cards > .card { margin: 0; }
+.ops-cards .kv { grid-template-columns: 1fr; gap: 0; }
+.ops-cards .kv > div { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
+.ops-cards .kv > div:first-child { border-top: none; }
+.ops-cards .kv dd { margin: 0; overflow-wrap: anywhere; }
+.ops-look, .ops-bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ops-look strong { margin-right: 6px; }
+.ops-bills li { display: grid; gap: 2px; }
 .ops-photos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-photos li { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ops-photos img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-sm); background: var(--code-bg); }
