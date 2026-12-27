@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type OpsRequest } from "./client";
+import { roleNames } from "./roles";
 
 const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
   waiting: { label: "Waiting", tone: "warn" },
@@ -31,6 +32,7 @@ function Target({ q }: { q: OpsRequest }) {
 
 export function Requests() {
   const [state, setState] = useState<"waiting" | "decided">("waiting");
+  const [told, setTold] = useState("");
   const { data, error, reload } = useLoad(() => opsGet<{ requests: OpsRequest[] }>(`/requests?state=${state}`), [state]);
   return (
     <>
@@ -43,28 +45,55 @@ export function Requests() {
           </button>
         ))}
       </div>
+      {told && (
+        <div className="notice" role="status">
+          {told}
+        </div>
+      )}
       <ErrorBox error={error} />
       {!data && !error && <div className="empty">Loading…</div>}
       {data?.requests.length === 0 && <div className="empty">{state === "waiting" ? "Nothing is waiting for a second person." : "Nothing decided yet."}</div>}
-      {data?.requests.map((q) => <RequestCard key={q.id} q={q} onDone={reload} />)}
+      {data?.requests.map((q) => <RequestCard key={q.id} q={q} onDone={(n) => (setTold(n), reload())} />)}
     </>
   );
 }
 
-function RequestCard({ q, onDone }: { q: OpsRequest; onDone: () => void }) {
+/** What happened to an invited person's sign-in link. */
+function linkNote(email: string, link?: string): string {
+  switch (link) {
+    case "sent":
+      return `${email} has been sent a link to make their passkey. It works once, for 24 hours.`;
+    case "failed":
+      return `${email} is on the staff, but the email with their link was not sent. Send a new one from Staff.`;
+    case "no_mail":
+      return `${email} is on the staff. Taskiem cannot send email yet, so someone with access to the server makes their link: taskiem operators enrol ${email}`;
+    default:
+      return "";
+  }
+}
+
+function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => void }) {
   const [note, setNote] = useState("");
   const act = useAction();
   const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
     void act.run(async () => {
-      await withStepUp(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
-      onDone();
+      const out = await withStepUp<{ link?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      onDone(decision === "approve" ? linkNote(q.target, out.link) : "");
     }, done);
+  const roles = q.kind.startsWith("staff.") && Array.isArray(q.detail.roles) ? (q.detail.roles as string[]) : null;
+  const was = Array.isArray(q.detail.was) ? (q.detail.was as string[]) : [];
   const s = STATES[q.state];
   return (
     <article className="card" style={{ marginTop: 16 }} data-testid="ops-request" aria-label={`${q.title}: ${q.target_name || q.target}`}>
       <h2 style={{ marginTop: 0 }}>
         {q.title}: <Target q={q} /> <span className={`badge sf-status ${s.tone}`}>{s.label}</span>
       </h2>
+      {roles && (
+        <p>
+          {q.kind === "staff.invite" ? `${q.target}, as ` : was.length ? `From ${roleNames(was)} to ` : "To "}
+          <strong>{roleNames(roles)}</strong>
+        </p>
+      )}
       <p style={{ whiteSpace: "pre-wrap" }}>{q.reason}</p>
       <p className="hint">
         Asked by {q.mine ? "you" : q.asked_by}, {fmtTime(q.asked_at)}

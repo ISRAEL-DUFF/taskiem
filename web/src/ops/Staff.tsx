@@ -1,0 +1,251 @@
+// Taskiem's own staff, for Owners (docs/operator-console.md#staff): who
+// they are and what they may do. Inviting and changing roles ask a second
+// Owner (Requests); turning someone off is one Owner's, at once.
+
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
+import { opsGet, withStepUp, type OpsMe, type OpsRequest, type OpsRole, type OpsStaff } from "./client";
+import { ROLES, roleNames } from "./roles";
+
+export function Staff({ me }: { me: OpsMe }) {
+  const { data, error, reload } = useLoad(() => opsGet<{ staff: OpsStaff[]; can_mail: boolean }>("/staff"), []);
+  const waiting = useLoad(() => opsGet<{ requests: OpsRequest[] }>("/requests?state=waiting"), []);
+  const [inviting, setInviting] = useState(false);
+  const [asked, setAsked] = useState("");
+  const done = (msg: string) => {
+    setInviting(false);
+    setAsked(msg);
+    reload();
+    waiting.reload();
+  };
+  const active = data?.staff.filter((p) => p.status === "active") ?? [];
+  const off = data?.staff.filter((p) => p.status !== "active") ?? [];
+  const alone = active.filter((p) => p.roles.includes("owner")).length < 2;
+  const asks = (waiting.data?.requests ?? []).filter((q) => q.kind.startsWith("staff."));
+  return (
+    <>
+      <div className="toolbar">
+        <h1 className="grow" style={{ margin: 0 }}>
+          Staff
+        </h1>
+        {data && !alone && !inviting && (
+          <button className="primary" onClick={() => (setInviting(true), setAsked(""))}>
+            Invite someone
+          </button>
+        )}
+      </div>
+      <p className="hint">
+        Who works at Taskiem and what each may do here. Inviting someone and changing roles need a second Owner to approve. Turning someone off takes one, and
+        signs them out at once.
+      </p>
+      {data && alone && (
+        <div className="notice" role="status">
+          You are the only Owner, so nobody can approve an invitation yet. Someone with access to the server adds the second one:{" "}
+          <code style={{ overflowWrap: "anywhere" }}>taskiem operators add EMAIL --role owner</code>
+        </div>
+      )}
+      {asked && (
+        <div className="notice" role="status">
+          {asked}
+        </div>
+      )}
+      {asks.length > 0 && (
+        <div className="notice">
+          {asks.length === 1 ? "One change to the staff is" : `${asks.length} changes to the staff are`} waiting for a second Owner:{" "}
+          <Link to="/ops/requests">open Requests</Link>
+        </div>
+      )}
+      {inviting && data && <Invite canMail={data.can_mail} onClose={() => setInviting(false)} onDone={done} />}
+      <ErrorBox error={error} />
+      {!data && !error && <div className="empty">Loading…</div>}
+      {active.map((p) => (
+        <Person key={p.id} p={p} mine={p.email === me.operator.email} alone={alone} canMail={!!data?.can_mail} onDone={done} />
+      ))}
+      {off.length > 0 && (
+        <>
+          <h2>Turned off</h2>
+          <ul>
+            {off.map((p) => (
+              <li key={p.id}>
+                {p.name ? `${p.name}, ${p.email}` : p.email}
+              </li>
+            ))}
+          </ul>
+          <p className="hint">Invite them again with the same email if they come back: they make a new passkey.</p>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Which roles, each with what it is for. */
+function RolePicker({ value, onChange }: { value: OpsRole[]; onChange: (v: OpsRole[]) => void }) {
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
+      <legend>Roles</legend>
+      {ROLES.map((r) => (
+        <label key={r.role} className="inline" style={{ display: "flex", marginTop: 8 }}>
+          <input
+            type="checkbox"
+            checked={value.includes(r.role)}
+            onChange={(e) => onChange(ROLES.map((x) => x.role).filter((x) => (x === r.role ? e.target.checked : value.includes(x))))}
+          />
+          <span>
+            <strong>{r.name}</strong>: {r.what}
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+const WAITS = "Asked. Another Owner approves it in Requests.";
+
+function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () => void; onDone: (msg: string) => void }) {
+  const [f, setF] = useState({ name: "", email: "", reason: "" });
+  const [roles, setRoles] = useState<OpsRole[]>([]);
+  const act = useAction();
+  const email = f.email.trim().toLowerCase();
+  return (
+    <form
+      className="card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act.run(async () => {
+          await withStepUp("ops.request.ask", `staff.invite/${email}`, "/requests", {
+            kind: "staff.invite",
+            target: email,
+            reason: f.reason.trim(),
+            detail: { name: f.name.trim(), roles },
+          });
+          onDone(WAITS);
+        }, false);
+      }}
+    >
+      <h2 style={{ marginTop: 0 }}>Invite someone</h2>
+      <p className="hint">
+        {canMail
+          ? "Once another Owner approves, they get an email with a link to make their passkey. It works once, for 24 hours."
+          : "Taskiem cannot send email yet. Once another Owner approves, someone with access to the server makes their sign-in link: taskiem operators enrol EMAIL"}
+      </p>
+      <Field label="Name">
+        <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={100} required autoComplete="off" />
+      </Field>
+      <Field label="Work email">
+        <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={254} required autoComplete="off" />
+      </Field>
+      <RolePicker value={roles} onChange={setRoles} />
+      <Field label="Why (the Owner who approves reads it)">
+        <input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} maxLength={500} required />
+      </Field>
+      <ErrorBox error={act.error} />
+      <div className="row">
+        <button className="primary" disabled={act.busy || !f.name.trim() || !email || !roles.length || !f.reason.trim()}>
+          Ask with passkey
+        </button>
+        <button type="button" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Person({ p, mine, alone, canMail, onDone }: { p: OpsStaff; mine: boolean; alone: boolean; canMail: boolean; onDone: (msg: string) => void }) {
+  const [open, setOpen] = useState<"" | "roles" | "off">("");
+  const [roles, setRoles] = useState<OpsRole[]>(p.roles);
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const name = p.name || p.email;
+  const never = p.passkeys === 0 && !p.sso;
+  const show = (what: "roles" | "off") => {
+    setOpen(what);
+    setRoles(p.roles);
+    setReason("");
+    act.clear();
+  };
+  const finish = (msg: string) => {
+    setOpen("");
+    onDone(msg);
+  };
+  const same = roles.length === p.roles.length && roles.every((r) => p.roles.includes(r));
+  return (
+    <article className="card" style={{ marginTop: 16 }} data-testid="ops-staff" aria-label={name}>
+      <h2 style={{ marginTop: 0 }}>
+        {name}
+        {mine && " (you)"}
+      </h2>
+      <p style={{ overflowWrap: "anywhere" }}>
+        {p.name && <>{p.email} · </>}
+        <strong>{roleNames(p.roles) || "No role"}</strong>
+      </p>
+      <p className="hint">{never ? "Has not made a passkey yet" : p.last_sign_in ? `Last sign-in: ${fmtTime(p.last_sign_in)}` : "Has not signed in yet"}</p>
+      {!mine && !open && (
+        <div className="row">
+          {!alone && <button onClick={() => show("roles")}>Change roles</button>}
+          {never && canMail && (
+            <button
+              disabled={act.busy}
+              onClick={() => void act.run(() => withStepUp("ops.staff.link", p.id, `/staff/${p.id}/link`, {}), `A new link is on its way to ${p.email}.`)}
+            >
+              Email a new link
+            </button>
+          )}
+          <button className="danger" onClick={() => show("off")}>
+            Turn off
+          </button>
+        </div>
+      )}
+      {open === "roles" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await withStepUp("ops.request.ask", `staff.roles/${p.email}`, "/requests", { kind: "staff.roles", target: p.email, reason: reason.trim(), detail: { roles } });
+              finish(WAITS);
+            }, false);
+          }}
+        >
+          <RolePicker value={roles} onChange={setRoles} />
+          <Field label="Why (the Owner who approves reads it)">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </Field>
+          <div className="row">
+            <button className="primary" disabled={act.busy || same || !roles.length || !reason.trim()}>
+              Ask with passkey
+            </button>
+            <button type="button" onClick={() => setOpen("")}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {open === "off" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await withStepUp("ops.staff.off", p.id, `/staff/${p.id}/off`, { reason: reason.trim() });
+              finish(`${name} is turned off and signed out.`);
+            }, false);
+          }}
+        >
+          <p>{name} is signed out at once and cannot sign in again until invited back.</p>
+          <Field label="Why (kept in the platform audit)">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </Field>
+          <div className="row">
+            <button className="danger" disabled={act.busy || !reason.trim()}>
+              Turn off with passkey
+            </button>
+            <button type="button" onClick={() => setOpen("")}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      <ErrorBox error={act.error} />
+    </article>
+  );
+}

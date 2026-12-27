@@ -175,7 +175,7 @@ sudo docker compose --project-directory /opt/taskiem up -d --force-recreate task
 
 ## 6. An operator account
 
-Operators review pages and reports, and register field agents, in the operator console at `https://$APP/ops`. Accounts are made from the CLI on the server:
+Operators review pages and reports, and register field agents, in the operator console at `https://$APP/ops`. The first account, an Owner, is made from the CLI on the server; add a second Owner the same way with `--role owner`, and the two invite everyone else from **Staff** ([operator console](../operator-console.md#staff)):
 
 ```sh
 sudo docker compose --project-directory /opt/taskiem run --rm --no-deps taskiem operators add you@example.com --name "Your Name"

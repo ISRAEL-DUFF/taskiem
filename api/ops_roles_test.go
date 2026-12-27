@@ -62,7 +62,7 @@ func TestRolesPermissions(t *testing.T) {
 		ops.Engineer:  "business.view health.view signed status.manage status.view",
 		ops.Content:   "featured signed",
 		ops.ReadOnly:  "signed",
-		ops.Owner:     "audit business.suspend business.suspend.ask business.view connectors.manage connectors.view featured health.view lawful signed status.manage status.view trust",
+		ops.Owner:     "audit business.suspend business.suspend.ask business.view connectors.manage connectors.view featured health.view lawful signed staff status.manage status.view trust",
 	}
 	for _, r := range ops.Roles {
 		var got []string

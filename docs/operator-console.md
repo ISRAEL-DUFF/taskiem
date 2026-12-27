@@ -8,7 +8,7 @@ The CLI keeps working for everything the console does (`taskiem catalogue`, `tas
 
 ## Accounts
 
-The first Owner is made from the CLI, by someone with database access. After that Owners invite people from the console, two of them agreeing, or use the CLI. There is no sign-up.
+The first Owner is made from the CLI, by someone with database access. After that Owners invite people from the console, two of them agreeing ([Staff](#staff)), or use the CLI. There is no sign-up.
 
 ```sh
 taskiem operators add ada@taskiem.example --name "Ada Obi"    # the first is an Owner; prints a one-time enrolment link
@@ -59,7 +59,20 @@ Some changes take two people: one asks, another approves, each with their passke
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 
+| Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about |
+
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
+
+## Staff
+
+**Staff** lists everyone with an account, for Owners. It needs two Owners: with one, the page says how to add the second from the CLI.
+
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves, they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
+- **Change roles**: another Owner approves, and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
+- **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and nothing they asked for can be approved. The other Owners are told by email. Nobody turns themselves off, so an Owner is always left.
+- **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
+
+A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): the other has nobody to approve it.
 
 ## Signing in
 

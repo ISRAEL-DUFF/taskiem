@@ -132,6 +132,12 @@ func enrolOperator(t *testing.T, w *world, email string, roles ...ops.Role) (*op
 		t.Fatal(err)
 	}
 	_, tok, _ := strings.Cut(link, "/ops/enrol#")
+	return opsEnrolWith(t, w, email, tok)
+}
+
+// opsEnrolWith enrols a software passkey with a link's token.
+func opsEnrolWith(t *testing.T, w *world, email, tok string) (*opsClient, *webauthntest.Authenticator) {
+	t.Helper()
 	c := newOpsClient(t, w.base)
 	opts := c.must(200, "POST", "/v1/ops/auth/enrol/options", map[string]any{"token": tok})
 	if opts["email"] != email {

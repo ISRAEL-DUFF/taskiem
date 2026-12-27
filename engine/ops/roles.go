@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -58,6 +60,9 @@ const (
 	Lawful      Permission = "lawful"
 	FeaturedRow Permission = "featured"
 	AuditView   Permission = "audit"
+	// Staff is who works here and what they may do: inviting, roles, turning
+	// off.
+	Staff Permission = "staff"
 )
 
 // grants is who has each permission besides Owners, who have every one.
@@ -75,6 +80,7 @@ var grants = map[Permission][]Role{
 	Lawful:             {},
 	FeaturedRow:        {Content},
 	AuditView:          {},
+	Staff:              {},
 }
 
 // Can reports whether someone with these roles may do p. A permission not
@@ -135,15 +141,57 @@ func roleNeeded(err error) error {
 // SetRoles replaces an active operator's roles (the CLI's way: the console
 // asks a second Owner). It holds from their next request.
 func SetRoles(ctx context.Context, pool *pgxpool.Pool, email string, roles []Role, by string) error {
+	return inChain(ctx, pool, func(tx pgx.Tx) error { return SetRolesTx(ctx, tx, email, nil, roles, by, nil) })
+}
+
+// SetRolesTx is SetRoles in a transaction scoped to PlatformChain. With
+// expect, it is ErrRolesChanged when they have others by now. more is added
+// to the audit entry.
+func SetRolesTx(ctx context.Context, tx pgx.Tx, email string, expect, roles []Role, by string, more map[string]any) error {
 	if len(roles) == 0 {
 		return ErrRoleNeeded
 	}
-	return inChain(ctx, pool, func(tx pgx.Tx) error {
-		var id [16]byte
-		var was []Role
-		if err := tx.QueryRow(ctx, `SELECT id, was FROM taskiem_ops_operator_roles($1, $2)`, email, roles).Scan(&id, &was); err != nil {
-			return notFound(err)
-		}
-		return AuditTx(ctx, tx, by, "operator.roles", strings.ToLower(strings.TrimSpace(email)), map[string]any{"was": was, "roles": roles})
-	})
+	var id uuid.UUID
+	var was []Role
+	if err := tx.QueryRow(ctx, `SELECT id, was FROM taskiem_ops_operator_roles($1, $2)`, email, roles).Scan(&id, &was); err != nil {
+		return notFound(err)
+	}
+	if expect != nil && !slices.Equal(expect, was) {
+		return ErrRolesChanged
+	}
+	detail := map[string]any{"operator": id, "was": was, "roles": roles}
+	maps.Copy(detail, more)
+	return AuditTx(ctx, tx, by, "operator.roles", strings.ToLower(strings.TrimSpace(email)), detail)
+}
+
+// ErrRolesChanged is a change of roles asked for when they were others.
+var ErrRolesChanged = errors.New("their roles have changed since this was asked for")
+
+// InviteTx adds someone to the staff, or brings back one who was turned
+// off, with nothing that signed them in before, and returns a one-time
+// token for their passkey (EnrolURL).
+func InviteTx(ctx context.Context, tx pgx.Tx, email, name string, roles []Role, by string, more map[string]any) (string, error) {
+	if len(roles) == 0 {
+		return "", ErrRoleNeeded
+	}
+	var id uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_staff_invite($1, $2, $3, $4)`, email, name, by, roles).Scan(&id); err != nil {
+		return "", err
+	}
+	detail := map[string]any{"operator": id, "roles": roles}
+	maps.Copy(detail, more)
+	if err := AuditTx(ctx, tx, by, "operator.add", email, detail); err != nil {
+		return "", err
+	}
+	return EnrolTx(ctx, tx, email, EnrolTTL, by)
+}
+
+// OffTx turns someone off for the Owner by, never themselves: their
+// sessions and unused links end with it. It returns their email.
+func OffTx(ctx context.Context, tx pgx.Tx, id, by uuid.UUID, actor, reason string) (string, error) {
+	var email string
+	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_staff_off($1, $2)`, id, by).Scan(&email); err != nil {
+		return "", err
+	}
+	return email, AuditTx(ctx, tx, actor, "operator.disable", email, map[string]any{"operator": id, "reason": reason})
 }

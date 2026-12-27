@@ -12,7 +12,7 @@ Support and finance people join Taskiem in the next six months. Every operator c
 2. **Closed by default, in one table.** Every console route names the permission it needs (`api/ops_roles.go`), and a permission names its roles (`engine/ops/roles.go`). A route that names none is Owners' only, and a test fails until it names one. The roles are read with the session on every request, so a change holds from the next click. A refusal is recorded.
 3. **Lawful requests are Owners' only**, and still take two.
 4. **Two people for what is hard to undo.** One table keeps every such request: what is asked, by whom, why, and who agreed (migration 01940). Nobody approves their own. It lapses after 7 days. The change is made in the same transaction as the approval, by the code that would have made it directly. Lawful requests keep the flow they have.
-5. **Owners manage staff in the console.** Inviting someone and changing roles need a second Owner, and nobody changes their own. Turning someone off takes one Owner and ends their sessions at once: making things safer never waits. The database refuses to leave Taskiem without an Owner.
+5. **Owners manage staff in the console.** Inviting someone and changing roles need a second Owner, and nobody changes their own. Turning someone off takes one Owner and ends their sessions at once: making things safer never waits. Nobody turns themselves off, and the database takes one such change at a time, so the console always leaves an Owner.
 6. **The CLI stays** for the first Owner, for a lost passkey, and for when no second Owner can be reached. It needs database access, and it is recorded.
 7. **A session lasts four hours** (at most eight). Every change still asks for the passkey.
 
@@ -23,7 +23,7 @@ Support and finance people join Taskiem in the next six months. Every operator c
 ## Alternatives considered
 
 - **Permissions chosen person by person.** Rejected: nobody can say what forty ticks mean, and nobody reviews them.
-- **Roles checked in the database.** Rejected as the first line: the application has one database role for the CLI, the console and tenants. The two rules that would hurt most if the API were wrong, that nobody approves their own request and that an Owner always remains, are in the database.
+- **Roles checked in the database.** Rejected as the first line: the application has one database role for the CLI, the console and tenants. The rules that would hurt most if the API were wrong are in the database: nobody approves their own request or decides about themselves, only an Owner approves a change to the staff, and an Owner always remains.
 - **One Owner is enough to invite.** Rejected: that is the attack 0027 was about.
 
 ## Consequences

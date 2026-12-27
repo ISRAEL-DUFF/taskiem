@@ -228,6 +228,8 @@ taskiem_ops_set_tenant_limits(uuid,jsonb,text)	@ISRAEL-DUFF (engine)	Operators s
 taskiem_ops_sso_begin(bytea,text,text,bytea,interval)	@ISRAEL-DUFF (operator-console)	Single sign-on (00142)
 taskiem_ops_sso_operator(text,text,text)	@ISRAEL-DUFF (operator-console)	part of: Operator identity for the operator console (decision 0027, docs/operator-console.md) (00142)
 taskiem_ops_sso_take(bytea)	@ISRAEL-DUFF (operator-console)	part of: Operator identity for the operator console (decision 0027, docs/operator-console.md) (00142)
+taskiem_ops_staff_invite(text,text,text,text[])	@ISRAEL-DUFF (operator-console; to review)	Adds an operator another Owner approved, or brings back one turned off without what signed them in before (01950)
+taskiem_ops_staff_off(uuid,uuid)	@ISRAEL-DUFF (operator-console; to review)	Turns an operator off for an active Owner, never themselves, so an Owner is always left (01950)
 taskiem_ops_storefront_reviews(text)	@ISRAEL-DUFF (operator-console)	Operators (00186)
 taskiem_ops_tenants(text,integer,integer)	@ISRAEL-DUFF (operator-console)	Reads for the operator console (decision 0027), and the review checklist enforced where four eyes already is (00143); the tenant list pages with an offset (00308)
 taskiem_parent_limits(uuid)	@ISRAEL-DUFF (partners)	A sub-tenant's inheritance (spec 13.1) (00045)

@@ -1,11 +1,13 @@
 import { execFileSync } from "node:child_process";
+import { createServer, type Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
 
 // Taskiem's own staff in the console, on the real server
 // (docs/operator-console.md): a Support person sees what their role gives
-// and asks for a business to be suspended; an Owner approves it. WebAuthn
+// and asks for a business to be suspended; an Owner approves it. Two Owners
+// invite someone, who signs in from the email and is turned off. WebAuthn
 // needs a host name, so this browses localhost.
 test.use({ bypassCSP: true });
 test.describe.configure({ mode: "serial" });
@@ -62,15 +64,51 @@ async function check(page: Page, where: string, width: number) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
 }
 
+// Mail goes to a small SMTP sink on the port serve.sh points Taskiem at.
+const inbox: string[] = [];
+let smtp: Server;
+
 let shop = "";
 let support: Page;
 let owner: Page;
 
 test.beforeAll(async ({ browser }) => {
+  smtp = createServer((sock) => {
+    let data = false;
+    let buf = "";
+    let msg = "";
+    sock.write("220 sink ESMTP\r\n");
+    sock.on("data", (chunk) => {
+      buf += chunk.toString("utf8");
+      for (let i = buf.indexOf("\r\n"); i >= 0; i = buf.indexOf("\r\n")) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (data) {
+          if (line === ".") {
+            data = false;
+            inbox.push(msg);
+            msg = "";
+            sock.write("250 queued\r\n");
+          } else msg += line + "\n";
+          continue;
+        }
+        const verb = line.slice(0, 4).toUpperCase();
+        if (verb === "EHLO" || verb === "HELO") sock.write("250 sink\r\n");
+        else if (verb === "DATA") {
+          data = true;
+          sock.write("354 go ahead\r\n");
+        } else if (verb === "QUIT") sock.end("221 bye\r\n");
+        else sock.write("250 ok\r\n");
+      }
+    });
+  });
+  await new Promise<void>((resolve) => smtp.listen(12525, "127.0.0.1", resolve));
   shop = sql(`INSERT INTO tenants (id, name, plan_id) SELECT gen_random_uuid(), 'Balogun Phones ${stamp}', plan_id FROM tenants WHERE plan_id IS NOT NULL LIMIT 1 RETURNING id`);
   support = await enrol(browser, invite(`bola-${stamp}@taskiem.test`, "support"), 390);
   owner = await enrol(browser, invite(`ada-${stamp}@taskiem.test`, "owner"), 1280);
 });
+
+test.afterAll(() => new Promise<void>((resolve) => smtp.close(() => resolve())));
 
 test("Support asks for a business to be suspended, and an Owner approves", async () => {
   await support.goto(`${base}/ops/tenants/${shop}`);
@@ -108,4 +146,52 @@ test("Support asks for a business to be suspended, and an Owner approves", async
   owner.once("dialog", (d) => void d.accept());
   await owner.getByRole("button", { name: "Resume with passkey" }).click();
   await expect(owner.getByTestId("ops-tenant-status")).toHaveText("active");
+});
+
+test("two Owners invite someone, who signs in from the email; one turns them off", async ({ browser }) => {
+  const second = await enrol(browser, invite(`efe-${stamp}@taskiem.test`, "owner"), 390);
+  const email = `chidi-${stamp}@taskiem.test`;
+  await owner.goto(`${base}/ops/staff`);
+  const me = owner.getByTestId("ops-staff").filter({ hasText: "(you)" });
+  await expect(me.getByText("Owner", { exact: true })).toBeVisible();
+  await expect(me.getByRole("button")).toHaveCount(0);
+  await owner.getByRole("button", { name: "Invite someone" }).click();
+  await owner.getByLabel("Name", { exact: true }).fill("Chidi Eze");
+  await owner.getByLabel("Work email").fill(email);
+  await owner.getByRole("checkbox", { name: /^Support/ }).check();
+  await owner.getByLabel(/^Why/).fill("Our first support hire");
+  await check(owner, "staff-invite", 1280);
+  await owner.getByRole("button", { name: "Ask with passkey" }).click();
+  await expect(owner.getByText("Asked. Another Owner approves it in Requests.")).toBeVisible();
+  await expect(owner.getByTestId("ops-staff").filter({ hasText: email })).toHaveCount(0);
+
+  await second.goto(`${base}/ops/requests`);
+  const q = second.getByTestId("ops-request").filter({ hasText: email });
+  await expect(q.getByText("Support", { exact: true })).toBeVisible();
+  await check(second, "requests-staff", 390);
+  await q.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(second.getByText(`${email} has been sent a link to make their passkey.`, { exact: false })).toBeVisible();
+  const link = inbox
+    .map((m) => m.replace(/=\n/g, "").replace(/=3D/g, "="))
+    .find((m) => m.includes(`To: ${email}`) || m.includes(email))
+    ?.match(/http:\/\/localhost:18080\/ops\/enrol#[\w-]+/)?.[0];
+  expect(link, inbox.join("\n---\n")).toBeTruthy();
+  const chidi = await enrol(browser, link!, 390);
+
+  await second.goto(`${base}/ops/staff`);
+  const row = second.getByTestId("ops-staff").filter({ hasText: email });
+  await expect(row.getByText(/^Last sign-in/)).toBeVisible();
+  await row.getByRole("button", { name: "Change roles" }).click();
+  await expect(row.getByRole("button", { name: "Ask with passkey" })).toBeDisabled();
+  await row.getByRole("button", { name: "Cancel" }).click();
+  await row.getByRole("button", { name: "Turn off" }).click();
+  await row.getByLabel(/^Why/).fill("Left on Friday");
+  await check(second, "staff", 390);
+  await row.getByRole("button", { name: "Turn off with passkey" }).click();
+  await expect(second.getByText("Chidi Eze is turned off and signed out.")).toBeVisible();
+
+  // What they had open ends with their next click.
+  await chidi.goto(`${base}/ops/tenants`);
+  await expect(chidi.getByRole("button", { name: /Sign in with a passkey|passkey/i }).first()).toBeVisible();
+  await expect(chidi.getByRole("button", { name: "Sign out" })).toHaveCount(0);
 });

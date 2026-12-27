@@ -42,6 +42,9 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM operators o WHERE o.id = p_by AND o.status = 'active') THEN
     RAISE EXCEPTION 'this account is turned off' USING ERRCODE = '42501';
   END IF;
+  IF p_kind LIKE 'staff.%' AND EXISTS (SELECT 1 FROM operators o WHERE o.id = p_by AND o.email = p_target) THEN
+    RAISE EXCEPTION 'nobody changes their own role' USING ERRCODE = '42501';
+  END IF;
   UPDATE operator_requests q SET state = 'lapsed'
    WHERE q.kind = p_kind AND q.target = p_target AND q.state = 'waiting' AND q.expires_at <= now();
   INSERT INTO operator_requests (kind, target, target_name, detail, reason, asked_by, expires_at)
@@ -86,6 +89,11 @@ BEGIN
   IF q.state <> 'waiting' OR q.expires_at <= now() THEN
     RAISE EXCEPTION 'this request is % already', CASE WHEN q.state = 'waiting' THEN 'lapsed' ELSE q.state END USING ERRCODE = '55000';
   END IF;
+  -- One change to the staff at a time (as adding and turning off): an Owner
+  -- who is being turned off now approves nothing.
+  IF q.kind LIKE 'staff.%' THEN
+    PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
+  END IF;
   SELECT * INTO v_by FROM operators o WHERE o.id = p_by AND o.status = 'active' FOR SHARE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'this account is turned off' USING ERRCODE = '42501';
@@ -95,6 +103,9 @@ BEGIN
   END IF;
   IF p_state IN ('approved', 'refused') AND q.asked_by = p_by THEN
     RAISE EXCEPTION 'you asked for this: someone else decides it' USING ERRCODE = '42501';
+  END IF;
+  IF q.kind LIKE 'staff.%' AND q.target = v_by.email THEN
+    RAISE EXCEPTION 'nobody decides about their own role' USING ERRCODE = '42501';
   END IF;
   IF p_state = 'approved' THEN
     IF NOT EXISTS (SELECT 1 FROM operators o WHERE o.id = q.asked_by AND o.status = 'active') THEN

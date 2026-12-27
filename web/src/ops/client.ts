@@ -61,6 +61,18 @@ export interface OpsMe {
   can: string[];
 }
 
+/** One of Taskiem's staff (GET /staff). */
+export interface OpsStaff {
+  id: string;
+  email: string;
+  name: string;
+  status: string;
+  passkeys: number;
+  sso: boolean;
+  last_sign_in: string | null;
+  roles: OpsRole[];
+}
+
 /** Something one operator asks for and another approves (api/ops_requests.go). */
 export interface OpsRequest {
   id: string;

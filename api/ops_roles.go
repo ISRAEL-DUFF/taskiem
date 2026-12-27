@@ -25,6 +25,10 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /requests":                 ops.Signed,
 	"POST /requests/{id}/{decision}": ops.Signed,
 
+	"GET /staff":            ops.Staff,
+	"POST /staff/{id}/off":  ops.Staff,
+	"POST /staff/{id}/link": ops.Staff,
+
 	"GET /catalogue/queue":                       ops.ConnectorsView,
 	"GET /catalogue/submissions/{id}":            ops.ConnectorsView,
 	"POST /catalogue/submissions/{id}/review":    ops.ConnectorsView, // the reviewer list decides who

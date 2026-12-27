@@ -38,6 +38,8 @@ type opsRequestKind struct {
 var opsRequestKinds = map[string]opsRequestKind{
 	"business.suspend": businessRequest("Suspend a business", "suspend"),
 	"business.resume":  businessRequest("Resume a business", "resume"),
+	"staff.invite":     opsStaffInvite, // ops_staff.go
+	"staff.roles":      opsStaffRoles,
 }
 
 // businessRequest suspends or resumes a business: what Moderators and
@@ -190,6 +192,10 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	q, err := ops.OneRequest(ctx, s.Store.Pool, id)
+	if errors.Is(err, ops.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "no such request")
+		return
+	}
 	if err != nil {
 		s.opsRequestFail(w, r, err)
 		return
@@ -246,7 +252,9 @@ func (s *Server) opsRequestFail(w http.ResponseWriter, r *http.Request, err erro
 	case errors.Is(err, errNotFoundTenant):
 		writeErr(w, http.StatusNotFound, "no such organisation")
 	case errors.Is(err, ops.ErrNotFound):
-		writeErr(w, http.StatusNotFound, "no such request")
+		writeErr(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, ops.ErrRolesChanged):
+		writeErr(w, http.StatusConflict, err.Error()+": refuse it, and ask again if it is still needed")
 	default:
 		s.opsDBFail(w, r, err)
 	}

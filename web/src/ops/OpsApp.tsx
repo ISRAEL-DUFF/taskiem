@@ -17,6 +17,7 @@ import { LawfulRequest, LawfulRequests } from "./Lawful";
 import { Reports, StorefrontReview, StorefrontReviews } from "./Trust";
 import { Audit, Publishers, Reviewers, Status, Tenant, Tenants } from "./Pages";
 import { CanContext } from "./can";
+import { Staff } from "./Staff";
 import { Requests } from "./Requests";
 import { Voice } from "./Voice";
 import { Toaster } from "../toast";
@@ -152,6 +153,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
     ["/ops/status", "Status page", "alerts"],
     ["/ops/tenants", "Tenants", "dashboard"],
     ["/ops/requests", "Requests", "approvals"],
+    ["/ops/staff", "Staff", "team"],
     ["/ops/storefront-reviews", "Storefront reviews", "approvals"],
     ["/ops/reports", "Reports", "inbox"],
     ["/ops/people", "People safety", "lock"],
@@ -212,6 +214,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
           <Route path="/ops/status" element={<Status />} />
           <Route path="/ops/tenants" element={<Tenants />} />
           <Route path="/ops/tenants/:id" element={<Tenant />} />
+          <Route path="/ops/staff" element={<Staff me={me} />} />
           <Route path="/ops/requests" element={<Requests />} />
           <Route path="/ops/storefront-reviews" element={<StorefrontReviews />} />
           <Route path="/ops/storefront-reviews/:id" element={<StorefrontReview />} />
