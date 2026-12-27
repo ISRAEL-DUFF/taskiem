@@ -8,6 +8,11 @@ import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { opsGet, withStepUp, type OpsMe, type OpsRequest, type OpsRole, type OpsStaff } from "./client";
 import { ROLES, roleNames } from "./roles";
 
+/** Whether an Owner is left to approve a change to p: neither who asks nor p. */
+export function canApprove(owners: Pick<OpsStaff, "email">[], p: Pick<OpsStaff, "email">, me: string): boolean {
+  return owners.some((o) => o.email !== p.email && o.email !== me);
+}
+
 export function Staff({ me }: { me: OpsMe }) {
   const { data, error, reload } = useLoad(() => opsGet<{ staff: OpsStaff[]; can_mail: boolean }>("/staff"), []);
   const waiting = useLoad(() => opsGet<{ requests: OpsRequest[] }>("/requests?state=waiting"), []);
@@ -21,7 +26,8 @@ export function Staff({ me }: { me: OpsMe }) {
   };
   const active = data?.staff.filter((p) => p.status === "active") ?? [];
   const off = data?.staff.filter((p) => p.status !== "active") ?? [];
-  const alone = active.filter((p) => p.roles.includes("owner")).length < 2;
+  const owners = active.filter((p) => p.roles.includes("owner"));
+  const alone = owners.length < 2;
   const asks = (waiting.data?.requests ?? []).filter((q) => q.kind.startsWith("staff."));
   return (
     <>
@@ -60,7 +66,7 @@ export function Staff({ me }: { me: OpsMe }) {
       <ErrorBox error={error} />
       {!data && !error && <div className="empty">Loading…</div>}
       {active.map((p) => (
-        <Person key={p.id} p={p} mine={p.email === me.operator.email} alone={alone} canMail={!!data?.can_mail} onDone={done} />
+        <Person key={p.id} p={p} mine={p.email === me.operator.email} approvable={canApprove(owners, p, me.operator.email)} canMail={!!data?.can_mail} onDone={done} />
       ))}
       {off.length > 0 && (
         <>
@@ -152,7 +158,7 @@ function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () =>
   );
 }
 
-function Person({ p, mine, alone, canMail, onDone }: { p: OpsStaff; mine: boolean; alone: boolean; canMail: boolean; onDone: (msg: string) => void }) {
+function Person({ p, mine, approvable, canMail, onDone }: { p: OpsStaff; mine: boolean; approvable: boolean; canMail: boolean; onDone: (msg: string) => void }) {
   const [open, setOpen] = useState<"" | "roles" | "off">("");
   const [roles, setRoles] = useState<OpsRole[]>(p.roles);
   const [reason, setReason] = useState("");
@@ -181,9 +187,12 @@ function Person({ p, mine, alone, canMail, onDone }: { p: OpsStaff; mine: boolea
         <strong>{roleNames(p.roles) || "No role"}</strong>
       </p>
       <p className="hint">{never ? "Has not made a passkey yet" : p.last_sign_in ? `Last sign-in: ${fmtTime(p.last_sign_in)}` : "Has not signed in yet"}</p>
+      {!mine && !approvable && p.roles.includes("owner") && (
+        <p className="hint">Changing their roles here needs a third Owner to approve it. Someone with access to the server can do it now: taskiem operators role</p>
+      )}
       {!mine && !open && (
         <div className="row">
-          {!alone && <button onClick={() => show("roles")}>Change roles</button>}
+          {approvable && <button onClick={() => show("roles")}>Change roles</button>}
           {never && canMail && (
             <button
               disabled={act.busy}
