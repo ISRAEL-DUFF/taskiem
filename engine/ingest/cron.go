@@ -114,10 +114,12 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 	var env, expr, tz string
 	var at time.Time
 	var resumed *time.Time
+	var sweep bool
 	err := db.InTenantTx(ctx, c.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT t.workflow_id, t.version, t.environment, t.cron, t.timezone, t.next_fire_at, te.resumed_at
+		return tx.QueryRow(ctx, `SELECT t.workflow_id, t.version, t.environment, t.cron, t.timezone, t.next_fire_at, te.resumed_at,
+			t.environment = 'prod' AND EXISTS (SELECT 1 FROM receive_money r WHERE r.tenant_id = t.tenant_id AND r.sweep_workflow_id = t.workflow_id)
 			FROM triggers t JOIN tenants te ON te.id = t.tenant_id WHERE t.id = $1 AND t.type = 'schedule'`, id).
-			Scan(&wf, &version, &env, &expr, &tz, &at, &resumed)
+			Scan(&wf, &version, &env, &expr, &tz, &at, &resumed, &sweep)
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) { // replaced by a publish since it was claimed
@@ -134,6 +136,12 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 	}
 	fireAt := at.UTC().Format(time.RFC3339)
 	fired := true
+	unpaid := runtime.UnpaidRefused
+	if sweep {
+		// The business's own money on its way to its bank (Receive money's
+		// sweep): an unpaid plan never holds it.
+		unpaid = runtime.UnpaidAlways
+	}
 	if resumed != nil && at.Before(*resumed) {
 		// Due while the tenant was suspended: resuming does not catch up
 		// (no storm of missed fires); the schedule continues from now.
@@ -144,6 +152,7 @@ func (c *Cron) fire(ctx context.Context, tenant, id uuid.UUID) (bool, error) {
 		TenantID: tenant, WorkflowID: wf, Version: version, Environment: env,
 		Trigger:   map[string]any{"type": "schedule", "scheduled_time": fireAt, "body": map[string]any{}},
 		StartedBy: "schedule", TriggerID: "schedule/" + wf.String(), DedupKey: fireAt,
+		WhenUnpaid: unpaid,
 	}); err != nil {
 		if ce := (*runtime.CapabilityError)(nil); errors.As(err, &ce) {
 			// Its connections cannot run it: this fire is skipped, as one

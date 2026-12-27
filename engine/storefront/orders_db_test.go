@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	sfconn "github.com/israel-duff/taskiem/connectors/storefront"
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
@@ -763,4 +764,81 @@ func TestOrdersPastRetentionAreForgotten(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// On an unpaid plan an order from the page always goes on to its run, a
+// campaign link's too, even one the page took just before it closed; one
+// from another tool only until orders stop, and it says why not.
+func TestOrdersOnAnUnpaidPlan(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.env.Store.Billing = true
+	cfg, err := billing.LoadConfig("../../deploy/plans.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := billing.Store(ctx, w.env.DB.App, cfg, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&billing.Service{Pool: w.env.DB.App, Store: w.env.Store, Config: cfg, Enabled: true}).Ensure(ctx, w.env.Tenant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	unpaid := func(days int) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE subscriptions SET status = 'degraded', past_due_since = now() - make_interval(days => $2) WHERE tenant_id = $1`, w.env.Tenant, days); err != nil {
+			t.Fatal(err)
+		}
+		w.env.Store.ForgetLimits(w.env.Tenant)
+	}
+	outside := func(ref string) storefront.Order {
+		t.Helper()
+		var ord storefront.Order
+		w.in(func(tx pgx.Tx) error {
+			var err error
+			ord, _, err = w.orders.PlaceOutsideTx(ctx, tx, w.env.Tenant, storefront.OutsideOrder{Source: "website", Ref: ref, Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"},
+				Lines: []storefront.Line{{Name: "Jollof rice", Quantity: 1, PriceKobo: 150000}}}, "key:test")
+			return err
+		})
+		if err := w.orders.StartOutside(ctx, w.env.Tenant, ord); err != nil {
+			t.Fatal(err)
+		}
+		return w.order(ord.Reference)
+	}
+	page := func() storefront.Order {
+		t.Helper()
+		ref := w.submit("order", "after_accept", 300000)
+		if err := w.orders.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return w.order(ref)
+	}
+	unpaid(20)
+	if o := page(); o.RunID == nil {
+		t.Errorf("day 20, the page's order: %q", o.Note)
+	}
+	if o := outside("W-1"); o.RunID == nil {
+		t.Errorf("day 20, the website's order: %q", o.Note)
+	}
+	unpaid(31)
+	late := page()
+	if late.RunID == nil {
+		t.Errorf("day 31, an order the page took: %q", late.Note)
+	}
+	w.env.Drain(t)
+	w.decide(late.Reference, "decide", "approved") // handed on to someone, who acts on it
+	refused := outside("W-2")
+	if refused.RunID != nil || refused.Note != "Not started: your Taskiem plan is unpaid." {
+		t.Errorf("day 31, the website's order: %v %q", refused.RunID, refused.Note)
+	}
+	// Paid: the same order sent again starts, and the note goes.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE subscriptions SET status = 'active', past_due_since = NULL WHERE tenant_id = $1`, w.env.Tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(w.env.Tenant)
+	if err := w.orders.StartOutside(ctx, w.env.Tenant, refused); err != nil {
+		t.Fatal(err)
+	}
+	if o := w.order(refused.Reference); o.RunID == nil || o.Note != "" {
+		t.Errorf("once paid: %v %q", o.RunID, o.Note)
+	}
 }

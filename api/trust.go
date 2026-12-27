@@ -270,7 +270,8 @@ func (s *Server) TrustTick(ctx context.Context) error {
 	return s.pauseOrders(ctx)
 }
 
-// pauseOrders sets or lifts each live page's orders_paused.
+// pauseOrders sets or lifts each live page's orders_paused: a plan unpaid
+// too long, the plan's month, or the unverified daily limit.
 func (s *Server) pauseOrders(ctx context.Context) error {
 	rows, err := s.Store.Pool.Query(ctx, `SELECT tenant_id, storefront_id, orders_paused FROM taskiem_live_storefronts()`)
 	if err != nil {
@@ -305,6 +306,8 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 				return err
 			}
 			switch {
+			case lim.OrdersStopped(time.Now()):
+				why = storefront.PausedUnpaid
 			case lim.StorefrontOrdersMonthly > 0 && month >= lim.StorefrontOrdersMonthly:
 				why = fmt.Sprintf("this month's %d orders, the plan's limit", lim.StorefrontOrdersMonthly)
 			case lim.StorefrontBookingsMonthly > 0 && monthBookings >= lim.StorefrontBookingsMonthly:
@@ -318,7 +321,10 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if changed && why != "" {
+		if changed && why == storefront.PausedUnpaid {
+			s.tellOwners(ctx, p.Tenant, "Your shop has stopped taking orders",
+				"You have had no paid Taskiem plan for a month, so your page's order and booking forms are paused. Withdrawals still work. Pay for a plan under Billing and orders start again within minutes.")
+		} else if changed && why != "" {
 			s.tellOwners(ctx, p.Tenant, "Orders on your page are paused",
 				"Your page has taken "+why+", so its order and booking forms are paused. Change plan, or ask Taskiem to verify your business, to take more.")
 		}

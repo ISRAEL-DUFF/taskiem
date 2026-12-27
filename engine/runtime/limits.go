@@ -112,6 +112,9 @@ type Limits struct {
 	// The plan (when billing is on) and its subscription status: a
 	// sub-tenant's are its partner's. Set by the store.
 	plan, billing string
+	// unpaidSince is when the plan went unpaid or ended (OrdersStop); zero
+	// in good standing.
+	unpaidSince time.Time
 
 	// A sub-tenant's partner and the partner-wide run caps it shares with
 	// its siblings (spec 13.1); zero for other tenants. Set by the store.
@@ -128,8 +131,9 @@ func (l Limits) Partner() uuid.UUID { return l.partner }
 func (l Limits) Plan() (plan, status string) { return l.plan, l.billing }
 
 // BillingRefusesRuns reports whether the subscription is degraded (unpaid
-// past its grace period) or cancelled: new runs are refused, while what is
-// already running continues (approvals, signals, reconciliation).
+// past its grace period) or cancelled: new runs are refused but the
+// essentials (WhenUnpaid), while what is already running continues
+// (approvals, signals, reconciliation).
 func (l Limits) BillingRefusesRuns() bool { return l.billing == "degraded" || l.billing == "cancelled" }
 
 // CapTo lowers every limit to at most the same limit of ceiling: where
@@ -462,7 +466,7 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, over
 	err = tx.QueryRow(ctx, `SELECT parent_id, overrides, runs_per_day, runs_per_month FROM taskiem_parent_limits($1)`, tenant).Scan(&parent, &parentOver, &day, &month)
 	if errors.Is(err, pgx.ErrNoRows) {
 		l, err := defaults.With(over)
-		l.plan, l.billing = plan.id, plan.status
+		l.plan, l.billing, l.unpaidSince = plan.id, plan.status, plan.unpaidSince
 		return l, err
 	}
 	if err != nil {
@@ -489,7 +493,7 @@ func (s *Store) effective(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, over
 		month = plan.partnerMonth
 	}
 	l.partner, l.partnerDay, l.partnerMonth = parent, day, month
-	l.plan, l.billing = plan.id, plan.status
+	l.plan, l.billing, l.unpaidSince = plan.id, plan.status, plan.unpaidSince
 	return l, nil
 }
 
@@ -498,6 +502,7 @@ type tenantPlan struct {
 	id, status               string
 	limits                   map[string]any
 	partnerDay, partnerMonth int64
+	unpaidSince              time.Time
 }
 
 // planOf reads a tenant's plan (a sub-tenant's partner's) when billing is
@@ -509,12 +514,16 @@ func (s *Store) planOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (tenant
 		return p, nil
 	}
 	var limits, partner []byte
-	err := tx.QueryRow(ctx, `SELECT plan_id, status, limits, partner FROM taskiem_tenant_plan($1)`, tenant).Scan(&p.id, &p.status, &limits, &partner)
+	var unpaid *time.Time
+	err := tx.QueryRow(ctx, `SELECT plan_id, status, limits, partner, unpaid_since FROM taskiem_tenant_plan($1)`, tenant).Scan(&p.id, &p.status, &limits, &partner, &unpaid)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, nil
 	}
 	if err != nil {
 		return p, err
+	}
+	if unpaid != nil {
+		p.unpaidSince = *unpaid
 	}
 	if err := json.Unmarshal(limits, &p.limits); err != nil {
 		return p, err

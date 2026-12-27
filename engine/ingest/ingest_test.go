@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/connectors/paystack"
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ingest"
@@ -609,5 +610,62 @@ func TestConnectorHandshakes(t *testing.T) {
 	_ = resp.Body.Close()
 	if resp.StatusCode != 202 || !bytes.Contains(b, []byte(`"event":"delivery"`)) {
 		t.Errorf("form delivery: %d %s", resp.StatusCode, b)
+	}
+}
+
+// On an unpaid plan a customer's payment still starts the workflow that
+// listens for it, by either name and by the raw event, until orders stop;
+// other events' workflows do not start.
+func TestUnpaidPlanStillHearsPayments(t *testing.T) {
+	w := newWorld(t)
+	w.Store.Billing = true
+	cfg, err := billing.LoadConfig("../../deploy/plans.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := billing.Store(ctx, w.DB.App, cfg, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := (&billing.Service{Pool: w.DB.App, Store: w.Store, Config: cfg, Enabled: true}).Ensure(ctx, w.Tenant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	unpaid := func(days int) {
+		t.Helper()
+		if _, err := w.DB.Admin.Exec(ctx, `UPDATE subscriptions SET status = 'degraded', past_due_since = now() - make_interval(days => $2) WHERE tenant_id = $1`, w.Tenant, days); err != nil {
+			t.Fatal(err)
+		}
+		w.Store.ForgetLimits(w.Tenant)
+	}
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	step := `"steps":[{"id":"a","type":"transform","config":{"output":"=trigger.event"}}]}`
+	paid := w.publish(t, `{"schema":"wd/v1","id":"wf_paid","version":1,"name":"paid",
+	  "trigger":{"type":"capability_event","config":{"events":["payment.received","virtual_account.credited"]}},`+step)
+	raw := w.publish(t, `{"schema":"wd/v1","id":"wf_raw","version":1,"name":"raw",
+	  "trigger":{"type":"connector_event","config":{"connector":"paystack@1","trigger":"charge_event","events":["charge.success"]}},`+step)
+	failed := w.publish(t, `{"schema":"wd/v1","id":"wf_failed","version":1,"name":"failed",
+	  "trigger":{"type":"capability_event","config":{"events":["payout.failed"]}},`+step)
+	send := func(trigger, body string) int {
+		t.Helper()
+		st, _ := w.post(t, "/connectors/paystack@1/"+trigger, []byte(body), "x-paystack-signature", sign(sha512.New, "sk_test_x", []byte(body)))
+		return st
+	}
+	unpaid(20)
+	if st := send("charge_event", `{"event":"charge.success","data":{"reference":"P-1","amount":5000,"currency":"NGN"}}`); st != 202 {
+		t.Fatalf("a payment on day 20: %d", st)
+	}
+	if st := send("charge_event", `{"event":"charge.success","data":{"reference":"P-2","amount":5000,"currency":"NGN","authorization":{"channel":"dedicated_nuban"},"customer":{"customer_code":"CUS_1"}}}`); st != 202 {
+		t.Fatalf("a transfer to a customer's number on day 20: %d", st)
+	}
+	if st := send("transfer_event", `{"event":"transfer.failed","data":{"reference":"T-1","amount":5000,"reason":"x"}}`); st != 429 {
+		t.Fatalf("a failed payout on day 20: %d", st)
+	}
+	unpaid(31)
+	if st := send("charge_event", `{"event":"charge.success","data":{"reference":"P-3","amount":5000,"currency":"NGN"}}`); st != 429 {
+		t.Fatalf("a payment on day 31: %d", st)
+	}
+	if a, b, c := w.runCount(t, paid), w.runCount(t, raw), w.runCount(t, failed); a != 2 || b != 2 || c != 0 {
+		t.Errorf("runs: %d paid, %d raw, %d failed; want 2, 2, 0", a, b, c)
 	}
 }

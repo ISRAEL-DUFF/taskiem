@@ -70217,7 +70217,7 @@ components:
           type: [string, 'null']
         orders_paused:
           type: [string, 'null']
-          description: Why orders and bookings are paused (the plan's month, or the unverified daily limit), when they are
+          description: Why orders and bookings are paused (the plan's month, or the unverified daily limit), when they are; "unpaid" when the business's plan has been unpaid for a month, which closes every form
         preview_url:
           type: string
           description: Where the published version is served on the preview domain; empty before publishing or when the public host has no preview domain

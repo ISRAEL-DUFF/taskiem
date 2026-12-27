@@ -81,7 +81,7 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 
 | Endpoint | |
 | --- | --- |
-| `GET /v1/storefront/trust` | Verification, reviews, and why the page is held, suspended or paused |
+| `GET /v1/storefront/trust` | Verification, reviews, and why the page is held, suspended or paused (`orders_paused` is `unpaid` when the plan has been [unpaid too long](billing.md#an-unpaid-plan)) |
 | `POST /v1/storefront/verification` | Ask Taskiem to verify the business |
 | `POST /v1/storefront/appeal` | Appeal a suspension or a turned-down page |
 | `GET /v1/ops/storefront-reviews`, `GET /v1/ops/storefront-reviews/{id}`, `GET /v1/ops/storefront-reviews/{id}/image?src=`, `POST /v1/ops/storefront-reviews/{id}/{approve,reject}` | The review queue (the image route shows the business's own stored photos to the console) |

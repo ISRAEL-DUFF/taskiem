@@ -160,7 +160,7 @@
     <tr><td>Edge</td><td>Soft ingest rate</td><td>Accepted. The run is recorded as <code>queued</code> and admitted later at the tenant's rate</td></tr>
     <tr><td>Edge</td><td>Body size</td><td><code>413</code></td></tr>
     <tr><td>Edge</td><td>Suspended tenant</td><td><code>423</code>, so providers that retry deliver again after the tenant is resumed</td></tr>
-    <tr><td>T1</td><td>Billing degraded, quotas</td><td>Refused with a limit error. Forks and running runs continue</td></tr>
+    <tr><td>T1</td><td>Billing degraded, quotas</td><td>Refused with a limit error. On an unpaid plan withdrawals still start, and customers' orders and payments do for 30 days (<x-ref path="engine/runtime/unpaid.go" symbol="WhenUnpaid">WhenUnpaid</x-ref>). Forks and running runs continue</td></tr>
     <tr><td>T1</td><td>Running-runs cap, or other runs already waiting</td><td>Recorded as <code>queued</code>, and they keep their order</td></tr>
     <tr><td>T1</td><td>Workflow <code>concurrency_key</code></td><td>Waits for its slot. <span class="evt">RunAdmitted</span> marks when it gets one</td></tr>
     <tr><td>Decide</td><td><code>max_steps_per_run</code></td><td>The run fails in the same transaction</td></tr>

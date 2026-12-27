@@ -1266,6 +1266,19 @@ func (x Order) PaymentState() string {
 	return "paid"
 }
 
+// whenUnpaid is what the order's run does on an unpaid plan. One the
+// business's own page took always starts: the page stops taking them
+// itself (orders_paused, PausedUnpaid), and a customer whose order was
+// taken is never left waiting. One from another tool or a linked business
+// comes without asking the page, so it starts only if it came in before
+// orders stopped.
+func whenUnpaid(ord Order, outside bool) runtime.WhenUnpaid {
+	if ord.Kind == "trade" || outside {
+		return runtime.UnpaidUntilOrdersStop
+	}
+	return runtime.UnpaidAlways
+}
+
 // startRun starts the run of the workflow deployed for the order's form,
 // in prod. An order with no such workflow stays received, with a note.
 func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference string) error {
@@ -1273,11 +1286,15 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	var wf uuid.UUID
 	var version int
 	var slug, name string
-	var found, autoConfirm bool
+	var found, autoConfirm, outside bool
 	var rec submissionRecord
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
 		if ord, err = o.GetOrder(ctx, tx, tenant, reference); err != nil {
+			return err
+		}
+		// Not ord.Source: a page's order has one too, from its link.
+		if err := tx.QueryRow(ctx, `SELECT outside_source IS NOT NULL FROM storefront_orders WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID).Scan(&outside); err != nil {
 			return err
 		}
 		// A linked business's order (kind trade, business links §7) names
@@ -1402,10 +1419,11 @@ func (o *Orders) startRun(ctx context.Context, tenant uuid.UUID, reference strin
 	st, err := o.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: version, Environment: "prod",
 		Trigger: map[string]any{"type": "storefront", "body": trig, "storefront": map[string]any{"slug": slug, "name": name},
 			"submission": apart["submission"], "answers": apart["answers"]},
-		StartedBy: "storefront:" + ord.Reference, TriggerID: "storefront/" + runKind, DedupKey: dedup})
+		StartedBy: "storefront:" + ord.Reference, TriggerID: "storefront/" + runKind, DedupKey: dedup,
+		WhenUnpaid: whenUnpaid(ord, outside), TakenAt: ord.CreatedAt})
 	note := ""
 	if le, ok := runtime.IsLimit(err); ok {
-		note, err = "Not started: the plan's limit "+le.Limit+" was reached.", nil
+		note, err = le.NotStarted(), nil
 	}
 	if err != nil {
 		return err

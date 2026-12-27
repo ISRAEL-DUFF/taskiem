@@ -36,7 +36,7 @@ func (s *Server) startLinkRun(ctx context.Context, tenant, id uuid.UUID) error {
 	var run *uuid.UUID
 	note := ""
 	if le, isLimit := runtime.IsLimit(err); isLimit {
-		note = "Not started: the plan's limit " + le.Limit + " was reached."
+		note = le.NotStarted()
 	} else if err != nil {
 		return err
 	} else {

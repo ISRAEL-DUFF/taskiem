@@ -109,11 +109,22 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			sub.Status = StatusCancelled
 			sub.CancelAtPeriodEnd = false
 			note = &notice{kind: "cancelled", ref: sub.PeriodEnd.Format("2006-01-02"), subject: "Your Taskiem subscription has ended",
-				body: "Your subscription ended at the end of its period, as you asked. Your workflows and history are kept; new runs are refused until you choose a plan on the Billing page."}
+				body: "Your subscription ended at the end of its period, as you asked. Your reports and automations are paused until you choose a plan on the Billing page. Customer orders keep working until " + sub.ordersStop().Format("2 Jan 2006") + ", and withdrawals always work. Your workflows and history are kept."}
 		case ActDegrade:
 			sub.Status = StatusDegraded
-			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Taskiem: new runs paused for an unpaid invoice",
-				body: "Your invoice is still unpaid after the grace period, so new runs are now refused. Runs already running, approvals and reconciliation continue: no payment in flight is stranded. Pay the open invoice on the Billing page to resume at once."}
+			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Taskiem: your plan is unpaid",
+				body: "Your plan is unpaid, so your reports and automations are paused. Customer orders keep working until " + sub.ordersStop().Format("2 Jan 2006") + ", and withdrawals always work. What is already running continues. Pay the open invoice on the Billing page to turn everything back on at once."}
+		case ActOrdersSoon:
+			// Nothing to warn of when the plan was let go for longer than
+			// orders keep: the page has said so since (orders_paused).
+			if stop := sub.ordersStop(); now.Before(stop) {
+				do := "your plan is paid"
+				if sub.Status == StatusCancelled {
+					do = "you choose a plan"
+				}
+				note = &notice{kind: "orders_soon", ref: fmt.Sprint(stop.Unix()), subject: "Taskiem: new orders stop on " + stop.Format("2 Jan 2006"),
+					body: "Your shop stops taking new orders and bookings on " + stop.Format("2 Jan 2006") + " unless " + do + " on the Billing page. Withdrawals keep working."}
+			}
 		case ActDun:
 			ref, err := s.openInvoiceNumber(ctx, tx, tenant)
 			if err != nil {
@@ -145,7 +156,7 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 				}
 			}
 			note = &notice{kind: "past_due", ref: fmt.Sprintf("%s/%d", ref, sub.DunningAttempts), subject: "Taskiem: payment due for invoice " + ref,
-				body: fmt.Sprintf("We could not collect payment for invoice %s. Pay it on the Billing page by %s to keep starting new runs; after that, new runs are paused until it is paid (running work always continues).",
+				body: fmt.Sprintf("We could not collect payment for invoice %s. Pay it on the Billing page by %s to keep everything working. After that your reports and automations are paused until it is paid; customer orders and withdrawals still work.",
 					ref, sub.graceEnd(s.Config).Format("2 Jan 2006"))}
 			sub.DunningAttempts++
 		case ActRenew:
@@ -154,6 +165,9 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			}
 		}
 		sub.Schedule(s.Config)
+		if act == ActOrdersSoon {
+			sub.NextActionAt = nil // said once
+		}
 		if err := saveSub(ctx, tx, sub, "billing"); err != nil {
 			return err
 		}

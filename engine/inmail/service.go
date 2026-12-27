@@ -319,7 +319,7 @@ func (s *Service) startRun(ctx context.Context, x inboxRow, meta Meta, msg *Mess
 	st, err := s.Start(ctx, runtime.StartRequest{TenantID: x.tenant, WorkflowID: ep.workflow, Version: ep.version, Environment: ep.env,
 		Trigger: plain, StartedBy: "email:" + Domain(msg.From.Address), TriggerID: "email/" + ep.workflow.String() + "/" + ep.env, DedupKey: hex.EncodeToString(x.idem)})
 	if le, ok := runtime.IsLimit(err); ok {
-		return record{status: "refused", note: "Not started: the plan's limit " + le.Limit + " was reached."}, nil, nil
+		return record{status: "refused", note: le.NotStarted()}, nil, nil
 	}
 	if err != nil {
 		return record{}, nil, err

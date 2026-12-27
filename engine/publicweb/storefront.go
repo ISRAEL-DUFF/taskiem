@@ -32,6 +32,9 @@ type StorefrontPage struct {
 	// (the plan's month, or the unverified daily limit).
 	Verified     bool
 	OrdersPaused bool
+	// Unpaid: the pause is of a plan unpaid too long, which closes every
+	// form, not only orders and bookings.
+	Unpaid bool
 	// Lists are the copies of the other fronts' lists, by table (fronts
 	// F3, §5.2).
 	Lists map[string][]storefront.Item
@@ -81,6 +84,7 @@ func DBStorefronts(pool *pgxpool.Pool, waLanguage ...string) Storefronts {
 			p.ClosedMessage = *closed
 		}
 		p.OrdersPaused = paused != nil
+		p.Unpaid = paused != nil && *paused == storefront.PausedUnpaid
 		if p.Status == "suspended" {
 			return p, true, nil // nothing of it is shown
 		}

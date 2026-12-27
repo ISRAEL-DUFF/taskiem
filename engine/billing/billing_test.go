@@ -399,9 +399,19 @@ func TestDue(t *testing.T) {
 	if a := s.Due(now.AddDate(0, 0, 7), c); a != billing.ActDegrade {
 		t.Fatalf("grace over: %q", a)
 	}
+	// Degraded waits for payment; a week before customers' orders stop the
+	// owners are told, once (Advance clears NextActionAt).
 	s.Status = billing.StatusDegraded
-	if !s.Refuses() || s.Due(now.AddDate(1, 0, 0), c) != billing.ActNone {
-		t.Fatal("degraded waits for payment")
+	s.Schedule(c)
+	if !s.Refuses() || s.NextActionAt == nil || !s.NextActionAt.Equal(now.AddDate(0, 0, 23)) || s.Due(now.AddDate(0, 0, 22), c) != billing.ActNone {
+		t.Fatalf("degraded waits: %+v", s)
+	}
+	if a := s.Due(now.AddDate(0, 0, 23), c); a != billing.ActOrdersSoon {
+		t.Fatalf("a week before orders stop: %q", a)
+	}
+	s.NextActionAt = nil
+	if a := s.Due(now.AddDate(1, 0, 0), c); a != billing.ActNone {
+		t.Fatalf("said once: %q", a)
 	}
 	s.Activate(now, now.AddDate(0, 1, 0), billing.IntervalMonthly, now.AddDate(0, 2, 0))
 	if s.Status != billing.StatusActive || !s.PeriodStart.Equal(now.AddDate(0, 2, 0)) || s.PastDueSince != nil {
@@ -541,8 +551,8 @@ func TestLifecycle(t *testing.T) {
 	if s.Status != billing.StatusDegraded || s.DunningAttempts != 3 {
 		t.Fatalf("degraded: %+v", s)
 	}
-	if w.mail.count("payment due") != 3 || w.mail.count("new runs paused") != 1 {
-		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("payment due"), w.mail.count("new runs paused"))
+	if w.mail.count("payment due") != 3 || w.mail.count("your plan is unpaid") != 1 {
+		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("payment due"), w.mail.count("your plan is unpaid"))
 	}
 	w.e.Store.ForgetLimits(tenant)
 	_, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod"})

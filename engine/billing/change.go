@@ -720,13 +720,18 @@ func (s *Service) Banner(sub *Subscription) *Banner {
 	case StatusPastDue:
 		msg := "Your payment is overdue."
 		if sub.PastDueSince != nil {
-			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep starting new runs."
+			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep your reports and automations running."
 		}
 		return &Banner{Level: "warning", Message: msg}
-	case StatusDegraded:
-		return &Banner{Level: "error", Message: "Your subscription is unpaid: new runs are refused. Running runs, approvals and reconciliation continue. Pay the open invoice to restore service."}
-	case StatusCancelled:
-		return &Banner{Level: "error", Message: "Your subscription is cancelled: new runs are refused. Choose a plan to resume."}
+	case StatusDegraded, StatusCancelled:
+		what, do := "Your plan is unpaid", "Pay the open invoice to turn everything back on."
+		if sub.Status == StatusCancelled {
+			what, do = "Your plan has ended", "Choose a plan to turn everything back on."
+		}
+		if stop := sub.ordersStop(); s.now().Before(stop) {
+			return &Banner{Level: "error", Message: what + ", so your reports and automations are paused. Customer orders keep working until " + day(stop) + ", and withdrawals always work. " + do}
+		}
+		return &Banner{Level: "error", Message: what + ", so your shop has stopped taking new orders. Withdrawals still work. " + do}
 	case StatusTrial:
 		if sub.TrialEnd != nil && sub.TrialEnd.Sub(s.now()) < 3*24*time.Hour {
 			return &Banner{Level: "warning", Message: "Your trial ends on " + day(*sub.TrialEnd) + ". Choose a plan to keep going."}

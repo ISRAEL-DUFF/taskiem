@@ -41,7 +41,7 @@ The tiers, cheapest first: `shop` (the storefront plans **Shop** and **Shop Plus
 | `vat_percent` | VAT shown separately on invoices (7.5) |
 | `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps per year |
 | `trial_days`, `trial_plan` | Each new tenant's trial |
-| `grace_days` | How long a past-due subscription keeps working before new runs are refused |
+| `grace_days` | How long a past-due subscription keeps working before everything but [the essentials](#an-unpaid-plan) pauses |
 | `dunning_days` | Days after falling past due when the card is retried and owners reminded |
 | `due_days` | Invoice payment terms |
 | `whatsapp_template_kobo` | Meta's price per template beyond the allowance, by category (marketing, utility, authentication), passed through at cost |
@@ -78,9 +78,27 @@ A payment whose verified amount or currency differs from its invoice is recorded
 | Trial | Everything the trial plan allows, for `trial_days`. Choose a plan and pay before it ends |
 | Active | Paid for the period. Renewals are charged to the saved card, or invoiced |
 | Past due | An invoice is unpaid. Everything keeps working until the grace period ends; reminders by email |
-| Degraded | Still unpaid after the grace period: **new runs are refused** (402 `billing_degraded`). Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
-| Cancelled | Ended at the period end you asked for. Workflows and history are kept; new runs are refused until you choose a plan |
+| Degraded | Still unpaid after the grace period: reports and automations pause (402 `billing_degraded`), and [the essentials](#an-unpaid-plan) go on. Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
+| Cancelled | Ended at the period end you asked for. Workflows and history are kept; reports and automations pause until you choose a plan, and [the essentials](#an-unpaid-plan) go on |
 | Comped | Granted by the operator |
+
+### An unpaid plan
+
+A plan that is degraded or cancelled refuses new runs, except what a business and its customers cannot be left without:
+
+| What | Until |
+| --- | --- |
+| Withdrawals to the business's bank: Withdraw, and sending money to the bank on a schedule | Always. The money is the business's own |
+| Orders, bookings and requests its page takes | 30 days after the plan went unpaid (or ended). Then every form on the page says the business is not taking orders. An order the page took always goes on to its workflow |
+| Orders from another tool or a linked business | The same 30 days, by when the order came in. After that it is kept with the note "Not started: your Taskiem plan is unpaid." |
+| Workflows a customer's payment starts: a payment received, a transfer into an account number, a card machine sale, an invoice paid | The same 30 days. The payment itself is always recorded |
+| Workflows started by a run that was let through | With that run |
+
+Everything else is refused: reports, schedules, webhooks, forms, tools, starting a workflow by hand, and paying people, riders or bills. Runs already running carry on.
+
+The owners get an email when the plan goes unpaid and another 7 days before orders stop; the banner says the same, and they are told on WhatsApp or Telegram when the page stops taking orders. Paying, or choosing a plan, brings orders back within minutes.
+
+For developers: the code that starts a run says what it is (`runtime.StartRequest.WhenUnpaid`), never the request. The 30 days are `runtime.OrdersAfterUnpaid`. The page is closed by the job that pauses orders (`pauseOrders`, `storefronts.orders_paused = 'unpaid'`).
 
 **Paying.** Choose a plan (monthly or annual) and pay on the provider's page by card or bank transfer. A card payment is saved for renewals. Invoices list the plan, any WhatsApp template overage at Meta's cost (by category and month), any AI overage, credits, and VAT separately; open one as a printable page from the invoice list.
 

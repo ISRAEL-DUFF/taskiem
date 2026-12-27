@@ -1450,6 +1450,7 @@ func (s *Server) youStartWithdraw(w http.ResponseWriter, r *http.Request, wf uui
 		TenantID: p.TenantID, WorkflowID: wf, Version: *sp.Version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
 		StartedBy: p.Actor(), TriggerID: "you/withdraw", DedupKey: sp.Key,
+		WhenUnpaid: runtime.UnpaidAlways,
 	})
 	if err != nil {
 		if e := s.tx(r, func(tx pgx.Tx) error {

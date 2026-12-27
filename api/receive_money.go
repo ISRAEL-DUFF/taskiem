@@ -1129,6 +1129,8 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 		TenantID: p.TenantID, WorkflowID: *m.WithdrawWorkflow, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
 		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", DedupKey: "withdraw:" + key,
+		// Its own money: an unpaid plan never holds it.
+		WhenUnpaid: runtime.UnpaidAlways,
 	})
 	if err != nil {
 		s.fail(w, r, err)

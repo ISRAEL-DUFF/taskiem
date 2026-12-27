@@ -178,7 +178,7 @@ export const statusText: Record<Subscription["status"], string> = {
   trial: "Trial",
   active: "Active",
   past_due: "Past due",
-  degraded: "Unpaid: new runs paused",
+  degraded: "Unpaid: automations paused",
   cancelled: "Cancelled",
   comped: "Granted by your operator",
 };

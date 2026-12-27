@@ -62,6 +62,11 @@ func Restore(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Storefront, erro
 	return s, err
 }
 
+// PausedUnpaid is why orders are paused when the business's Taskiem plan
+// has been unpaid too long (runtime.OrdersAfterUnpaid). Unlike the plan's
+// monthly limits, it closes every form of the page. The web reads it.
+const PausedUnpaid = "unpaid"
+
 // SetOrdersPaused records why orders and bookings are paused ("" lifts
 // it). It reports whether that changed anything.
 func SetOrdersPaused(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, why string) (bool, error) {

@@ -159,6 +159,13 @@ type StartRequest struct {
 	// with it (api: a tool's start, the Run). Otherwise any such input is
 	// kept unavailable: nothing but those readers may say a device answered.
 	DevicesRead bool
+	// WhenUnpaid is what this start does when the tenant's plan is unpaid
+	// (unpaid.go): refused, unless the code that starts it says otherwise.
+	WhenUnpaid WhenUnpaid
+	// TakenAt is when what the run is about came in, for
+	// UnpaidUntilOrdersStop: an order taken before orders stopped still
+	// starts after. Zero: now.
+	TakenAt time.Time
 }
 
 // ParentRun is the subflow step a child run was started by.
@@ -286,11 +293,10 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		if err != nil {
 			return err
 		}
-		if req.Fork == nil && lim.BillingRefusesRuns() {
-			// Unpaid past the grace period, or cancelled: no new runs. Forks
-			// finish work already started, and running runs continue.
-			return &LimitError{Limit: "billing", Code: "billing_degraded",
-				Message: "this tenant's subscription is unpaid or cancelled, so new runs are refused; running runs, approvals and reconciliation continue. Pay the open invoice on the Billing page to resume"}
+		// Unpaid past the grace period, or cancelled: only the essentials
+		// start (unpaid.go); running runs continue.
+		if err := lim.refusesUnpaid(req, time.Now()); err != nil {
+			return err
 		}
 		if err := checkQuota(ctx, tx, req.TenantID, lim); err != nil {
 			return err

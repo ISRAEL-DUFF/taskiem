@@ -7,6 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // Subscription statuses.
@@ -55,6 +57,9 @@ const (
 	ActCancel  = "cancel"  // cancelled at period end
 	ActDun     = "dun"     // past due: retry the card, remind the owners
 	ActDegrade = "degrade" // past due beyond the grace period
+	// ActOrdersSoon: unpaid or ended, and customers' orders stop in
+	// ordersSoon (runtime.OrdersAfterUnpaid): the owners are told once.
+	ActOrdersSoon = "orders_soon"
 )
 
 // Due is what the billing job must do with s at now. It is pure: the
@@ -89,8 +94,26 @@ func (s *Subscription) Due(now time.Time, c *Config) string {
 		if at, ok := s.nextDun(c); ok && !now.Before(at) {
 			return ActDun
 		}
+	case StatusDegraded, StatusCancelled:
+		// Advance clears NextActionAt once it is said.
+		if s.NextActionAt != nil && !now.Before(s.ordersStop().Add(-ordersSoon)) {
+			return ActOrdersSoon
+		}
 	}
 	return ActNone
+}
+
+// ordersSoon is how long before orders stop the owners are told.
+const ordersSoon = 7 * 24 * time.Hour
+
+// ordersStop is when customers' orders stop on a plan unpaid or ended; the
+// same rule as taskiem_tenant_plan's unpaid_since and Limits.OrdersStop.
+func (s *Subscription) ordersStop() time.Time {
+	since := s.PeriodEnd
+	if s.PastDueSince != nil {
+		since = *s.PastDueSince
+	}
+	return since.Add(runtime.OrdersAfterUnpaid)
 }
 
 func (s *Subscription) graceEnd(c *Config) time.Time {
@@ -132,6 +155,8 @@ func (s *Subscription) Schedule(c *Config) {
 				set(t)
 			}
 		}
+	case StatusDegraded, StatusCancelled:
+		set(s.ordersStop().Add(-ordersSoon))
 	}
 	s.NextActionAt = at
 }
@@ -160,7 +185,8 @@ func (s *Subscription) Activate(start, end time.Time, interval string, now time.
 	s.CompUntil = nil
 }
 
-// Refuses reports whether s stops new runs (spec 16: degraded service).
+// Refuses reports whether s stops new runs but the essentials (spec 16:
+// degraded service; runtime.WhenUnpaid).
 func (s *Subscription) Refuses() bool {
 	return s.Status == StatusDegraded || s.Status == StatusCancelled
 }
