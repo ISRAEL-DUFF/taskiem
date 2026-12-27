@@ -804,6 +804,7 @@ operators.id
 operators.name
 operators.oidc_issuer
 operators.oidc_subject
+operators.roles
 operators.status
 order_drafts.expires_at
 order_drafts.id

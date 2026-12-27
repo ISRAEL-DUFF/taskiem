@@ -1,0 +1,127 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/israel-duff/taskiem/engine/ops"
+)
+
+// opsPermissions is what each of the console's routes needs (decision
+// 0078): the one place a page or an action is given to roles. A route not
+// here is Owners' only, so a new one is closed until someone decides, and
+// TestEveryOpsRouteNamesItsPermission fails until they do.
+var opsPermissions = map[string]ops.Permission{
+	"GET /me":               ops.Signed,
+	"POST /auth/logout":     ops.Signed,
+	"POST /step-up/options": ops.Signed, // a challenge changes nothing: the write it is for is checked itself
+
+	"GET /catalogue/queue":                       ops.ConnectorsView,
+	"GET /catalogue/submissions/{id}":            ops.ConnectorsView,
+	"POST /catalogue/submissions/{id}/review":    ops.ConnectorsView, // the reviewer list decides who
+	"GET /catalogue/reviewers":                   ops.ConnectorsView,
+	"GET /catalogue/publishers":                  ops.ConnectorsManage,
+	"POST /catalogue/publishers/{slug}/{action}": ops.ConnectorsManage,
+	"POST /catalogue/revoke":                     ops.ConnectorsManage,
+
+	"GET /status/incidents":               ops.StatusView,
+	"POST /status/incidents":              ops.StatusManage,
+	"POST /status/incidents/{id}/updates": ops.StatusManage,
+	"GET /voice":                          ops.HealthView,
+
+	"GET /tenants":                ops.BusinessView,
+	"GET /tenants/{id}":           ops.BusinessView,
+	"POST /tenants/{id}/{action}": ops.BusinessSuspend,
+
+	"GET /storefront-reviews":                  ops.Trust,
+	"GET /storefront-reviews/{id}":             ops.Trust,
+	"GET /storefront-reviews/{id}/image":       ops.Trust,
+	"POST /storefront-reviews/{id}/{decision}": ops.Trust,
+	"GET /reports":                             ops.Trust,
+	"POST /reports/{id}/{action}":              ops.Trust,
+	"POST /storefronts/{tenant}/{action}":      ops.Trust,
+	"GET /forms":                               ops.Trust,
+	"POST /forms/{id}/{action}":                ops.Trust,
+	"POST /tenants/{id}/verification/remove":   ops.Trust,
+	"POST /discover/{tenant}/{action}":         ops.Trust,
+	"GET /agents":                              ops.Trust,
+	"POST /agents":                             ops.Trust,
+	"GET /agents/{id}/businesses":              ops.Trust,
+	"POST /agents/{id}/{action}":               ops.Trust,
+
+	"GET /people/overview":                     ops.Trust,
+	"GET /people/reports":                      ops.Trust,
+	"GET /people/reports/{id}":                 ops.Trust,
+	"GET /people/reports/{id}/files/{message}": ops.Trust,
+	"POST /people/reports/{id}/review":         ops.Trust,
+	"GET /customer-reports":                    ops.Trust,
+	"GET /customer-reports/{id}":               ops.Trust,
+	"POST /customer-reports/{id}/review":       ops.Trust,
+	"GET /people/held":                         ops.Trust,
+	"GET /people/held/{id}":                    ops.Trust,
+	"GET /people/held/{id}/file":               ops.Trust,
+	"POST /people/held/{id}/{decision}":        ops.Trust,
+	"GET /people/verdicts":                     ops.Trust,
+	"GET /people/persons/{id}":                 ops.Trust,
+	"POST /people/persons/{id}/actions":        ops.Trust,
+	"POST /people/actions/{id}/lift":           ops.Trust,
+	"GET /people/appeals":                      ops.Trust,
+	"POST /people/appeals/{id}/{decision}":     ops.Trust,
+	"GET /people/storage":                      ops.Trust,
+	"GET /people/groups/{id}":                  ops.Trust,
+	"POST /people/groups/{id}/actions":         ops.Trust,
+
+	"GET /lawful-requests":               ops.Lawful,
+	"POST /lawful-requests":              ops.Lawful,
+	"GET /lawful-requests/{id}":          ops.Lawful,
+	"POST /lawful-requests/{id}/approve": ops.Lawful,
+	"POST /lawful-requests/{id}/refuse":  ops.Lawful,
+	"POST /lawful-requests/{id}/told":    ops.Lawful,
+	"POST /lawful-requests/{id}/export":  ops.Lawful,
+
+	"GET /explore/featured":           ops.FeaturedRow,
+	"POST /explore/featured":          ops.FeaturedRow,
+	"POST /explore/featured/{id}/end": ops.FeaturedRow,
+
+	"GET /audit":        ops.AuditView,
+	"GET /audit/verify": ops.AuditView,
+	"GET /audit/export": ops.AuditView,
+}
+
+// opsAllowed refuses a request the operator's roles do not include, and
+// keeps the refusal in the platform chain: the console shows nobody a page
+// they may not open, so someone reached for it.
+func (s *Server) opsAllowed(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		o := operatorFrom(r.Context())
+		route := r.Method + " " + strings.TrimPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/v1/ops")
+		p := opsPermissions[route]
+		ok := ops.Can(o.Roles, p)
+		if !ok && p == ops.ConnectorsView {
+			var err error
+			if ok, err = s.opsReviewer(r.Context(), o.Email); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		if !ok {
+			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.refused", r.URL.Path, map[string]any{"method": r.Method, "needs": p}); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			writeJSON(w, http.StatusForbidden, map[string]any{"error": "Your role does not include this. An Owner can change it.", "needs": p})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// opsReviewer reports whether email is on the connector reviewer list.
+func (s *Server) opsReviewer(ctx context.Context, email string) (bool, error) {
+	var is bool
+	err := s.Store.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM taskiem_catalogue_reviewers() WHERE email = $1)`, email).Scan(&is)
+	return is, err
+}

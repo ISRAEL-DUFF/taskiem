@@ -1,6 +1,6 @@
 # 0027 — An operator identity apart from tenants, a console on it, and a platform audit chain
 
-Date: 2026-10-08 · Status: Accepted (who gets operator accounts and the SSO issuer pending P4-X1, P4-X2)
+Date: 2026-10-08 · Amended by [0078](0078-staff-roles-and-two-people.md) (roles, staff managed in the console by two Owners, sessions of four hours) · Status: Accepted (who gets operator accounts and the SSO issuer pending P4-X1, P4-X2)
 
 ## Context
 

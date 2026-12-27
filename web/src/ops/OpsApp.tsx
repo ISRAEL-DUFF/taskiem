@@ -56,6 +56,12 @@ function OpsShell() {
   return <SignedIn me={me} onSignOut={() => setMe(null)} />;
 }
 
+/** A session's length as a person says it: 4 hours, 90 minutes. */
+export function stay(minutes: number): string {
+  const h = minutes / 60;
+  return Number.isInteger(h) ? `${h} ${h === 1 ? "hour" : "hours"}` : `${minutes} minutes`;
+}
+
 function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
   const act = useAction();
   const [config, setConfig] = useState<{ passkeys: boolean; sso: boolean; sso_name?: string; session_minutes: number } | null>(null);
@@ -92,7 +98,7 @@ function OpsLogin({ onDone }: { onDone: () => Promise<void> }) {
         </p>
       )}
       {config && (
-        <p className="hint">Sessions last {config.session_minutes} minutes. Every change asks for your passkey again.</p>
+        <p className="hint">You stay signed in for {stay(config.session_minutes)}. Every change asks for your passkey again.</p>
       )}
     </div>
   );

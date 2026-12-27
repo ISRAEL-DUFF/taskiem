@@ -8,11 +8,13 @@ The CLI keeps working for everything the console does (`taskiem catalogue`, `tas
 
 ## Accounts
 
-Accounts are made from the CLI only, by someone with database access. There is no sign-up, no invitation and no API to create one.
+The first Owner is made from the CLI, by someone with database access. After that Owners invite people from the console, two of them agreeing, or use the CLI. There is no sign-up.
 
 ```sh
-taskiem operators add ada@taskiem.example --name "Ada Obi"    # prints a one-time enrolment link
-taskiem operators                                              # list: status, passkeys, SSO, last sign-in
+taskiem operators add ada@taskiem.example --name "Ada Obi"    # the first is an Owner; prints a one-time enrolment link
+taskiem operators add bola@taskiem.example --role support      # anyone after needs a role, or several: support,finance
+taskiem operators role bola@taskiem.example finance            # replace what they may do, from their next click
+taskiem operators                                              # list: roles, status, passkeys, SSO, last sign-in
 taskiem operators enrol ada@taskiem.example                    # a new link: another passkey, or after a reset
 taskiem operators reset ada@taskiem.example                    # lost device: remove passkeys, end sessions
 taskiem operators disable ada@taskiem.example                  # leaver: sessions and unused links end at once
@@ -22,6 +24,27 @@ The enrolment link (`https://<public URL>/ops/enrol#<token>`) works once and las
 
 To review catalogue submissions an operator must also be on the reviewer list (`taskiem catalogue reviewers add EMAIL`); the console shows the list but does not change it.
 
+## Roles
+
+Each person has one or more roles and may do what any of them allows ([decision 0078](decisions/0078-staff-roles-and-two-people.md)). The server checks on every request, with the roles as they are at that moment, and a page or action nobody has given to a role is Owners' only. What was refused is in the platform audit chain as `ops.refused`.
+
+| | Owner | Support | Finance | Moderator | Engineer | Content | Read-only |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
+| Suspend or resume a business | Yes | Ask | Ask | Yes | — | — | — |
+| Storefront reviews, reports, forms, badges, people's safety, field agents | Yes | — | — | Yes | — | — | — |
+| Lawful requests | Yes | — | — | — | — | — | — |
+| Connector publishers | Yes | — | — | Yes | — | — | — |
+| Status page | Yes | View | View | View | Yes | — | — |
+| Voice figures | Yes | View | View | View | View | — | — |
+| Featured in Explore | Yes | — | — | — | — | Yes | — |
+| Staff and roles | Yes | — | — | — | — | — | — |
+| Platform audit | Yes | — | Money changes | — | — | — | — |
+
+The connector review queue is for Owners, Moderators and anyone on the reviewer list, and only someone on that list can decide. Read-only opens nothing yet: it is for the totals on Home, which come next. In code: [`engine/ops/roles.go`](../engine/ops/roles.go) says which roles have each permission, and [`api/ops_roles.go`](../api/ops_roles.go) which permission each route needs.
+
+Everyone who had an account before roles is an Owner. Give each the role they need with `taskiem operators role`, and keep at least two Owners: some things need a second one.
+
 ## Signing in
 
 | Way | How |
@@ -29,7 +52,7 @@ To review catalogue submissions an operator must also be on the reviewer list (`
 | Passkey | **Sign in with your passkey** at `/ops/login`. The passkey must be one enrolled as an operator: a passkey the same person uses as a member of an organisation does not sign them in here, and an operator's passkey does not sign in to an organisation. |
 | Single sign-on | Optional: OpenID Connect from one issuer you configure (`TASKIEM_OPS_OIDC_*`). Only an existing, active operator signs in, by the verified email address; there are no accounts made by sign-in. The first sign-in pins the issuer's subject to the account, and a different subject with the same email is refused. SSO signs in only: writes still need the operator's passkey. |
 
-A session lasts one hour (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use. It is an `HttpOnly`, `SameSite=Strict` cookie (`taskiem_ops_session`, `Secure` in production) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
+A session lasts four hours (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use. It is an `HttpOnly`, `SameSite=Strict` cookie (`taskiem_ops_session`, `Secure` in production) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
 
 ## Every write asks for the passkey again
 
@@ -96,7 +119,7 @@ Scripts keep using the status admin API with operator tokens (`TASKIEM_STATUS_TO
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TASKIEM_OPS_CONSOLE` | `true` | Serve the console's API (`/v1/ops`); `false` answers 404 there |
-| `TASKIEM_OPS_SESSION_TTL` | `1h` | How long an operator session lasts (5m to 8h) |
+| `TASKIEM_OPS_SESSION_TTL` | `4h` | How long an operator session lasts (5m to 8h) |
 | `TASKIEM_OPS_OIDC_ISSUER` | — | The one OpenID Connect issuer operators may sign in with (https); unset is passkeys only |
 | `TASKIEM_OPS_OIDC_CLIENT_ID`, `TASKIEM_OPS_OIDC_CLIENT_SECRET` | — | The console's client at that issuer; register the redirect URI `https://<public URL>/v1/ops/auth/sso/callback` |
 | `TASKIEM_OPS_OIDC_NAME` | `single sign-on` | The sign-in button's label |

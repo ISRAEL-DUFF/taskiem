@@ -1,0 +1,159 @@
+package api_test
+
+import (
+	"context"
+	"net/http"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/ops"
+)
+
+// opsRoutes is every route of the console, "GET /tenants/{id}", but the
+// sign-in ones, which have no operator yet.
+func opsRoutes(t *testing.T, w *world) []string {
+	t.Helper()
+	var out []string
+	err := chi.Walk(w.srv.Handler().(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		route = strings.ReplaceAll(route, "/*/", "/")
+		if p, ok := strings.CutPrefix(route, "/v1/ops"); ok && (!strings.HasPrefix(p, "/auth/") || p == "/auth/logout") {
+			out = append(out, method+" "+p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// A page or an action nobody gave to a role is a mistake waiting: every
+// route says what it needs, and the table names no route there is not.
+func TestEveryOpsRouteNamesItsPermission(t *testing.T) {
+	w := opsWorld(t)
+	routes := opsRoutes(t, w)
+	if len(routes) < 60 {
+		t.Fatalf("only %d console routes found", len(routes))
+	}
+	named := api.OpsPermissions()
+	for _, r := range routes {
+		if named[r] == "" {
+			t.Errorf("%s names no permission in api/ops_roles.go: say which roles may use it", r)
+		}
+		delete(named, r)
+	}
+	for r := range named {
+		t.Errorf("api/ops_roles.go names %s, which is not a route", r)
+	}
+}
+
+// What each role may do, whole: a change to it is a change here too. The
+// table is docs/operator-console.md#roles.
+func TestRolesPermissions(t *testing.T) {
+	want := map[ops.Role]string{
+		ops.Support:   "business.view health.view signed status.view",
+		ops.Finance:   "business.view health.view signed status.view",
+		ops.Moderator: "business.suspend business.view connectors.manage connectors.view health.view signed status.view trust",
+		ops.Engineer:  "business.view health.view signed status.manage status.view",
+		ops.Content:   "featured signed",
+		ops.ReadOnly:  "signed",
+		ops.Owner:     "audit business.suspend business.view connectors.manage connectors.view featured health.view lawful signed status.manage status.view trust",
+	}
+	for _, r := range ops.Roles {
+		var got []string
+		for _, p := range ops.Permissions([]ops.Role{r}) {
+			got = append(got, string(p))
+		}
+		if strings.Join(got, " ") != want[r] {
+			t.Errorf("%s may: %s", r, strings.Join(got, " "))
+		}
+	}
+	if ops.Can(nil, ops.StatusView) || ops.Can([]ops.Role{ops.Support}, "") || !ops.Can([]ops.Role{ops.Owner}, "") {
+		t.Error("no role may do nothing, and what names no permission is Owners' only")
+	}
+}
+
+// The phase's check: each role reaches what it is given and nothing else,
+// asked of every route the console has, not of the table alone.
+func TestRolesHoldOnEveryRoute(t *testing.T) {
+	w := opsWorld(t)
+	routes := opsRoutes(t, w)
+	perms := api.OpsPermissions()
+	path := strings.NewReplacer("{id}", "11111111-1111-4111-8111-111111111111", "{tenant}", "11111111-1111-4111-8111-111111111111",
+		"{message}", "11111111-1111-4111-8111-111111111111", "{slug}", "acme", "{action}", "suspend", "{decision}", "approve")
+	owner, _ := enrolOperator(t, w, "owner@taskiem.test")
+	for _, role := range ops.Roles[1:] {
+		c, _ := enrolOperator(t, w, string(role)+"@taskiem.test", role)
+		for _, r := range routes {
+			method, p, _ := strings.Cut(r, " ")
+			if p == "/auth/logout" {
+				continue
+			}
+			var body any
+			if method != "GET" {
+				body = map[string]any{}
+			}
+			st, out := c.do(method, "/v1/ops"+path.Replace(p), body)
+			refused := st == 403 && out["needs"] != nil
+			if may := ops.Can([]ops.Role{role}, perms[r]); refused == may {
+				t.Errorf("%s, %s: %d %v", role, r, st, out)
+			}
+		}
+	}
+	// What was refused is on the record, for an Owner to read.
+	var refused int
+	for _, e := range owner.must(200, "GET", "/v1/ops/audit?limit=500", nil)["entries"].([]any) {
+		if x := e.(map[string]any); x["action"] == "ops.refused" && x["actor_id"] == "operator:support@taskiem.test" {
+			refused++
+		}
+	}
+	if refused == 0 {
+		t.Error("no refusal in the platform's audit")
+	}
+}
+
+// Roles are read with every request: more or less from the next click, and
+// a connector reviewer reviews whatever their roles.
+func TestRolesChangeAtOnce(t *testing.T) {
+	ctx := context.Background()
+	w := opsWorld(t)
+	pool := w.env.Store.Pool
+	c, _ := enrolOperator(t, w, "bola@taskiem.test", ops.Support)
+	me := c.must(200, "GET", "/v1/ops/me", nil)
+	if r := toJSON(me["operator"].(map[string]any)["roles"]); r != `["support"]` {
+		t.Errorf("me: %v", me)
+	}
+	if can := toJSON(me["can"]); strings.Contains(can, "trust") || !strings.Contains(can, "business.view") {
+		t.Errorf("can: %s", can)
+	}
+	c.must(200, "GET", "/v1/ops/tenants", nil)
+	c.must(403, "GET", "/v1/ops/reports", nil)
+	c.must(403, "GET", "/v1/ops/catalogue/queue", nil)
+	if err := ops.SetRoles(ctx, pool, "Bola@taskiem.test", []ops.Role{ops.Moderator, ops.Content}, "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	c.must(200, "GET", "/v1/ops/reports", nil)
+	c.must(200, "GET", "/v1/ops/explore/featured", nil)
+	if err := ops.SetRoles(ctx, pool, "bola@taskiem.test", []ops.Role{ops.ReadOnly}, "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	c.must(403, "GET", "/v1/ops/tenants", nil)
+	c.must(403, "GET", "/v1/ops/reports", nil)
+	if err := ops.SetRoles(ctx, pool, "bola@taskiem.test", nil, "cli:test"); err == nil {
+		t.Error("no roles at all was taken")
+	}
+
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO catalogue_reviewers (email, added_by) VALUES ($1, $2)`, "bola@taskiem.test", "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	c.must(200, "GET", "/v1/ops/catalogue/queue", nil)
+	c.must(403, "GET", "/v1/ops/catalogue/publishers", nil)
+	if can := toJSON(c.must(200, "GET", "/v1/ops/me", nil)["can"]); !strings.Contains(can, "connectors.view") {
+		t.Errorf("a reviewer can: %s", can)
+	}
+}

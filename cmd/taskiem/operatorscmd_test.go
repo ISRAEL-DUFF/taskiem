@@ -45,12 +45,38 @@ func TestOperatorsCLI(t *testing.T) {
 	if out, _ := cli("operators"); !strings.Contains(out, "disabled") {
 		t.Errorf("list after disable:\n%s", out)
 	}
-	// Adding again reactivates.
+	// Adding again reactivates: the first Owner again, as nobody else is one.
 	if out, err := cli("operators", "add", "ada@taskiem.test"); err != nil || !strings.Contains(out, "/ops/enrol#") {
 		t.Errorf("re-add: %v %s", err, out)
 	}
+	// Anyone after the first Owner is given a role, and it can be changed.
+	if out, err := cli("operators", "add", "bola@taskiem.test"); err == nil || !strings.Contains(err.Error(), "role") {
+		t.Errorf("a second operator with no role: %v %s", err, out)
+	}
+	if out, err := cli("operators", "add", "bola@taskiem.test", "--role", "boss"); err == nil {
+		t.Errorf("a role there is not: %s", out)
+	}
+	if out, err := cli("operators", "add", "bola@taskiem.test", "--role", "finance,support"); err != nil {
+		t.Errorf("with roles: %v %s", err, out)
+	}
+	if out, _ := cli("operators"); !strings.Contains(out, "support,finance") || !strings.Contains(out, "owner") {
+		t.Errorf("roles in the list:\n%s", out)
+	}
+	if out, err := cli("operators", "role", "bola@taskiem.test", "read-only"); err != nil || !strings.Contains(out, "bola@taskiem.test is now read_only") {
+		t.Errorf("role: %v %s", err, out)
+	}
+	// Adding someone active again keeps what they may do.
+	if out, err := cli("operators", "add", "bola@taskiem.test"); err != nil {
+		t.Errorf("a new link for someone active: %v %s", err, out)
+	}
+	if out, _ := cli("operators"); !strings.Contains(out, "read_only") {
+		t.Errorf("roles after adding again:\n%s", out)
+	}
+	if out, err := cli("operators", "role", "nobody@taskiem.test", "support"); err == nil {
+		t.Errorf("a role for a stranger: %s", out)
+	}
 	var n int
-	if err := d.Admin.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE tenant_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff' AND actor_id = 'cli:ops'`).Scan(&n); err != nil || n != 6 {
+	if err := d.Admin.QueryRow(t.Context(), `SELECT count(*) FROM audit_log WHERE tenant_id = 'ffffffff-ffff-ffff-ffff-ffffffffffff' AND actor_id = 'cli:ops'`).Scan(&n); err != nil || n != 11 {
 		t.Errorf("platform chain entries by the CLI: %d %v", n, err)
 	}
 }

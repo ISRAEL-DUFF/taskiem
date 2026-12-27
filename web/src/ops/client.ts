@@ -52,9 +52,13 @@ export async function opsEnrol(token: string, name: string) {
 
 // --- response shapes ---
 
+export type OpsRole = "owner" | "support" | "finance" | "moderator" | "engineer" | "content" | "read_only";
+
 export interface OpsMe {
-  operator: { id: string; email: string; name: string; auth_method: string; expires_at: string };
+  operator: { id: string; email: string; name: string; auth_method: string; expires_at: string; roles: OpsRole[] };
   reviewer: boolean;
+  /** What their roles let them see and do (engine/ops/roles.go). */
+  can: string[];
 }
 
 export interface QueueItem {

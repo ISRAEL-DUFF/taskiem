@@ -114,13 +114,17 @@ func opsWorld(t *testing.T) *world {
 	return w
 }
 
-// enrolOperator makes an operator with the CLI's functions and enrols a
-// software passkey through the API, which signs them in.
-func enrolOperator(t *testing.T, w *world, email string) (*opsClient, *webauthntest.Authenticator) {
+// enrolOperator makes an operator with the CLI's functions, an Owner unless
+// roles are given, and enrols a software passkey through the API, which
+// signs them in.
+func enrolOperator(t *testing.T, w *world, email string, roles ...ops.Role) (*opsClient, *webauthntest.Authenticator) {
 	t.Helper()
 	ctx := context.Background()
 	pool := w.env.Store.Pool
-	if _, err := ops.Add(ctx, pool, email, "Op", "cli:test"); err != nil {
+	if len(roles) == 0 {
+		roles = []ops.Role{ops.Owner}
+	}
+	if _, err := ops.Add(ctx, pool, email, "Op", "cli:test", roles...); err != nil {
 		t.Fatal(err)
 	}
 	link, err := ops.Enrol(ctx, pool, email, origin, time.Hour, "cli:test")

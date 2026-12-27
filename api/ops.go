@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,14 +26,15 @@ import (
 // The operator console's identity (decision 0027, docs/operator-console.md):
 // Taskiem's operators sign in to /v1/ops with a passkey (or single sign-on
 // from a configured issuer), get a session of their own (a cookie scoped
-// to /v1/ops, an hour by default), and prove their passkey again for
-// every write. Operator sessions are never accepted on tenant routes, and
+// to /v1/ops, four hours by default), and prove their passkey again for
+// every write. What each may see and do is their roles' (ops_roles.go).
+// Operator sessions are never accepted on tenant routes, and
 // tenant sessions and keys never on operator routes.
 
 // OpsSettings turns the operator console on.
 type OpsSettings struct {
 	// SessionTTL is how long an operator session lasts (TASKIEM_OPS_SESSION_TTL,
-	// default one hour, at most eight).
+	// default four hours, at most eight).
 	SessionTTL time.Duration
 	// OIDC is single sign-on for operators from one issuer
 	// (TASKIEM_OPS_OIDC_*); nil is passkeys only.
@@ -53,7 +55,7 @@ const (
 	opsCookiePath   = "/v1/ops"
 	opsSSOCookie    = "taskiem_ops_sso"
 	opsTokenPrefix  = "tsk_ops_"
-	opsDefaultTTL   = time.Hour
+	opsDefaultTTL   = 4 * time.Hour
 	opsMaxTTL       = 8 * time.Hour
 	opsSSORequestTT = 10 * time.Minute
 )
@@ -67,11 +69,12 @@ func (o *OpsSettings) ttl() time.Duration {
 
 // Operator is a signed-in operator.
 type Operator struct {
-	ID         uuid.UUID `json:"id"`
-	Email      string    `json:"email"`
-	Name       string    `json:"name"`
-	AuthMethod string    `json:"auth_method"`
-	ExpiresAt  time.Time `json:"expires_at"`
+	ID         uuid.UUID  `json:"id"`
+	Email      string     `json:"email"`
+	Name       string     `json:"name"`
+	AuthMethod string     `json:"auth_method"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	Roles      []ops.Role `json:"roles"`
 	token      string
 }
 
@@ -96,7 +99,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 	r.Get("/auth/sso/start", s.opsSSOStart)
 	r.Get("/auth/sso/callback", s.opsSSOCallback)
 	r.Group(func(r chi.Router) {
-		r.Use(s.operatorAuth, s.opsRecordViews)
+		r.Use(s.operatorAuth, s.opsAllowed, s.opsRecordViews)
 		r.Get("/me", s.opsMe)
 		r.Post("/auth/logout", s.opsLogout)
 		r.Post("/step-up/options", s.opsStepUpOptions)
@@ -189,8 +192,8 @@ func (s *Server) operatorAuth(next http.Handler) http.Handler {
 			return
 		}
 		o := Operator{token: c.Value}
-		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at FROM taskiem_ops_session($1)`, ops.HashToken(c.Value)).
-			Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt)
+		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at, roles FROM taskiem_ops_session($1)`, ops.HashToken(c.Value)).
+			Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt, &o.Roles)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.clearOpsCookie(w)
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
@@ -219,12 +222,16 @@ func (s *Server) opsAuthConfig(w http.ResponseWriter, _ *http.Request) {
 
 func (s *Server) opsMe(w http.ResponseWriter, r *http.Request) {
 	o := operatorFrom(r.Context())
-	var reviewer bool
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM taskiem_catalogue_reviewers() WHERE email = $1)`, o.Email).Scan(&reviewer); err != nil {
+	reviewer, err := s.opsReviewer(r.Context(), o.Email)
+	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer})
+	can := ops.Permissions(o.Roles)
+	if reviewer && !slices.Contains(can, ops.ConnectorsView) {
+		can = append(can, ops.ConnectorsView)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can})
 }
 
 // --- sessions ---

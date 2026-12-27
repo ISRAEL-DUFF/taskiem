@@ -48,6 +48,7 @@ type Operator struct {
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSignIn *time.Time `json:"last_sign_in"`
+	Roles      []Role     `json:"roles"`
 }
 
 // HashToken is how session and enrolment tokens are kept.
@@ -72,8 +73,9 @@ func notFound(err error) error {
 }
 
 // Add creates an operator, or reactivates one; audited in the platform
-// chain as by.
-func Add(ctx context.Context, pool *pgxpool.Pool, email, name, by string) (uuid.UUID, error) {
+// chain as by. With no roles the first account is an Owner's, one that is
+// active keeps what it has, and any other is ErrRoleNeeded.
+func Add(ctx context.Context, pool *pgxpool.Pool, email, name, by string, roles ...Role) (uuid.UUID, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if !emailRe.MatchString(email) || len(email) > 254 {
 		return uuid.Nil, fmt.Errorf("%q is not an email address", email)
@@ -83,10 +85,11 @@ func Add(ctx context.Context, pool *pgxpool.Pool, email, name, by string) (uuid.
 	}
 	var id uuid.UUID
 	err := inChain(ctx, pool, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_operator_add($1, $2, $3)`, email, strings.TrimSpace(name), by).Scan(&id); err != nil {
-			return err
+		var has []Role
+		if err := tx.QueryRow(ctx, `SELECT id, roles FROM taskiem_ops_operator_add($1, $2, $3, $4)`, email, strings.TrimSpace(name), by, roles).Scan(&id, &has); err != nil {
+			return roleNeeded(err)
 		}
-		return AuditTx(ctx, tx, by, "operator.add", email, map[string]any{"operator": id})
+		return AuditTx(ctx, tx, by, "operator.add", email, map[string]any{"operator": id, "roles": has})
 	})
 	return id, err
 }
@@ -118,7 +121,7 @@ func Reset(ctx context.Context, pool *pgxpool.Pool, email, by string) (int64, er
 
 // List returns every operator.
 func List(ctx context.Context, pool *pgxpool.Pool) ([]Operator, error) {
-	rows, err := pool.Query(ctx, `SELECT id, email, name, status, passkeys, sso, created_by, created_at, last_sign_in FROM taskiem_ops_operators()`)
+	rows, err := pool.Query(ctx, `SELECT id, email, name, status, passkeys, sso, created_by, created_at, last_sign_in, roles FROM taskiem_ops_operators()`)
 	if err != nil {
 		return nil, err
 	}

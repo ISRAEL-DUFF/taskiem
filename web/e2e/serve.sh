@@ -46,7 +46,7 @@ TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add ops@taskiem.t
 # Two moderators for ops-people.spec.ts: a lawful request is approved by a
 # second operator, never the one who recorded it.
 for m in mod1 mod2; do
-  TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add "$m@taskiem.test" --name "$m" | grep -o 'http://.*/ops/enrol#.*' >"$root/bin/e2e-ops-$m-enrol.txt"
+  TASKIEM_PUBLIC_URL=http://localhost:18080 "$taskiem" operators add "$m@taskiem.test" --role owner --name "$m" | grep -o 'http://.*/ops/enrol#.*' >"$root/bin/e2e-ops-$m-enrol.txt"
 done
 # Visits to order forms are written every second, so desk.spec.ts sees one on Profit.
 export TASKIEM_PUBLIC_VISIT_FLUSH=1s
