@@ -9,9 +9,11 @@ import 'package:flutter/widgets.dart';
 
 import '../api/transport.dart';
 import '../kit/icon.dart';
-import '../kit/list.dart' show TkLoading, TkSearchBox;
+import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkWrong;
 import '../kit/page.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
@@ -45,7 +47,11 @@ class ChatPickView extends StatefulWidget {
     this.error,
     this.onMore,
     this.empty = 'No chats with people yet',
-    this.emptyLine = 'Start one from New chat on your Chats',
+    this.emptyLine = 'Start one from New chat on your Chats.',
+    this.hint = 'Search a name or group',
+    this.face,
+    this.wrong,
+    this.busy = false,
   });
   final Transport transport;
   final String title;
@@ -61,6 +67,19 @@ class ChatPickView extends StatefulWidget {
   final String? error;
   final Future<void> Function()? onMore;
   final String empty, emptyLine;
+
+  /// The search box's words.
+  final String hint;
+
+  /// A chat's face, when it is not a person's or a group's (a business's
+  /// logo).
+  final Widget Function(PickChat c)? face;
+
+  /// Why it could not be sent, over the bar at the bottom.
+  final String? wrong;
+
+  /// It is on its way: Send waits.
+  final bool busy;
 
   @override
   State<ChatPickView> createState() => _ChatPickViewState();
@@ -88,7 +107,7 @@ class _ChatPickViewState extends State<ChatPickView> {
       child: TkListRow(
         title: c.name,
         sub: c.sub,
-        face: PersonFace(name: c.name, transport: widget.transport, photo: c.photo, size: 44),
+        face: widget.face?.call(c) ?? PersonFace(name: c.name, transport: widget.transport, photo: c.photo, size: 46),
         chevron: false,
         trailing: TkRoundTick(on),
         semanticsLabel: '${c.name}${c.group ? ', a group' : ''}${on ? ', chosen' : ''}',
@@ -98,7 +117,9 @@ class _ChatPickViewState extends State<ChatPickView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final rows = widget.rows;
@@ -106,7 +127,7 @@ class _ChatPickViewState extends State<ChatPickView> {
     final found = rows == null || q.isEmpty ? rows : [for (final c in rows) if (c.name.toLowerCase().contains(q)) c];
     final byKey = {for (final c in rows ?? const <PickChat>[]) c.key: c};
     final names = [for (final k in widget.picked) ?byKey[k]?.name];
-    final can = widget.picked.isNotEmpty;
+    final can = widget.picked.isNotEmpty && !widget.busy;
     final recent = found == null || q.isNotEmpty ? const <PickChat>[] : found.take(recentChats).toList();
     final rest = found == null ? const <PickChat>[] : (q.isNotEmpty ? found : found.skip(recentChats).toList());
     final foot = Row(
@@ -120,10 +141,10 @@ class _ChatPickViewState extends State<ChatPickView> {
                 names.isEmpty ? (widget.max > 1 ? 'Choose up to ${widget.max} chats' : 'Choose a chat') : names.join(', '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: tkText(size: 15, weight: 500, color: names.isEmpty ? t.muted : t.text),
+                style: tkText(size: 16, weight: 550, color: names.isEmpty ? t.muted : t.text),
               ),
               const SizedBox(height: 2),
-              Text('“${widget.what}”', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, color: t.muted)),
+              Text('“${widget.what}”', maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 14, color: t.muted)),
             ],
           ),
         ),
@@ -140,10 +161,10 @@ class _ChatPickViewState extends State<ChatPickView> {
               onTap: can ? widget.onSend : null,
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 150),
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(shape: BoxShape.circle, color: can ? look.accent : look.soft),
-                child: Center(child: TkIcon('b-send', size: 22, stroke: 2, color: can ? look.ground : t.muted)),
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: can ? t.primary : look.soft),
+                child: Center(child: TkIcon('b-send', size: 25, stroke: 1.8, color: can ? t.primaryText : t.muted)),
               ),
             ),
           ),
@@ -152,16 +173,21 @@ class _ChatPickViewState extends State<ChatPickView> {
     );
     return TkPageScreen(
       title: widget.title,
-      under: TkSearchBox(controller: _q, hint: 'Search a name or group', margin: const EdgeInsets.fromLTRB(16, 4, 16, 8)),
-      foot: foot,
+      under: TkSearchBox(controller: _q, hint: widget.hint, margin: const EdgeInsets.fromLTRB(20, 4, 20, 8)),
+      foot: widget.wrong == null
+          ? foot
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [Padding(padding: const EdgeInsets.only(bottom: 10), child: TkWrong(widget.wrong!)), foot],
+            ),
       children: [
-        if (widget.error case final e?) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(e, style: tkText(size: 14, weight: 500, color: look.redInk))),
+        if (widget.error case final e?) TkWrong(e),
         if (rows == null && widget.error == null) const TkLoading(label: 'Loading…'),
-        if (rows != null && rows.isEmpty) TkSection(children: [TkListRow(title: widget.empty, sub: widget.emptyLine, icon: 'b-chat', chevron: false)]),
-        if (found != null && rows!.isNotEmpty && found.isEmpty)
-          TkSection(children: [TkListRow(title: 'Nothing matches', sub: 'No chat has “${_q.text.trim()}”', icon: 'b-search', chevron: false)]),
-        if (recent.isNotEmpty) TkSection(title: 'Recent chats', inset: 60, children: [for (final c in recent) _row(c)]),
-        if (rest.isNotEmpty) TkSection(title: q.isEmpty ? 'Other chats' : null, inset: 60, children: [for (final c in rest) _row(c)]),
+        if (rows != null && rows.isEmpty) TkEmpty(mark: 'b-chat', ring: true, title: widget.empty, line: widget.emptyLine),
+        if (found != null && rows!.isNotEmpty && found.isEmpty) TkEmpty(mark: 'b-search', ring: true, title: 'Nothing matches', line: 'No chat has “${_q.text.trim()}”.'),
+        if (recent.isNotEmpty) TkSection(title: 'Recent chats', inset: 66, children: [for (final c in recent) _row(c)]),
+        if (rest.isNotEmpty) TkSection(title: q.isEmpty ? 'Other chats' : null, inset: 66, children: [for (final c in rest) _row(c)]),
         if (rows != null && widget.onMore != null) TkLoadMore(label: 'Show more chats', onMore: widget.onMore!),
       ],
     );

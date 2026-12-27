@@ -29,21 +29,26 @@ import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/notify.dart' show PhoneNotifications;
 import '../app/phone.dart' show showPhone;
-import '../kit/grid_sheet.dart' show TkGridColour, TkGridItem;
+import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
 import '../kit/mobile.dart';
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_chats.dart' show TkAgree;
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet;
+import '../kit/open_settings.dart' show TkMeet;
+import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
-import '../kit/sheet.dart';
+import '../kit/slip.dart' show TkSlipFrame;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'approve.dart' show TkTextBox;
 import 'attachments.dart';
-import 'cards.dart' show CardButton, cardDecoration, chatCardColor, onChatCard;
+import 'cards.dart' show CardButton, chatCardColor, onChatCard;
 import 'composer.dart';
 import 'wallet_page.dart' show openWalletSend;
 import 'edits.dart';
+import 'doc_slip.dart' show docSlipWidth;
 import 'door.dart' show doorFileMessage, doorFiles;
 import 'menu.dart';
 import 'my_chat.dart' show OpenMyChat, sayFailure;
@@ -58,6 +63,7 @@ import 'people_search.dart';
 import 'people_standing.dart';
 import 'saved_card.dart';
 import 'thread.dart';
+import 'unsent.dart';
 import 'words.dart';
 import 'pick_problem.dart';
 import 'save_as.dart' show photoAccountItems, saveFromWords, saveNamed;
@@ -84,10 +90,14 @@ const deleteForEveryoneWithin = Duration(hours: 24);
 /// A message of the chat; one of yours on its way is [local], with its
 /// file.
 class PeopleLine {
-  PeopleLine(this.m, {this.local = false, this.file});
+  PeopleLine(this.m, {this.local = false, this.file, this.unsent});
   final PeopleMessage m;
   final bool local;
   final PickedFile? file;
+
+  /// One of yours not sent yet: [failed] when it could not go.
+  final Unsent? unsent;
+  bool get failed => unsent?.failed == true;
   String get id => m.id;
 }
 
@@ -200,8 +210,51 @@ class PeopleChatData extends ChangeNotifier {
 
   late final ChatFiles files = ChatFiles(auth.transport, pathOf: (m) => '$base/files/${Uri.encodeComponent(m.id)}');
 
-  final _back = StreamController<String>.broadcast();
-  Stream<String> get givenBack => _back.stream;
+  /// What was written here and has not gone, and what changed here while a
+  /// page was being read (unsent.dart).
+  late final UnsentList _unsent = UnsentList.of(auth, 'people:$id')..follow(_unsentTold);
+  final _since = SinceAsked<PeopleLine>();
+
+  /// [m] as it is now, in the thread; or out of it.
+  void _put(PeopleMessage m) {
+    final line = PeopleLine(m);
+    _since.put(m.id, line);
+    messages = _merge(messages ?? const [], [line]);
+  }
+
+  void _drop(String gone) {
+    _since.put(gone, null);
+    messages = messages?.where((m) => m.id != gone).toList();
+  }
+
+  void _unsentTold(Object? sent) {
+    if (_disposed) return;
+    if (sent is PeopleMessage) _put(sent);
+    messages = _withUnsent(messages ?? const []);
+    _changed();
+  }
+
+  /// [list] with the messages not sent yet, as they stand now.
+  List<PeopleLine> _withUnsent(List<PeopleLine> list) => _merge([for (final l in list) if (l.unsent == null) l], [
+    for (final u in _unsent.lines)
+      PeopleLine(
+        PeopleMessage(
+          id: u.id,
+          mine: true,
+          kind: u.file == null ? 'text' : 'media',
+          body: u.words,
+          createdAt: u.at,
+          replyTo: u.replyTo,
+          attachment: switch (u.file) {
+            null => null,
+            final f => ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
+          },
+        ),
+        local: true,
+        file: u.file,
+        unsent: u,
+      ),
+  ]);
 
   String get name => chat?.name ?? 'Chat';
 
@@ -282,7 +335,7 @@ class PeopleChatData extends ChangeNotifier {
           return;
         }
         if (!_fits(cur, message, hasOlder)) return;
-        messages = _merge(cur, [PeopleLine(message)]);
+        _put(message);
         _changed();
         // A share card the live connection told of carries no "Pay from
         // my wallet": the messages read again say.
@@ -304,7 +357,7 @@ class PeopleChatData extends ChangeNotifier {
         if (gone == null) {
           missing = true;
         } else {
-          messages = messages?.where((m) => m.id != gone).toList();
+          _drop(gone);
         }
         _changed();
     }
@@ -384,9 +437,10 @@ class PeopleChatData extends ChangeNotifier {
     if (missing) return;
     if (_pulling && !first) return;
     _pulling = true;
+    final turn = _since.ask();
     try {
       final out = await api.peopleMessages(id: id);
-      if (_disposed) return;
+      if (_disposed || _since.late(turn)) return;
       final page = [for (final m in out.messages) PeopleLine(m)];
       wallet.read([for (final m in out.messages) (m.id, m.card)]);
       // Older messages read before stay while the server has more before
@@ -395,7 +449,7 @@ class PeopleChatData extends ChangeNotifier {
       final kept = (messages ?? const <PeopleLine>[]).where((m) => m.local || (out.more && from != null && m.m.createdAt.isBefore(from))).toList();
       if (!out.more) _olderLoaded = false;
       hasOlder = _olderLoaded ? _olderMore : out.more;
-      var all = _merge(kept, page);
+      var all = _withUnsent(_merge(kept, _since.over(page, turn, id: (l) => l.id, shown: messages ?? const [])));
       if (_early.isNotEmpty) {
         final early = [for (final m in _early) if (_fits(all, m, hasOlder)) PeopleLine(m)];
         _early.clear();
@@ -446,6 +500,8 @@ class PeopleChatData extends ChangeNotifier {
 
   void _fail(Object e) {
     if (_disposed) return;
+    // Opened with no connection: what could not go still shows.
+    if (e is Offline && messages == null && _unsent.lines.isNotEmpty) messages = _withUnsent(const []);
     if (e is Offline && messages != null) {
       offline = true;
     } else {
@@ -455,57 +511,52 @@ class PeopleChatData extends ChangeNotifier {
   }
 
   /// Words, or a file with its caption, answering [reply] when given:
-  /// shown at once with a clock, then the server's copy; not sent, the
-  /// words come back to the box and the reason is said.
+  /// shown at once with a clock, then the server's copy; one that could
+  /// not go stays, to retry or delete, and the reason is said.
   Future<void> send(String text, {PickedFile? file, PeopleMessage? reply, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty && file == null) return;
     // A message ends typing on the server: the next key says it again.
     _typingAt = null;
-    final what = file == null ? 'text:$words' : 'file:${file.name}:${file.type}:${file.bytes.length}:${_sum(file.bytes)}:$words';
-    final client = _clientFor(what);
-    final mine = PeopleLine(
-      PeopleMessage(
-        id: 'local-$client',
-        mine: true,
-        kind: file == null ? 'text' : 'media',
-        body: words,
-        createdAt: now(),
-        replyTo: reply?.id,
-        attachment: file == null ? null : ChatAttachment(kind: file.photo ? 'photo' : (file.type.startsWith('audio/') ? 'voice' : 'file'), name: file.name, size: file.bytes.length, type: file.type),
-      ),
-      local: true,
-      file: file,
-    );
-    messages = _merge(messages ?? const [], [mine]);
+    await _go(Unsent(newClientId(now(), ++_localN), words, now(), file: file, replyTo: reply?.id, preview: preview));
+  }
+
+  /// One not sent, tried again: the same message to the server.
+  Future<void> retry(Unsent u) async {
+    if (u.failed) await _go(u);
+  }
+
+  void discard(Unsent u) => _unsent.drop(u);
+
+  Future<void> _go(Unsent u) async {
+    final file = u.file;
     error = null;
-    _changed();
+    toStanding = false;
+    _unsent.going(u);
     try {
       final PeopleMessage sent;
       if (file != null) {
         final j = await auth.transport.upload('$base/files', bytes: file.bytes, filename: file.name, type: file.type, fields: {
-          'client_id': client,
-          if (words.isNotEmpty) 'text': words,
-          if (reply != null) 'reply_to': reply.id,
+          'client_id': u.client,
+          if (u.words.isNotEmpty) 'text': u.words,
+          'reply_to': ?u.replyTo,
         });
         sent = PeopleMessage.fromJson((j as Map).cast<String, dynamic>());
         unawaited(files.keep(sent.id, Uint8List.fromList(file.bytes)));
       } else {
-        sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(text: words, clientId: client, replyTo: reply?.id, preview: preview));
+        sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(text: u.words, clientId: u.client, replyTo: u.replyTo, preview: u.preview));
       }
-      if (_disposed) return;
-      messages = _merge((messages ?? const []).where((m) => m != mine).toList(), [PeopleLine(sent)]);
-      unawaited(_chat());
+      _unsent.went(u, sent);
+      if (!_disposed) unawaited(_chat());
     } on Object catch (e) {
-      if (_disposed) return;
-      messages = messages?.where((m) => m != mine).toList();
-      _keepUnsure(e, what, client);
-      if (!_back.isClosed && words.isNotEmpty) _back.add(words);
-      error = sendFailure(e);
-      toStanding = pointsToStanding(e);
-      unawaited(_chat());
+      final why = e is ApiError && e.status == 429 && !e.body.containsKey('error') ? tooFastToRetry : sayFailure(e);
+      if (!_disposed) {
+        error = why;
+        toStanding = pointsToStanding(e);
+        unawaited(_chat());
+      }
+      _unsent.failed(u, why);
     }
-    _changed();
   }
 
   /// The client id for [what]: the one it went with when it was sent last
@@ -524,14 +575,6 @@ class PeopleChatData extends ChangeNotifier {
     if (e is! ApiError || e.status >= 500) _unsure = (what: what, client: client);
   }
 
-  static int _sum(List<int> bytes) {
-    var h = 17;
-    for (var i = 0; i < bytes.length; i += 1 + bytes.length ~/ 4096) {
-      h = (h * 31 + bytes[i]) & 0x3fffffff;
-    }
-    return h;
-  }
-
   /// A place (where the phone is, with a name if given).
   Future<bool> sendPlace(PeopleLocation place) async {
     final what = 'place:${place.lat},${place.lng}:${place.label ?? ''}';
@@ -539,7 +582,7 @@ class PeopleChatData extends ChangeNotifier {
     try {
       final sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(location: place, clientId: client));
       if (_disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -565,7 +608,7 @@ class PeopleChatData extends ChangeNotifier {
         ask,
       );
       if (sent == null || _disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -586,7 +629,7 @@ class PeopleChatData extends ChangeNotifier {
     try {
       final sent = await api.sendPeopleMessage(id: id, body: SendPeopleMessageRequest(card: card, clientId: client));
       if (_disposed) return true;
-      messages = _merge(messages ?? const [], [PeopleLine(sent)]);
+      _put(sent);
       error = null;
       _changed();
       unawaited(_chat());
@@ -616,7 +659,7 @@ class PeopleChatData extends ChangeNotifier {
 
   void _replace(PeopleMessage m) {
     if (_disposed) return;
-    messages = _merge(messages ?? const [], [PeopleLine(m)]);
+    _put(m);
     _changed();
   }
 
@@ -650,7 +693,7 @@ class PeopleChatData extends ChangeNotifier {
       if (everyone) {
         _replace(PeopleMessage(id: m.id, mine: m.mine, kind: m.kind, body: '', createdAt: m.createdAt, deleted: true, status: m.status, readAt: m.readAt));
       } else {
-        messages = messages?.where((x) => x.id != m.id).toList();
+        _drop(m.id);
         _changed();
       }
       unawaited(_chat());
@@ -765,7 +808,7 @@ class PeopleChatData extends ChangeNotifier {
     _readSoon?.cancel();
     _events?.cancel();
     live?.removeListener(_liveChanged);
-    _back.close();
+    _unsent.leave(_unsentTold);
     files.dispose();
     super.dispose();
   }
@@ -826,11 +869,14 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     onAttach: (s) => unawaited(attachSavedFile(context, d.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
-  StreamSubscription<String>? _back;
   PeopleMessage? _reply;
   String? _paying;
 
   PeopleChatData get d => widget.data;
+
+  /// One of yours that did not go, with Retry and Delete under it.
+  Widget _unsentUnder(PeopleLine x, Widget bubble) =>
+      x.failed ? NotSent(error: x.unsent!.error, onRetry: () => unawaited(d.retry(x.unsent!)), onDelete: () => d.discard(x.unsent!), child: bubble) : bubble;
 
   /// The app in front and this chat on top: only then is it read again,
   /// and only then are messages marked read.
@@ -843,12 +889,6 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
     if (d.messages == null) d.open();
     if (d.follow) startPolling(_poll, d.poll);
     widget.notify?.show(d.tag, this);
-    _back = d.givenBack.listen((w) {
-      if (_text.text.isNotEmpty) return;
-      // Words given back after a failed send are not typing.
-      _was = w;
-      _text.text = w;
-    });
     _text.addListener(_typed);
     _text.addListener(_saved.typed);
     // Put away with words in the box: they no longer see "typing…".
@@ -874,7 +914,6 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   void dispose() {
     _sel.dispose();
     widget.notify?.unshow(this);
-    _back?.cancel();
     _life?.dispose();
     _saved.dispose();
     // Closed with words in the box: they no longer see "typing…".
@@ -967,6 +1006,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       body: 'They can no longer message you or see your last seen and photo. They are not told. You can unblock them at any time.',
       ok: 'Block',
       danger: true,
+      mark: PersonFace(name: name, transport: d.auth.transport, photo: d.chat?.person?.photo, size: 68),
     );
     if (!yes) return;
     final out = await d.block();
@@ -980,8 +1020,10 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       context,
       title: 'Delete this chat?',
       body: 'It goes from your chats, on every phone you use. ${d.name} keeps their copy.',
-      ok: 'Delete',
+      ok: 'Delete chat',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep it',
     );
     if (!yes) return;
     final ok = await d.deleteChat();
@@ -999,8 +1041,10 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
       context,
       title: 'Delete this request?',
       body: '${d.name} is not told. If they write again, it comes as a new request.',
-      ok: 'Delete',
+      ok: 'Delete request',
       danger: true,
+      icon: 'b-trash',
+      cancel: 'Keep it',
     );
     if (!yes) return;
     final ok = await d.decline();
@@ -1013,12 +1057,12 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// Saved person form: paying a Taskiem user by their chat is not built,
   /// so they are picked there), and Saved (an "@" in the box, on the saved
   /// things, as typing it does).
-  List<TkGridItem> _attachMore() => [
-    TkGridItem(label: 'Send money', icon: 'b-send', colour: TkGridColour.send, onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
-    TkGridItem(
+  List<AttachItem> _attachMore() => [
+    AttachItem(label: 'Send money', icon: 'b-send', colour: AttachColour.send, onTap: () => unawaited(openWalletSend(context, d.auth.you, first: 'Saved person'))),
+    AttachItem(
       label: 'Saved',
       icon: 'b-bookmark',
-      colour: TkGridColour.saved,
+      colour: AttachColour.saved,
       onTap: () {
         _saved.beginSaved();
         _composer.currentState?.focusBox();
@@ -1076,7 +1120,29 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// One of ours being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
 
+  /// What was half typed when the edit began, and what it answered: back in
+  /// the box once the edit is saved or cancelled.
+  String _half = '';
+  PeopleMessage? _halfReply;
+
+  void _endEdit() {
+    final back = _half;
+    _half = '';
+    // Put back, not typed.
+    _was = back;
+    setState(() {
+      _editing = null;
+      _reply ??= _halfReply;
+      _halfReply = null;
+    });
+    _text.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+  }
+
   void _startEdit(PeopleMessage m) {
+    if (_editing == null) {
+      _half = _text.text;
+      _halfReply = _reply;
+    }
     setState(() {
       _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: m.attachment != null);
       _reply = null;
@@ -1086,7 +1152,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
-    setState(() => _editing = null);
+    _endEdit();
     if (words == e.text.trim()) return;
     final m = d.messages?.where((x) => x.id == e.id).firstOrNull?.m;
     if (m == null) return;
@@ -1104,6 +1170,8 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
   /// What may be done with a message held.
   HeldActs? _actsOf(String id) {
     final x = d.messages?.where((x) => x.id == id).firstOrNull;
+    // Not sent (refused, say): its words can still be taken.
+    if (x != null && x.failed && x.m.body.isNotEmpty) return HeldActs(what: x.m.body, mine: true, words: x.m.body);
     if (x == null || x.local || id.startsWith('local-')) return null;
     final m = x.m;
     final c = d.chat;
@@ -1274,9 +1342,9 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                               final quoted = m.replyTo == null ? null : byId[m.replyTo];
                               return Padding(
                                 padding: EdgeInsets.only(top: first ? 6 : 0),
-                                child: BubbleHold(
+                                child: _unsentUnder(x, BubbleHold(
                                   label: m.mine ? 'Your message' : 'Message from $name',
-                                  onHold: x.local ? null : (_) => _sel.hold(m.id),
+                                  onHold: x.local && !x.failed ? null : (_) => _sel.hold(m.id),
                                   onReply: canSend && !x.local && m.deleted != true ? () => setState(() => _reply = m) : null,
                                   child: PeopleBubble(
                                     line: x,
@@ -1300,7 +1368,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                                     onWallet: canSend && d.wallet.offered(m.id, m.card) ? () => _payShare(m) : null,
                                     onReact: canSend && m.deleted != true ? (e) => d.react(m, e) : null,
                                   ),
-                                ),
+                                )),
                               );
                             },
                           )),
@@ -1318,25 +1386,23 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                   if (c != null && c.blocked && !c.gone) _Note(text: 'You blocked $name. They can’t message you.', action: 'Unblock', onAction: _unblock),
                   // The people to pay collected from messages (pay_collect.dart).
                   PayListBar(auth: d.auth),
-                  if (canSend) _saved.plain(),
+                  if (canSend) _saved.anchor(context),
                   if (canSend)
                     Composer(
                       key: _composer,
                       text: _text,
+                      ghost: _saved.ghost,
                       bottom: pad.bottom,
                       rules: doorFiles,
                       attachMore: _attachMore,
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
-                      replying: _reply == null ? null : (_reply!.mine ? 'your message: ' : '$name: ') + peopleLine(_reply!),
+                      replying: _reply == null ? null : (who: _reply!.mine ? 'your message' : name, words: peopleLine(_reply!)),
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
-                      onCancelEdit: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
+                      onCancelEdit: _endEdit,
                       onTools: _tools,
                       linkPreview: _linkPreview,
                       onSend: (text, file) {
@@ -1442,7 +1508,8 @@ class PeopleBubble extends StatelessWidget {
     final mine = m.mine;
     final deleted = m.deleted == true;
     final c = deleted ? null : m.card;
-    final meta = mine && c == null ? t.chatOutMeta : t.muted;
+    final slip = c != null || (!deleted && m.location != null);
+    final meta = mine && !slip ? t.chatOutMeta : t.muted;
     final ink = t.text;
     final stamp = Row(
       mainAxisSize: MainAxisSize.min,
@@ -1450,7 +1517,7 @@ class PeopleBubble extends StatelessWidget {
         if (m.starred == true) ...[Semantics(label: 'Starred', child: TkIcon('star', size: 12, stroke: 2, color: meta)), const SizedBox(width: 3)],
         ...editedMark(deleted ? null : m.editedAt, meta),
         Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
-        if (mine) ...[const SizedBox(width: 4), PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
+        if (mine) ...[const SizedBox(width: 4), line.failed ? const NotSentMark() : PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
       ],
     );
     final forwarded = m.forwarded == true && !deleted
@@ -1461,30 +1528,28 @@ class PeopleBubble extends StatelessWidget {
     final words = deleted ? '' : (a != null && const {'Photo', 'Voice note', 'File'}.contains(m.body) ? '' : (c != null && m.body == c.title ? '' : m.body));
     final place = deleted ? null : m.location;
     final Widget shown;
-    if (c != null) {
-      shown = LayoutBuilder(
-        builder: (context, box) => Align(
-          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-          child: Container(
-            width: (box.maxWidth * 0.86).clamp(0.0, 360.0),
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-            decoration: cardDecoration(context, mine: mine, first: first),
-            child: onChatCard(context, Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ?head,
-                ?forwarded,
-                ?q,
-                if (c.type == 'saved' && c.saved != null)
-                  SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard)
-                else
-                  PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy),
-                if (words.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15, lineHeight: 1.4, color: t.text))),
-                Padding(padding: const EdgeInsets.only(top: 4), child: Align(alignment: Alignment.centerRight, child: stamp)),
-              ],
-            )),
-          ),
+    if (c != null || place != null) {
+      // A card or a place is a slip of paper, not a bubble; what it answers
+      // and Forwarded are on it.
+      final over = [
+        if (forwarded != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: forwarded),
+        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other),
+      ];
+      shown = TkSlipFrame(
+        width: docSlipWidth,
+        mine: mine,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (head != null) Padding(padding: const EdgeInsets.fromLTRB(4, 0, 4, 3), child: head),
+            if (c == null)
+              PlaceSlip(name: place!.label ?? '', onOpen: () => openPlace(place), time: stamp, over: over, words: words)
+            else if (c.type == 'saved' && c.saved != null)
+              SavedCardView(card: c.saved!, mine: mine, onSave: onOpenCard, time: stamp, over: over, words: words)
+            else
+              PeopleCardView(card: c, mine: mine, onOpen: onOpenCard, onPaid: onPaid, onWallet: onWallet, busy: busy, time: stamp, over: over, words: words),
+          ],
         ),
       );
     } else {
@@ -1504,31 +1569,6 @@ class PeopleBubble extends StatelessWidget {
               // The first link's card, at the top as on WhatsApp.
               if (m.preview != null && !deleted && !line.local) LinkPreviewCard(preview: m.preview!, transport: files.transport, path: previewPath),
               if (a != null) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
-              if (place != null)
-                // Opens in the phone's own map app.
-                Semantics(
-                  button: true,
-                  label: '${(place.label ?? '').isEmpty ? 'A place' : place.label!}, open it in your map app',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => openPlace(place),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            TkIcon('pin', size: 16, stroke: 2, color: meta),
-                            const SizedBox(width: 6),
-                            Flexible(child: Text((place.label ?? '').isEmpty ? 'A place' : place.label!, style: tkText(size: 15, weight: 600, color: ink))),
-                          ],
-                        ),
-                        Text('Open in maps', style: tkText(size: 13, weight: 600, color: mine ? t.chatOutMeta : TkLook.of(context).limeInk)),
-                      ],
-                    ),
-                  ),
-                ),
               if (deleted)
                 Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
               else if (words.isNotEmpty)
@@ -1712,7 +1752,7 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
   PeopleChatData get d => widget.data;
 
   Future<void> _rename(PersonCard p) async {
-    final name = await askContactName(context, initial: p.contactName is String ? p.contactName as String : '', theirs: p.name);
+    final name = await askContactName(context, initial: p.contactName is String ? p.contactName as String : '', theirs: p.name, open: true);
     if (name == null || !mounted) return;
     try {
       await d.api.renameContact(person: p.id, body: RenameContactRequest(name: name.isEmpty ? null : name));
@@ -1724,9 +1764,10 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     return ListenableBuilder(
       listenable: d,
       builder: (context, _) {
@@ -1735,50 +1776,42 @@ class _PersonInfoScreenState extends State<PersonInfoScreen> {
         final seen = lastSeenWords(p, d.now());
         final phone = c?.phone is String && (c!.phone as String).isNotEmpty ? c.phone as String : null;
         final own = p?.contactName is String && (p!.contactName as String).isNotEmpty;
-        return TkScreen(
-          title: d.name,
+        final under = tkText(size: 16, lineHeight: 1.45, color: t.muted);
+        return TkPageScreen(
+          title: 'Contact info',
+          onRefresh: d.refresh,
           children: [
-            TkPanel(
-              padding: const EdgeInsets.all(20),
+            TkMeet(
+              top: 12,
+              face: PersonFace(name: d.name, transport: d.auth.transport, photo: p?.photo, size: 104, letterSize: 34),
+              name: d.name,
+              line: c?.gone == true ? deletedAccount : (c?.suspended == true ? suspendedWords : seen ?? ''),
               children: [
-                Column(
-                  children: [
-                    PersonFace(name: d.name, transport: d.auth.transport, photo: p?.photo, size: 96, letterSize: 32),
-                    const SizedBox(height: 12),
-                    Semantics(header: true, child: Text(d.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, color: t.text))),
-                    if (own && p.name != d.name) Text('Their name: ${p.name}', style: tkHint(t)),
-                    if (c?.gone == true)
-                      Text(deletedAccount, style: tkHint(t))
-                    else if (c?.suspended == true)
-                      Text(suspendedWords, textAlign: TextAlign.center, style: tkHint(t))
-                    else if (seen != null)
-                      Text(seen, style: tkHint(t)),
-                    if (phone != null) ...[const SizedBox(height: 4), Text(showPhone(phone), style: tkText(size: 15, weight: 500, color: t.text))],
-                  ],
-                ),
+                if (own && p.name != d.name) Text('Their name: ${p.name}', textAlign: TextAlign.center, style: under),
+                if (phone != null) Text(showPhone(phone), textAlign: TextAlign.center, style: under),
               ],
             ),
-            if (p != null && c?.gone != true)
-              TkSection(
-                inset: 56,
-                children: [
+            TkSection(
+              inset: 56,
+              children: [
+                if (p != null && c?.gone != true)
                   if (p.inContacts)
-                    TkListRow(title: own ? 'Rename' : 'Give them a name', sub: 'Only you see the name you give them', icon: 'b-people', square: look.teal, onTap: () => _rename(p))
+                    TkListRow(title: own ? 'Rename' : 'Give them a name', sub: 'Only you see the name you give them', icon: 'b-people', trailing: const TkGoes(), onTap: () => _rename(p))
                   else
-                    TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people', square: look.teal),
-                ],
-              ),
-            // How chats are kept: a row, the words a tap away.
-            const ChatsKeptRow(title: 'How your chats are kept', words: peopleKeptWords),
+                    TkListRow(title: 'Not in your contacts', sub: p.theyAddedYou ? 'They have you in theirs' : 'Accepting a chat adds them', icon: 'b-people'),
+                // How chats are kept: the words a tap away.
+                const ChatsKeptRow(title: 'How your chats are kept', words: peopleKeptWords, bare: true),
+              ],
+            ),
             if (c != null && !c.gone)
-              TkSection(
+              TkPanel(
                 inset: 56,
                 children: [
                   if (!c.blocked)
-                    TkListRow(title: 'Block ${d.name}', icon: 'b-x-ring', square: look.red, onTap: widget.onBlock)
+                    TkListRow(title: 'Block ${d.name}', titleLines: 2, icon: 'b-x-ring', danger: true, onTap: widget.onBlock)
                   else if (widget.onUnblock != null)
-                    TkListRow(title: 'Unblock ${d.name}', sub: 'They can message you again', icon: 'b-x-ring', square: look.teal, onTap: widget.onUnblock),
-                  TkListRow(title: 'Report ${d.name}', sub: 'Last 20 messages go to moderators', icon: 'b-alert', square: look.red, onTap: widget.onReport),
+                    TkListRow(title: 'Unblock ${d.name}', titleLines: 2, sub: 'They can message you again', icon: 'b-x-ring', onTap: widget.onUnblock),
+                  TkListRow(title: 'Report ${d.name}', titleLines: 2, sub: 'Last 20 messages go to moderators', icon: 'b-alert', danger: true, onTap: widget.onReport),
                 ],
               ),
           ],
@@ -1797,7 +1830,7 @@ typedef PeopleReportAnswer = ({PeopleReport report, bool block});
 /// messages of this chat to Taskiem's moderators; with [block], they are
 /// blocked too (Block and report).
 Future<PeopleReportAnswer?> showPeopleReport(BuildContext context, {required String name, bool block = true}) =>
-    showTkSheet<PeopleReportAnswer>(context, (_) => TkAppLook(child: _ReportSheet(name: name, block: block)));
+    showTkOpenSheet<PeopleReportAnswer>(context, (_) => _ReportSheet(name: name, block: block));
 
 class _ReportSheet extends StatefulWidget {
   const _ReportSheet({required this.name, required this.block});
@@ -1830,33 +1863,27 @@ class _ReportSheetState extends State<_ReportSheet> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    // As the group's report (group_info.dart): a form sheet, each choice a
-    // row with the app's tick.
-    Widget tick(String words, bool on, VoidCallback onTap, {bool checkbox = true}) => Semantics(
-          checked: checkbox ? on : null,
-          selected: checkbox ? null : on,
-          child: TkListRow(title: words, titleLines: 3, leading: TkCheckbox(checked: on), onTap: onTap),
-        );
-    return TkFormSheet(
-      title: widget.block ? 'Block and report ${widget.name}' : 'Report ${widget.name}',
-      crumb: 'Taskiem’s moderators read it',
-      action: _block ? 'Block and report' : 'Send report',
-      onAction: _send,
-      children: [
-        TkFormGroup(
-          title: 'Why',
-          children: [for (final (k, words) in peopleReportReasons) tick(words, _reason == k, () => setState(() => _reason = k), checkbox: false)],
-        ),
-        TkFormGroup(children: [TkKitField(label: 'What happened', hint: 'Optional', child: TkTextBox(controller: _note, lines: 3, max: 1000))]),
-        TkFormGroup(
-          children: [
-            tick('Send the last 20 messages of this chat, with their photos and files, to Taskiem’s moderators', _consent, () => setState(() => _consent = !_consent)),
-            tick('Block ${widget.name} too', _block, () => setState(() => _block = !_block)),
-          ],
-        ),
-        if (_error != null) TkErrorBox(_error!),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => TkFormSheet(
+    title: widget.block ? 'Block and report ${widget.name}' : 'Report ${widget.name}',
+    crumb: 'Taskiem’s moderators read it',
+    action: _block ? 'Block and report' : 'Send report',
+    danger: true,
+    fit: true,
+    onAction: _send,
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    secondUnder: true,
+    wrong: _error,
+    children: [
+      PeopleReportFields(
+        reason: _reason,
+        onReason: (r) => setState(() => (_reason = r, _error = null)),
+        note: _note,
+        agree: 'Send the last 20 messages of this chat, with their photos and files, to Taskiem’s moderators',
+        agreed: _consent,
+        onAgree: () => setState(() => (_consent = !_consent, _error = null)),
+        more: [TkAgree('Block ${widget.name} too', on: _block, onTap: () => setState(() => _block = !_block))],
+      ),
+    ],
+  );
 }

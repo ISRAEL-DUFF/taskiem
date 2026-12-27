@@ -9,7 +9,6 @@
 
 import 'dart:async';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
@@ -23,11 +22,17 @@ import '../app/openers.dart';
 import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
-import '../kit/mobile.dart' show tkPush;
+import '../kit/forms.dart' show TkSwitch;
+import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection, TkSkeleton, tkPush;
+import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
+import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
+import '../kit/open_settings.dart' show TkMiddleWords, TkNotLoaded;
 import '../kit/modal.dart';
+import '../kit/motion.dart' show tkStill;
+import '../kit/paper_sheet.dart' show TkPaperSheet, TkPaperStrip;
+import '../kit/slip.dart' show TkSlipAnswers, slipAnswer;
 import '../kit/round_actions.dart';
-import '../kit/sheet.dart' show TkCta, showTkSheet;
-import '../kit/tap_area.dart';
+import '../kit/sheet.dart' show TkCta, TkKitField, showTkSheet;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'biz_page.dart';
@@ -281,18 +286,28 @@ Future<void> showExplore(BuildContext context, {required ChatsData chats, requir
   );
 }
 
-class ExploreScreen extends StatefulWidget {
+class ExploreScreen extends StatelessWidget {
   const ExploreScreen({super.key, required this.chats, required this.onOpen});
   final ChatsData chats;
 
   /// A linked business's conversation, opened in Explore's place.
   final ValueChanged<LinkConversation> onOpen;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<ExploreScreen> createState() => _ExploreScreenState();
+  Widget build(BuildContext context) => TkOpen(child: _Explore(chats: chats, onOpen: onOpen));
 }
 
-class _ExploreScreenState extends State<ExploreScreen> {
+class _Explore extends StatefulWidget {
+  const _Explore({required this.chats, required this.onOpen});
+  final ChatsData chats;
+  final ValueChanged<LinkConversation> onOpen;
+
+  @override
+  State<_Explore> createState() => _ExploreState();
+}
+
+class _ExploreState extends State<_Explore> {
   final _q = TextEditingController();
   late final _pictures = _Pictures(widget.chats.auth.transport);
   ExploreResult? _start;
@@ -367,7 +382,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final h = _market;
     if (h == null || (h.rows.isEmpty && h.book.isEmpty)) return const [];
     return [
-      marketTiles(context, first: businessTiles, onPick: (k) => _openMarket(category: k)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: marketTiles(context, first: businessTiles, onPick: (k) => _openMarket(category: k)),
+      ),
       for (final r in h.rows) ...marketRow(context, _reader, title: r.name, items: r.items, onSeeAll: () => _openMarket(category: 'wholesale')),
       if (h.book.isNotEmpty)
         ...marketRow(
@@ -447,6 +465,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       choices: [for (final c in s.categoryList) (key: c.key, name: c.name, count: c.n)],
       chosen: {..._cats},
       look: categoryLook,
+      open: true,
     );
     if (picked != null && mounted) unawaited(_choose(picked));
   }
@@ -569,23 +588,28 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void _typing() {
     if (_q.text == _was) return;
     _was = _q.text;
-    setState(() {});
+    setState(() => _error = null);
     _soon?.cancel();
-    final q = _typed;
+    if (_typed.isEmpty) return;
+    _soon = Timer(const Duration(milliseconds: 250), _search);
+  }
+
+  /// Searches for the words typed; an answer to words typed before them, or
+  /// for another place, is let go.
+  Future<void> _search() async {
+    final q = _typed, where = _where;
     if (q.isEmpty) return;
-    _soon = Timer(const Duration(milliseconds: 250), () {
-      final where = _where;
-      d.api.explore(q: q, area: _areaAsked, anywhere: _anywhereAsked).then((r) {
-        if (mounted && where == _where) {
-          setState(() {
-            _found = (q: q, r: r);
-            _error = null;
-          });
-        }
-      }, onError: (Object e) {
-        if (mounted) setState(() => _error = _say(e));
-      });
-    });
+    try {
+      final r = await d.api.explore(q: q, area: _areaAsked, anywhere: _anywhereAsked);
+      if (mounted && where == _where && q == _typed) {
+        setState(() {
+          _found = (q: q, r: r);
+          _error = null;
+        });
+      }
+    } on Object catch (e) {
+      if (mounted && where == _where && q == _typed) setState(() => _error = _say(e));
+    }
   }
 
   Future<void> _run(Future<String> Function() f) async {
@@ -818,7 +842,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _page(context));
 
-  /// Read again (pulled down): the start page as it is now.
+  /// Read again (pulled down): the start page as it is now, and the search
+  /// typed over it.
   Future<void> _reload() async {
     _loadMarket();
     try {
@@ -834,10 +859,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = _say(e));
     }
+    if (mounted) await _search();
   }
 
-  /// The start page (§2.1): the first section the data has as cards (Near
-  /// you; Across Nigeria in its place; else the first), the rest as rows
+  /// Lets other businesses find us, then asks what we sell.
+  Future<void> _beFound() async {
+    await _run(() async {
+      await d.auth.transport.send('PUT', '/v1/link-settings', body: {'findable': true});
+      await d.load();
+      return 'Other businesses can find you';
+    });
+    if (mounted && d.linkSettings?.findableNow == true) await askCategories(context, d.auth.transport);
+  }
+
+  /// Nothing where we looked: look anywhere.
+  Widget _anywhereWords() => TkInWords(label: 'Look anywhere in Nigeria', size: 16, onTap: () => unawaited(_lookIn(const FindWhere.anywhere())));
+
+  /// Whether a business is where the page looks ("Yaba", "Yaba, Lagos").
+  bool _here(ExploreCard c) {
+    List<String> parts(String a) => [for (final p in a.toLowerCase().split(',')) if (p.trim().isNotEmpty) p.trim()];
+    final a = parts(c.area ?? ''), b = parts(_whereName);
+    if (_where.anywhere || a.isEmpty || b.isEmpty || a.first != b.first) return false;
+    return a.length < 2 || b.length < 2 || a[1] == b[1];
+  }
+
+  /// The start page (§2.1): the first section the data has as covers (Near
+  /// you; Across Nigeria in its place; else the first), Featured too, the rest as rows
   /// under their names, each business once.
   List<Widget> _sections(BuildContext context, ExploreResult s) {
     final none = s.near.isEmpty && s.acrossCards.isEmpty && s.fresh.isEmpty && s.delivery.isEmpty && s.featuredCards.isEmpty && s.trustedCards.isEmpty && s.popularCards.isEmpty;
@@ -845,26 +892,27 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final out = <Widget>[];
     if (none) {
       final ls = d.linkSettings;
+      final profile = Openers.businessProfile;
+      out.add(const FindEmpty(mark: 'b-store', title: 'No other business can be found yet', words: 'They show here as they choose to be found. You can be the first.'));
       out.add(
-        FindEmpty(
-          words: 'No other business can be found yet: businesses appear here once they choose to be found. Be one of the first, so suppliers and customers find you.',
-          actions: [
-            if (d.manage && ls != null && !ls.findableNow)
-              _Pill(
-                label: 'Let other businesses find me',
-                onTap: _busy
-                    ? null
-                    : () async {
-                        await _run(() async {
-                          await d.auth.transport.send('PUT', '/v1/link-settings', body: {'findable': true});
-                          await d.load();
-                          return 'Other businesses can find you';
-                        });
-                        if (mounted && d.linkSettings?.findableNow == true) await askCategories(this.context, d.auth.transport);
-                      },
-              ),
-            if (Openers.businessProfile != null) TkLink(label: 'Your business in Explore', bold: true, onTap: () => Openers.businessProfile!(context)),
-          ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TkSection(
+            inset: 56,
+            children: [
+              if (d.manage && ls != null && !ls.findableNow)
+                TkListRow(
+                  title: 'Let other businesses find me',
+                  titleLines: 2,
+                  sub: 'Your name, what you sell and your area',
+                  subLines: 3,
+                  icon: 'b-eye',
+                  trailing: TkSwitch(label: 'Let other businesses find me', on: false, onChanged: _busy ? null : (_) => unawaited(_beFound())),
+                ),
+              if (profile != null)
+                TkListRow(title: 'Your business in Explore', titleLines: 2, sub: 'What they see of you', subLines: 2, icon: 'b-store', trailing: const TkGoes(), onTap: () => profile(context)),
+            ],
+          ),
         ),
       );
     }
@@ -872,8 +920,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (asked != null && s.near.isEmpty && !none) {
       out.add(
         FindEmpty(
-          words: 'No business in $asked can be found yet. Try Anywhere in Nigeria.',
-          actions: [TkLink(label: 'Anywhere in Nigeria', bold: true, onTap: () => unawaited(_lookIn(const FindWhere.anywhere())))],
+          mark: 'b-pin',
+          title: 'No business in $asked can be found yet',
+          words: 'Look further, or try another place.',
+          actions: [_anywhereWords()],
         ),
       );
     }
@@ -909,9 +959,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
         onMore: _busy ? null : () => _more(section),
       );
       out.add(head);
-      out.add(i == 0 ? FindCarousel(label: '$title businesses', items: [for (final c in cards) _biz(c, trusted)]) : FindRows(items: [for (final c in cards) _biz(c, trusted)]));
+      out.add(i == 0 || section == 'featured' ? FindCarousel(label: '$title businesses', items: [for (final c in cards) _biz(c, trusted)]) : FindRows(items: [for (final c in cards) _biz(c, trusted)]));
     }
     return out;
+  }
+
+  /// The most a search gives back (the server's).
+  static const _mostFound = 20;
+
+  /// Over what a search found: how many, Clear (when filters are on too)
+  /// and Filters.
+  Widget _foundBar(BuildContext context, int n) {
+    final on = _cats.length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Row(
+        children: [
+          Expanded(child: n == 0 ? const SizedBox.shrink() : Semantics(liveRegion: true, child: Text(n >= _mostFound ? '$n or more found' : '$n found', style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted)))),
+          if (on > 0) ...[TkInWords(label: 'Clear', semantics: 'Clear the search and filters', size: 15, onTap: _clear), const SizedBox(width: 14)],
+          if (_start?.categoryList.isNotEmpty ?? false)
+            TkInWords(label: on == 0 ? 'Filters' : 'Filters $on', semantics: on == 0 ? 'Filters: all categories' : 'Filters, $on on', icon: 'b-filter', worded: true, size: 15, onTap: _openFilters),
+        ],
+      ),
+    );
   }
 
   Widget _page(BuildContext context) {
@@ -920,63 +990,89 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final s = _start;
     final trusted = {for (final c in s?.trustedCards ?? const <ExploreCard>[]) c.business};
     final start = typed.isEmpty && _cats.isEmpty && s != null;
+    // A search that did not go says so in the results' place.
+    final lost = typed.isNotEmpty && results == null && _error != null;
     final body = <Widget>[
       if (start) ..._marketRows(context),
-      if (s != null)
+      // A search: how many it found and Filters over them, below.
+      if (s != null && typed.isEmpty)
         FindChips(
           categories: [for (final c in s.categoryList) (c.key, c.name)],
           on: {..._cats},
           onPick: (k) => unawaited(_choose(k == null ? const {} : (_cats.contains(k) ? ({..._cats}..remove(k)) : {..._cats, k}))),
           onFilters: s.categoryList.isEmpty ? null : _openFilters,
-          onClear: _cats.isEmpty && typed.isEmpty ? null : _clear,
+          onClear: _cats.isEmpty ? null : _clear,
         ),
-      if (_error != null) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkErrorBox(_error!)),
+      if (_error != null && !lost) Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: TkErrorBox(_error!)),
     ];
     if (typed.isNotEmpty) {
-      if (results == null) {
-        body.add(Semantics(label: 'Searching businesses…', child: const SizedBox(height: 120)));
+      if (lost) {
+        body.add(TkNotLoaded('The search did not go', why: _error!, onTry: _search));
+      } else if (results == null) {
+        body.add(const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: TkSkeleton(rows: 4, label: 'Searching businesses…')));
       } else if (results.blind != null) {
         final b = results.blind!;
-        body.add(const SizedBox(height: 8));
-        body.add(
-          FindRow(
-            b: FindBiz(
-              id: 'blind',
-              name: 'Send a link request to ${b.shown}',
-              what: blindRowLine(b.kind),
-              category: 'blind',
-              action: !d.manage
-                  ? null
-                  : _blindSent == typed
-                  ? Text('Request sent', style: tkText(size: 13, weight: 600, color: TkTheme.tokens(context).muted))
-                  : _Pill(label: 'Send request', onTap: _busy ? null : () => _blind(b.shown)),
-            ),
-          ),
-        );
-      } else if (_inChosen(results.results).isEmpty) {
+        final sent = _blindSent == typed;
         body.add(
           FindEmpty(
-            words: _cats.isEmpty
-                ? 'No business found for “$typed”. Only businesses that chose to be found are listed.'
-                : 'No business found for “$typed” in ${categoriesWords([for (final k in _cats) _categoryName(k)])}. Try other words or fewer filters. Only businesses that chose to be found are listed.',
+            mark: sent ? 'b-check' : (b.kind == 'phone' ? 'b-phone' : 'b-link'),
+            title: sent ? 'Request sent' : 'Ask ${b.shown} to link?',
+            words: blindRowLine(b.kind),
           ),
         );
+        if (!d.manage) {
+          body.add(Center(child: Text('An owner or admin can connect.', textAlign: TextAlign.center, style: tkHint(TkTheme.tokens(context)))));
+        } else if (!sent) {
+          body.add(Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkCta(label: _busy ? 'Sending…' : 'Send request', onTap: _busy ? null : () => _blind(b.shown))));
+        }
       } else {
-        body.add(const SizedBox(height: 8));
-        body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: FindRows(items: [for (final c in _inChosen(results.results)) _biz(c, trusted)])));
+        final found = _inChosen(results.results);
+        if (found.isNotEmpty || _cats.isNotEmpty) body.add(_foundBar(context, found.length));
+        if (found.isEmpty) {
+          body.add(
+            FindEmpty(
+              mark: 'b-search',
+              title: 'No business found for “$typed”',
+              words: _cats.isNotEmpty
+                  ? 'Not in ${categoriesWords([for (final k in _cats) _categoryName(k)])}. Try other words or fewer filters.'
+                  : _where.anywhere || _whereName.isEmpty
+                  ? 'Try another word.'
+                  : 'Try another word, or look further than $_whereName.',
+              actions: [if (!_where.anywhere) _anywhereWords()],
+            ),
+          );
+        } else {
+          body.add(Semantics(container: true, label: 'Businesses found', explicitChildNodes: true, child: FindRows(items: [for (final c in found) _biz(c, trusted)])));
+        }
       }
     } else if (s == null) {
       body.add(Semantics(label: 'Loading businesses…', child: const SizedBox(height: 120)));
     } else if (_cats.isNotEmpty) {
       final r = _inCategory;
       final name = categoriesWords([for (final k in _cats) _categoryName(k)]);
-      body.add(FindSectionHead(title: name, more: (r?.moreInCategory ?? false) ? 'Show more' : null, moreSaid: 'Show more businesses in $name', onMore: _busy ? null : () => _more('category')));
       if (r == null) {
         body.add(Semantics(label: 'Loading $name…', child: const SizedBox(height: 120)));
       } else if (r.categoryCards.isEmpty) {
-        body.add(FindEmpty(words: 'No business in $name can be found yet. Businesses choose their categories in Your business in Explore. Try fewer filters.'));
+        body.add(FindEmpty(mark: 'b-store', title: 'No business in $name can be found yet', words: 'Businesses choose their categories in Your business in Explore. Try fewer filters.'));
       } else {
-        body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: FindRows(items: [for (final c in r.categoryCards) _biz(c, trusted)])));
+        // Those where we look as covers, the rest of the country as rows.
+        final here = [for (final c in r.categoryCards) if (_here(c)) c];
+        final rest = [for (final c in r.categoryCards) if (!_here(c)) c];
+        Widget head(String title, {int? count, bool last = false}) => FindSectionHead(
+          title: title,
+          count: count,
+          more: last && r.moreInCategory ? 'Show more' : null,
+          moreSaid: 'Show more businesses in $name',
+          onMore: _busy ? null : () => _more('category'),
+        );
+        if (here.isNotEmpty) {
+          body.add(head('In $_whereName', count: r.moreInCategory ? null : here.length, last: rest.isEmpty));
+          body.add(Semantics(container: true, label: '$name in $_whereName', explicitChildNodes: true, child: FindCarousel(label: '$name businesses', items: [for (final c in here) _biz(c, trusted)])));
+        }
+        if (rest.isNotEmpty) {
+          body.add(head('Across Nigeria', last: true));
+          body.add(Semantics(container: true, label: name, explicitChildNodes: true, child: FindRows(items: [for (final c in rest) _biz(c, trusted)])));
+        }
       }
     } else {
       body.addAll(_sections(context, s));
@@ -1002,6 +1098,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           controller: _q,
           label: 'Search businesses',
           hint: 'A name, or what they sell',
+          clears: true,
           // Where to look: near us (our own area), anywhere, or an area.
           area: s == null && _where.near ? null : where,
           areaLabel: where.isEmpty ? 'Choose where to look' : 'Looking in $where. Change where to look',
@@ -1010,62 +1107,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         children: body,
       ),
     );
-  }
-}
-
-/// A business's card (over the page, from Find a business or an "@"):
-/// the panel, 24 px corners, a hairline round it (calm: no shadow).
-class _Frame extends StatelessWidget {
-  const _Frame({required this.child, this.label});
-  final Widget child;
-  final String? label;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    return Semantics(
-      container: true,
-      label: label,
-      explicitChildNodes: true,
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(24), border: Border.all(color: look.line)),
-        child: child,
-      ),
-    );
-  }
-}
-
-/// `.tk-x-connect`: the pine pill (soft for Message), 30 px as drawn.
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, this.onTap, this.soft = false, this.semantics});
-  final String label;
-  final VoidCallback? onTap;
-  final bool soft;
-  final String? semantics;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final (bg, ink) = soft ? (t.tkSoft, dark ? t.text : t.brand) : (dark ? t.brandDark : t.brand, dark ? t.brandDarkText : t.tkOnPine);
-    return TapArea(child: Semantics(
-      button: true,
-      label: semantics ?? label,
-      onTap: onTap,
-      excludeSemantics: true,
-      child: TkPress(
-        onTap: onTap,
-        scale: 0.96,
-        child: Container(
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
-          child: Text(label, style: tkText(size: 13, weight: 700, lineHeight: 1.2, color: ink)),
-        ),
-      ),
-    ));
   }
 }
 
@@ -1084,373 +1125,21 @@ Widget? exploreAction(
   VoidCallback? onWithdraw,
   ValueChanged<String>? onAnswer,
 }) {
-  final t = TkTheme.tokens(context);
-  final pill = CardPillWords;
-  Widget? act;
-  switch (offer) {
-    case 'connect':
-      act = manage
-          ? _Pill(label: 'Connect', semantics: 'Connect with ${c.name}', onTap: busy ? null : onConnect)
-          : pill('Not linked', lime: false, t: t);
-    case 'requested':
-      act = Column(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          pill('Requested', lime: true, t: t),
-          if (manage && canWithdraw) ...[
-            const SizedBox(height: 2),
-            TapArea(child: Semantics(
-              container: true,
-              button: true,
-              label: 'Withdraw request to ${c.name}',
-              onTap: busy || onWithdraw == null ? null : onWithdraw,
-              excludeSemantics: true,
-              child: GestureDetector(
-                onTap: busy || onWithdraw == null ? null : onWithdraw,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 24),
-                  child: Center(
-                    child: Text(
-                      'Withdraw',
-                      style: tkText(size: 12, weight: 500, color: t.muted),
-                    ),
-                  ),
-                ),
-              ),
-            )),
-          ],
-        ],
-      );
-    case 'message':
-      act = _Pill(label: 'Message', semantics: 'Message ${c.name}', soft: true, onTap: onMessage);
-    case 'asked':
-      act = manage && onAnswer != null
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _Pill(label: 'Accept', semantics: "Accept ${c.name}'s request to link", onTap: busy ? null : () => onAnswer('accept')),
-                const SizedBox(height: 2),
-                TapArea(child: Semantics(
-                  container: true,
-                  button: true,
-                  label: 'Not now: say no to ${c.name}',
-                  onTap: busy ? null : () => onAnswer('decline'),
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    onTap: busy ? null : () => onAnswer('decline'),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 24),
-                      child: Center(
-                        child: Text(
-                          'Not now',
-                          style: tkText(size: 12, weight: 500, color: t.muted),
-                        ),
-                      ),
-                    ),
-                  ),
-                )),
-              ],
-            )
-          : pill('Asked you', lime: true, t: t);
-  }
-  return act;
-}
-
-/// Explore.tsx Card.
-class _Card extends StatelessWidget {
-  const _Card({
-    required this.card,
-    required this.offer,
-    required this.manage,
-    required this.busy,
-    required this.pictures,
-    required this.canWithdraw,
-    required this.onConnect,
-    required this.onMessage,
-    this.categories = const [],
-    this.onWithdraw,
-    this.onAnswer,
-  });
-  final ExploreCard card;
-  final String? offer;
-  final bool manage;
-  final bool busy;
-  final _Pictures pictures;
-
-  /// Its categories' names, under its line.
-  final List<String> categories;
-
-
-  final bool canWithdraw;
-  final VoidCallback onConnect;
-  final VoidCallback onMessage;
-  final VoidCallback? onWithdraw;
-  final ValueChanged<String>? onAnswer;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final c = card;
-    final line = exploreLine(c);
-    final popular = popularLine(c);
-    final act = exploreAction(context, c, offer: offer, manage: manage, busy: busy, canWithdraw: canWithdraw, onConnect: onConnect, onWithdraw: onWithdraw, onMessage: onMessage, onAnswer: onAnswer);
-    return _Frame(
-      label: c.name,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // `.explore-head { padding: 4px 4px 12px; gap: 12px }`; the
-          // Featured card's, under its cover, as drawn.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-            child: Row(
-              children: [
-                // As drawn: how many it is linked with, a badge on its logo.
-                Semantics(
-                  label: popular,
-                  child: SizedBox(
-                    width: 52,
-                    height: 52,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        ListenableBuilder(
-                          listenable: pictures,
-                          builder: (context, _) => ChatAvatar(name: c.name, logo: c.logo ? pictures.of(_logo(c)) : null, size: 48, letterSize: 16),
-                        ),
-                        if ((c.links ?? 0) >= 3)
-                          Positioned(
-                            right: -2,
-                            bottom: 0,
-                            child: ExcludeSemantics(
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: t.brand,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(color: TkLook.of(context).card, width: 2),
-                                ),
-                                child: Text('${c.links}+', style: tkText(size: 10, weight: 700, color: TkLook.of(context).lime)),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 15.5, weight: 700, lineHeight: 1.25, color: t.text)),
-                      if (line.isNotEmpty)
-                        Text(line, maxLines: 2, overflow: TextOverflow.ellipsis, style: tkText(size: 12.5, lineHeight: 1.3, color: t.muted)),
-                      if (categories.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 4),
-                          child: Wrap(
-                            spacing: 4,
-                            runSpacing: 4,
-                            children: [
-                              for (final k in categories)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                  decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                                  child: Text(k, style: tkText(size: 11, weight: 600, color: t.muted)),
-                                ),
-                            ],
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (act != null) ...[const SizedBox(width: 12), act],
-              ],
-            ),
-          ),
-          if (c.photos > 0) _Carousel(card: c, pictures: pictures),
-          if ((c.about ?? '').isNotEmpty)
-            Padding(
-              // `.explore-about { margin: 6px 4px 4px; line-height: 1.5 }`, four lines at most.
-              padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
-              child: Text(
-                c.about!,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: tkText(size: 14, lineHeight: 1.5, color: cssMix(t.text, t.muted, 0.82)),
-              ),
-            ),
-          if (!manage && (offer == 'connect' || offer == 'asked'))
-            Padding(padding: const EdgeInsets.fromLTRB(4, 8, 4, 2), child: Text('An owner or admin can connect.', style: tkHint(t))),
-          if (offer == 'asked' && manage)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 8, 4, 2),
-              child: Text('${c.name} asked to link with you. Accept to message, share price lists and order.', style: tkHint(t)),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-/// kit.css `.tk-pill` (lime for Requested and Asked you).
-// ignore: non_constant_identifier_names
-Widget CardPillWords(String word, {required bool lime, required TkTokens t}) => Container(
-  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-  decoration: BoxDecoration(color: lime ? t.brandDark : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-  child: Text(word, maxLines: 1, style: tkText(size: 12, weight: 700, color: lime ? t.brandDarkText : t.text)),
-);
-
-/// Explore.tsx Carousel: the photos in a row that swipes, 210 px tall,
-/// each with its words on it, and dots under them.
-class _Carousel extends StatefulWidget {
-  const _Carousel({required this.card, required this.pictures});
-  final ExploreCard card;
-  final _Pictures pictures;
-
-  @override
-  State<_Carousel> createState() => _CarouselState();
-}
-
-class _CarouselState extends State<_Carousel> {
-  final _pages = PageController();
-  int _at = 0;
-
-  @override
-  void dispose() {
-    _pages.dispose();
-    super.dispose();
-  }
-
-  void _go(int n) {
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (still) {
-      _pages.jumpToPage(n);
-    } else {
-      _pages.animateToPage(n, duration: const Duration(milliseconds: 300), curve: Curves.easeInOut);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    final c = widget.card;
-    final count = c.photos;
-    return Semantics(
-      container: true,
-      label: 'Photos of ${c.name}',
-      explicitChildNodes: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: SizedBox(
-              height: 210,
-              child: PageView.builder(
-                controller: _pages,
-                itemCount: count,
-                onPageChanged: (n) {
-                  setState(() => _at = n);
-                },
-                itemBuilder: (context, n) {
-                  final path = _photo(c, n);
-                  final caption = n < c.captions.length ? c.captions[n] : '';
-                  return Semantics(
-                    image: true,
-                    label: caption.isNotEmpty ? caption : 'Photo ${n + 1} of ${c.name}',
-                    child: ListenableBuilder(
-                      listenable: widget.pictures,
-                      builder: (context, _) {
-                        final bytes = widget.pictures.of(path);
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ColoredBox(
-                              color: t.tkTile,
-                              child: widget.pictures.bad(path) ? Center(child: Opacity(opacity: 0.55, child: TkIcon('image', size: 56, color: t.muted))) : null,
-                            ),
-                            if (bytes != null) Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
-                            if (caption.isNotEmpty)
-                              Positioned(
-                                left: 12,
-                                bottom: 12,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.6),
-                                  child: ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: BackdropFilter(
-                                      filter: ui.ImageFilter.blur(sigmaX: 3, sigmaY: 3),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                        color: t.tkPhotoChip,
-                                        child: Text(
-                                          caption,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          softWrap: false,
-                                          style: tkText(size: 13, weight: 600, color: t.tkPhotoInk),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-          if (count > 1)
-            Padding(
-              // `.carousel-dots { padding-top: 6px; gap: 2px }`, each 24 px.
-              padding: const EdgeInsets.only(top: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var n = 0; n < count; n++) ...[
-                    if (n > 0) const SizedBox(width: 2),
-                    TapArea(child: Semantics(
-                      button: true,
-                      selected: n == _at,
-                      label: 'Show photo ${n + 1} of $count',
-                      onTap: () => _go(n),
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        onTap: () => _go(n),
-                        child: SizedBox(
-                          width: 24,
-                          height: 24,
-                          child: Center(
-                            child: AnimatedContainer(
-                              duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false) ? Duration.zero : const Duration(milliseconds: 300),
-                              width: n == _at ? 22 : 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: n == _at ? (dark ? t.brandDark : t.brand) : t.borderStrong,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    )),
-                  ],
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  Widget words(String label, String said, VoidCallback? tap, {bool quiet = false}) => TkInWords(label: label, semantics: said, size: 15.5, quiet: quiet, flush: true, room: const EdgeInsets.symmetric(vertical: 14), onTap: busy && label != 'Message' ? null : tap);
+  Widget state(String s) => Text(s, style: tkText(size: 14.5, lineHeight: 1.4, color: TkTheme.tokens(context).muted));
+  Widget two(Widget a, Widget b) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [a, b]);
+  return switch (offer) {
+    'connect' => manage ? words('Connect', 'Connect with ${c.name}', onConnect) : state('Not linked'),
+    'requested' => manage && canWithdraw ? two(state('Requested'), words('Withdraw', 'Withdraw request to ${c.name}', onWithdraw)) : state('Requested'),
+    'message' => words('Message', 'Message ${c.name}', onMessage),
+    'asked' => manage && onAnswer != null
+        ? two(
+            words('Accept', "Accept ${c.name}'s request to link", () => onAnswer('accept')),
+            words('Not now', 'Not now: say no to ${c.name}', () => onAnswer('decline'), quiet: true),
+          )
+        : state('Asked you'),
+    _ => null,
+  };
 }
 
 /// What Find a business does once a business's page closes on a linked
@@ -1637,10 +1326,11 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _build(context));
+  Widget build(BuildContext context) => TkOpen(child: ListenableBuilder(listenable: Listenable.merge([d, _pictures]), builder: (context, _) => _build(context)));
 
   Widget _build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final quiet = tkText(size: 15.5, lineHeight: 1.45, color: t.muted);
     final c = _card;
     final p = _p;
     final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
@@ -1651,6 +1341,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
     final shop = p?.shop ?? '';
     Widget? button;
     Widget? under;
+    Widget? over;
     switch (offer) {
       case 'connect':
         if (manage) {
@@ -1662,13 +1353,10 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
             child: TkCta(label: _busy ? 'Asking…' : 'Connect', icon: 'b-plus', waits: false, onTap: _busy ? null : _connect),
           );
         } else {
-          under = Text('Not linked. An owner or admin can connect.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+          under = Text('Not linked. An owner or admin can connect.', style: quiet);
         }
       case 'requested':
-        button = const _Waiting('Requested');
-        if (manage && pending != null) {
-          under = TkTextButton(label: 'Withdraw', semantics: 'Withdraw request to ${c.name}', danger: true, onTap: _busy ? null : () => _withdraw(pending));
-        }
+        over = _Asked(name: c.name, onWithdraw: manage && pending != null && !_busy ? () => _withdraw(pending) : null, mayWithdraw: manage && pending != null);
       case 'message':
         button = Semantics(
           label: 'Message ${c.name}',
@@ -1678,6 +1366,10 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
           child: TkCta(label: 'Message', icon: 'b-chat', waits: false, onTap: _busy ? null : () => unawaited(_open())),
         );
       case 'asked':
+        over = Padding(
+          padding: const EdgeInsets.only(top: 16),
+          child: Text('They asked to link with you', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+        );
         if (manage && incoming != null) {
           button = Semantics(
             label: "Accept ${c.name}'s request to link",
@@ -1686,10 +1378,9 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
             excludeSemantics: true,
             child: TkCta(label: 'Accept', waits: false, onTap: _busy ? null : () => _answer(incoming, 'accept')),
           );
-          under = TkTextButton(label: 'Not now', semantics: 'Not now: say no to ${c.name}', onTap: _busy ? null : () => _answer(incoming, 'decline'));
-        } else {
-          button = const _Waiting('Asked you');
-          if (!manage) under = Text('An owner or admin can answer.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted));
+          under = TkMiddleWords('Not now', semantics: 'Not now: say no to ${c.name}', onTap: _busy ? null : () => _answer(incoming, 'decline'));
+        } else if (!manage) {
+          under = Text('An owner or admin can answer.', style: quiet);
         }
     }
     final hasShop = p?.hasShop ?? false;
@@ -1701,6 +1392,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       page: _page(),
       button: button,
       under: under,
+      over: over,
       actions: [
         // Before linking, their page on the web to look around; once
         // linked, their shop in our chat with them, ready to order.
@@ -1720,26 +1412,55 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       onMap: (p?.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p!.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page, when Their shop above does not open it.
       onVisit: shop.isNotEmpty && !(hasShop && !linked) ? () => _visit(shop) : null,
-      onReport: p?.listed == true ? () => showTkSheet<void>(context, (_) => DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name)) : null,
+      onReport: p?.listed == true ? () => showTkOpenSheet<void>(context, (_) => DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name)) : null,
     );
   }
 }
 
-/// Where a request stands, in a filled button's place: a soft pill of
-/// words, nothing to press (Requested; Asked you).
-class _Waiting extends StatelessWidget {
-  const _Waiting(this.words);
-  final String words;
+/// Asked already, in Connect's place: how it stands, and Withdraw for who
+/// may take it back.
+class _Asked extends StatelessWidget {
+  const _Asked({required this.name, required this.mayWithdraw, this.onWithdraw});
+  final String name;
+  final bool mayWithdraw;
+
+  /// Null while busy.
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 56),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      alignment: Alignment.center,
-      decoration: BoxDecoration(color: TkLook.of(context).soft, borderRadius: BorderRadius.circular(999)),
-      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 15, weight: 700, lineHeight: 1.2, color: t.muted)),
+    // Large text: under the words, so none is broken.
+    final under = MediaQuery.textScalerOf(context).scale(10) > 13;
+    Widget withdraw(EdgeInsets room) => TkInWords(label: 'Withdraw', semantics: 'Withdraw request to $name', size: 15.5, danger: true, room: room, onTap: onWithdraw);
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const TkOpenLine(),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              ExcludeSemantics(child: TkIcon('b-clock', size: 26, stroke: 1.8, color: TkLook.of(context).orangeInk)),
+              const SizedBox(width: 14),
+              Expanded(
+                child: MergeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('You asked to link', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+                      Text('They have not answered yet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                    ],
+                  ),
+                ),
+              ),
+              if (mayWithdraw && !under) ...[const SizedBox(width: 12), withdraw(EdgeInsets.zero)],
+            ],
+          ),
+          if (mayWithdraw && under) Padding(padding: const EdgeInsets.only(left: 40), child: Align(alignment: Alignment.centerLeft, child: withdraw(const EdgeInsets.fromLTRB(0, 9, 14, 9)))),
+        ],
+      ),
     );
   }
 }
@@ -1752,7 +1473,7 @@ extension on String {
 /// Explore card (with Connect, Withdraw, or Accept); its conversation by
 /// [onOpen] once linked.
 Future<void> showExploreCard(BuildContext context, ChatsData chats, ExploreCard card, {ValueChanged<LinkConversation>? onOpen}) =>
-    showTkModal<void>(context, title: card.name, builder: (_) => _OneCard(chats: chats, card: card, onOpen: onOpen));
+    showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _OneCard(chats: chats, card: card, onOpen: onOpen))));
 
 class _OneCard extends StatefulWidget {
   const _OneCard({required this.chats, required this.card, this.onOpen});
@@ -1796,64 +1517,191 @@ class _OneCardState extends State<_OneCard> {
     if (mounted) setState(() => _busy = false);
   }
 
+  void _connect() => _run(() async {
+    final out = await d.auth.transport.send('POST', '/v1/links', body: {'business': c.business, 'role': 'both'});
+    _asked = out is Map && out['link'] is Map ? BusinessLink.fromJson((out['link'] as Map).cast<String, dynamic>()) : null;
+    _state = 'requested';
+    unawaited(d.load());
+    return 'Asked ${c.name} to link';
+  });
+
+  void _withdraw(BusinessLink l) => _run(() async {
+    await d.auth.transport.send('POST', '/v1/links/${Uri.encodeComponent(l.id)}/cancel', body: const {});
+    _asked = null;
+    _state = 'none';
+    unawaited(d.load());
+    return 'Request withdrawn';
+  });
+
+  void _answer(BusinessLink l, String a) => _run(() async {
+    final why = await d.answer(l, a);
+    if (why != null) throw ApiError(0, {'error': why});
+    _state = a == 'accept' ? 'active' : 'none';
+    return a == 'accept' ? 'Linked with ${c.name}' : 'Request declined';
+  });
+
+  Future<void> _message() async {
+    LinkConversation? find() => d.conversations.where((x) => x.business == c.business).firstOrNull;
+    var conv = find();
+    if (conv == null) {
+      await d.load();
+      conv = find();
+    }
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    if (conv != null) widget.onOpen?.call(conv);
+  }
+
+  /// What is torn off under it: its answers in words, or how it stands for
+  /// one who may not link.
+  Widget? _strip(BuildContext context, String? offer, BusinessLink? pending, BusinessLink? incoming) {
+    const size = 16.5;
+    final state = tkText(size: size, weight: 550, color: TkTheme.tokens(context).muted);
+    VoidCallback? unless(VoidCallback go) => _busy ? null : go;
+    return switch (offer) {
+      'connect' => d.manage ? TkSlipAnswers([slipAnswer('Connect', unless(_connect), said: 'Connect with ${c.name}')], size: size) : null,
+      'requested' => TkSlipAnswers([
+        if (d.manage && pending != null) slipAnswer('Withdraw', unless(() => _withdraw(pending)), said: 'Withdraw request to ${c.name}', quiet: true),
+      ], lead: Text('Requested', style: state), size: size),
+      'message' => TkSlipAnswers([slipAnswer('Message', _message, said: 'Message ${c.name}')], size: size),
+      'asked' when d.manage && incoming != null => TkSlipAnswers([
+        slipAnswer('Not now', unless(() => _answer(incoming, 'decline')), said: 'Not now: say no to ${c.name}', quiet: true),
+        slipAnswer('Accept', unless(() => _answer(incoming, 'accept')), said: "Accept ${c.name}'s request to link"),
+      ], size: size),
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([d, _pictures]),
+    builder: (context, _) {
+      final t = TkTheme.tokens(context);
+      final offer = cardOffer(_state);
+      final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
+      final incoming = d.links.where((l) => l.business == c.business && l.state == 'asked_us').firstOrNull;
+      final strip = _strip(context, offer, pending, incoming);
+      final line = exploreLine(c);
+      final sells = [for (final k in c.categories ?? const <String>[]) exploreCategoryNames[k] ?? k].join(', ');
+      final popular = popularLine(c);
+      final quiet = tkText(size: 15, lineHeight: 1.45, color: t.muted);
+      final why = switch (offer) {
+        'connect' || 'asked' when !d.manage => 'An owner or admin can connect.',
+        'asked' => 'Accept to message, share price lists and order.',
+        _ => '',
+      };
+      return TkPaperSheet(
+        title: c.name,
+        over: switch (offer) {
+          'requested' => 'Waiting for their answer',
+          'asked' => 'They asked to link with you',
+          'message' => 'Linked with you',
+          _ => 'Not linked with you',
+        },
+        strips: [
+          // The answer given, the next comes up in its place.
+          if (strip != null)
+            TkPaperStrip(
+              answers: true,
+              child: tkStill(context) ? strip : AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(offer), child: strip)),
+            ),
+        ],
+        children: [
+          Row(
+            children: [
+              ChatAvatar(name: c.name, logo: c.logo ? _pictures.of(_logo(c)) : null, size: 52, letterSize: 17),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (line.isNotEmpty) Text(line, style: tkText(size: 16, weight: 500, lineHeight: 1.4, color: t.text)),
+                    if (sells.isNotEmpty) Text(sells, style: quiet),
+                    if (popular != null) Text(popular, style: quiet),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (c.photos > 0) Padding(padding: const EdgeInsets.only(top: 14), child: _PaperPhotos(card: c, pictures: _pictures)),
+          if ((c.about ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(c.about!, style: tkText(size: 15.5, lineHeight: 1.45, color: t.text))),
+          if (why.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12), child: Text(why, style: quiet)),
+          if (_error case final e?) Padding(padding: const EdgeInsets.only(top: 12), child: Semantics(liveRegion: true, child: Text(e, style: tkText(size: 14.5, weight: 600, lineHeight: 1.4, color: t.danger)))),
+          const SizedBox(height: 4),
+        ],
+      );
+    },
+  );
+}
+
+/// Its photos in a row to swipe, the next one showing at the edge, each with
+/// its words on it.
+class _PaperPhotos extends StatelessWidget {
+  const _PaperPhotos({required this.card, required this.pictures});
+  final ExploreCard card;
+  final _Pictures pictures;
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: d,
-      builder: (context, _) {
-        final pending = _asked ?? d.links.where((l) => l.business == c.business && l.state == 'requested' && l.askedByUs).firstOrNull;
-        final incoming = d.links.where((l) => l.business == c.business && l.state == 'asked_us').firstOrNull;
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _Card(
-              card: c,
-              categories: [for (final k in c.categories ?? const <String>[]) exploreCategoryNames[k] ?? k],
-              offer: cardOffer(_state),
-              manage: d.manage,
-              busy: _busy,
-              pictures: _pictures,
-              canWithdraw: pending != null,
-              onConnect: () => _run(() async {
-                final out = await d.auth.transport.send('POST', '/v1/links', body: {'business': c.business, 'role': 'both'});
-                _asked = out is Map && out['link'] is Map ? BusinessLink.fromJson((out['link'] as Map).cast<String, dynamic>()) : null;
-                _state = 'requested';
-                unawaited(d.load());
-                return 'Asked ${c.name} to link';
-              }),
-              onWithdraw: pending == null
-                  ? null
-                  : () => _run(() async {
-                      await d.auth.transport.send('POST', '/v1/links/${Uri.encodeComponent(pending.id)}/cancel', body: const {});
-                      _asked = null;
-                      _state = 'none';
-                      unawaited(d.load());
-                      return 'Request withdrawn';
-                    }),
-              onMessage: () async {
-                var conv = d.conversations.where((x) => x.business == c.business).firstOrNull;
-                if (conv == null) {
-                  await d.load();
-                  conv = d.conversations.where((x) => x.business == c.business).firstOrNull;
-                }
-                if (!context.mounted) return;
-                Navigator.of(context).pop();
-                if (conv != null) widget.onOpen?.call(conv);
-              },
-              onAnswer: incoming == null
-                  ? null
-                  : (a) => _run(() async {
-                      final why = await d.answer(incoming, a);
-                      if (why != null) throw ApiError(0, {'error': why});
-                      _state = a == 'accept' ? 'active' : 'none';
-                      return a == 'accept' ? 'Linked with ${c.name}' : 'Request declined';
-                    }),
-            ),
-            if (_error != null) TkErrorBox(_error!),
-          ],
-        );
-      },
+    final t = TkTheme.tokens(context);
+    final c = card;
+    return Semantics(
+      container: true,
+      label: 'Photos of ${c.name}',
+      explicitChildNodes: true,
+      child: SizedBox(
+        height: 150,
+        child: LayoutBuilder(
+          builder: (context, box) => ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: c.photos,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (context, n) {
+              final path = _photo(c, n);
+              final bytes = pictures.of(path);
+              final caption = n < c.captions.length ? c.captions[n] : '';
+              return Semantics(
+                image: true,
+                label: caption.isNotEmpty ? caption : 'Photo ${n + 1} of ${c.name}',
+                excludeSemantics: true,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: SizedBox(
+                    // One alone fills the slip.
+                    width: c.photos == 1 ? box.maxWidth : 206,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        ColoredBox(color: t.tkTile, child: pictures.bad(path) ? Center(child: TkIcon('b-image', size: 34, color: t.muted)) : null),
+                        if (bytes != null) Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true),
+                        if (caption.isNotEmpty)
+                          Positioned(
+                            left: 8,
+                            right: 8,
+                            bottom: 8,
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: ColoredBox(
+                                  color: t.tkPhotoChip,
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                    child: Text(caption, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 13, weight: 600, color: t.tkPhotoInk)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1861,67 +1709,36 @@ class _OneCardState extends State<_OneCard> {
 /// The categories it is found by in Explore: pick one or two. A business
 /// already findable with none is asked to.
 class CategoryPicker extends StatelessWidget {
-  const CategoryPicker({super.key, required this.chosen, required this.asked, this.onChanged});
+  const CategoryPicker({super.key, required this.chosen, required this.asked, this.onChanged, this.alone = false});
+
+  /// The sheet's own title asks it: no label over the chips, why under the
+  /// title.
+  final bool alone;
   final List<String> chosen;
   final bool asked;
   final ValueChanged<List<String>>? onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('What you sell', style: tkText(size: 13, weight: 600, color: t.text)),
-        Text(
-          asked ? 'Pick one or two, so businesses looking for them find you.' : 'One or two. Businesses find you by them in Explore.',
-          style: tkText(size: 12.5, color: asked ? t.text : t.muted),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final MapEntry(:key, :value) in exploreCategoryNames.entries)
-              Builder(
-                builder: (context) {
-                  final on = chosen.contains(key);
-                  final full = !on && chosen.length >= 2;
-                  final tap = onChanged == null || full ? null : () => onChanged!(on ? chosen.where((k) => k != key).toList() : [...chosen, key]);
-                  return Semantics(
-                    button: true,
-                    selected: on,
-                    enabled: tap != null,
-                    label: value,
-                    excludeSemantics: true,
-                    onTap: tap,
-                    child: TkPress(
-                      onTap: tap,
-                      child: Opacity(
-                        opacity: full ? 0.45 : 1,
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          decoration: BoxDecoration(
-                            color: on ? (dark ? t.brandDark : t.brand) : t.panel,
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: on ? const Color(0x00000000) : t.border),
-                          ),
-                          child: Text(value, style: tkText(size: 13.5, weight: 600, color: on ? (dark ? t.brandDarkText : t.brandDark) : t.text)),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
-      ],
-    );
-  }
-}
+  Widget build(BuildContext context) => alone ? _chips() : TkKitField(
+    label: 'What you sell',
+    field: false,
+    hint: asked ? 'Pick one or two, so businesses looking for them find you.' : 'One or two. Businesses find you by them in Explore.',
+    child: _chips(),
+  );
 
+  Widget _chips() => TkChoiceChips<String>(
+      label: 'What you sell',
+      struck: false,
+      chips: [for (final MapEntry(:key, :value) in exploreCategoryNames.entries) (key, value)],
+      on: '',
+      ons: chosen.toSet(),
+      off: {
+        for (final k in exploreCategoryNames.keys)
+          if (onChanged == null) k: '' else if (!chosen.contains(k) && chosen.length >= 2) k: 'Two are chosen already',
+      },
+      onPick: (k) => onChanged?.call(chosen.contains(k) ? chosen.where((x) => x != k).toList() : [...chosen, k]),
+    );
+}
 
 /// A business just made findable with no category: asked what it sells, so
 /// the chips find it (E-S6). Nothing is asked when it has some, or the
@@ -1934,7 +1751,7 @@ Future<void> askCategories(BuildContext context, Transport t) async {
     return;
   }
   if (((p['categories'] as List?) ?? const []).isNotEmpty || !context.mounted) return;
-  await showTkModal<void>(context, title: 'What do you sell?', builder: (context) => _AskCategories(transport: t, profile: p));
+  await showTkOpenSheet<void>(context, (_) => _AskCategories(transport: t, profile: p));
 }
 
 class _AskCategories extends StatefulWidget {
@@ -1982,21 +1799,15 @@ class _AskCategoriesState extends State<_AskCategories> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      CategoryPicker(chosen: _cats, asked: true, onChanged: _busy ? null : (v) => setState(() => _cats = v)),
-      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: TkErrorBox(_error!)),
-      const SizedBox(height: 16),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          TkPlainButton(label: 'Not now', onTap: _busy ? null : () => Navigator.of(context).pop()),
-          const SizedBox(width: 8),
-          TkPlainButton(label: 'Save', primary: true, onTap: _busy || _cats.isEmpty ? null : _save),
-        ],
-      ),
-    ],
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    title: 'What do you sell?',
+    sub: 'Pick one or two, so businesses looking for them find you.',
+    wrong: _error,
+    action: _busy ? 'Saving…' : 'Save',
+    onAction: _busy || _cats.isEmpty ? null : _save,
+    second: 'Not now',
+    onSecond: _busy ? null : () => Navigator.of(context).pop(),
+    children: [tkOnLine(CategoryPicker(chosen: _cats, asked: true, alone: true, onChanged: _busy ? null : (v) => setState(() => _cats = v)))],
   );
 }

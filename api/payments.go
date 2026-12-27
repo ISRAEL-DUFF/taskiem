@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -1652,11 +1653,14 @@ func (s *Server) cancelPayment(w http.ResponseWriter, r *http.Request) {
 
 // listPayments is GET /v1/payments (?status=): the newest first.
 func (s *Server) listPayments(w http.ResponseWriter, r *http.Request) {
+	const page = 100
 	status := r.URL.Query().Get("status")
+	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	offset = max(offset, 0)
 	var out []payment
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT `+paymentCols+` FROM payments WHERE ($1 = '' OR status = $1) AND (NOT personal OR $2) ORDER BY created_at DESC LIMIT 100`,
-			status, slices.Contains(principalFrom(r.Context()).Roles, "owner"))
+		rows, err := tx.Query(r.Context(), `SELECT `+paymentCols+` FROM payments WHERE ($1 = '' OR status = $1) AND (NOT personal OR $2) ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`,
+			status, slices.Contains(principalFrom(r.Context()).Roles, "owner"), page+1, offset)
 		if err != nil {
 			return err
 		}
@@ -1670,7 +1674,11 @@ func (s *Server) listPayments(w http.ResponseWriter, r *http.Request) {
 	if out == nil {
 		out = []payment{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"payments": out})
+	body := map[string]any{"payments": out}
+	if len(out) > page {
+		body["payments"], body["next_offset"] = out[:page], offset+page
+	}
+	writeJSON(w, http.StatusOK, body)
 }
 
 // getPayment is GET /v1/payments/{id}.

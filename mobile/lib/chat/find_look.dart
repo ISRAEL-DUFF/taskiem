@@ -1,8 +1,8 @@
 // Discover (You) and Find a business (a business's Chats) drawn alike
 // (docs/spec/mobile-app-look.md, "Discover and Find a business"; the
 // founder's drawing of 11 December 2026): the head one row, one search box
-// fixed under it with the area as a small chip inside; then, scrolling, the
-// category chips with icons, Near you as sideways cards, the rest as plain
+// fixed under it with the area inside it past a thin line; then, scrolling,
+// the categories in words, Near you as sideways covers, the rest as plain
 // rows, each business once, and "Businesses choose to be found here." at
 // the end. Each screen keeps its own data and action (Chat; Connect); these
 // are the parts they share.
@@ -18,11 +18,13 @@ import '../kit/kit.dart';
 import '../kit/look.dart' show tkFaceTint;
 import '../kit/list.dart' show TkSearchBox;
 import '../kit/mobile.dart';
-import '../kit/sheet.dart' show TkSheet, showTkSheet;
+import '../kit/open.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/open_pages.dart' show TkSheetGroup;
+import '../kit/sheet.dart' show TkSheet;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'chats.dart' show unreadGreen;
 import 'groups.dart' show choiceMatches;
 import 'thread.dart' show ChatHeadBar, showHeadMenu;
 
@@ -128,8 +130,8 @@ class FindBiz {
   ].where((s) => s.isNotEmpty).join('. ');
 }
 
-/// The page: the head one row (a tab's title at 22, or the back arrow and
-/// the title at 20 for a page pushed over another), the search fixed under
+/// The page: the head one row (a tab's title at 34, or the back arrow and
+/// the title at 24 for a page pushed over another), the search fixed under
 /// it, the rest scrolling under them; pulled down, read again.
 class FindPage extends StatelessWidget {
   const FindPage({
@@ -175,7 +177,7 @@ class FindPage extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: EdgeInsets.fromLTRB(back ? 6 : 16, 8 + pad.top, 16, back ? 6 : 8),
+                padding: EdgeInsets.fromLTRB(back ? 6 : 20, 14 + pad.top, 14, back ? 6 : 8),
                 child: Row(
                   children: [
                     if (back) ...[
@@ -183,13 +185,15 @@ class FindPage extends StatelessWidget {
                       const SizedBox(width: 4),
                     ],
                     Expanded(
-                      child: SizedBox(
-                        height: 44,
+                      // At least a button's height; taller at large text.
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 44),
                         child: Align(
                           alignment: Alignment.centerLeft,
+                          heightFactor: 1,
                           child: Semantics(
                             header: true,
-                            child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkDisplay(size: back ? 20 : 22, color: t.text)),
+                            child: Text(title, maxLines: MediaQuery.textScalerOf(context).scale(10) > 13 ? 2 : 1, overflow: TextOverflow.ellipsis, style: tkOpenType(title, size: back ? 24 : 34, color: t.text)),
                           ),
                         ),
                       ),
@@ -218,10 +222,13 @@ class FindPage extends StatelessWidget {
   }
 }
 
-/// The one search box, the area a small chip inside it at its end.
+/// The one search box, the area past a thin line inside it at its end.
 class FindSearch extends StatelessWidget {
-  const FindSearch({super.key, required this.controller, required this.label, this.hint = 'Search businesses', this.area, this.areaLabel, this.onArea});
+  const FindSearch({super.key, required this.controller, required this.label, this.hint = 'Search businesses', this.area, this.areaLabel, this.onArea, this.clears = false});
   final TextEditingController controller;
+
+  /// A cross once anything is typed, that empties the box.
+  final bool clears;
 
   /// What a screen reader calls the box.
   final String label;
@@ -237,12 +244,11 @@ class FindSearch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final a = area;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 44),
+        constraints: const BoxConstraints(minHeight: 48),
         decoration: tkFieldBox(context, radius: 999),
         padding: EdgeInsets.only(left: 16, right: a == null ? 16 : 6),
         child: Row(
@@ -268,6 +274,25 @@ class FindSearch extends StatelessWidget {
                 ),
               ),
             ),
+            if (clears)
+              ListenableBuilder(
+                listenable: controller,
+                builder: (context, _) => controller.text.isEmpty
+                    ? const SizedBox.shrink()
+                    : TapArea(
+                        child: Semantics(
+                          button: true,
+                          label: 'Clear the search',
+                          excludeSemantics: true,
+                          onTap: controller.clear,
+                          child: TkPress(
+                            onTap: controller.clear,
+                            scale: 0.9,
+                            child: SizedBox(width: 32, height: 32, child: Center(child: TkIcon('b-x', size: 18, stroke: 2, color: t.text))),
+                          ),
+                        ),
+                      ),
+              ),
             if (a != null) ...[
               const SizedBox(width: 8),
               TapArea(
@@ -280,19 +305,20 @@ class FindSearch extends StatelessWidget {
                     onTap: onArea,
                     scale: 0.95,
                     child: Container(
-                      constraints: const BoxConstraints(minHeight: 32, maxWidth: 150),
-                      padding: const EdgeInsets.fromLTRB(9, 4, 8, 4),
-                      decoration: BoxDecoration(color: look.ground, borderRadius: BorderRadius.circular(999)),
+                      constraints: const BoxConstraints(minHeight: 32, maxWidth: 148),
+                      padding: const EdgeInsets.fromLTRB(13, 5, 8, 5),
+                      // Past a thin line, in the box itself.
+                      decoration: BoxDecoration(border: Border(left: BorderSide(color: tkOpenEdge(context)))),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          TkIcon('b-pin', size: 13, stroke: 2.2, color: t.muted),
+                          TkIcon('b-pin', size: 16, stroke: 1.9, color: t.text),
                           const SizedBox(width: 4),
                           Flexible(
-                            child: Text(a.isEmpty ? 'Area' : a, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 13, weight: 600, color: t.text)),
+                            child: Text(a.isEmpty ? 'Area' : a, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 14.5, weight: 600, color: t.text)),
                           ),
-                          const SizedBox(width: 2),
-                          TkIcon('b-caret', size: 13, stroke: 2.2, color: t.muted),
+                          const SizedBox(width: 5),
+                          TkIcon('b-caret', size: 15, stroke: 1.9, color: t.text),
                         ],
                       ),
                     ),
@@ -307,9 +333,9 @@ class FindSearch extends StatelessWidget {
   }
 }
 
-/// The category chips, across and scrolling sideways, each with its icon:
-/// Clear (when anything is asked), Filters (the sheet, several at once),
-/// All, then each category; a tap puts a category on or off.
+/// The categories in words over a line, scrolling sideways, one under each
+/// chosen (All: none is); then Clear (when anything is asked) and Filters
+/// (the sheet, several at once).
 class FindChips extends StatelessWidget {
   const FindChips({super.key, required this.categories, required this.on, required this.onPick, this.onFilters, this.onClear});
 
@@ -325,73 +351,56 @@ class FindChips extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final n = on.length;
-    final chips = <Widget>[
-      if (onClear != null) _Chip(icon: 'b-x', words: 'Clear', said: 'Clear the search and filters', onTap: onClear),
-      if (onFilters != null) _Chip(icon: 'b-filter', words: n == 0 ? 'Filters' : 'Filters $n', said: n == 0 ? 'Filters: all categories' : 'Filters, $n on', onTap: onFilters),
-      if (categories.isNotEmpty) _Chip(icon: 'b-store', words: 'All', on: n == 0, onTap: () => onPick(null)),
-      for (final (k, name) in categories) _Chip(icon: findCategoryIcon(k), words: name, on: on.contains(k), onTap: () => onPick(k)),
-    ];
-    if (chips.isEmpty) return const SizedBox.shrink();
-    return Semantics(
-      container: true,
-      label: 'Categories',
-      explicitChildNodes: true,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-        child: Row(children: [for (final (i, c) in chips.indexed) ...[if (i > 0) const SizedBox(width: 8), c]]),
-      ),
-    );
-  }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip({required this.icon, required this.words, required this.onTap, this.on = false, this.said});
-  final String icon;
-  final String words;
-  final String? said;
-  final bool on;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final look = TkLook.of(context);
-    final ink = on ? look.chipOnInk : look.icon;
-    return TapArea(
+    final t = TkTheme.tokens(context);
+    Widget tab(String words, bool lit, VoidCallback tap) => TapArea(
       child: Semantics(
         button: true,
-        selected: on,
-        label: said ?? words,
+        selected: lit,
+        label: words,
         excludeSemantics: true,
-        onTap: onTap,
+        onTap: tap,
         child: TkPress(
-          onTap: onTap,
-          scale: 0.95,
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(color: on ? look.chipOn : look.soft, borderRadius: BorderRadius.circular(999)),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TkIcon(icon, size: 16, stroke: 1.9, color: ink),
-                const SizedBox(width: 6),
-                Text(words, style: tkText(size: 14, weight: on ? 600 : 500, color: ink)),
-              ],
-            ),
-          ),
+          onTap: tap,
+          scale: 0.96,
+          child: TkTabMark(on: lit, child: Text(words, style: tkText(size: 15.5, weight: lit ? 600 : 500, lineHeight: 1.35, color: lit ? t.text : t.muted))),
         ),
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (categories.isNotEmpty)
+          TkTabRow(
+            label: 'Categories',
+            children: [
+              tab('All', n == 0, () => onPick(null)),
+              for (final (k, name) in categories) tab(name, on.contains(k), () => onPick(k)),
+            ],
+          ),
+        if (onClear != null || onFilters != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
+            child: Row(
+              children: [
+                if (onClear != null) TkInWords(label: 'Clear', semantics: 'Clear the search and filters', size: 15, flush: true, onTap: onClear),
+                const Spacer(),
+                if (onFilters != null)
+                  TkInWords(label: n == 0 ? 'Filters' : 'Filters $n', semantics: n == 0 ? 'Filters: all categories' : 'Filters, $n on', icon: 'b-filter', worded: true, size: 15, onTap: onFilters),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
-/// A section's name (17), with what it is about after a dot, and its
-/// See all or Show more in green words.
+/// A section's name, how many it holds after it, what it is about under it,
+/// and its See all or Show more in green words.
 class FindSectionHead extends StatelessWidget {
-  const FindSectionHead({super.key, required this.title, this.sub, this.more, this.moreSaid, this.onMore});
+  const FindSectionHead({super.key, required this.title, this.sub, this.more, this.moreSaid, this.onMore, this.count});
   final String title;
   final String? sub;
+  final int? count;
   final String? more;
   final String? moreSaid;
   final VoidCallback? onMore;
@@ -400,17 +409,23 @@ class FindSectionHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      padding: const EdgeInsets.fromLTRB(20, 32, 20, 12),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              child: Text.rich(
-                TextSpan(children: [TextSpan(text: title), if (sub != null && sub!.isNotEmpty) TextSpan(text: ' · $sub', style: tkText(size: 14, weight: 500, color: t.muted))]),
-                style: tkText(size: 17, weight: 600, color: t.text),
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text.rich(
+                    TextSpan(children: [TextSpan(text: title), if (count != null) TextSpan(text: '\u00a0 $count', style: tkText(size: 20, weight: 500, color: t.muted))]),
+                    style: tkOpenType(title, size: 22, lineHeight: 1.25, color: t.text),
+                  ),
+                ),
+                if (sub != null && sub!.isNotEmpty) Text(sub!, style: tkText(size: 15, lineHeight: 1.45, color: t.muted)),
+              ],
             ),
           ),
           if (more != null) ...[
@@ -426,7 +441,7 @@ class FindSectionHead extends StatelessWidget {
                   onTap: onMore,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Text(more!, style: tkText(size: 14, weight: 600, color: onMore == null ? t.muted : unreadGreen(context))),
+                    child: Text(more!, style: tkText(size: 15, weight: 600, color: onMore == null ? t.muted : TkLook.of(context).accent)),
                   ),
                 ),
               ),
@@ -445,23 +460,22 @@ class _Shield extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 5),
-    child: ExcludeSemantics(child: TkIcon('b-shield', size: 14, stroke: 2, color: unreadGreen(context))),
+    child: ExcludeSemantics(child: TkIcon('b-shield', size: 14, stroke: 2, color: TkLook.of(context).accent)),
   );
 }
 
 /// The name, then the shield right after it, however short the name.
-Widget _nameLine(BuildContext context, FindBiz b, {double size = 16}) {
+Widget _nameLine(BuildContext context, FindBiz b) {
   final t = TkTheme.tokens(context);
+  // Large text wraps a name, never cuts it.
+  final large = MediaQuery.textScalerOf(context).scale(10) > 14;
   return Row(
     children: [
-      Flexible(child: Text(b.name, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: size, weight: 600, color: t.text))),
+      Flexible(child: Text(b.name, maxLines: large ? 3 : 1, overflow: TextOverflow.ellipsis, softWrap: large, style: tkText(size: 16.5, weight: 550, color: t.text))),
       if (b.trusted) const _Shield(),
     ],
   );
 }
-
-/// Open now in green, when it opens in amber.
-Color _openInk(BuildContext context, bool open) => open ? unreadGreen(context) : TkTheme.tokens(context).tintWarnText;
 
 /// Near you: the cards across, about 230 wide, scrolling sideways.
 class FindCarousel extends StatelessWidget {
@@ -476,12 +490,12 @@ class FindCarousel extends StatelessWidget {
     explicitChildNodes: true,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
       // The cards one height, the tallest's.
       child: IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [for (final (i, b) in items.indexed) ...[if (i > 0) const SizedBox(width: 12), FindCard(b: b)]],
+          children: [for (final (i, b) in items.indexed) ...[if (i > 0) const SizedBox(width: 14), FindCard(b: b)]],
         ),
       ),
     ),
@@ -499,125 +513,91 @@ class FindCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final (tint, ink) = tkFaceTint(context, b.name);
-    final pill = b.pill;
+    // Wider as the words grow, so a name still fits.
     final wide = width * (MediaQuery.textScalerOf(context).scale(10) / 10).clamp(1.0, 1.35);
-    final meta = [
-      if (b.distance.isNotEmpty) ('b-pin', b.distance),
-      if (b.delivers) ('b-bike', 'Delivers'),
-    ];
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: 110 + 22,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                height: 110,
-                child: b.cover != null
-                    ? Image(image: b.cover!, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => _SoftCover(b: b))
-                    : _SoftCover(b: b),
-              ),
-              if (pill != null)
-                Positioned(
-                  right: 10,
-                  top: 10,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    constraints: BoxConstraints(maxWidth: wide - 80),
-                    decoration: BoxDecoration(color: look.card.withValues(alpha: 0.94), borderRadius: BorderRadius.circular(999)),
-                    child: Text(pill, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 11.5, weight: 600, color: _openInk(context, b.open!))),
-                  ),
-                ),
-              Positioned(
-                left: 12,
-                top: 110 - 22,
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  padding: const EdgeInsets.all(2.5),
-                  decoration: BoxDecoration(color: look.card, shape: BoxShape.circle),
-                  child: ClipOval(child: _Logo(b: b, size: 39, round: true, tint: tint, ink: ink)),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _nameLine(context, b, size: 15.5),
-              if (b.what.isNotEmpty) Text(b.what, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 13, color: t.muted)),
-            ],
-          ),
-        ),
-      ],
-    );
+    final t = TkTheme.tokens(context);
+    final (tint, ink) = tkFaceTint(context, b.name);
+    const cover = 118.0, logo = 52.0;
+    final line = [b.what, b.distance, if (b.delivers) 'Delivers'].where((x) => x.isNotEmpty).join(' · ');
     return SizedBox(
-      // Wider as the words grow, so a name still fits.
       width: wide,
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        // Calm: a hairline ring, no shadow.
-        decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: look.line)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              button: b.onTap != null,
-              label: b.said,
-              excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: b.onTap != null,
+            label: b.said,
+            excludeSemantics: true,
+            onTap: b.onTap,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: b.onTap,
-              child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: b.onTap, child: body),
-            ),
-            const Spacer(),
-            // How far and Delivers, the action at their end.
-            Padding(
-              // Room round the action for a finger (TapArea's 48), inside the card's edge.
-              padding: EdgeInsets.fromLTRB(12, 0, b.action == null ? 12 : 8, b.action == null ? 12 : 8),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    // Said with the card above; a tap opens it too.
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      excludeFromSemantics: true,
-                      onTap: b.onTap,
-                      child: ExcludeSemantics(
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              for (final (i, (icon, words)) in meta.indexed) ...[
-                                if (i > 0) const TextSpan(text: '   '),
-                                WidgetSpan(alignment: PlaceholderAlignment.middle, child: Padding(padding: const EdgeInsets.only(right: 3), child: TkIcon(icon, size: 12, stroke: 2, color: t.muted))),
-                                TextSpan(text: words),
-                              ],
-                            ],
+                  SizedBox(
+                    height: cover + 17,
+                    child: Stack(
+                      children: [
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          top: 0,
+                          height: cover,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(22),
+                            child: b.cover != null ? Image(image: b.cover!, fit: BoxFit.cover, gaplessPlayback: true, excludeFromSemantics: true, errorBuilder: (_, _, _) => _SoftCover(b: b)) : _SoftCover(b: b),
                           ),
-                          style: tkText(size: 12.5, color: t.muted),
                         ),
-                      ),
+                        Positioned(
+                          left: 14,
+                          bottom: 0,
+                          child: Container(
+                            width: logo,
+                            height: logo,
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(color: TkLook.of(context).ground, shape: BoxShape.circle),
+                            child: ClipOval(child: _Logo(b: b, size: logo - 6, tint: tint, ink: ink)),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  ?b.action,
+                  const SizedBox(height: 7),
+                  _nameLine(context, b),
+                  // How far, never cut: the line wraps.
+                  if (line.isNotEmpty) Text(line, style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+          // No hours to say: what can be done, under the words.
+          if (b.pill == null && b.action != null)
+            Align(alignment: Alignment.centerLeft, child: b.action)
+          else
+            Row(
+              children: [
+                Expanded(
+                  // Said with the card above; a tap opens it too.
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: b.onTap,
+                    child: ExcludeSemantics(child: b.pill == null ? const SizedBox(height: 20) : _stateLine(context, b, b.pill!)),
+                  ),
+                ),
+                if (b.action != null) ...[const SizedBox(width: 10), b.action!],
+              ],
+            ),
+        ],
       ),
     );
   }
 }
+
+/// The state's words: Open now in green, else grey.
+Widget _stateLine(BuildContext context, FindBiz b, String words) =>
+    Text(words, style: tkText(size: 14, weight: 600, lineHeight: 1.45, color: b.open == true ? TkLook.of(context).accent : TkTheme.tokens(context).muted));
 
 /// A cover with no photo: a soft ground of the business's own colour and
 /// its category's icon.
@@ -638,13 +618,11 @@ class _SoftCover extends StatelessWidget {
   }
 }
 
-/// A logo: the photo, else (round) its initials or (square) its category's
-/// icon on its own colour.
+/// A logo: the photo, else its initials on its own colour.
 class _Logo extends StatelessWidget {
-  const _Logo({required this.b, required this.size, required this.round, required this.tint, required this.ink});
+  const _Logo({required this.b, required this.size, required this.tint, required this.ink});
   final FindBiz b;
   final double size;
-  final bool round;
   final Color tint, ink;
 
   @override
@@ -654,9 +632,7 @@ class _Logo extends StatelessWidget {
       height: size,
       color: tint,
       alignment: Alignment.center,
-      child: round
-          ? Text(tkInitials(b.name), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.34, weight: 600, color: ink))
-          : TkIcon(findCategoryIcon(b.category), size: size * 0.46, stroke: 1.8, color: ink),
+      child: Text(tkInitials(b.name), maxLines: 1, textScaler: TextScaler.noScaling, style: tkText(size: size * 0.34, weight: 600, color: ink)),
     );
     final logo = b.logo;
     if (logo == null) return none;
@@ -673,9 +649,9 @@ class _Logo extends StatelessWidget {
   }
 }
 
-/// One row: a rounded-square logo, the name with the shield, what it sells
-/// and where, then Open now (green) or when it opens (amber) and
-/// Delivers; its action at the end.
+/// One row: a round logo, the name with the shield, what it sells and
+/// where, then Open now (green) or when it opens (grey) and Delivers; its
+/// action at the end.
 class FindRow extends StatelessWidget {
   const FindRow({super.key, required this.b});
   final FindBiz b;
@@ -686,34 +662,40 @@ class FindRow extends StatelessWidget {
     final look = TkLook.of(context);
     final (tint, ink) = tkFaceTint(context, b.name);
     final line = [b.what, b.area].where((s) => s.isNotEmpty).join(' · ');
-    final rest = [if (b.distance.isNotEmpty) b.distance, if (b.delivers) 'Delivers', if (b.more.isNotEmpty) b.more];
+    // "1.2 km away" is never broken over two lines.
+    final rest = [if (b.distance.isNotEmpty) b.distance.replaceAll(' ', '\u00a0'), if (b.delivers) 'Delivers', if (b.more.isNotEmpty) b.more];
     final open = b.open == null ? '' : (b.open! ? ['Open now', b.hours].where((s) => s.isNotEmpty).join(' · ') : (b.hours.isEmpty ? 'Closed now' : b.hours));
     // At large text the action goes under the words, so the name keeps
     // its room.
-    final under = b.action != null && MediaQuery.textScalerOf(context).scale(10) > 14;
+    final large = MediaQuery.textScalerOf(context).scale(10) > 14;
+    final under = b.action != null && large;
+    final lines = large ? 4 : (b.open == null ? 2 : 1);
+    // The words in line with the chats' and the orders'.
+    const side = 20.0, past = 90.0;
     final body = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 0, 10),
+      padding: const EdgeInsets.fromLTRB(side, 15, 0, 15),
       child: Row(
         children: [
-          ClipRRect(borderRadius: BorderRadius.circular(14), child: _Logo(b: b, size: 52, round: false, tint: tint, ink: ink)),
-          const SizedBox(width: 12),
+          ClipOval(child: _Logo(b: b, size: 54, tint: tint, ink: ink)),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _nameLine(context, b),
-                if (line.isNotEmpty) Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: tkText(size: 13.5, color: t.muted)),
+                // No hours under it: what they sell and where, on two lines when they need them.
+                if (line.isNotEmpty) Text(line, maxLines: lines, overflow: TextOverflow.ellipsis, softWrap: lines > 1, style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
                 if (open.isNotEmpty || rest.isNotEmpty)
                   Text.rich(
                     TextSpan(
                       children: [
-                        if (open.isNotEmpty) TextSpan(text: open, style: tkText(size: 12.5, weight: 600, color: _openInk(context, b.open!))),
+                        if (open.isNotEmpty) TextSpan(text: open, style: tkText(size: 14, weight: 600, lineHeight: 1.45, color: b.open! ? look.accent : t.muted)),
                         if (rest.isNotEmpty) TextSpan(text: '${open.isNotEmpty ? ' · ' : ''}${rest.join(' · ')}'),
                       ],
                     ),
-                    maxLines: 2,
+                    maxLines: large ? 6 : 2,
                     overflow: TextOverflow.ellipsis,
-                    style: tkText(size: 12.5, color: t.muted),
+                    style: tkText(size: 14, lineHeight: 1.45, color: t.muted),
                   ),
               ],
             ),
@@ -735,27 +717,29 @@ class FindRow extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Padding(padding: const EdgeInsets.only(right: 16), child: main),
-                Padding(padding: const EdgeInsets.fromLTRB(80, 0, 16, 10), child: Align(alignment: Alignment.centerLeft, child: b.action)),
+                Padding(padding: const EdgeInsets.only(right: side), child: main),
+                Padding(padding: const EdgeInsets.fromLTRB(past, 0, side, 16), child: Align(alignment: Alignment.centerLeft, child: b.action)),
               ],
             )
           : Row(
               children: [
                 Expanded(child: main),
                 if (b.action != null) ...[const SizedBox(width: 10), b.action!],
-                const SizedBox(width: 16),
+                const SizedBox(width: side),
               ],
             ),
     );
   }
 }
 
-/// Nothing to show: the grey glass, the words, and what can be done.
+/// Nothing to show: the words, and what can be done; with [mark], its icon
+/// on a pale round over them.
 class FindEmpty extends StatelessWidget {
-  const FindEmpty({super.key, required this.words, this.title, this.actions = const []});
+  const FindEmpty({super.key, required this.words, this.title, this.actions = const [], this.mark});
   final String? title;
   final String words;
   final List<Widget> actions;
+  final String? mark;
 
   @override
   Widget build(BuildContext context) {
@@ -766,10 +750,15 @@ class FindEmpty extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(28, 36, 28, 24),
         child: Column(
           children: [
-            TkIcon('b-search', size: 30, stroke: 1.6, color: TkLook.of(context).icon),
-            const SizedBox(height: 12),
-            if (title != null) ...[Text(title!, textAlign: TextAlign.center, style: tkText(size: 16, weight: 600, color: t.text)), const SizedBox(height: 4)],
-            Text(words, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.45, color: t.muted)),
+            if (mark != null) ...[
+              TkMark(mark!, duo: true, ink: TkLook.of(context).accent, ground: tkMarkGround(context)),
+              const SizedBox(height: 18),
+            ],
+            if (title != null) ...[
+              Text(title!, textAlign: TextAlign.center, style: tkOpenType(title!, size: 24, lineHeight: 1.35, color: t.text)),
+              const SizedBox(height: 7),
+            ],
+            Text(words, textAlign: TextAlign.center, style: tkText(size: 16, lineHeight: 1.45, color: t.muted)),
             for (final a in actions) ...[const SizedBox(height: 12), a],
           ],
         ),
@@ -801,7 +790,7 @@ class FindRows extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final (i, b) in items.indexed) ...[
-          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 80, right: 16), color: look.line),
+          if (i > 0) Container(height: 1, margin: const EdgeInsets.only(left: 90, right: 20), color: look.line),
           FindRow(key: ValueKey('find ${b.id}'), b: b),
         ],
       ],
@@ -845,7 +834,7 @@ Future<FindWhere?> pickFindArea(
   required String own,
   List<String> recent = const [],
   required Future<List<(String, int)>> busy,
-}) => showTkSheet<FindWhere>(context, (context) => TkAppLook(child: FindAreaSheet(now: now, own: own, recent: recent, busy: busy)));
+}) => showTkOpenSheet<FindWhere>(context, (_) => FindAreaSheet(now: now, own: own, recent: recent, busy: busy));
 
 /// pickFindArea's sheet.
 class FindAreaSheet extends StatefulWidget {
@@ -894,7 +883,7 @@ class _FindAreaSheetState extends State<FindAreaSheet> {
         titleLines: 2,
         subLines: 2,
         chevron: false,
-        trailing: TkTick(on),
+        trailing: TkRoundTick(on),
         onTap: () => Navigator.of(context).pop(where),
       ),
     );
@@ -917,20 +906,26 @@ class _FindAreaSheetState extends State<FindAreaSheet> {
     return TkSheet(
       title: 'Find businesses in',
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+        padding: EdgeInsets.fromLTRB(16, 2, 16, 18 + MediaQuery.paddingOf(context).bottom),
         children: [
-          TkSearchBox(controller: _q, hint: 'Search an area or town', margin: const EdgeInsets.only(bottom: 4)),
+          TkSearchBox(controller: _q, hint: 'Search an area or town', margin: const EdgeInsets.fromLTRB(4, 0, 4, 8)),
           if (typed.isEmpty)
-            TkSection(
+            TkPanel(
+              inset: 56,
               children: [
                 if (own.isNotEmpty) _row('Near my business', own, 'b-pin', const FindWhere.near(), said: 'Near my business, $own'),
                 _row('Anywhere in Nigeria', 'For suppliers who deliver far', 'b-globe', const FindWhere.anywhere()),
               ],
             ),
-          if (typedRow) TkSection(children: [_row(typed, '', 'b-search', FindWhere.inArea(typed), said: 'Look in $typed')]),
-          if (recent.isNotEmpty) TkSection(title: 'Recent', children: [for (final a in recent) _row(a, '', 'b-clock', FindWhere.inArea(a))]),
-          if (busy.isNotEmpty)
-            TkSection(title: 'Busy areas', children: [for (final (a, n) in busy) _row(a, _count(n), 'b-pin', FindWhere.inArea(a), said: '$a, ${_count(n)}')]),
+          if (typedRow) TkPanel(inset: 56, children: [_row(typed, '', 'b-search', FindWhere.inArea(typed), said: 'Look in $typed')]),
+          if (recent.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            TkSheetGroup('Recent', children: [for (final a in recent) _row(a, '', 'b-clock', FindWhere.inArea(a))]),
+          ],
+          if (busy.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            TkSheetGroup('Busy areas', children: [for (final (a, n) in busy) _row(a, _count(n), 'b-pin', FindWhere.inArea(a), said: '$a, ${_count(n)}')]),
+          ],
           if (_busy == null && typed.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: TkSkeleton(rows: 3, label: 'Finding busy areas…')),
         ],
       ),

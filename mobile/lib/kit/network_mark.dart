@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'kit.dart' show TkPress;
+import 'open.dart' show TkOpen;
 import 'tap_area.dart';
 
 /// A network or provider the app knows: its key (the asset's name) and
@@ -81,13 +82,14 @@ Future<void> _readLogos() => _readingLogos ??= () async {
 /// to choose it, [on] when chosen (a ring in the accent). A name the app
 /// has no colours for is drawn soft, with its initial.
 class NetworkMark extends StatefulWidget {
-  const NetworkMark({super.key, required this.name, this.on = false, this.onTap, this.size = 48, this.label = true});
+  const NetworkMark({super.key, required this.name, this.on = false, this.onTap, this.size, this.label = true});
 
   /// The network or provider as the biller calls it ("MTN", "DStv").
   final String name;
   final bool on;
   final VoidCallback? onTap;
-  final double size;
+  /// 48; 56 in the open look.
+  final double? size;
 
   /// Its name under the mark.
   final bool label;
@@ -109,7 +111,8 @@ class _NetworkMarkState extends State<NetworkMark> {
     final look = TkLook.of(context);
     final mark = brandMarkOf(widget.name);
     final shown = mark?.name ?? widget.name.trim();
-    final d = widget.size;
+    final open = TkOpen.on(context);
+    final d = widget.size ?? (open ? 56.0 : 48.0);
     final logo = mark == null ? null : 'assets/networks/${mark.key}.png';
     final colours = mark == null ? null : brandColours(context, mark.key);
     final drawn = _Drawn(words: shown, color: colours?.$1 ?? look.soft, ink: colours?.$2 ?? t.text, size: d);
@@ -123,7 +126,7 @@ class _NetworkMarkState extends State<NetworkMark> {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: widget.on ? look.accent : look.accent.withValues(alpha: 0), width: 2.5),
+        border: Border.all(color: (open ? look.on : look.accent).withValues(alpha: widget.on ? 1 : 0), width: 2.5),
       ),
       child: face,
     );
@@ -132,16 +135,19 @@ class _NetworkMarkState extends State<NetworkMark> {
       children: [
         ringed,
         if (widget.label) ...[
-          const SizedBox(height: 4),
+          SizedBox(height: open ? 6 : 4),
           SizedBox(
-            width: d + 22,
-            child: Text(
-              shown,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.fade,
-              style: tkText(size: 13, weight: widget.on ? 600 : 500, lineHeight: 1.25, color: widget.on ? t.text : t.muted),
+            // Four across a small phone too.
+            width: d + (open ? (MediaQuery.sizeOf(context).width < 352 ? 14 : 18) : 22),
+            // Whole: smaller where larger text would cut it.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                shown,
+                maxLines: 1,
+                softWrap: false,
+                style: tkText(size: 13, weight: widget.on ? 600 : 500, lineHeight: 1.25, color: widget.on ? t.text : t.muted),
+              ),
             ),
           ),
         ],

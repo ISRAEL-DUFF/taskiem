@@ -21,9 +21,16 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/kit.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart';
+import '../kit/mobile.dart' show tkInitials;
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/motion.dart' show TkIn;
+import '../kit/open_saved.dart' show TkTwoFaces;
+import '../kit/slip.dart';
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'my_chat.dart' show sayFailure;
 
 /// An offer's words as a note shows them: the first sentence its title,
@@ -111,35 +118,47 @@ class _SavedSuggestionsState extends State<SavedSuggestions> {
   @override
   Widget build(BuildContext context) {
     if (_list.isEmpty) return const SizedBox.shrink();
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, s) in _list.indexed) ...[
-          if (i > 0) const SizedBox(height: 8),
+        for (final s in _list) ...[
           () {
             final (title, ask) = offerLines(s.words);
+            final two = [if (s.into != null) s.into!.title, for (final x in s.things) x.title];
+            final offer = groupWord(s);
             return Semantics(
               key: ValueKey('suggestion ${s.key}'),
               container: true,
-              child: TkCallout(
-                leading: TkSquare('b-list', color: look.teal),
-                title: title,
-                sub: ask,
-                color: look.teal,
-                subLines: 3,
-                foot: _Answers(
-                  yes: groupWord(s),
-                  yesSemantics: '${groupWord(s)}: @${s.name}',
-                  no: 'Not now',
-                  noSemantics: 'Not now: @${s.name}',
-                  busy: _busy,
-                  onYes: () => unawaited(_group(s)),
-                  onNo: () => unawaited(_notNow(s)),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(4, 14, 4, 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (two.length > 1) TkTwoFaces(two[0], two[1]) else if (two.isNotEmpty) TkFace(tkInitials(two.first), size: 46, name: two.first),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title, style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                          if (ask.isNotEmpty) Text(ask, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
+                          Wrap(
+                            spacing: 22,
+                            children: [
+                              TkInWords(label: offer, semantics: '$offer: @${s.name}', size: 15.5, flush: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: _busy ? null : () => unawaited(_group(s))),
+                              TkInWords(label: 'Not now', semantics: 'Not now: @${s.name}', size: 15.5, flush: true, quiet: true, room: const EdgeInsets.symmetric(vertical: 10), onTap: _busy ? null : () => unawaited(_notNow(s))),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
             );
           }(),
+          const TkOpenLine(),
         ],
       ],
     );
@@ -193,9 +212,12 @@ Future<AddToSavedOffer?> addToOfferOf(Auth auth, String payment) async {
 /// ([addToOfferOf] read it): a quiet note with Add it and No; once added,
 /// where it went. After No, [onGone].
 class AddToSavedNote extends StatefulWidget {
-  const AddToSavedNote({super.key, required this.auth, required this.offer, this.onGone});
+  const AddToSavedNote({super.key, required this.auth, required this.offer, this.inLine = false, this.onGone});
   final Auth auth;
   final AddToSavedOffer offer;
+
+  /// Under the payment's own line in a chat: plain words under a hairline.
+  final bool inLine;
   final VoidCallback? onGone;
 
   @override
@@ -236,6 +258,7 @@ class _AddToSavedNoteState extends State<AddToSavedNote> {
   Widget build(BuildContext context) {
     final x = widget.offer;
     final look = TkLook.of(context);
+    if (widget.inLine) return _line(context, x);
     if (_done != null) {
       return TkCallout(
         key: const ValueKey('add-to-saved done'),
@@ -263,6 +286,48 @@ class _AddToSavedNoteState extends State<AddToSavedNote> {
           busy: _busy,
           onYes: () => unawaited(_answer(true)),
           onNo: () => unawaited(_answer(false)),
+        ),
+      ),
+    );
+  }
+
+  Widget _line(BuildContext context, AddToSavedOffer x) {
+    final t = TkTheme.tokens(context);
+    final done = _done;
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    Widget title(String words) => Text(words, style: tkText(size: 14, weight: 600, lineHeight: 1.35, color: t.text));
+    return Semantics(
+      container: true,
+      child: Container(
+        key: ValueKey(done != null ? 'add-to-saved done' : 'add-to-saved'),
+        width: double.infinity,
+        margin: const EdgeInsets.only(top: 7),
+        padding: EdgeInsets.only(top: 9, bottom: done != null ? 3 : 0),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: TkPaperLook.of(context).rule))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: done != null
+              ? [
+                  Row(
+                    children: [
+                      TkIn.pop(child: TkIcon('b-check', size: 16, stroke: 2.4, color: TkPaperLook.of(context).good)),
+                      const SizedBox(width: 7),
+                      Expanded(child: title('Added to @$_into')),
+                    ],
+                  ),
+                  Text(addedSub(done, _problem), style: quiet),
+                ]
+              : [
+                  title(x.words),
+                  if (x.sub.isNotEmpty) Text(x.sub, style: quiet),
+                  Wrap(
+                    spacing: 26,
+                    children: [
+                      TkSlipWord(slipAnswer('No', _busy ? null : () => unawaited(_answer(false)), said: 'No, not to @${x.into.name}', quiet: true), close: true),
+                      TkSlipWord(slipAnswer('Add it', _busy ? null : () => unawaited(_answer(true)), said: 'Add it to @${x.into.name}'), close: true),
+                    ],
+                  ),
+                ],
         ),
       ),
     );

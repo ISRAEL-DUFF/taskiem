@@ -34,7 +34,7 @@ void main() {
     expect(mentionedIn('Hi @Ada, and @Ada.', [(name: 'Ada', id: 'p1')]), ['p1']);
   });
 
-  testWidgets('a send that fails gives back its words and its @ picks', (t) async {
+  testWidgets('a send that fails stays in the group with its words and its @ picks, to retry', (t) async {
     phone(t);
     final api = groupApi(messages: []);
     var fail = true;
@@ -45,9 +45,10 @@ void main() {
     await press(t, find.bySemanticsLabel(RegExp('^Mention Ada Obi')));
     await press(t, find.bySemanticsLabel('Send').last);
     final box = t.widget<EditableText>(find.descendant(of: find.bySemanticsLabel('Message Book club'), matching: find.byType(EditableText)));
-    expect(box.controller.text, 'Hi @Ada Obi');
+    expect(box.controller.text, isEmpty);
+    expect(find.textContaining('Hi @Ada Obi'), findsOneWidget);
     fail = false;
-    await press(t, find.bySemanticsLabel('Send').last);
+    await press(t, find.bySemanticsLabel('Retry'));
     expect(api.body(api.sent('POST', '/v1/me/groups/g1/messages').last)['mentions'], ['p1']);
     await drain(t);
   });

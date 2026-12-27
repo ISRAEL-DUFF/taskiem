@@ -43,17 +43,18 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart';
 import 'attachments.dart';
-import 'composer.dart' show EditDraft, EditingStrip, Pickers;
+import 'composer.dart' show BoxNote, BoxTop, BoxWords, EditDraft, Pickers, boxColor;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
-import 'groups.dart' show pickOneOf;
-import 'claims.dart' show claimButtons, openConfirmClaim, openDeclineClaim;
+import 'groups.dart' show askSure, pickOneOf;
+import 'claims.dart' show claimAnswers, openConfirmClaim, openDeclineClaim;
 import 'door.dart';
-import 'cards.dart' show chatCardColor, onChatCard;
+import 'cards.dart' show chatCardColor, noAnswers, onChatCard;
 import '../voice/voice_customers.dart';
 import 'link_preview.dart' show ComposerLinkCard, ComposerPreview;
 import 'thread.dart';
+import 'unsent.dart';
 import 'words.dart';
 import 'saved_files.dart' show attachSavedFile;
 import 'menu.dart' show HeldActs, MenuItem, MessageSelection, SelectionHead, SelectionScope;
@@ -194,7 +195,7 @@ List<CustomerLine> latestPage(List<CustomerLine> cur, List<CustomerLine> page, b
 /// A message of the thread; a reply of ours on its way is [local], with
 /// its file.
 class CustomerLine {
-  CustomerLine(this.m, {this.local = false, this.file, this.voice});
+  CustomerLine(this.m, {this.local = false, this.file, this.voice, this.unsent});
   final CustomerMessage m;
   final bool local;
   final PickedFile? file;
@@ -202,6 +203,10 @@ class CustomerLine {
   /// A voice note's Play and words, an order or a promise in their words
   /// (voice V7, voice_customers.dart).
   final VoiceParts? voice;
+
+  /// One of ours not sent yet: [failed] when it could not go.
+  final Unsent? unsent;
+  bool get failed => unsent?.failed == true;
   String get id => m.id;
 }
 
@@ -224,9 +229,51 @@ class CustomerData extends ChangeNotifier {
   bool _disposed = false;
   int _localN = 0;
 
-  /// The words given back to the box when a reply could not go.
-  final _back = StreamController<String>.broadcast();
-  Stream<String> get givenBack => _back.stream;
+  /// What was written here and has not gone, and what changed here while a
+  /// page was being read (unsent.dart).
+  late final UnsentList _unsent = UnsentList.of(chats.auth, 'customer:$id', business: true)..follow(_unsentTold);
+  final _since = SinceAsked<CustomerLine>();
+
+  /// [m] as it is now, in the thread.
+  void _put(CustomerMessage m) {
+    final line = CustomerLine(m);
+    _since.put(m.id, line);
+    messages = mergeCustomer(messages ?? const [], [line]);
+  }
+
+  void _unsentTold(Object? sent) {
+    if (_disposed) return;
+    // Away from the newest, the latest page has it when it is read.
+    if (detached) return;
+    if (sent is CustomerMessage) _put(sent);
+    messages = _withUnsent(messages ?? const []);
+    _changed();
+  }
+
+  /// [list] with the replies not sent yet, as they stand now.
+  List<CustomerLine> _withUnsent(List<CustomerLine> list) => detached
+      ? list
+      : mergeCustomer([for (final l in list) if (l.unsent == null) l], [
+          for (final u in _unsent.lines)
+            CustomerLine(
+              CustomerMessage(
+                id: u.id,
+                mine: true,
+                kind: 'text',
+                body: u.words,
+                offer: u.offer ? true : null,
+                line: u.line ?? (both ? chat?.replyLine : null),
+                createdAt: u.at,
+                attachment: switch (u.file) {
+                  null => null,
+                  final f => ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
+                },
+              ),
+              local: true,
+              file: u.file,
+              unsent: u,
+            ),
+        ]);
 
   /// Offline: what shows is what the phone kept.
   bool offline = false;
@@ -286,7 +333,7 @@ class CustomerData extends ChangeNotifier {
 
   /// The conversation as the phone kept it: shown at once.
   void _restore() {
-    final local = chats.auth.local;
+    final local = chats.local;
     if (local == null) return;
     try {
       final kept = [for (final j in local.messages(_key)) CustomerLine(CustomerMessage.fromJson(j), voice: VoiceParts.of(j))];
@@ -303,7 +350,7 @@ class CustomerData extends ChangeNotifier {
   }
 
   void _keep() {
-    final local = chats.auth.local;
+    final local = chats.local;
     final list = messages?.where((x) => !x.local).toList();
     if (local == null || list == null) return;
     try {
@@ -512,9 +559,10 @@ class CustomerData extends ChangeNotifier {
     // One read at a time: a slow answer never lands over a newer one.
     if (_pulling && !first) return;
     _pulling = true;
+    final turn = _since.ask();
     try {
       final (out, parts) = await _page();
-      if (_disposed) return;
+      if (_disposed || _since.late(turn)) return;
       // Opened at an older message: the newest page waits for Back to it.
       if (detached && !first) return;
       final page = [for (final m in out.messages) CustomerLine(m, voice: parts[m.id])];
@@ -523,7 +571,7 @@ class CustomerData extends ChangeNotifier {
       final had = messages == null || first ? null : {for (final m in messages!) m.id};
       if (had != null && page.any((x) => !had.contains(x.id) && movesSales(x.m.card?.type))) unawaited(readSales());
       if (first) hasOlder = out.more;
-      messages = first ? page : latestPage(messages ?? const [], page, out.more);
+      messages = _withUnsent(_since.over(first ? page : latestPage(messages ?? const [], page, out.more), turn, id: (l) => l.id, shown: messages ?? const []));
       offline = false;
       error = null;
       _keep();
@@ -541,6 +589,8 @@ class CustomerData extends ChangeNotifier {
 
   void _fail(Object e) {
     if (_disposed) return;
+    // Opened with no connection: what could not go still shows.
+    if (e is Offline && messages == null && _unsent.lines.isNotEmpty) messages = _withUnsent(const []);
     if (e is Offline && messages != null) {
       // What the phone kept shows; said quietly.
       offline = true;
@@ -550,18 +600,13 @@ class CustomerData extends ChangeNotifier {
     _changed();
   }
 
-  /// A reply: shown at once with a clock, then the server's copy; not sent,
-  /// the words come back to the box.
-  ///
-  /// To a customer on both lines, [line] chooses where it goes (`whatsapp`,
-  /// `app`); left out, the thread's reply line. An offer goes in the app.
   /// Edits a reply of ours (chat-previews-and-editing.md §3.2): the new
   /// words and "Edited" at once, put back if refused; the refusal
   /// answered, null when saved. On WhatsApp the customer is sent
   /// "✏️ Edited: …" by the server.
   Future<Object?> editMessage(CustomerMessage m, String text) async {
     void put(CustomerMessage x) {
-      messages = mergeCustomer(messages ?? const [], [CustomerLine(x)]);
+      _put(x);
       _changed();
     }
 
@@ -575,19 +620,59 @@ class CustomerData extends ChangeNotifier {
     }
   }
 
+  /// A reply: shown at once with a clock, then the server's copy; one that
+  /// could not go stays, to retry or delete.
+  ///
+  /// To a customer on both lines, [line] chooses where it goes (`whatsapp`,
+  /// `app`); left out, the thread's reply line. An offer goes in the app.
   Future<void> send(String text, {bool offer = false, String? line, Object? preview}) async {
     final words = text.trim();
     if (words.isEmpty || (offer && offerRefused() != null)) return;
     // Away from the newest, writing takes the thread back there first.
     if (detached) await toLatest();
     final on = !both ? null : (offer ? 'app' : line);
-    await _reply(
-      CustomerMessage(id: '', mine: true, kind: 'text', body: words, offer: offer ? true : null, line: on ?? (both ? chat?.replyLine : null), createdAt: chats.now()),
-      (client) => api.replyCustomer(id: id, body: ReplyCustomerRequest(text: words, clientId: client, offer: offer ? true : null, line: offer ? null : on, preview: offer ? null : preview)),
-      words: words,
-      line: on,
-      same: 'words:${offer ? 'offer:' : ''}${on ?? ''}:$words',
-    );
+    if (!reaches(on) || busy) return;
+    await _go(Unsent(_newClient(), words, chats.now(), line: on, offer: offer, preview: offer ? null : preview));
+  }
+
+  String _newClient() => '${DateTime.now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}';
+
+  /// One not sent, tried again: the same message to the server.
+  Future<void> retry(Unsent u) async {
+    if (!u.failed || busy) return;
+    if (!reaches(u.line)) {
+      error = 'Not sent: this chat can’t take a message now.';
+      return _changed();
+    }
+    await _go(u);
+  }
+
+  void discard(Unsent u) => _unsent.drop(u);
+
+  Future<void> _go(Unsent u) async {
+    final f = u.file;
+    busy = true;
+    error = null;
+    _unsent.going(u);
+    try {
+      final CustomerMessage sent;
+      if (f != null) {
+        final j = await chats.auth.transport.upload('/v1/customer-chats/${Uri.encodeComponent(id)}/files', bytes: f.bytes, filename: f.name, type: f.type, fields: {'client_id': u.client});
+        sent = CustomerMessage.fromJson((j as Map).cast<String, dynamic>());
+        await files.keep(sent.id, Uint8List.fromList(f.bytes));
+      } else {
+        sent = await api.replyCustomer(id: id, body: ReplyCustomerRequest(text: u.words, clientId: u.client, offer: u.offer ? true : null, line: u.offer ? null : u.line, preview: u.preview));
+      }
+      _unsent.went(u, sent);
+      unawaited(chats.load());
+    } on Object catch (e) {
+      _fail(e);
+      if (!_disposed) unawaited(_chat());
+      _unsent.failed(u, e is ApiError ? (e.status == 429 ? tooFastToRetry : e.message) : (e is Offline ? 'You’re offline.' : 'It could not be sent.'));
+    } finally {
+      busy = false;
+      _changed();
+    }
   }
 
   /// A card to an app customer: an order, a pay link, an invoice, a
@@ -629,7 +714,7 @@ class CustomerData extends ChangeNotifier {
         ask,
       );
       if (out != null && !_disposed) {
-        messages = mergeCustomer(messages ?? const [], [CustomerLine(out)]);
+        _put(out);
         unawaited(chats.load());
       }
     } on Object catch (e) {
@@ -656,43 +741,25 @@ class CustomerData extends ChangeNotifier {
   Future<void> sendFile(PickedFile f) async {
     // Away from the newest, sending takes the thread back there first.
     if (detached) await toLatest();
-    await _sendFile(f);
+    final on = both ? 'app' : null;
+    if (!reaches(on) || busy) return;
+    await _go(Unsent(_newClient(), '', chats.now(), file: f, line: on));
   }
-
-  Future<void> _sendFile(PickedFile f) => _reply(
-    CustomerMessage(
-      id: '',
-      mine: true,
-      kind: 'text',
-      body: '',
-      createdAt: chats.now(),
-      line: both ? 'app' : null,
-      attachment: ChatAttachment(kind: f.photo ? 'photo' : (f.type.startsWith('audio/') ? 'voice' : 'file'), name: f.name, size: f.bytes.length, type: f.type),
-    ),
-    line: both ? 'app' : null,
-    (client) async {
-      final j = await chats.auth.transport.upload('/v1/customer-chats/${Uri.encodeComponent(id)}/files', bytes: f.bytes, filename: f.name, type: f.type, fields: {'client_id': client});
-      final m = CustomerMessage.fromJson((j as Map).cast<String, dynamic>());
-      await files.keep(m.id, Uint8List.fromList(f.bytes));
-      return m;
-    },
-    file: f,
-  );
 
   /// What went last with no answer (it may have reached the server), and
   /// its client id: the same again goes with the same id, so the server
   /// keeps one.
   ({String what, String client})? _unsure;
 
-  Future<void> _reply(CustomerMessage shown, Future<CustomerMessage> Function(String client) go, {String? words, PickedFile? file, String? same, String? line}) async {
+  /// A card: shown at once with a clock; not sent, it goes and why is said.
+  Future<void> _reply(CustomerMessage shown, Future<CustomerMessage> Function(String client) go, {required String same, String? line}) async {
     if (!reaches(line) || busy) return;
     final again = _unsure;
-    final client = same != null && again != null && again.what == same ? again.client : '${DateTime.now().millisecondsSinceEpoch}-${++_localN}-${uuid4().substring(0, 8)}';
+    final client = again != null && again.what == same ? again.client : _newClient();
     _unsure = null;
     final mine = CustomerLine(
       CustomerMessage(id: 'local-$client', mine: true, kind: shown.kind, body: shown.body, offer: shown.offer, attachment: shown.attachment, line: shown.line, createdAt: shown.createdAt),
       local: true,
-      file: file,
     );
     messages = mergeCustomer(messages ?? const [], [mine]);
     busy = true;
@@ -700,15 +767,14 @@ class CustomerData extends ChangeNotifier {
     _changed();
     try {
       final out = await go(client);
-      messages = mergeCustomer((messages ?? const []).where((m) => m != mine).toList(), [CustomerLine(out)]);
+      messages = messages?.where((m) => m != mine).toList();
+      _put(out);
       unawaited(chats.load());
     } on Object catch (e) {
       messages = messages?.where((m) => m != mine).toList();
       // No answer (or the server's own failure): it may have arrived, so
       // the same again goes with the same id.
-      if (same != null && (e is! ApiError || e.status >= 500)) _unsure = (what: same, client: client);
-      // Given back only while the screen is there to take it.
-      if (!_back.isClosed && words != null) _back.add(words);
+      if (e is! ApiError || e.status >= 500) _unsure = (what: same, client: client);
       _fail(e);
       unawaited(_chat());
     } finally {
@@ -789,7 +855,7 @@ class CustomerData extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
-    _back.close();
+    _unsent.leave(_unsentTold);
     files.dispose();
     voices.dispose();
     orderFilled.dispose();
@@ -834,7 +900,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
     // Only the file goes: the words in the box stay there.
     onAttach: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => unawaited(widget.data.sendSavedFile(f, s.name)))),
   );
-  StreamSubscription<String>? _back;
 
   /// The line staff chose for the reply (both lines); the one held while
   /// the box has words (the line in effect when writing began, so it never
@@ -871,7 +936,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
     _text.addListener(_saved.typed);
     _text.addListener(() {
       _linkPreview.typed(_text.text);
-      d.chats.setDraft(_draftKey, _text.text);
+      d.chats.setDraft(_draftKey, _editing == null ? _text.text : _half);
       final writing = _text.text.trim().isNotEmpty;
       if (writing) d.typing(line: _on);
       // Writing began: the line in effect now is held.
@@ -883,9 +948,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
       setState(() {});
     });
     d.addListener(_rekey);
-    _back = d.givenBack.listen((w) {
-      if (_text.text.isEmpty) _text.text = w;
-    });
   }
 
   /// Opened by the WhatsApp line's id: once the server says the customer's
@@ -896,10 +958,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final old = _draftKey;
     _draftKey = key;
     final chats = widget.data.chats;
-    if (_text.text.trim().isEmpty) {
+    final typed = _editing == null ? _text.text : _half;
+    if (typed.trim().isNotEmpty) {
+      chats.setDraft(key, typed);
+    } else if (_editing == null) {
       _text.text = chats.draft(key);
     } else {
-      chats.setDraft(key, _text.text);
+      _half = chats.draft(key);
     }
     chats.setDraft(old, '');
   }
@@ -908,7 +973,6 @@ class _CustomerScreenState extends State<CustomerScreen> {
   void dispose() {
     _sel.dispose();
     widget.data.removeListener(_rekey);
-    _back?.cancel();
     _saved.dispose();
     _text.dispose();
     _box.dispose();
@@ -917,6 +981,17 @@ class _CustomerScreenState extends State<CustomerScreen> {
 
   /// One of our replies being edited (chat-previews-and-editing.md §3.2).
   EditDraft? _editing;
+
+  /// What was half typed when the edit began: back in the box once it is
+  /// saved or cancelled.
+  String _half = '';
+
+  void _endEdit() {
+    final back = _half;
+    _half = '';
+    setState(() => _editing = null);
+    _text.value = TextEditingValue(text: back, selection: TextSelection.collapsed(offset: back.length));
+  }
 
   /// Whoever handles orders and reads invoices sees the customer's sales
   /// (GET /v1/customer-chats/{id}/sales).
@@ -934,11 +1009,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
     final d = widget.data;
     final on = d.ordersLink.value?.on != true;
     if (!on &&
-        !await showTkConfirm(
+        !await askSure(
           context,
           title: 'Turn off $title’s orders link?',
           body: 'Their page of orders, invoices and receipts stops opening. Turning it on again makes a new link.',
-          ok: 'Turn off',
+          ok: 'Turn off link',
+          icon: 'link',
+          cancel: 'Keep it on',
         )) {
       return;
     }
@@ -961,7 +1038,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   }
 
   Future<void> _saveEdit(EditDraft e, String words) async {
-    setState(() => _editing = null);
+    _endEdit();
     if (words == e.text.trim()) return;
     final m = widget.data.messages?.where((x) => x.m.id == e.id).firstOrNull?.m;
     if (m == null) return;
@@ -1005,6 +1082,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
     );
   }
 
+  /// One of ours that did not go, with Retry and Delete under it.
+  Widget _unsentUnder(CustomerLine m, Widget bubble) =>
+      m.failed ? NotSent(error: m.unsent!.error, onRetry: () => unawaited(widget.data.retry(m.unsent!)), onDelete: () => widget.data.discard(m.unsent!), child: bubble) : bubble;
+
   /// The message as the list of people to pay keeps it.
   MessageFrom _from(CustomerMessage m) {
     final c = widget.data.chat;
@@ -1014,7 +1095,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   /// Deletes a customer's kept voice note's recording, asked first (when
   /// they ask for it, voice V7); the words stay.
   Future<void> _deleteRecording(String message) async {
-    if (!await showTkConfirm(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete', danger: true) || !mounted) return;
+    if (!await askSure(context, title: 'Delete the recording?', body: 'No one can play it again. The words stay in the thread.', ok: 'Delete recording', danger: true, icon: 'b-trash', cancel: 'Keep it') || !mounted) return;
     try {
       await widget.data.chats.auth.transport.send('DELETE', '/v1/customer-chats/${Uri.encodeComponent(widget.data.id)}/messages/${Uri.encodeComponent(message)}/voice');
       if (mounted) showTkToast(context, 'Recording deleted');
@@ -1030,6 +1111,8 @@ class _CustomerScreenState extends State<CustomerScreen> {
   /// What may be done with a message held: Copy, Save as… and Edit.
   HeldActs? _actsOf(String id) {
     final x = widget.data.messages?.where((x) => x.id == id).firstOrNull;
+    // Not sent (refused, say): its words can still be taken.
+    if (x != null && x.failed && x.m.body.isNotEmpty) return HeldActs(what: x.m.body, mine: true, words: x.m.body);
     if (x == null || x.local) return null;
     final m = x.m;
     final a = m.attachment;
@@ -1049,6 +1132,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       words: words,
       edit: edit
           ? () {
+              if (_editing == null) _half = _text.text;
               setState(() => _editing = EditDraft(id: m.id, text: m.body, edits: m.edits ?? 0, caption: a != null));
               _text.text = m.body;
               _text.selection = TextSelection.collapsed(offset: m.body.length);
@@ -1160,7 +1244,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
   /// A customer's "I paid another way" (invoices-and-money-log.md §6.10):
   /// its card, with Confirm and I didn't get it for who may change
   /// invoices.
-  Widget _claimCard(CustomerCard card, String who) {
+  Widget _claimCard(CustomerCard card, String who, Widget time) {
     final c = card.claim;
     final auth = widget.data.chats.auth;
     final invoice = c?.invoiceId ?? card.invoiceId ?? '';
@@ -1174,9 +1258,10 @@ class _CustomerScreenState extends State<CustomerScreen> {
       theirs: true,
       who: who,
       seller: '',
-      buttons: !may
-          ? const []
-          : claimButtons(
+      time: time,
+      answers: !may
+          ? noAnswers
+          : claimAnswers(
               status: c.status,
               amountKobo: c.amountKobo,
               reference: ref,
@@ -1272,7 +1357,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                       () async {
                                         final on = !appBlocked;
                                         if (on &&
-                                            !await showTkConfirm(
+                                            !await askSure(
                                               context,
                                               title: both ? 'Block $title in the app?' : 'Block this customer?',
                                               body: both
@@ -1280,6 +1365,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                                   : 'They can no longer write to you, and you can’t write to them. Nothing is deleted.',
                                               ok: 'Block',
                                               danger: true,
+                                              face: title,
                                             )) {
                                           return;
                                         }
@@ -1357,11 +1443,11 @@ class _CustomerScreenState extends State<CustomerScreen> {
                               }
                               if (line == 'app' || m.m.card != null || m.m.attachment != null) {
                                 final meta = m.m.mine && m.m.card == null ? t.chatOutMeta : t.muted;
-                                return _withPay(m, Padding(
+                                return _withPay(m, _unsentUnder(m, Padding(
                                   padding: EdgeInsets.only(top: first ? 6 : 0),
                                   child: BubbleHold(
                                     label: m.m.mine ? 'Your message' : 'Message from the customer',
-                                    onHold: m.local ? null : (_) => _sel.hold(m.id),
+                                    onHold: m.local && !m.failed ? null : (_) => _sel.hold(m.id),
                                     child: DoorBubble(
                                     id: m.id,
                                     mine: m.m.mine,
@@ -1387,7 +1473,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     onInvoice: m.m.card?.invoice != null && d.chats.auth.can('invoice.read')
                                         ? () => unawaited(openInvoice(context, d.chats.auth, m.m.card!.invoice!.id).then((_) => d.readSales()))
                                         : null,
-                                    claim: m.m.card?.type == 'claim' ? _claimCard(m.m.card!, title) : null,
+                                    claim: m.m.card?.type == 'claim' ? (time) => _claimCard(m.m.card!, title, time) : null,
                                     attachment: m.m.attachment,
                                     offer: m.m.offer == true,
                                     local: m.file,
@@ -1403,9 +1489,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                       ],
                                     ),
                                   )),
-                                ));
+                                )));
                               }
-                              return _withPay(m, Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: BubbleHold(label: m.m.mine ? 'Your message' : 'Message from the customer', onHold: m.local ? null : (_) => _sel.hold(m.id), child: _CustomerBubble(x: m, first: first, last: last, line: marked ? line : null))));
+                              return _withPay(m, _unsentUnder(m, Padding(padding: EdgeInsets.only(top: first ? 6 : 0), child: BubbleHold(label: m.m.mine ? 'Your message' : 'Message from the customer', onHold: m.local && !m.failed ? null : (_) => _sel.hold(m.id), child: _CustomerBubble(x: m, first: first, last: last, line: marked ? line : null)))));
                             },
                           )),
                         ),
@@ -1453,20 +1539,14 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   ),
                   // The people to pay collected from messages (pay_collect.dart).
                   PayListBar(auth: d.chats.auth, follow: d.follow),
-                  if (canSend) _saved.plain(),
-                  if (canSend && _appLine) ComposerLinkCard(preview: _linkPreview),
-                  if (canSend && _editing != null)
-                    EditingStrip(
-                      was: _editing!.text,
-                      onCancel: () {
-                        setState(() => _editing = null);
-                        _text.clear();
-                      },
-                    ),
+                  if (canSend) _saved.anchor(context),
                   if (canSend)
                     _ReplyBox(
                       focus: _box,
-                      editing: _editing != null,
+                      ghost: _saved.ghost,
+                      preview: _appLine ? _linkPreview : null,
+                      editing: _editing,
+                      onCancelEdit: _endEdit,
                       text: _text,
                       onSend: d.busy || tooLong ? null : _send,
                       bottom: pad.bottom,
@@ -1523,16 +1603,13 @@ class _CustomerBubble extends StatelessWidget {
       first: first,
       last: last,
       stamp: stamp,
-      // A stamp with its line or a template's words is too long to sit over
-      // the end of the last line: under the words instead.
-      inline: line == null && !(m.mine && m.sentAs == 'template') && m.editedAt == null,
+      // The time under the words, never over them (as DoorBubble).
+      inline: false,
       children: [
         if (m.mine && first && (m.senderName ?? '').isNotEmpty) Text(m.senderName!, style: tkText(size: 12, weight: 600, color: t.tintText)),
         Text.rich(
           TextSpan(
             children: [
-              // CustomerChat.tsx keeps no room for the time (no `.stamp-gap`):
-              // it sits over the end of the last line, as there.
               TextSpan(text: m.body, style: m.kind == 'media' ? const TextStyle(fontStyle: FontStyle.italic) : null),
             ],
           ),
@@ -1556,6 +1633,7 @@ class _Delivery extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final d = x.m.delivery;
+    if (x.failed) return const NotSentMark();
     if (x.local || d == 'sending') return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
     return switch (d) {
       'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: t.danger))),
@@ -1693,14 +1771,22 @@ class _Note extends StatelessWidget {
 
 /// CustomerPane's box: the round box alone, and Send.
 class _ReplyBox extends StatelessWidget {
-  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing = false, this.focus});
+  const _ReplyBox({required this.text, required this.onSend, required this.bottom, required this.label, this.hint = 'Reply', this.onMore, this.editing, this.onCancelEdit, this.preview, this.focus, this.ghost = ''});
+
+  /// Faint after "@": what may be typed next.
+  final String ghost;
+
   final TextEditingController text;
 
   /// Reply on a promise's card puts the cursor here.
   final FocusNode? focus;
 
   /// A reply of ours being edited: Send is a tick that saves.
-  final bool editing;
+  final EditDraft? editing;
+  final VoidCallback? onCancelEdit;
+
+  /// The card a link in the words makes, on the app's line.
+  final ComposerPreview? preview;
   final VoidCallback? onSend;
   final double bottom;
   final String label;
@@ -1733,7 +1819,7 @@ class _ReplyBox extends StatelessWidget {
                 child: Container(
                   width: 46,
                   height: 46,
-                  decoration: BoxDecoration(color: t.panel, shape: BoxShape.circle, boxShadow: lift),
+                  decoration: BoxDecoration(color: boxColor(context), shape: BoxShape.circle, boxShadow: lift),
                   alignment: Alignment.center,
                   child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
                 ),
@@ -1744,16 +1830,28 @@ class _ReplyBox extends StatelessWidget {
           Expanded(
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(24), boxShadow: lift),
-              child: TapField(child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+              decoration: BoxDecoration(color: boxColor(context), borderRadius: BorderRadius.circular(23), boxShadow: lift),
+              // As the composer's: what the reply is with, in its top.
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ListenableBuilder(
+                listenable: preview ?? ValueNotifier(0),
+                builder: (context, _) => BoxTop(children: [
+                  if (editing != null) BoxNote(title: 'Editing message', line: editing!.text, close: 'Cancel the edit', onClose: onCancelEdit),
+                  if (preview?.shows ?? false) ComposerLinkCard(preview: preview!),
+                ]),
+              ),
+              TapField(child: Padding(
+                padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
                 child: Material(
                   type: MaterialType.transparency,
                   child: Semantics(
                     label: label,
                     textField: true,
-                    child: TextField(
+                    child: BoxWords(
+                      controller: text,
+                      style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
+                      ghost: ghost,
+                      child: TextField(
                       controller: text,
                       focusNode: focus,
                       minLines: 1,
@@ -1766,10 +1864,11 @@ class _ReplyBox extends StatelessWidget {
                       showCursor: !TkField.debugHideCaret,
                       style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
                       decoration: InputDecoration.collapsed(hintText: hint, hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
-                    ),
+                    )),
                   ),
                 ),
               )),
+              ]),
             ),
           ),
           const SizedBox(width: 8),
@@ -1777,7 +1876,7 @@ class _ReplyBox extends StatelessWidget {
           TapArea(child: Semantics(
             button: true,
             enabled: ready,
-            label: editing ? 'Save the edit' : 'Send',
+            label: editing != null ? 'Save the edit' : 'Send',
             child: TkPress(
               onTap: ready ? onSend : null,
               child: Container(
@@ -1785,7 +1884,7 @@ class _ReplyBox extends StatelessWidget {
                 height: 46,
                 decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: TkIcon(editing ? 'check' : 'arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
+                child: TkIcon(editing != null ? 'check' : 'arrow-up', size: 22, stroke: 2.4, color: dark ? t.brandDarkText : t.brandDark),
               ),
             ),
           )),

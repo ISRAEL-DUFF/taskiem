@@ -8,10 +8,12 @@
 
 import 'package:flutter/widgets.dart';
 
+import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'icon.dart';
 import 'kit.dart';
 import 'mobile.dart';
+import 'open.dart';
 import 'sheet.dart';
 import 'tap_area.dart';
 
@@ -36,7 +38,12 @@ Future<Set<String>?> pickFilters(
   String section = 'Categories',
   String action = 'Show businesses',
   TkFilterLook? look,
-}) => showTkSheet<Set<String>>(context, (_) => _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look));
+  bool open = false,
+}) {
+  final sheet = _FiltersSheet(choices: choices, chosen: chosen, title: title, section: section, action: action, look: look);
+  // [open]: in the open look, over a page that is (kit/open.dart).
+  return showTkSheet<Set<String>>(context, (_) => open ? TkOpen(child: sheet) : sheet);
+}
 
 class _FiltersSheet extends StatefulWidget {
   const _FiltersSheet({required this.choices, required this.chosen, required this.title, required this.section, required this.action, this.look});
@@ -73,6 +80,8 @@ class _FiltersSheetState extends State<_FiltersSheet> {
       children: [
         TkSection(
           title: widget.section,
+          // The open look: the lines from the words.
+          inset: TkOpen.on(context) ? 50 : 66,
           children: [
             for (final c in widget.choices)
               Semantics(
@@ -183,8 +192,9 @@ class TkFilterChip extends StatelessWidget {
           child: Container(
             // Grows with large text; as wide as its words.
             constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
-            decoration: BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(999)),
+            // The open look: words and their ✕, no pill.
+            padding: TkOpen.on(context) ? const EdgeInsets.fromLTRB(0, 6, 8, 6) : const EdgeInsets.fromLTRB(12, 6, 8, 6),
+            decoration: TkOpen.on(context) ? null : BoxDecoration(color: t.tkLimeSoft, borderRadius: BorderRadius.circular(999)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -206,7 +216,15 @@ class TkFilterChip extends StatelessWidget {
 /// out, a status), as pills that wrap onto more lines rather than scroll:
 /// the one chosen pine (lime in the dark), the rest soft.
 class TkChoiceChips<T> extends StatelessWidget {
-  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}, this.ons});
+  const TkChoiceChips({super.key, required this.label, required this.chips, required this.on, required this.onPick, this.off = const {}, this.ons, this.said = const {}, this.struck = true});
+
+  /// The open look: a choice that cannot be picked has a line through it
+  /// (sold out); false where it only waits (two are chosen already).
+  final bool struck;
+
+  /// What a screen reader hears a choice as, when more than its words
+  /// (Monday, on Mon).
+  final Map<T, String> said;
 
   /// What a screen reader hears the group as.
   final String label;
@@ -227,13 +245,14 @@ class TkChoiceChips<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    final open = TkOpen.on(context);
     return Semantics(
       container: true,
       label: label,
       explicitChildNodes: true,
       child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
+        spacing: open ? 9 : 8,
+        runSpacing: open ? 9 : 8,
         children: [
           for (final (v, words) in chips)
             TapArea(
@@ -241,7 +260,7 @@ class TkChoiceChips<T> extends StatelessWidget {
                 button: true,
                 selected: _is(v),
                 enabled: !off.containsKey(v),
-                label: words,
+                label: said[v] ?? words,
                 hint: off[v],
                 excludeSemantics: true,
                 onTap: off.containsKey(v) ? null : () => onPick(v),
@@ -249,10 +268,13 @@ class TkChoiceChips<T> extends StatelessWidget {
                   onTap: off.containsKey(v) ? null : () => onPick(v),
                   scale: 0.95,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 36),
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: 13.5, weight: 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text))),
+                    constraints: BoxConstraints(minHeight: open ? 40 : 36),
+                    padding: EdgeInsets.symmetric(horizontal: open ? 17 : 14, vertical: open ? 10.5 : 8),
+                    // The open look: a line round each, the one chosen filled.
+                    decoration: open
+                        ? BoxDecoration(color: _is(v) ? t.primary : null, border: Border.all(color: _is(v) ? t.primary : tkOpenEdge(context), width: 1.4, strokeAlign: BorderSide.strokeAlignInside), borderRadius: BorderRadius.circular(999))
+                        : BoxDecoration(color: _is(v) ? t.primary : t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: open ? 15 : 13.5, weight: open ? (_is(v) ? 650 : 550) : 600, lineHeight: 1.2, color: _is(v) ? t.primaryText : (off.containsKey(v) ? t.muted.withValues(alpha: 0.6) : t.text)).copyWith(decoration: open && struck && off.containsKey(v) ? TextDecoration.lineThrough : null)),
                   ),
                 ),
               ),
@@ -267,7 +289,11 @@ class TkChoiceChips<T> extends StatelessWidget {
 /// grey pills that wrap, each answering at once ("₦1,500", "Yes",
 /// "Someone new"). Not a choice that stays chosen: [TkChoiceChips] is that.
 class TkAnswers extends StatelessWidget {
-  const TkAnswers({super.key, required this.answers, this.label = 'Answers', this.enabled = true});
+  const TkAnswers({super.key, required this.answers, this.label = 'Answers', this.enabled = true, this.strong = false});
+
+  /// The open look: each in the accent under a darker line, where they are
+  /// what the page asks (a voice note's question).
+  final bool strong;
 
   /// Each answer's words, and what tapping it does.
   final List<(String, VoidCallback)> answers;
@@ -299,10 +325,13 @@ class TkAnswers extends StatelessWidget {
                   onTap: enabled ? onTap : null,
                   scale: 0.95,
                   child: Container(
-                    constraints: const BoxConstraints(minHeight: 40),
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
-                    child: Text(words, style: tkText(size: 15, weight: 500, lineHeight: 1.2, color: enabled ? t.text : t.muted)),
+                    constraints: BoxConstraints(minHeight: strong ? 46 : 40),
+                    padding: EdgeInsets.symmetric(horizontal: strong ? 20 : 16, vertical: strong ? 12.5 : 10),
+                    // The open look: a line round each, nothing filled.
+                    decoration: TkOpen.on(context)
+                        ? BoxDecoration(border: Border.all(color: !strong || !enabled ? tkOpenEdge(context) : TkLook.of(context).on, width: strong ? 1.6 : 1.4), borderRadius: BorderRadius.circular(999))
+                        : BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
+                    child: Text(words, style: tkText(size: strong ? 16.5 : 15, weight: strong ? 650 : 500, lineHeight: 1.2, color: enabled ? (strong ? TkLook.of(context).accent : t.text) : t.muted)),
                   ),
                 ),
               ),
@@ -316,7 +345,10 @@ class TkAnswers extends StatelessWidget {
 /// Words shown as grey pills that wrap, none to tap (the names Voice
 /// listens for): [more] adds a muted "+N" for those not shown.
 class TkPills extends StatelessWidget {
-  const TkPills({super.key, required this.words, this.more = 0, this.label});
+  const TkPills({super.key, required this.words, this.more = 0, this.label, this.lined = false});
+
+  /// The open look's settings: a line round each, not a soft ground.
+  final bool lined;
 
   final List<String> words;
 
@@ -329,7 +361,13 @@ class TkPills extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    Widget pill(String w, Color ink) => Container(
+    Widget pill(String w, Color ink, {bool more = false}) => lined
+        ? Container(
+            padding: EdgeInsets.symmetric(horizontal: more ? 4 : 15, vertical: 8),
+            decoration: more ? null : BoxDecoration(border: Border.all(color: tkOpenEdge(context), width: 1.3), borderRadius: BorderRadius.circular(999)),
+            child: Text(w, style: tkText(size: 15, weight: 500, lineHeight: 1.3, color: ink)),
+          )
+        : Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(color: t.tkSoft, borderRadius: BorderRadius.circular(999)),
       child: Text(w, style: tkText(size: 14, lineHeight: 1.25, color: ink)),
@@ -340,11 +378,11 @@ class TkPills extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
         child: Wrap(
-          spacing: 7,
-          runSpacing: 7,
+          spacing: lined ? 9 : 7,
+          runSpacing: lined ? 9 : 7,
           children: [
             for (final w in words) pill(w, t.text),
-            if (more > 0) Semantics(label: '$more more', excludeSemantics: true, child: pill('+$more', t.muted)),
+            if (more > 0) Semantics(label: '$more more', excludeSemantics: true, child: pill('+$more', t.muted, more: true)),
           ],
         ),
       ),

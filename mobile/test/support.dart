@@ -34,7 +34,8 @@ Future<void> loadFonts() async {
   if (emoji.existsSync()) {
     await (FontLoader('NotoColorEmoji')..addFont(Future.value(ByteData.sublistView(emoji.readAsBytesSync())))).load();
   }
-  for (final e in files.entries) {
+  const geologica = {'Geologica': 'Geologica-latin.ttf', 'GeologicaLatinExt': 'Geologica-latin-ext.ttf', 'GeologicaVietnamese': 'Geologica-vietnamese.ttf'};
+  for (final e in [...files.entries, ...geologica.entries]) {
     final loader = FontLoader(e.key)
       ..addFont(Future.value(ByteData.sublistView(File('assets/fonts/${e.value}').readAsBytesSync())));
     await loader.load();

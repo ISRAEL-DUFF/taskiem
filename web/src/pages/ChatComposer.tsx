@@ -222,6 +222,8 @@ export function useComposer<R>(o: ComposerOptions<R>) {
   }, [text]);
   // A category picked in "@" opens its items (set below, once the tools are).
   const onCategory = useRef<(name: string) => void>(() => undefined);
+  // Whether "/" and a word finds a tool (set below too).
+  const toolCalled = useRef<(word: string) => boolean>(() => false);
   const mentions = useMentions(
     text,
     setText,
@@ -230,6 +232,7 @@ export function useComposer<R>(o: ComposerOptions<R>) {
     // (saved objects S1): the chat's own checks and sending.
     {
       ...o.sources,
+      toolCalled: (word) => toolCalled.current(word),
       // Invoices, orders and customers searched on the server, every
       // record (menus-everywhere.md §7): a business's conversation only
       // what is between us.
@@ -284,12 +287,13 @@ export function useComposer<R>(o: ComposerOptions<R>) {
   // How many tools what follows "/" names: none, and Enter sends it.
   const madeShown = madeToolsFor(made, slash?.[1] ?? "");
   const pagesShown = pagesFor(pages, slash?.[1] ?? "");
-  const toolMatches = toolsShown
-    ? (o.tools
-        ? toolsFor(can, slash?.[1] ?? "", me?.roles, me?.delivers).length +
-          extrasFor(o.extras, slash?.[1] ?? "").length
-        : 0) + madeShown.length + pagesShown.length
-    : 0;
+  const matching = (word: string) =>
+    (o.tools
+      ? toolsFor(can, word, me?.roles, me?.delivers).length +
+        extrasFor(o.extras, word).length
+      : 0) + madeToolsFor(made, word).length + pagesFor(pages, word).length;
+  toolCalled.current = (word) => panelOn && matching(word) > 0;
+  const toolMatches = toolsShown ? matching(slash?.[1] ?? "") : 0;
   const closeTools = () => {
     setToolsOpen(false);
     if (slash) setText("");

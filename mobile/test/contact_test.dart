@@ -87,7 +87,7 @@ void main() {
     await t.tap(find.text("End link with Mama Tunde's Market"));
     await t.pumpAndSettle();
     expect(find.text("End the link with Mama Tunde's Market?"), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Keep it'));
     await t.pumpAndSettle();
     expect(sent, isEmpty);
     await t.tap(find.text("End link with Mama Tunde's Market"));

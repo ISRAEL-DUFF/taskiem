@@ -19,6 +19,7 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/app/route.dart';
 import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/pages_page.dart';
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -31,6 +32,9 @@ const _json = {'content-type': 'application/json; charset=utf-8'};
 class _Api {
   final calls = <http.BaseRequest>[];
   final routes = <String, Object? Function(http.BaseRequest r)>{};
+
+  /// An answer held back while its filters hold these words.
+  final wait = <String, Future<void>>{};
 
   /// The page's live notices, when a test follows them.
   StreamController<List<int>>? live;
@@ -47,6 +51,9 @@ class _Api {
             return http.StreamedResponse(l.stream, 200, headers: {'content-type': 'text/event-stream'});
           }
           final f = routes['${req.method} ${req.url.path}'];
+          for (final MapEntry(key: words, value: till) in wait.entries) {
+            if ((req.url.queryParameters['filters'] ?? '').contains(words)) await till;
+          }
           final body = f == null ? jsonEncode({'error': 'not here'}) : jsonEncode(f(req) ?? {});
           return http.StreamedResponse(Stream.value(utf8.encode(body)), f == null ? 404 : 200, headers: _json);
         }),
@@ -303,6 +310,74 @@ void main() {
     expect(api.calls.where((c) => c.url.path == '/v1/pages/tickets/blocks/rows').last.url.queryParameters['cursor'], 'c2');
     expect(find.text('Card reader'), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
+  });
+
+  testWidgets('A filter’s answer that comes after a newer one’s is let go', (t) async {
+    phone(t, 1500);
+    final api = _Api();
+    final gate = Completer<void>();
+    api.wait['open'] = gate.future;
+    api.routes['GET /v1/pages/tickets/view'] = (r) {
+      final st = (jsonDecode(r.url.queryParameters['filters'] ?? '{}') as Map)['st'] ?? 'all';
+      return {
+        ..._view(),
+        'blocks': [
+          {'id': 'rows', 'type': 'list', 'title': 'Tickets', 'size': 'full', 'empty': 'None', 'has_detail': true, 'count': 1, 'more': null, 'groups': <Object>[], 'rows': [_row('1', 'Rows of $st', 'Bayo', 'x', 'warn')]},
+        ],
+      };
+    };
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'tickets', backLabel: 'Back to Pages')));
+    await settle(t);
+    await t.tap(find.text('Open').first);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.text('Done').first);
+    await settle(t);
+    expect(find.text('Rows of done'), findsOneWidget);
+    gate.complete();
+    await settle(t);
+    expect(find.text('Rows of done'), findsOneWidget);
+    expect(find.text('Rows of open'), findsNothing);
+  });
+
+  testWidgets('A board changed while one of its columns was read further: its columns as they are now', (t) async {
+    phone(t, 1500);
+    final api = _Api();
+    final live = api.live = StreamController<List<int>>();
+    addTearDown(live.close);
+    var moved = false;
+    Map<String, dynamic> lane(String v, int n, List<String> titles, {String? more}) => {
+      'value': v,
+      'label': v,
+      'count': n,
+      'more': more,
+      'rows': [for (final x in titles) {'id': x, 'title': x}],
+    };
+    api.routes['GET /v1/pages/tickets/view'] = (_) => {
+      ..._view(),
+      'blocks': [
+        {
+          'id': 'b',
+          'type': 'board',
+          'title': 'Board',
+          'size': 'full',
+          'has_detail': false,
+          'lanes': moved ? [lane('New', 1, ['Card one']), lane('Closed', 1, ['Card two'])] : [lane('New', 2, ['Card one'], more: 'm1'), lane('Closed', 0, [])],
+        },
+      ],
+    };
+    api.routes['GET /v1/pages/tickets/blocks/b'] = (_) => {'id': 'b', 'type': 'board', 'lanes': [lane('New', 2, ['Card two'])]};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'tickets', backLabel: 'Back to Pages')));
+    await settle(t);
+    await t.tap(find.textContaining('Show more').first);
+    await settle(t);
+    expect(find.text('Card two'), findsOneWidget);
+    moved = true;
+    live.add(utf8.encode('event: changed\ndata: {"blocks":["b"]}\n\n'));
+    await settle(t);
+    await t.pump(const Duration(seconds: 3));
+    await settle(t);
+    expect(find.text('Card two'), findsOneWidget, reason: 'in its new column only');
+    await t.pumpWidget(const SizedBox());
   });
 
   testWidgets('A table is put in a column’s order, only by the columns this person may', (t) async {
@@ -594,7 +669,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PageScreen(auth: api.auth(), name: 'deliveries', backLabel: 'Back to Pages')));
     await settle(t);
     expect(find.text('New delivery'), findsOneWidget);
-    expect(find.text('Pay riders: Only owners can use Pay riders.'), findsOneWidget);
+    expect(find.text('Pay riders'), findsOneWidget);
+    expect(find.text('Only owners can use Pay riders.'), findsOneWidget);
     expect(find.text('Worked out 3 minutes ago'), findsOneWidget);
     expect(find.text('Waiting for an owner'), findsOneWidget);
     await looks(t, 'page-buttons');
@@ -763,7 +839,7 @@ void main() {
       'max_pinned': 5,
       'max_pages': 10,
     };
-    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Orders', children: [PlacedPages(auth: api.auth(), areas: const ['orders', 'storefront'])])));
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: TkPageScreen(title: 'Orders', children: [PlacedPages(auth: api.auth(), areas: const ['orders', 'storefront'])]))));
     await settle(t);
     expect(find.text('Your pages'), findsOneWidget);
     expect(find.text('Orders today'), findsOneWidget);

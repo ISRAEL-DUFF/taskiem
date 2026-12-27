@@ -107,6 +107,36 @@ final approvedClass = {
   'families_plan': {'withhold': true, 'get': 3, 'held': 1, 'nobody': 0, 'nobody_names': <String>[]},
 };
 
+/// JSS 2A still collecting: sent back once, three subjects not in.
+final collectingClass = {
+  ..._base('c4', 'JSS 2A'), 'state': 'collecting', 'in': 2, 'may_approve': false, 'approve_blocked': '', 'may_publish': false, 'uploads': <Object>[],
+  'results': {..._results, 'average': null, 'passed_all': 0, 'missed_exam': 0, 'subjects': (_results['subjects']! as List).sublist(1), 'students': [
+    for (final st in _students) {...st, 'taken': 2, 'average': null, 'position': 0, 'missed_exam': <String>[]},
+  ]},
+  'subjects': [
+    {..._subjects[0], 'in': false, 'by': '', 'at': null, 'assessments': [for (final (i, a) in _assessments.indexed) {...a, 'in': i < 2 ? 4 : 0, 'of': 4}]},
+    _subjects[1], _subjects[2],
+    {'subject_id': 'f', 'name': 'French', 'teacher': null, 'in': false, 'by': '', 'at': null, 'in_class_sheet': false, 'may_upload': true},
+    {'subject_id': 'c', 'name': 'Civic Education', 'teacher': {'user_id': 'u2', 'name': 'Mrs Bello'}, 'in': false, 'by': '', 'at': null, 'in_class_sheet': false, 'may_upload': true},
+  ],
+  'approval': {'state': 'sent_back', 'approved_by': 'Mrs Adeyemi', 'approved_at': '2026-12-01T10:12:00Z', 'published_by': '', 'published_at': null, 'sent_back_by': 'Mrs Adeyemi', 'sent_back_at': '2026-12-02T09:00:00Z', 'sent_back_reason': 'Check the Mathematics exam column.'},
+};
+
+/// JSS 1A in the third term, published: the session has its averages.
+final sessionClass = {
+  ...publishedClass, 'class_id': 'c6', 'term': {...resultsTerm, 'id': 't3', 'name': 'Third term'}, 'corrections': <Object>[],
+  'session': {
+    'terms': ['First term', 'Second term', 'Third term'], 'average': 58.9,
+    'subjects': [{'subject_id': 'm', 'name': 'Mathematics', 'average': 61.2}, {'subject_id': 'e', 'name': 'English Language', 'average': 66.0}, {'subject_id': 'b', 'name': 'Basic Science', 'average': 38.5}],
+    'students': [
+      {'student_id': 'x', 'name': 'Chidinma Okafor', 'averages': [76.0, 78.1, 81.7], 'average': 78.6, 'position': 1, 'tied': false},
+      {'student_id': 'a', 'name': 'Amina Yusuf', 'averages': [70.2, 72.0, 75.0], 'average': 72.4, 'position': 2, 'tied': false},
+      {'student_id': 'k', 'name': 'Kelechi Umeh', 'averages': [44.1, 47.5, 46.4], 'average': 46.0, 'position': 3, 'tied': false},
+      {'student_id': 'b', 'name': 'Bola Ade', 'averages': [null, 40.0, 41.7], 'average': 40.9, 'position': 4, 'tied': false},
+    ],
+  },
+};
+
 Map<String, dynamic> _row(String id, String name, String state, int inn, List<String> waiting, {int corrections = 0, Map<String, dynamic>? approval, List<String> yours = const []}) =>
     {'class_id': id, 'class': name, 'students': 30, 'subjects': 9, 'in': inn, 'waiting': waiting, 'yours': yours, 'state': state, 'approval': approval, 'corrections': corrections};
 
@@ -165,6 +195,16 @@ final sheetPlan = {
   'read': [{'heading': 'C.A 1', 'as': 'CA1'}, {'heading': 'Exam', 'as': 'Exam'}], 'ignored': ['Remarks'], 'extras': <String>[], 'saved': false,
 };
 
+/// A sheet that cannot be taken: every thing to fix, nothing saved.
+bool sheetProblems = false;
+final unreadableSheet = {
+  'error': 'This sheet can’t be read yet.', 'code': 'sheet_unreadable', 'total': 2,
+  'problems': [
+    {'row': 'Row 12', 'column': 'Exam', 'why': 'The Exam score 82 is over the most, 70.'},
+    {'row': 'Row 1', 'column': 'CRK', 'why': 'CRK is not one of SS 1 Science’s subjects.', 'add_subject': 'crk'},
+  ],
+};
+
 /// The results half of the server; null for anything else.
 Future<http.Response?> resultsServer(http.Request req) async {
   final p = req.url.path;
@@ -173,7 +213,13 @@ Future<http.Response?> resultsServer(http.Request req) async {
   if (!p.startsWith(r) && p != '/v1/schools/classes') return null;
   if (m == 'POST' && p.endsWith('/sheets')) {
     final body = jsonDecode(req.body) as Map<String, dynamic>;
+    if (sheetProblems) return _j(unreadableSheet, 422);
     return _j(body['confirm'] == null ? sheetPlan : {...sheetPlan, 'saved': true});
+  }
+  if (m == 'POST' && p == '$r/subjects') return _j({'id': 'f', 'name': 'French', 'short_name': '', 'classes': 0}, 201);
+  // A correction checked: what it would change, and the hash to ask with.
+  if (m == 'POST' && p.endsWith('/corrections')) {
+    return _j({'class': 'JSS 1A', 'summary': (publishedClass['corrections']! as List).first['summary'], 'hash': 'k9', 'correction': null});
   }
   if (m != 'GET') return _j({});
   if (p == '/v1/schools/classes') return _j({'classes': [{'id': 'c1', 'name': 'SS 1 Science', 'label': 'SS 1 Science', 'order': 0, 'students': 4}]});
@@ -181,6 +227,8 @@ Future<http.Response?> resultsServer(http.Request req) async {
   if (p == '$r/terms/t1/classes/c1') return _j(readyClass);
   if (p == '$r/terms/t1/classes/c2') return _j(publishedClass);
   if (p == '$r/terms/t1/classes/c3') return _j(approvedClass);
+  if (p == '$r/terms/t1/classes/c4') return _j(collectingClass);
+  if (p == '$r/terms/t1/classes/c6') return _j(sessionClass);
   if (p == '$r/terms/t1/classes/c9') return _j(subjectTeacherClass);
   if (p == '$r/terms/t1/classes/c8') return _j(settledTeacherClass);
   if (p == '$r/terms/t1/classes/c1/students/k') return _j(heldStudentTerm);
@@ -193,7 +241,7 @@ Future<http.Response?> resultsServer(http.Request req) async {
         {'student_id': 'k', 'name': 'Kelechi Umeh', 'admission_number': 'k', 'average': 49.6, 'position': 3, 'days_present': 55, 'comment': 'Tries hard', 'ratings': {'Neatness': 3}, 'done': true, 'head_comment': '', 'head_template': 'A fair term. Aim higher.'},
       ]});
   }
-  if (p.startsWith('$r/terms/t1/classes/c1/students/')) return _j(studentTerm);
+  if (p.startsWith('$r/terms/t1/classes/c1/students/') || p.startsWith('$r/terms/t1/classes/c2/students/')) return _j(studentTerm);
   if (p == '$r/setup') return _j({'setup': {...resultsSetup['setup']!, 'saved': setupSaved}});
   if (p == '$r/subjects') return _j({'subjects': [{'id': 'm', 'name': 'Mathematics', 'short_name': 'MTH', 'classes': 5}, {'id': 'e', 'name': 'English Language', 'short_name': 'ENG', 'classes': 5}]});
   if (p == '$r/cards/setup') return _j({'address': '12 Allen Avenue, Ikeja', 'head_name': 'Mrs Adeyemi', 'head_title': 'Principal', 'signature': true, 'look': {'name': 'Greenfield School', 'color': '#0b4d3a', 'logo': false}, 'next_term': '6 Jan 2027', 'updated_at': null});

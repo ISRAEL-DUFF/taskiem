@@ -2,6 +2,7 @@
 // the desk, chasing, the gate): what each screen shows from the server's
 // answers and what it sends.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -11,10 +12,12 @@ import 'package:taskiem/api/api.g.dart' show ChatAlert, GetChatBriefingResponse;
 import 'package:taskiem/chat/alerts.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/kit/mobile.dart' show TkScreen;
+import 'package:taskiem/kit/open_stock.dart' show TkCountBox;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/school/close_page.dart';
 import 'package:taskiem/school/school_chasing.dart';
 import 'package:taskiem/school/school_clearance.dart';
+import 'package:taskiem/school/school_money.dart';
 import 'package:taskiem/school/school_setup.dart';
 import 'package:taskiem/school/school_tab.dart';
 import 'package:taskiem/school/school_words.dart';
@@ -27,6 +30,8 @@ import 'school_fixture.dart';
 import 'support.dart';
 
 typedef Sent = ({String method, String path, Map<String, String> headers, Object? body});
+
+http.Response _json(Object b, [int s = 200]) => http.Response(jsonEncode(b), s, headers: {'content-type': 'application/json'});
 
 void main() {
   setUpAll(loadFonts);
@@ -96,6 +101,188 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('cash corrected after an answer that was lost: never recorded twice, and what the server posted is said', (t) async {
+    final keys = <String?>[];
+    await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
+      if (r.method != 'POST' || r.url.path != '/v1/schools/payments') return null;
+      keys.add(r.headers['Idempotency-Key'] ?? r.headers['idempotency-key']);
+      if (keys.length < 3) return _json({'error': 'no answer'}, 504);
+      return keys.length == 3
+          ? _json({'error': 'this payment was already recorded as ₦50,000'}, 409)
+          : _json({'posting': {'status': 'posted', 'amount_kobo': 499900}}, 201);
+    });
+    await t.tap(find.text('Record cash'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '50000');
+    await t.pump();
+    await t.tap(find.text('Post the payment'));
+    await settle(t);
+    await t.tap(find.text('Post the payment'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '5000');
+    await t.pump();
+    await t.tap(find.text('Post the payment'));
+    await settle(t);
+    expect(keys, hasLength(3));
+    expect(keys[1], keys[0], reason: 'the same payment tried again');
+    expect(keys[2], keys[0], reason: 'the first may be recorded: the server says so, and records no second');
+    expect(find.textContaining('already recorded as ₦50,000'), findsOneWidget);
+    await t.tap(find.text('Post the payment'));
+    await settle(t);
+    expect(keys[3], isNot(keys[0]), reason: 'told, and posted all the same: another payment');
+    expect(find.text('Posted ₦4,999; the receipt goes to the family'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('one student whose balance and account did not load: said, never “nothing to pay”; tried again', (t) async {
+    var down = true;
+    await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
+      final p = r.url.path;
+      return down && (p.endsWith('/chasing') || p.endsWith('/accounts') || p.endsWith('/discounts')) ? _json({'error': 'The server is busy.'}, 503) : null;
+    });
+    expect(find.text('Nothing to pay'), findsNothing);
+    expect(find.text('₦0'), findsNothing);
+    expect(find.text('What is left to pay did not load'), findsOneWidget);
+    expect(find.text('Not issued yet'), findsNothing);
+    expect(find.text('Issue'), findsNothing);
+    expect(find.text('Discounts'), findsNothing);
+    expect(find.text('Tuition'), findsOneWidget, reason: 'what did load is there');
+    down = false;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('₦96,000'), findsWidgets);
+    expect(find.text('9012 345 678'), findsOneWidget);
+    expect(find.text('What is left to pay did not load'), findsNothing);
+  });
+
+  testWidgets('a discount refused after its sheet is closed: said on the page', (t) async {
+    final wait = Completer<void>();
+    await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), also: (r) async {
+      if (r.method != 'POST' || !r.url.path.endsWith('/discounts')) return null;
+      await wait.future;
+      return _json({'error': 'That discount was refused.'}, 422);
+    });
+    await t.tap(find.text('Discounts'));
+    await settle(t);
+    final boxes = find.byType(EditableText);
+    await t.enterText(boxes.at(0), '20');
+    await t.enterText(boxes.at(1), 'Bursary');
+    await t.pump();
+    await t.tap(find.text('Give the discount'));
+    await t.pump();
+    await t.tap(find.text('Close'));
+    await settle(t);
+    expect(find.text('Give the discount'), findsNothing);
+    wait.complete();
+    await settle(t);
+    expect(find.text('That discount was refused.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a request decided after its sheet is put away: a refusal is said, a yes reads the page again', (t) async {
+    var wait = Completer<void>();
+    var refuse = true;
+    var reads = 0;
+    await open(t, (c) => PaymentsPage(auth: c.auth), also: (r) async {
+      if (r.method == 'GET' && r.url.path == '/v1/schools/payments') reads++;
+      if (r.method != 'POST' || !r.url.path.startsWith('/v1/schools/approvals/')) return null;
+      await wait.future;
+      return refuse ? _json({'error': 'Someone decided it already.'}, 409) : _json({'request': {}});
+    });
+    Future<void> approveAndLeave() async {
+      await t.tap(find.text('Amaka Obi'));
+      await settle(t);
+      await t.tap(find.text('Approve ₦50,000'));
+      await t.pump();
+      await t.tap(find.bySemanticsLabel('Close').last);
+      await settle(t);
+      expect(find.text('Approve ₦50,000'), findsNothing);
+    }
+
+    await approveAndLeave();
+    wait.complete();
+    await settle(t);
+    expect(find.text('Someone decided it already.'), findsOneWidget);
+    await t.pump(const Duration(seconds: 6));
+
+    refuse = false;
+    wait = Completer<void>();
+    final before = reads;
+    await approveAndLeave();
+    wait.complete();
+    await settle(t);
+    expect(reads, before + 1);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('payments: an answer that comes late does not take the place of the filter chosen since', (t) async {
+    final late = Completer<void>();
+    await open(t, (c) => PaymentsPage(auth: c.auth), also: (r) async {
+      if (r.url.path != '/v1/schools/payments') return null;
+      final posted = r.url.queryParameters['status'] == 'posted';
+      if (posted) await late.future;
+      return _json({'postings': [if (posted) {'id': 'x', 'name': 'Efe Martins', 'kind': 'cash_posting', 'status': 'posted', 'amount_kobo': 100, 'requested_at': '2026-11-20T10:00:00Z', 'details': <String, Object>{}}]});
+    });
+    await t.tap(find.text('Posted').first);
+    await t.pump(const Duration(milliseconds: 100));
+    await t.tap(find.text('Waiting').first);
+    await t.pump(const Duration(milliseconds: 100));
+    late.complete();
+    await settle(t);
+    expect(find.text('Efe Martins'), findsNothing);
+    expect(find.text('Nothing waiting for a second person.'), findsOneWidget);
+  });
+
+  testWidgets('receipts: as many as the server gives, and that there may be more', (t) async {
+    String? limit;
+    await open(t, (c) => ReceiptsPage(auth: c.auth), also: (r) async {
+      if (r.url.path != '/v1/schools/receipts') return null;
+      limit = r.url.queryParameters['limit'];
+      return _json({'receipts': [for (var i = 0; i < 500; i++) {'id': 'R$i', 'number': 'R-$i', 'amount_kobo': 100, 'name': 'Efe Martins', 'how': 'cash', 'paid_at': '2026-11-16T10:00:00Z', 'balance_after_kobo': 0}]});
+    });
+    expect(limit, '500');
+    expect(find.textContaining('These are the latest 500.', skipOffstage: false), findsOneWidget);
+  });
+
+  testWidgets('students: the classes did not load; asked for again before one is added, and by the filter', (t) async {
+    var down = true;
+    await open(t, (c) => StudentsPage(auth: c.auth), also: (r) async => down && r.url.path == '/v1/schools/classes' ? _json({'error': 'The server is busy.'}, 503) : null);
+    await t.tap(find.bySemanticsLabel('Add a student'));
+    await settle(t);
+    expect(find.text('The classes did not load. The server is busy.'), findsOneWidget);
+    expect(find.text('Add the student'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+    down = false;
+    await t.tap(find.text('All classes'));
+    await settle(t);
+    expect(find.text('JSS 2A'), findsWidgets);
+  });
+
+  testWidgets('fees: not loaded, tried again; no amount typed while they are saved is lost', (t) async {
+    var down = true;
+    final wait = Completer<void>();
+    await open(t, (c) => ClassFeesPage(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}), also: (r) async {
+      if (r.method == 'PUT') {
+        await wait.future;
+        return _json({'drafts_updated': 0});
+      }
+      return down && r.url.path.endsWith('/fees') ? _json({'error': 'The server is busy.'}, 503) : null;
+    });
+    expect(find.text('Couldn’t load the fees'), findsOneWidget);
+    down = false;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    await t.enterText(find.byType(EditableText).first, '160,000');
+    await t.pump();
+    await t.tap(find.text('Save JSS 1A’s fees'));
+    await t.pump();
+    expect(t.widgetList<TkCountBox>(find.byType(TkCountBox)).any((b) => b.enabled), isFalse, reason: 'shut while they are saved');
+    wait.complete();
+    await settle(t);
+    expect(t.widgetList<TkCountBox>(find.byType(TkCountBox)).every((b) => b.enabled), isTrue);
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('debtors: two chosen, the reminder their lateness calls for', (t) async {
     final sent = await open(t, (c) => DebtorsPage(auth: c.auth));
     await t.tap(find.bySemanticsLabel('Choose Tolu Adeyemi'));
@@ -113,19 +300,20 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
-  testWidgets('the gate: a name, then CLEARED; never an amount', (t) async {
+  testWidgets('the gate: a name, then Cleared; never an amount', (t) async {
     await open(t, (c) => GateScreen(auth: c.auth, onSignOut: () {}));
     await t.enterText(find.byType(EditableText), 'ama');
     await t.pump(const Duration(milliseconds: 400));
     await settle(t);
     await t.tap(find.text('Amaka Obi'));
     await settle(t);
-    expect(find.text('CLEARED'), findsOneWidget);
-    expect(find.text('Amaka Obi · JSS 1A'), findsOneWidget);
+    expect(find.text('Cleared'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cleared. Come in. Amaka Obi, JSS 1A'), findsOneWidget);
     await t.tap(find.text('Check another child'));
     await settle(t);
-    expect(find.text('CLEARED'), findsNothing);
+    expect(find.text('Check another child'), findsNothing);
     expect(find.text('Amaka Obi'), findsWidgets, reason: 'in the list just checked');
+    expect(find.text('Just checked'), findsOneWidget);
   });
 
   testWidgets('the gate will not show an answer carrying an amount', (t) async {
@@ -141,7 +329,7 @@ void main() {
     await settle(t);
     await t.tap(find.text('Amaka Obi'));
     await settle(t);
-    expect(find.text('CLEARED'), findsNothing);
+    expect(find.text('Cleared'), findsNothing);
     expect(find.textContaining('₦'), findsNothing);
   });
 
@@ -149,8 +337,18 @@ void main() {
     await open(t, (c) => CloseDayPage(auth: c.auth, day: '2026-11-16'));
     expect(find.text('Does not reconcile'), findsWidgets, reason: 'the label over the figure, and the line');
     expect(find.text('Transfer from ADEBAYO O.'), findsOneWidget);
-    expect(find.text('No student’s account; ref 118204'), findsOneWidget);
+    expect(find.text('Not matched · no student’s account; ref 118204'), findsOneWidget);
+    expect(find.text('Cash for JSS1A/014'), findsOneWidget);
+    expect(find.text('Waits for a second person · asked by Bisi at 15:40'), findsOneWidget);
     expect(find.text('Fix it'), findsWidgets);
+  });
+
+  test('the close’s sentences as the server writes them: a name and a line, nothing lost', () {
+    expect(closeItemWords('pending', '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan'), ('Cash for JSS1A/014', 'Waits for a second person since 2 Jan'));
+    expect(closeItemWords('pending', 'a discount of ₦5,000 for JSS1A/014 waits for a second person'), ('Discount for JSS1A/014', 'Waits for a second person'));
+    expect(closeItemWords('claims', 'the family of JSS1A/014 says it paid ₦30,000 by transfer on Thu 12 Nov; the money is not found yet'), ('The family of JSS1A/014 says it paid', 'By transfer on Thu 12 Nov · the money is not found yet'));
+    expect(closeItemWords('pending', '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan', money: false).$1, '₦20,000 posted for JSS1A/014 (cash) waits for a second person since 2 Jan', reason: 'no amount beside it: whole');
+    expect(closeItemWords('problem_list', 'receipt R-1 (JSS1A/014, ₦5) is still valid although its payment was reversed'), ('Receipt R-1 (JSS1A/014, ₦5) is still valid although its payment was reversed', 'Does not reconcile'));
   });
 
   testWidgets('students: the list and its count', (t) async {
@@ -191,7 +389,7 @@ void main() {
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('You are the second person'), findsOneWidget);
-    await t.tap(find.text('Approve').last);
+    await t.tap(find.text('Approve ₦50,000'));
     await settle(t);
     final post = sent.singleWhere((s) => s.path == '/v1/schools/approvals/P1');
     expect((post.body! as Map<String, dynamic>)['decision'], 'approved');
@@ -220,10 +418,13 @@ void main() {
   });
 
   testWidgets('a class’s fees: the classes across the top, an amount changed and saved', (t) async {
-    final sent = await open(t, (c) => ClassFeesSheet(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}, termName: 'First term · 2026/2027'));
-    expect(find.text('JSS 1A fees'), findsOneWidget);
-    expect(find.text('Required · collected for WAEC'), findsOneWidget);
-    expect(find.text('Every student pays ₦190,000, of which ₦15,000 is for WAEC; ₦35,000 more is optional.'), findsOneWidget);
+    final sent = await open(t, (c) => ClassFeesPage(auth: c.auth, term: const {'id': 'T1', 'name': 'First term', 'state': 'current'}));
+    expect(find.text('Fees for First term'), findsOneWidget);
+    expect(find.text('Collected for WAEC'), findsOneWidget);
+    expect(find.text('Every student pays'), findsOneWidget);
+    expect(find.text('₦190,000'), findsNWidgets(2), reason: 'under the class’s name, and what the items come to');
+    expect(find.text('₦15,000 of it is for WAEC'), findsOneWidget);
+    expect(find.text('₦35,000 more is optional'), findsOneWidget);
     await t.enterText(find.byType(EditableText).first, '160,000');
     await t.pump();
     await t.tap(find.text('Save JSS 1A’s fees'));

@@ -11,12 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/composer.dart' show Composer;
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/emoji_panel.dart';
 import 'package:taskiem/chat/menu.dart' show SelectionBar;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 
 const _link = '3af349e2-b776-4306-bdb8-10df59687c55';
@@ -158,7 +160,8 @@ void main() {
     await hold(t);
     await chooseHeld(t, 'Reply');
     await t.pumpAndSettle();
-    expect(find.text('Replying to Good morning ma, tomatoes are cheaper today. ₦28,000 a basket.'), findsOneWidget);
+    expect(find.text('Replying to Mama Tunde’s Market').evaluate().length + find.text("Replying to Mama Tunde's Market").evaluate().length, 1);
+    expect(find.descendant(of: find.byType(Composer), matching: find.textContaining('Good morning ma, tomatoes are cheaper today.')), findsOneWidget, reason: 'its words under it');
     await t.enterText(find.byType(EditableText), 'Send 4 baskets');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Send'));
@@ -173,7 +176,7 @@ void main() {
     await open(t);
     await t.drag(find.textContaining('Good morning ma', findRichText: true), const Offset(90, 0));
     await t.pumpAndSettle();
-    expect(find.textContaining('Replying to Good morning'), findsOneWidget);
+    expect(find.textContaining('Replying to Mama Tunde'), findsOneWidget);
   });
 
   testWidgets('Copy: the words to the clipboard, the menu saying so', (t) async {
@@ -197,7 +200,7 @@ void main() {
     await chooseHeld(t, 'Delete');
     await t.pumpAndSettle();
     expect(find.text('Delete this message?'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Cancel'));
+    await t.tap(find.bySemanticsLabel('Keep it'));
     await t.pumpAndSettle();
     expect(calls, isEmpty);
     await hold(t);
@@ -218,15 +221,18 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Received'), findsOneWidget);
     expect(find.text('Read by you'), findsOneWidget);
+    await looks(t, 'message-info');
     await t.tap(find.bySemanticsLabel('Close'));
     await t.pumpAndSettle();
     await hold(t);
     await chooseHeld(t, 'Forward');
     await t.pumpAndSettle();
     expect(find.text('Forward to'), findsOneWidget);
-    await t.tap(find.bySemanticsLabel('Bayo Rice Mills'));
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Forward'));
+    expect(find.text('Choose up to 5 chats'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^Bayo Rice Mills')));
+    await t.pumpAndSettle();
+    await looks(t, 'forward-business');
+    await t.tap(find.bySemanticsLabel('Send').last);
     await settle(t);
     expect(calls.single.$2, '/v1/link-chats/$_link/forward');
     expect((calls.single.$3 as Map)['message'], _first);

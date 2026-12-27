@@ -221,11 +221,14 @@ type teamChange struct {
 	AccountName string `json:"account_name"`
 	Last4       string `json:"last4"`
 	// Via is in_taskiem, by_employee or in_payrolla; AskedBy who asked,
-	// when it was someone in Taskiem; Mine: this person asked.
-	Via         string `json:"via"`
-	AskedBy     string `json:"asked_by,omitempty"`
-	Mine        bool   `json:"mine"`
-	RequestedAt string `json:"requested_at"`
+	// when it was someone in Taskiem; Mine: this person asked;
+	// OnlyApprover: they asked, and may approve it themselves, as the
+	// company's only approver.
+	Via          string `json:"via"`
+	AskedBy      string `json:"asked_by,omitempty"`
+	Mine         bool   `json:"mine"`
+	OnlyApprover bool   `json:"only_approver,omitempty"`
+	RequestedAt  string `json:"requested_at"`
 }
 
 func changeOf(c *payrolla.BankChange) *teamChange {
@@ -848,7 +851,11 @@ func (s *Server) askPayrollBankChange(w http.ResponseWriter, r *http.Request) {
 			// is replaced by this one: its messages say so.
 			s.payrollBankReplaced(ctx, p.TenantID, id, e.PendingBank.ID, e.Name())
 			links, _ := s.payrollaLinks(ctx, p.TenantID)
-			out := map[string]any{"employee": memberOf(e, seesPay(p), links), "words": heldWords("Held until another approver approves it.", "They're", e.Bank)}
+			held := "Held until another approver approves it."
+			if p.Can(PermPayrollApprove) && onlyApprover(ctx, p, cl) {
+				held = "Held until you approve it in Account changes."
+			}
+			out := map[string]any{"employee": memberOf(e, seesPay(p), links), "words": heldWords(held, "They're", e.Bank)}
 			writeJSON(w, http.StatusOK, out)
 			return
 		}
@@ -984,15 +991,41 @@ func (s *Server) getPayrollBankChanges(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := make([]teamChange, 0, len(list))
+	anyMine := false
 	for i := range list {
 		c := changeOf(&list[i])
 		c.Employee = names[c.EmployeeID]
 		if a, ok := asked[c.ID]; ok {
 			c.AskedBy, c.Mine = a.Name, a.UserID == p.UserID
+			anyMine = anyMine || c.Mine
 		}
 		out = append(out, *c)
 	}
+	if anyMine && p.Can(PermPayrollApprove) && onlyApprover(ctx, p, cl) {
+		for i := range out {
+			out[i].OnlyApprover = out[i].Mine
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"changes": out, "may": teamMay(p)})
+}
+
+// onlyApprover says p is the one person in Payrolla who may approve: only
+// then may they approve a change they asked for (settled 5 of
+// docs/spec/chat-pay-people.md). Payrolla has the last word; not read,
+// it is no.
+func onlyApprover(ctx context.Context, p *Principal, cl *payrolla.Client) bool {
+	list, err := cl.Approvers(ctx)
+	if err != nil {
+		return false
+	}
+	n, me := 0, false
+	for _, a := range list {
+		if a.CanApprove {
+			n++
+			me = me || a.LinkedUser() == p.UserID
+		}
+	}
+	return n == 1 && me
 }
 
 // changeID is the {change} in the path, a uuid.

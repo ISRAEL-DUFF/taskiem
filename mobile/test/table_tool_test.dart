@@ -82,7 +82,7 @@ void main() {
     expect(importError(['Town'], cols, const {'Town': ''}), 'The file has none of the table’s columns.');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Map<String, dynamic>? table, int count = 2, bool none = false, bool Function()? secondGone, http.Response Function()? shop, bool Function()? rowsFail}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = const Size(390, 1400);
     t.view.devicePixelRatio = 1;
@@ -94,7 +94,7 @@ void main() {
       f.auth(
         also: (req) async {
           final p = req.url.path;
-          if (p == '/v1/storefront') return ok({'catalogue_table': 'other'});
+          if (p == '/v1/storefront') return shop?.call() ?? ok({'catalogue_table': 'other'});
           if (p == '/v1/tables' && req.method == 'GET') {
             return ok({
               'tables': [table ?? _table],
@@ -102,10 +102,14 @@ void main() {
           }
           if (p.endsWith('/rows/query')) {
             sent.add('QUERY ${req.body}');
+            if (rowsFail?.call() ?? false) return ok({'error': 'Not now'}, 500);
+            if (none) return ok({'rows': <Object>[], 'count': 0});
             final b = jsonDecode(req.body) as Map;
             final second = b['cursor'] == 'c2';
             return ok({
-              'rows': second
+              'rows': second && (secondGone?.call() ?? false)
+                  ? <Object>[]
+                  : second
                   ? [
                       {'id': 3, 'name': 'Chidi'},
                     ]
@@ -169,6 +173,65 @@ void main() {
       ],
     });
   });
+
+  testWidgets('the last row of a later page removed: the page before it, never “No rows yet”', (t) async {
+    var gone = false;
+    await open(t, (c) => TablePage(auth: c.auth, table: _table), secondGone: () => gone);
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    await t.tap(find.text('Chidi'));
+    await settle(t);
+    gone = true;
+    await t.tap(find.text('Remove this row'));
+    await settle(t);
+    await t.tap(find.text('Remove row'));
+    await settle(t);
+    expect(find.text('No rows yet'), findsNothing);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('1–2 of 3'), findsOneWidget);
+  });
+
+  testWidgets('the next page does not come: the page shown keeps its place, and Next asks for it again', (t) async {
+    var fail = false;
+    final sent = await open(t, (c) => TkSheet(title: 'Customers', body: TableTool(auth: c.auth, table: _table, onSaved: (_) {})), rowsFail: () => fail);
+    fail = true;
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    expect(find.text('Ada Obi'), findsOneWidget);
+    expect(find.text('1–2 of 3'), findsOneWidget);
+    fail = false;
+    await t.tap(find.bySemanticsLabel('Next page'));
+    await settle(t);
+    expect(sent.last, 'QUERY {"limit":25,"count":"exact","cursor":"c2"}');
+    expect(find.text('26–26 of 3'), findsOneWidget);
+  });
+
+  for (final known in [false, true]) {
+    testWidgets('a price ${known ? 'in a table that is not the shop’s: in naira' : 'while the shop’s unit is not known: the number as kept, no ₦'}', (t) async {
+      final goods = {
+        'id': 'TB1',
+        'name': 'goods',
+        'title': 'Goods',
+        'columns': [
+          {'name': 'name', 'title': 'Name', 'type': 'text'},
+          {'name': 'price', 'title': 'Price', 'type': 'integer'},
+        ],
+      };
+      final sent = await open(
+        t,
+        (c) => TablePage(auth: c.auth, table: goods),
+        table: goods,
+        shop: known ? null : () => http.Response('{"error":"Not yours"}', 403, headers: {'content-type': 'application/json'}),
+      );
+      await t.tap(find.bySemanticsLabel('Add a row'));
+      await settle(t);
+      expect(find.text('₦'), known ? findsOneWidget : findsNothing);
+      await t.enterText(find.byType(EditableText).last, '5000');
+      await t.tap(find.bySemanticsLabel('Add the row'));
+      await settle(t);
+      expect(sent.where((x) => x.startsWith('POST')).single, 'POST /v1/tables/TB1/rows {"row":{"price":5000}}');
+    });
+  }
 
   testWidgets('a row changed: only what changed; a row added', (t) async {
     final lines = <String?>[];
@@ -237,7 +300,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Remove this row'));
     await t.pumpAndSettle();
-    await t.tap(find.bySemanticsLabel('Remove it'));
+    await t.tap(find.bySemanticsLabel('Remove row'));
     await settle(t);
     expect(sent.last.startsWith('QUERY'), isTrue, reason: 'the rows read again');
     expect(sent.where((x) => x.startsWith('DELETE')).single, 'DELETE /v1/tables/TB1/rows/1 ');
@@ -254,6 +317,7 @@ void main() {
     final sent = await open(t, (c) => TablePage(auth: c.auth, table: _table));
     await t.tap(find.bySemanticsLabel('Sort: Newest first'));
     await t.pumpAndSettle();
+    await looks(t, 'table-sort');
     await t.tap(find.text('Balance, high to low'));
     await t.pumpAndSettle();
     await settle(t);
@@ -272,6 +336,9 @@ void main() {
     await t.tap(find.text('Import CSV'));
     await t.pumpAndSettle();
     final import = find.bySemanticsLabel('Import');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'table-import');
     expect(t.getSemantics(import).flagsCollection.isEnabled.toString(), 'Tristate.isFalse', reason: '“Town” not matched yet');
     await t.tap(find.bySemanticsLabel('“Town” goes in: none chosen'));
     await t.pumpAndSettle();
@@ -287,9 +354,10 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Delete table'));
     await t.pumpAndSettle();
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'customers');
+    await looks(t, 'table-delete');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Type customers')), matching: find.byType(EditableText)), 'customers');
     await t.pump();
-    await t.tap(find.bySemanticsLabel('Delete').last);
+    await t.tap(find.bySemanticsLabel('Delete table').last);
     await settle(t);
     expect(sent.last, 'DELETE /v1/tables/TB1 {"confirm":"customers"}');
     await t.pumpAndSettle();
@@ -298,8 +366,53 @@ void main() {
 
   testWidgets('M8 fixes 25: a table Taskiem keeps, in the organisation’s own project, says it can be edited there', (t) async {
     await open(t, (c) => TablePage(auth: c.auth, table: {..._table, 'kept_by': 'money_log'}));
-    expect(find.text('$keptMessage $keptOwnNote'), findsOneWidget);
-    expect(find.bySemanticsLabel('Delete table'), findsNothing);
+    expect(find.text('Kept by Taskiem'), findsOneWidget);
+    expect(find.text('Rows are added by Taskiem and cannot be changed or deleted. Corrections are new rows. $keptOwnNote'), findsOneWidget);
+    expect(find.bySemanticsLabel('Add a row'), findsNothing);
+    await looks(t, 'table-kept');
+    await t.tap(find.bySemanticsLabel('More about Customers'));
+    await t.pumpAndSettle();
+    expect(find.text('Export CSV'), findsOneWidget);
+    expect(find.text('Delete table'), findsNothing);
+  });
+
+  testWidgets('on its page: a row changed in naira and by Yes or No, only what changed; one added', (t) async {
+    final sent = await open(t, (c) => TablePage(auth: c.auth, table: _table));
+    await t.tap(find.text('Ada Obi'));
+    await t.pumpAndSettle();
+    expect(find.text('5,000'), findsOneWidget, reason: 'kobo shown as naira');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pumpAndSettle();
+    await looks(t, 'table-row');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Balance')), matching: find.byType(EditableText)), '-1250.50');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Yes'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    expect(sent.lastWhere((x) => x.startsWith('PATCH')), 'PATCH /v1/tables/TB1/rows/1 {"set":{"balance_kobo":-125050,"paid":true}}');
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Add a row'));
+    await t.pumpAndSettle();
+    await looks(t, 'table-add');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'Dayo');
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('No'));
+    await t.pump();
+    await t.tap(find.bySemanticsLabel('Add the row'));
+    await settle(t);
+    expect(sent.lastWhere((x) => x.startsWith('POST')), 'POST /v1/tables/TB1/rows {"row":{"name":"Dayo","paid":false}}');
+    await t.pumpAndSettle();
+  });
+
+  testWidgets('on its page: nothing found says what it looked for', (t) async {
+    await open(t, (c) => TablePage(auth: c.auth, table: _table), none: true);
+    expect(find.text('No rows yet'), findsOneWidget);
+    await t.enterText(find.byType(EditableText), 'zainab');
+    await t.pump(const Duration(milliseconds: 350));
+    await settle(t);
+    expect(find.text('Nothing found for “zainab”'), findsOneWidget);
+    await looks(t, 'table-none');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {

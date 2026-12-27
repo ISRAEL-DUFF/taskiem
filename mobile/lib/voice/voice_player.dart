@@ -19,8 +19,11 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../app/auth.dart';
+import '../app/now_playing.dart';
 import '../chat/attachments.dart' show VoiceBars;
 import '../kit/icon.dart';
+import '../kit/open.dart' show TkOpen, TkPine;
+import '../kit/open_voice.dart' show TkVoiceWave;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -120,6 +123,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     _subs.clear();
     final p = _player;
     _player = null;
+    NowPlaying.gone(p);
     _ready = false;
     _fetching = null;
     _opening = null;
@@ -204,7 +208,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
         if (ready.playing) {
           await ready.pause();
         } else {
-          unawaited(ready.play());
+          NowPlaying.play(ready);
         }
       } on Object {
         // The player let go: the next tap opens it again.
@@ -218,7 +222,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     try {
       final p = await _open();
       if (!mounted || ask != _ask) return;
-      unawaited(p.play());
+      NowPlaying.play(p);
     } on Object {
       if (mounted && ask == _ask) setState(() => _failed = true);
     } finally {
@@ -237,6 +241,11 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
     final progress = length.inMilliseconds == 0 ? 0.0 : (_at.inMilliseconds / length.inMilliseconds).clamp(0.0, 1.0);
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final ink = dark ? t.brandDarkText : t.tkOnPine;
+    // The open look: on the page itself, its button larger, no pill round it.
+    final open = !widget.bubble && TkOpen.on(context);
+    // On a page's green: larger, its button and bars lime.
+    final green = open && look.onPine;
+    final round = green ? 52.0 : (open ? 46.0 : 36.0);
     return Semantics(
       label: '${widget.label}, ${_clock(length)}',
       value: _loading ? 'Loading' : (_failed ? "Couldn't load the recording" : null),
@@ -249,25 +258,25 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
           child: Container(
-            height: 48,
-            padding: widget.bubble ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
-            decoration: widget.bubble ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
+            height: green ? 54 : 48,
+            padding: widget.bubble || open ? EdgeInsets.zero : const EdgeInsets.fromLTRB(6, 6, 14, 6),
+            decoration: widget.bubble || open ? null : BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(24)),
             child: Row(
               children: [
                 Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(color: dark ? t.brandDark : t.brand, shape: BoxShape.circle),
+                  width: round,
+                  height: round,
+                  decoration: BoxDecoration(color: green ? t.primary : (dark ? t.brandDark : t.brand), shape: BoxShape.circle),
                   alignment: Alignment.center,
                   child: _loading
                       // Loading: a ring turning, at once on the tap.
                       ? RotationTransition(
                           turns: _turn,
-                          child: CustomPaint(size: const Size(18, 18), painter: _Ring(ink)),
+                          child: CustomPaint(size: const Size(18, 18), painter: _Ring(green ? t.primaryText : ink)),
                         )
-                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: 14, fill: !_failed, color: ink),
+                      : TkIcon(_failed ? 'b-refund' : (_playing ? 'pause' : 'play'), size: green ? 20 : (open ? 17 : 14), fill: !_failed, color: green ? t.primaryText : ink),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: open ? 14 : 12),
                 Expanded(
                   child: _failed
                       ? Text.rich(
@@ -285,7 +294,9 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                           animation: _turn,
                           // Loading: the bars breathe.
                           builder: (context, child) => Opacity(opacity: _loading ? 0.45 + 0.35 * (1 - (2 * _turn.value - 1).abs()) : 1, child: child),
-                          child: CustomPaint(
+                          child: green
+                              ? TkVoiceWave(ink: t.primary, rest: progress > 0 ? TkPine.white.withValues(alpha: 0.3) : null, played: progress, seed: widget.id.hashCode & 0xffff)
+                              : CustomPaint(
                             size: const Size(double.infinity, 24),
                             painter: VoiceBars(seed: widget.id.hashCode, progress: progress, color: widget.bubble ? t.text : look.accent),
                           ),
@@ -294,7 +305,7 @@ class _VoiceRecordingState extends State<VoiceRecording> with SingleTickerProvid
                 const SizedBox(width: 12),
                 Text(
                   _clock(_at > Duration.zero ? _at : length),
-                  style: tkText(size: widget.bubble ? 12 : 13, lineHeight: 1, color: widget.bubble ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+                  style: tkText(size: widget.bubble ? 12 : (green ? 15 : 13), lineHeight: 1, color: widget.bubble ? t.chatOutMeta : t.muted).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
                 ),
               ],
             ),

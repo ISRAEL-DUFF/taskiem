@@ -14,12 +14,14 @@ import '../api/transport.dart' show Offline;
 import '../app/auth.dart';
 import '../kit/kit.dart' show TkPress;
 import '../kit/look.dart' show tkTabular;
+import '../kit/motion.dart' show TkRoll;
+import '../kit/slip.dart';
 import '../kit/tap_area.dart' show TapArea;
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'cards.dart' show CardButton, CardPill;
 import 'live.dart' show LiveEvent, LiveMessage, LiveTaskiem;
-import 'words.dart' show CardTone, naira;
+import 'thread.dart' show DayChip;
+import 'words.dart' show naira;
 
 /// One stage the business uses, with its orders on the day.
 typedef OrderDayStage = ({String stage, String name, int orders, int totalKobo});
@@ -328,23 +330,12 @@ class OrdersTodayBar extends StatelessWidget {
   );
 }
 
-/// The card's frame: the money card's (money_week_card.dart).
-BoxDecoration _frame(BuildContext context) {
-  final t = TkTheme.tokens(context);
-  final dark = TkTheme.of(context).mode == TkMode.dark;
-  return BoxDecoration(
-    color: t.panel,
-    borderRadius: BorderRadius.circular(22),
-    border: dark ? Border.all(color: t.border) : null,
-    boxShadow: dark ? null : [BoxShadow(color: t.brand.withValues(alpha: 0.45), offset: const Offset(0, 10), blurRadius: 30, spreadRadius: -18)],
-  );
-}
-
-/// The day card (kind order_day): today's with its stages and Open
+/// The day card (kind order_day), a ticket on the kitchen's rail: today's
+/// with a bar of where its orders are, a line for each stage and Open
 /// orders, the live counts of [today] in place of its own while its day
 /// is the bar's; a day before the bar's not closed yet (the day ended,
 /// the server not yet closed it), "Monday's orders" with its own counts;
-/// once closed, the day's record; gone, one line.
+/// once closed, the day's record, stamped; gone, one line.
 class OrderDayChatCard extends StatelessWidget {
   const OrderDayChatCard({super.key, required this.card, this.today, this.onOpen});
   final OrderDayData card;
@@ -368,133 +359,72 @@ class OrderDayChatCard extends StatelessWidget {
   /// [past]: no longer today's, not closed yet.
   Widget _card(BuildContext context, OrderDayData c, {bool past = false}) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    if (card.gone) {
-      final words = 'Orders of ${dayWords(card.day)}';
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-          child: Text(words, style: tkText(size: 13.5, color: t.muted)),
-        ),
-      );
-    }
-    // A day gone by, closed or not yet: its record, no tiles, no Open orders.
-    final closed = card.closed || past;
-    final head = closed ? "${dayWeekday(card.day)}'s orders" : "Today's orders · updates live";
-    final figure = dayFigure(c);
-    final tiles = <({String label, int count, bool warn})>[
-      if (!closed) (label: 'Need you', count: c.needYou, warn: c.needYou > 0),
-      if (!closed)
-        for (final s in c.middle.take(3)) (label: s.name.isEmpty ? s.stage : s.name, count: s.orders, warn: false),
-    ];
+    final paper = TkPaperLook.of(context);
+    if (card.gone) return Center(child: DayChip('Orders of ${dayWords(card.day)}'));
+    // A day gone by, closed or not yet: its record, no stages, no Open orders.
+    final over = card.closed || past;
     final line = dayDoneLine(c);
-    Widget tile(({String label, int count, bool warn}) x, double inner) => Semantics(
-      container: true,
-      label: '${x.label}: ${x.count}',
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 9, 6, 9),
-        decoration: BoxDecoration(color: x.warn ? look.orange.withValues(alpha: 0.14) : look.soft, borderRadius: BorderRadius.circular(14)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text('${x.count}', maxLines: 1, style: tkText(size: 18, weight: 700, lineHeight: 1.15, color: x.warn ? look.orangeInk : t.text).copyWith(fontFeatures: tkTabular)),
-            ),
-            const SizedBox(height: 2),
-            _TileLabel(x.label, width: inner, style: tkText(size: 12, lineHeight: 1.25, color: x.warn ? look.orangeInk : t.muted)),
-          ],
-        ),
-      ),
-    );
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        label: card.closed
-            ? "${dayWeekday(card.day)}'s orders, closed: $figure, $line"
-            : past
-            ? "${dayWeekday(card.day)}'s orders: $figure, $line"
-            : "Today's orders: $figure",
-        child: Container(
-          constraints: const BoxConstraints(maxWidth: 420),
-          padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-          decoration: _frame(context),
+    final middle = c.middle;
+    // The stages' greens, in turn; more of them than colours share the way
+    // from the first to the last.
+    Color green(int i) {
+      final g = paper.stages.sublist(1);
+      if (middle.length <= g.length) return g[i];
+      final at = i * (g.length - 1) / (middle.length - 1), k = at.floor().clamp(0, g.length - 2);
+      return Color.lerp(g[k], g[k + 1], at - k)!;
+    }
+
+    final where = over
+        ? const <({String label, int count, Color color, bool warn})>[]
+        : [
+            (label: 'Need you', count: c.needYou, color: paper.stages.first, warn: c.needYou > 0),
+            for (final (i, s) in middle.indexed) (label: s.name.isEmpty ? s.stage : s.name, count: s.orders, color: green(i), warn: false),
+          ];
+    final name = "${dayWeekday(card.day)}'s orders";
+    final sum = Text(naira(c.totalKobo), style: tkText(size: 16, weight: 580, lineHeight: 1.35, color: t.text).copyWith(fontFeatures: tkTabular));
+    return TkSlipFrame(
+      width: 326,
+      label: card.closed
+          ? '$name, closed: ${dayFigure(c)}, $line'
+          : past
+          ? '$name: ${dayFigure(c)}, $line'
+          : "Today's orders: ${dayFigure(c)}",
+      child: TkSlipRail(
+        child: TkSlip(
+          torn: true,
+          top: 19,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(child: Text(head, maxLines: 2, style: tkText(size: 13, weight: 600, color: t.muted))),
-                  if (card.closed) ...[const SizedBox(width: 8), const CardPill('Closed', CardTone.plain)],
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(figure, style: tkText(size: 22, weight: 700, lineHeight: 1.25, color: t.text).copyWith(fontFeatures: tkTabular)),
-              if (tiles.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                LayoutBuilder(
-                  builder: (context, box) {
-                    // Each tile's width, less its padding: what its name has.
-                    final inner = (box.maxWidth - 3 * 6) / 4 - 14;
-                    return IntrinsicHeight(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (var i = 0; i < 4; i++) ...[
-                            if (i > 0) const SizedBox(width: 6),
-                            Expanded(child: i < tiles.length ? tile(tiles[i], inner) : const SizedBox()),
-                          ],
-                        ],
-                      ),
-                    );
-                  },
-                ),
+              if (over)
+                TkSlipHead(label: name, figure: _orders(c.orders), size: 20, end: card.closed ? const TkStamp('Closed', tone: TkStampTone.quiet) : null)
+              else ...[
+                const TkSlipLabel("Today's orders", 'updates live'),
+                ClipRect(child: TkRoll(value: c.orders, onShow: false, child: TkSlipHead(figure: _orders(c.orders)))),
               ],
-              const SizedBox(height: 10),
-              Text(line, style: tkText(size: 13.5, color: t.muted)),
-              if (!closed && onOpen != null) ...[
-                const SizedBox(height: 12),
-                CardButton(label: 'Open orders', primary: true, onTap: onOpen),
+              sum,
+              if (over)
+                Padding(padding: const EdgeInsets.only(top: 3, bottom: 6), child: TkSlipSmall(line, size: 13))
+              else ...[
+                const SizedBox(height: 11),
+                TkSlipBar([for (final x in where) (count: x.count, color: x.color)]),
+                const SizedBox(height: 6),
+                for (final x in where)
+                  Semantics(
+                    container: true,
+                    label: '${x.label}: ${x.count}',
+                    excludeSemantics: true,
+                    child: TkSlipLine(x.label, '${x.count}', dot: x.color, ink: x.warn ? paper.warn : null, inkAll: x.warn),
+                  ),
+                const TkSlipRule(),
+                TkSlipLine('Done', '${c.done}', quiet: true),
+                if (c.cancelled > 0) TkSlipLine('Cancelled', '${c.cancelled}', quiet: true),
+                if (onOpen != null) TkSlipAnswers([slipAnswer('Open orders', onOpen)], start: true) else const SizedBox(height: 6),
               ],
             ],
           ),
         ),
       ),
     );
-  }
-}
-
-/// A tile's name in up to two lines, never broken inside a word: smaller
-/// (down to 10) when its longest word is wider than the tile.
-class _TileLabel extends StatelessWidget {
-  const _TileLabel(this.words, {required this.width, required this.style});
-  final String words;
-
-  /// The tile's width for its words.
-  final double width;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) {
-    final scaler = MediaQuery.textScalerOf(context);
-    double widest(double s) {
-      var w = 0.0;
-      for (final word in words.split(' ')) {
-        final p = TextPainter(text: TextSpan(text: word, style: style.copyWith(fontSize: s)), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
-        if (p.width > w) w = p.width;
-        p.dispose();
-      }
-      return w;
-    }
-
-    var size = style.fontSize ?? 12;
-    while (size > 10 && width.isFinite && widest(size) > width) {
-      size -= 0.5;
-    }
-    return Text(words, maxLines: 2, style: style.copyWith(fontSize: size));
   }
 }

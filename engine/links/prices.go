@@ -60,6 +60,9 @@ type PriceItem struct {
 	// Overridden: this link's own price, not the list's (the seller's
 	// view of one link).
 	Overridden bool `json:"overridden,omitempty"`
+	// ListPriceKobo is the list's price of one with this link's own: for
+	// the seller's own page only (ListPricesTx), never the buyer's.
+	ListPriceKobo int64 `json:"list_price_kobo,omitempty"`
 	// Breaks are lower prices from a quantity up (chat tools phase 7):
 	// "from 10 bags ₦39,500", lowest quantity first.
 	Breaks []Break `json:"breaks,omitempty"`
@@ -501,6 +504,33 @@ func LinkPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (name 
 		}
 	}
 	return name, items, true, nil
+}
+
+// ListPricesTx puts the list's own price on each of items that has the
+// link's own over it, for the seller to see what it was changed from.
+func ListPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, items []PriceItem) error {
+	var list uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT list_id FROM price_list_shares WHERE tenant_id = $1 AND link_id = $2`, tenant, link).Scan(&list)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	own, err := listItemsTx(ctx, tx, list)
+	if err != nil {
+		return err
+	}
+	was := map[string]int64{}
+	for _, it := range own {
+		was[it.ItemID] = it.PriceKobo
+	}
+	for i := range items {
+		if items[i].Overridden {
+			items[i].ListPriceKobo = was[items[i].ItemID]
+		}
+	}
+	return nil
 }
 
 // StorefrontListName is what a buyer's view of a seller's storefront

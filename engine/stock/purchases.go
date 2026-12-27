@@ -743,6 +743,36 @@ type PurchaseFilter struct {
 	Offset int
 }
 
+// PurchaseTotals is where a business's orders to suppliers stand over all
+// of them, however many a page of the list shows: those open and what is
+// on order, what is owed on what came, and how many of the open are at
+// each step.
+type PurchaseTotals struct {
+	Open        int   `json:"open"`
+	OnOrderKobo int64 `json:"on_order_kobo"`
+	OwedKobo    int64 `json:"owed_kobo"`
+	Draft       int   `json:"draft"`
+	Sent        int   `json:"sent"`
+	Confirmed   int   `json:"confirmed"`
+	Coming      int   `json:"coming"`
+}
+
+// PurchaseTotalsTx sums the orders; linkedOnly, those to linked suppliers
+// alone (stock off).
+func PurchaseTotalsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, linkedOnly bool) (PurchaseTotals, error) {
+	var x PurchaseTotals
+	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE open), COALESCE(sum(total_kobo) FILTER (WHERE open), 0)::bigint,
+		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled'), 0)::bigint,
+		count(*) FILTER (WHERE open AND NOT coming AND status = 'drafted'), count(*) FILTER (WHERE open AND NOT coming AND status = 'sent'),
+		count(*) FILTER (WHERE open AND NOT coming AND status = 'confirmed'), count(*) FILTER (WHERE open AND coming)
+		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
+			(o.status = 'part_received' OR COALESCE(o.seller_status, '') IN ('dispatched', 'delivered')) AS coming
+			FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
+			WHERE o.tenant_id = $1 AND (NOT $2 OR o.link_id IS NOT NULL OR s.link_id IS NOT NULL)) x`, tenant, linkedOnly).
+		Scan(&x.Open, &x.OnOrderKobo, &x.OwedKobo, &x.Draft, &x.Sent, &x.Confirmed, &x.Coming)
+	return x, err
+}
+
 // PurchasesTx lists orders, the newest first.
 func PurchasesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f PurchaseFilter) ([]Purchase, error) {
 	if f.Limit <= 0 || f.Limit > 200 {

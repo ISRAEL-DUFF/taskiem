@@ -23,6 +23,9 @@ import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkTextButton;
 import '../kit/look.dart' show TkCallout;
+import '../kit/mobile.dart' show TkListRow;
+import '../kit/open.dart';
+import '../kit/open_voice.dart' show TkGreenPanel;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -474,7 +477,8 @@ class VoiceTyper extends ChangeNotifier with WidgetsBindingObserver {
   }
 }
 
-/// The microphone in the box's corner: a soft grey circle.
+/// The microphone in the box's corner: a soft grey circle; in the open look
+/// the icon alone, in the accent.
 class VoiceTypeMic extends StatelessWidget {
   const VoiceTypeMic({super.key, required this.onTap});
   final VoidCallback onTap;
@@ -493,8 +497,8 @@ class VoiceTypeMic extends StatelessWidget {
           child: Container(
             width: 34,
             height: 34,
-            decoration: BoxDecoration(color: look.soft, shape: BoxShape.circle),
-            child: Center(child: TkIcon('b-mic', size: 18, color: look.icon)),
+            decoration: TkOpen.on(context) ? null : BoxDecoration(color: look.soft, shape: BoxShape.circle),
+            child: Center(child: TkIcon('b-mic', size: TkOpen.on(context) ? 23 : 18, color: TkOpen.on(context) ? look.accent : look.icon)),
           ),
         ),
       ),
@@ -516,6 +520,48 @@ class VoiceTypeListening extends StatelessWidget {
     final dark = TkTheme.of(context).mode == TkMode.dark;
     final (bg, ink) = dark ? (t.brandDark, t.brandDarkText) : (t.brand, look.ground);
     final writing = typer.phase == VoiceTypePhase.writing;
+    // The open look: a green panel under the box, whose words stay in sight.
+    if (TkOpen.on(context)) {
+      return TkGreenPanel(
+        padding: const EdgeInsets.fromLTRB(18, 14, 14, 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(height: 40, child: Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: CustomPaint(painter: VoiceWave(List.of(typer.levels), tkLookOpenPine.limeInk, quiet: TkPine.white.withValues(alpha: 0.28))))),
+                ),
+                const SizedBox(width: 14),
+                Text(voiceClock(typer.seconds), style: tkText(size: 15, color: TkPine.soft).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                const SizedBox(width: 14),
+                if (!writing)
+                  ExcludeSemantics(
+                    child: TapArea(
+                      child: GestureDetector(
+                        key: const ValueKey('voice-type-done'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => unawaited(typer.finish()),
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+                          decoration: BoxDecoration(color: tkLookOpenPine.limeInk, borderRadius: BorderRadius.circular(999)),
+                          child: Text('Done', style: tkText(size: 15.5, weight: 650, lineHeight: 1.35, color: TkTheme.tokens(context).brandDarkText)),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 11),
+            Semantics(
+              liveRegion: true,
+              child: Text(writing ? 'Writing it down…' : 'Listening… the words go in when you finish.', style: tkText(size: 15, lineHeight: 1.4, color: TkPine.white.withValues(alpha: 0.9))),
+            ),
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -591,9 +637,10 @@ class VoiceTypeLines extends StatelessWidget {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final v = typer;
+    final open = TkOpen.on(context);
     Widget quiet(String words) => Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Text(words, textAlign: TextAlign.center, style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
+      padding: EdgeInsets.only(top: open ? 10 : 8),
+      child: Text(words, textAlign: open ? TextAlign.start : TextAlign.center, style: tkText(size: open ? 14.5 : 13, lineHeight: open ? 1.4 : 1.35, color: t.muted)),
     );
     final problem = v?.problem;
     return Column(
@@ -608,10 +655,20 @@ class VoiceTypeLines extends StatelessWidget {
         else if (v != null && v.typed)
           Row(
             children: [
-              Expanded(child: Text('Typed by voice', style: tkText(size: 13, color: t.muted))),
+              Expanded(child: Text('Typed by voice', style: tkText(size: open ? 14.5 : 13, color: t.muted))),
               // The box's own action to a screen reader (one node with it).
-              ExcludeSemantics(child: TkTextButton(label: 'Take it out', onTap: v.takeOut)),
+              ExcludeSemantics(
+                child: open ? TkInWords(label: 'Take it out', size: 15.5, room: const EdgeInsets.fromLTRB(12, 11, 0, 11), onTap: v.takeOut) : TkTextButton(label: 'Take it out', onTap: v.takeOut),
+              ),
             ],
+          )
+        else if (problem != null && open)
+          Semantics(
+            liveRegion: true,
+            child: Transform.translate(
+              offset: const Offset(-4, 0),
+              child: TkListRow(title: problem.title, titleLines: 3, sub: problem.sub, subLines: 5, icon: problem.icon, iconColor: look.orangeInk, under: const SizedBox.shrink(), underGap: 0),
+            ),
           )
         else if (problem != null)
           Padding(

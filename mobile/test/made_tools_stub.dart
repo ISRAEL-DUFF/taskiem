@@ -3,6 +3,7 @@
 // and their runs' answers, as the server answers them. Shared by
 // made_tools_test.dart and the parity screens.
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -253,11 +254,15 @@ class MadeServer {
     return _json({'error': 'this button is not available any more'}, 404);
   }
 
+  /// A start held back until this completes.
+  Completer<void>? hold;
+
   Future<http.Response?> call(http.Request req) async {
     final p = req.url.path;
     if (!p.startsWith('/v1/tools') && !p.startsWith('/v1/runs/') && p != '/v1/me/step-up/options') return null;
     final body = req.body.isEmpty ? <String, dynamic>{} : (jsonDecode(req.body) as Map).cast<String, dynamic>();
     if (req.method != 'GET') sent.add((method: req.method, path: p, body: body));
+    if (p.endsWith('/start')) await hold?.future;
     if (p == '/v1/tools') return _json({'tools': tools});
     if (p == '/v1/me/step-up/options') {
       return _json({

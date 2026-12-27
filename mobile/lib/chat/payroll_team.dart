@@ -10,6 +10,7 @@
 
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
@@ -18,21 +19,30 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo;
-import '../kit/kit.dart' show TkSmallButton, TkTextButton;
+import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../kit/modal.dart' show showTkToast;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
+import '../kit/open_pay.dart';
+import '../kit/open_school.dart' show TkPageFigure;
+import '../kit/open_stock.dart' show TkCountBox, TkTwoFields;
 import '../kit/page.dart';
 import '../kit/sheet.dart';
-import '../screens/sign_in.dart' show CodeBoxes;
+import '../kit/slip.dart';
 import '../theme/look.dart';
+import '../theme/theme.dart';
 import 'pay_diary.dart' show bankNameCase;
 import 'approve.dart' show TkTextBox;
-import 'cards.dart' show CardPill;
-import 'groups.dart' show askSure, pickAction, pickOneOf;
+import 'customer.dart' show phoneWords;
+import 'groups.dart' show askSure, pickOneOf;
 import 'live.dart' show ChatLive, LiveEvent, LivePayrollBankChange;
+import 'payroll_code.dart';
+import 'payroll_page.dart' show peopleCount;
 import 'payroll_settings.dart' show payrollKey;
-import 'payslip.dart' show MyPayslipsSection;
+import 'payslip.dart' show MyPayGreen, MyPayslipsSection, payNotTheirs;
+import 'product_form.dart' show SaveKey;
 import 'words.dart' show CardTone, naira;
 
 Map<String, dynamic>? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
@@ -86,7 +96,7 @@ List<ListPayrollBanksResponseBanksItem>? _banks;
 Future<ListPayrollBanksResponseBanksItem?> _pickBank(BuildContext context, Auth auth, String? value) async {
   final banks = _banks ??= (await auth.api.listPayrollBanks()).banks;
   if (!context.mounted) return null;
-  final code = await pickOneOf(context, title: 'Bank', value: value, searchHint: 'Search banks', choices: [for (final b in banks) (b.code, b.name, '')]);
+  final code = await pickOneOf(context, open: true, title: 'Bank', value: value, searchHint: 'Search banks', choices: [for (final b in banks) (b.code, b.name, '')]);
   return code == null ? null : banks.firstWhere((b) => b.code == code);
 }
 
@@ -109,15 +119,53 @@ class _AccountFieldsState extends State<_AccountFields> {
   String? _problem;
   bool _busy = false;
 
+  /// The bank is being picked: its list is read first.
+  bool _picking = false;
+  late String _was = _digits;
+
   String get _digits => widget.account.text.replaceAll(RegExp(r'[\s-]'), '');
+
+  @override
+  void initState() {
+    super.initState();
+    widget.account.addListener(_typed);
+  }
+
+  @override
+  void dispose() {
+    widget.account.removeListener(_typed);
+    super.dispose();
+  }
+
+  /// Another number: the name found was for the one before.
+  void _typed() {
+    if (_digits == _was || !mounted) return;
+    setState(() => (_was = _digits, _checked = null, _problem = null));
+  }
+
+  Future<void> _pick() async {
+    if (_picking) return;
+    setState(() => _picking = true);
+    try {
+      final b = await _pickBank(context, widget.auth, widget.bank?.code);
+      if (b == null || !mounted) return;
+      widget.onBank(b);
+      setState(() => (_checked = null, _problem = null));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
 
   Future<void> _check() async {
     final b = widget.bank;
-    if (b == null || _digits.length != 10) return;
+    final digits = _digits;
+    if (b == null || digits.length != 10) return;
     setState(() => (_busy = true, _problem = null));
     try {
-      final r = await widget.auth.api.payrollNameCheck(body: PayrollNameCheckRequest(bankCode: b.code, accountNumber: _digits));
-      if (mounted) setState(() => _checked = r);
+      final r = await widget.auth.api.payrollNameCheck(body: PayrollNameCheckRequest(bankCode: b.code, accountNumber: digits));
+      if (mounted && digits == _digits && b.code == widget.bank?.code) setState(() => _checked = r);
     } on Object catch (e) {
       if (mounted) setState(() => _problem = errorWords(e));
     } finally {
@@ -129,43 +177,38 @@ class _AccountFieldsState extends State<_AccountFields> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final c = _checked;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      TkFormGroup(title: 'Salary account', children: [
+    final ready = !_busy && widget.bank != null && _digits.length == 10;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         TkKitField(
           label: 'Bank',
           field: false,
           child: TkPickBox(
             label: 'Bank',
-            shown: widget.bank?.name ?? 'Choose the bank',
-            onTap: () async {
-              final b = await _pickBank(context, widget.auth, widget.bank?.code);
-              if (b != null) {
-                widget.onBank(b);
-                setState(() => _checked = null);
-              }
-            },
+            shown: widget.bank?.name ?? (_picking && _banks == null ? 'Loading the banks…' : 'Choose the bank'),
+            empty: widget.bank == null,
+            onTap: () => unawaited(_pick()),
           ),
         ),
+        const SizedBox(height: 17),
         TkKitField(
           label: 'Account number',
-          child: TkTextBox(key: const ValueKey('payroll-account'), controller: widget.account, digits: 10, size: 15, height: 46),
+          error: _problem,
+          under: c != null && c.checked ? TkCheckedName(bankNameCase(c.accountName ?? ''), sub: 'The bank’s name for this account') : null,
+          child: TkTextBox(
+            key: const ValueKey('payroll-account'),
+            controller: widget.account,
+            digits: 10,
+            end: widget.check && c == null ? TkInWords(label: _busy ? 'Checking…' : 'Check the account', size: 15, onTap: ready ? () => unawaited(_check()) : null) : null,
+          ),
         ),
-      ]),
-      if (widget.check && c == null) ...[
-        const SizedBox(height: 10),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: TkSmallButton(label: _busy ? 'Checking…' : 'Check the account', onPressed: _busy || widget.bank == null ? null : () => unawaited(_check())),
-        ),
+        if (c != null && !c.checked) ...[
+          const SizedBox(height: 12),
+          TkCallout(leading: TkSquare('b-query', color: look.teal), title: 'Checked when you save', sub: c.words, subLines: 3, color: look.teal),
+        ],
       ],
-      if (c != null) ...[
-        const SizedBox(height: 10),
-        c.checked
-            ? TkCallout(leading: TkSquare('b-check', color: look.lime), title: bankNameCase(c.accountName ?? ''), sub: 'The bank’s name for this account', color: look.lime)
-            : TkCallout(leading: TkSquare('b-query', color: look.teal), title: 'Checked when you save', sub: c.words, subLines: 3, color: look.teal),
-      ],
-      if (_problem != null) ...[const SizedBox(height: 10), TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red)],
-    ]);
+    );
   }
 }
 
@@ -189,13 +232,16 @@ DateTime Function() payrollToday = DateTime.now;
 
 String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// "1 Dec 2026", in a field that is half the width.
+String _shortDate(DateTime d) => '${d.day} ${payrollDateWords(d).split(' ')[1].substring(0, 3)} ${d.year}';
+
 /// "1 December 2026".
 String payrollDateWords(DateTime d) {
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   return '${d.day} ${months[d.month - 1]} ${d.year}';
 }
 
-class _PayrollAddSheetState extends State<PayrollAddSheet> {
+class _PayrollAddSheetState extends State<PayrollAddSheet> with TkSending {
   final _first = TextEditingController();
   final _last = TextEditingController();
   final _phone = TextEditingController();
@@ -210,7 +256,7 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
   DateTime _start = payrollToday();
   bool _parts = false;
   bool _pensionable = true;
-  final String _key = payrollKey();
+  final _key = SaveKey();
   String? _problem;
   bool _busy = false;
   PayrollTeamMember? _done;
@@ -233,9 +279,8 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
     }
   }
 
-  void _changed() {
-    if (_problem != null) setState(() => _problem = null);
-  }
+  // The bar of the split follows what is typed.
+  void _changed() => setState(() => _problem = null);
 
   @override
   void dispose() {
@@ -268,28 +313,28 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
     }
     setState(() => (_busy = true, _problem = null));
     try {
-      final r = await widget.auth.api.addPayrollEmployee(
-        body: AddPayrollEmployeeRequest(
-          key: _key,
-          firstName: _first.text.trim(),
-          lastName: _last.text.trim(),
-          phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
-          email: _email.text.trim().isEmpty ? null : _email.text.trim(),
-          department: _dept.text.trim().isEmpty ? null : _dept.text.trim(),
-          startDate: _ymd(_start),
-          pay: PayrollPayInput(
-            grossKobo: nairaKobo(_gross.text)!,
-            basicKobo: _part(_basic),
-            housingKobo: _part(_housing),
-            transportKobo: _part(_transport),
-            pensionable: _pensionable,
-          ),
-          bank: AddPayrollEmployeeRequestBank(bankCode: _bank!.code, accountNumber: _account.text.replaceAll(RegExp(r'[\s-]'), '')),
-          staffUser: widget.from?.userId,
-          card: widget.card,
+      AddPayrollEmployeeRequest body(String key) => AddPayrollEmployeeRequest(
+        key: key,
+        firstName: _first.text.trim(),
+        lastName: _last.text.trim(),
+        phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
+        email: _email.text.trim().isEmpty ? null : _email.text.trim(),
+        department: _dept.text.trim().isEmpty ? null : _dept.text.trim(),
+        startDate: _ymd(_start),
+        pay: PayrollPayInput(
+          grossKobo: nairaKobo(_gross.text)!,
+          basicKobo: _part(_basic),
+          housingKobo: _part(_housing),
+          transportKobo: _part(_transport),
+          pensionable: _pensionable,
         ),
+        bank: AddPayrollEmployeeRequestBank(bankCode: _bank!.code, accountNumber: _account.text.replaceAll(RegExp(r'[\s-]'), '')),
+        staffUser: widget.from?.userId,
+        card: widget.card,
       );
-      if (mounted) setState(() => _done = r.employee);
+      // Put away while it goes, or once added: who opened it still hears.
+      final employee = await keeping(widget.auth.api.addPayrollEmployee(body: body(_key.of(body('').toJson()))).then((r) => r.employee));
+      if (mounted) setState(() => _done = employee);
     } on Object catch (e) {
       if (mounted) setState(() => _problem = errorWords(e));
     } finally {
@@ -297,67 +342,128 @@ class _PayrollAddSheetState extends State<PayrollAddSheet> {
     }
   }
 
-  TkKitField _money(String label, TextEditingController c, {Key? key}) =>
-      TkKitField(label: label, child: TkTextBox(key: key, controller: c, money: true, prefix: '₦', size: 15, height: 46));
+  /// The pay split: a bar of its parts, each typed at its row's end, and
+  /// what is in none of them.
+  Widget _split(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final colors = tkOpenShares(context);
+    final parts = [
+      ('Basic', _basic, const ValueKey('payroll-basic')),
+      ('Housing', _housing, const ValueKey('payroll-housing')),
+      ('Transport', _transport, const ValueKey('payroll-transport')),
+    ];
+    final gross = nairaKobo(_gross.text) ?? 0;
+    final kobo = <int>[for (final p in parts) math.max(0, _part(p.$2) ?? 0)];
+    final left = gross - kobo.fold<int>(0, (a, k) => a + k);
+    int share(int k) => gross <= 0 || k <= 0 ? 0 : (1000 * k / gross).ceil();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Always there, empty when over: the boxes under it keep their place
+        // (and the one typed in, its caret).
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: TkSplitBar(
+            height: 8,
+            legend: false,
+            parts: [
+              if (left >= 0)
+                for (var i = 0; i < parts.length; i++) (label: parts[i].$1, share: share(kobo[i]), color: colors[i]),
+              (label: 'In none of these', share: left >= 0 ? share(left) : 1000, color: tkOpenEdge(context)),
+            ],
+          ),
+        ),
+        for (var i = 0; i < parts.length; i++) ...[
+          if (i > 0) const Padding(padding: EdgeInsets.only(left: 24), child: TkOpenLine()),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(
+              children: [
+                TkKeyDot(colors[i], room: 11),
+                const SizedBox(width: 13),
+                Expanded(child: ExcludeSemantics(child: Text(parts[i].$1, style: tkText(size: 16.5, lineHeight: 1.35, color: t.text)))),
+                const SizedBox(width: 12),
+                TkCountBox(key: parts[i].$3, controller: parts[i].$2, label: parts[i].$1, money: true),
+              ],
+            ),
+          ),
+        ],
+        if (gross > 0 && left > 0 && left < gross)
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text('${naira(left)} of the monthly pay is in none of these.', style: tkText(size: 14.5, lineHeight: 1.42, color: t.muted))),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final done = _done;
     if (done != null) {
       final b = _map(done.bank);
-      return TkFormSheet(
+      return TkDoneSheet(
+        name: done.name,
         title: 'Added to payroll',
-        action: 'Done',
-        onAction: () => Navigator.of(context).pop(done),
-        children: [
-          TkCallout(leading: TkSquare('b-check', color: look.lime), title: _str(b?['account_name']), sub: '${done.name} is paid into ${payrollBankLine(b)}', subLines: 3, color: look.lime),
+        sub: b == null ? done.name : '${done.name} is paid into',
+        rows: [
+          if (b != null) ...[
+            if (_str(b['account_name']).isNotEmpty) ('Account name', bankNameCase(_str(b['account_name']))),
+            ('Bank', _str(b['bank'])),
+            ('Account', masked(_str(b['last4']))),
+          ],
         ],
+        onDone: () => Navigator.of(context).pop(done),
       );
     }
     final who = widget.from?.name ?? widget.name;
     return TkFormSheet(
       title: 'Add someone to payroll',
       crumb: (who ?? '').isEmpty ? null : who,
+      wrong: _problem,
       action: _busy ? 'Adding…' : 'Add to payroll',
       onAction: _busy ? null : () => unawaited(_save()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(title: 'Who', children: [
-          TkKitField(label: 'First name', child: TkTextBox(key: const ValueKey('payroll-first'), controller: _first, max: 80, size: 15, height: 46)),
-          TkKitField(label: 'Last name', child: TkTextBox(key: const ValueKey('payroll-last'), controller: _last, max: 80, size: 15, height: 46)),
-          TkKitField(label: 'Phone', hint: 'A phone or an email is needed, for their payslip.', child: TkTextBox(controller: _phone, phone: true, size: 15, height: 46)),
-          TkKitField(label: 'Email', child: TkTextBox(controller: _email, plain: true, size: 15, height: 46)),
-          TkKitField(
-            label: 'Start date',
-            field: false,
-            child: TkPickBox(
-              label: 'Start date',
-              shown: payrollDateWords(_start),
-              onTap: () async {
-                final now = DateTime.now();
-                final d = await showDatePicker(context: context, initialDate: _start, firstDate: DateTime(now.year - 2), lastDate: DateTime(now.year + 1, 12, 31));
-                if (d != null) setState(() => _start = d);
-              },
+        TkFormGroup(
+          title: 'Who',
+          children: [
+            TkTwoFields(
+              TkKitField(label: 'First name', child: TkTextBox(key: const ValueKey('payroll-first'), controller: _first, max: 80, voice: false)),
+              TkKitField(label: 'Last name', child: TkTextBox(key: const ValueKey('payroll-last'), controller: _last, max: 80, voice: false)),
             ),
-          ),
-          TkKitField(label: 'Department', child: TkTextBox(controller: _dept, max: 80, size: 15, height: 46)),
-        ]),
-        TkFormGroup(title: 'Pay', children: [
-          _money('Monthly pay', _gross, key: const ValueKey('payroll-gross')),
-          if (_parts) ...[
-            _money('Basic', _basic, key: const ValueKey('payroll-basic')),
-            _money('Housing', _housing, key: const ValueKey('payroll-housing')),
-            _money('Transport', _transport, key: const ValueKey('payroll-transport')),
+            TkKitField(label: 'Phone', hint: 'A phone or an email is needed, for their payslip.', child: TkTextBox(controller: _phone, phone: true)),
+            TkKitField(label: 'Email', child: TkTextBox(controller: _email, plain: true, hint: 'Optional')),
+            TkTwoFields(
+              TkKitField(
+                label: 'Start date',
+                field: false,
+                child: TkPickBox(
+                  label: 'Start date',
+                  shown: _shortDate(_start),
+                  icon: 'b-calendar',
+                  onTap: () async {
+                    final now = DateTime.now();
+                    final d = await showDatePicker(context: context, initialDate: _start, firstDate: DateTime(now.year - 2), lastDate: DateTime(now.year + 1, 12, 31));
+                    if (d != null && mounted) setState(() => _start = d);
+                  },
+                ),
+              ),
+              TkKitField(label: 'Department', child: TkTextBox(controller: _dept, max: 80, voice: false, hint: 'Optional')),
+            ),
           ],
-          TkSwitchRow(label: 'Pension is taken from this pay', on: _pensionable, onChanged: (v) => setState(() => _pensionable = v)),
-        ]),
-        if (!_parts)
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TkTextButton(label: 'Split into basic, housing and transport', onTap: () => setState(() => _parts = true)),
-          ),
-        _AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => _bank = b)),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        ),
+        TkFormGroup(
+          title: 'Pay',
+          children: [
+            TkKitField(label: 'Monthly pay', child: TkTextBox(key: const ValueKey('payroll-gross'), controller: _gross, money: true, prefix: '₦', figure: 31)),
+            if (_parts)
+              _split(context)
+            else
+              TkWordsLine(TkInWords(label: 'Split into basic, housing and transport', size: 15, flush: true, onTap: () => setState(() => _parts = true))),
+            TkSwitchRow(label: 'Pension is taken from this pay', on: _pensionable, onChanged: (v) => setState(() => _pensionable = v)),
+          ],
+        ),
+        TkFormGroup(title: 'Salary account', children: [_AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => (_bank = b, _problem = null)))]),
       ],
     );
   }
@@ -406,8 +512,14 @@ class PayrollAddChatCard extends StatefulWidget {
 class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
   late String? _added = widget.employee;
   PayrollTeamMember? _member;
+
+  /// It could not be read; [_hidden]: it is not theirs to see.
   bool _failed = false;
+  bool _hidden = false;
   bool _busy = false;
+
+  /// Added from here just now: the stamp lands.
+  bool _fresh = false;
 
   @override
   void initState() {
@@ -419,8 +531,8 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
     try {
       final r = await widget.auth.api.getPayrollEmployee(employee: _added!);
       if (mounted) setState(() => _member = r.employee);
-    } on Object {
-      if (mounted) setState(() => _failed = true);
+    } on Object catch (e) {
+      if (mounted) setState(() => (_failed = true, _hidden = payNotTheirs(e)));
     }
   }
 
@@ -440,37 +552,64 @@ class _PayrollAddChatCardState extends State<PayrollAddChatCard> {
       if (mounted) setState(() => _busy = false);
     }
     if (!mounted) return;
-    final r = await showTkSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: widget.auth, from: from, name: widget.name, card: widget.id));
-    if (r != null && mounted) setState(() => (_added = r.id, _member = r));
+    final r = await showTkOpenSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: widget.auth, from: from, name: widget.name, card: widget.id));
+    if (r != null && mounted) setState(() => (_added = r.id, _member = r, _fresh = true));
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
+    final t = TkTheme.tokens(context);
     final m = _member;
+    final name = m?.name ?? widget.name;
+    final bank = _map(m?.bank);
+    Widget who(String line, {Widget? end}) => Row(
+      children: [
+        TkFace(tkInitials(name), size: 40),
+        const SizedBox(width: 11),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(name, style: tkText(size: 15.5, weight: 620, lineHeight: 1.3, color: t.text)),
+              if (line.isNotEmpty) TkSlipSmall(line, size: 13),
+            ],
+          ),
+        ),
+        if (end != null) ...[const SizedBox(width: 8), end],
+      ],
+    );
     if (_added != null) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: TkCallout(
-          leading: TkSquare('b-check', color: look.lime),
-          title: 'Added to payroll',
-          sub: m != null ? payrollAddedWords(m) : (_failed ? 'You can’t see the team here.' : 'Loading…'),
-          subLines: 3,
-          color: look.lime,
+      return TkSlipFrame(
+        width: 316,
+        label: m != null ? payrollAddedWords(m) : '$name, on payroll',
+        child: TkSlip(
+          top: 12,
+          under: _failed && !_hidden
+              ? TkSlipAnswers([
+                  slipAnswer('Try again', () {
+                    setState(() => _failed = false);
+                    unawaited(_read());
+                  }, said: 'Load $name again'),
+                ], start: true)
+              : null,
+          child: who(m != null ? (bank == null ? '' : payrollBankLine(bank)) : (!_failed ? 'Loading…' : (_hidden ? 'You can’t see the team here.' : 'Their account did not load.')), end: TkStamp('On payroll', lands: _fresh)),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: TkCallout(
-        leading: TkSquare('b-person', color: look.teal),
-        title: 'Add ${widget.name} to payroll',
-        sub: 'Their pay and bank account go in a form, checked with the bank before you save.',
-        subLines: 5,
-        color: look.teal,
-        button: _busy ? 'Opening…' : 'Add to payroll',
-        semantics: 'Add ${widget.name} to payroll',
-        onPressed: _busy ? null : () => unawaited(_open()),
+    return TkSlipFrame(
+      width: 316,
+      label: 'Add ${widget.name} to payroll',
+      child: TkSlipPlace(
+        answers: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            who('Not on payroll yet'),
+            const SizedBox(height: 7),
+            const TkSlipSmall('Their pay and bank account go in a form, checked with the bank before you save.'),
+            TkSlipAnswers([slipAnswer(_busy ? 'Opening…' : 'Add to payroll', _busy ? null : () => unawaited(_open()), said: 'Add ${widget.name} to payroll')], start: true),
+          ],
+        ),
       ),
     );
   }
@@ -486,14 +625,12 @@ class PayrollChangeSheet extends StatefulWidget {
   State<PayrollChangeSheet> createState() => _PayrollChangeSheetState();
 }
 
-class _PayrollChangeSheetState extends State<PayrollChangeSheet> {
+class _PayrollChangeSheetState extends State<PayrollChangeSheet> with TkSending {
   late final _dept = TextEditingController(text: widget.member.department ?? '');
   late final _email = TextEditingController(text: widget.member.email ?? '');
-  late final _gross = TextEditingController(text: widget.member.pay == null ? '' : (widget.member.pay!.grossKobo ~/ 100).toString());
+  late final _gross = TextEditingController(text: widget.member.pay == null ? '' : naira(widget.member.pay!.grossKobo).substring(1));
   DateTime _from = DateTime.now();
-  final String _key = payrollKey();
-  String? _problem;
-  bool _busy = false;
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -510,58 +647,65 @@ class _PayrollChangeSheetState extends State<PayrollChangeSheet> {
     final dept = _dept.text.trim() != (m.department ?? '') ? _dept.text.trim() : null;
     final email = _email.text.trim() != (m.email ?? '') ? _email.text.trim() : null;
     if (pay == null && dept == null && email == null) {
-      setState(() => _problem = 'Nothing to change.');
+      setState(() => error = 'Nothing to change.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.changePayrollEmployee(employee: m.id, body: ChangePayrollEmployeeRequest(key: _key, department: dept, email: email, pay: pay));
-      if (mounted) Navigator.of(context).pop(r.words ?? 'Saved');
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async {
+      final r = await widget.auth.api.changePayrollEmployee(employee: m.id, body: ChangePayrollEmployeeRequest(key: _key.of([dept, email, pay?.toJson()]), department: dept, email: email, pay: pay));
+      return r.words ?? 'Saved';
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final m = widget.member;
+    final dept = TkKitField(label: 'Department', child: TkTextBox(key: const ValueKey('payroll-change-department'), controller: _dept, max: 80, voice: false, hint: 'None'));
+    final email = TkKitField(label: 'Email', child: TkTextBox(controller: _email, plain: true, hint: 'None'));
+    final now = m.pay == null ? '' : naira(m.pay!.grossKobo);
     return TkFormSheet(
+      fit: true,
       title: 'Change',
       crumb: m.name,
-      action: _busy ? 'Saving…' : 'Save',
-      onAction: _busy ? null : () => unawaited(_save()),
+      wrong: error,
+      action: busy ? 'Saving…' : 'Save',
+      onAction: busy ? null : () => unawaited(_save()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(children: [
-          TkKitField(label: 'Department', child: TkTextBox(key: const ValueKey('payroll-change-department'), controller: _dept, max: 80, size: 15, height: 46)),
-          TkKitField(label: 'Email', child: TkTextBox(controller: _email, plain: true, size: 15, height: 46)),
-        ]),
-        TkFormGroup(title: 'Pay', children: [
-          TkKitField(label: 'Monthly pay', child: TkTextBox(key: const ValueKey('payroll-change-gross'), controller: _gross, money: true, prefix: '₦', size: 15, height: 46)),
-          TkKitField(
-            label: 'New pay starts',
-            field: false,
-            child: TkPickBox(
-              label: 'New pay starts',
-              shown: _ymd(_from) == _today() ? 'Today' : _ymd(_from),
-              onTap: () async {
-                final now = DateTime.now();
-                final d = await showDatePicker(context: context, initialDate: _from, firstDate: DateTime(now.year - 1), lastDate: DateTime(now.year + 2));
-                if (d != null) setState(() => _from = d);
-              },
+        TkFormGroup(
+          children: [
+            // An email there already is read whole, on a line of its own.
+            if ((m.email ?? '').length > 14) ...[dept, email] else TkTwoFields(dept, email),
+            TkKitField(
+              label: 'Monthly pay',
+              hint: now.isEmpty ? null : '$now now',
+              child: TkTextBox(key: const ValueKey('payroll-change-gross'), controller: _gross, money: true, prefix: '₦', figure: 31),
             ),
-          ),
-        ]),
+            TkKitField(
+              label: 'New pay starts',
+              field: false,
+              child: TkPickBox(
+                label: 'New pay starts',
+                shown: _ymd(_from) == _today() ? 'Today' : payrollDateWords(_from),
+                icon: 'b-calendar',
+                onTap: () async {
+                  final now = DateTime.now();
+                  final d = await showDatePicker(context: context, initialDate: _from, firstDate: DateTime(now.year - 1), lastDate: DateTime(now.year + 2));
+                  if (d != null && mounted) setState(() => _from = d);
+                },
+              ),
+            ),
+          ],
+        ),
         TkCallout(
           leading: TkSquare('b-phone', color: look.teal),
-          title: 'Phone: ${(m.phone ?? '').isEmpty ? 'none' : m.phone}',
+          title: 'Phone: ${(m.phone ?? '').isEmpty ? 'none' : phoneWords(m.phone!)}',
           sub: 'A phone number is changed in Payrolla. Payrolla keeps no job title.',
           subLines: 3,
           color: look.teal,
         ),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
       ],
     );
   }
@@ -577,12 +721,10 @@ class PayrollBankSheet extends StatefulWidget {
   State<PayrollBankSheet> createState() => _PayrollBankSheetState();
 }
 
-class _PayrollBankSheetState extends State<PayrollBankSheet> {
+class _PayrollBankSheetState extends State<PayrollBankSheet> with TkSending {
   final _account = TextEditingController();
   ListPayrollBanksResponseBanksItem? _bank;
-  final String _key = payrollKey();
-  String? _problem;
-  bool _busy = false;
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -593,18 +735,10 @@ class _PayrollBankSheetState extends State<PayrollBankSheet> {
   Future<void> _save() async {
     final digits = _account.text.replaceAll(RegExp(r'[\s-]'), '');
     if (_bank == null || digits.length != 10) {
-      setState(() => _problem = 'Choose the bank and type the 10-digit account number.');
+      setState(() => error = 'Choose the bank and type the 10-digit account number.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.askPayrollBankChange(employee: widget.member.id, body: AskPayrollBankChangeRequest(key: _key, bankCode: _bank!.code, accountNumber: digits));
-      if (mounted) Navigator.of(context).pop(r.words);
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async => (await widget.auth.api.askPayrollBankChange(employee: widget.member.id, body: AskPayrollBankChangeRequest(key: _key.of([_bank!.code, digits]), bankCode: _bank!.code, accountNumber: digits))).words);
   }
 
   @override
@@ -612,41 +746,108 @@ class _PayrollBankSheetState extends State<PayrollBankSheet> {
     final look = TkLook.of(context);
     final b = _map(widget.member.bank);
     return TkFormSheet(
+      fit: true,
       title: 'New salary account',
       crumb: widget.member.name,
-      action: _busy ? 'Asking…' : 'Ask for the change',
-      onAction: _busy ? null : () => unawaited(_save()),
+      wrong: error,
+      action: busy ? 'Asking…' : 'Ask for the change',
+      onAction: busy ? null : () => unawaited(_save()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
         TkCallout(
-          leading: TkSquare('b-lock', color: look.teal),
-          title: 'Held for another approver',
-          sub: 'They’re paid into ${b == null ? 'their current account' : masked(_str(b['last4']))} until another approver approves it.',
-          subLines: 3,
-          color: look.teal,
+          leading: TkSquare('b-lock', color: look.orange),
+          title: 'Held until it’s approved',
+          sub: 'They’re paid into ${b == null ? 'their current account' : masked(_str(b['last4']))} until another approver approves it, or you do if you’re the only one.',
+          subLines: 4,
+          color: look.orange,
         ),
-        _AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => _bank = b)),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        TkFormGroup(children: [_AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => (_bank = b, error = null)))]),
       ],
     );
   }
 }
 
+/// One person in payroll: what they are paid and into which account, and
+/// what can be changed. It gives back which ('change', 'bank', 'end').
+class PayrollPersonSheet extends StatelessWidget {
+  const PayrollPersonSheet({super.key, required this.member});
+  final PayrollTeamMember member;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = member;
+    final bank = _map(m.bank);
+    final pay = m.pay;
+    Widget act(String key, String title, String icon, {bool danger = false}) => TkListRow(
+      title: title,
+      icon: icon,
+      danger: danger,
+      titleLines: 2,
+      trailing: danger ? null : const TkGoes(),
+      onTap: () => Navigator.of(context).pop(key),
+    );
+    return TkSheet(
+      title: m.name,
+      sub: (m.department ?? '').isEmpty ? null : m.department,
+      lead: TkFace(tkInitials(m.name), size: 56, name: m.name),
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 14 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          if (pay != null) ...[TkSheetFigure(naira(pay.grossKobo), line: 'a month'), const SizedBox(height: 10)],
+          TkPanel(
+            inset: 56,
+            children: [
+              TkListRow(
+                title: payrollBankLine(bank),
+                sub: [
+                  if (bank != null && _str(bank['account_name']).isNotEmpty) bankNameCase(_str(bank['account_name'])),
+                  if (m.waitingChange != null) 'A change to it is waiting for approval',
+                ].join('\n'),
+                subLines: 4,
+                titleLines: 2,
+                icon: 'b-bank',
+              ),
+              act('change', 'Change details or pay', 'b-note'),
+              act('bank', 'New salary account', 'b-bank'),
+              act('end', 'End employment', 'b-x', danger: true),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Payroll → Team.
-class PayrollTeamPage extends StatefulWidget {
+class PayrollTeamPage extends StatelessWidget {
   const PayrollTeamPage({super.key, required this.auth, this.backLabel = 'Back to Payroll'});
   final Auth auth;
   final String backLabel;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look", "Payroll
+  // and team").
   @override
-  State<PayrollTeamPage> createState() => _PayrollTeamPageState();
+  Widget build(BuildContext context) => TkOpen(child: _TeamOpen(this));
 }
 
-class _PayrollTeamPageState extends State<PayrollTeamPage> {
+class _TeamOpen extends StatefulWidget {
+  const _TeamOpen(this.page);
+  final PayrollTeamPage page;
+
+  @override
+  State<_TeamOpen> createState() => _PayrollTeamPageState();
+}
+
+class _PayrollTeamPageState extends State<_TeamOpen> {
   GetPayrollTeamResponse? _team;
   Object? _error;
   String? _said;
 
-  Auth get _auth => widget.auth;
+  Auth get _auth => widget.page.auth;
 
   @override
   void initState() {
@@ -669,25 +870,21 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
   }
 
   Future<void> _add([GetPayrollTeamResponseStaffItem? from]) async {
-    final r = await showTkSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: _auth, from: from));
+    final r = await showTkOpenSheet<PayrollTeamMember>(context, (_) => PayrollAddSheet(auth: _auth, from: from));
     await _after(r == null ? null : true);
   }
 
   Future<void> _act(PayrollTeamMember m) async {
-    final what = await pickAction(context, title: m.name, actions: const [
-      ('change', 'Change details or pay', 'b-note', false),
-      ('bank', 'New salary account', 'b-bank', false),
-      ('end', 'End employment', 'b-x', true),
-    ]);
+    final what = await showTkOpenSheet<String>(context, (_) => PayrollPersonSheet(member: m));
     if (!mounted || what == null) return;
     switch (what) {
       case 'change':
-        await _after(await showTkSheet<String>(context, (_) => PayrollChangeSheet(auth: _auth, member: m)));
+        await _after(await showTkOpenSheet<String>(context, (_) => PayrollChangeSheet(auth: _auth, member: m)));
       case 'bank':
-        await _after(await showTkSheet<String>(context, (_) => PayrollBankSheet(auth: _auth, member: m)));
+        await _after(await showTkOpenSheet<String>(context, (_) => PayrollBankSheet(auth: _auth, member: m)));
       case 'end':
         final yes = await askSure(context,
-            title: 'End ${m.name}’s employment?', body: 'This takes effect today. Payrolla can’t set a last day.', ok: 'Yes, end it today', danger: true);
+            title: 'End ${m.name}’s employment?', body: 'This takes effect today. Payrolla can’t set a last day.', ok: 'Yes, end it today', danger: true, face: m.name);
         if (!yes || !mounted) return;
         try {
           final r = await _auth.api.endPayrollEmployee(employee: m.id, body: EndPayrollEmployeeRequest(key: payrollKey(), confirm: 'yes'));
@@ -699,20 +896,20 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
   }
 
   Widget _row(PayrollTeamMember m, bool prepare) {
-    final look = TkLook.of(context);
     final pay = m.pay;
+    final left = m.status == 'left';
     return TkListRow(
       title: m.name,
       letters: m.name,
-      sub: payrollMemberSub(m),
-      subLines: 2,
-      amount: pay == null ? null : naira(pay.grossKobo),
-      status: m.waitingChange != null ? 'Change waiting' : (m.status == 'left' ? 'Left' : null),
+      // Whether they left or have a change waiting is at the end.
+      sub: [if ((m.department ?? '').isNotEmpty) m.department!, payrollBankLine(_map(m.bank))].join(' · '),
+      subLines: 3,
+      titleLines: 2,
+      amountKobo: pay?.grossKobo,
+      status: m.waitingChange != null ? 'Change waiting' : (left ? 'Left' : null),
       statusTone: m.waitingChange != null ? CardTone.warn : CardTone.plain,
-      square: m.staff != null ? look.lime : null,
-      chevron: prepare && m.status != 'left',
       semanticsLabel: '${m.name}: ${payrollMemberSub(m)}${pay == null ? '' : ', ${naira(pay.grossKobo)} a month'}',
-      onTap: prepare && m.status != 'left' ? () => unawaited(_act(m)) : null,
+      onTap: prepare && !left ? () => unawaited(_act(m)) : null,
     );
   }
 
@@ -721,37 +918,53 @@ class _PayrollTeamPageState extends State<PayrollTeamPage> {
     final look = TkLook.of(context);
     final t = _team;
     final prepare = t?.may.prepare ?? false;
+    final here = [...?t?.team.where((m) => m.status != 'left')];
+    // Their pay together, only where all of it may be seen.
+    final all = here.isNotEmpty && here.every((m) => m.pay != null) ? here.fold(0, (n, m) => n + m.pay!.grossKobo) : 0;
     return TkPageScreen(
       title: 'Team',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'Everyone in your Payrolla, and the account each is paid into. Payrolla keeps the pay and the accounts.',
       onRefresh: _load,
+      foot: t != null && prepare ? TkCta(label: 'Add someone', icon: 'b-plus', onTap: () => unawaited(_add())) : null,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Your team did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
         if (t == null && _error == null) const TkSkeleton(rows: 4, label: 'Loading your team…'),
-        if (_said != null) TkCallout(leading: TkSquare('b-check', color: look.lime), title: _said!, subLines: 3, color: look.lime),
-        if (t != null && prepare) TkCta(label: 'Add someone', onTap: () => unawaited(_add())),
-        if (t != null)
-          TkSection(title: 'In Payrolla', inset: 66, empty: 'No one is in your Payrolla yet.', children: [for (final m in t.team) _row(m, prepare)]),
+        if (_said != null) TkSaid([_said!]),
+        if (here.isNotEmpty)
+          TkPageFigure(
+            label: 'In Payrolla',
+            figure: '${here.length}',
+            after: here.length == 1 ? 'person' : 'people',
+            line: all > 0 ? '${naira(all)} a month, before deductions' : '',
+            semanticsLabel: '${peopleCount(here.length)} in Payrolla${all > 0 ? ', ${naira(all)} a month before deductions' : ''}',
+          ),
+        if (t != null && t.team.isEmpty) const TkEmpty(icon: 'b-people', title: 'No one is in your Payrolla yet', line: 'Add someone with their pay and account.'),
+        if (t != null && t.team.isNotEmpty) TkSection(title: 'Everyone', count: t.team.length, children: [for (final m in t.team) _row(m, prepare)]),
         if (t != null && prepare && t.staff.isNotEmpty)
-          TkSection(title: 'Staff not in Payrolla', inset: 66, children: [
-            for (final s in t.staff)
-              TkListRow(
-                title: s.name.isEmpty ? (s.email ?? 'Someone') : s.name,
-                letters: s.name,
-                sub: 'Add to payroll',
-                subLines: 1,
-                semanticsLabel: 'Add ${s.name} to payroll',
-                onTap: () => unawaited(_add(s)),
-              ),
-          ]),
+          TkSection(
+            title: 'Staff not in Payrolla',
+            count: t.staff.length,
+            children: [
+              for (final s in t.staff)
+                TkListRow(
+                  title: s.name.isEmpty ? (s.email ?? 'Someone') : s.name,
+                  letters: s.name,
+                  sub: 'Not on payroll yet',
+                  titleLines: 2,
+                  semanticsLabel: '${s.name}: not on payroll yet',
+                  trailing: TkInWords(label: 'Add', semantics: 'Add ${s.name} to payroll', size: 15, onTap: () => unawaited(_add(s))),
+                  onTap: () => unawaited(_add(s)),
+                ),
+            ],
+          ),
       ],
     );
   }
 }
 
-/// Approve a held change with the code Payrolla sends the approver.
+/// Approve a held change with the code Payrolla sends the approver. It
+/// gives back what was said, or 'reject' to send it back instead.
 class PayrollApproveSheet extends StatefulWidget {
   const PayrollApproveSheet({super.key, required this.auth, required this.change});
   final Auth auth;
@@ -761,12 +974,11 @@ class PayrollApproveSheet extends StatefulWidget {
   State<PayrollApproveSheet> createState() => _PayrollApproveSheetState();
 }
 
-class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
+class _PayrollApproveSheetState extends State<PayrollApproveSheet> with TkSending {
   final _code = TextEditingController();
   StartBankChangeCodeResponse? _sent;
-  String? _problem;
   bool _needNew = false;
-  bool _busy = false;
+  bool _asking = false;
 
   @override
   void dispose() {
@@ -775,15 +987,16 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
   }
 
   Future<void> _send() async {
-    setState(() => (_busy = true, _problem = null));
+    setState(() => (_asking = true, error = null));
     try {
       final r = await widget.auth.api.startBankChangeCode(change: widget.change.id, body: StartBankChangeCodeRequest(key: payrollKey()));
+      if (!mounted) return;
       _code.clear();
-      if (mounted) setState(() => (_sent = r, _needNew = false));
+      setState(() => (_sent = r, _needNew = false));
     } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
+      if (mounted) setState(() => error = errorWords(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _asking = false);
     }
   }
 
@@ -791,51 +1004,64 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> {
     final sent = _sent;
     final code = _code.text.replaceAll(RegExp(r'\D'), '');
     if (sent == null || code.length != 6) return;
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.approveBankChange(
-          change: widget.change.id, body: ApproveBankChangeRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()));
-      if (mounted) Navigator.of(context).pop(r.words);
-    } on Object catch (e) {
-      final c = e is ApiError ? e.body['code'] : null;
-      if (mounted) setState(() => (_problem = errorWords(e), _needNew = c == 'code_expired' || c == 'code_locked' || c == 'code_used'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async {
+      try {
+        return (await widget.auth.api.approveBankChange(
+          change: widget.change.id,
+          body: ApproveBankChangeRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()),
+        )).words;
+      } on ApiError catch (e) {
+        _needNew = codeIsOver(e);
+        rethrow;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final c = widget.change;
     final sent = _sent;
+    final name = c.employee ?? 'Someone';
+    final wait = busy || _asking;
+    final asks = sent == null || _needNew;
+    void reject() => Navigator.of(context).pop('reject');
     return TkFormSheet(
-      title: 'Approve the account change',
-      crumb: c.employee,
-      action: sent == null || _needNew ? (_busy ? 'Sending…' : (_needNew ? 'Send a new code' : 'Send me a code')) : 'Approve',
-      onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _approve()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
-      onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
+      fit: true,
+      lead: TkFace(tkInitials(name), size: 56, name: name),
+      title: 'Approve the account change?',
+      sub: name,
+      wrong: sent == null ? error : null,
+      action: _asking ? 'Sending…' : (busy ? 'Approving…' : (_needNew ? 'Send a new code' : (sent == null ? 'Send me a code' : 'Approve'))),
+      onAction: wait ? null : () => unawaited(asks ? _send() : _approve()),
+      second: asks ? 'Reject' : 'Send a new code',
+      secondUnder: true,
+      secondDanger: asks,
+      onSecond: wait ? null : (asks ? reject : () => unawaited(_send())),
+      third: asks ? null : 'Reject',
+      onThird: wait ? null : reject,
       children: [
-        TkCallout(
-          leading: TkSquare('b-bank', color: look.orange),
-          title: c.accountName,
-          sub: '${c.bank} ${masked(c.last4)} · ${payrollViaWords(c.via, c.askedBy)}',
-          subLines: 3,
-          color: look.orange,
-        ),
-        if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'Type it here. Taskiem sends it to Payrolla once and keeps it nowhere.', subLines: 4, color: look.teal),
-          TkFormGroup(children: [
-            TkKitField(
-              label: 'The code from Payrolla',
-              hint: sent.safer ? 'A code from an authenticator app is safer: set one up in Payrolla.' : null,
-              field: false,
-              child: CodeBoxes(key: const ValueKey('payroll-approve-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
-            ),
-          ]),
-        ],
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        TkFactLines([
+          (words: 'New account name', note: '', end: c.accountName),
+          (words: 'Bank', note: '', end: c.bank),
+          (words: 'Account', note: '', end: masked(c.last4)),
+          switch (payrollViaWords(c.via, c.askedBy)) {
+            final w when w.startsWith('Asked by ') => (words: 'Asked by', note: '', end: w.substring(9)),
+            final w => (words: 'Asked', note: '', end: w.replaceFirst('Asked ', '')),
+          },
+        ]),
+        const TkOpenLine(dashed: true),
+        if (c.mine && c.onlyApprover == true)
+          TkCallout(leading: TkSquare('b-person', color: TkLook.of(context).teal), title: 'You asked for this', sub: 'You’re the only approver, so you can approve it yourself.', subLines: 3, color: TkLook.of(context).teal),
+        if (sent != null)
+          PayrollCodeStep(boxKey: const ValueKey('payroll-approve-code'), sentTo: sent.sentTo, safer: sent.safer, code: _code, wrong: error, onChanged: () => setState(() => error = null))
+        else
+          TkCallout(
+            leading: TkSquare('b-lock', color: TkLook.of(context).teal),
+            title: 'A code from Payrolla',
+            sub: 'Payrolla sends a code to your own phone, email or authenticator app for this one step.',
+            subLines: 4,
+            color: TkLook.of(context).teal,
+          ),
       ],
     );
   }
@@ -851,11 +1077,9 @@ class PayrollRejectSheet extends StatefulWidget {
   State<PayrollRejectSheet> createState() => _PayrollRejectSheetState();
 }
 
-class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
+class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending {
   final _note = TextEditingController();
-  final String _key = payrollKey();
-  String? _problem;
-  bool _busy = false;
+  final _key = SaveKey();
 
   @override
   void dispose() {
@@ -865,38 +1089,40 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> {
 
   Future<void> _reject() async {
     if (_note.text.trim().isEmpty) {
-      setState(() => _problem = 'Say in a few words why.');
+      setState(() => error = 'Say in a few words why.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.rejectBankChange(change: widget.change.id, body: RejectBankChangeRequest(key: _key, note: _note.text.trim()));
-      if (mounted) Navigator.of(context).pop(r.words);
-    } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async => (await widget.auth.api.rejectBankChange(change: widget.change.id, body: RejectBankChangeRequest(key: _key.of(_note.text.trim()), note: _note.text.trim()))).words);
   }
 
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
+    final c = widget.change;
+    final name = c.employee ?? 'Someone';
     return TkFormSheet(
+      fit: true,
+      lead: TkFace(tkInitials(name), size: 56, name: name),
       title: 'Reject the account change',
-      crumb: widget.change.employee,
-      action: _busy ? 'Rejecting…' : 'Reject',
-      onAction: _busy ? null : () => unawaited(_reject()),
+      sub: name,
+      wrong: error,
+      danger: true,
+      action: busy ? 'Rejecting…' : 'Reject',
+      onAction: busy ? null : () => unawaited(_reject()),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
       children: [
-        TkFormGroup(children: [TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, size: 15, height: 46))]),
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+        if (c.mine && c.onlyApprover != true)
+          TkCallout(leading: TkSquare('b-person', color: look.teal), title: 'You asked for this, so someone else must approve it.', sub: 'You can still take it back here.', subLines: 3, color: look.teal),
+        tkOnLine(TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2))),
       ],
     );
   }
 }
 
 /// Payroll → Account changes.
-class PayrollChangesPage extends StatefulWidget {
+class PayrollChangesPage extends StatelessWidget {
   const PayrollChangesPage({super.key, required this.auth, this.backLabel = 'Back to Payroll', this.live});
   final Auth auth;
   final String backLabel;
@@ -906,11 +1132,20 @@ class PayrollChangesPage extends StatefulWidget {
   /// reads it again.
   final ChatLive? live;
 
+  // The open look.
   @override
-  State<PayrollChangesPage> createState() => _PayrollChangesPageState();
+  Widget build(BuildContext context) => TkOpen(child: _ChangesOpen(this));
 }
 
-class _PayrollChangesPageState extends State<PayrollChangesPage> {
+class _ChangesOpen extends StatefulWidget {
+  const _ChangesOpen(this.page);
+  final PayrollChangesPage page;
+
+  @override
+  State<_ChangesOpen> createState() => _PayrollChangesPageState();
+}
+
+class _PayrollChangesPageState extends State<_ChangesOpen> {
   GetPayrollBankChangesResponse? _list;
   Object? _error;
   String? _said;
@@ -920,7 +1155,7 @@ class _PayrollChangesPageState extends State<PayrollChangesPage> {
   void initState() {
     super.initState();
     unawaited(_load());
-    _heard = widget.live?.events.listen((e) {
+    _heard = widget.page.live?.events.listen((e) {
       if (e is LivePayrollBankChange && (_list?.changes.any((c) => c.id == e.change) ?? false)) unawaited(_load());
     });
   }
@@ -933,21 +1168,20 @@ class _PayrollChangesPageState extends State<PayrollChangesPage> {
 
   Future<void> _load() async {
     try {
-      final l = await widget.auth.api.getPayrollBankChanges();
+      final l = await widget.page.auth.api.getPayrollBankChanges();
       if (mounted) setState(() => (_list = l, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
+  /// Approve it or reject it; one's own request can only be taken back,
+  /// unless they are the company's only approver.
   Future<void> _act(PayrollBankChange c) async {
-    final what = await pickAction(context, title: c.employee ?? 'Account change', note: c.mine ? 'You asked for this, so someone else must approve it.' : null, actions: [
-      if (!c.mine) ('approve', 'Approve with a code', 'b-check', false),
-      ('reject', 'Reject', 'b-x', true),
-    ]);
-    if (!mounted || what == null) return;
-    final r = await showTkSheet<String>(
-        context, (_) => what == 'approve' ? PayrollApproveSheet(auth: widget.auth, change: c) : PayrollRejectSheet(auth: widget.auth, change: c));
+    final auth = widget.page.auth;
+    var r = c.mine && c.onlyApprover != true ? 'reject' : await showTkOpenSheet<String>(context, (_) => PayrollApproveSheet(auth: auth, change: c));
+    if (!mounted) return;
+    if (r == 'reject') r = await showTkOpenSheet<String>(context, (_) => PayrollRejectSheet(auth: auth, change: c));
     if (r != null && mounted) {
       setState(() => _said = r);
       await _load();
@@ -959,30 +1193,44 @@ class _PayrollChangesPageState extends State<PayrollChangesPage> {
     final look = TkLook.of(context);
     final l = _list;
     final approve = l?.may.approve ?? false;
+    final n = l?.changes.length ?? 0;
     return TkPageScreen(
       title: 'Account changes',
-      titleSize: 30,
-      backLabel: widget.backLabel,
-      description: 'New salary accounts wait here until an approver other than whoever asked approves them, with a code Payrolla sends.',
+      backLabel: widget.page.backLabel,
+      description: 'New salary accounts wait here until an approver approves them, with a code Payrolla sends. Whoever asked can’t approve their own, unless they’re the only approver.',
       onRefresh: _load,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'Account changes did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
         if (l == null && _error == null) const TkSkeleton(rows: 3, label: 'Loading…'),
-        if (_said != null) TkCallout(leading: TkSquare('b-check', color: look.lime), title: _said!, subLines: 3, color: look.lime),
-        if (l != null)
-          TkSection(title: 'Waiting', inset: 66, empty: 'No account change is waiting.', children: [
-            for (final c in l.changes)
-              TkListRow(
-                title: c.employee ?? 'Someone',
-                letters: c.employee ?? '?',
-                sub: '${c.accountName}, ${c.bank} ${masked(c.last4)} · ${payrollViaWords(c.via, c.askedBy)}',
-                subLines: 3,
-                chevron: approve,
-                trailing: c.mine ? const CardPill('You asked', CardTone.plain) : null,
-                semanticsLabel: '${c.employee}: ${c.accountName}, ${c.bank} ${masked(c.last4)}, ${payrollViaWords(c.via, c.askedBy)}',
-                onTap: approve ? () => unawaited(_act(c)) : null,
-              ),
-          ]),
+        if (_said != null) TkSaid([_said!]),
+        if (n > 0)
+          TkPageFigure(
+            label: 'New salary accounts',
+            figure: '$n',
+            after: 'waiting',
+            line: l!.changes.any((c) => c.onlyApprover == true) ? 'You’re the only approver, so you can approve your own.' : 'Someone other than whoever asked approves each one.',
+            semanticsLabel: '$n new salary ${n == 1 ? 'account' : 'accounts'} waiting',
+          ),
+        if (l != null && n == 0) const TkEmpty(icon: 'b-bank', title: 'No account change is waiting', line: 'A new salary account waits here until it’s approved.'),
+        if (l != null && n > 0)
+          TkSection(
+            title: 'Waiting',
+            count: n,
+            children: [
+              for (final c in l.changes)
+                TkListRow(
+                  title: c.employee ?? 'Someone',
+                  letters: c.employee ?? '?',
+                  sub: '${c.accountName}\n${c.bank} ${masked(c.last4)}\n${payrollViaWords(c.via, c.askedBy)}',
+                  subLines: 6,
+                  titleLines: 2,
+                  status: c.mine ? 'You asked' : null,
+                  trailing: approve && (!c.mine || c.onlyApprover == true) ? TkInWords(label: 'Decide', semantics: 'Decide ${c.employee ?? 'this'}’s account change', size: 15, onTap: () => unawaited(_act(c))) : null,
+                  semanticsLabel: '${c.employee}: ${c.accountName}, ${c.bank} ${masked(c.last4)}, ${payrollViaWords(c.via, c.askedBy)}${c.mine ? ', you asked' : ''}',
+                  onTap: approve ? () => unawaited(_act(c)) : null,
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -998,14 +1246,13 @@ class MyPayAccountSheet extends StatefulWidget {
   State<MyPayAccountSheet> createState() => _MyPayAccountSheetState();
 }
 
-class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
+class _MyPayAccountSheetState extends State<MyPayAccountSheet> with TkSending {
   final _account = TextEditingController();
   final _code = TextEditingController();
   ListPayrollBanksResponseBanksItem? _bank;
   StartMyBankChangeResponse? _sent;
-  String? _problem;
   bool _needNew = false;
-  bool _busy = false;
+  bool _asking = false;
 
   @override
   void dispose() {
@@ -1017,18 +1264,19 @@ class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
   Future<void> _send() async {
     final digits = _account.text.replaceAll(RegExp(r'[\s-]'), '');
     if (_bank == null || digits.length != 10) {
-      setState(() => _problem = 'Choose the bank and type the 10-digit account number.');
+      setState(() => error = 'Choose the bank and type the 10-digit account number.');
       return;
     }
-    setState(() => (_busy = true, _problem = null));
+    setState(() => (_asking = true, error = null));
     try {
       final r = await widget.auth.api.startMyBankChange(body: StartMyBankChangeRequest(key: payrollKey(), bankCode: _bank!.code, accountNumber: digits));
+      if (!mounted) return;
       _code.clear();
-      if (mounted) setState(() => (_sent = r, _needNew = false));
+      setState(() => (_sent = r, _needNew = false));
     } on Object catch (e) {
-      if (mounted) setState(() => _problem = errorWords(e));
+      if (mounted) setState(() => error = errorWords(e));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _asking = false);
     }
   }
 
@@ -1036,63 +1284,92 @@ class _MyPayAccountSheetState extends State<MyPayAccountSheet> {
     final sent = _sent;
     final code = _code.text.replaceAll(RegExp(r'\D'), '');
     if (sent == null || code.length != 6) return;
-    setState(() => (_busy = true, _problem = null));
-    try {
-      final r = await widget.auth.api.confirmMyBankChange(body: ConfirmMyBankChangeRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()));
-      if (mounted) Navigator.of(context).pop(r.words);
-    } on Object catch (e) {
-      final c = e is ApiError ? e.body['code'] : null;
-      if (mounted) setState(() => (_problem = errorWords(e), _needNew = c == 'code_expired' || c == 'code_locked' || c == 'code_used'));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await sending(() async {
+      try {
+        return (await widget.auth.api.confirmMyBankChange(body: ConfirmMyBankChangeRequest(challengeId: sent.challenge.challengeId, code: code, key: payrollKey()))).words;
+      } on ApiError catch (e) {
+        _needNew = codeIsOver(e);
+        rethrow;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final sent = _sent;
-    return TkFormSheet(
-      title: 'Change my salary account',
-      action: sent == null || _needNew ? (_busy ? 'Checking…' : (_needNew ? 'Send a new code' : 'Continue')) : 'Yes, it’s mine',
-      onAction: _busy ? null : () => unawaited(sent == null || _needNew ? _send() : _confirm()),
-      second: sent != null && !_needNew ? 'Send a new code' : null,
-      onSecond: sent != null && !_needNew && !_busy ? () => unawaited(_send()) : null,
-      children: [
-        if (sent == null) _AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => _bank = b), check: false),
-        if (sent == null)
+    final wait = busy || _asking;
+    if (sent == null) {
+      return TkFormSheet(
+        key: const ValueKey('mypay-account'),
+        fit: true,
+        title: 'Change my salary account',
+        wrong: error,
+        action: _asking ? 'Checking…' : 'Continue',
+        onAction: wait ? null : () => unawaited(_send()),
+        second: 'Cancel',
+        secondUnder: true,
+        onSecond: () => Navigator.of(context).pop(),
+        children: [
+          TkFormGroup(children: [_AccountFields(auth: widget.auth, account: _account, bank: _bank, onBank: (b) => setState(() => (_bank = b, error = null)), check: false)]),
           TkCallout(leading: TkSquare('b-lock', color: look.teal), title: 'A code by text', sub: 'Payrolla checks the account with the bank and texts you a code.', subLines: 3, color: look.teal),
-        if (sent != null) ...[
-          TkCallout(leading: TkSquare('b-bank', color: look.lime), title: '${sent.accountName} ${masked(sent.last4)}', sub: 'Is this your account? ${sent.bank}', subLines: 2, color: look.lime),
-          TkCallout(leading: TkSquare('b-lock', color: look.teal), title: sent.sentTo, sub: 'If this is your account, type the code here.', subLines: 3, color: look.teal),
-          TkFormGroup(children: [
-            TkKitField(
-              label: 'The code from Payrolla',
-              field: false,
-              child: CodeBoxes(key: const ValueKey('mypay-code'), controller: _code, hint: 'The code from Payrolla', onChanged: (_) => setState(() {})),
-            ),
-          ]),
         ],
-        if (_problem != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: _problem!, subLines: 3, color: look.red),
+      );
+    }
+    return TkFormSheet(
+      key: const ValueKey('mypay-mine'),
+      fit: true,
+      title: 'Is this your account?',
+      crumb: 'Change my salary account',
+      action: _asking ? 'Sending…' : (_needNew ? 'Send a new code' : 'Yes, it’s mine'),
+      onAction: wait ? null : () => unawaited(_needNew ? _send() : _confirm()),
+      second: _needNew ? 'Cancel' : 'Send a new code',
+      secondUnder: true,
+      onSecond: wait ? null : () => _needNew ? Navigator.of(context).pop() : unawaited(_send()),
+      children: [
+        TkSheetName(bankNameCase(sent.accountName), line: '${sent.bank} ${masked(sent.last4)}'),
+        const TkOpenLine(dashed: true),
+        PayrollCodeStep(
+          boxKey: const ValueKey('mypay-code'),
+          sentTo: sent.sentTo,
+          line: 'If this is your account, type the code here.',
+          code: _code,
+          wrong: error,
+          onChanged: () => setState(() => error = null),
+        ),
       ],
     );
   }
 }
 
-/// My pay: a staff member's own salary account in Payrolla.
-class MyPayPage extends StatefulWidget {
+/// My pay: a staff member's own salary account in Payrolla, and their
+/// payslips.
+class MyPayPage extends StatelessWidget {
   const MyPayPage({super.key, required this.auth, this.backLabel = 'Back'});
   final Auth auth;
   final String backLabel;
 
+  // The open look.
   @override
-  State<MyPayPage> createState() => _MyPayPageState();
+  Widget build(BuildContext context) => TkOpen(child: _MyPayOpen(this));
 }
 
-class _MyPayPageState extends State<MyPayPage> {
+class _MyPayOpen extends StatefulWidget {
+  const _MyPayOpen(this.page);
+  final MyPayPage page;
+
+  @override
+  State<_MyPayOpen> createState() => _MyPayPageState();
+}
+
+class _MyPayPageState extends State<_MyPayOpen> {
   GetMyPayResponse? _mine;
   Object? _error;
+  GetMyPayslipsResponse? _slips;
+  Object? _slipsError;
   String? _said;
+
+  Auth get _auth => widget.page.auth;
 
   @override
   void initState() {
@@ -1100,17 +1377,28 @@ class _MyPayPageState extends State<MyPayPage> {
     unawaited(_load());
   }
 
-  Future<void> _load() async {
+  Future<void> _load() => Future.wait([_readPay(), _readSlips()]);
+
+  Future<void> _readPay() async {
     try {
-      final m = await widget.auth.api.getMyPay();
+      final m = await _auth.api.getMyPay();
       if (mounted) setState(() => (_mine = m, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
 
+  Future<void> _readSlips() async {
+    try {
+      final r = await _auth.api.getMyPayslips();
+      if (mounted) setState(() => (_slips = r, _slipsError = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _slipsError = e);
+    }
+  }
+
   Future<void> _change() async {
-    final r = await showTkSheet<String>(context, (_) => MyPayAccountSheet(auth: widget.auth));
+    final r = await showTkOpenSheet<String>(context, (_) => MyPayAccountSheet(auth: _auth));
     if (r != null && mounted) {
       setState(() => _said = r);
       await _load();
@@ -1124,16 +1412,18 @@ class _MyPayPageState extends State<MyPayPage> {
     final me = m?.me;
     final bank = _map(me?.bank);
     final waiting = _map(me?.waitingChange);
+    final left = me?.status == 'left';
+    final slips = _slips != null && _slips!.linked ? _slips!.payslips : const <GetMyPayslipsResponsePayslipsItem>[];
     return TkPageScreen(
       title: 'My pay',
-      titleSize: 30,
-      backLabel: widget.backLabel,
+      backLabel: widget.page.backLabel,
       description: 'The account your salary is paid into, as Payrolla has it. A new account waits for your employer to approve it.',
       onRefresh: _load,
+      hero: me != null && slips.isNotEmpty ? MyPayGreen(auth: _auth, slips: slips) : null,
       children: [
         if (_error != null) TkCallout(leading: TkSquare('b-alert', color: look.red), title: 'My pay did not load', sub: errorWords(_error!), subLines: 4, color: look.red),
         if (m == null && _error == null) const TkSkeleton(rows: 2, label: 'Loading…'),
-        if (_said != null) TkCallout(leading: TkSquare('b-check', color: look.lime), title: _said!, subLines: 3, color: look.lime),
+        if (_said != null) TkSaid([_said!]),
         if (m != null && !m.linked)
           TkCallout(
             leading: TkSquare('b-query', color: look.teal),
@@ -1143,28 +1433,37 @@ class _MyPayPageState extends State<MyPayPage> {
             color: look.teal,
           ),
         if (me != null) ...[
-          TkSection(title: 'Salary account', inset: 56, children: [
-            TkListRow(title: _str(bank?['account_name']).isEmpty ? 'No account yet' : bankNameCase(_str(bank?['account_name'])), sub: payrollBankLine(bank), icon: 'b-bank', square: look.lime, chevron: false),
-            if (waiting != null)
-              TkListRow(
-                title: 'Waiting for your employer',
-                sub: '${_str(waiting['account_name'])}, ${_str(waiting['bank'])} ${masked(_str(waiting['last4']))}',
-                icon: 'b-clock',
-                square: look.orange,
-                chevron: false,
-              ),
-            TkListRow(
-              // The title whole; who sets it on its line (the review).
-              title: 'Your phone in Payrolla',
-              sub: '${(me.phone ?? '').isEmpty ? 'None' : me.phone!} · employer sets it',
-              subLines: 2,
-              icon: 'b-phone',
-              square: look.teal,
-              chevron: false,
+          TkSection(
+            title: 'Salary account',
+            inset: 56,
+            lead: TkPaidInto(
+              figure: bank == null ? 'No account yet' : masked(_str(bank['last4'])),
+              words: bank == null,
+              line: bank == null
+                  ? (left ? '' : 'Your salary is paid into it once you add one')
+                  : [if (_str(bank['account_name']).isNotEmpty) bankNameCase(_str(bank['account_name'])), _str(bank['bank'])].join(' · '),
+              act: left ? null : TkInWords(label: 'Change', semantics: 'Change my salary account', size: 15, onTap: () => unawaited(_change())),
             ),
-          ]),
-          if (me.status != 'left') TkCta(label: 'Change my salary account', onTap: () => unawaited(_change())),
-          MyPayslipsSection(auth: widget.auth),
+            children: [
+              if (waiting != null)
+                TkListRow(
+                  title: 'Waiting for your employer',
+                  sub: '${_str(waiting['account_name'])}, ${_str(waiting['bank'])} ${masked(_str(waiting['last4']))}',
+                  subLines: 3,
+                  titleLines: 2,
+                  icon: 'b-clock',
+                  square: look.orange,
+                ),
+              TkListRow(
+                title: 'Your phone in Payrolla',
+                sub: '${(me.phone ?? '').isEmpty ? 'None' : phoneWords(me.phone!)} · your employer sets it',
+                subLines: 2,
+                titleLines: 2,
+                icon: 'b-phone',
+              ),
+            ],
+          ),
+          MyPayslipsSection(auth: _auth, got: _slips, error: _slipsError),
         ],
       ],
     );

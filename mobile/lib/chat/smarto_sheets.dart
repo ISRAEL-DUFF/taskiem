@@ -10,10 +10,10 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
-import '../kit/kit.dart' show tkHint;
-import '../kit/look.dart';
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart';
-import '../kit/modal.dart' show showTkToast;
+import '../kit/notice.dart' show showTkToast;
+import '../kit/open_money.dart';
 import '../kit/sheet.dart';
 import '../kit/tiles.dart';
 import '../theme/look.dart';
@@ -57,7 +57,7 @@ String smartoNameOf(String title) {
 /// some of it was saved is made too.
 Future<String?> newSmarto(BuildContext context, Auth auth, {String title = ''}) async {
   String? made;
-  return await showTkSheet<String>(context, (_) => NewSmartoSheet(auth: auth, title: title, onMade: (n) => made = n)) ?? made;
+  return await showTkOpenSheet<String>(context, (_) => NewSmartoSheet(auth: auth, title: title, onMade: (n) => made = n)) ?? made;
 }
 
 /// One more thing in the Smarto [name] (or a saved thing by that name,
@@ -66,12 +66,12 @@ Future<String?> newSmarto(BuildContext context, Auth auth, {String title = ''}) 
 Future<bool> addToSmarto(BuildContext context, Auth auth, {required String owner, required String id, required String name, required String title, String? group, bool smart = true}) async {
   var what = group;
   if (what == null) {
-    what = await showTkSheet<String>(context, (_) => _WhichThing(name: name, title: title, smart: smart));
+    what = await showTkOpenSheet<String>(context, (_) => _WhichThing(name: name, title: title, smart: smart));
     if (what == null || !context.mounted) return false;
   }
   if (what == 'saved') return editSmarto(context, auth, owner: owner, id: id);
   final api = SavedApi(auth, owner == 'mine');
-  final done = await showTkSheet<bool>(
+  final done = await showTkOpenSheet<bool>(
     context,
     (_) => SmartoDetailSheet(
       api: api,
@@ -99,7 +99,9 @@ Future<bool> editSmarto(BuildContext context, Auth auth, {required String owner,
       showTkToast(context, 'That Smarto is gone.', error: true);
       return true;
     }
-    final changed = await showTkSheet<bool>(context, (_) => SmartoSheet(api: api, smarto: x, others: [for (final o in got.saved) if (o.id != id) o], manage: x.toChange)) ?? false;
+    // Told as it changes: put away with its cross, it says nothing.
+    var changed = false;
+    await showTkOpenSheet<bool>(context, (_) => SmartoSheet(api: api, smarto: x, others: [for (final o in got.saved) if (o.id != id) o], manage: x.toChange, onChanged: () => changed = true));
     if (changed) SavedPicks.saves++;
     return changed;
   } on Object catch (e) {
@@ -120,14 +122,21 @@ class _WhichThing extends StatelessWidget {
   final bool smart;
 
   @override
-  Widget build(BuildContext context) => TkFormSheet(
+  Widget build(BuildContext context) => TkSheet(
     title: 'Add to $title',
-    crumb: '@$name',
-    action: smart ? 'Something saved already' : 'Not now',
-    onAction: () => Navigator.of(context).pop(smart ? 'saved' : null),
-    children: [
-      TkTileGrid([for (final k in smartoTiles) TkFactTile(tone: k.tone, icon: k.icon, what: k.what, onTap: () => Navigator.of(context).pop(k.group))]),
-    ],
+    at: '@$name',
+    fit: true,
+    body: ListView(
+      shrinkWrap: true,
+      padding: EdgeInsets.fromLTRB(20, 8, 20, 18 + MediaQuery.paddingOf(context).bottom),
+      children: [
+        TkTileGrid([for (final k in smartoTiles) TkFactTile(tone: k.tone, icon: k.icon, what: k.what, onTap: () => Navigator.of(context).pop(k.group))]),
+        if (smart) ...[
+          const SizedBox(height: 14),
+          TkListRow(title: 'Something saved already', sub: 'From what you saved before', icon: 'b-bookmark', onTap: () => Navigator.of(context).pop('saved')),
+        ],
+      ],
+    ),
   );
 }
 
@@ -145,7 +154,7 @@ class NewSmartoSheet extends StatefulWidget {
   State<NewSmartoSheet> createState() => _NewSmartoSheetState();
 }
 
-class _NewSmartoSheetState extends State<NewSmartoSheet> {
+class _NewSmartoSheetState extends State<NewSmartoSheet> with TkSending {
   late final _title = TextEditingController(text: widget.title);
   final _known = <String, SmartoDetail>{};
 
@@ -163,7 +172,8 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
   @override
   void initState() {
     super.initState();
-    _title.addListener(() => setState(() {}));
+    // Put right as they type: what was wrong is no longer said.
+    _title.addListener(() => setState(() => _error = null));
   }
 
   @override
@@ -174,7 +184,7 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
 
   Future<void> _fill(String group) async {
     if (_busy || _done.contains(group)) return;
-    final d = await showTkSheet<SmartoDetail>(
+    final d = await showTkOpenSheet<SmartoDetail>(
       context,
       (_) => SmartoDetailSheet(api: SavedApi(widget.auth, _mine), group: group, crumb: _title.text.trim().isEmpty ? 'New Smarto' : _title.text.trim(), action: 'Done', had: _known[group]),
     );
@@ -190,7 +200,8 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
     if (problem != null) return setState(() => _error = problem);
     setState(() => (_busy = true, _error = null));
     final api = SavedApi(widget.auth, _mine);
-    try {
+    final route = ModalRoute.of(context);
+    Future<String> all() async {
       for (final k in smartoTiles) {
         final d = _known[k.group];
         if (d == null || _done.contains(k.group)) continue;
@@ -199,7 +210,12 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
         _done.add(k.group);
         widget.onMade?.call(name);
       }
-      if (mounted) Navigator.of(context).pop(name);
+      return name;
+    }
+
+    try {
+      await keeping(all());
+      if (mounted && (route?.isActive ?? true)) Navigator.of(context).pop(name);
     } on Object catch (e) {
       if (!mounted) return;
       final taken = e is ApiError && _done.isEmpty && e.has('name_taken');
@@ -218,14 +234,16 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final name = smartoNameOf(_title.text);
+    Widget asked(String words) => tkOnLine(Text(words, style: tkText(size: 14, weight: 500, lineHeight: 1.35, color: t.muted)));
     final business = widget.auth.me?.tenantName ?? 'The business';
     return TkFormSheet(
       title: 'New Smarto',
       crumb: 'One name for everything about someone',
       action: _busy ? 'Saving…' : 'Save Smarto',
       onAction: _busy ? null : _save,
+      fit: true,
+      wrong: _error,
       children: [
         TkFormGroup(
           children: [
@@ -236,21 +254,22 @@ class _NewSmartoSheetState extends State<NewSmartoSheet> {
             ),
           ],
         ),
-        Text('What do you know about them?', style: tkText(size: 13.5, weight: 500, color: t.muted)),
-        TkTileGrid([
+        asked('What do you know about them?'),
+        tkOnLine(TkTileGrid([
           for (final k in smartoTiles)
             TkFactTile(key: ValueKey('smarto-${k.group}'), tone: k.tone, icon: k.icon, what: _done.contains(k.group) ? '${k.what}, saved' : k.what, title: _known[k.group]?.shown, onTap: _busy ? null : () => unawaited(_fill(k.group))),
-        ]),
-        Text('One is enough. The rest can come later.', style: tkHint(t)),
+        ])),
+        const TkQuiet('One is enough. The rest can come later.'),
         if (_choose && _done.isEmpty)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          TkFormGroup(
             children: [
-              Text('Who can see it?', style: tkText(size: 13.5, weight: 500, color: t.muted)),
-              TkChips<bool>(label: 'Who can see it', chips: [(false, business), (true, 'Only me')], on: _mine, onPick: (v) => setState(() => _mine = v), padding: const EdgeInsets.only(top: 8)),
+              TkKitField(
+                label: 'Who can see it?',
+                field: false,
+                child: TkChoiceChips<bool>(label: 'Who can see it', chips: [(false, business), (true, 'Only me')], on: _mine, onPick: (v) => setState(() => _mine = v)),
+              ),
             ],
           ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }
@@ -270,7 +289,7 @@ class SmartoDetailSheet extends StatefulWidget {
   State<SmartoDetailSheet> createState() => _SmartoDetailSheetState();
 }
 
-class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
+class _SmartoDetailSheetState extends State<SmartoDetailSheet> with TkSending {
   late final _k = smartoTiles.firstWhere((k) => k.group == widget.group);
   late final _one = TextEditingController(text: switch (widget.group) {
     'account' => widget.had?.body.accountNumber,
@@ -281,12 +300,17 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
   late final _area = TextEditingController(text: widget.had?.body.details?['area'] as String? ?? '');
   SavedBanks? _banks;
   SavedBank? _bank;
-  bool _busy = false;
   String? _error;
+
+  /// Why the banks did not load: a press on Bank asks again.
+  String? _bankError;
 
   @override
   void initState() {
     super.initState();
+    for (final c in [_one, _area]) {
+      c.addListener(_touched);
+    }
     if (widget.group == 'account') unawaited(_loadBanks());
   }
 
@@ -297,19 +321,28 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
     super.dispose();
   }
 
+  /// Put right as they type: what was wrong is no longer said.
+  void _touched() {
+    if (_error != null || error != null) setState(() => _error = error = null);
+  }
+
   Future<void> _loadBanks() async {
+    if (_bankError != null) setState(() => _bankError = null);
     try {
       final b = await widget.api.banks();
       final had = widget.had?.body;
       if (mounted) setState(() => (_banks = b, _bank = had == null ? null : b.banks.where((x) => x.name == had.bankName).firstOrNull));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = sayFailure(e));
+      if (mounted) setState(() => _bankError = sayFailure(e));
     }
   }
 
   Future<void> _pickBank() async {
     final list = _banks;
-    if (list == null) return;
+    if (list == null) {
+      if (_bankError != null) unawaited(_loadBanks());
+      return;
+    }
     final v = await pickOneOf(
       context,
       title: 'Bank',
@@ -317,7 +350,7 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
       choices: [for (final b in list.banks) ('${b.code}|${b.name}', b.name, '')],
       searchHint: list.banks.length > 8 ? 'Find the bank: guaranty, kuda…' : null,
     );
-    if (v != null && mounted) setState(() => _bank = list.banks.firstWhere((b) => '${b.code}|${b.name}' == v));
+    if (v != null && mounted) setState(() => (_bank = list.banks.firstWhere((b) => '${b.code}|${b.name}' == v), _error = null));
   }
 
   /// What was typed, or what is wrong with it.
@@ -349,23 +382,22 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
     if (d == null) return setState(() => _error = problem);
     final save = widget.save;
     if (save == null) return Navigator.of(context).pop(d);
-    setState(() => (_busy = true, _error = null));
-    try {
+    _error = null;
+    await sending(() async {
       await save(d);
-      if (mounted) Navigator.of(context).pop(true);
-    } on Object catch (e) {
-      if (mounted) setState(() => (_busy = false, _error = sayFailure(e)));
-    }
+      return true;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     return TkFormSheet(
       title: _k.ask,
       crumb: widget.crumb,
-      action: _busy ? 'Saving…' : widget.action,
-      onAction: _busy ? null : _go,
+      fit: true,
+      wrong: _error ?? error ?? _bankError,
+      action: busy ? 'Saving…' : widget.action,
+      onAction: busy ? null : _go,
       children: [
         TkFormGroup(
           children: switch (widget.group) {
@@ -373,19 +405,18 @@ class _SmartoDetailSheetState extends State<SmartoDetailSheet> {
               TkKitField(
                 label: 'Bank',
                 field: false,
-                child: TkPickBox(label: 'Bank', shown: _banks == null ? 'Loading the banks…' : (_bank?.name ?? 'Choose the bank'), onTap: _pickBank),
+                child: TkPickBox(label: 'Bank', shown: _banks == null ? (_bankError == null ? 'Loading the banks…' : 'Load the banks again') : (_bank?.name ?? 'Choose the bank'), empty: _bank == null, onTap: _pickBank),
               ),
-              TkKitField(label: 'Account number', hint: '10 digits', child: TkTextBox(controller: _one, digits: 10)),
+              TkKitField(label: 'Account number', child: TkTextBox(controller: _one, digits: 10, hint: '10 digits')),
             ],
-            'phone' => [TkKitField(label: 'Phone number', hint: 'For airtime, delivery and invoices', child: TkTextBox(controller: _one, phone: true, max: 20))],
-            'email' => [TkKitField(label: 'Email', hint: 'Where their invoices go', child: TkTextBox(controller: _one, plain: true, max: 200))],
+            'phone' => [TkKitField(label: 'Phone number', hint: 'For airtime, delivery and invoices', child: TkTextBox(controller: _one, phone: true, max: 20, hint: '0803 123 4567'))],
+            'email' => [TkKitField(label: 'Email', hint: 'Where their invoices go', child: TkTextBox(controller: _one, plain: true, email: true, max: 200, hint: 'name@example.com'))],
             _ => [
-              TkKitField(label: 'Street and number', hint: 'Such as 12 Allen Avenue', child: TkTextBox(controller: _one, max: 200)),
-              TkKitField(label: 'Area', hint: 'Such as Ikeja', child: TkTextBox(controller: _area, max: 80)),
+              TkKitField(label: 'Street and number', child: TkTextBox(controller: _one, max: 200, hint: 'Such as 12 Allen Avenue')),
+              TkKitField(label: 'Area (optional)', child: TkTextBox(controller: _area, max: 80, hint: 'Such as Ikeja')),
             ],
           },
         ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red),
       ],
     );
   }

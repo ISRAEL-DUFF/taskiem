@@ -184,7 +184,7 @@ void main() {
     await t.pump();
     await f.hold(1.2);
     await f.tap(find.bySemanticsLabel('Counter $_ref'), then: 1.0);
-    final boxes = find.descendant(of: find.byType(DealActions), matching: find.byType(EditableText));
+    final boxes = find.descendant(of: find.byType(DealSlip), matching: find.byType(EditableText));
     f.say('She types ₦3,600,000. Taskiem shows it is 3% off.');
     await f.tap(boxes.first, then: 0.2);
     await f.keyboard(true);

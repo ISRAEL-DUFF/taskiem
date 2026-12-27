@@ -339,15 +339,20 @@ void main() {
       ],
     );
     await seeInThread(t, find.text('Open orders'));
-    expect(find.text("Today's orders · updates live"), findsOneWidget);
-    expect(find.text('214 orders · ₦1,284,000'), findsOneWidget, reason: "the bar's live counts, not the card's own");
-    expect(find.text('120 orders · ₦700,000'), findsNothing);
+    expect(find.text("Today's orders"), findsOneWidget);
+    expect(find.text('updates live'), findsOneWidget);
+    expect(find.text('214 orders'), findsOneWidget, reason: "the bar's live counts, not the card's own");
+    expect(find.text('₦1,284,000'), findsOneWidget);
+    expect(find.text('120 orders'), findsNothing);
+    expect(find.text('₦700,000'), findsNothing);
     expect(find.bySemanticsLabel('Need you: 3'), findsOneWidget);
     expect(find.bySemanticsLabel('Preparing: 41'), findsOneWidget);
     expect(find.bySemanticsLabel('Ready: 18'), findsOneWidget);
     expect(find.bySemanticsLabel('On the way: 9'), findsOneWidget);
-    expect(find.text('143 done · 4 cancelled'), findsOneWidget);
-    await t.runAsync(() => Scrollable.ensureVisible(t.element(find.text("Today's orders · updates live")), alignment: 0.04));
+    expect(find.text('143'), findsOneWidget, reason: 'done');
+    expect(find.text('Cancelled'), findsOneWidget);
+    expect(find.text('4'), findsOneWidget);
+    await t.runAsync(() => Scrollable.ensureVisible(t.element(find.text("Today's orders")), alignment: 0.04));
     await t.pump(const Duration(milliseconds: 400));
     await looks(t, 'taskiem-order-day');
 
@@ -355,7 +360,7 @@ void main() {
     orders = 215;
     await t.pump(ordersTodayEvery);
     await settle(t);
-    expect(find.text('215 orders · ₦1,284,000'), findsOneWidget);
+    expect(find.text('215 orders'), findsOneWidget);
 
     await t.tap(find.text('Open orders'));
     await t.pump();
@@ -363,7 +368,8 @@ void main() {
 
     await seeInThread(t, find.text("Monday's orders"));
     expect(find.text('Closed'), findsOneWidget);
-    expect(find.text('188 orders · ₦1,021,500'), findsOneWidget);
+    expect(find.text('188 orders'), findsOneWidget);
+    expect(find.text('₦1,021,500'), findsOneWidget);
     expect(find.text('182 done · 4 cancelled'), findsOneWidget);
   });
 
@@ -377,7 +383,8 @@ void main() {
     );
     await seeInThread(t, find.text("Wednesday's orders"));
     expect(find.text("Wednesday's orders"), findsOneWidget);
-    expect(find.text('120 orders · ₦700,000'), findsOneWidget, reason: 'its own counts, not the bar’s');
+    expect(find.text('120 orders'), findsOneWidget, reason: 'its own counts, not the bar’s');
+    expect(find.text('₦700,000'), findsOneWidget);
     expect(find.textContaining('updates live'), findsNothing);
     expect(find.text('Open orders'), findsNothing);
     expect(find.text('Closed'), findsNothing, reason: 'not closed yet');

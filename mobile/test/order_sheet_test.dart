@@ -11,9 +11,12 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/chat/buyer.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/order_sheet.dart';
+import 'package:taskiem/kit/kit.dart' show TkAppLook;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
+import 'looks.dart';
 import 'support.dart';
 import 'treat_fixture.dart';
 
@@ -184,7 +187,7 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: OrderSheet(chats: chats, link: 'L1', business: 'Bayo Rice Mills', browse: browse, start: start, onSent: onSent),
+        home: TkAppLook(child: TkOpen(child: OrderSheet(chats: chats, link: 'L1', business: 'Bayo Rice Mills', browse: browse, start: start, onSent: onSent))),
       ),
     );
     await settle(t);
@@ -202,9 +205,7 @@ void main() {
     expect(find.text('1 item in your order'), findsOneWidget);
     expect(find.text('₦90,000'), findsOneWidget);
     // Not available: no +.
-    await t.tap(find.bySemanticsLabel('One more Ijebu gari'));
-    await t.pump();
-    expect(find.text('1 item in your order'), findsOneWidget);
+    expect(find.bySemanticsLabel('One more Ijebu gari'), findsNothing);
 
     await t.tap(find.bySemanticsLabel('Review order'));
     await settle(t);
@@ -217,6 +218,7 @@ void main() {
     // The server's first suggestion for the name is pre-selected (H2
     // g-label-pre): Packaging, the business's own.
     expect(find.text('Packaging'), findsOneWidget);
+    await looks(t, 'order-from-review');
     await t.tap(find.bySemanticsLabel(RegExp('^Keep track of it: Ofada rice')));
     await t.pump();
     await t.tap(find.bySemanticsLabel(RegExp('^Label for Ofada rice')));
@@ -253,14 +255,18 @@ void main() {
     expect(find.text('1 item in your order'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Review order'));
     await settle(t);
-    expect(find.text('Your offer'), findsOneWidget);
-    await t.enterText(find.bySemanticsLabel(RegExp('Your price for the whole order')), '40k');
+    await t.enterText(find.bySemanticsLabel(RegExp('Your price for all of it')), '40k');
     await t.pump();
     expect(find.text('An offer is under their price, ₦30,000.'), findsOneWidget);
-    await t.enterText(find.bySemanticsLabel(RegExp('Your price for the whole order')), '27k');
+    await t.enterText(find.bySemanticsLabel(RegExp('Your price for all of it')), '27k');
     await t.pump();
     expect(find.text('10% off their price'), findsOneWidget);
     expect(find.bySemanticsLabel('Send offer'), findsOneWidget);
+    // Or so much under it, in one tap.
+    await t.tap(find.bySemanticsLabel('15% off'));
+    await t.pump();
+    expect(find.text('15% off their price'), findsOneWidget);
+    await looks(t, 'order-from-offer');
     // Their price instead; then a quote.
     await t.tap(find.bySemanticsLabel('Pay their price instead'));
     await t.pump();
@@ -302,7 +308,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Choose sizes of Jute sack'));
     await t.pumpAndSettle();
     final s = find.bySemanticsLabel(RegExp(r'^S: how many'));
-    await t.tap(s);
+    await t.tap(s, warnIfMissed: false);
     await t.pump();
     t.testTextInput.enterText('1');
     await t.pump();
@@ -311,14 +317,28 @@ void main() {
     t.testTextInput.enterText('12');
     await t.pump();
     expect(FocusManager.instance.primaryFocus, same(focused));
+    await looks(t, 'order-from-sizes');
+    // On a sheet of their own: in the order once added.
+    await t.tap(find.bySemanticsLabel(RegExp('^Add 12 sacks')));
+    await t.pumpAndSettle();
     expect(find.text('12 sacks in 1 size or colour'), findsOneWidget);
-    // The bag emptied, and filled again from the last order: L's box says 4.
+    // Taken off again, and filled from the last order: L's box says 4.
+    await t.tap(find.bySemanticsLabel('Choose sizes of Jute sack'));
+    await t.pumpAndSettle();
+    await t.tap(s, warnIfMissed: false);
+    await t.pump();
     t.testTextInput.enterText('');
     await t.pump();
-    await t.tap(find.bySemanticsLabel(RegExp('^Same as last time')));
+    await t.tap(find.bySemanticsLabel('Take it off the order'));
+    await t.pumpAndSettle();
+    expect(find.text('Nothing yet'), findsOneWidget);
+    await looks(t, 'order-from');
+    await t.tap(find.bySemanticsLabel('Add the same as last time'));
     await t.pump();
-    expect(find.text('4'), findsWidgets);
     expect(find.text('4 sacks in 1 size or colour'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Choose sizes of Jute sack'));
+    await t.pumpAndSettle();
+    expect(find.text('4'), findsWidgets);
   });
 
   testWidgets('a remembered item asks nothing', (t) async {
@@ -326,7 +346,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Review order'));
     await settle(t);
     expect(find.text('How should we treat it?'), findsNothing);
-    expect(find.text('Add to stock: Rice · Packaging'), findsOneWidget);
+    expect(find.text('Add to stock, into Rice · Packaging'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Place order'));
     await settle(t);
     expect(bodies.single, '{"lines":[{"seller_item_id":"beans","quantity":1}],"note":""}', reason: 'as remembered: nothing said');
