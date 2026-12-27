@@ -60,6 +60,72 @@ ALTER FUNCTION taskiem_ops_staff_off(uuid, uuid) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_ops_staff_invite(text, text, text, text[]), taskiem_ops_staff_off(uuid, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_ops_staff_invite(text, text, text, text[]), taskiem_ops_staff_off(uuid, uuid) TO taskiem_app;
 
+-- A new link ends the ones before it.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION taskiem_ops_enrol_issue(p_email text, p_token_hash bytea, p_ttl interval, p_by text)
+RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  SELECT id INTO v_id FROM operators WHERE email = lower(trim(p_email)) AND status = 'active';
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'no active operator %', p_email USING ERRCODE = 'P0002';
+  END IF;
+  IF p_ttl > interval '7 days' THEN
+    RAISE EXCEPTION 'an enrolment link lasts at most 7 days' USING ERRCODE = '22023';
+  END IF;
+  -- The last link is the only one: one that went astray stops working.
+  UPDATE operator_enrolments SET used_at = now() WHERE operator_id = v_id AND used_at IS NULL;
+  INSERT INTO operator_enrolments (token_hash, operator_id, created_by, expires_at) VALUES (p_token_hash, v_id, p_by, now() + p_ttl);
+  RETURN v_id;
+END
+$$;
+-- +goose StatementEnd
+
+-- An id finds the business it is, and never one with that id in its name.
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION taskiem_ops_tenants(p_query text, p_limit int, p_offset int)
+RETURNS TABLE (id uuid, name text, parent_id uuid, status text, created_at timestamptz, plan_id text, subscription_status text, pool text, kind text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT t.id, t.name, t.parent_id, t.status, t.created_at, s.plan_id, s.status, taskiem_tenant_worker_pool(t.id), t.kind
+    FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id
+   WHERE COALESCE(p_query, '') = '' OR t.id::text = lower(p_query) OR (p_query !~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' AND t.name ILIKE '%' || p_query || '%')
+   ORDER BY t.created_at DESC, t.id
+   LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 500)
+  OFFSET GREATEST(COALESCE(p_offset, 0), 0)
+$$;
+-- +goose StatementEnd
+
 -- +goose Down
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION taskiem_ops_tenants(p_query text, p_limit int, p_offset int)
+RETURNS TABLE (id uuid, name text, parent_id uuid, status text, created_at timestamptz, plan_id text, subscription_status text, pool text, kind text)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT t.id, t.name, t.parent_id, t.status, t.created_at, s.plan_id, s.status, taskiem_tenant_worker_pool(t.id), t.kind
+    FROM tenants t LEFT JOIN subscriptions s ON s.tenant_id = t.id
+   WHERE COALESCE(p_query, '') = '' OR t.id::text = lower(p_query) OR t.name ILIKE '%' || p_query || '%'
+   ORDER BY t.created_at DESC, t.id
+   LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 500)
+  OFFSET GREATEST(COALESCE(p_offset, 0), 0)
+$$;
+-- +goose StatementEnd
+-- +goose StatementBegin
+CREATE OR REPLACE FUNCTION taskiem_ops_enrol_issue(p_email text, p_token_hash bytea, p_ttl interval, p_by text)
+RETURNS uuid LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  SELECT id INTO v_id FROM operators WHERE email = lower(trim(p_email)) AND status = 'active';
+  IF v_id IS NULL THEN
+    RAISE EXCEPTION 'no active operator %', p_email USING ERRCODE = 'P0002';
+  END IF;
+  IF p_ttl > interval '7 days' THEN
+    RAISE EXCEPTION 'an enrolment link lasts at most 7 days' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO operator_enrolments (token_hash, operator_id, created_by, expires_at) VALUES (p_token_hash, v_id, p_by, now() + p_ttl);
+  RETURN v_id;
+END
+$$;
+-- +goose StatementEnd
 DROP FUNCTION taskiem_ops_staff_off(uuid, uuid);
 DROP FUNCTION taskiem_ops_staff_invite(text, text, text, text[]);

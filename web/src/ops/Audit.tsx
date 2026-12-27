@@ -52,7 +52,9 @@ export function Audit() {
   const q = { by: params.get("by") ?? "", action: params.get("action") ?? "", about: params.get("about") ?? "" };
   const query = new URLSearchParams({ ...q, limit: "100" }).toString();
   const [f, setF] = useState(q);
-  const { data, error } = useLoad(() => opsGet<Found>(`/audit?${query}`), [query]);
+  const { data, error } = useLoad(async () => ({ ...(await opsGet<Found>(`/audit?${query}`)), query }), [query]);
+  // Until a new search answers, the list is still the last one's.
+  const settled = data?.query === query;
   // Older pages, of the search they were asked for.
   const [paged, setPaged] = useState<{ query: string; entries: AuditEntry[]; more: boolean } | null>(null);
   const older = paged?.query === query ? paged : null;
@@ -145,7 +147,7 @@ export function Audit() {
           </tbody>
         </table>
       )}
-      {more && !error && (
+      {more && settled && !error && (
         <button style={{ marginTop: 16 }} disabled={busy} onClick={() => void next()}>
           Show older
         </button>

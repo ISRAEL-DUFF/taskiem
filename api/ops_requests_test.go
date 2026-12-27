@@ -54,12 +54,25 @@ func TestASecondPersonApproves(t *testing.T) {
 	sup.must(400, "POST", "/v1/ops/requests", map[string]any{"kind": "business.delete", "target": id, "reason": "x"})
 	sup.askTo(sk, 404, "business.suspend", uuid.NewString(), "x", nil)
 	sup.askTo(sk, 409, "business.resume", id, "it is not suspended", nil)
+	sup.askTo(sk, 400, "business.suspend", id, "a\x00b", nil)
 	q := sup.askTo(sk, 201, "business.suspend", id, "Selling fake phones", nil)
 	sup.askTo(sk, 409, "business.suspend", strings.ToUpper(id), "again", nil)
 	w.srv.WaitBackground()
 	if s := toJSON(mail.all()); !strings.Contains(s, "a request waits for you") || !strings.Contains(s, "mod@taskiem.test") ||
 		strings.Contains(s, "eng@taskiem.test") || strings.Contains(s, "Acme") || strings.Contains(s, "fake phones") {
 		t.Errorf("who was told, and what: %s", s)
+	}
+
+	// A business with another's id in its name does not hide it, and who gave
+	// a badge is for those who look after them.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO tenants (id, name, plan_id) SELECT gen_random_uuid(), 'Not '||id, plan_id FROM tenants WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if out := sup.must(200, "GET", "/v1/ops/tenants/"+id, nil); out["verification"] != nil {
+		t.Errorf("Support reads badge records: %v", out["verification"])
+	}
+	if out := mod.must(200, "GET", "/v1/ops/tenants/"+id, nil); out["verification"] == nil {
+		t.Error("a Moderator does not")
 	}
 
 	// Each sees what concerns them.
@@ -161,10 +174,34 @@ func TestRequestsThatEndOtherwise(t *testing.T) {
 	if err := ops.Disable(ctx, w.env.Store.Pool, "fin@taskiem.test", "cli:test"); err != nil {
 		t.Fatal(err)
 	}
-	if out := mod.decide(mk, 409, q, "approve", ""); !strings.Contains(out["error"].(string), "turned off") {
-		t.Errorf("asked by someone turned off: %v", out)
+	// It ended with them, and stays so if they come back.
+	if n := mod.requests("waiting"); len(n) != 0 {
+		t.Errorf("asked by someone turned off: %v", n)
 	}
-	mod.decide(mk, 200, q, "refuse", "They left")
+	if _, err := ops.Add(ctx, w.env.Store.Pool, "fin@taskiem.test", "", "cli:test", ops.Finance); err != nil {
+		t.Fatal(err)
+	}
+	mod.decide(mk, 409, q, "approve", "")
+
+	// Asked by someone who may not ask for it any more.
+	fin = opsSignIn(t, w, fk, 200)
+	q = ask()
+	if err := ops.SetRoles(ctx, w.env.Store.Pool, "fin@taskiem.test", []ops.Role{ops.Content}, "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	if out := mod.decide(mk, 409, q, "approve", ""); !strings.Contains(out["error"].(string), "may not ask") {
+		t.Errorf("asked by someone moved: %v", out)
+	}
+	mod.decide(mk, 200, q, "refuse", "They moved")
+
+	// Nobody else to approve it.
+	if err := ops.SetRoles(ctx, w.env.Store.Pool, "fin@taskiem.test", []ops.Role{ops.Finance}, "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ops.Disable(ctx, w.env.Store.Pool, "mod@taskiem.test", "cli:test"); err != nil {
+		t.Fatal(err)
+	}
+	fin.askTo(fk, 409, "business.suspend", id, "x", nil)
 	var status string
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1`, id).Scan(&status); err != nil || status != "active" {
 		t.Errorf("the business is %s (%v)", status, err)

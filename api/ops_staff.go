@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -213,7 +214,7 @@ func (s *Server) opsStaffOff(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.mailStaff(ctx, to, "Taskiem staff: someone was turned off",
-			fmt.Sprintf("%s turned off %s. They are signed out.\n\nWhy is in the console: %s/ops/staff\n", o.Email, email, strings.TrimRight(s.PublicURL, "/")))
+			fmt.Sprintf("%s turned off %s. They are signed out.\n\nWhy is in the platform audit: %s/ops/audit?action=operator.disable&about=%s\n", o.Email, email, strings.TrimRight(s.PublicURL, "/"), url.QueryEscape(email)))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "disabled"})
 }

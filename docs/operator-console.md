@@ -51,7 +51,8 @@ Some changes take two people: one asks, another approves, each with their passke
 
 - **Nobody approves their own request**, whatever their role. The person who asked can take it back.
 - The approver reads who asked, for what and why. Approving does it at once, in the same transaction: if it can no longer be done, it says so and nothing changes. Refusing needs a reason.
-- A request **lapses after 7 days**, and cannot be approved once the person who asked has been turned off. The same thing waits only once.
+- A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once.
+- It is refused at once when nobody else could approve it.
 - Everyone who may decide is told by email that a request waits, with who asked and what kind; whom it is about is in the console only. The person who asked is told what was decided.
 - Both steps are in the platform audit chain (`ops.request.ask`, `ops.request.approved`, `ops.request.refused`, `ops.request.withdrawn`), and the business's own log says who asked for what was done to it.
 
@@ -67,12 +68,12 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 
 **Staff** lists everyone with an account, for Owners. It needs two Owners: with one, the page says how to add the second from the CLI.
 
-- **Invite someone**: their name, work email, roles and why. Once another Owner approves, they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves, they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, which ends the one before, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
 - **Change roles**: another Owner approves, and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
-- **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and nothing they asked for can be approved. The other Owners are told by email. Nobody turns themselves off, so an Owner is always left.
+- **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email. Nobody turns themselves off, so an Owner is always left.
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
 
-A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): the other has nobody to approve it.
+A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): nobody else could approve it.
 
 ## The record
 

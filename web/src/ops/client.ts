@@ -92,6 +92,8 @@ export interface OpsRequest {
   note: string;
   /** They asked for it: they can take it back, never decide it. */
   mine: boolean;
+  /** It would change their own role: they have no part in deciding it. */
+  about_you: boolean;
   /** Their role decides it. */
   decides: boolean;
 }

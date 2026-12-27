@@ -21,6 +21,7 @@ type Request struct {
 	AskedBy       string          `json:"asked_by"`
 	AskedByID     uuid.UUID       `json:"-"`
 	AskedByActive bool            `json:"asked_by_active"`
+	AskedByRoles  []Role          `json:"-"`
 	AskedAt       time.Time       `json:"asked_at"`
 	ExpiresAt     time.Time       `json:"expires_at"`
 	State         string          `json:"state"` // waiting, approved, refused, withdrawn, lapsed
@@ -53,7 +54,7 @@ func OneRequest(ctx context.Context, q querier, id uuid.UUID) (Request, error) {
 }
 
 func requests(ctx context.Context, q querier, waiting *bool, id *uuid.UUID) ([]Request, error) {
-	rows, err := q.Query(ctx, `SELECT id, kind, target, target_name, detail, reason, asked_by, asked_by_id, asked_by_active, asked_at, expires_at,
+	rows, err := q.Query(ctx, `SELECT id, kind, target, target_name, detail, reason, asked_by, asked_by_id, asked_by_active, asked_by_roles, asked_at, expires_at,
 		state, decided_by, decided_at, note FROM taskiem_ops_requests($1, $2)`, waiting, id)
 	if err != nil {
 		return nil, err
@@ -70,11 +71,17 @@ func AskTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Request
 	return id, AuditTx(ctx, tx, actor, "ops.request.ask", q.Target, map[string]any{"request": id, "kind": q.Kind, "detail": q.Detail, "reason": q.Reason})
 }
 
-// DecideTx marks a request approved, refused or withdrawn, with its audit
-// entry; what an approved one asks for is done in the same transaction.
-func DecideTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Request, state, note string) error {
+// DecideTx marks a request approved, refused or withdrawn, does what do
+// does, if anything, and adds the audit entry: all of it or none. The entry
+// comes last, as everywhere else: the chain is the last thing locked.
+func DecideTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Request, state, note string, do func() error) error {
 	if _, err := tx.Exec(ctx, `SELECT taskiem_ops_request_decide($1, $2, $3, $4)`, q.ID, state, by, note); err != nil {
 		return err
+	}
+	if do != nil {
+		if err := do(); err != nil {
+			return err
+		}
 	}
 	return AuditTx(ctx, tx, actor, "ops.request."+state, q.Target, map[string]any{"request": q.ID, "kind": q.Kind, "asked_by": q.AskedBy, "note": note})
 }

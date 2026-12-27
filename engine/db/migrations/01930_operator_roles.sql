@@ -91,6 +91,8 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_operator_add(text, text, text, text[]), ta
   taskiem_ops_session(bytea) TO taskiem_app;
 
 -- +goose Down
+-- Everyone active may do everything again, and going up once more makes each
+-- an Owner: give them their roles again (taskiem operators role).
 DROP FUNCTION taskiem_ops_session(bytea);
 DROP FUNCTION taskiem_ops_operators();
 DROP FUNCTION taskiem_ops_operator_roles(text, text[]);

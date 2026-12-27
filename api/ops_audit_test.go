@@ -101,4 +101,7 @@ func TestSearchingTheRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.must(422, "GET", "/v1/ops/audit?about=shop", nil)
+	for _, bad := range []string{"by=%00", "about=%00", "action=%ff", "about=%ff"} {
+		owner.must(400, "GET", "/v1/ops/audit?"+bad, nil)
+	}
 }

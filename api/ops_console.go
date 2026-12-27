@@ -59,6 +59,12 @@ func (s *Server) opsDBFail(w http.ResponseWriter, r *http.Request, err error) {
 		case "55000":
 			writeErr(w, http.StatusConflict, pe.Message)
 			return
+		case "40P01":
+			writeErr(w, http.StatusConflict, "someone else was changing this at the same moment: try again")
+			return
+		case "22021", "22P05":
+			writeErr(w, http.StatusBadRequest, "the text has a character that cannot be kept")
+			return
 		}
 	}
 	s.fail(w, r, err)
@@ -558,7 +564,7 @@ func (s *Server) opsTenantAction(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNotFoundTenant):
 		writeErr(w, http.StatusNotFound, "no such organisation")
 	case err != nil:
-		s.fail(w, r, err)
+		s.opsDBFail(w, r, err)
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"id": tenant, "status": opsTenantStatus[action]})
 	}
@@ -690,7 +696,11 @@ func (s *Server) opsTenant(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts), "verification": checked})
+	out := map[string]any{"tenant": row, "subscription": sub, "limits": limits, "areas": areaRows(parts)}
+	if ops.Can(o.Roles, ops.Trust) { // who gave a badge, who took it away and why
+		out["verification"] = checked
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // --- the platform audit chain ---

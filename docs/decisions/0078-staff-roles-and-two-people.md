@@ -30,4 +30,5 @@ Support and finance people join Taskiem in the next six months. Every operator c
 
 - Two Owners are needed before the console can invite anyone.
 - Everyone who had an account becomes an Owner, and is given less by hand.
+- Rolling back past migration 01930 gives everyone active full access again, and going forward once more makes each an Owner: give them their roles again.
 - A new page is invisible to staff until someone gives it to a role.

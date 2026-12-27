@@ -89,7 +89,13 @@ func TestOwnersManageStaff(t *testing.T) {
 	if got := toJSON(chidi.must(200, "GET", "/v1/ops/me", nil)["operator"].(map[string]any)["roles"]); got != `["engineer"]` {
 		t.Errorf("their next click: %s", got)
 	}
+	// Of two Owners, neither can have the other's role changed here.
+	ada.askTo(ak, 409, "staff.roles", "bola@taskiem.test", "x", engineer)
+	enrolOperator(t, w, "efe@taskiem.test", ops.Owner)
 	about := ada.askTo(ak, 201, "staff.roles", "bola@taskiem.test", "x", engineer)
+	if v := bola.requests("waiting")[0].(map[string]any); v["decides"] != false || v["about_you"] != true {
+		t.Errorf("about oneself: %v", v)
+	}
 	if out := bola.decide(bk, 403, about, "refuse", "no"); !strings.Contains(out["error"].(string), "their own role") {
 		t.Errorf("deciding about oneself: %v", out)
 	}
@@ -132,6 +138,19 @@ func TestOwnersManageStaff(t *testing.T) {
 	}
 	if n := len(mail.all()); n != before+1 {
 		t.Errorf("%d emails, want one more than %d", n, before)
+	}
+
+	// The last link is the only one.
+	links := regexp.MustCompile(`/ops/enrol#([\w-]+)`).FindAllStringSubmatch(strings.ReplaceAll(strings.Join(mail.all(), "\n"), "=\r\n", ""), -1)
+	for i, l := range links {
+		want := 401
+		if i == len(links)-1 {
+			want = 200
+		}
+		newOpsClient(t, w.base).must(want, "POST", "/v1/ops/auth/enrol/options", map[string]any{"token": l[1]})
+	}
+	if len(links) != 3 {
+		t.Errorf("%d links, want 3", len(links))
 	}
 
 	// On the record, with who asked and why.

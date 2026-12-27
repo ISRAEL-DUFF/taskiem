@@ -85,6 +85,7 @@ type opsRequestView struct {
 	ops.Request
 	Title   string `json:"title"`
 	Mine    bool   `json:"mine"`
+	About   bool   `json:"about_you"`
 	Decides bool   `json:"decides"`
 }
 
@@ -94,8 +95,15 @@ func opsRequestFor(o *Operator, q ops.Request) opsRequestView {
 	if v.Title == "" {
 		v.Title = q.Kind // a kind an older Taskiem had
 	}
-	v.Decides = !v.Mine && k.approve != "" && ops.Can(o.Roles, k.approve)
+	v.About = aboutThem(q.Kind, q.Target, o.Email)
+	v.Decides = !v.Mine && !v.About && k.approve != "" && ops.Can(o.Roles, k.approve)
 	return v
+}
+
+// aboutThem reports whether a request is about this member of the staff,
+// who then has no part in deciding it (migration 01940 holds that).
+func aboutThem(kind, target, email string) bool {
+	return strings.HasPrefix(kind, "staff.") && target == email
 }
 
 // opsRequests lists what waits for a second person, or what was decided:
@@ -158,6 +166,15 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	o := operatorFrom(r.Context())
+	approvers, err := s.opsApprovers(r.Context(), o, req.Kind, target)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(approvers) == 0 {
+		writeErr(w, http.StatusConflict, "nobody else could approve this: it needs one more person with the role for it")
+		return
+	}
 	var id uuid.UUID
 	err = s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
 		var err error
@@ -168,7 +185,9 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 		s.opsRequestFail(w, r, err)
 		return
 	}
-	s.tellApprovers(r.Context(), o, k)
+	// Who asked, and what kind. Whom it is about is in the console only.
+	s.mailStaff(r.Context(), approvers, "Taskiem staff: a request waits for you",
+		fmt.Sprintf("%s asks for this: %s.\n\nIt needs a second person, and lapses after 7 days. Read why and decide: %s/ops/requests\n", o.Email, k.title, strings.TrimRight(s.PublicURL, "/")))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
 }
 
@@ -219,18 +238,18 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 	o := operatorFrom(ctx)
 	var after func(map[string]any)
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		if err := ops.DecideTx(ctx, tx, o.ID, o.Actor(), q, state, req.Note); err != nil {
+		return ops.DecideTx(ctx, tx, o.ID, o.Actor(), q, state, req.Note, func() (err error) {
+			switch {
+			case state != "approved":
+				return nil
+			case k.do == nil:
+				return fmt.Errorf("%w: this Taskiem cannot do what this asks for", errConflict)
+			case !ops.Can(q.AskedByRoles, k.ask):
+				return fmt.Errorf("%w: the person who asked may not ask for this any more: refuse it, and ask again if it is still needed", errConflict)
+			}
+			after, err = k.do(s, r, tx, widen, q)
 			return err
-		}
-		if state != "approved" {
-			return nil
-		}
-		if k.do == nil {
-			return fmt.Errorf("%w: this Taskiem cannot do what this asks for", errConflict)
-		}
-		var err error
-		after, err = k.do(s, r, tx, widen, q)
-		return err
+		})
 	})
 	if err != nil {
 		s.opsRequestFail(w, r, err)
@@ -260,22 +279,19 @@ func (s *Server) opsRequestFail(w http.ResponseWriter, r *http.Request, err erro
 	}
 }
 
-// tellApprovers emails everyone who may decide the request that one waits:
-// who asked, and what kind. Whom it is about is in the console only.
-func (s *Server) tellApprovers(ctx context.Context, by *Operator, k opsRequestKind) {
+// opsApprovers is the email of everyone who could decide what by asks for.
+func (s *Server) opsApprovers(ctx context.Context, by *Operator, kind, target string) ([]string, error) {
 	list, err := ops.List(ctx, s.Store.Pool)
 	if err != nil {
-		s.Logger.Error("cannot tell staff a request waits", "err", err)
-		return
+		return nil, err
 	}
 	var to []string
 	for _, o := range list {
-		if o.ID != by.ID && o.Status == "active" && ops.Can(o.Roles, k.approve) {
+		if o.ID != by.ID && o.Status == "active" && ops.Can(o.Roles, opsRequestKinds[kind].approve) && !aboutThem(kind, target, o.Email) {
 			to = append(to, o.Email)
 		}
 	}
-	s.mailStaff(ctx, to, "Taskiem staff: a request waits for you",
-		fmt.Sprintf("%s asks for this: %s.\n\nIt needs a second person, and lapses after 7 days. Read why and decide: %s/ops/requests\n", by.Email, k.title, strings.TrimRight(s.PublicURL, "/")))
+	return to, nil
 }
 
 // canMail reports whether Taskiem can send email at all.

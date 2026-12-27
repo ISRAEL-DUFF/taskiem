@@ -108,6 +108,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         </p>
       )}
       <ErrorBox error={act.error} />
+      {q.state === "waiting" && q.about_you && <p className="hint">This is about you, so another Owner decides it.</p>}
       {q.state === "waiting" && q.mine && (
         <button disabled={act.busy} onClick={() => decide("withdraw", "Taken back.")}>
           Take it back with passkey

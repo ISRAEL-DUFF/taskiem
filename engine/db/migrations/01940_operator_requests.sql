@@ -61,11 +61,11 @@ $$;
 -- One whose week has passed reads as lapsed, whether or not it is marked.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_requests(p_waiting boolean, p_id uuid)
-RETURNS TABLE (id uuid, kind text, target text, target_name text, detail jsonb, reason text, asked_by text, asked_by_id uuid, asked_by_active boolean,
+RETURNS TABLE (id uuid, kind text, target text, target_name text, detail jsonb, reason text, asked_by text, asked_by_id uuid, asked_by_active boolean, asked_by_roles text[],
                asked_at timestamptz, expires_at timestamptz, state text, decided_by text, decided_at timestamptz, note text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   WITH q AS (SELECT r.*, CASE WHEN r.state = 'waiting' AND r.expires_at <= now() THEN 'lapsed' ELSE r.state END AS now_state FROM operator_requests r)
-  SELECT q.id, q.kind, q.target, q.target_name, q.detail, q.reason, a.email, a.id, a.status = 'active',
+  SELECT q.id, q.kind, q.target, q.target_name, q.detail, q.reason, a.email, a.id, a.status = 'active', a.roles,
          q.asked_at, q.expires_at, q.now_state, d.email, q.decided_at, q.note
     FROM q JOIN operators a ON a.id = q.asked_by LEFT JOIN operators d ON d.id = q.decided_by
    WHERE (p_id IS NULL OR q.id = p_id) AND (p_waiting IS NULL OR (q.now_state = 'waiting') = p_waiting)
@@ -82,17 +82,16 @@ DECLARE
   q operator_requests%ROWTYPE;
   v_by operators%ROWTYPE;
 BEGIN
+  -- One change to the staff at a time (as adding and turning off), and
+  -- before any row is held: an Owner who is being turned off now approves
+  -- nothing.
+  PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
   SELECT * INTO q FROM operator_requests r WHERE r.id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'no such request' USING ERRCODE = 'P0002';
   END IF;
   IF q.state <> 'waiting' OR q.expires_at <= now() THEN
     RAISE EXCEPTION 'this request is % already', CASE WHEN q.state = 'waiting' THEN 'lapsed' ELSE q.state END USING ERRCODE = '55000';
-  END IF;
-  -- One change to the staff at a time (as adding and turning off): an Owner
-  -- who is being turned off now approves nothing.
-  IF q.kind LIKE 'staff.%' THEN
-    PERFORM pg_advisory_xact_lock(hashtext('taskiem_operators'));
   END IF;
   SELECT * INTO v_by FROM operators o WHERE o.id = p_by AND o.status = 'active' FOR SHARE;
   IF NOT FOUND THEN
@@ -115,11 +114,31 @@ BEGIN
     IF q.kind LIKE 'staff.%' AND NOT 'owner' = ANY (v_by.roles) THEN
       RAISE EXCEPTION 'only an Owner approves this' USING ERRCODE = '42501';
     END IF;
+    IF q.kind LIKE 'staff.%' AND NOT EXISTS (SELECT 1 FROM operators o WHERE o.id = q.asked_by AND 'owner' = ANY (o.roles)) THEN
+      RAISE EXCEPTION 'the person who asked for this is not an Owner any more: refuse it, and ask again if it is still needed' USING ERRCODE = '55000';
+    END IF;
   END IF;
   UPDATE operator_requests r SET state = p_state, decided_by = p_by, decided_at = now(), note = p_note WHERE r.id = p_id;
 END
 $$;
 -- +goose StatementEnd
+
+-- Turning someone off, here or from the CLI, ends what they asked for and
+-- what was asked about them: neither can be approved if they come back.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_ops_requests_end() RETURNS trigger
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  UPDATE operator_requests q SET state = 'lapsed'
+   WHERE q.state = 'waiting' AND (q.asked_by = NEW.id OR q.kind LIKE 'staff.%' AND q.target = NEW.email);
+  RETURN NULL;
+END
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION taskiem_ops_requests_end() OWNER TO taskiem_dispatch;
+REVOKE EXECUTE ON FUNCTION taskiem_ops_requests_end() FROM PUBLIC;
+CREATE TRIGGER operators_off_requests AFTER UPDATE OF status ON operators
+  FOR EACH ROW WHEN (OLD.status = 'active' AND NEW.status <> 'active') EXECUTE FUNCTION taskiem_ops_requests_end();
 
 ALTER FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text, uuid) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_requests(boolean, uuid) OWNER TO taskiem_dispatch;
@@ -130,6 +149,8 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text,
   taskiem_ops_request_decide(uuid, text, uuid, text) TO taskiem_app;
 
 -- +goose Down
+DROP TRIGGER operators_off_requests ON operators;
+DROP FUNCTION taskiem_ops_requests_end();
 DROP FUNCTION taskiem_ops_request_decide(uuid, text, uuid, text);
 DROP FUNCTION taskiem_ops_requests(boolean, uuid);
 DROP FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text, uuid);

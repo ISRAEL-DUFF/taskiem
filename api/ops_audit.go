@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -52,6 +53,12 @@ func (s *Server) opsAudit(w http.ResponseWriter, r *http.Request) {
 		before = 1 << 62
 	}
 	by, about := strings.ToLower(strings.TrimSpace(q.Get("by"))), strings.TrimSpace(q.Get("about"))
+	for _, x := range []string{by, about, q.Get("action")} {
+		if !utf8.ValidString(x) || strings.ContainsRune(x, 0) {
+			s.fail(w, r, fmt.Errorf("%w: the search has a character that cannot be looked for", errBadRequest))
+			return
+		}
+	}
 	if len(by) > 254 || len(about) > 254 || len(q.Get("action")) > 500 {
 		s.fail(w, r, fmt.Errorf("%w: a search is at most 254 characters", errBadRequest))
 		return
