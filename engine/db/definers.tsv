@@ -628,3 +628,7 @@ taskiem_ops_requests_settle(uuid)	@ISRAEL-DUFF (operator-console; to review)	End
 taskiem_ops_people_in_business(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: whether a person owns a business or has a role in one, which keeps their account from being closed; not which (01910)
 taskiem_people_closure_wait(uuid,boolean)	@ISRAEL-DUFF (people; to review)	The safety job: writes down why a due closure cannot be carried out, and whether that is new (01910)
 taskiem_ops_people_closure_waits(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: the closures that could not be carried out, with why and the businesses' names (01910)
+taskiem_totals_tenants()	@ISRAEL-DUFF (operator-console; to review)	The totals job: every business and money space with its kind, state and plan, to count each in its own scope (01960)
+taskiem_totals_people(date)	@ISRAEL-DUFF (operator-console; to review)	The totals job: how many accounts there are, and were made each day; numbers only (01960)
+taskiem_totals_put(date,jsonb,jsonb,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	The totals job: writes one day of Taskiem's own totals; sums only (01960)
+taskiem_ops_totals(date,date)	@ISRAEL-DUFF (operator-console; to review)	The operator console: Taskiem's own totals by day; sums only, nothing of one business (01960)

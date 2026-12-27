@@ -2193,3 +2193,9 @@ data_requests.closed_at
 data_requests.closed_by
 data_requests.outcome
 data_requests.closing_note
+platform_totals.counted
+platform_totals.counted_at
+platform_totals.day
+platform_totals.flows
+platform_totals.levels
+platform_totals.missed

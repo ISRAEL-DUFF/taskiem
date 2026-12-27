@@ -141,6 +141,15 @@ The menu groups the pages (Businesses, Trust and safety, Platform health, Growth
 
 **What the console shows about tenants** is what the CLI already shows: a tenant's id, name, status, plan, subscription state and dates, limits, usage counts and worker pool, and, for trust and safety, its verification records (levels, dates, who gave them) and its public forms' titles, addresses and state. Never its members, workflows, what people answered, runs, secrets, invoices or card details. Opening a tenant is recorded in the platform audit chain.
 
+## Totals
+
+Taskiem's own figures are saved a row for each day (`platform_totals`), so a page about the whole platform never reads a business's tables. The scheduler counts every hour ([`engine/totals`](../engine/totals/totals.go)): it reads each business in that business's own scope, as its own pages do, and writes only the sums.
+
+- **What happened on a day**: new businesses, businesses that did anything, new people, sales and orders (as a business's own briefing counts them: `engine/sales`), workflow runs and how many failed, AI tokens, and money in and out of Taskiem wallets, with people's own money spaces apart.
+- **What there was**: businesses, suspended ones, those that did anything in 30 days, open shops, people, money spaces, and businesses by plan, subscription and part of Taskiem.
+
+A day is a day in Lagos, except that runs are by UTC day, as plans count them. Each round counts the last 62 days again, so an order cancelled later comes off its day, and days the job was down fill in. What there was cannot be counted afterwards: it starts the day this first ran, and a day the job was down has none. A business that has closed since is still in the days it traded. One that could not be read is left out, and the day says how many were (`missed`); the scheduler's log names them.
+
 ## The platform audit chain
 
 Every operator action is appended to the platform audit chain: sign-ins and sign-outs, enrolments, refused single sign-ons, reviews, revocations, publisher changes, status declarations and updates, tenant views, exports, and the CLI's account changes, each in the same transaction as the change it records. Every other page an operator reads (the tenant list, a storefront's photos, submissions, reports) is recorded as `ops.view` with its path before it is answered, and is not served if it cannot be recorded. It is the same hash chain as an organisation's ([audit anchoring](compliance.md#audit-chain-anchoring)), under the reserved chain id `ffffffff-ffff-ffff-ffff-ffffffffffff`, which no tenant can have (a check on `tenants`). The anchoring job signs its head and writes it outside the database with every tenant's (`anchors/ffffffff-ffff-ffff-ffff-ffffffffffff.jsonl`), so the platform chain is as tamper-evident as theirs.

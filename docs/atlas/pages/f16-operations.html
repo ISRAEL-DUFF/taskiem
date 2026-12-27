@@ -105,7 +105,7 @@
 </div>
 
 <h2 id="operations--slos">SLOs, alerts and dashboards</h2>
-<x-packages names="slo,telemetry,canary,status,billing,moneywatch"/>
+<x-packages names="slo,telemetry,canary,status,billing,moneywatch,totals"/>
 <p>The objectives are one Go list, <x-ref path="engine/slo/slo.go" symbol="var SLOs = []SLO{"><code>slo.SLOs</code></x-ref>. <code>go generate ./engine/slo</code> turns it into the Prometheus recording rules, the burn-rate alerts, promtool unit tests and the Grafana dashboard. These are committed under <code>deploy/prometheus</code> and <code>deploy/grafana</code>, and copied into the chart (<x-ref path="docs/decisions/0023-slos-and-alerting.md">decision 0023</x-ref>). Tests check that the generated files are current, that every alert has a runbook section in <code>docs/reliability.md</code>, and that every metric a rule or panel reads is one <code>engine/telemetry</code> exports. A further test runs promtool when it is installed. All of them pass at this commit.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>SLO</th><th>Target</th><th>Good events</th></tr></thead>

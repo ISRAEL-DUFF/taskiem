@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/moneylog"
 )
 
 // Snapshot is a tenant's usage on one UTC day against its limits (spec
@@ -31,9 +33,6 @@ type Snapshot struct {
 	RailPayoutKobo int64          `json:"rail_payout_kobo"`
 	Limits         map[string]any `json:"limits,omitempty"`
 }
-
-// RailChannel is the money log's channel for a business's Taskiem wallet.
-const RailChannel = "iswallet/taskiem"
 
 // SnapshotAll snapshots every live tenant for today, and for yesterday on
 // the first run of a day (so each day's row ends complete).
@@ -96,11 +95,9 @@ func (s *Service) SnapshotTenant(ctx context.Context, tenant uuid.UUID, day time
 		// The rail's movements that day, at their latest status, not failed.
 		err = tx.QueryRow(ctx, `SELECT
 			count(*) FILTER (WHERE direction = 'in'), COALESCE(sum(amount_kobo) FILTER (WHERE direction = 'in'), 0)::bigint,
-			count(*) FILTER (WHERE kind = 'payout'), COALESCE(sum(amount_kobo) FILTER (WHERE kind = 'payout'), 0)::bigint
-			FROM money_entries WHERE tenant_id = $1 AND channel = $4 AND corrects IS NULL AND status IN ('settled', 'pending')
-			  AND (kind IN ('payment', 'account_credit') AND direction = 'in' OR kind = 'payout')
-			  AND COALESCE(occurred_at, recorded_at) >= $2 AND COALESCE(occurred_at, recorded_at) < $3`,
-			tenant, day, next, RailChannel).Scan(&sn.RailCredits, &sn.RailCreditKobo, &sn.RailPayouts, &sn.RailPayoutKobo)
+			count(*) FILTER (WHERE direction = 'out'), COALESCE(sum(amount_kobo) FILTER (WHERE direction = 'out'), 0)::bigint
+			FROM (`+moneylog.WalletMovementsSQL+`) m WHERE at >= $3 AND at < $4`,
+			tenant, moneylog.WalletChannel, day, next).Scan(&sn.RailCredits, &sn.RailCreditKobo, &sn.RailPayouts, &sn.RailPayoutKobo)
 		if err != nil {
 			return err
 		}
