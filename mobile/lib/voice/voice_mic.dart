@@ -354,7 +354,8 @@ class _VoiceMicButtonState extends State<VoiceMicButton> with TickerProviderStat
   }
 }
 
-/// The microphone's face: pine (lime in the dark), 56 round. [grow] 0 at
+/// The microphone's face: pine with a lime microphone, and lime while held
+/// over the green sheet (always lime in the dark), 56 round. [grow] 0 at
 /// rest to 1 held: it grows with the spring and a ring comes round inside
 /// its edge, lime on pine, as the website's channel switch; [progress]
 /// fills the ring clockwise from the top (the minute used); [level], while
@@ -394,9 +395,11 @@ class VoiceMicFace extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    // Lime with a pine microphone, light and dark (the founder, 23 December
-    // 2026: "The open look").
-    final (bg, ink, ring) = (t.brandDark, t.brandDarkText, t.brand);
+    // Pine with a lime microphone in the light (the founder, 27 December
+    // 2026), as the chats' own round button; lime in the dark. Held, it
+    // turns to lime as it grows: the sheet under it is green.
+    final rest = TkTheme.of(context).mode == TkMode.dark ? 1.0 : grow.clamp(0.0, 1.0);
+    final bg = Color.lerp(t.brand, t.brandDark, rest)!, ink = Color.lerp(t.brandDark, t.brandDarkText, rest)!, ring = Color.lerp(t.brandDark, t.brand, rest)!;
     final scale = 1 + 0.16 * grow;
     final halo = recording ? 10 + 18 * level : 10 * grow.clamp(0.0, 1.0);
     final box = size * 1.16 + 2 * 28;

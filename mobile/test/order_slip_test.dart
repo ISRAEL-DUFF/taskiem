@@ -178,6 +178,49 @@ void main() {
     await looks(t, 'order-slip-add-product');
   });
 
+  testWidgets('just started, nothing on it: what to do, no warning; the first item picked, then the whole order', (t) async {
+    final sent = <Object?>[];
+    _M empty() => _order(questions: 0, waits: 'The order has no items.', lines: const [], items: 0, more: {'by_reader': false, 'delivery_kobo': 0, 'total_kobo': 0, 'address': '', 'when': '', 'pay': ''});
+    final orders = [empty()];
+    await slip(t, orders, change: (req) async {
+      final b = jsonDecode(req.body) as Map;
+      sent.add(b['op']);
+      if (b['op'] == 'add') orders[0] = _order(questions: 0, waits: 'Say where to deliver it.', lines: const [{'id': 'L1', 'item_id': 'jr', 'name': 'Jollof rice', 'quantity': 1, 'price_kobo': 450000}], items: 450000, more: {'by_reader': false, 'delivery_kobo': 0, 'total_kobo': 450000, 'address': '', 'when': '', 'pay': ''});
+    });
+    expect(find.text('Add items to the order'), findsOneWidget);
+    expect(find.text('New'), findsOneWidget, reason: 'its stamp');
+    expect(find.text('Needs you'), findsNothing);
+    expect(find.textContaining('has no items'), findsNothing);
+    expect(find.bySemanticsLabel('See the order'), findsNothing);
+    await looks(t, 'order-slip-empty');
+    t.view.physicalSize = const Size(390, 844);
+    await t.pump();
+
+    // Put away with nothing picked: as it was.
+    await t.tap(find.bySemanticsLabel('Add items'));
+    await _settle(t);
+    expect(find.bySemanticsLabel('Chapman, ₦1,500'), findsOneWidget);
+    Navigator.of(t.element(find.byType(TkPaperSheet))).pop();
+    await _settle(t);
+    expect(find.byType(TkPaperSheet), findsNothing);
+    expect(sent, isEmpty);
+    expect(find.bySemanticsLabel('Add items'), findsOneWidget);
+
+    await t.tap(find.bySemanticsLabel('Add items'));
+    await _settle(t);
+    await t.tap(find.bySemanticsLabel('Jollof rice, ₦4,500'));
+    await _settle(t);
+    expect(sent, ['add']);
+    expect(find.byType(TkPaperSheet), findsOneWidget, reason: 'the whole order, to say how many or add more');
+    expect(find.bySemanticsLabel('Add an item'), findsOneWidget);
+    await looks(t, 'order-whole-first-item');
+    Navigator.of(t.element(find.byType(TkPaperSheet))).pop();
+    await _settle(t);
+    expect(find.bySemanticsLabel('Add items'), findsNothing);
+    expect(find.bySemanticsLabel('See the order'), findsOneWidget, reason: 'as any other order from its first item on');
+    expect(find.text('Needs you'), findsOneWidget);
+  });
+
   testWidgets('a price to give', (t) async {
     await slip(t, [_order(questions: 0, waits: 'Give Suya a price.', lines: [_jollof, _suya])]);
     expect(find.bySemanticsLabel('Next question'), findsNothing, reason: 'the only one');

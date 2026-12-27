@@ -134,7 +134,7 @@ class HomeTabsState extends State<HomeTabs> {
         // the ground's colour, a hairline over it, no pill. A notice floats
         // just above it (TkNoticeFloor).
         // The open look's bar (docs/spec/mobile-app-look.md): the open tab's
-        // icon and word darker, no pill, the microphone lime in the middle.
+        // icon and word darker, no pill, the microphone in the middle.
         TkOpen(
           child: Builder(builder: (context) => TkNoticeFloor(
           child: DecoratedBox(

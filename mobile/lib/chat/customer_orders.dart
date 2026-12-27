@@ -41,6 +41,10 @@ Map<String, dynamic>? workingOn(List<Map<String, dynamic>> list) => list.where((
 /// customerorders.ts lastConfirmed.
 Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.reversed.where((d) => d['status'] == 'confirmed').firstOrNull;
 
+/// An order with nothing on it yet (Start an order): what to do is said,
+/// not a warning (the founder, 27 December 2026).
+bool _empty(Map<String, dynamic> d) => d['status'] == 'open' && _maps(d['lines']).isEmpty;
+
 /// customerorders.ts orderPill: where the order stands, in plain words.
 ({String word, CardTone tone}) orderPill(Map<String, dynamic> d) {
   final q = _int(d['questions']);
@@ -52,6 +56,8 @@ Map<String, dynamic>? lastConfirmed(List<Map<String, dynamic>> list) => list.rev
     case 'dropped':
       return (word: 'Dropped', tone: CardTone.plain);
     case 'open':
+      // Just started: nothing is wrong with it, it waits for its items.
+      if (_empty(d)) return (word: 'New', tone: CardTone.plain);
       if (q > 0) return (word: q == 1 ? '1 question' : '$q questions', tone: CardTone.warn);
       return d['ready'] == true ? (word: 'Ready to confirm', tone: CardTone.lime) : (word: 'Needs you', tone: CardTone.warn);
   }
@@ -565,7 +571,12 @@ class _Work extends ChangeNotifier {
   /// A way to pay this order no longer offers (at the door, then picked up):
   /// the first it offers, as the web's payNow.
   String get pay => payWays.contains(_pay) ? _pay! : payNow(_now, _payPage);
-  String get waits => ready ? '' : _str(d['waits']);
+  bool get empty => _empty(d);
+  String get waits => ready
+      ? ''
+      : empty
+      ? (items.isEmpty ? 'You have no products yet. Add one in Products first' : 'Add items to the order')
+      : _str(d['waits']);
 
   /// As typed: "1,500" and "₦1500" are amounts (orders.ts feeKobo); empty,
   /// none; not one, -1.
@@ -593,6 +604,9 @@ class _Work extends ChangeNotifier {
     busy = false;
     _say();
   }
+
+  /// One of a thing the business sells, put on the order.
+  Future<void> addItem(String id) => change({'op': 'add', 'item_id': id, 'quantity': 1});
 
   /// The address and fee as typed, saved.
   Future<void> saveDetails() => change({'op': 'details', 'address': address.text, 'delivery_kobo': feeKobo});
@@ -661,11 +675,15 @@ class _Work extends ChangeNotifier {
   /// What the order is answered with, at the foot of both slips: Ask them
   /// while questions wait, else Confirm (and Send again when it changed
   /// since it was sent). [sent] closes the whole order.
-  List<TkSlipAnswer> answers(BuildContext context, {VoidCallback? see, VoidCallback? sent}) {
+  /// [add] takes the place of [see] on an order with nothing on it yet.
+  List<TkSlipAnswer> answers(BuildContext context, {VoidCallback? see, VoidCallback? add, VoidCallback? sent}) {
     VoidCallback? go(String path, String done, [bool can = true]) => busy || over || !can ? null : () => unawaited(step(context, path, done, sent: sent));
     return [
       slipAnswer('Drop', go('drop', 'Order dropped'), quiet: true),
-      if (see != null) slipAnswer('See the order', see),
+      if (add != null && empty && items.isNotEmpty)
+        slipAnswer('Add items', busy || over ? null : add)
+      else if (see != null)
+        slipAnswer('See the order', see),
       if (_int(d['questions']) > 0 && canSend)
         slipAnswer('Ask them', go('ask', 'Asked them'))
       else ...[
@@ -700,6 +718,21 @@ class _WorkingSlipState extends State<_WorkingSlip> {
     FocusManager.instance.primaryFocus?.unfocus();
     await showTkSheet<void>(context, (_) => TkAppLook(child: TkOpen(child: _WholeOrder(_work))));
     _up = false;
+  }
+
+  /// The first item of an empty order: picked from what the business sells,
+  /// then the whole order comes up as the item lands on it, to say how many
+  /// or add more.
+  Future<void> _add() async {
+    if (_up) return;
+    _up = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final w = _work;
+    final pick = await showTkPaperPick(context, title: 'Add an item', over: orderSource(w.d), choices: _itemChoices(w.items));
+    _up = false;
+    if (pick == null || !mounted || w.over) return;
+    unawaited(w.addItem(pick));
+    await _see();
   }
 
   @override
@@ -777,7 +810,7 @@ class _WorkingSlipState extends State<_WorkingSlip> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (w.error != null) Padding(padding: const EdgeInsets.only(top: 8), child: _Wrong(w.error!)),
-                TkSlipAnswers(w.answers(context, see: () => unawaited(_see())), spacing: 12, size: sent?.changed == true ? 14.2 : 15),
+                TkSlipAnswers(w.answers(context, see: () => unawaited(_see()), add: () => unawaited(_add())), spacing: 12, size: sent?.changed == true ? 14.2 : 15),
               ],
             ),
           ),
@@ -795,7 +828,11 @@ class _WorkingSlipState extends State<_WorkingSlip> {
               if (where.isNotEmpty) TkSlipSays('b-pin', where),
               Padding(
                 padding: const EdgeInsets.only(top: 3),
-                child: w.waits.isNotEmpty ? TkSlipSays('b-warn', w.waits, ink: orange) : TkSlipSays('b-cash', payWords[w.pay] ?? ''),
+                child: w.empty
+                    ? TkSlipSays('b-bag', w.waits, bold: true, live: true)
+                    : w.waits.isNotEmpty
+                    ? TkSlipSays('b-warn', w.waits, ink: orange)
+                    : TkSlipSays('b-cash', payWords[w.pay] ?? ''),
               ),
             ],
           ],
@@ -1052,6 +1089,8 @@ class _WholeOrderState extends State<_WholeOrder> {
               if (w.error != null) Padding(padding: const EdgeInsets.only(top: 7), child: _Wrong(w.error!)),
               if (sent != null && !sent.changed)
                 Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipWaits(sent.words))
+              else if (w.empty)
+                Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipSays('b-bag', w.waits, bold: true, size: 14))
               else if (sent != null || w.waits.isNotEmpty)
                 Padding(padding: const EdgeInsets.only(top: 7), child: TkSlipSays('b-warn', [?sent?.words, if (w.waits.isNotEmpty) w.waits].join(' · '), ink: orange, size: 14)),
               TkSlipAnswers(w.answers(context, sent: _close), size: 15.5),
@@ -1098,7 +1137,7 @@ class _WholeOrderState extends State<_WholeOrder> {
                       ? null
                       : () async {
                           final pick = await showTkPaperPick(context, title: 'Add an item', over: orderSource(d), choices: _itemChoices(w.items));
-                          if (pick != null) await w.change({'op': 'add', 'item_id': pick, 'quantity': 1});
+                          if (pick != null) await w.addItem(pick);
                         },
                   icon: 'b-plus',
                 ),

@@ -237,7 +237,7 @@ pushed from an open screen is not under its `TkOpen`.
 | A sheet | Round at 30, its title in Geologica (23), a bare cross |
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
-| The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone lime in the middle, in the light too |
+| The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone in the middle: pine with a lime microphone in the light, lime in the dark (the founder, 27 December 2026); held over the green sheet, lime in both |
 
 ## The look: calm, as WhatsApp's (December 2026)
 
@@ -1522,7 +1522,12 @@ chat (`chat/customer_orders.dart`). Two slips:
   to answer: where it goes and how they pay, or why it still waits. Sent: "Sent
   to Chidi. Their yes confirms it" with a live dot. Torn off at its foot:
   **Drop**, **See the order**, and **Ask them** (questions wait) or **Confirm**,
-  with **Send again** when it changed since it was sent.
+  with **Send again** when it changed since it was sent. **Nothing on it yet**
+  (Start an order; the founder, 27 December 2026): no warning, it says what to
+  do. Its stamp is New, its line "Add items to the order", and **Add items**
+  stands where See the order does: it opens what the business sells, and the
+  whole order comes up with the one picked. See the order is back from the
+  first item on.
 - **The whole order**, up over the chat (`TkPaperSheet`), × to put it away:
   when, and the note to them, over the lines; each line its price on dots, what
   they wrote, how many between − and + (the number rolls), the bin; what waits

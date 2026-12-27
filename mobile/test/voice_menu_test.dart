@@ -88,6 +88,20 @@ void main() {
   bool expanded(WidgetTester t) => t.getSemantics(find.bySemanticsLabel('Voice')).flagsCollection.isExpanded == Tristate.isTrue;
   VoiceMicFace face(WidgetTester t) => t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).last;
 
+  testWidgets('the microphone: pine with a lime microphone in the light, lime in the dark; held, lime in both', (t) async {
+    for (final mode in TkMode.values) {
+      final q = await bar(t, mode: mode, size: const Size(390, 200));
+      final k = TkTheme.tokens(t.element(find.byType(VoiceMicFace)));
+      Color disc() => t.widgetList<Container>(find.descendant(of: find.byType(VoiceMicFace).last, matching: find.byType(Container))).map((c) => c.decoration).whereType<BoxDecoration>().firstWhere((d) => d.boxShadow != null).color!;
+      expect(disc(), mode == TkMode.light ? k.brand : k.brandDark, reason: '$mode');
+      if (mode == TkMode.light) await looks(t, 'bottom-bar');
+      await done(t, q);
+      await t.pumpWidget(TaskiemApp(mode: mode, home: const Center(child: VoiceMicFace(grow: 1))));
+      expect(disc(), k.brandDark, reason: 'on the green sheet, $mode');
+      await t.pumpWidget(const SizedBox());
+    }
+  });
+
   testWidgets('a tap opens the menu: five labelled round buttons in an arc above the microphone, the pill over them, the microphone an ×', (t) async {
     final q = await bar(t);
     final mic = t.getSemantics(find.bySemanticsLabel('Voice'));
