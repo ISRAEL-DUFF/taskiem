@@ -29,6 +29,7 @@ import 'book_sheet.dart' show lagosTime, whenLabel;
 import 'deliveries_tab.dart' show DeliveryPage;
 import 'doc_thread.dart' show DocThread;
 import 'invoices_page.dart' show openInvoice;
+import 'meet.dart';
 import 'statement_page.dart' show openStatement;
 import 'storefront_orders_page.dart' show openStorefrontOrder, openStorefrontOrders;
 import 'tags.dart' show quantity;
@@ -388,6 +389,9 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     _refresh();
   }
 
+  /// What a buyer we are not connected with is known by.
+  LinkFacts? _about;
+
   /// The order, and what of ours each line could be (its stock moves when an
   /// order is accepted).
   Future<void> _refresh() => Future.wait([_load(), _loadOwn()]);
@@ -400,7 +404,17 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
   Future<void> _load() async {
     try {
       final r = (await _auth.transport.send('GET', tradePath(widget.id)) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_o = (r['order'] as Map).cast<String, dynamic>(), _error = null));
+      final o = (r['order'] as Map).cast<String, dynamic>();
+      LinkFacts? about;
+      if (o['connected'] == false) {
+        try {
+          about = await LinkFacts.read(_auth.transport, _str(o['link']));
+        } on Object {
+          // The order without who they are; read again with it.
+          about = _about;
+        }
+      }
+      if (mounted) setState(() => (_o = o, _about = about, _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -554,7 +568,22 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
         title: 'With $buyer',
         inset: 56,
         children: [
-          if (_auth.can('link.manage'))
+          // Not connected: who they are, and connecting in the place of
+          // their terms (which need a connection).
+          if (o['connected'] == false) ...[
+            if (_about case final f?)
+              TkListRow(title: f.first == _str(o['reference']) ? 'First order from them' : notConnected, sub: f.line, subLines: 2, icon: 'b-store', chevron: false),
+            ConnectRow(
+              t: _auth.transport,
+              business: _about?.business ?? '',
+              name: buyer,
+              connect: _about?.connect ?? '',
+              link: _str(o['link']),
+              buying: false,
+              may: _auth.can('link.manage'),
+              onChanged: (_, _) => unawaited(_load()),
+            ),
+          ] else if (_auth.can('link.manage'))
             _TermsRow(
               auth: _auth,
               order: o,
@@ -577,6 +606,16 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
               ),
             ),
           ),
+          if (o['connected'] == false && _auth.can('link.manage'))
+            TkListRow(
+              title: 'Block $buyer',
+              icon: 'b-x-ring',
+              danger: true,
+              chevron: false,
+              onTap: () async {
+                if (await blockBusiness(context, _auth.transport, link: _str(o['link']), name: buyer) && mounted) await _load();
+              },
+            ),
         ],
       ),
     ];

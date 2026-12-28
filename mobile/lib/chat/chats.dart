@@ -36,6 +36,7 @@ import 'attachments.dart';
 import 'customer.dart';
 import 'explore.dart';
 import 'live.dart';
+import 'meet.dart' show LinkFacts, notConnected, notTaking;
 import 'thread.dart' show showHeadMenu;
 import 'words.dart';
 
@@ -262,6 +263,10 @@ class ChatsData extends ChangeNotifier {
 
   /// Conversations open now: they send what was written in them.
   final openOutboxes = <String>{};
+
+  /// What the businesses we trade with, not connected, are known by, by
+  /// link (meet.dart), as last read.
+  final linkFacts = <String, LinkFacts>{};
 
   bool _flushing = false;
 
@@ -912,8 +917,8 @@ class _ChatsScreenState extends State<_Chats> {
                                       : c.last != null
                                       ? listPreview(c.last!, c.name)
                                       : c.state == 'active'
-                                      ? 'Linked'
-                                      : 'The link has ended',
+                                      ? (c.connected == false ? notConnected : 'Linked')
+                                      : (c.connected == false ? notTaking : 'The link has ended'),
                                   typing: d.typingIn(c),
                                   draft: d.draft(c.link),
                                 ),

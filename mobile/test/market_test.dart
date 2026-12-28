@@ -445,7 +445,7 @@ void main() {
             }
             if (path == 'POST /v1/links') {
               sent.add(req.body);
-              return answer({'link': {'id': 'l1', 'business': 'w', 'name': 'Bayo Rice Mills', 'state': 'requested', 'asked_by_us': true}}, 201);
+              return answer({'link': {'id': 'l1', 'business': 'w', 'name': 'Bayo Rice Mills', 'state': 'requested', 'role': 'supplier', 'asked_by_us': true, 'requested_at': '2026-11-11T12:20:00Z', 'expires_at': '2026-12-11T12:20:00Z'}}, 201);
             }
             if (path == 'POST /v1/explore/home') {
               return answer({'scope': 'anywhere', 'rows': [{'key': 'supplies', 'name': 'Supplies', 'items': [product('w1', 'Rice, 50kg bag', 78000, business: 'w', bizName: 'Bayo Rice Mills', km: null)]}], 'book': <Object>[], 'open_near': <Object>[]});
@@ -459,16 +459,18 @@ void main() {
       return (chats, f);
     }
 
-    testWidgets('a product from Find: shop prices, then Connect to order sends the link request', (t) async {
+    testWidgets('a product from Find: shop prices, then Connect sends the link request; with no orders taken, Order is off', (t) async {
       phone(t, 1600);
       final (chats, _) = await business(t);
       await pump(t, MarketItemScreen(reader: BusinessMarket(chats, (_) {}), business: 'w', item: 'w1', kind: 'product'));
-      expect(find.text('Shop prices. Trade prices once linked'), findsOneWidget);
+      expect(find.text('Shop price'), findsOneWidget);
       expect(find.bySemanticsLabel('Chat with Bayo Rice Mills'), findsNothing, reason: 'a business orders in the link’s chat');
-      await press(t, find.bySemanticsLabel('Connect to order from Bayo Rice Mills'));
+      expect(find.text('They are not taking orders right now'), findsOneWidget);
+      await press(t, find.text('Connect'));
+      await press(t, find.text('Ask to connect'));
       expect(linksSent, hasLength(1));
       expect(linksSent.single, contains('"business":"w"'));
-      expect(find.text('Requested'), findsOneWidget);
+      expect(find.text('You asked to connect'), findsOneWidget);
       await drain(t);
     });
 
@@ -482,12 +484,13 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('linked: Order in your chat with them', (t) async {
+    testWidgets('linked: Order, at your price from them', (t) async {
       phone(t, 1600);
       final (chats, _) = await business(t, connect: 'active');
       await pump(t, MarketItemScreen(reader: BusinessMarket(chats, (_) {}), business: 'w', item: 'w1', kind: 'product'));
-      expect(find.text('Order in your chat with them'), findsOneWidget);
-      expect(find.text('Shop prices. Trade prices once linked'), findsNothing);
+      expect(find.text('Order from Bayo Rice Mills'), findsOneWidget);
+      expect(find.text('Your price from them'), findsOneWidget);
+      expect(find.textContaining('Shop price'), findsNothing);
       await drain(t);
     });
   });

@@ -71,6 +71,7 @@ import 'tools_panel.dart';
 import 'thread.dart';
 import 'unsent.dart' show NotSent, NotSentMark;
 import 'live.dart';
+import 'meet.dart';
 import 'menu.dart';
 import 'quote.dart';
 import 'ref_card.dart';
@@ -188,6 +189,26 @@ class ThreadMessage {
   String get id => m.id;
 }
 
+/// What is done about not being connected with a chat's business (its
+/// slips, contact info): Connect, Withdraw, Accept, Not now, Block; the
+/// chats read again after. True once done.
+Future<bool> meetAct(BuildContext context, ConversationData d, String act) async {
+  final t = d.chats.auth.transport;
+  final link = d.conv.link, name = d.conv.name;
+  final Future<bool> doing = switch (act) {
+    'Connect' => askToConnect(context, t, business: d.conv.business, name: name, buying: d.supplier).then((x) => x != null),
+    'Block' => blockBusiness(context, t, link: link, name: name),
+    _ => answerConnect(context, t, link: link, name: name, answer: switch (act) { 'Withdraw' => 'cancel', 'Accept' => 'accept', _ => 'decline' }),
+  };
+  final done = await doing;
+  if (done) {
+    await d.chats.load();
+    // The line both sides have once connected.
+    if (act == 'Accept') unawaited(d.pull().catchError((Object _) {}));
+  }
+  return done;
+}
+
 /// What a conversation shows, loaded and followed as the web's pane does.
 class ConversationData extends ChangeNotifier {
   ConversationData(this.chats, this.conv, {this.follow = true, this.focus});
@@ -232,8 +253,63 @@ class ConversationData extends ChangeNotifier {
   /// Typing: from the stream while connected, else as the messages said.
   bool get typingNow => _connected ? _live!.typing.contains(conv.link) : typing;
 
+  /// We trade, not connected (the shop's prices, paid once accepted): no
+  /// special prices, offers, paying later or statement between us.
+  bool get unconnected => current.connected == false;
+
+  /// What they are known by, read while not connected (meet.dart); kept
+  /// with the chats, so the slip is there when the chat is opened again.
+  LinkFacts? get about => chats.linkFacts[conv.link];
+  bool _reading = false;
+  bool _was = false;
+  String _stands = '';
+
+  /// Not connected: what they are known by is read; connected since: our
+  /// own prices with them, in place of the shop's.
+  void _meeting() {
+    if (_disposed) return;
+    final now = unconnected;
+    if (_was && !now) unawaited(_tagSources());
+    _was = now;
+    // How we stand is part of the thread (its slips) and of its tools.
+    final stands = '$now ${current.connect ?? ''} ${current.state} ${link?.requestedAt}';
+    if (stands != _stands) {
+      _stands = stands;
+      _changed();
+    }
+    if (!now || about != null || _reading) return;
+    _reading = true;
+    LinkFacts.read(chats.auth.transport, conv.link).then((f) {
+      chats.linkFacts[conv.link] = f;
+      if (!_disposed) _changed();
+    }, onError: (Object _) {
+      // Read again with the next change.
+    }).whenComplete(() => _reading = false);
+  }
+
+  /// The slips of a chat not connected, among its messages: at the start,
+  /// who they are (a seller's) or that we are not connected (a buyer's);
+  /// where it was made, an ask to connect, theirs or ours.
+  List<ThreadMessage> _met(List<ThreadMessage> all) {
+    final f = about;
+    if (all.isEmpty || f == null || !unconnected || current.state != 'active' || detached) return all;
+    final ask = current.connect ?? '';
+    ThreadMessage slip(Meet what, DateTime at, {bool mine = false}) =>
+        ThreadMessage(LinkMessage(id: 'meet-${what.name}', link: conv.link, mine: mine, kind: 'meet', body: what.name, createdAt: at));
+    final out = [...all];
+    if (ask.isNotEmpty) {
+      final at = link?.requestedAt ?? all.last.m.createdAt;
+      final after = out.indexWhere((x) => x.m.createdAt.isAfter(at));
+      // Made before the messages read so far: with them, higher up.
+      if (after != 0 || !hasOlder) out.insert(after < 0 ? out.length : after, slip(ask == 'requested' ? Meet.asked : Meet.asks, at, mine: ask == 'requested'));
+    }
+    if (!hasOlder && (!f.bought || ask.isEmpty)) out.insert(0, slip(f.bought ? Meet.buying : Meet.first, all.first.m.createdAt));
+    return out;
+  }
+
   /// The link's role, as the head says it (links.ts headLine).
   String? get headLine {
+    if (unconnected) return notConnected;
     for (final l in chats.links) {
       if (l.id == conv.link) {
         return switch (l.role) {
@@ -249,11 +325,15 @@ class ConversationData extends ChangeNotifier {
   /// They supply us (or we each supply the other): their Tools open on
   /// Buying; for one who only buys from us, on Selling.
   bool get supplier {
+    // An ask to connect says how its asker sees it, not who buys.
+    if (unconnected) return about?.bought ?? priceWhose == 'theirs';
     final role = chats.links.where((l) => l.id == conv.link).firstOrNull?.role;
     return role == null ? priceWhose == 'theirs' : role != 'customer';
   }
 
-  List<ThreadMessage> get thread {
+  List<ThreadMessage> get thread => _met(_said);
+
+  List<ThreadMessage> get _said {
     // An edit on its way shows at once on its message, marked Edited.
     final editing = {for (final o in outbox) if (o.editOf != null && !o.failed) o.editOf!: o};
     return [
@@ -394,6 +474,8 @@ class ConversationData extends ChangeNotifier {
   Future<void> open() async {
     if (focus == null) _restore();
     chats.openOutboxes.add(conv.link);
+    chats.addListener(_meeting);
+    _meeting();
     if (focus != null) {
       try {
         await openAt(focus!);
@@ -991,6 +1073,7 @@ class ConversationData extends ChangeNotifier {
   void dispose() {
     if (_keepQueued) _keep();
     _disposed = true;
+    chats.removeListener(_meeting);
     chats.openOutboxes.remove(conv.link);
     _timer?.cancel();
     _ticks?.cancel();
@@ -1141,7 +1224,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       onOpen: _openTool,
       lead: tiles.lead,
       extras: tiles.extras,
-      trade: (supplier: d.supplier, onStatement: _tools.owes ? _statement : null),
+      trade: (supplier: d.supplier, onStatement: _tools.owes && !d.unconnected ? _statement : null),
       onHold: _holdTool,
     );
   }
@@ -1592,7 +1675,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return [
       if (_sells) AttachItem(label: 'Order', icon: 'b-store', colour: AttachColour.order, onTap: () => unawaited(_shop())),
       if (can('invoice.manage')) AttachItem(label: 'Invoice them', icon: 'b-receipt', colour: AttachColour.invoice, onTap: () => unawaited(_invoiceThem())),
-      if (_supplies) AttachItem(label: 'Make an offer', icon: 'b-tag', colour: AttachColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
+      if (_supplies && !widget.data.unconnected) AttachItem(label: 'Make an offer', icon: 'b-tag', colour: AttachColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
       AttachItem(label: 'Saved', icon: 'b-bookmark', colour: AttachColour.saved, onTap: _saved),
     ];
   }
@@ -1622,10 +1705,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
           (key: 'book', title: 'Book', icon: 'calendar', line: bookLine(_services!), onPick: () => _book()),
       ],
       extras: [
-        if (supplies) (key: 'offer', title: 'Make an offer', icon: 'tag', line: 'Your price for an order', onPick: () => _order(const OrderStart(offer: true))),
+        if (supplies && !d.unconnected) (key: 'offer', title: 'Make an offer', icon: 'tag', line: 'Your price for an order', onPick: () => _order(const OrderStart(offer: true))),
         if (can('invoice.manage'))
           (key: 'invoice-them', title: 'Invoice them', icon: 'invoices', line: 'A new invoice to ${d.conv.name}', onPick: () => _invoiceThem()),
-        if (can('invoice.read'))
+        if (can('invoice.read') && !d.unconnected)
           (
             key: 'statement',
             title: 'Statement',
@@ -1768,7 +1851,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showChatSearch(context, name: d.conv.name, search: d.search, onJump: d.jump, firstOn: d.firstOn, now: d.chats.now);
   }
 
-  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null);
+  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null, onBlocked: widget.onBack);
 
   /// The sales with them; See in chat comes back here, at the message.
   void _openSales() {
@@ -1852,7 +1935,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool get _trades => _d.chats.auth.can('chat.trade');
 
   /// Conversation.tsx write: may send (chat.trade, the link not ended).
-  bool get _write => _trades && _d.conv.state == 'active';
+  bool get _write => _trades && _d.current.state == 'active';
 
   /// The other conversations a message may go to.
   List<LinkConversation> get _others => _d.chats.conversations.where((c) => c.state == 'active' && c.link != _d.conv.link).toList();
@@ -1867,7 +1950,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// Conversation.tsx Bubble's menu: what can be done with a message.
   HeldActs? _actsOf(String id) {
     final x = _d.messages == null ? null : _d.thread.where((x) => x.id == id).firstOrNull;
-    if (x == null) return null;
+    if (x == null || x.m.kind == 'meet') return null;
     final m = x.m;
     final card = m.kind == 'card' ? m.card : null;
     final body = m.body ?? '';
@@ -2081,12 +2164,37 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// The messages were drawn before what they are known by was read: the
+  /// slip at the start then unfolds, once.
+  bool _lateMeet = false;
+
+  /// A slip about not being connected (meet.dart), answered in place.
+  Widget _meet(ConversationData d, Meet what) {
+    final c = d.conv;
+    final late = _lateMeet && (what == Meet.first || what == Meet.buying);
+    if (late) WidgetsBinding.instance.addPostFrameCallback((_) => _lateMeet = false);
+    return MeetSlip(
+      unfold: late,
+      what: what,
+      name: c.name,
+      facts: d.about,
+      face: ChatAvatar(name: c.name, logo: c.logo ? d.chats.logo(c.business) : null, size: 42, letterSize: 15),
+      asked: (d.current.connect ?? '').isNotEmpty,
+      onAct: !d.chats.manage
+          ? null
+          : (act) async {
+              if (await meetAct(context, d, act) && act == 'Block' && mounted) widget.onBack?.call();
+            },
+    );
+  }
+
   /// The thread: bubbles, cards, and our own changes as diary lines.
   Widget _thread(BuildContext context, ConversationData d) {
     final t = TkTheme.tokens(context);
     final now = d.chats.now();
     final chatTools = d.chats.chatTools;
     final items = d.messages == null ? null : d.thread;
+    if (items != null && d.unconnected && d.about == null) _lateMeet = true;
     // Our own changes made close together on one day are one line.
     bool diary(LinkMessage m) => m.kind == 'diary' || (chatTools && m.card != null && isDiary(m.card!, m.mine));
     // One order's lines one line; other changes close together one line
@@ -2166,7 +2274,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // Conversation.tsx: a diary line lands, a card arrives (`tk-arrive`).
       arrival: (m) => folds.has(m.id)
           ? TkArrival.diary
-          : m.m.kind == 'card'
+          : m.m.kind == 'card' || m.m.kind == 'meet'
           ? TkArrival.card
           : TkArrival.bubble,
       now: now,
@@ -2182,6 +2290,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       tail: d.typingNow ? const TypingBubble() : null,
       render: (m, prev) {
         if (folds.hidden.contains(m.id)) return null;
+        if (m.m.kind == 'meet') return _meet(d, Meet.values.byName(m.m.body!));
         final next = nextOf[m.id];
         final lead = folds.at[m.id];
         if (lead != null) {
@@ -2323,7 +2432,7 @@ Widget _maybeIntrinsic(bool on, Widget child) => on ? IntrinsicWidth(child: chil
 
 /// lib/thread.ts startsRun: the first of a run has the bubble's tail.
 bool _startsRun(LinkMessage prev, LinkMessage m) {
-  if (prev.kind == 'card' || m.kind == 'card') return true;
+  if (prev.kind == 'card' || m.kind == 'card' || prev.kind == 'meet' || m.kind == 'meet') return true;
   return prev.mine != m.mine || prev.senderName != m.senderName;
 }
 
