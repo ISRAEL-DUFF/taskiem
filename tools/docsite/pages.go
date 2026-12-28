@@ -74,6 +74,8 @@ var internal = []struct{ pattern, why string }{
 	{"brand/screens", "how the web app's screens use the brand, for the team and coding agents"},
 	{"atlas", "the engineering atlas's maintainer guide; the atlas itself is docs/atlas/site/index.html"},
 	{"help", "how the help manual's pages are written, for the team and coding agents"},
+	{"help/problems", "faults found in the product while listing it for the help manual, for the team"},
+	{"help/coverage/*", "the help manual's lists of what exists and which page explains it, for the team"},
 }
 
 // isInternal reports whether a docs page (path without ".md") stays out of the site.

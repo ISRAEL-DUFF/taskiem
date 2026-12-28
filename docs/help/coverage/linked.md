@@ -1,0 +1,165 @@
+# Linked businesses: everything in it
+
+Finding other businesses on Taskiem and linking with them, chatting, taking their orders, agreeing prices, credit, and what each owes the other.
+
+## Linking with a business
+
+What a link is, asking for one, answering one, and ending it.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Linked businesses, on or off (a part of Taskiem your business uses) | Screen | Settings, What your business uses, "Linked businesses" | No | No | `linked/linking-with-a-business.md` | To do | `area:links` |
+| Linked businesses: the ones you are linked with, and requests either way | Screen | Chat, the menu, "Linked businesses" | Chats, the menu, "Linked businesses" | Type `links` | `linked/linking-with-a-business.md` | To do | `route:/settings/links` `web:pages/Links#LinkedBusinessesPage` `phone:chat/links_screen#LinksScreen` |
+| Send a link request ("Send request") | Action | A business found, "Request link", "How do you trade with them?" | A business found, "Connect" | Type `link Dangote`, then pick how you trade | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links` `web:pages/Links#RequestSheet` |
+| Send a link request to a phone number or page address | Action | Chat, the search box, "Send request" | Find a business, type the number, "Send request" | Type `link 0803 123 4567` | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links` `web:pages/Links#RequestSheet` |
+| How you trade with them (they supply you, they buy from you, or both), chosen when you ask | Setting | Chat, the search box, "Request link"; from Find a business it is always both | Chats, asking a business found by search; from Find a business it is always both | Tap "They supply us", "They buy from us" or "Both" | `linked/linking-with-a-business.md` | To do | `web:pages/Links#RequestSheet` `api:POST /v1/links` `mobile/lib/chat/chats.dart` |
+| Accept a business that asks to link | Action | Linked businesses, "Accept" | Linked businesses, "Accept" | Tap "Accept" | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Decline a request to link (they are not told) | Action | Linked businesses, "Decline" | Linked businesses, "Decline" | Tap "Decline" | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Block a business, so its requests do not reach you | Action | Linked businesses, "Block" | Linked businesses, a business's menu, "Block" | Tap "Block" | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Unblock a business | Action | Linked businesses, "Unblock" | Linked businesses, a business's menu, "Unblock" | No | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Withdraw your request ("Withdraw request") | Action | Linked businesses, "Withdraw request" | Linked businesses, a business's menu, "Withdraw request" | No | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Take a request that was not accepted, or was sent to a number, off the list | Action | Linked businesses, "Take off the list" | Linked businesses, its menu, "Take off the list" | No | `linked/linking-with-a-business.md` | To do | `api:DELETE /v1/links/sent/{id}` `api:POST /v1/links/{id}/{answer}` |
+| End a link ("End link") | Action | Linked businesses, "End link"; or Contact info | Linked businesses, a business's menu, "End link"; or Contact info | No | `linked/linking-with-a-business.md` | To do | `api:POST /v1/links/{id}/{answer}` |
+| Link with us on Taskiem: your business's own link and QR code | Screen | Linked businesses, "Link with us on Taskiem" | Linked businesses, the QR code button | No | `linked/linking-with-a-business.md` | To do | `web/src/pages/Links.tsx` `phone:chat/links_screen#LinksScreen` |
+| Copy, share or download your business's link or QR code | Action | "Copy the link", "Download the QR code" | "Copy the link", "Share the link", "Share the QR code" | No | `linked/linking-with-a-business.md` | To do | `web/src/pages/Links.tsx` `phone:chat/links_screen#LinksScreen` |
+| The page a business's link opens, with "Request link" | Screen | Opening the link | Opens on the web | No | `linked/linking-with-a-business.md` | To do | `route:/l/:code` |
+| A business asks to link with you | Message | Bell | Bell | With Accept, Decline and Block, to owners and admins on WhatsApp, Telegram or Slack | `linked/linking-with-a-business.md` | To do | `bell:api/links#tellLink` |
+| A business accepted your link | Message | Bell | Bell | To owners and admins on WhatsApp, Telegram or Slack | `linked/linking-with-a-business.md` | To do | `bell:api/links#tellLink` |
+| A business ended the link, with the orders and invoices still open between you | Message | Bell | Bell | To owners and admins on WhatsApp, Telegram or Slack | `linked/linking-with-a-business.md` | To do | `bell:api/links#tellLink` |
+| At most 20 requests a day to phone numbers and page addresses | Limit | The same | The same | "That is enough link requests for today" | `linked/linking-with-a-business.md` | To do | `engine/links/links.go` |
+| Only an owner or admin links, answers and ends a link | Limit | The same | The same | The same | `linked/linking-with-a-business.md` | To do | `api/links.go` |
+
+## Finding businesses, and being found
+
+Searching for businesses to trade with, and what they see of yours.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Look for a business by its name, what it sells or its area | Action | Chat, the search box or "Find a business" | Chats, "Find a business" | Type `who sells cement` or `find business cement` | `linked/finding-businesses.md` | To do | `web/src/pages/Links.tsx` `mobile/lib/chat/explore.dart` `api/chat_links.go` |
+| Let other businesses find us | Setting | Linked businesses, "Let other businesses find us" | Linked businesses, "Let other businesses find us" | Type `find us` or `hide us` | `linked/finding-businesses.md` | To do | `api:PUT /v1/link-settings` `web:pages/Links#LinkedBusinessesPage` `phone:chat/links_screen#LinksScreen` |
+| Your business in Explore: the card other businesses see | Screen | Linked businesses, "Your business in Explore" | Linked businesses, "Edit your card" | No | `linked/finding-businesses.md` | To do | `route:/settings/links/profile` |
+| A business is found only while its storefront is published, or once you choose to be found | Limit | Linked businesses, under the switch | Linked businesses, under the switch | No | `linked/finding-businesses.md` | To do | `web/src/lib/links.ts` `phone:chat/links_screen#LinksScreen` |
+
+## Chatting with a linked business
+
+The conversation between two linked businesses: messages, files, and what each message's menu does.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The conversation with a linked business | Screen | Chat, a business | Chats, a business | Their messages come to you; reply to one to answer | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` `api:POST /v1/link-chats/{link}/read` `api:POST /v1/link-chats/{link}/typing` |
+| Send a message to a linked business | Action | The conversation, the box at the bottom | The conversation, the box at the bottom | Type `ask Dangote` and your message, or reply to theirs | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/messages` `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Send a linked business a photo, document or voice note | Action | The conversation, "Attach", or the microphone | The conversation, "Attach", or the microphone | Send it with the caption `@Dangote` | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/files` `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Order from their shop, from the conversation | Action | The conversation, "Their shop" | The conversation, "Their shop" or "Order" | No | `linked/chatting-with-a-business.md` | To do | `web/src/pages/BusinessShop.tsx` `mobile/lib/chat/business_shop.dart` |
+| Make them an offer, from the conversation | Action | The conversation's tools, "Make an offer" | The conversation, Attach, "Make an offer" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Send them an invoice, from the conversation | Action | The conversation's tools, "Invoice them" | The conversation, Attach, "Invoice them" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Book one of their services | Action | The conversation's tools, "Book" | The conversation's tools, "Book" | No | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/bookings` `web/src/pages/ChatBook.tsx` |
+| Share a saved thing with them | Action | The conversation, type "@", then "Share" | The conversation, Attach, "Saved" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Ask Taskiem in the conversation, with an answer only you see | Action | Type `@taskiem` and your question | Type `@taskiem` and your question | No | `linked/chatting-with-a-business.md` | To do | `web/src/pages/Conversation.tsx` `phone:chat/conversation#ConversationScreen` |
+| Reply to one message | Action | A message's menu, "Reply" | A message's menu, "Reply" | Reply to it in WhatsApp or Telegram | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/messages` |
+| React to a message, or take your reaction back | Action | A message's menu, "React" | A message's menu, an emoji | No | `linked/chatting-with-a-business.md` | To do | `api:PUT /v1/link-chats/{link}/messages/{id}/reaction` `api:DELETE /v1/link-chats/{link}/messages/{id}/reaction` |
+| Star or unstar a message | Action | A message's menu, "Star" | A message's menu, "Star" | No | `linked/chatting-with-a-business.md` | To do | `api:PUT /v1/link-chats/{link}/messages/{id}/star` `api:DELETE /v1/link-chats/{link}/messages/{id}/star` |
+| Forward a message to other linked businesses | Action | A message's menu, "Forward" | A message's menu, "Forward" | No | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/forward` `web:pages/Conversation#ForwardSheet` |
+| Edit a message you sent | Action | A message's menu, "Edit" | A message's menu, "Edit" | No | `linked/chatting-with-a-business.md` | To do | `api:PATCH /v1/link-chats/{link}/messages/{id}` |
+| Delete a message for your side only ("Delete for me") | Action | A message's menu, "Delete for me" | A message's menu, "Delete for me" | No | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-chats/{link}/messages/{id}/hide` |
+| Message info: when it was sent and read, and who reacted | Screen | A message's menu, "Message info" | A message's menu, "Message info" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#InfoSheet` `mobile/lib/chat/conversation.dart` |
+| Send again, or throw away, a message that was not sent | Action | The message, "Retry" or "Delete" | The message, "Send as a new message" or "Delete" | No | `linked/chatting-with-a-business.md` | To do | `web/src/pages/Conversation.tsx` `mobile/lib/chat/conversation.dart` |
+| Send a link without its preview | Action | The box, over the message, "Send without the preview" | The box, over the message, "Send without the preview" | No | `linked/chatting-with-a-business.md` | To do | `api:POST /v1/link-preview` `web/src/pages/ChatLinks.tsx` `mobile/lib/chat/link_preview.dart` |
+| Pin, mute or archive a conversation, from its menu | Setting | The conversation's menu: Pin, Mute, Archive | The conversation's menu: Pin, Mute, Archive | No | `linked/chatting-with-a-business.md` | To do | `api:PUT /v1/link-chats/{link}` `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+| Write about one order or invoice from its own page | Action | The order's or invoice's page, "Messages about it" | The order's or invoice's page, "Messages about it" | Type `ask Dangote about INV-0042` and your message | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#DocThread` `mobile/lib/chat/doc_thread.dart` |
+| The keyboard's shortcuts in Chat | Screen | Chat, press "?" | No | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Links#KeysSheet` |
+| Sales to a linked business, and one sale | Screen | Contact info, "Sales" | Contact info, "Sales" | No | `linked/chatting-with-a-business.md` | To do | `route:/chat/link/:link/sales` `route:/chat/link/:link/sales/:sale` `mobile/lib/chat/sales.dart` |
+| A linked business sent you a message, unless you muted it | Message | On the chat, as unread, and a notification | Phone notification | On WhatsApp, Telegram or Slack, to those who write to linked businesses | `linked/chatting-with-a-business.md` | To do | `whatsapp:taskiem_link_message` `push:business` `api/link_chat.go` |
+| A linked business reacted to your message | Message | On the message | On the message | On WhatsApp, Telegram or Slack | `linked/chatting-with-a-business.md` | To do | `api/link_reactions.go` |
+| A message is at most 4,000 letters | Limit | The same | The same | The same | `linked/chatting-with-a-business.md` | To do | `engine/links/messages.go` |
+| A file is at most 25 MB | Limit | The same | The same | No | `linked/chatting-with-a-business.md` | To do | `engine/media/media.go` |
+| A message can be edited for 30 minutes after you sent it | Limit | The same | The same | No | `linked/chatting-with-a-business.md` | To do | `engine/links/edits.go` |
+| Forward to at most 5 chats at once | Limit | The same | The same | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ForwardSheet` `api/link_chat.go` |
+| At most 3 chats can be pinned | Limit | The same | The same | No | `linked/chatting-with-a-business.md` | To do | `engine/links/messages.go` |
+| Your plan may limit messages to linked businesses in a day | Limit | The same | The same | The same | `linked/chatting-with-a-business.md` | To do | `engine/links/messages.go` |
+| When a link ends you can still read the conversation, but not write | Limit | The same | The same | No | `linked/chatting-with-a-business.md` | To do | `web:pages/Conversation#ConversationPane` `phone:chat/conversation#ConversationScreen` |
+
+## Orders from linked businesses
+
+Taking an order a linked business sends you, from accepting it to agreeing what came.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Orders from linked businesses | Screen | Orders, "All linked orders" | Orders tab, "From linked businesses" | No | `linked/orders-from-linked-businesses.md` | To do | `route:/trade-orders` `phone:chat/trade_orders_page#TradeOrdersPage` |
+| One order from a linked business | Screen | Orders from linked businesses, an order | Orders from linked businesses, an order | The order's card | `linked/orders-from-linked-businesses.md` | To do | `route:/trade-orders/:id` `phone:chat/trade_orders_page#TradeOrderPage` `phone:chat/order_view#_TradeOrderView` |
+| Accept a linked business's order | Action | The order, "Accept" | The order, "Accept" | Tap "Accept" | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/order_view#_TradeOrderView` |
+| Change how many you can supply, or your prices | Action | The order, "Change" | The order, "Change" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/trade_orders_page#_ChangeSheet` |
+| Decline the order and say why | Action | The order, "Decline" | The order, "Decline" | Tap "Decline" | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/trade_orders_page#_DeclineSheet` |
+| Say it is ready | Action | The order, "It is ready" | The order, "It is ready" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` |
+| Say it was sent on its way | Action | The order, "Sent on its way" | The order, "Sent on its way" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` |
+| Say it was delivered, and how many of each | Action | The order, "Delivered" | The order, "Delivered" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` `phone:chat/trade_orders_page#_DeliveredSheet` |
+| Agree the count when they say not all of it came | Action | The order, "Agree their count" | The order, "Agree their count" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` |
+| Cancel an order you accepted, or keep it when they ask to cancel | Action | The order, "Cancel the order" or "Keep the order" | The order, "Cancel the order" or "Keep the order" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders/{id}/{step}` `web:pages/TradeOrders#SellerActions` |
+| Say which of your own items each line is ("Your items") | Action | The order, "Your items" | The order, "Your items" | No | `linked/orders-from-linked-businesses.md` | To do | `api:PUT /v1/trade-orders/{id}/lines/{line}/item` `web:pages/TradeOrders#OwnItems` `phone:chat/trade_orders_page#_OwnSheet` |
+| Draft an order for a linked business to confirm | Action | Orders from linked businesses, "Draft an order for them" | Orders from linked businesses, "Draft an order for them" | No | `linked/orders-from-linked-businesses.md` | To do | `api:POST /v1/trade-orders` `web:pages/TradeOrders#DraftOrder` `phone:chat/trade_orders_page#_DraftSheet` |
+| Give their order to a rider | Action | The order, its delivery | The order, its delivery | Type `order TK-A1B2C3 to Musa` | `desk/giving-orders-to-riders.md` | To do | `web/src/pages/TradeOrders.tsx` `phone:chat/trade_orders_page#TradeOrderPage` |
+| A linked business sent, drafted for, confirmed or cancelled an order | Message | Bell | Bell | With Accept and Decline on a new order | `linked/orders-from-linked-businesses.md` | To do | `api/link_orders.go` |
+| They say all came, or not all came | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/orders-from-linked-businesses.md` | To do | `api/link_orders.go` |
+| Their order was accepted by itself, or sent back at your prices | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/orders-from-linked-businesses.md` | To do | `api/link_orders.go` |
+| No invoice could be raised for a linked business's order | Message | Bell | Bell | By chat, for owners who have that on | `linked/orders-from-linked-businesses.md` | To do | `api/link_orders.go` |
+| An order is at most ₦100,000,000, and one you draft at most 50 items | Limit | The same | The same | No | `linked/orders-from-linked-businesses.md` | To do | `engine/links/orders.go` `web:pages/TradeOrders#DraftOrder` `phone:chat/trade_orders_page#_DraftSheet` |
+
+## Following an order you sent
+
+The buyer's side of a linked order, on the Stock pages.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Say all came, not all came, accept the change, or cancel, on the order's own page | Action | The order to the supplier | The order to the supplier | The order's card, "Accept" and "All came" | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#BuyerActions` `mobile/lib/chat/purchases_page.dart` |
+| Choose where this one order is delivered: a saved place or an address you type | Action | The order, "Delivered to", "Change" | The order, a saved place only | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#DeliverToModal` `api:PUT /v1/stock/purchases/{id}/deliver-to` |
+
+## Offers and prices in a chat
+
+Bargaining over an order's price in the conversation, and keeping a price for a customer.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| An offer or counter in the conversation, with how the price moved | Screen | The conversation, the order's card | The conversation, the order's card | The message about the offer | `linked/agreeing-a-price.md` | To do | `web:pages/ChatDeal#DealActions` `phone:chat/deal#DealSlip` |
+| Accept their price | Action | The card, "Accept" and the amount | The card, "Accept" and the amount | Tap "Accept" | `linked/agreeing-a-price.md` | To do | `web:pages/ChatDeal#DealActions` `phone:chat/deal#DealSlip` `api:POST /v1/trade-orders/{id}/{step}` |
+| Send your own price ("Counter") | Action | The card, "Counter" | The card, "Counter" | Type `counter 750k`, or `counter P-7QX4KD 750k` | `linked/agreeing-a-price.md` | To do | `web:pages/ChatDeal#DealActions` `phone:chat/deal#DealSlip` `api/trade_deals.go` |
+| Decline their price, or cancel your order | Action | The card, "Decline" or "Cancel" | The card, "Decline" or "Cancel" | Tap "Decline", for the seller | `linked/agreeing-a-price.md` | To do | `web:pages/ChatDeal#DealActions` `phone:chat/deal#DealSlip` |
+| Keep this price for them (this order only, 7, 14 or 30 days) | Setting | The card, "Keep this price for them" | The card, "Keep this price for them" | No | `linked/agreeing-a-price.md` | To do | `web:pages/ChatDeal#DealActions` `phone:chat/deal#DealSlip` |
+| Somebody agreed a price under your lowest, and it waits for your OK | Message | In the chat with Taskiem | In the chat with Taskiem | To the owner | `linked/agreeing-a-price.md` | To do | `api/trade_deals.go` |
+| They offered a price, or answered yours | Message | Bell | Bell | With Accept, or type `counter 750k` | `linked/agreeing-a-price.md` | To do | `api/link_orders.go` |
+| An offer lapses 48 hours after it was made | Limit | The card says how long is left | The card says how long is left | The same | `linked/agreeing-a-price.md` | To do | `engine/links/deals.go` |
+| An order's price can go back and forth at most 20 times | Limit | The same | The same | The same | `linked/agreeing-a-price.md` | To do | `engine/links/deals.go` |
+
+## Credit and settings for a linked customer
+
+How one linked business's orders are accepted, invoiced and paid for.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A linked business's settings, such as "Dangote's orders" | Screen | One of its orders, under the order | One of its orders, under the order | No | `linked/credit-and-settings.md` | To do | `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| Raise the invoice: Once the delivery is received, or When I accept an order | Setting | The business's settings, "Raise the invoice" | The business's settings, "Raise the invoice" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| Accept their orders by themselves when every item has a price | Setting | The business's settings, "Accept their orders by themselves when every item has a price" | The business's settings, the same words | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| Days to pay (0 to 365; empty for your usual) | Setting | The business's settings, "Days to pay" | The business's settings, "Days to pay" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| Credit limit (₦) (empty for no limit) | Setting | The business's settings, "Credit limit (₦)" | The business's settings, "Credit limit (₦)" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| A note on an order that is past their credit limit | Screen | The order, "Past their credit limit" | The order, "Past their credit limit" | No | `linked/credit-and-settings.md` | To do | `web/src/pages/TradeOrders.tsx` `phone:chat/trade_orders_page#TradeOrderPage` |
+| An order is over a credit limit: told to both the seller and the buyer | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/credit-and-settings.md` | To do | `api/link_orders.go` |
+| An order that waited is within the credit limit again, told to the buyer | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/credit-and-settings.md` | To do | `api/link_orders.go` |
+| An order past the credit limit is not accepted by itself; a person still can accept it | Limit | The same | The same | The same | `linked/credit-and-settings.md` | To do | `api/link_orders.go` |
+
+## What you owe each other
+
+The statement between two linked businesses, and reminders.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Statement with a linked business: what is open each way | Screen | The conversation's tools, "Statement" | The conversation's tools, "Statement" | No | `linked/statements.md` | To do | `route:/links/:id/statement` `mobile/lib/chat/statement_page.dart` |
+| Credit used and left to use, on the statement | Screen | Statement | Statement, "Credit limit", "Left to use" | No | `linked/statements.md` | To do | `web/src/pages/Statement.tsx` `mobile/lib/chat/statement_page.dart` |
+| A reminder from a linked supplier about a bill | Message | Bell and the conversation | Bell and the conversation | With "Pay" | `linked/statements.md` | To do | `api/link_credit.go` |
+
+## Chatting with people
+
+Parts of chatting with a person or a group that belong to the people pages.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Send where you are now to a person or group, with a name for it if you like | Action | A chat, "Share a card", "A place" | A chat, "Send", "A place" | No | `people/share-in-a-chat.md` | To do | `phone:chat/people_place#_PlaceSheet` `web:pages/PeopleChat#PlaceSheet` |
+| Turn a group's invite link on, replace it or turn it off | Action | Group info, "Invite link" | Group info, "Invite link" | No | `people/run-a-group.md` | To do | `api:POST /v1/me/groups/{id}/link` `api:DELETE /v1/me/groups/{id}/link` `phone:chat/group_info#GroupLinkScreen` |
+| Make a new link of your own, which stops the old one | Action | Your link, "Replace link" | Your link, "Replace the link" | No | `people/your-link.md` | To do | `api:POST /v1/me/link` `web/src/pages/People.tsx` |

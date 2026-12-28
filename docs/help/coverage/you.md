@@ -1,0 +1,420 @@
+# You: everything in it
+
+A person's own side of Taskiem, called You: their chats with businesses, their wallet, their orders, finding businesses, and the settings of their own account. Chats between people are in the people list.
+
+## Your side of Taskiem
+
+What You is, what its tabs hold, and how it differs from a business.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| You: your own chats, wallet, orders and Discover | Screen | You, tabs Chats, Wallet, Orders, Discover, Settings | You, tabs Chats, Wallet, Orders, Discover | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` |
+| Go from You to a business, or back | Action | You, Your businesses; or the name on top | You, Your businesses; or the three dots, "Switch to a business" | No | `settings/switching.md` | To do | `route:/you` `phone:screens/you#YouHome` `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` |
+| Open your Taskiem chat on You (send money, buy airtime and bills, ask about your wallet) | Action | You, Chats, Taskiem | You, Chats, Taskiem | You, the Taskiem chat; type "help" for its choices | `you/your-side.md` | To do | `route:/you/taskiem` `phone:chat/you_taskiem#YouTaskiemScreen` `api:POST /v1/me/taskiem-chat` |
+| "That is for a business. Start something to have one": Taskiem's answer to business words typed on You | Message | You, the Taskiem chat | You, the Taskiem chat | Type "record a sale" in your Taskiem chat on You | `you/your-side.md` | To do | `route:/you/taskiem` `phone:chat/you_taskiem#YouTaskiemScreen` `api/you_chat.go` |
+| Accept or decline an invitation to join a business | Action | You, Invitations | You, Chats, Invitations, Join or Decline | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` `api:POST /v1/me/invitations/{tenant}/accept` `api:POST /v1/me/invitations/{tenant}/decline` |
+| See only unread chats, chats with businesses, or archived chats | Action | No (Archived only) | Chats, the chips All, Unread, Businesses, Archived | No | `you/your-side.md` | To do | `phone:screens/you#YouHome` `route:/you` |
+| See the chats you archived | Action | You, Chats, Archived | Chats, Archived | No | `you/your-side.md` | To do | `route:/you` `phone:chat/my_chat#ArchivedChatsScreen` |
+| Find a chat by its name | Action | No (Search messages looks inside chats with people) | Chats, "Search chats" | No | `you/your-side.md` | To do | `phone:screens/you#YouHome` |
+| Show more chats when the list is long | Action | Chats, Show more chats | Chats, scroll down | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` `phone:chat/my_chat#ArchivedChatsScreen` |
+| "Your businesses are locked", with Prove it's you, on a phone or browser you have not used before | Message | You, under Chats | You, Chats | No | `settings/proving-its-you.md` | To do | `route:/you` `phone:screens/you#YouHome` |
+| A reminder to add another way to sign in | Message | You, Chats, "Add a way" | No | No | `you/your-side.md` | To do | `route:/you` |
+| An opened link belongs to You while you are in a business: "Open it on You" | Message | The page the link opened | No (the app opens it on You by itself) | No | `you/your-side.md` | To do | `route:/you/chats/:id` `route:/you/wallet/*` `route:/you/pay` `route:/you/payments/:id` `route:/you/taskiem` |
+
+## Start a business or workflows
+
+How a person on You starts a business, or workflows with no business.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Start something: make a business or workflows from You | Screen | You, Start something | You, the three dots, Start something; or the row under Your businesses | The Start something button in your Taskiem chat on You | `you/starting-a-business.md` | To do | `route:/start-something` `route:/you/start` `web:pages/StartSomething#StartSomething` `phone:screens/start_something#StartSomethingScreen` `api:POST /v1/me/start` |
+| Choose what to start: A business, or Workflows | Action | Start something | Start something, "What do you want to start?" | No | `you/starting-a-business.md` | To do | `web:pages/StartSomething#StartSomething` `phone:screens/start_something#StartSomethingScreen` |
+| Give the business its name | Action | Start something, Business name | Start something, Business name | No | `you/starting-a-business.md` | To do | `web:pages/StartSomething#StartSomething` `phone:screens/start_something#StartSomethingScreen` |
+| Say what the business does: I sell things, I bill customers for a service, I deliver for businesses, or I run a school | Action | Start something | Start something, "What does your business do?" | No | `you/starting-a-business.md` | To do | `web:pages/StartSomething#StartSomething` `phone:screens/start_something#StartSomethingScreen` |
+| Name your workflows, or leave it empty | Action | Start something, Workflows | Start something, "Name (you can leave it empty)" | No | `you/starting-a-business.md` | To do | `web:pages/StartSomething#StartSomething` `phone:screens/start_something#StartSomethingScreen` |
+
+## Your account on You
+
+Your photo, number, email and appearance on You, and signing out.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Settings on You | Screen | You, Settings | You, the three dots, Settings | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
+| Add, change or remove your photo | Setting | Settings, Your account, Photo | Settings, your photo on top | No | `you/your-account.md` | To do | `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` `api:PUT /v1/me/photo` `api:DELETE /v1/me/photo` |
+| Your photo is a JPEG, PNG or WebP of at most 10 MB | Limit | Settings, Photo | Settings, your photo | No | `you/your-account.md` | To do | `web:pages/YouAccount#YouPhoto` `phone:screens/you_account#MyPhotoCard` `api:PUT /v1/me/photo` `api/person_account.go` |
+| Your name, as businesses see it (it is shown, not changed here) | Screen | Settings, Your account, Name | Settings, on top | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
+| Add a phone, or change your number | Action | Settings, Your account, Change number | Settings, Change number | No | `you/your-account.md` | To do | `web:pages/ChangeNumber#ChangeNumber` `phone:screens/you#ChangeNumberScreen` `api:POST /v1/me/phone/start` `api:POST /v1/me/phone/verify` |
+| Prove a change of number: a code to the old number, or another way when you no longer have it | Action | Change number | Change number, "Do you still have" the old number | No | `you/your-account.md` | To do | `web:pages/ChangeNumber#ChangeNumber` `phone:screens/you#ChangeNumberScreen` `api:POST /v1/me/phone/start` `api:POST /v1/me/step-up/options` |
+| Get the code by SMS when WhatsApp does not bring it | Action | Change number, "Send it by SMS instead" | Change number, "Send by SMS instead" | No | `you/your-account.md` | To do | `web:pages/ChangeNumber#ChangeNumber` `phone:screens/you#ChangeNumberScreen` `api:POST /v1/me/phone/start` |
+| Your email, and whether it is confirmed | Screen | Settings, Your account, Email | No | No | `you/your-account.md` | To do | `route:/you/settings` |
+| Appearance: light, dark or as your device | Setting | Settings, Appearance | No on You (it is in a business's Settings and holds for the whole app) | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/signed_in#_Appearance` |
+| My pay, for staff paid by a business | Screen | No on You | Settings, Your account, My pay | No | `payroll/my-pay.md` | To do | `phone:screens/you#YouSettingsScreen` |
+| Voice: typing by voice and speaking, on You | Setting | No on You | Settings, Businesses, Voice | No | `you/your-account.md` | To do | `phone:screens/you#YouSettingsScreen` |
+| Sign out | Action | Settings, Sign out | Settings, Sign out | No | `settings/signing-in.md` | To do | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
+
+## Notifications on You
+
+What businesses, people and your wallet may notify you about, and on which phone or browser.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Messages: someone at a business writes to you | Setting | Settings, Notifications, Messages | Settings, Notifications, Messages | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Order and booking news (Updates on the phone): a business's own updates on your orders and bookings | Setting | Settings, Notifications, Order and booking news | Settings, Notifications, Updates | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Offers: offers from businesses you said yes to | Setting | Settings, Notifications, Offers | Settings, Notifications, Offers | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Messages from people | Setting | Settings, Notifications, Messages from people | Settings, Notifications, Messages from people | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Message requests: someone new writes to you, or invites you to a group | Setting | Settings, Notifications, Message requests | Settings, Notifications, Message requests | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Groups: someone writes in one of your groups | Setting | Settings, Notifications, Groups | Settings, Notifications, Groups | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Money coming in | Setting | Settings, Notifications, Money coming in | Settings, Notifications, Your wallet, Money coming in | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouNotificationsCard` `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/notifications` |
+| Notify me on this browser | Setting | Settings, Notifications, On this browser | No (the phone has its own) | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouBrowserPush` `api:PUT /v1/me/push` `api:DELETE /v1/me/push` |
+| Show what the message says: off, a notification only says that someone wrote | Setting | Settings, Notifications, On this browser | Notifications, What this phone tells you | No | `you/your-notifications.md` | To do | `web:pages/YouAccount#YouBrowserPush` `phone:screens/signed_in#NotificationsPage` `api:PATCH /v1/me/push/{id}` |
+| Notify me on this phone | Setting | No | Settings, Notifications, This phone | No | `you/your-notifications.md` | To do | `phone:screens/you_account#YouNotificationsPage` `api:PUT /v1/me/push` |
+| Say yes to notifications the first time: "Get a notification when a business or a person messages you?" | Action | In a chat, "Tell me when they answer" | Chats, the question on top, Yes or Not now | No | `you/your-notifications.md` | To do | `phone:screens/you#YouHome` `route:/you/chats/:id` `api:PUT /v1/me/push` |
+| A business wrote to you, or your order or booking moved | Message | Notification on your browser | Notification on your phone | No | `you/your-notifications.md` | To do | `push:you` `bell:api/customer_chat#tellCustomerMessageTx` |
+| An SMS that a business answered you, when no notification can reach you | Message | SMS | SMS | No | `you/your-notifications.md` | To do | `route:/you/chats/:id` `api/customer_app.go` |
+
+## Your PIN, and paying by fingerprint or face
+
+The four digits, and the fingerprint or face, that approve payments: how to set them and what they can pay.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Your PIN: whether it is set | Screen | Settings, Your PIN | Settings, PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinScreen` |
+| Set a PIN | Action | Settings, Your PIN | Settings, PIN, Set PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinForm` `phone:screens/you_pin#PinScreen` `api:PUT /v1/me/pin` |
+| Set a PIN as you sign up, or press Not now | Action | No | After you sign up, "Set your PIN" | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/you_pin#PinStepScreen` `api:PUT /v1/me/pin` |
+| Change your PIN | Action | Settings, Your PIN | Settings, PIN, Change PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinForm` `api:PUT /v1/me/pin` |
+| Remove your PIN | Action | Settings, Your PIN, Remove | Settings, PIN, Remove my PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinScreen` `api:DELETE /v1/me/pin` |
+| Prove it is you before setting a PIN: a code to your phone, or a code from your authenticator app | Action | Settings, Your PIN | PIN, the code; or "Use my code app" | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinForm` `api:POST /v1/me/pin/code` |
+| "Add your phone first", when your account has no number to send a code to | Message | Settings, Your PIN | PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#_NoWay` |
+| A PIN is 4 digits, not one digit repeated and not a run like 1234 | Limit | Settings, Your PIN | Settings, PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinForm` `api:PUT /v1/me/pin` |
+| A PIN pays at most ₦100,000 at a time and ₦200,000 a day | Limit | Settings, Your PIN | Settings, PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinScreen` `api/payments_pin.go` |
+| Five wrong PINs lock your PIN for 15 minutes | Limit | Where you type it | Where you type it | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `web:pages/Wallet#ProofModal` `phone:chat/you_wallet#_YouWithdrawConfirmPage` `api/whatsapp_flows.go` |
+| "PINs are now 4 digits": an old 6-digit PIN was taken off | Message | Settings, Your PIN | Settings, PIN | No | `you/paying-with-pin-and-fingerprint.md` | To do | `web:pages/Account#YourPin` `phone:screens/you_pin#PinScreen` |
+| Fingerprint: this phone, your other phones, and what is left to pay today | Screen | Settings, Fingerprint on your phones | Settings, Fingerprint | No | `you/paying-with-pin-and-fingerprint.md` | To do | `route:/you/settings` `phone:screens/you_fingerprint#FingerprintScreen` |
+| Pay by fingerprint or face, on this phone | Setting | No (only a phone can turn it on) | Settings, Fingerprint | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/you_fingerprint#FingerprintScreen` `api:POST /v1/me/fingerprint` |
+| Prove it is you to turn it on: your PIN, a code to your phone, or your authenticator app | Action | No | Fingerprint, the sheet that opens | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/you_fingerprint#FingerprintOnSheet` `api:POST /v1/me/fingerprint` `api:POST /v1/me/fingerprint/code` |
+| Pay with my fingerprint: turn it on from a payment you are confirming | Setting | No | The confirm sheet of a payment | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/you_fingerprint#FingerprintOnSheet` `phone:chat/pay_confirm#PayConfirm` |
+| Remove a phone that pays by fingerprint | Action | Settings, Fingerprint on your phones, Remove | Settings, Fingerprint, Your phones, Remove | No | `you/paying-with-pin-and-fingerprint.md` | To do | `route:/you/settings` `phone:screens/you_fingerprint#FingerprintScreen` `api:DELETE /v1/me/fingerprint/{id}` |
+| A fingerprint pays at most ₦500,000 at a time and ₦1,000,000 a day | Limit | No | Settings, Fingerprint | No | `you/paying-with-pin-and-fingerprint.md` | To do | `phone:screens/you_fingerprint#FingerprintScreen` `api/payments_fingerprint.go` |
+
+## Your wallet
+
+Opening your own wallet, its account number, its balance, and what came in and went out.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Wallet on You | Screen | You, Wallet | You, Wallet | No | `you/your-wallet.md` | To do | `route:/you/wallet` `route:/you/wallet/*` `phone:chat/you_wallet#YouWalletPage` `phone:chat/you_wallet#_YouWalletPageOpen` |
+| Open your wallet, with your email and BVN | Action | Wallet, Open my wallet | Wallet, Open | No | `you/your-wallet.md` | To do | `web:pages/Wallet#OpenWallet` `phone:chat/you_wallet#YouWalletPage` `phone:chat/saved_accounts#OpenWalletSheet` `api:POST /v1/me/wallet` |
+| Finish opening your wallet, when the bank has not given its account number yet | Action | Wallet, Try again | Wallet, Finish | No | `you/your-wallet.md` | To do | `web:pages/Wallet#OpenWallet` `phone:chat/you_wallet#YouWalletPage` `api:POST /v1/me/wallet` |
+| You need a phone on your account, a name, an email and an 11-digit BVN to open a wallet | Limit | Wallet, Open my wallet | Wallet, Open | No | `you/your-wallet.md` | To do | `web:pages/Wallet#OpenWallet` `phone:chat/you_wallet#YouWalletPage` `api:POST /v1/me/wallet` `api/you_wallet.go` |
+| At most 5 tries an hour, and 10 a day, to open a wallet | Limit | Wallet, Open my wallet | Wallet, Open | No | `you/your-wallet.md` | To do | `api:POST /v1/me/wallet` `api/you_wallet.go` |
+| A new wallet moves at most ₦50,000 a payment and ₦50,000 a day | Limit | Wallet, Its limits | Wallet, Wallet limits | No | `you/your-wallet.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `api/you_wallet.go` |
+| Your balance | Screen | Wallet | Wallet, on top | Type "balance" in your Taskiem chat on You | `you/your-wallet.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `api/you_chat.go` |
+| Hide or show your balance | Action | No | Wallet, the eye by the balance | No | `you/your-wallet.md` | To do | `phone:chat/you_wallet#YouWalletPage` |
+| Copy or share your account number | Action | Wallet, Copy or Share | Wallet, your account | Type "my account number" in your Taskiem chat on You | `you/your-wallet.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `api/you_chat.go` |
+| Add money: transfer to your wallet's account number | Action | Wallet, Add money | Wallet, Add money | No | `you/your-wallet.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `phone:chat/wallet_page#_AddMoney` |
+| Money in and out of your wallet | Screen | Wallet, See all | Wallet, Recent transactions, See all | No | `you/your-wallet.md` | To do | `route:/you/wallet/transactions` `phone:chat/you_wallet#YouWalletPage` |
+| One movement of money: who, when, how much | Screen | Wallet, tap a movement | Wallet, tap a transaction | No | `you/your-wallet.md` | To do | `route:/you/wallet/transactions/:id` `phone:chat/you_wallet#YouWalletPage` |
+| Get a statement of any dates, as a PDF or a CSV spreadsheet | Action | Wallet, Statement | Wallet, Statement | No | `you/your-wallet.md` | To do | `web:pages/Wallet#StatementCard` `phone:chat/you_wallet#YouWalletPage` |
+| Money came into your wallet | Message | Notification | Notification | No | `you/your-wallet.md` | To do | `push:you` `api/you_money_push.go` |
+| Your wallet is on hold, or closed | Message | Wallet | Wallet | Taskiem's answer to money words on You | `you/your-wallet.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `api/you_chat.go` |
+
+## Withdraw to your bank
+
+Taking money from your wallet to your own bank account.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Withdraw to your bank | Action | Wallet, Withdraw | Wallet, Withdraw | No | `you/withdraw.md` | To do | `route:/you/wallet/withdraw` `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#YouWalletPage` `api:POST /v1/me/wallet/withdraw` |
+| Check a withdrawal before you confirm: the bank, the amount, the bank's fee on top | Screen | Withdraw | Withdraw, Confirm | No | `you/withdraw.md` | To do | `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#YouWithdrawConfirmPage` |
+| Confirm a withdrawal with your PIN or a passkey | Action | The box that opens | Withdraw, "Use PIN" or "Use passkey" | No | `you/withdraw.md` | To do | `web:pages/Wallet#ProofModal` `phone:chat/you_wallet#_YouWithdrawConfirmPage` `api:POST /v1/me/wallet/step-up/options` `api:POST /v1/me/wallet/withdraw` |
+| Confirm a withdrawal with your fingerprint or face | Action | No | Withdraw, Confirm | No | `you/withdraw.md` | To do | `phone:chat/you_wallet#_YouWithdrawConfirmPage` `api:POST /v1/me/wallet/withdraw/fingerprint` |
+| Follow a withdrawal: sent, not sent, or being checked with the bank | Screen | Withdraw, after you confirm | Withdraw, after you confirm | No | `you/withdraw.md` | To do | `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#YouWithdrawConfirmPage` |
+| Try a withdrawal again safely when the answer did not come: it is made once | Action | Withdraw, Try again | Withdraw, Try again | No | `you/withdraw.md` | To do | `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#_YouWithdrawConfirmPage` `api:POST /v1/me/wallet/withdraw` |
+| Withdrawals go only to your own bank account, in your own name | Limit | Withdraw | Withdraw | No | `you/withdraw.md` | To do | `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#YouWalletPage` `api:POST /v1/me/wallet/withdraw` `api/people_cards.go` |
+| No withdrawal for 24 hours after you change your bank account | Limit | Withdraw | Withdraw | No | `you/withdraw.md` | To do | `web:pages/Wallet#YouWithdrawPage` `phone:chat/you_wallet#YouWalletPage` `api/you_wallet.go` |
+| A withdrawal is at least ₦1 | Limit | Withdraw | Withdraw | No | `you/withdraw.md` | To do | `api:POST /v1/me/wallet/withdraw` `api/you_wallet.go` |
+| How your withdrawal ended: sent, not sent and why, or still being checked | Message | Notification | Notification | No | `you/withdraw.md` | To do | `push:you` `api/you_money_push.go` |
+
+## Your bank account
+
+The one bank account your withdrawals go to and friends pay you back to.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Your bank account: Bank and Account number, checked with the bank | Setting | Settings, Your bank account | Settings, Your bank account; or Wallet | No | `you/your-bank-account.md` | To do | `route:/you/settings/payout` `web:pages/People#PayoutPage` `phone:chat/people_cards#PayoutAccountPage` `api:PUT /v1/me/payout-account` |
+| Type the name on the account yourself, where the bank cannot be asked | Action | Your bank account, Account name | Your bank account, Name on the account | No | `you/your-bank-account.md` | To do | `web:pages/People#PayoutPage` `phone:chat/people_cards#PayoutAccountPage` `api:PUT /v1/me/payout-account` |
+| Fill it from a bank account you saved | Action | Your bank account, the saved button | Your bank account, the saved button | No | `you/your-bank-account.md` | To do | `web:pages/People#PayoutPage` `phone:chat/people_cards#PayoutAccountPage` |
+| Remove your bank account | Action | Your bank account, Remove | Your bank account, Remove it | No | `you/your-bank-account.md` | To do | `web:pages/People#PayoutPage` `phone:chat/people_cards#PayoutAccountPage` `api:DELETE /v1/me/payout-account` |
+| Prove it is you to change or remove a checked account: your PIN or a passkey | Action | The box that opens | The sheet that opens | No | `you/your-bank-account.md` | To do | `web:pages/Wallet#ProofModal` `phone:chat/people_cards#PayoutAccountPage` `api:PUT /v1/me/payout-account` `api:POST /v1/me/wallet/step-up/options` |
+| At most 30 accounts checked with the bank a day | Limit | Your bank account | Your bank account | No | `you/your-bank-account.md` | To do | `api:PUT /v1/me/payout-account` `api/people_cards.go` |
+| Your bank account was changed | Message | Notification | Notification | No | `you/your-bank-account.md` | To do | `push:you` `api/people_cards.go` |
+
+## Your daily limit
+
+A limit you set yourself on what may leave your wallet in a day.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Daily limit: the most that may leave your wallet in a day | Setting | Settings, Daily limit | Settings, Daily limit; or Wallet | No | `you/daily-limit.md` | To do | `route:/you/settings/limit` `web:pages/Wallet#YouPayLimitPage` `phone:chat/you_wallet#YouPayLimitPage` `phone:chat/you_wallet#_YouPayLimitPageOpen` `api:PUT /v1/me/pay-limit` |
+| Take the limit away | Action | Daily limit, Take the limit away | Daily limit, Take the limit away | No | `you/daily-limit.md` | To do | `web:pages/Wallet#YouPayLimitPage` `phone:chat/you_wallet#_YouPayLimitPageOpen` `api:PUT /v1/me/pay-limit` |
+| Raise or remove the limit with your PIN or a passkey (lowering it asks for nothing) | Action | Daily limit | Daily limit | No | `you/daily-limit.md` | To do | `web:pages/Wallet#ProofModal` `phone:chat/you_wallet#_YouPayLimitPageOpen` `api:PUT /v1/me/pay-limit` `api:POST /v1/me/wallet/step-up/options` |
+| A daily limit is at least ₦1 | Limit | Daily limit | Daily limit | No | `you/daily-limit.md` | To do | `api:PUT /v1/me/pay-limit` `api/you_wallet.go` |
+
+## Send money from your wallet
+
+Paying a person, a bank account or a bill from your own wallet.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Send money to a saved person or an account number | Action | Wallet, Send | Wallet, Send | Type "send 5k to @tolu" or "transfer 5k to 0123456789 gtbank" in your Taskiem chat on You | `you/send-money.md` | To do | `route:/you/pay` `phone:chat/you_wallet#YouWalletPage` `phone:chat/wallet_page#openWalletSend` `api:POST /v1/me/payments` |
+| Check whose account it is before you pay | Action | Send | Send | The card that answers you | `you/send-money.md` | To do | `api:POST /v1/me/payments/name-check` `route:/you/pay` `phone:chat/pay_sheet#PaySheet` |
+| Fill the payment from pasted words or a photo | Action | Send | Send | Paste the account details in your Taskiem chat on You | `you/send-money.md` | To do | `api:POST /v1/me/payments/read` `route:/you/pay` `phone:chat/pay_sheet#PaySheet` |
+| Buy airtime, data, light or TV from your wallet, with the customer's name checked | Action | Wallet, Airtime and bills | Wallet, Bills | Type "recharge 500 MTN airtime to @mum" in your Taskiem chat on You | `you/send-money.md` | To do | `route:/you/wallet` `phone:chat/you_wallet#YouWalletPage` `api:POST /v1/me/bills/validate` |
+| Confirm a payment from your wallet with your PIN or a passkey | Action | Check and pay | Confirm | The card, Check and pay | `you/send-money.md` | To do | `web:pages/PaySheet#usePayConfirm` `phone:chat/pay_confirm#PayConfirm` `api:POST /v1/me/payments/{id}/confirm` `api:POST /v1/me/wallet/step-up/options` |
+| Confirm a payment from your wallet with your fingerprint or face | Action | No | Confirm | No | `you/send-money.md` | To do | `phone:chat/pay_confirm#PayConfirm` `api:POST /v1/me/payments/{id}/fingerprint` `api:POST /v1/me/payments/{id}/fingerprint/confirm` |
+| Pay a different account of the same person before you confirm | Action | Check and pay, Change | Confirm, Change | No | `you/send-money.md` | To do | `route:/you/pay` `phone:chat/pay_sheet#PaymentSheet` `api:POST /v1/me/payments/{id}/change` |
+| Cancel a payment you have not confirmed | Action | The payment, Cancel | The payment, Cancel | No | `you/send-money.md` | To do | `route:/you/payments/:id` `phone:chat/pay_sheet#PaymentSheet` `api:POST /v1/me/payments/{id}/cancel` |
+| One payment from your wallet, and how it went | Screen | Wallet, the payment | Wallet, the payment | The link on its card | `you/send-money.md` | To do | `route:/you/payments/:id` `phone:chat/pay_sheet#PaymentSheet` |
+| Prepare a payment again when it failed or ran out of time | Action | The payment, "Try again" or "Prepare it again" | The payment, Try again | No | `you/send-money.md` | To do | `route:/you/payments/:id` `phone:chat/pay_sheet#PaymentSheet` `api:POST /v1/me/payments/{id}/again` |
+| Get the receipt of a payment, and send it | Action | The payment, its receipt | The payment, its receipt | No | `you/send-money.md` | To do | `route:/you/payments/:id` `phone:chat/pay_sheet#PaymentSheet` `api:POST /v1/me/payments/{id}/share` |
+| Keep the account you just paid with a person you saved | Action | The payment, "Add to" | The payment, "Add to" | No | `you/send-money.md` | To do | `route:/you/payments/:id` `phone:chat/pay_sheet#PaymentSheet` `api:POST /v1/me/payments/{id}/add-to-saved` |
+| How a payment or a purchase from your wallet ended | Message | Notification, and in your Taskiem chat on You | Notification, and in your Taskiem chat on You | Said in your Taskiem chat on You | `you/send-money.md` | To do | `push:you` `api/you_money_push.go` |
+
+## Pay an order, an invoice or a share from your wallet
+
+The "Pay from my wallet" button on what you owe.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pay an order from your wallet | Action | Orders, or the order's card, "Pay from my wallet" | Orders, or the order's card, "Pay from my wallet" | Type "pay order 1234" in your Taskiem chat on You | `you/pay-from-my-wallet.md` | To do | `web:pages/WalletPay#WalletPayFlow` `phone:chat/pay_from_wallet#WalletPayPage` `api:POST /v1/me/payments` `api:POST /v1/me/payments/{id}/confirm` |
+| Pay an invoice from your wallet | Action | The invoice's card in the chat | The invoice's card in the chat | No | `you/pay-from-my-wallet.md` | To do | `web:pages/WalletPay#WalletPayFlow` `phone:chat/pay_from_wallet#WalletPayPage` `api:POST /v1/me/payments` |
+| Pay your share to a friend from your wallet | Action | The "Your share" card | The "Your share" card | Type "pay my share" or "pay my share to @tolu" in your Taskiem chat on You | `you/pay-from-my-wallet.md` | To do | `web:pages/WalletPay#WalletPayFlow` `phone:chat/pay_from_wallet#WalletPayPage` `api:POST /v1/me/payments` |
+| The amount changed, or it was paid already: nothing is sent until you look again | Message | Pay from my wallet, "Look again" | Pay from my wallet, "Pay" the new amount or Back | Taskiem's answer | `you/pay-from-my-wallet.md` | To do | `web:pages/WalletPay#WalletPayFlow` `phone:chat/pay_from_wallet#WalletPayPage` `api/you_pays.go` |
+
+## Your orders
+
+Every order and booking you made with any business, in one list.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Orders on You: your orders and bookings with every business | Screen | You, Orders | You, Orders, under Now and Before | No ("where is my order" is answered with where to look) | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#YourOrdersTab` |
+| One order: how far it has got, what you ordered, how you get it and what is still to pay | Screen | Orders, See the order | Orders, tap an order | No | `you/your-orders.md` | To do | `route:/you/orders/:business/:reference` `phone:chat/your_orders#YourOrderPage` `phone:chat/your_orders#_YourOrderPageOpen` |
+| Claim orders made with your number before you had an account: "These are mine" | Action | Orders, on top | Orders, on top ("It's mine" for one) | No | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#YourOrdersTab` `api:POST /v1/me/storefront-orders/confirm` |
+| An order made before the number was yours: only its state and total show | Screen | Orders | Orders | No | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#_YourOrderPageOpen` |
+| Pay for an order on its pay page | Action | Orders, Pay | The order, Pay | No | `you/your-orders.md` | To do | `route:/you/orders` `route:/you/orders/:business/:reference` `phone:chat/your_orders#YourOrderPage` |
+| Chat about this: ask the business about the order | Action | Orders, Chat about this | The order, Chat about this | No | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#YourOrderPage` `api:POST /v1/me/chats` |
+| Follow a delivery: rider coming, picked up, at your door, delivered | Screen | The order, Delivery | The order | No | `you/your-orders.md` | To do | `route:/you/orders/:business/:reference` `phone:chat/your_orders#YourOrderPage` |
+| Share an order, or its delivery, with someone | Action | The order, Share with someone | The order, "Share with someone" or "Share the delivery" | No | `you/your-orders.md` | To do | `route:/you/orders/:business/:reference` `phone:chat/your_orders#YourOrderPage` `web:pages/People#ShareToPerson` |
+| Open the invoice an order became | Action | The order's card | Orders, "Invoiced as" its number | No | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#YourOrdersTab` |
+| Show older orders | Action | Orders, Show older orders | Orders, Show older orders | No | `you/your-orders.md` | To do | `route:/you/orders` `phone:chat/your_orders#YourOrdersTab` |
+
+## Your saved addresses
+
+Addresses kept so that you do not type them for each order.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Your addresses (Saved addresses on the phone) | Screen | Settings, Your addresses | Settings, Ordering, Saved addresses | No | `you/saved-addresses.md` | To do | `route:/you/settings` `phone:chat/addresses#SavedAddressesPage` |
+| Add an address | Action | Your addresses, Add an address | Saved addresses, Add an address | No | `you/saved-addresses.md` | To do | `web:pages/YouOrders#AddressSheet` `phone:chat/addresses#AddressSheet` `api:POST /v1/me/addresses` |
+| Change an address: its name, street and number, area, landmark, and phone for the rider | Action | Your addresses, Change | Saved addresses, tap one | No | `you/saved-addresses.md` | To do | `web:pages/YouOrders#AddressSheet` `phone:chat/addresses#AddressSheet` `api:PUT /v1/me/addresses/{id}` |
+| Make this my default address ("Make this my default" on the phone) | Setting | Your addresses, in the form, or Make default on its row | Saved addresses, in the form | No | `you/saved-addresses.md` | To do | `web:pages/YouOrders#AddressSheet` `phone:chat/addresses#AddressSheet` `api:PUT /v1/me/addresses/{id}` |
+| Delete an address | Action | Your addresses, Delete | Saved addresses, tap one, Delete | No | `you/saved-addresses.md` | To do | `route:/you/settings` `phone:chat/addresses#AddressSheet` `api:DELETE /v1/me/addresses/{id}` |
+| At most 20 saved addresses | Limit | Your addresses | Saved addresses | No | `you/saved-addresses.md` | To do | `api:POST /v1/me/addresses` `phone:chat/addresses#SavedAddressesPage` `api/person_addresses.go` |
+
+## Chat with a business
+
+Starting a chat with a business, what you can send, and how to quiet or stop it.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Start a chat with a business from its chat link or QR code | Action | The link | The link | No | `you/chat-with-a-business.md` | To do | `route:/m/:code` `phone:chat/chat_link_page#ChatLinkPage` `api:POST /v1/me/chats` |
+| Start a chat with a business you found | Action | Discover, Chat; or an address made for it | Discover, Chat | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/new` `route:/you/discover/:business` `phone:chat/discover#DiscoverProfileScreen` `api:POST /v1/me/chats` |
+| Your chat with a business | Screen | You, Chats, the business | Chats, the business | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/messages` `api:POST /v1/me/chats/{id}/read` `api:POST /v1/me/chats/{id}/typing` `api:POST /v1/me/presence` |
+| Send a photo, a file or a voice note | Action | The chat's box | The chat's box | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/files` |
+| Edit a message you sent | Action | The message, Edit | Hold the message, Edit | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:PATCH /v1/me/chats/{id}/messages/{message}` |
+| A message can be edited for 30 minutes after it is sent | Limit | The message | The message | No | `you/chat-with-a-business.md` | To do | `api:PATCH /v1/me/chats/{id}/messages/{message}` `engine/links/edits.go` |
+| Delete the recording of a voice note you sent: the words stay | Action | The message, Delete the recording | Hold the message, Delete the recording | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:DELETE /v1/me/chats/{id}/messages/{message}/voice` |
+| Save a phone, an account or other details from a message | Action | The message, Save as… | Hold the message | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` |
+| Mute or unmute notifications from a business | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:PUT /v1/me/chats/{id}` |
+| Archive or bring back a chat with a business | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:PUT /v1/me/chats/{id}` |
+| Get offers from a business, or stop them | Setting | The question in the chat, or its menu | The question in the chat, or its menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:PUT /v1/me/chats/{id}` |
+| At most 2 offers a week from one business | Limit | The question in the chat | The question in the chat | No | `you/chat-with-a-business.md` | To do | `api:PUT /v1/me/chats/{id}` `api/customer_app.go` |
+| Share a business with someone | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `web:pages/People#ShareToPerson` |
+| Block or unblock a business | Action | The chat's menu | The chat's menu | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/block` `api:DELETE /v1/me/chats/{id}/block` |
+| Report a business to Taskiem's moderators, with the last 20 messages | Action | The chat's menu, Report | The chat's menu, Report | No | `you/chat-with-a-business.md` | To do | `web:pages/PersonChats#ReportSheet` `phone:chat/my_chat#_ReportSheet` `api:POST /v1/me/chats/{id}/report` |
+| Sales with a business: your orders, invoices, receipts and credit notes in one place | Screen | No | The chat's menu, Sales | No | `you/chat-with-a-business.md` | To do | `phone:chat/my_chat#MyChatScreen` |
+| A warning about paying by transfer to an account sent in a chat | Message | In the chat | In the chat | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` |
+| Tell me when they answer | Setting | The chat, on top of the box | No (the phone asks on Chats) | No | `you/chat-with-a-business.md` | To do | `route:/you/chats/:id` |
+
+## Order, pay and get receipts in a chat
+
+Buying from a business's shop inside your chat with it, and paying for it.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The button by the box: Their shop, Book, Your orders, Pay and Their tools | Screen | The chat, the button by the box | The chat, the button by the box | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ToolsMenu` `phone:chat/my_chat_tools#_ToolsSheet` |
+| Their shop, in the chat | Screen | The chat, Their shop | The chat, Their shop | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/shop#ShopScreen` |
+| Search the shop, or show one kind of item | Action | No | Their shop, "Search their shop" and the chips | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/shop#ShopScreen` |
+| Save what you like with the heart, and see only what you saved | Action | No | Their shop, the heart; the chip Saved | No | `you/order-in-a-chat.md` | To do | `phone:chat/shop#ShopScreen` `phone:chat/shop#ShopItemScreen` |
+| One item: its photos, sizes, choices and price | Screen | Their shop, the item | Their shop, tap the item | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopRow` `phone:chat/shop#ShopItemScreen` |
+| Ask about an item in the chat | Action | No | The item, Ask about this | No | `you/order-in-a-chat.md` | To do | `phone:chat/shop#ShopItemScreen` |
+| Share an item with a friend | Action | Their shop, Share | The item, Share with a friend | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/shop#ShopItemScreen` `web:pages/People#ShareToPerson` |
+| Put items in your bag and change how many | Action | Their shop | Their shop, then Your bag | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopRow` `phone:chat/shop#ShopBagScreen` |
+| Check your order and place it | Action | Check your order, Place order | Your bag, Check out, then "Check your order" | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` `api:POST /v1/me/chats/{id}/orders` |
+| Choose pickup or delivery, and where to pick up from | Action | Check your order | Check your order | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` |
+| Choose the delivery area, whose fee is added | Action | Check your order, Delivery area | Check your order | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` |
+| Deliver to a saved address, or another one | Action | Check your order, Deliver to | Check your order, Deliver to | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` |
+| Save this address, with a name, as you order | Setting | Check your order | Check your order | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` `api:POST /v1/me/addresses` |
+| A note for the business with your order is at most 500 letters | Limit | Check your order, A note for them | Check your order, Note for them | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#ShopSheet` `phone:chat/my_chat_tools#ShopSheet` |
+| Say yes to an order the business wrote for you: Confirm, or Confirm and pay, or choose where you pick up | Action | The order's card | The order's card | No | `you/order-in-a-chat.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/orders/confirm` |
+| Your orders with one business | Screen | The chat, Your orders | The chat, Your orders with them | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#OrdersSheet` `phone:chat/my_chat_tools#MyOrdersSheet` |
+| Pay what is due on an order | Action | The chat, Pay | The chat, Pay | No | `you/order-in-a-chat.md` | To do | `web:pages/PersonTools#OrdersSheet` `phone:chat/my_chat_tools#MyOrdersSheet` |
+| Pay an order by bank transfer to an account number made for it | Action | No (its pay page gives one) | The order, pay by transfer | No | `you/order-in-a-chat.md` | To do | `phone:chat/pay_transfer#TransferCard` `api:POST /v1/me/chats/{id}/orders/{ref}/transfer` |
+| Pay an invoice by bank transfer to an account number made for it | Action | The invoice's card, Pay by transfer | The invoice's card, pay by transfer | No | `you/order-in-a-chat.md` | To do | `route:/you/chats/:id` `phone:chat/pay_transfer#TransferCard` `api:POST /v1/me/chats/{id}/invoices/{invoice}/transfer` |
+| I paid another way: tell the business you paid an invoice, how much and how | Action | No | The invoice's card, I paid another way | No | `you/order-in-a-chat.md` | To do | `mobile/lib/chat/claims.dart` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/invoices/{invoice}/declare` |
+| View a receipt or a credit note, and download its PDF | Action | Its card in the chat | Its card in the chat | No | `you/order-in-a-chat.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` |
+| Rate an order or a booking with stars, and up to 500 letters | Action | The card, Rate | The stars on the card | No | `you/order-in-a-chat.md` | To do | `web:pages/OrderCard#RateSheet` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/ratings/{reference}` |
+| You can rate an order for 30 days after it arrives, and change the rating for 30 days | Limit | The rating card | The rating card | No | `you/order-in-a-chat.md` | To do | `api:POST /v1/me/chats/{id}/ratings/{reference}` `api/ratings.go` |
+
+## Book with a business
+
+Choosing a service and a free time in a chat with a business.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Book a service: the service, the day and the time | Action | The chat, Book | The chat, Book | No | `you/book-with-a-business.md` | To do | `web:pages/PersonTools#BookSheet` `phone:chat/book_sheet#BookSheet` `api:POST /v1/me/chats/{id}/bookings` |
+| Book again from the card of a past booking | Action | The booking's card | The booking's card, Book again | No | `you/book-with-a-business.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/bookings` |
+| A note with a booking is at most 500 letters | Limit | Book | Book | No | `you/book-with-a-business.md` | To do | `web:pages/PersonTools#BookSheet` `phone:chat/book_sheet#BookSheet` |
+
+## Use a business's own tools
+
+The extra things a business lets you ask for in its chat.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Their tools: what this business lets you ask for | Screen | The chat, the button by the box, Their tools | The chat, the button by the box, Their tools | No | `you/their-tools.md` | To do | `web:pages/PersonTools#ToolsMenu` `phone:chat/my_chat_tools#_ToolsSheet` |
+| Fill in a tool, check what will happen, and say yes | Action | Their tools, "Yes, go ahead" | Their tools, Next, "Yes, ask them" | No | `you/their-tools.md` | To do | `web:pages/PersonTools#TheirToolSheet` `phone:chat/my_chat_their_tools#TheirToolSheet` `api:POST /v1/me/chats/{id}/tools/{command}/start` `api:POST /v1/me/chats/{id}/tools/{command}/confirm` |
+| Press a button on a tool's answer | Action | The answer in the chat | The answer in the chat | No | `you/their-tools.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/tools/buttons/{token}` |
+| The answer, with your reference: working on it, done, or it did not go through | Message | In the chat | In the chat | No | `you/their-tools.md` | To do | `web:pages/PersonTools#TheirToolSheet` `phone:chat/my_chat_their_tools#TheirToolSheet` |
+| Sign with your finger when a business you work in asks for a signature in a form or a tool | Action | The form or tool, draw the signature | The form or tool, "Use this signature" | No | `chat/your-own-tools.md` | To do | `phone:chat/signature_pad#SignatureScreen` `web/src/pages/MadeToolSheet.tsx` |
+
+## Order together
+
+One basket from one business that friends fill together, and how each pays.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Start a basket in a chat with a person or in a group | Action | The chat's share menu, Order together | The chat's share menu, Together, Order together | No | `you/order-together.md` | To do | `route:/you/people/*` `web:pages/PeopleChat#ShareSheet` `phone:chat/basket#BasketScreen` `api:POST /v1/me/baskets` |
+| The basket: who wants what, and what it comes to | Screen | The card, Open basket | The card, Open basket | No | `you/order-together.md` | To do | `web:pages/Basket#BasketSheet` `web:pages/Basket#BasketView` `phone:chat/basket#BasketScreen` |
+| Add, change or take out your items | Action | Add my items, or Change my items | Add my items, or Change my items | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_MinePage` `phone:chat/basket#_TwoActs` `api:PUT /v1/me/baskets/{id}/mine` |
+| Take someone's item out (only who holds the basket) | Action | The basket, by the item | No | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `api:DELETE /v1/me/baskets/{id}/lines/{line}` |
+| Close the basket so that no one changes it, or reopen it | Action | The basket | The basket | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_TwoActs` `api:POST /v1/me/baskets/{id}/close` `api:POST /v1/me/baskets/{id}/reopen` |
+| Choose pickup or delivery, the shop to pick up from, and the delivery area | Action | The basket | The basket, "Pick-up or delivery" | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_HolderControls` `api:PUT /v1/me/baskets/{id}` |
+| Hand the basket to someone else, or take it over when its holder is gone | Action | The basket, Hand on, or Take it over | The basket, "Hand the basket to", or Take it over | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_HolderControls` `api:PUT /v1/me/baskets/{id}/holder` |
+| Cancel the basket | Action | The basket, Cancel the basket | The basket, Cancel the basket | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_HolderControls` `api:POST /v1/me/baskets/{id}/cancel` |
+| Place the order, with the address and a note for the business | Action | Place the order | Place the order | No | `you/order-together.md` | To do | `web:pages/Basket#PlaceStep` `phone:chat/basket#_PlacePage` `api:POST /v1/me/baskets/{id}/place` |
+| Choose who pays: "I'll pay all", or "Each pays their share" | Action | Place the order, Who pays | Place the order, Who pays | No | `you/order-together.md` | To do | `web:pages/Basket#PlaceStep` `phone:chat/basket#_PlacePage` `api:POST /v1/me/baskets/{id}/place` |
+| Pay my share, pay for the order, or pay someone else's share | Action | The basket | The basket | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#_TwoActs` `phone:chat/basket#BasketScreen` |
+| Send each their share, after you paid for all, and say where they pay you back | Action | The basket, Send each their share | The basket, Send each their share | No | `you/order-together.md` | To do | `web:pages/Basket#AccountStep` `phone:chat/basket#_PayBackSheet` `api:POST /v1/me/baskets/{id}/share-cards` |
+| At most 20 different items a person, and 50 in one basket | Limit | The basket | The basket | No | `you/order-together.md` | To do | `api:PUT /v1/me/baskets/{id}/mine` `api/people_baskets.go` |
+| You can order together only once you are chatting, not while a message request waits | Limit | The chat | The chat | No | `you/order-together.md` | To do | `api:POST /v1/me/baskets` `api/people_baskets.go` |
+| A share paid after the order closed: the business sends it back | Message | The basket | The basket | No | `you/order-together.md` | To do | `web:pages/Basket#BasketView` `phone:chat/basket#BasketScreen` |
+
+## Discover
+
+Finding businesses, products and services near you.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Discover | Screen | You, Discover | You, Discover | No | `you/discover.md` | To do | `route:/you/discover` `web:pages/Discover#Discover` `phone:chat/discover#DiscoverTab` `phone:chat/discover#_DiscoverTabOpen` `phone:chat/find_look#FindPage` `api:POST /v1/discover/search` |
+| Search for a business by its name or what it sells | Action | Discover, Search | Discover, "Search food, clothes, phones" | No | `you/discover.md` | To do | `web:pages/Discover#Discover` `phone:chat/discover#_DiscoverTabOpen` `api:POST /v1/discover/search` |
+| Look in one area | Action | Discover, Area | Discover, the area in the search box | No | `you/discover.md` | To do | `web:pages/Discover#Discover` `phone:chat/discover#_DiscoverTabOpen` `phone:chat/discover#discoverAreaPicker` `api:POST /v1/discover/search` |
+| Near me: the nearest first (the place is used once, not kept) | Action | Discover, Near me | Discover asks where you are | No | `you/discover.md` | To do | `web:pages/Discover#Discover` `phone:chat/discover#_DiscoverTabOpen` |
+| Show only some kinds of business, or clear the filters | Action | Discover, the filters | Discover, the kinds and Filters | No | `you/discover.md` | To do | `web:pages/Discover#Discover` `phone:chat/discover#_DiscoverTabOpen` |
+| Discover's front: tiles of kinds, products, services to book, and businesses open near you | Screen | No | Discover | No | `you/discover.md` | To do | `phone:chat/discover#_DiscoverTabOpen` `phone:chat/market#marketTiles` `api:POST /v1/discover/home` |
+| Products, services and businesses of one kind, or of a search | Screen | No | Discover, a tile or See all; tabs Products, Services, Businesses | No | `you/discover.md` | To do | `phone:chat/market#MarketCategoryScreen` `phone:chat/market#_MarketCategoryScreenOpen` `api:POST /v1/discover/items` |
+| Sort products: Nearest, Price low to high, Price high to low | Action | No | Discover, a list, the sort words | No | `you/discover.md` | To do | `phone:chat/market#_MarketCategoryScreenOpen` `api:POST /v1/discover/items` |
+| Open now: only businesses open now | Action | No | Discover, a list, Open now | No | `you/discover.md` | To do | `phone:chat/market#_MarketCategoryScreenOpen` `phone:chat/market#MarketFiltersSheet` |
+| Filter by what delivers to your area, and by lowest and highest price | Action | No | Discover, a list, Filters | No | `you/discover.md` | To do | `phone:chat/market#MarketFiltersSheet` |
+| One product or service: photos, price, sizes, ratings, delivery and who sells it | Screen | No | Discover, tap an item | No | `you/discover.md` | To do | `phone:chat/market#MarketItemScreen` `phone:chat/market#_MarketItemScreenOpen` |
+| Order a product, or book a service's free time, straight from its page | Action | No | The item, "Order from" the business, or Pick a time | No | `you/discover.md` | To do | `phone:chat/market#_MarketItemScreenOpen` `phone:chat/my_chat_tools#ShopSheet` `api:POST /v1/me/chats` `api:POST /v1/me/chats/{id}/bookings` |
+| Share a product with someone | Action | No | The item, the share button | No | `you/discover.md` | To do | `phone:chat/market#_MarketItemScreenOpen` |
+| A business's page: photos, hours, where it is, and whether it is checked | Screen | Discover, See more | Discover, tap the business | No | `you/discover.md` | To do | `route:/you/discover/:business` `phone:chat/discover#DiscoverProfileScreen` `phone:chat/discover#_DiscoverProfileScreenOpen` |
+| Open their shop, or book, from their page | Action | The business, Their shop or Book | The business, Their shop or Book | No | `you/discover.md` | To do | `route:/you/discover/:business` `phone:chat/discover#_DiscoverProfileScreenOpen` `api:POST /v1/me/chats` |
+| See where they are on a map, or visit their page | Action | The business, Where they are | The business | No | `you/discover.md` | To do | `route:/you/discover/:business` `phone:chat/discover#_DiscoverProfileScreenOpen` |
+| Share a business with someone | Action | The business, Share | The business, Share | No | `you/discover.md` | To do | `route:/you/discover/:business` `phone:chat/discover#_DiscoverProfileScreenOpen` `web:pages/People#ShareToPerson` |
+| Report a business you found | Action | The business, Report | The business, Report | No | `you/discover.md` | To do | `web:pages/Discover#ReportListing` `phone:chat/discover#DiscoverReportSheet` `api:POST /v1/discover/{business}/report` |
+| A search is at most 100 letters, and an area 80 | Limit | Discover | Discover | No | `you/discover.md` | To do | `api:POST /v1/discover/search` `api/discover.go` |
+| A note with a report is at most 500 letters, and one business can be reported three times a day | Limit | The report | The report | No | `you/discover.md` | To do | `api:POST /v1/discover/{business}/report` `web:pages/Discover#ReportListing` |
+
+## Your privacy with businesses
+
+What a business sees of you, which businesses have your number, and asking them to erase it.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Privacy: what a business sees of you | Screen | Settings, Privacy, See privacy | Settings, Privacy | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` |
+| Businesses that have your number | Screen | Privacy | Privacy | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` |
+| Ask a business to erase your details | Action | Privacy, Ask in the chat, or Start a chat | Privacy, Ask to erase (it writes the message for you) | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:screens/you_account#YouPrivacyPage` `api:POST /v1/me/chats` |
+| How many requests from the authorities Taskiem received | Screen | Privacy, the link | Privacy with people, and Your standing | No | `you/privacy.md` | To do | `route:/you/settings/privacy` `phone:chat/people_settings#PeoplePrivacyPage` |
+
+## Delete your account
+
+Closing your own Taskiem account for good, and what must be done first.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Delete account: what goes and what businesses keep | Screen | Settings, Privacy and your account, Delete account | Settings, Delete your account | No | `you/delete-your-account.md` | To do | `route:/you/settings/delete` `web:pages/YouAccount#DeleteAccountPage` `phone:screens/you_account#DeleteAccountScreen` |
+| Prove it is you with a code to your phone | Action | Delete account | Delete your account, Send a code | No | `you/delete-your-account.md` | To do | `web:pages/YouAccount#DeleteAccountPage` `phone:screens/you_account#DeleteAccountScreen` `api:POST /v1/me/delete/start` |
+| Prove it is you with a passkey or your password | Action | Delete account | Delete your account, "Use my passkey" or "Use my password" | No | `you/delete-your-account.md` | To do | `web:pages/YouAccount#DeleteAccountPage` `phone:screens/you_account#DeleteAccountScreen` `api:POST /v1/me/delete/passkey/options` |
+| Delete the account for good | Action | Delete account, after the tick | Delete your account, after two confirmations | No | `you/delete-your-account.md` | To do | `web:pages/YouAccount#DeleteAccountPage` `phone:screens/you_account#DeleteAccountScreen` `api:POST /v1/me/delete` |
+| You cannot delete your account while you own or work in a business | Limit | Delete account | Delete your account | No | `you/delete-your-account.md` | To do | `api:POST /v1/me/delete` `web:pages/YouAccount#DeleteAccountPage` `phone:screens/you_account#DeleteAccountScreen` |
+| You cannot delete your account while your wallet holds money, or a withdrawal has not ended | Limit | Delete account | Delete your account | No | `you/delete-your-account.md` | To do | `api:POST /v1/me/delete` `api/person_account.go` |
+| "This customer left Taskiem": all a business is told | Message | The business's chat with you | The business's chat with you | No | `you/delete-your-account.md` | To do | `api:POST /v1/me/delete` `api/person_account.go` |
+
+## Your standing
+
+What Taskiem's moderators decided about your account, and how to appeal.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Your standing: good, a warning, limited, suspended or closing | Screen | Settings, Your standing | Settings, Your standing | No | `people/your-standing.md` | To do | `route:/you/settings/standing` `phone:chat/people_standing#YourStandingScreen` `api:POST /v1/me/standing/seen` |
+| "Read what Taskiem's moderators decided" | Message | You, Chats | You, Chats; and a notification | No | `people/your-standing.md` | To do | `route:/you` `phone:screens/you#YouHome` `push:you` |
+| A decision, its reason, and whether it is in force | Screen | Your standing, Decisions | Your standing, Decisions | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#YourStandingScreen` |
+| Appeal a decision, once | Action | Your standing, Appeal | Your standing, Appeal | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
+| An appeal is at most 2,000 letters | Limit | Appeal | Appeal | No | `people/your-standing.md` | To do | `web:pages/YouStanding#StandingCard` `phone:chat/people_standing#_AppealSheet` `api:POST /v1/me/standing/appeals` |
+
+## Find a business for your own business
+
+The business side of finding: suppliers, traders and riders to link with.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Find a business: near you, featured, trusted, popular, delivery and new | Screen | A business's Chats, Find a business | A business's Chats, Find a business | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#ExploreScreen` `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` `api:POST /v1/explore/home` |
+| Choose where to look: near my business, an area, or anywhere in Nigeria | Action | No (near you comes by itself) | Find a business, the area in the search box | No | `linked/finding-businesses.md` | To do | `phone:chat/find_look#FindAreaSheet` `phone:chat/explore#_Explore` |
+| Products and services other businesses sell | Screen | No | Find a business, a tile or See all | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#_Explore` `phone:chat/market#MarketCategoryScreen` `api:POST /v1/explore/items` |
+| A business's page seen by another business, with Connect, Message or Accept | Screen | Find a business, the business | Find a business, the business | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#ExploreBizScreen` |
+| What you sell: one or two kinds other businesses find you by | Setting | Your business in Explore | Your business in Explore, What you sell; or the question "What do you sell?" | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#CategoryPicker` `phone:chat/explore#_AskCategories` |
+| Let other businesses find me | Setting | Find a business, Let other businesses find me | Find a business, Let other businesses find me | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` |
+
+## Your saved things on You
+
+Grouping your own saved accounts, phones and people under one name, on You.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Group things you saved into one Smarto, on You | Action | Settings, Saved things, Make a Smarto | Settings, Saved things, "Group under" the name | Type "group @adeyemi-gtb and @adeyemi-mtn as @adeyemi" in your Taskiem chat on You | `paying/smartos.md` | To do | `web:pages/Saved#SavedCard` `phone:chat/saved_smart#GroupOfferSheet` `api:POST /v1/saved/group` `api:POST /v1/me/saved/group` |
+| Take up a grouping Taskiem suggests on You, or say Not now | Action | Settings, Saved things, Group or Not now | Settings, Saved things, Group or Not now | No | `paying/smartos.md` | To do | `web/src/pages/SavedSuggest.tsx` `mobile/lib/chat/saved_suggest.dart` `api:POST /v1/saved/suggestions/group` `api:POST /v1/me/saved/suggestions/group` |
+
+## People you message
+
+A business's link that lets people outside Taskiem take its updates on WhatsApp or Telegram.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| People you message: the people outside your business who take its updates on WhatsApp or Telegram | Screen | Settings, People you message | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` |
+| Copy your link, or share it on WhatsApp | Action | Settings, People you message, Your link | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` |
+| Make a new link: the old one stops working | Action | Settings, People you message, New link | No | No | `chat/people-you-message.md` | To do | `api:POST /v1/reach/page` `web/src/pages/PeopleYouMessage.tsx` |
+| Remove someone who takes your updates | Action | Settings, People you message, Remove | No | No | `chat/people-you-message.md` | To do | `api:DELETE /v1/reach/contacts/{id}` `web/src/pages/PeopleYouMessage.tsx` |
+| "Get updates from" a business: the page its link opens, to pick WhatsApp or Telegram | Screen | The link | The link, in the browser | Send the message it fills in, or press Start | `chat/people-you-message.md` | To do | `public:reach` |
+| Stop a business's updates, or start them again | Action | No | No | Send "STOP" or "START" on WhatsApp or Telegram | `chat/people-you-message.md` | To do | `api/reach.go` |
