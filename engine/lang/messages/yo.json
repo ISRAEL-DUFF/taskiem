@@ -453,6 +453,22 @@
       "text": "Iṣẹ́ tó ń lo {service} lè máa dúró, torí kò gba Taskiem láyè mọ́. Ìrànlọ́wọ́ Taskiem ń rọ̀ ọ́ láti tún un so pọ̀. A kì í béèrè ọ̀rọ̀ aṣínà rẹ láé.",
       "reviewed": false
     },
+    "domain.released.title": {
+      "text": "{domain} kò fi ojú ìwé rẹ hàn mọ́",
+      "reviewed": false
+    },
+    "domain.released.body": {
+      "text": "Àkọsílẹ̀ tó fi hàn pé tìrẹ ni domain náà kò sí níbẹ̀ mọ́, nítorí náà ìrànlọ́wọ́ Taskiem yọ ọ́ kúrò lórí ojú ìwé rẹ. Tó bá ṣì jẹ́ tìrẹ, dá àkọsílẹ̀ náà padà kí o sì tẹ Ṣàyẹ̀wò báyìí. Ojú ìwé rẹ ṣì ń ṣiṣẹ́ ní àdírẹ́sì Taskiem rẹ̀.",
+      "reviewed": false
+    },
+    "address.released.title": {
+      "text": "Ojú ìwé rẹ ní àdírẹ́sì tuntun",
+      "reviewed": false
+    },
+    "address.released.body": {
+      "text": "A kò tíì tẹ ojú ìwé rẹ jáde rí, ẹnikẹ́ni kò sì yí i padà fún ọjọ́ 90, nítorí náà ìrànlọ́wọ́ Taskiem dá àdírẹ́sì rẹ̀, {address}, sílẹ̀ fún àwọn mìíràn. Gbogbo ohun tó wà nínú rẹ̀ ṣì wà. Yan àdírẹ́sì mìíràn nígbà tí o bá fẹ́ tẹ̀ ẹ́ jáde.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Ẹnì kan san ìpín {paid} lẹ́yìn tí {reference} ti parí, nítorí náà kò lè kà á. Dá a padà fún ẹni tó san án; ìwé owó ní ìsanwó náà.",
       "reviewed": false
@@ -13478,11 +13494,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
     },
-    "wa.office.no_human": {
-      "text": "N kò lè so ọ́ pọ̀ mọ́ ènìyàn láti ibí. Sọ ohun tí o nílò fún mi, tàbí kí o sọ “what can you do?” láti rí àpẹẹrẹ.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
-    },
     "wa.office.task_alone": {
       "text": "Kò tíì sí ẹni tó ń jẹ́ {name} nínú ẹgbẹ́ rẹ, nítorí náà n kò lè fi iṣẹ́ yìí ránṣẹ́: {what}. Kọ́kọ́ pè é: sọ “add {name} as cashier” pẹ̀lú nọ́ńbà fóònù rẹ̀.",
       "reviewed": false,
@@ -13799,6 +13810,70 @@
     },
     "wa.smarto.deleted": {
       "text": "A ti yọ Smarto @{name} kúrò. Èyí ṣì wà ní ìpamọ́: {parts}.",
+      "reviewed": false
+    },
+    "button.talk_person": {
+      "text": "Bá ènìyàn sọ̀rọ̀",
+      "reviewed": false
+    },
+    "button.support_add": {
+      "text": "Fi kún un",
+      "reviewed": false
+    },
+    "button.support_new": {
+      "text": "Nǹkan mìíràn",
+      "reviewed": false
+    },
+    "support.ask": {
+      "text": "Màá fi í ránṣẹ́ sí ènìyàn kan ní Taskiem. Sọ ohun tó ṣẹlẹ̀, nínú ìfiránṣẹ́ kan: ohun tí o ṣe, ohun tí o rí, àti nọ́ńbà ọ́dà tó bá wà. Má fi ọ̀rọ̀ aṣínà, PIN tàbí kóòdù ránṣẹ́ láé. Láti dúró, sọ *cancel*.",
+      "reviewed": false
+    },
+    "support.ask_more": {
+      "text": "Kọ ìfiránṣẹ́ rẹ, màá fi kún ìbéèrè {number}. Má fi ọ̀rọ̀ aṣínà, PIN tàbí kóòdù ránṣẹ́ láé. Láti dúró, sọ *cancel*.",
+      "reviewed": false
+    },
+    "support.open_one": {
+      "text": "O ní ìbéèrè {number} lọ́dọ̀ wa: “{subject}”. Ṣé nípa rẹ̀ ni èyí, àbí nǹkan mìíràn?",
+      "reviewed": false
+    },
+    "support.sent": {
+      "text": "A ti fi ránṣẹ́ sí ènìyàn kan ní Taskiem. Ìbéèrè {number} ni, wàá rí ìdáhùn kí ó tó di {when} (àkókò Èkó), nínú ìjíròrò rẹ, nínú áàpù tàbí nípasẹ̀ ímeèlì. Kà á tàbí fi kún un:",
+      "reviewed": false
+    },
+    "support.added": {
+      "text": "A ti fi kún ìbéèrè {number}, a sì ti fi ránṣẹ́ sí ènìyàn kan ní Taskiem. Kà á níbí:",
+      "reviewed": false
+    },
+    "support.too_many": {
+      "text": "O ti ní ìbéèrè 5 tó ṣì wà ní ṣíṣí lọ́dọ̀ wa. Sọ *talk to a person* kí o sì fi kún ọ̀kan nínú wọn.",
+      "reviewed": false
+    },
+    "support.too_long": {
+      "text": "Ó ti gùn jù láti fi ránṣẹ́. Sọ ọ́ ní ọ̀rọ̀ díẹ̀, tàbí fi ránṣẹ́ nínú Help lórí wẹ́ẹ̀bù.",
+      "reviewed": false
+    },
+    "menu.account.person": {
+      "text": "Bá ènìyàn sọ̀rọ̀",
+      "reviewed": false
+    },
+    "menu.account.person.line": {
+      "text": "Ẹnìkan ní Taskiem yóò dá ọ lóhùn",
+      "reviewed": false
+    },
+    "support.on_web": {
+      "text": "Láti bá ènìyàn sọ̀rọ̀ ní Taskiem, ṣí Help kí o sì kọ̀wé sí wa: {link}",
+      "reviewed": false
+    },
+    "support.no_sign_in": {
+      "text": "Tí o kò bá lè wọlé, kọ̀wé sí {email}.",
+      "reviewed": false
+    },
+    "support.voice": {
+      "text": "Kọ̀wé sí ènìyàn kan ní Taskiem nínú Help. Sọ ọ́ níbẹ̀ ní ọ̀rọ̀ tìrẹ, wọn yóò dá ọ lóhùn.",
+      "reviewed": false
+    },
+    "support.words_only": {
+      "text": "Jọ̀wọ́ tẹ ohun tó ṣẹlẹ̀, ní ọ̀rọ̀. Láti dúró, sọ *cancel*.",
       "reviewed": false
     }
   }

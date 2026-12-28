@@ -2278,3 +2278,14 @@ staff_nudges.tenant_id
 staff_nudges.what
 staff_nudges.at
 staff_nudges.by
+push_subscriptions.id
+push_subscriptions.platform
+push_subscriptions.created_at
+push_subscriptions.last_sent_at
+push_subscriptions.last_ok_at
+signup_tries.day
+signup_tries.last_at
+signup_tries.outcome
+signup_tries.tries
+signup_tries.way
+signup_tries.who

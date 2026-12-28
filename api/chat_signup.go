@@ -21,7 +21,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/telegram"
-	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -180,10 +179,6 @@ func (s *Server) signupDrop(ctx context.Context, addr string) error {
 	return err
 }
 
-func signupCount(channel, outcome string) {
-	telemetry.Signups.WithLabelValues(channel, outcome).Inc()
-}
-
 // signupWord reports whether a message asks to start a business. A
 // linked person's "start" may mean something else: only the longer words.
 func signupWord(text string, linked bool) bool {
@@ -335,7 +330,7 @@ func (s *Server) signupOpen(ctx context.Context, sc *signupChat, number string) 
 			codes = []string{"234"}
 		}
 		if !slices.ContainsFunc(codes, func(c string) bool { return strings.HasPrefix(number, "+"+c) }) {
-			signupCount(sc.ch.Name(), "country")
+			s.signupTried(ctx, sc.ch.Name(), "country", number)
 			return sc.t("signup.country"), nil
 		}
 	}
@@ -353,10 +348,10 @@ func (s *Server) signupOpen(ctx context.Context, sc *signupChat, number string) 
 	}
 	switch {
 	case mine >= chatSignupPerIdentityDay:
-		signupCount(sc.ch.Name(), "rate_limited")
+		s.signupTried(ctx, sc.ch.Name(), "rate_limited", number)
 		return sc.t("signup.too_many", "count", strconv.Itoa(chatSignupPerIdentityDay)), nil
 	case all >= perHour:
-		signupCount(sc.ch.Name(), "rate_limited")
+		s.signupTried(ctx, sc.ch.Name(), "busy", number)
 		s.Logger.Warn("chat sign-up: the hourly limit is reached (TASKIEM_CHAT_SIGNUP_PER_HOUR)", "limit", perHour)
 		return sc.t("signup.busy"), nil
 	}
@@ -400,6 +395,7 @@ func (s *Server) signupBegin(ctx context.Context, sc *signupChat) error {
 	if err := s.signupSave(ctx, sc, st); err != nil {
 		return err
 	}
+	s.signupTried(ctx, sc.ch.Name(), "begun", signupNumber(sc))
 	return s.signupAsk(ctx, sc, st)
 }
 
@@ -486,7 +482,7 @@ func (s *Server) signupStep(ctx context.Context, sc *signupChat, st *signupState
 		if err := s.signupDrop(ctx, sc.addr); err != nil {
 			return err
 		}
-		signupCount(sc.ch.Name(), outcome)
+		s.signupTried(ctx, sc.ch.Name(), outcome, signupNumber(sc))
 		return s.suSay(ctx, sc, sc.t(msg))
 	}
 	if reply == "su:no" && st.Step == suTerms || st.Step == suTerms && (word == "no" || word == "n") {
@@ -646,7 +642,7 @@ func (s *Server) chatSignupContact(ctx context.Context, sc *signupChat, c *teleg
 		if err := s.signupDrop(ctx, sc.addr); err != nil {
 			return true, err
 		}
-		signupCount(sc.ch.Name(), "exists")
+		s.signupTried(ctx, sc.ch.Name(), "exists", number)
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	return true, s.signupMake(ctx, sc, st, number)
@@ -790,7 +786,7 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 	}
 	tenant, owner, err := s.makeBusiness(ctx, nb)
 	if be := (errSignupBind{}); errors.As(err, &be) {
-		signupCount(channel, "exists")
+		s.signupTried(ctx, channel, "exists", number)
 		return s.suSay(ctx, sc, sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	switch {
@@ -819,7 +815,7 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 			s.Logger.Warn("chat sign-up: asking about being found", "err", err)
 		}
 	}
-	signupCount(channel, "created")
+	s.signupTried(ctx, channel, "created", number)
 	// What was made, for the app's sign-up to sign its owner in (app_signup.go).
 	sc.madeTenant, sc.madeOwner = tenant, owner
 	return s.signupDone(ctx, sc, st)

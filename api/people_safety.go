@@ -590,6 +590,10 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 		if _, err := tx.Exec(ctx, `SELECT taskiem_support_purge(interval '1 year')`); err != nil {
 			return err
 		}
+		// What came of sign-ups, over 30 days old (ops_signups.go).
+		if _, err := tx.Exec(ctx, `SELECT taskiem_signup_tries_purge()`); err != nil {
+			return err
+		}
 		rows, err = tx.Query(ctx, `SELECT what, n FROM taskiem_people_safety_purge(make_interval(secs => $1), make_interval(secs => $2))`,
 			peoplesafety.ReportsKept.Seconds(), peoplesafety.HeldKept.Seconds())
 		if err != nil {

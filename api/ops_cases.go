@@ -704,7 +704,9 @@ func (s *Server) sendCaseReply(ctx context.Context, id int64, c *opsCaseFull, te
 	}
 	tpl := whatsapp.TplAlert
 	msg := whatsapp.Message{Text: "Taskiem support, about “" + whatsapp.SafeText(c.Subject) + "”:\n\n" + whatsapp.SafeText(text) + "\n\nTo answer: " + link, Template: &tpl,
-		Vars: map[string]string{"tenant": "Taskiem", "title": "Taskiem support answered you", "link": link}}
+		Vars: map[string]string{"tenant": "Taskiem", "title": "Taskiem support answered you", "link": link},
+		// Their next words are added to it (chat_support.go).
+		Buttons: []whatsapp.Button{{ID: supportPrefix + strconv.FormatInt(id, 10), Title: "Answer"}}}
 	sent = append(sent, s.sendOwnChats(ctx, person, msg)...)
 	if a, err := s.opsPersonBrief(ctx, person); err != nil {
 		s.Logger.Warn("a support reply's email", "case", id, "err", err)

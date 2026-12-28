@@ -170,6 +170,11 @@ const (
 	KindGroupInvite = "group_invite"
 )
 
+// KindTest is a test staff send for someone whose notifications do not come
+// (docs/operator-console.md#messages-and-addresses): it goes to every
+// device of theirs in the business, whatever kinds it takes.
+const KindTest = "test"
+
 // youSide is whether a push kind is one of a person's own side.
 func youSide(kind string) bool {
 	return kind == KindYou || kind == KindPerson || kind == KindRequest || kind == KindGroup || kind == KindGroupInvite
@@ -542,6 +547,9 @@ type Target struct {
 func (t Target) Takes(kind string) bool {
 	if kind == KindPerson || kind == KindRequest || kind == KindGroup || kind == KindGroupInvite {
 		kind = KindYou
+	}
+	if kind == KindTest {
+		return true
 	}
 	for _, k := range t.Kinds {
 		if k == kind {

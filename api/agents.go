@@ -32,7 +32,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
-	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -345,7 +344,7 @@ func (s *Server) agentNewBusiness(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	telemetry.Signups.WithLabelValues("agent", "created").Inc()
+	s.signupTried(ctx, "agent", "created", number)
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"session": agentSessionRow{ID: session, TenantID: tenant, Business: req.Name, Kind: "onboarding", Status: "pending", ExpiresAt: expires}.out(),
 		"consent": s.consentOut(code, expires)})

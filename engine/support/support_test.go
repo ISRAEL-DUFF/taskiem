@@ -32,7 +32,7 @@ func TestDue(t *testing.T) {
 
 func TestSubject(t *testing.T) {
 	for in, want := range map[string]string{
-		" My order  never came\nSince Monday": "My order never came",
+		" My order  never came\nSince Monday":                                                      "My order never came",
 		"I sent money to my supplier yesterday evening and the app still says it is being checked": "I sent money to my supplier yesterday evening and the app still says it is…",
 	} {
 		if got := Subject(in); got != want {

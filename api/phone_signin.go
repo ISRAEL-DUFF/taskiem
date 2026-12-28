@@ -421,6 +421,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var number string
 	var aside setAside
+	tried := func(outcome string) { s.signupTried(ctx, "phone", outcome, number) }
 	err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_ticket_use($1)`, hashToken(strings.TrimSpace(req.Ticket))).Scan(&number); err != nil {
 			return errTicket
@@ -458,15 +459,19 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case errors.Is(err, errTicket):
+		tried("expired")
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "This sign-up has expired. Ask for a new code.", "ticket_expired": true})
 		return
 	case errors.Is(err, errNumberTaken):
+		tried("exists")
 		writeErr(w, http.StatusConflict, "This number belongs to an account now: sign in with it.")
 		return
 	case err != nil:
+		tried("error")
 		s.fail(w, r, err)
 		return
 	}
+	tried("created")
 	s.tellSetAside(ctx, aside)
 	s.phoneSignedIn(w, r, user, req.Bearer, map[string]any{"status": "created"})
 }

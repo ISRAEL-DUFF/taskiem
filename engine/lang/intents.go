@@ -99,6 +99,8 @@ const (
 	IntentConnect Intent = "connect"
 	IntentInvite  Intent = "invite"
 	IntentPlan    Intent = "plan"
+	// Someone at Taskiem to talk to (api/chat_support.go).
+	IntentPerson Intent = "person"
 )
 
 // Intents are every intent, in a fixed order.
@@ -106,7 +108,7 @@ var Intents = []Intent{IntentHelp, IntentStatus, IntentApprovals, IntentCancel, 
 	IntentTables, IntentAdd, IntentFind, IntentPublish, IntentMakePage, IntentMyPage, IntentOrders, IntentOpenShop, IntentCloseShop, IntentQR, IntentReady, IntentDelivered,
 	IntentFronts, IntentAddFront, IntentFrontOn, IntentFrontOff, IntentSellOnPage,
 	IntentInvoice, IntentExpense, IntentCashIn, IntentCashOut, IntentSold, IntentReceived, IntentCount, IntentStock, IntentTakeOff,
-	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
+	IntentSignup, IntentConnect, IntentInvite, IntentPlan, IntentPerson, IntentNewTable, IntentChangeRow, IntentDeleteRow, IntentOwes, IntentPaid, IntentAsk}
 
 // Word lists live in intents/<tag>.json: whole messages that mean an
 // intent (phrases), words that start one and are followed by what it is

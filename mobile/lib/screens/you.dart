@@ -42,6 +42,7 @@ import '../chat/addresses.dart' show SavedAddressesPage;
 import '../chat/discover.dart' show DiscoverTab;
 import '../chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import '../chat/group_new.dart' show GroupJoinScreen;
+import '../chat/help.dart' show HelpScreen;
 import '../chat/my_chat.dart';
 import '../chat/your_orders.dart' show YourOrdersTab;
 import '../chat/you_taskiem.dart' show YouTaskiemScreen;
@@ -1076,6 +1077,7 @@ class YouSettingsScreen extends StatelessWidget {
             TkSection(
               inset: 56,
               children: [
+                TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', square: look.teal, onTap: () => tkPush<void>(context, HelpScreen(auth: auth, now: now))),
                 TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
                 TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],

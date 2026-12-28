@@ -2,6 +2,7 @@
 // phones (§5.2). Until the chat comes (M3) this is the screen the app opens
 // on; then it moves behind the chat's menu.
 
+import '../chat/help.dart' show HelpScreen;
 import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
@@ -363,7 +364,10 @@ class _SignedInScreenState extends State<SignedInScreen> {
         if (!widget.auth.personal) EveryoneSection(auth: widget.auth, ai: _aiPhoto),
         TkSection(
           inset: 56,
-          children: [TkListRow(title: 'Sign out of this phone', icon: 'b-out', danger: true, onTap: () => signOutAsking(context, widget.auth))],
+          children: [
+            TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', trailing: const TkGoes(), onTap: () => _open(HelpScreen(auth: widget.auth))),
+            TkListRow(title: 'Sign out of this phone', icon: 'b-out', danger: true, onTap: () => signOutAsking(context, widget.auth)),
+          ],
         ),
       ],
     );

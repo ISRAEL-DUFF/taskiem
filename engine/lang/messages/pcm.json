@@ -478,6 +478,22 @@
       "text": "Work wey dey use {service} fit dey stop, because e no dey let Taskiem enter again. Taskiem support dey beg you make you connect am again. We no dey ever ask for your password.",
       "reviewed": false
     },
+    "domain.released.title": {
+      "text": "{domain} no dey show your page again",
+      "reviewed": false
+    },
+    "domain.released.body": {
+      "text": "The record wey show say the domain na your own no dey there again, so Taskiem support comot am from your page. If e still be your own, put the record back and press Check now. Your page still dey work for im Taskiem address.",
+      "reviewed": false
+    },
+    "address.released.title": {
+      "text": "Your page get new address",
+      "reviewed": false
+    },
+    "address.released.body": {
+      "text": "You never publish your page and nobody change am for 90 days, so Taskiem support don free im address, {address}, make other people fit use am. Everything wey dey inside still dey. Choose another address when you wan publish.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
       "reviewed": false
@@ -13748,11 +13764,6 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Asked to write to all customers at once, which is not done here"
     },
-    "wa.office.no_human": {
-      "text": "I no fit connect you to person from here. Tell me wetin you need, or talk “what can you do?” make you see examples.",
-      "reviewed": false,
-      "context": "Draft, not reviewed: Asked to speak to a person. The quoted words are said in English"
-    },
     "wa.office.task_alone": {
       "text": "Nobody wey dem dey call {name} dey your team yet, so I no fit give this work: {what}. First invite dem: talk “add {name} as cashier” with dem phone number.",
       "reviewed": false,
@@ -14070,6 +14081,70 @@
     },
     "wa.smarto.deleted": {
       "text": "The Smarto @{name} don comot. Dem still dey saved: {parts}.",
+      "reviewed": false
+    },
+    "button.talk_person": {
+      "text": "Talk to person",
+      "reviewed": false
+    },
+    "button.support_add": {
+      "text": "Add join am",
+      "reviewed": false
+    },
+    "button.support_new": {
+      "text": "Another thing",
+      "reviewed": false
+    },
+    "support.ask": {
+      "text": "I go pass am give person for Taskiem. Talk wetin happen, inside one message: wetin you do, wetin you see, and the order number if e dey. No ever send password, PIN or code. To stop, talk *cancel*.",
+      "reviewed": false
+    },
+    "support.ask_more": {
+      "text": "Write your message, I go add am join question {number}. No ever send password, PIN or code. To stop, talk *cancel*.",
+      "reviewed": false
+    },
+    "support.open_one": {
+      "text": "You get question {number} with us: “{subject}”. Na about am be this, abi another thing?",
+      "reviewed": false
+    },
+    "support.sent": {
+      "text": "I don send am give person for Taskiem. Na question {number}, you go get answer before {when} (Lagos time), for your chat, inside the app or by email. Read am or add join am:",
+      "reviewed": false
+    },
+    "support.added": {
+      "text": "I don add am join question {number}, and send am give person for Taskiem. Read am here:",
+      "reviewed": false
+    },
+    "support.too_many": {
+      "text": "You get 5 questions wey still open with us. Talk *talk to a person* and add join one of them.",
+      "reviewed": false
+    },
+    "support.too_long": {
+      "text": "E too long to send. Talk am with small words, or send am for Help for the web.",
+      "reviewed": false
+    },
+    "menu.account.person": {
+      "text": "Talk to person",
+      "reviewed": false
+    },
+    "menu.account.person.line": {
+      "text": "Somebody for Taskiem go answer you",
+      "reviewed": false
+    },
+    "support.on_web": {
+      "text": "To talk to person for Taskiem, open Help and write us: {link}",
+      "reviewed": false
+    },
+    "support.no_sign_in": {
+      "text": "If you no fit sign in, write to {email}.",
+      "reviewed": false
+    },
+    "support.voice": {
+      "text": "Write to person for Taskiem inside Help. Talk am there with your own words, dem go answer you.",
+      "reviewed": false
+    },
+    "support.words_only": {
+      "text": "Abeg type wetin happen, with words. To stop, talk *cancel*.",
       "reviewed": false
     }
   }

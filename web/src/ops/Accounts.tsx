@@ -6,10 +6,13 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
-import { codeName, codeState, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
+import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
 import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
+import { deviceWords } from "./reach";
+import { Ask } from "./Remind";
+import { termsWords } from "./signups";
 
 export function FindPerson() {
   const [who, setWho] = useState("");
@@ -36,7 +39,7 @@ export function FindPerson() {
       </div>
       {found?.length === 0 && (
         <div className="empty">
-          No account has this. They may be a business’s customer who never made one, or have written it differently: ask for the number or email they sign in with.
+          No account has this. They may be a business’s customer who never made one, or have written it differently: ask for the number or email they sign in with. <Link to="/ops/signups">Did signing up fail?</Link>
         </div>
       )}
       {found && found.length > 0 && (
@@ -90,7 +93,7 @@ function OneAccount({ id }: { id: string }) {
   if (seen)
     return (
       <>
-        <Opened p={seen.person} />
+        <Opened p={seen.person} onDone={open} />
         {seen.person.number_asked && <KeepNumber id={id} onDone={open} />}
         <ErrorBox error={act.error} />
         <p className="row">
@@ -183,8 +186,9 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
   );
 }
 
-function Opened({ p }: { p: PersonAccount }) {
+function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
   const can = useCan();
+  const help = { target: p.id, needs: "person.help" as const, label: "How you made sure it is them", onDone };
   const title = useRef<HTMLHeadingElement>(null);
   // The form that had the focus is gone.
   useEffect(() => title.current?.focus(), []);
@@ -283,6 +287,49 @@ function Opened({ p }: { p: PersonAccount }) {
                     {c.failures ? `, ${c.failures} wrong ${c.failures === 1 ? "try" : "tries"}` : ""}
                     {c.locked_until && Date.parse(c.locked_until) > Date.now() ? `, until ${fmtTime(c.locked_until)}` : ""}
                   </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+        {p.status === "active" && can("person.help") && (
+          <Card title="Help them in">
+            <p className="hint">Each at most 3 times a day. First make sure it is them: ask what only they would know, never for a code or a password.</p>
+            {codesStuck(p.codes) && (
+              <Ask {...help} op="ops.person.unlock_codes" path={`/accounts/${p.id}/unlock-codes`} button="Unlock their sign-in codes" hint="They can ask for a new code at once. A code already sent stops working. They are told that support did this." done="Unlocked: ask them to get a new code." />
+            )}
+            {p.email && p.password_works && (
+              <Ask {...help} op="ops.person.email_link" path={`/accounts/${p.id}/email-link`} body={{ kind: "password" }} button="Email a link for a new password" hint="It goes to the email on their account, and works once, for 30 minutes." done="The link is on its way to their email." />
+            )}
+            {p.email && !p.email_confirmed && (
+              <Ask {...help} op="ops.person.email_link" path={`/accounts/${p.id}/email-link`} body={{ kind: "confirm" }} button="Email a link to confirm their email" hint="It goes to the email on their account, and works once, for 24 hours, while they are signed in." done="The link is on its way to their email." />
+            )}
+            {p.devices.some((d) => d.signed_in) ? (
+              <Ask {...help} op="ops.person.test_push" path={`/accounts/${p.id}/test-push`} button="Send a test notification" hint="Each phone and browser below gets one. It says only that it is a test from Taskiem support." done="Sent. Ask them which devices showed it." />
+            ) : (
+              <p>No phone or browser of theirs takes notifications: they turn them on in the app’s settings.</p>
+            )}
+            {p.devices.length > 0 && (
+              <ul data-testid="ops-devices">
+                {p.devices.map((d, i) => (
+                  <li key={i}>{deviceWords(d)}</li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        )}
+        <Card title="Terms agreed to">
+          {p.terms.length === 0 ? (
+            <p className="hint">None on record.</p>
+          ) : (
+            <ul className="ops-bills">
+              {p.terms.map((t) => (
+                <li key={t.document + t.version}>
+                  <span>
+                    {t.document === "privacy" ? "Privacy notice" : "Terms"} {t.version}
+                    {t.current && ", the ones in force"}
+                  </span>
+                  <span className="hint">{termsWords(t)}</span>
                 </li>
               ))}
             </ul>

@@ -38,6 +38,11 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Support cases](#support-cases), and staff's notes about a business or a person | Yes | Yes | Yes | View | View | — | — |
 | [Orders, and refunds owed](#find-an-order): look | Yes | Yes | Yes | Yes | Yes | — | — |
 | [Automation of a business](#automation-of-a-business), and a run by its id: look | Yes | Yes | Yes | Yes | Yes | — | — |
+| [Messages, addresses and forms](#messages-and-addresses): look | Yes | Yes | Yes | Yes | Yes | — | — |
+| [A school](#a-school)'s set-up and payments: look | Yes | Yes | Yes | Yes | Yes | — | — |
+| [Sign-ups](#sign-ups): how many, and why one failed | Yes | Yes | Yes | Yes | — | — | — |
+| Send a message again, turn a domain on, release an address, lift a form's guard | Yes | Yes | — | — | Yes | — | — |
+| Help someone sign in: unlock codes, email a link, test notifications | Yes | Yes | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
@@ -168,6 +173,11 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.refunds.remind` | the business's id |
 | `ops.approval.remind` | the run's id |
 | `ops.connection.remind` | the connection's id |
+| `ops.message.retry` | the message's id |
+| `ops.domain.verify`, `ops.domain.release` | the domain's id |
+| `ops.address.release` | the business's id |
+| `ops.form.lift_guard` | the form's id |
+| `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push` | the person's id |
 | `ops.note.add` | the business's or person's id |
 | `ops.note.remove` | the note's id |
 | `ops.person.keep_number` | the person's id |
@@ -197,6 +207,9 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Cases | [Who asked for help](#support-cases), and answering them (`/v1/ops/cases`, `/v1/ops/notes`) | — |
 | Find an order | [An order by its number](#find-an-order): what holds it (`GET /v1/ops/orders/{number}`) | — |
 | Find a run | [A run by its id](#automation-of-a-business), and a business's workflows, runs, approvals and connections (`GET /v1/ops/runs/{run}`, `GET /v1/ops/tenants/{id}/work`) | Remind who may approve, or ask for a service to be connected again, with a reason (`POST …/approvals/{run}/remind`, `POST …/connections/{connection}/remind`) |
+| Find a form | [Whose form an address is](#messages-and-addresses), and a business's messages, addresses and forms (`GET /v1/ops/forms/{form}`, `GET /v1/ops/tenants/{id}/reach`, `GET …/domains/{domain}/check`) | With a reason: send a message again, turn a domain on or release it, release a page's address, lift a guard (`POST …/messages/{message}/retry`, `…/domains/{domain}/verify`, `…/release`, `…/page-address/release`, `…/forms/{form}/lift-guard`) |
+| Sign-ups | [How many by each way in, and why one failed](#sign-ups) (`GET /v1/ops/signups`, `POST /v1/ops/signups/find`) | — |
+| A business > School | [A school's set-up and payments](#a-school) (`GET /v1/ops/tenants/{id}/school`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
@@ -276,7 +289,7 @@ Staff can only look here, but for one thing. When the account was not used for 1
 
 ## Support cases
 
-Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/you/help`, linked from You's settings and from a business's own menu), or by calling or writing, when staff **write it down**. Each has a number, what it is about, the person or where they wrote from, the business it is about when there is one, and one person looking after it.
+Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/you/help` on the web, linked from You's settings and from a business's own menu; Settings › Help in the phone app), by saying "talk to a person" [in a chat with Taskiem](#talk-to-a-person), or by calling or writing, when staff **write it down**. Each has a number, what it is about, the person or where they wrote from, the business it is about when there is one, and one person looking after it.
 
 **Support hours** are Monday to Saturday, 8am to 6pm in Lagos. The first answer is due within 4 of those hours: a case that comes on Saturday at 5pm is due on Monday at 11am. One still without an answer then says **Late**, here and on [Home](#home). Public holidays count as working days.
 
@@ -289,7 +302,13 @@ A person may have 5 cases open and write 20 messages an hour. What is written is
 
 There is no live chat, no calls and no rating.
 
-In code: [`api/ops_cases.go`](../api/ops_cases.go), [`api/support.go`](../api/support.go), [`api/support_box.go`](../api/support_box.go), [`engine/support`](../engine/support/support.go), `web/src/ops/Cases.tsx`, `web/src/pages/Help.tsx`.
+### Talk to a person
+
+In the Taskiem chat (a business's, and one's own on You), on WhatsApp and on Telegram, "talk to a person", or the same in one's own words or language, asks what happened; the next message, word for word, opens the case. A message Taskiem did not understand has a **Talk to a person** button, and the menu has it under Your account. With a case open already, they choose between adding to it and something else. A staff answer on WhatsApp or Telegram has an **Answer** button: what is written after it goes into that case.
+
+What happened is asked for in words, so a photo, a file or a voice note is not taken; *cancel* stops it, and 30 minutes later it is no longer waited for. The chat gives the link to Help instead on a business's own Meta app and in Slack, where others may read what is written, when said aloud, and to someone in no business, in a suspended one, or whose number no account has (with the support email, when `TASKIEM_SUPPORT_EMAIL` is set).
+
+In code: [`api/ops_cases.go`](../api/ops_cases.go), [`api/support.go`](../api/support.go), [`api/chat_support.go`](../api/chat_support.go), [`api/support_box.go`](../api/support_box.go), [`engine/support`](../engine/support/support.go), `web/src/ops/Cases.tsx`, `web/src/pages/Help.tsx`, `mobile/lib/chat/help.dart`.
 
 ## Find an order
 
@@ -328,6 +347,46 @@ Two reminders, for Owners, Support and Engineers, each with a reason and the pas
 - **Ask for a service to be connected again** sends those who look after connections the page that does it (`staff.connection_reminder`). Not for an account that is Taskiem's own.
 
 In code: [`api/ops_work.go`](../api/ops_work.go), [`api/ops_faults.go`](../api/ops_faults.go), `web/src/ops/Work.tsx`.
+
+## Messages and addresses
+
+**Its messages, addresses and forms**, from a business's Channels card, says what did not go out and where the business can be found. Who a message was to and what it said are never shown.
+
+- **Not sent in chat**: messages to staff and customers that gave up in 7 days, by what each was for, and the kind of reason. **Send it again** writes it afresh when it goes; one no longer needed (an approval already given) is dropped. Replies people typed to customers are counted: whoever wrote one sends it again.
+- **SMS and email to customers**, 30 days: how many went, and why some did not. Taskiem forgets the number and the words once one is finished, so staff cannot send it again.
+- **Its page's addresses.** **Check now** looks a domain's records up and says what to fix. When the proof is there but the domain is off, staff can turn it on, as the business's own button does. When the proof is gone, staff can **release** the domain at once, without the day's wait, for whoever has it now; one still proven stays. The Taskiem address of a page never published, and left alone for 90 days, can be released too: the draft is kept at another address. The business is told of both.
+- **Websites** its shop or forms show on, and whether each still proves itself.
+- **Forms**: open or why not, how many answers, and whether one is [under guard](forms.md). Staff may lift a guard early on a busy day; past 500 answers an hour again, it comes back by itself. **Find a form** takes a form's address and says whose it is.
+
+**Help them in**, on a person's account, for Owners and Support. Each at most 3 times a day for one person, whoever asks, with how staff made sure it is them:
+
+- **Unlock their sign-in codes**, when wrong tries or too many codes stopped them. A code already sent ends, so nobody gets more tries at it, and the person is told. Codes that guard a PIN, a new number or a payment stay locked for their hour.
+- **Email a link** for a new password, or to confirm their email: to the address on their account and no other. Staff see neither the link nor a code, and set no password.
+- **Send a test notification** to each phone and browser that takes theirs. The card lists what each is and when it was last reached, never its name or address.
+
+In code: [`api/ops_reach.go`](../api/ops_reach.go), `web/src/ops/Reach.tsx`.
+
+## Sign-ups
+
+**Sign-ups** says how many people signed up in 7 and 30 days by each way in (the website by email, a code to a phone, the phone app, WhatsApp, Telegram, Slack, a field agent), and why the rest did not: a wrong email, a short password, an account they already had, too many tries, a country Taskiem is not open in, a code that could not be sent. They are tries, not people.
+
+Staff find one person's by the whole number or email they used. For a number, it also says how the last sign-in code to it went, even with no account behind it: sent or not, wrong tries, locked until when; never the code. Each search counts as [looking for a person](#find-a-person), and is recorded without what was typed.
+
+Taskiem keeps only a digest of the number or email with what came of it, for 30 days (`signup_tries`), so the list cannot be read by name.
+
+**Terms agreed to**, on a person's account, lists each version of the terms and the privacy notice they were asked to agree to, when, and where.
+
+In code: [`api/ops_signups.go`](../api/ops_signups.go).
+
+## A school
+
+**What is missing, and its payments**, from the School card of a business's page, answers a school's questions. No pupil, parent, score or amount is shown.
+
+- **Set-up**: classes, the current term, its fees, pupils and their parents, who is in the term, and term invoices: each done or missing. Teachers, results and account numbers are said apart, since a term runs without them. The school does all of it itself.
+- **Pupils' account numbers**: how many have one, and how many failed, by kind of reason. The payment company's own words, which may name a pupil, stay with the school.
+- **School payments**: the last [daily close](schools.md#the-daily-close) and whether it agreed, payments on no invoice as of it, parents who say they paid, and what waits for a second person.
+
+In code: [`api/ops_school.go`](../api/ops_school.go).
 
 ## Data requests
 

@@ -10,13 +10,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
+import 'package:taskiem/app/applinks.dart' show appPageOf;
+import 'package:taskiem/app/config.dart' show taskiemUrl;
+import 'package:taskiem/app/route.dart';
 import 'package:taskiem/chat/group_new.dart' show GroupJoinScreen;
+import 'package:taskiem/chat/help.dart';
 import 'package:taskiem/chat/people_contacts.dart';
 import 'package:taskiem/chat/people_find.dart';
 import 'package:taskiem/chat/people_settings.dart';
 import 'package:taskiem/chat/people_standing.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you_account.dart';
+import 'package:taskiem/screens/you_links.dart' show openYouPage;
 import 'package:taskiem/theme/theme.dart';
 
 import 'looks.dart';
@@ -126,6 +131,70 @@ void main() {
     expect(find.text(standingTitle('good')), findsOneWidget);
     expect(find.text('Decisions'), findsNothing);
     await looks(t, 'your-standing-good');
+    await drain(t);
+  });
+
+  testWidgets('a support answer’s link opens its question; anything odd, Help', (t) async {
+    phone(t, 800);
+    expect(appPageOf(Uri.parse('$taskiemUrl/you/help/1042')), '/you/help/1042');
+    expect((youRouteOf('/you/help')!.page, youRouteOf('/you/help')!.id), (YouPage.help, ''));
+    expect((youRouteOf('/you/help/1042')!.page, youRouteOf('/you/help/1042')!.id), (YouPage.help, '1042'));
+    expect(youRouteOf('/you/help/x')!.id, '');
+    final auth = Api().auth();
+    await show(t, Builder(builder: (context) => Center(child: GestureDetector(onTap: () => openYouPage(context, auth, youRouteOf('/you/help/1042')!, open: (id, {notice, draft = '', tool}) async {}), child: const Text('Open')))));
+    await press(t, find.text('Open'));
+    expect(find.byType(HelpCaseScreen), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('help: asking a person, what was answered, and writing again', (t) async {
+    phone(t, 800);
+    final api = Api();
+    final asked = <Object?>[];
+    var cases = <Map<String, Object?>>[];
+    Map<String, Object?> one({String state = 'waiting', bool messages = true, List<Map<String, Object?>> more = const []}) => {
+      'id': 1042, 'subject': 'Order T10032 was not sent', 'about': 'orders', 'state': state, 'opened_at': '2026-11-17T08:00:00Z', 'at': '2026-11-17T09:00:00Z',
+      'reply_due_at': state == 'open' ? '2026-11-19T11:00:00Z' : null,
+      'last': {'mine': state == 'open', 'text': state == 'open' ? 'Order T10032 was not sent' : 'The rider had the wrong address. It goes out today.'},
+      if (messages) 'messages': [
+        {'id': 'm1', 'at': '2026-11-17T08:00:00Z', 'mine': true, 'text': 'Order T10032 was not sent. The customer paid on Monday.'},
+        if (state != 'open') {'id': 'm2', 'at': '2026-11-17T09:00:00Z', 'mine': false, 'text': 'The rider had the wrong address. It goes out today.'},
+        ...more,
+      ],
+    };
+    api.routes['GET /v1/me/support'] = (_) => {'cases': cases, 'email': 'help@taskiem.test'};
+    api.routes['POST /v1/me/support'] = (r) {
+      asked.add(jsonDecode(r.body));
+      cases = [one(messages: false), {...one(state: 'open', messages: false), 'id': 1040, 'subject': 'The money for order T10011 has not come to our wallet'}];
+      return answer({'id': 1042, 'reply_due_at': '2026-11-18T11:00:00Z'}, 201);
+    };
+    api.routes['GET /v1/me/support/1042'] = (_) => one();
+    api.routes['POST /v1/me/support/1042'] = (r) {
+      asked.add(jsonDecode(r.body));
+      return one(state: 'open', more: [{'id': 'm3', 'at': '2026-11-17T10:00:00Z', 'mine': true, 'text': 'Thank you'}]);
+    };
+    await show(t, HelpScreen(auth: api.auth(), now: () => at));
+    expect(find.text('Ask a person at Taskiem'), findsOneWidget);
+    await looks(t, 'help-none');
+    await press(t, find.text('Ask a person'));
+    await press(t, find.text('Send'));
+    expect(find.text('Choose what it is about.'), findsOneWidget);
+    await press(t, find.text('Choose'));
+    await press(t, find.text('An order or a delivery'));
+    await typeIn(t, find.byKey(const ValueKey('help-text')), 'Order T10032 was not sent');
+    await looks(t, 'help-ask');
+    await press(t, find.text('Send'));
+    expect(asked, [{'text': 'Order T10032 was not sent', 'about': 'orders', 'from': 'app'}]);
+    expect(find.text('Question 1042'), findsOneWidget);
+    expect(find.text('Answered.'), findsOneWidget);
+    await looks(t, 'help-question');
+    await typeIn(t, find.byKey(const ValueKey('help-more')), 'Thank you');
+    await press(t, find.text('Send'));
+    expect(asked.last, {'text': 'Thank you'});
+    expect(find.text('Thank you'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Back to Help'));
+    expect(find.text('Order T10032 was not sent'), findsOneWidget);
+    await looks(t, 'help');
     await drain(t);
   });
 

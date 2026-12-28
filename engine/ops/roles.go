@@ -61,6 +61,9 @@ const (
 	Revenue Permission = "revenue.view"
 	// PersonView is finding a person, and opening their account saying why.
 	PersonView Permission = "person.view"
+	// PersonHelp is unlocking someone's sign-in codes, sending the links they
+	// may ask for themselves to their own email, and testing notifications.
+	PersonHelp Permission = "person.help"
 	// DataRequests is what people asked about their own data: answering it,
 	// deleting an account for its person (which takes two), and saying that
 	// a number unused for long is still theirs.
@@ -71,7 +74,8 @@ const (
 	CaseManage Permission = "case.manage"
 	// WorkView is looking at a business's orders, runs, connections and
 	// messages: how each stands, never what is in it. WorkHelp is reminding
-	// the business of them, and sending a message again.
+	// the business of them, sending a message again, and helping with its own
+	// domains and forms.
 	WorkView Permission = "work.view"
 	WorkHelp Permission = "work.help"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
@@ -113,6 +117,7 @@ var grants = map[Permission][]Role{
 	BusinessSuspendAsk: {Support, Finance},
 	Revenue:            {Support, Finance},
 	PersonView:         {Support, Finance, Moderator},
+	PersonHelp:         {Support},
 	CaseView:           {Support, Finance, Moderator, Engineer},
 	CaseManage:         {Support, Finance},
 	WorkView:           {Support, Finance, Moderator, Engineer},

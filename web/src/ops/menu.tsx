@@ -14,6 +14,8 @@ import type { OpsMe } from "./client";
 import { Case, Cases, NewCase } from "./Cases";
 import { DataRequest, DataRequests } from "./DataRequests";
 import { FindRun, Run, Work } from "./Work";
+import { FindForm, Reach } from "./Reach";
+import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
@@ -49,6 +51,7 @@ export type Permission =
   | "signed"
   | "trial.extend"
   | "plan.change"
+  | "person.help"
   | "person.view"
   | "limit.raise"
   | "limit.approve"
@@ -82,12 +85,16 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/orders/:reference", needs: ["work.view"], element: () => <Order /> },
   { path: "/ops/runs", needs: ["work.view"], element: () => <FindRun />, menu: { group: "Support", label: "Find a run", icon: "runs" } },
   { path: "/ops/runs/:id", needs: ["work.view"], element: () => <Run /> },
+  { path: "/ops/forms", needs: ["work.view"], element: () => <FindForm />, menu: { group: "Support", label: "Find a form", icon: "forms" } },
+  { path: "/ops/tenants/:id/reach", needs: ["work.view"], element: () => <Reach /> },
   { path: "/ops/refunds", needs: ["work.view"], element: () => <Refunds />, menu: { group: "Support", label: "Refunds owed", icon: "money" } },
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
   { path: "/ops/tenants/:id/work", needs: ["work.view"], element: () => <Work /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
+  { path: "/ops/signups", needs: ["person.view"], element: () => <Signups />, menu: { group: "Businesses and people", label: "Sign-ups", icon: "plus" } },
+  { path: "/ops/tenants/:id/school", needs: ["work.view"], element: () => <School /> },
   { path: "/ops/accounts/:id", needs: ["person.view"], element: () => <Account /> },
   {
     path: "/ops/data-requests",

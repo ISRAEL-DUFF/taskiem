@@ -342,6 +342,11 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
                 ["Instalments missed", `${c.schools.behind} in 30 days`],
               ]}
             />
+            {can("work.view") && (
+              <p>
+                <Link to={`/ops/tenants/${view.tenant.id}/school`}>What is missing, and its payments</Link>
+              </p>
+            )}
           </Card>
         )}
         <Card title="Automation">
@@ -375,6 +380,11 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
               ["USSD codes", ch.ussd > 0 && ch.ussd],
             ]}
           />
+          {can("work.view") && (
+            <p>
+              <Link to={`/ops/tenants/${view.tenant.id}/reach`}>Its messages, addresses and forms</Link>
+            </p>
+          )}
         </Card>
         {c.bills && (
           <Card title="Taskiem’s invoices to it">

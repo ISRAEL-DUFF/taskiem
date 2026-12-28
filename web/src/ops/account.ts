@@ -82,3 +82,9 @@ export function sessionWords(s: PersonAccount["sessions"][number]): string {
   const on = s.device === "android" ? "Android app" : s.device === "ios" ? "iPhone app" : "Browser";
   return `${on}, ${HOW[s.how] ?? s.how}`;
 }
+
+const MOST: Record<string, number> = { sign_in: 5, chat_sign_in: 5, whatsapp_link: 3 };
+
+/** Whether a sign-in code of theirs is locked, or was asked for too often this hour (taskiem_ops_codes_unlock). */
+export const codesStuck = (codes: PersonAccount["codes"], now = Date.now()) =>
+  codes.some((c) => c.what in MOST && ((c.locked_until !== null && Date.parse(c.locked_until) > now) || (c.sends >= (MOST[c.what] ?? 5) && Date.parse(c.at) > now - 3600_000)));

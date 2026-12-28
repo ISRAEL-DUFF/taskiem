@@ -430,6 +430,9 @@ func (s *Server) tgUnbound(ctx context.Context, addr, text string) error {
 		return nil
 	}
 	l := s.chooseLang(ctx, uuid.Nil, addr, text).Tag
+	if asksPerson(text, s.chooseLang(ctx, uuid.Nil, addr, text).Match()) {
+		return s.waSay(ctx, s.Telegram, addr, "", s.supportAway(l))
+	}
 	return s.waSay(ctx, s.Telegram, addr, "", tr(l, "tg.unbound", "where", s.accountWhere()))
 }
 

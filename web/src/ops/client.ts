@@ -433,6 +433,10 @@ export interface PersonAccount {
   telegram: { since: string; last_at: string | null; dormant: boolean } | null;
   sessions: { how: string; device: string | null; since: string; last_at: string | null }[];
   codes: { what: string; via: string; at: string; expires_at: string; sends: number; failures: number; locked_until: string | null; used: boolean; stopped: boolean; went: boolean | null }[];
+  /** The phones and browsers that take their notifications. */
+  devices: OpsDevice[];
+  /** The terms and privacy notices they were asked to agree to. */
+  terms: OpsTerms[];
   /** An empty role is one the business made itself. */
   businesses: { id: string; name: string; status: string; roles: string[] }[];
   /** The status of their own money space, if they have one. */
@@ -677,7 +681,7 @@ export interface OpsCase {
   id: number;
   subject: string;
   about: "orders" | "money" | "account" | "messages" | "workflows" | "billing" | "other";
-  source: "staff" | "web" | "app" | "whatsapp" | "telegram";
+  source: "staff" | "web" | "app" | "chat" | "whatsapp" | "telegram";
   person_id: string | null;
   person_name: string;
   /** Where someone with no account wrote from. */
@@ -1167,4 +1171,62 @@ export interface OpsLawfulRequest {
   groups: "none" | "sent" | "seen";
   /** When it is approved by itself: an Owner alone recorded it. */
   goes_at: string | null;
+}
+
+// Messages and addresses (docs/operator-console.md#messages-and-addresses).
+export interface OpsUnsent { id: string; kind: string; channel: string; to_customer: boolean; attempts: number; at: string; fault: OpsFault | null }
+export interface OpsUnsentKind { channel: string; count: number; last_at: string; fault: OpsFault | null }
+export interface OpsOwnDomain { id: string; host: string; primary: boolean; verified_at: string | null; checked_at: string | null; failing_since: string | null; unverified_at: string | null; created_at: string }
+export interface OpsFormState {
+  id: string;
+  public_id: string;
+  status: string;
+  environment: string;
+  answers: number;
+  opens_at: string | null;
+  closes_at: string | null;
+  full: boolean;
+  guarded_since: string | null;
+  guarded_until: string | null;
+  suspended_at: string | null;
+}
+export interface OpsReach {
+  unsent: OpsUnsent[];
+  unsent_total: number;
+  replies: OpsUnsentKind[];
+  notes: OpsUnsentKind[];
+  messages: { channel: string; status: string; count: number }[];
+  page_address: { slug: string; status: string; edited_at: string; may_release: boolean } | null;
+  domains: OpsOwnDomain[];
+  sites: OpsOwnDomain[];
+  forms: OpsFormState[];
+  forms_total: number;
+}
+export interface OpsDomainCheck { checks: { type: string; name: string; purpose: string; ok: boolean; found: string[]; says: string }[]; proven: boolean; unsure: boolean; verified_at: string | null }
+export interface OpsDevice { tenant_id: string | null; business: string | null; kind: string; platform: string | null; created_at: string; last_sent_at: string | null; last_ok_at: string | null; failing_since: string | null; signed_in: boolean }
+
+// Sign-ups, and a school (docs/operator-console.md#sign-ups, #a-school).
+export interface OpsSignupCount { way: string; outcome: string; week: number; month: number }
+export interface OpsSignupTry { way: string; outcome: string; tries: number; last_at: string }
+export interface OpsSignupCode { via: string; at: string; expires_at: string; sends: number; failures: number; locked_until: string | null; proven: boolean; went: boolean | null }
+export interface OpsTerms { document: string; version: string; channel: string; asked_at: string; accepted_at: string | null; current: boolean }
+export interface OpsSchool {
+  setup: {
+    classes: number;
+    term: string | null;
+    term_ends: string | null;
+    term_over: boolean;
+    fees: number;
+    pupils: number;
+    no_parent: number;
+    enrolled: number;
+    invoiced: number;
+    accounts: boolean;
+    results: boolean;
+    teachers: number;
+  };
+  accounts: { status: string; retry: boolean; count: number; last_at: string; fault: OpsFault | null }[];
+  close: { day: string; ran_at: string; reconciles: boolean; problems: number; unmatched: number } | null;
+  claims: { count: number; oldest: string | null };
+  pending: { count: number; oldest: string | null };
 }

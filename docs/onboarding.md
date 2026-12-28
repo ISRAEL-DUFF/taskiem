@@ -52,7 +52,9 @@ What signup refuses, all without a third-party service:
 
 When the deployment has terms (`TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION`, [below](#the-terms)), the form also asks the person to agree to them, and signup without `accept_terms: true` is `400`.
 
-Every outcome is counted in `taskiem_signups_total{source, outcome}`, with `source` `signup` for this form (as `tenant_onboarding.source` names it), `agent` for [field agents](agents.md), and `whatsapp`, `telegram` or `slack` for [signing up from chat](#signing-up-from-chat).
+Every outcome is counted in `taskiem_signups_total{source, outcome}`, with `source` `signup` for this form (as `tenant_onboarding.source` names it), `phone` for signing in with a phone number that had no account, `agent` for [field agents](agents.md), and `whatsapp`, `telegram` or `slack` for [signing up from chat](#signing-up-from-chat).
+
+What came of each sign-up, by any way in, is kept for 30 days for the staff who help someone it did not work for: the day, the way in, the outcome, and a digest of the number or email, never either itself ([sign-ups](operator-console.md#sign-ups)).
 
 ## Signing up from chat
 

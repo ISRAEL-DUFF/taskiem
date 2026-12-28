@@ -30,7 +30,7 @@ test("the menu shows what a role may use, and no empty group", () => {
   const labels = (can: string[]) => menuFor(can).map((g) => `${g.group}: ${g.pages.map((p) => p.menu?.label).join(", ")}`);
   expect(labels(["signed", "business.view", "business.suspend.ask", "case.view", "data.requests", "health.view", "person.view", "status.view"])).toEqual([
     "Support: Cases",
-    "Businesses and people: All businesses, Find a person, Data requests",
+    "Businesses and people: All businesses, Find a person, Sign-ups, Data requests",
     "Platform health: Status page, Voice",
     "Staff and audit: Requests",
   ]);

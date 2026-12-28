@@ -401,7 +401,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 	}
 	say := func(text string) error { return s.Telegram.Client.SendClearing(ctx, sc.tg.FromID, text) }
 	if !chatBorn {
-		signupCount(sc.ch.Name(), "exists")
+		s.signupTried(ctx, sc.ch.Name(), "exists", number)
 		if s.mailOn() && !strings.HasSuffix(email, ".taskiem.invalid") {
 			if err := s.chatLinkIssue(ctx, owner, email, "telegram", strconv.FormatInt(sc.tg.FromID, 10), sc.tg.Username); err != nil {
 				return true, err
@@ -424,13 +424,13 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 		return true, err
 	}
 	if outcome != "ok" {
-		signupCount(sc.ch.Name(), "exists")
+		s.signupTried(ctx, sc.ch.Name(), "exists", number)
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	if err := s.auditEverywhere(ctx, owner, "telegram.bind", map[string]any{"channel": "telegram", "via": "shared_number", "number": whatsapp.MaskNumber(number)}); err != nil {
 		s.Logger.Warn("chat sign-up: audit", "err", err)
 	}
-	signupCount(sc.ch.Name(), "linked")
+	s.signupTried(ctx, sc.ch.Name(), "linked", number)
 	return true, say(sc.t("door.tg_joined"))
 }
 

@@ -38,6 +38,18 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/connections/{connection}/remind": ops.WorkHelp,
 	"POST /tenants/{id}/refunds/remind":                  ops.WorkHelp,
 
+	"GET /tenants/{id}/reach":                     ops.WorkView,
+	"GET /tenants/{id}/domains/{domain}/check":    ops.WorkView,
+	"GET /forms/{form}":                           ops.WorkView,
+	"POST /tenants/{id}/messages/{message}/retry": ops.WorkHelp,
+	"POST /tenants/{id}/domains/{domain}/verify":  ops.WorkHelp,
+	"POST /tenants/{id}/domains/{domain}/release": ops.WorkHelp,
+	"POST /tenants/{id}/page-address/release":     ops.WorkHelp,
+	"POST /tenants/{id}/forms/{form}/lift-guard":  ops.WorkHelp,
+	"POST /accounts/{id}/unlock-codes":            ops.PersonHelp,
+	"POST /accounts/{id}/email-link":              ops.PersonHelp,
+	"POST /accounts/{id}/test-push":               ops.PersonHelp,
+
 	"GET /home/totals": ops.Home,
 	"GET /home/needs":  ops.Home,
 
@@ -76,8 +88,11 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/limits":             ops.LimitRaise, // a large raise is asked for (opsRequestKinds)
 	"POST /tenants/{id}/limits/{raise}/end": ops.LimitRaise,
 
-	"POST /accounts/find": ops.PersonView,
-	"POST /accounts/{id}": ops.PersonView,
+	"POST /accounts/find":      ops.PersonView,
+	"GET /signups":             ops.PersonView,
+	"POST /signups/find":       ops.PersonView,
+	"GET /tenants/{id}/school": ops.WorkView,
+	"POST /accounts/{id}":      ops.PersonView,
 
 	"GET /data-requests":              ops.DataRequests,
 	"POST /data-requests":             ops.DataRequests,

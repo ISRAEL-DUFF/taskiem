@@ -394,7 +394,10 @@ func (s *Server) approversOf(ctx context.Context, tenant, run uuid.UUID) ([]uuid
 			continue
 		}
 		p, err := s.principalOf(ctx, tenant, t.user)
-		if err != nil || p == nil || !(p.mayDecide(t.role) || t.orderStep && p.Can(PermOrders)) {
+		if err != nil || p == nil {
+			continue
+		}
+		if !p.mayDecide(t.role) && (!t.orderStep || !p.Can(PermOrders)) {
 			continue
 		}
 		seen[t.user] = true

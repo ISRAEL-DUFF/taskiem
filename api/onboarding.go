@@ -19,7 +19,6 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/links"
-	"github.com/israel-duff/taskiem/engine/telemetry"
 )
 
 // Self-serve signup and onboarding (Phase 4, P4-2; docs/onboarding.md).
@@ -189,8 +188,10 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	if !jsonOnly(w, r) {
 		return
 	}
+	// The email, once it reads as one: who a refusal is kept for.
+	who := ""
 	refuse := func(outcome string, status int, msg string) {
-		telemetry.Signups.WithLabelValues("signup", outcome).Inc()
+		s.signupTried(r.Context(), "signup", outcome, who)
 		writeErr(w, status, msg)
 	}
 	ip := clientIP(r)
@@ -213,31 +214,32 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	}
 	email, domain, ok := signupEmail(req.Email)
 	if !ok {
-		refuse("invalid", http.StatusBadRequest, "a valid email address is required")
+		refuse("bad_email", http.StatusBadRequest, "a valid email address is required")
 		return
 	}
+	who = email
 	if s.blockedDomain(domain) {
 		refuse("blocked_domain", http.StatusBadRequest, "use a work or personal email address you keep: throwaway mailboxes cannot sign up")
 		return
 	}
 	tenantName, ok := plainName(req.Tenant, 2, 80)
 	if !ok {
-		refuse("invalid", http.StatusBadRequest, "the organisation name needs 2 to 80 characters, and no links or email addresses")
+		refuse("bad_name", http.StatusBadRequest, "the organisation name needs 2 to 80 characters, and no links or email addresses")
 		return
 	}
 	userName := ""
 	if strings.TrimSpace(req.Name) != "" {
 		if userName, ok = plainName(req.Name, 1, 80); !ok {
-			refuse("invalid", http.StatusBadRequest, "your name needs at most 80 characters, and no links or email addresses")
+			refuse("bad_name", http.StatusBadRequest, "your name needs at most 80 characters, and no links or email addresses")
 			return
 		}
 	}
 	if len(req.Password) < minPasswordLen || len(req.Password) > 1024 || strings.EqualFold(req.Password, email) {
-		refuse("invalid", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
+		refuse("bad_password", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
 		return
 	}
 	if s.Terms.On() && !req.AcceptTerms {
-		refuse("invalid", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
+		refuse("no_terms", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
 		return
 	}
 	var start areas.State
@@ -296,10 +298,11 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.signupTried(r.Context(), "signup", "error", email)
 		s.fail(w, r, err)
 		return
 	}
-	telemetry.Signups.WithLabelValues("signup", "created").Inc()
+	s.signupTried(r.Context(), "signup", "created", email)
 	// With billing on, a new tenant starts its trial (docs/billing.md).
 	if err := s.Billing.Ensure(r.Context(), tenant, "user:"+user.String()); err != nil {
 		s.fail(w, r, err)

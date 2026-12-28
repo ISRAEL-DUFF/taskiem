@@ -149,12 +149,20 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var raw json.RawMessage
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		if err := tx.QueryRow(r.Context(), `SELECT taskiem_ops_person($1)`, id).Scan(&raw); err != nil {
+	var devices []opsDevice
+	var terms []opsTerms
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		if err = tx.QueryRow(r.Context(), `SELECT taskiem_ops_person($1)`, id).Scan(&raw); err != nil {
 			return err
 		}
 		if len(raw) == 0 {
 			return errOpsNotFound
+		}
+		if devices, err = opsDevicesTx(r.Context(), tx, id); err != nil {
+			return err
+		}
+		if terms, err = s.opsTermsTx(r.Context(), tx, id); err != nil {
+			return err
 		}
 		return ops.AuditTx(r.Context(), tx, operatorFrom(r.Context()).Actor(), "account.open", id.String(), map[string]any{"why": why})
 	})
@@ -173,6 +181,7 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	if e, _ := p["email"].(string); realEmail(e) == "" {
 		p["email"], p["email_confirmed"] = "", false
 	}
+	p["devices"], p["terms"] = devices, terms
 	// A password signs nobody in where every business they are in asks for
 	// single sign-on, or in none.
 	p["password_works"] = false

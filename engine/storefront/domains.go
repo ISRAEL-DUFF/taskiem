@@ -336,6 +336,28 @@ func RemoveDomain(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (Domain,
 	return d, err
 }
 
+// UnverifyDomain stops serving a domain in tx, as DomainChecker does one
+// that is no longer proven: the domain stays on the business's list, to be
+// proven again. False when it was not served.
+func UnverifyDomain(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (bool, error) {
+	return unverifyDomain(ctx, tx, tenant, id, time.Now())
+}
+
+func unverifyDomain(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, now time.Time) (bool, error) {
+	var sf uuid.UUID
+	var d Domain
+	err := tx.QueryRow(ctx, `UPDATE storefront_domains SET verified_at = NULL, unverified_at = $3 WHERE tenant_id = $1 AND id = $2 AND verified_at IS NOT NULL
+		RETURNING storefront_id, host, twin`, tenant, id, now).Scan(&sf, &d.Host, &d.Twin)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	_, err = tx.Exec(ctx, `SELECT taskiem_storefront_release_domain($1, $2)`, sf, d.Hosts())
+	return err == nil, err
+}
+
 // DomainChecker proves verified domains again (the scheduler role runs
 // it), as embedsites.Checker does websites: every Every (6h); Failures
 // failed checks in a row (4) over at least Grace (24h) unverify a domain,
@@ -457,22 +479,17 @@ func (c *DomainChecker) Check(ctx context.Context, tenant uuid.UUID) error {
 			reason := clipErr(perr)
 			var n int
 			var since time.Time
-			var sf uuid.UUID
 			err := tx.QueryRow(ctx, `UPDATE storefront_domains SET checked_at = $3, check_failures = check_failures + 1,
 				failing_since = COALESCE(failing_since, $3), last_check_error = $4
-				WHERE tenant_id = $1 AND id = $2 AND verified_at IS NOT NULL RETURNING check_failures, failing_since, storefront_id`,
-				tenant, d.ID, now, reason).Scan(&n, &since, &sf)
+				WHERE tenant_id = $1 AND id = $2 AND verified_at IS NOT NULL RETURNING check_failures, failing_since`,
+				tenant, d.ID, now, reason).Scan(&n, &since)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil // removed or unverified meanwhile
 			}
 			if err != nil || n < failures || now.Sub(since) < grace {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE storefront_domains SET verified_at = NULL, unverified_at = $3 WHERE tenant_id = $1 AND id = $2`,
-				tenant, d.ID, now); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `SELECT taskiem_storefront_release_domain($1, $2)`, sf, d.Hosts()); err != nil {
+			if _, err := unverifyDomain(ctx, tx, tenant, d.ID, now); err != nil {
 				return err
 			}
 			c.log().Warn("storefront domain unverified", "tenant", tenant, "domain", d.Host, "failures", n, "reason", reason)

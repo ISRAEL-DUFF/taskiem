@@ -20,6 +20,7 @@ export const SOURCE: Record<OpsCase["source"], string> = {
   app: "In the app",
   whatsapp: "On WhatsApp",
   telegram: "On Telegram",
+  chat: "In the Taskiem chat",
 };
 
 export const TABS = [

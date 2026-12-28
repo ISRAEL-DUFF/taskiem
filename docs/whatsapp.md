@@ -99,6 +99,10 @@ The decision is then recorded, and Taskiem confirms it in the chat.
 
 **Yesterday's money.** Owners get a summary every morning from 08:00 Lagos: money in, settled and pending, by channel, money out, invoices paid and leaks opened, with a link to the Money page; a quiet day sends nothing. A business with E-commerce on gets it from 07:00 with the order desk's morning briefing at its top (the weekly report on Mondays), and its desk managers and sales people get the lines theirs to see ([ecommerce §10.3](spec/ecommerce.md#103-the-morning-briefing-and-the-weekly-report)). Outside the 24-hour window it comes as the `taskiem_daily_summary` [template](#templates) with an **Open** button (as the alert template, cut to one line, until that one is approved). See [Money reports](money-reports.md#the-daily-summary-in-chat).
 
+## A person at Taskiem
+
+*talk to a person* asks what happened, and the next message opens [a support case](operator-console.md#talk-to-a-person). Taskiem's staff answer in the chat; **Answer** under theirs writes back.
+
 ## Matching payments
 
 When money comes in that Taskiem cannot match to an invoice by itself (a transfer with no reference Taskiem gave, a POS sale, a statement line), it suggests up to three open invoices it may be for ([the spec](spec/invoices-and-money-log.md#82-suggested)). Unless the business has automatic matching on and the best suggestion is strong and clear, every member who holds `invoice.manage` and has linked WhatsApp or Telegram gets one message about the payment:

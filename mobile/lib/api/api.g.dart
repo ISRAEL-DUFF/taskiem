@@ -1460,6 +1460,30 @@ class TaskiemApi {
     await _t.send('POST', '/v1/me/standing/seen');
   }
 
+  /// What you asked Taskiem's support (`GET /v1/me/support`)
+  Future<MySupportResponse> mySupport() async {
+    final j = await _t.send('GET', '/v1/me/support');
+    return MySupportResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask a person at Taskiem (`POST /v1/me/support`)
+  Future<AskSupportResponse> askSupport({required AskSupportRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/support', body: body.toJson());
+    return AskSupportResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// One question, with its messages (`GET /v1/me/support/{id}`)
+  Future<SupportCase> mySupportCase({required String id}) async {
+    final j = await _t.send('GET', '/v1/me/support/${Uri.encodeComponent(id)}');
+    return SupportCase.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Write again in a question (`POST /v1/me/support/{id}`)
+  Future<SupportCase> writeSupport({required WriteSupportRequest body, required String id}) async {
+    final j = await _t.send('POST', '/v1/me/support/${Uri.encodeComponent(id)}', body: body.toJson());
+    return SupportCase.fromJson(j as Map<String, dynamic>);
+  }
+
   /// How many lawful requests Taskiem received (`GET /v1/transparency/lawful-requests`)
   Future<GetLawfulRequestCountsResponse> getLawfulRequestCounts() async {
     final j = await _t.send('GET', '/v1/transparency/lawful-requests');
@@ -17946,6 +17970,160 @@ class AppealMyStandingResponse {
   Map<String, dynamic> toJson() => {
         'appeal': appeal.toJson(),
         'said': said,
+      };
+}
+
+class MySupportResponse {
+  const MySupportResponse({required this.cases, required this.email});
+
+  final List<SupportCase> cases;
+  final String email;
+
+  factory MySupportResponse.fromJson(Map<String, dynamic> j) => MySupportResponse(
+        cases: (j['cases'] as List).map((e) => SupportCase.fromJson(e as Map<String, dynamic>)).toList(),
+        email: j['email'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'cases': cases.map((e) => e.toJson()).toList(),
+        'email': email,
+      };
+}
+
+/// A question to the people who work at Taskiem.
+class SupportCase {
+  const SupportCase({required this.about, required this.at, required this.id, required this.last, this.messages, required this.openedAt, this.replyDueAt, required this.state, required this.subject});
+
+  final String about;
+  /// When something was last said in it.
+  final DateTime at;
+  final int id;
+  final SupportCaseLast last;
+  /// Everything said, oldest first; with one question only.
+  final List<SupportCaseMessagesItem>? messages;
+  final DateTime openedAt;
+  /// When the first answer is due, while there is none.
+  final Object? replyDueAt;
+  final String state;
+  final String subject;
+
+  factory SupportCase.fromJson(Map<String, dynamic> j) => SupportCase(
+        about: j['about'] as String,
+        at: DateTime.parse(j['at'] as String),
+        id: (j['id'] as num).toInt(),
+        last: SupportCaseLast.fromJson(j['last'] as Map<String, dynamic>),
+        messages: j['messages'] == null ? null : (j['messages'] as List).map((e) => SupportCaseMessagesItem.fromJson(e as Map<String, dynamic>)).toList(),
+        openedAt: DateTime.parse(j['opened_at'] as String),
+        replyDueAt: j['reply_due_at'],
+        state: j['state'] as String,
+        subject: j['subject'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': about,
+        'at': at.toUtc().toIso8601String(),
+        'id': id,
+        'last': last.toJson(),
+        'messages': ?messages?.map((e) => e.toJson()).toList(),
+        'opened_at': openedAt.toUtc().toIso8601String(),
+        'reply_due_at': ?replyDueAt,
+        'state': state,
+        'subject': subject,
+      };
+}
+
+class SupportCaseLast {
+  const SupportCaseLast({required this.mine, required this.text});
+
+  final bool mine;
+  /// How the last message begins (200 characters).
+  final String text;
+
+  factory SupportCaseLast.fromJson(Map<String, dynamic> j) => SupportCaseLast(
+        mine: j['mine'] as bool,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'mine': mine,
+        'text': text,
+      };
+}
+
+class SupportCaseMessagesItem {
+  const SupportCaseMessagesItem({required this.at, required this.id, required this.mine, required this.text});
+
+  final DateTime at;
+  final String id;
+  /// Yours; false for Taskiem's answer.
+  final bool mine;
+  final String text;
+
+  factory SupportCaseMessagesItem.fromJson(Map<String, dynamic> j) => SupportCaseMessagesItem(
+        at: DateTime.parse(j['at'] as String),
+        id: j['id'] as String,
+        mine: j['mine'] as bool,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'id': id,
+        'mine': mine,
+        'text': text,
+      };
+}
+
+class AskSupportRequest {
+  const AskSupportRequest({this.about, this.from, required this.text});
+
+  final String? about;
+  final String? from;
+  /// What you need help with, at most 3,000 characters. It starts with what
+  /// names the question.
+  final String text;
+
+  factory AskSupportRequest.fromJson(Map<String, dynamic> j) => AskSupportRequest(
+        about: j['about'] == null ? null : j['about'] as String,
+        from: j['from'] == null ? null : j['from'] as String,
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'about': ?about,
+        'from': ?from,
+        'text': text,
+      };
+}
+
+class AskSupportResponse {
+  const AskSupportResponse({required this.id, required this.replyDueAt});
+
+  final int id;
+  final DateTime replyDueAt;
+
+  factory AskSupportResponse.fromJson(Map<String, dynamic> j) => AskSupportResponse(
+        id: (j['id'] as num).toInt(),
+        replyDueAt: DateTime.parse(j['reply_due_at'] as String),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'reply_due_at': replyDueAt.toUtc().toIso8601String(),
+      };
+}
+
+class WriteSupportRequest {
+  const WriteSupportRequest({required this.text});
+
+  final String text;
+
+  factory WriteSupportRequest.fromJson(Map<String, dynamic> j) => WriteSupportRequest(
+        text: j['text'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'text': text,
       };
 }
 

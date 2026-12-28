@@ -331,6 +331,10 @@ deletePayoutAccount
 getMyStanding
 appealMyStanding
 seenMyStanding
+mySupport
+askSupport
+mySupportCase
+writeSupport
 getLawfulRequestCounts
 # Groups (people-chatting §9, stage 5b): files go as multipart forms and
 # come back as bytes, the app's own calls (groupPhoto, putGroupPhoto,

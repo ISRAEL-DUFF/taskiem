@@ -24,6 +24,8 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Orders looked at", action: "order.view" },
   { label: "Runs looked at", action: "run.view" },
   { label: "Reminders to businesses", action: "ops.refunds.remind,ops.approval.remind,ops.connection.remind" },
+  { label: "Messages sent again, domains, addresses and guards", action: "ops.message.,ops.domain.,ops.address.,ops.form.lift_guard" },
+  { label: "Codes, links and test notifications for a person", action: "person.unlock_codes,person.email_link,person.test_push" },
   { label: "Support cases and notes", action: "ops.case.,ops.note." },
   { label: "Accounts and data requests", action: "data_request.,account.,person." },
   { label: "Bank accounts, wallets and limits people set themselves", action: "you." },
@@ -38,7 +40,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
 export function entryBusiness(e: AuditEntry): string | null {
   const d = e.detail ?? {};
   for (const k of ["tenant", "business", "publisher_tenant"]) if (typeof d[k] === "string" && d[k]) return d[k] as string;
-  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection)\.remind$|ops\.limit\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
+  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection)\.remind$|ops\.(message|domain|address)\.|ops\.form\.lift_guard$|ops\.limit\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
   const asked = e.action.startsWith("ops.request.") && typeof d.kind === "string" && d.kind.startsWith("business.");
   return isTarget || asked ? e.target : null;
 }
