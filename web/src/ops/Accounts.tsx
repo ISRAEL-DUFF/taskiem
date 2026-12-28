@@ -10,6 +10,7 @@ import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWord
 import { Purchases } from "./Bills";
 import { Holds } from "./Holds";
 import { AccountSafety, LockedAccounts } from "./Locks";
+import { LostContacts } from "./Recovery";
 import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
 import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
@@ -323,6 +324,11 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
                 ))}
               </ul>
             )}
+          </Card>
+        )}
+        {p.status === "active" && !p.locks.some((l) => !l.ended_at) && can("person.help") && (!!p.phone || !!p.whatsapp || !!p.telegram) && (
+          <Card title="A contact that is not theirs any more">
+            <LostContacts p={p} onDone={onDone} />
           </Card>
         )}
         {p.wallet !== undefined && (

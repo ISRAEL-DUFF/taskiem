@@ -7,8 +7,9 @@ import { Link } from "react-router-dom";
 import { toast } from "../toast";
 import { ErrorBox, Field, useAction, useLoad } from "../ui";
 import { useAlone, useCan } from "./can";
-import { opsGet, withStepUp, type AccountLock, type PersonAccount } from "./client";
+import { opsGet, withStepUp, type AccountLock, type AccountRecovery, type PersonAccount } from "./client";
 import { Ask } from "./Remind";
+import { Recovery, recoveryWords } from "./Recovery";
 import { ask, askedWords } from "./Requests";
 import { when } from "./work";
 
@@ -20,11 +21,12 @@ export function AccountSafety({ p, onDone }: { p: PersonAccount; onDone: () => v
   const can = useCan();
   const lock = p.locks.find((l) => !l.ended_at);
   const past = p.locks.filter((l) => l.ended_at);
-  if (p.status !== "active" || (!lock && !past.length && !can("account.lock"))) return null;
+  if (p.status !== "active" || (!lock && !past.length && !p.recoveries.length && !can("account.lock"))) return null;
   return (
     <section className={lock ? "card warning" : "card"} aria-labelledby="ops-safety" data-testid="ops-safety">
       <h2 id="ops-safety">{lock ? "This account is locked" : "Keep the account safe"}</h2>
-      {lock ? <Locked l={lock} onDone={onDone} /> : can("account.lock") && <Lock p={p} onDone={onDone} />}
+      {lock ? <Locked l={lock} recovering={p.recoveries.some((r) => !r.stopped_at && !r.done_at)} onDone={onDone} /> : can("account.lock") && <Lock p={p} onDone={onDone} />}
+      <Recovery p={p} onDone={onDone} />
       {can("account.lock") && p.pin && (
         <Ask
           op="ops.person.pay_ways"
@@ -54,7 +56,7 @@ export function AccountSafety({ p, onDone }: { p: PersonAccount; onDone: () => v
   );
 }
 
-function Locked({ l, onDone }: { l: AccountLock; onDone: () => void }) {
+function Locked({ l, recovering, onDone }: { l: AccountLock; recovering: boolean; onDone: () => void }) {
   const can = useCan();
   const alone = useAlone();
   const [open, setOpen] = useState(false);
@@ -89,7 +91,7 @@ function Locked({ l, onDone }: { l: AccountLock; onDone: () => void }) {
         )}
         .
       </p>
-      {l.asked ? (
+      {recovering ? null : l.asked ? (
         <p>
           Unlocking it waits for a second person in <Link to="/ops/requests">Requests</Link>.
         </p>
@@ -159,7 +161,7 @@ function Lock({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
         <fieldset style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
           <legend>Also stop payments out of</legend>
           {owned.map((b) => (
-            <label key={b.id} className="check">
+            <label key={b.id} className="check" style={{ display: "block", margin: "6px 0" }}>
               <input type="checkbox" checked={stop.includes(b.id)} onChange={(e) => setStop(e.target.checked ? [...stop, b.id] : stop.filter((x) => x !== b.id))} /> {b.name}
             </label>
           ))}
@@ -184,7 +186,7 @@ function Lock({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
 
 /** Under Find a person: the accounts locked now, so that none is forgotten. */
 export function LockedAccounts() {
-  const { data, error } = useLoad(() => opsGet<{ locks: AccountLock[] }>("/accounts/locked"), []);
+  const { data, error } = useLoad(() => opsGet<{ locks: AccountLock[]; recoveries: AccountRecovery[] }>("/accounts/locked"), []);
   if (!data) return error ? <ErrorBox error={error} /> : null;
   if (!data.locks.length) return null;
   return (
@@ -199,6 +201,7 @@ export function LockedAccounts() {
             <span className="hint">
               Since {when(l.locked_at)}, by {by(l.locked_by)}
               {l.asked ? ". Unlocking it waits in Requests" : ""}
+              {data.recoveries.filter((r) => r.person === l.person).map((r) => `. Being recovered: ${recoveryWords(r)}`)}
             </span>
           </li>
         ))}

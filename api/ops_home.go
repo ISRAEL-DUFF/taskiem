@@ -79,6 +79,9 @@ var opsNeedLists = []struct {
 	{"closures", []ops.Permission{ops.Trust}, 500, `SELECT count(*), min(since) FROM taskiem_ops_people_closure_waits(NULL)`, false},
 	{"lawful", []ops.Permission{ops.Lawful}, 500, `SELECT count(*), min(received_at) FROM taskiem_ops_lawful_requests(NULL) WHERE state = 'approved' OR state = 'recorded' AND recorded_by <> $1`, true},
 	{"accounts_locked", []ops.Permission{ops.AccountLock}, 500, `SELECT count(*), min(locked_at) FROM taskiem_ops_account_locks(NULL)`, false},
+	// Those that wait for staff: the new number is on another account, or has
+	// not said yes though its day came.
+	{"recoveries", []ops.Permission{ops.PersonHelp, ops.AccountRecover}, 500, `SELECT count(*), min(started_at) FROM taskiem_ops_recoveries(NULL) WHERE problem IS NOT NULL OR confirmed_at IS NULL AND ends_at < now()`, false},
 	{"refunds", []ops.Permission{ops.WorkHelp}, 0, `SELECT owed, oldest FROM taskiem_ops_refunds_waiting('3 days')`, false},
 	{"rider_pay", []ops.Permission{ops.WalletHelp}, 501, `SELECT count(*), min(oldest) FROM taskiem_ops_rider_pay(501, 0) WHERE stopped > 0`, false},
 	{"unpaid", []ops.Permission{ops.Revenue}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'unpaid', 500, 0)`, false},

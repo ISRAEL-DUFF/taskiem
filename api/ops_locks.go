@@ -113,8 +113,11 @@ func (s *Server) opsLocksAsked(ctx context.Context, list []opsAccountLock) error
 // first, so that none is forgotten.
 func (s *Server) opsLockedAccounts(w http.ResponseWriter, r *http.Request) {
 	var list []opsAccountLock
+	var recoveries []opsRecovery
 	err := platformTx(r.Context(), s.Store.Pool, func(tx pgx.Tx) (err error) {
-		list, err = opsLocksTx(r.Context(), tx, nil)
+		if list, err = opsLocksTx(r.Context(), tx, nil); err == nil {
+			recoveries, err = opsRecoveriesTx(r.Context(), tx, nil)
+		}
 		return err
 	})
 	if err == nil {
@@ -124,7 +127,7 @@ func (s *Server) opsLockedAccounts(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"locks": nonNil(list)})
+	writeJSON(w, http.StatusOK, map[string]any{"locks": nonNil(list), "recoveries": nonNil(recoveries)})
 }
 
 // opsLockAccount locks an account, at once. The person is told where they can be

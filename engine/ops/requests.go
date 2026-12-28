@@ -34,6 +34,9 @@ type Request struct {
 	GoesAt *time.Time `json:"goes_at"`
 	// Fault is why it could not be done, when it was last tried by itself.
 	Fault string `json:"fault"`
+	// Logged is the detail as the audit chain keeps it, for good, where the
+	// detail holds something of a person's. Nil is the detail itself.
+	Logged any `json:"-" db:"-"`
 }
 
 // Alone reports whether one person asked for it and it went through.
@@ -110,7 +113,11 @@ func AskTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Request
 	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_request_add($1, $2, $3, $4, $5, $6, $7)`, q.Kind, q.Target, q.TargetName, q.Detail, q.Reason, by, goes).Scan(&id); err != nil {
 		return id, err
 	}
-	return id, AuditTx(ctx, tx, actor, "ops.request.ask", q.about(), map[string]any{"request": id, "kind": q.Kind, "detail": q.Detail, "reason": q.Reason, "alone": goes != nil})
+	logged := q.Logged
+	if logged == nil {
+		logged = q.Detail
+	}
+	return id, AuditTx(ctx, tx, actor, "ops.request.ask", q.about(), map[string]any{"request": id, "kind": q.Kind, "detail": logged, "reason": q.Reason, "alone": goes != nil})
 }
 
 // DecideTx marks a request approved, refused or withdrawn, does what do

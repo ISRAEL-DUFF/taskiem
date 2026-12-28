@@ -32756,6 +32756,107 @@ paths:
                 $ref: '#/components/schemas/PhoneSignin'
         default:
           $ref: '#/components/responses/Error'
+  /v1/auth/recovery/look:
+    post:
+      operationId: lookRecovery
+      tags:
+      - Authentication
+      summary: What the link of a recovery does, without using it
+      description: 'Someone who lost their phone asked Taskiem support for their account back. The number they have now is sent a link that says yes (`confirms`), and every contact the account had one that stops it. Says nothing about whose account it is. 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: What the link of a recovery does, without using it
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirms, confirmed, state, ends_at]
+                properties:
+                  confirms:
+                    type: boolean
+                  confirmed:
+                    type: boolean
+                  state:
+                    type: string
+                    enum: [waiting, stopped, done]
+                  ends_at:
+                    type: string
+                    format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/recovery/confirm:
+    post:
+      operationId: confirmRecovery
+      tags:
+      - Authentication
+      summary: The new number says yes to a recovery
+      description: 'With the link sent to the number the account goes to. Nothing happens before `ends_at` (POST /v1/auth/recovery/look). 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: The new number says yes to a recovery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [confirmed]
+                properties:
+                  confirmed:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/auth/recovery/stop:
+    post:
+      operationId: stopRecovery
+      tags:
+      - Authentication
+      summary: Stop a recovery
+      description: 'With any of its links, by whoever did not ask for it. The account stays locked, and support is told. 404 for a link that does not work any more.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+      responses:
+        '200':
+          description: Stop a recovery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stopped]
+                properties:
+                  stopped:
+                    type: boolean
+        default:
+          $ref: '#/components/responses/Error'
   /v1/auth/chat/link/peek:
     post:
       operationId: chatSigninLinkPeek

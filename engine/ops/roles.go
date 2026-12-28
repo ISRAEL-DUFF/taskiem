@@ -65,8 +65,9 @@ const (
 	// may ask for themselves to their own email, and testing notifications.
 	PersonHelp Permission = "person.help"
 	// AccountLock is locking someone's account at once, asking for it to be
-	// unlocked, and removing their payment PIN. AccountRecover is agreeing to
-	// that (decision 0088).
+	// unlocked, stopping a recovery, and removing their payment PIN.
+	// AccountRecover is agreeing to unlock or recover one (decisions 0088,
+	// 0089).
 	AccountLock    Permission = "account.lock"
 	AccountRecover Permission = "account.recover"
 	// DataRequests is what people asked about their own data: answering it,

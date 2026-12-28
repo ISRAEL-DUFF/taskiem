@@ -103,6 +103,8 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /accounts/locked":                ops.AccountLock,
 	"POST /accounts/{id}/lock":            ops.AccountLock, // unlocking is asked for (opsRequestKinds)
 	"POST /accounts/{id}/pay-ways/remove": ops.AccountLock,
+	"POST /accounts/{id}/recovery/stop":   ops.AccountLock,
+	"POST /accounts/{id}/recovery/resend": ops.PersonHelp,
 
 	"GET /data-requests":              ops.DataRequests,
 	"POST /data-requests":             ops.DataRequests,

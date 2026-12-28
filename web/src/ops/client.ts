@@ -449,8 +449,37 @@ export interface PersonAccount {
   number_asked: boolean;
   /** The lock that stands on it first, then the last that ended. */
   locks: AccountLock[];
+  /** The newest first. */
+  recoveries: AccountRecovery[];
+  /** Recovering it waits for a second person. */
+  recover_asked: boolean;
   /** Their own wallet's state, null without one: only for Finance. */
   wallet?: PersonWallet | null;
+}
+
+/** An account being given back to its person (api/ops_recovery.go). */
+export interface AccountRecovery {
+  id: string;
+  person: string;
+  /** The number they have now, masked. */
+  number: string;
+  keep_email: boolean;
+  email_only: boolean;
+  proofs: string[];
+  note: string;
+  asked_by: string;
+  started_by: string;
+  started_at: string;
+  ends_at: string;
+  confirmed_at: string | null;
+  stopped_at: string | null;
+  /** A staff member, "a contact", "the new number" or "lapsed". */
+  stopped_by: string | null;
+  stopped_why: string | null;
+  done_at: string | null;
+  pays_from: string | null;
+  paid_at: string | null;
+  problem: string | null;
 }
 
 /** Someone's account locked by staff (api/ops_locks.go). */

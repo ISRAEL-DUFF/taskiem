@@ -72,6 +72,9 @@ export TASKIEM_LOGIN_BURST=1000
 # Self-serve signup, and Termii pointed at the fake onboarding.spec.ts runs
 # (loopback is allowed only because the URL names it).
 export TASKIEM_ALLOW_SIGNUP=true TASKIEM_TERMII_URL=http://127.0.0.1:12727
+# Taskiem's own texts, for the links of an account being recovered: the same
+# stand-in, when a spec starts it.
+export TASKIEM_SMS_TERMII_API_KEY=madeup-key-e2e TASKIEM_SMS_TERMII_SENDER_ID=Taskiem TASKIEM_SMS_TERMII_URL=http://127.0.0.1:12727
 # Every spec that wants a business of its own signs one up from this
 # address (cash, family, accessibility, the chat specs, two each): more than the daily limit allows.
 export TASKIEM_SIGNUP_PER_ADDRESS=1000

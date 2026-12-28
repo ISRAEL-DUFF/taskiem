@@ -1,6 +1,7 @@
 // What takes two of Taskiem's staff (docs/operator-console.md#two-people):
 // what waits for a second person, what was decided, and asking.
 
+import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
@@ -42,7 +43,7 @@ function Target({ q }: { q: OpsRequest }) {
   const can = useCan();
   const name = q.target_name || q.target;
   if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
-  if (q.kind === "person.unlock" && can("person.view")) return <Link to={`/ops/accounts/${q.target}`}>{name}</Link>;
+  if (["person.unlock", "person.recover", "number.release", "chat.unlink"].includes(q.kind) && can("person.view")) return <Link to={`/ops/accounts/${q.target.split("/")[0]}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "payouts.lift" && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
@@ -139,6 +140,9 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
           It was locked by {String(q.detail.locked_by).replace(/^operator:/, "")}: “{String(q.detail.locked_for)}” Whoever signed in before can sign in again. Unlock it because:
         </p>
       )}
+      {q.kind === "person.recover" && <RecoverAsked d={q.detail} />}
+      {q.kind === "number.release" && <p>The number comes off the account, so whoever has it now can use it. It is not theirs any more because:</p>}
+      {q.kind === "chat.unlink" && <p>Taskiem stops writing to it, and nothing written there reaches their account. They lost it:</p>}
       {q.kind === "payment.settle" && (
         <p>
           {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}

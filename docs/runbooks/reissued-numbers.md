@@ -24,7 +24,7 @@ It works only while the number is still on the account. Once someone has answere
 
 - **They had confirmed an email**: they were sent a link that gives the account back, good for the 90 days. Opened, it signs them in, and they add the number they use now.
 - **They have a passkey**: they choose **Sign in with email**, then the passkey. That takes it back too.
-- **Neither**: there is no way to give it back, and no way in the console. Bring it to an engineer before the 90 days are over.
+- **Neither**: before the 90 days are over, find the account by its id or the business they dealt with, lock it, and [recover it](../operator-console.md#recover-an-account) with the number they have now.
 
 ## An account that is not deleted after 90 days
 
@@ -32,5 +32,5 @@ It works only while the number is still on the account. Once someone has answere
 
 ## What not to do
 
-- Do not move a number between accounts, or undo a set-aside account, by editing the database.
+- Do not move a number between accounts, or undo a set-aside account, by editing the database: [release the number, or recover the account](../operator-console.md#recover-an-account).
 - Do not tell the new holder of a number anything about the account that was on it.

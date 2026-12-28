@@ -130,6 +130,7 @@ const NEEDS: Record<string, Said> = {
   payouts_held: { one: "hold on payments out stands", more: "holds on payments out stand", to: "/ops/wallets" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
   cases: { one: "person waiting for an answer from support", more: "people waiting for an answer from support", to: "/ops/cases" },
+  recoveries: { one: "account’s recovery is stuck", more: "accounts’ recoveries are stuck", to: "/ops/accounts", hint: "The new number is on another account, or never said yes from the link it was sent." },
   accounts_locked: { one: "person’s account is locked", more: "people’s accounts are locked", to: "/ops/accounts" },
   refunds: { one: "refund a business has owed a customer for 3 days", more: "refunds businesses have owed customers for 3 days", to: "/ops/refunds" },
   data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", to: "/ops/data-requests" },

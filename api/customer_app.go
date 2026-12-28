@@ -1641,7 +1641,10 @@ func (s *Server) CustomerChatsTick(ctx context.Context) error {
 	// Accounts whose number went to someone else, unclaimed for 90 days
 	// (reissued.go): deleted.
 	asideErr := s.setAsideSweep(ctx)
-	return errors.Join(joinErr, staleErr, rateErr, asideErr, s.ownersTick(ctx))
+	// Accounts being recovered: told again, given back, paying again
+	// (ops_recovery.go).
+	recoverErr := s.RecoverySweep(ctx)
+	return errors.Join(joinErr, staleErr, rateErr, asideErr, recoverErr, s.ownersTick(ctx))
 }
 
 // ownersTick tells the owners of customers waiting 2 hours (CustomerChatsTick).

@@ -29,6 +29,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Runs looked at", action: "run.view" },
   { label: "Reminders to businesses", action: "ops.refunds.remind,ops.approval.remind,ops.connection.remind,ops.rider_pay.remind" },
   { label: "Messages sent again, domains, addresses and guards", action: "ops.message.,ops.domain.,ops.address.,ops.form.lift_guard" },
+  { label: "Phone numbers released, chat apps disconnected", action: "person.number_release,person.chat_unlink" },
   { label: "Codes, links and test notifications for a person", action: "person.unlock_codes,person.email_link,person.test_push" },
   { label: "Support cases and notes", action: "ops.case.,ops.note." },
   { label: "Accounts and data requests", action: "data_request.,account.,person." },

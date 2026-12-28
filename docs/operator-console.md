@@ -44,7 +44,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Send a message again, turn a domain on, release an address, lift a form's guard | Yes | Yes | — | — | Yes | — | — |
 | Help someone sign in: unlock codes, email a link, test notifications | Yes | Yes | — | — | — | — | — |
 | [Lock an account](#lock-an-account), ask to unlock it, remove a payment PIN | Yes | Yes | — | Yes | — | — | — |
-| Agree to unlock an account | Yes | — | — | — | — | — | — |
+| Ask to [recover an account](#recover-an-account), to release a number or to disconnect a lost chat app | Yes | Yes | — | — | — | — | — |
+| Agree to unlock or recover an account, release a number or disconnect a chat app | Yes | — | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
@@ -90,6 +91,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
+| [Recover an account](#recover-an-account), release a phone number, disconnect a chat app | Support, Owner | An Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
@@ -189,7 +191,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.domain.verify`, `ops.domain.release` | the domain's id |
 | `ops.address.release` | the business's id |
 | `ops.form.lift_guard` | the form's id |
-| `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push`, `ops.person.lock`, `ops.person.pay_ways` | the person's id |
+| `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push`, `ops.person.lock`, `ops.person.pay_ways`, `ops.person.recovery_stop`, `ops.person.recovery_resend` | the person's id |
 | `ops.inside.ask` | `<tenant id>/<part>` |
 | `ops.note.add` | the business's or person's id |
 | `ops.note.remove` | the note's id |
@@ -348,6 +350,38 @@ They are told on WhatsApp, Telegram and their confirmed email. Each business the
 **Remove their payment PIN** takes away the PIN and every phone they pay with by fingerprint, locked or not, at most 3 times a day. They choose a new PIN in the app. Staff can never set or see one.
 
 In the audit chain: `account.lock`, `account.unlock`, `account.pay_ways`. In code: [`api/ops_locks.go`](../api/ops_locks.go), [migration 02160](../engine/db/migrations/02160_account_locks.sql), whose triggers and functions do the refusing.
+
+## Recover an account
+
+For someone who lost every way in: the phone, and no email or passkey that opens it ([decision 0089](decisions/0089-recover-an-account.md)). It is where a thief would try, so it is slow on purpose.
+
+1. **Lock the account** ([above](#lock-an-account)). Nobody uses it meanwhile.
+2. **Support asks**, under the lock: the number they have now, whether they still open their email, and **two different proofs** that it is them. Look at a document, and keep no copy. Never ask for a code, a password or a PIN.
+   - a government ID in their name, shown on a video call
+   - what only they would know: when they joined, whom they dealt with
+   - they wrote from the account's confirmed email
+   - another owner of their business says it is them
+   - the phone network's paper that the account's number is theirs
+   - a bank account in their name that the account pays out to
+3. **An Owner agrees** in Requests. Payments out of the businesses ticked stop, like those of their own wallet.
+4. **Everyone the account can reach is told**: the old number by SMS, WhatsApp, Telegram and email, now and again a day before it ends. Any of them can **stop it** from the link. The new number gets a link to **say yes**: a number typed wrong is a stranger's, who does not.
+5. **72 hours later** it opens with the new number. Every old session, phone, passkey, password, PIN, fingerprint, chat app and authenticator is gone, and so is every API key they made since 30 days before the lock.
+6. **72 hours after that**, payments out start again by themselves. Money came in all along.
+
+One of the staff can stop it alone at any time (Support, a Moderator or an Owner). The account stays locked after a stop.
+
+| What you see | What to do |
+| --- | --- |
+| The new number has not said yes | **Text the new number again**, at most 3 times a day; check the number with them. After 11 days more it ends by itself |
+| The new number is on another account now | If that account is theirs too, or its owner is content, release the number there. The recovery goes on by itself |
+| Someone with a contact of the account stopped it | It may be the owner, stopping a thief: start with who is who. If whoever holds the stolen phone stopped it, the next one can be stopped only from their confirmed email |
+
+**A contact that is not theirs any more**, on their account, also takes an Owner's yes:
+
+- **Someone else has their number now**: it comes off the account, so whoever has it can use it. Someone in a business, or still signed in, adds the number they have in Settings. Anyone else's account waits 90 days for them, with a link to their confirmed email, and is then deleted ([runbook](runbooks/reissued-numbers.md)).
+- **They lost their WhatsApp or Telegram**: Taskiem stops writing there, and nothing written there reaches their account.
+
+In the audit chain: `account.recovery`, `account.recovery_confirmed`, `account.recovery_stop`, `account.recovery_resend`, `account.recovery_done`, `account.recovery_pays`, `person.number_release`, `person.chat_unlink`; in the log of each business they are in, `member.recovery` and `member.recovered`. In code: [`api/ops_recovery.go`](../api/ops_recovery.go), [migration 02170](../engine/db/migrations/02170_account_recovery.sql).
 
 ## Support cases
 

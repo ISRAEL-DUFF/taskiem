@@ -69,6 +69,7 @@ import {
 } from "./ui";
 import { Reports } from "./pages/Reports";
 import { ForgotPassword, ResetPassword } from "./pages/Password";
+import { AccountRecovery } from "./pages/AccountRecovery";
 import { AccountBack, HeldPage } from "./pages/Reissued";
 import { SignInLink } from "./pages/SignInLink";
 import { AcceptInvitation } from "./pages/AcceptInvitation";
@@ -346,6 +347,8 @@ function Shell() {
   if (loc.pathname === "/confirm-email") return alone(<ConfirmEmail />);
   // An account whose number went to someone else, taken back.
   if (loc.pathname === "/account-back") return alone(<AccountBack />);
+  // The links of an account being recovered.
+  if (loc.pathname === "/account-recovery") return alone(<AccountRecovery />);
   // A deleted account (You's settings): said signed in or, after it, out.
   if (loc.pathname === "/account-deleted") return alone(<AccountDeleted />);
   // The published count of lawful requests (people-chatting §8.5), for anyone.

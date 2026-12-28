@@ -36,6 +36,9 @@ type opsRequestKind struct {
 	// the same thing waits once), its name, and the detail as it will be
 	// done. It refuses what could not be done anyway.
 	check func(s *Server, r *http.Request, target string, detail json.RawMessage) (to, name string, clean any, err error)
+	// logged is the detail as the audit chain keeps it, which is for good.
+	// Nil keeps it whole.
+	logged func(detail json.RawMessage) any
 	// do does it, in the approval's transaction. What it returns, if
 	// anything, runs once that is committed, and may add to the answer.
 	do func(s *Server, r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, q ops.Request) (after func(out map[string]any), err error)
@@ -49,6 +52,9 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"staff.roles":      opsStaffRoles,
 	"person.delete":    opsPersonDelete,  // ops_data.go
 	"person.unlock":    opsAccountUnlock, // ops_locks.go
+	"person.recover":   opsRecover,       // ops_recovery.go
+	"number.release":   opsNumberRelease,
+	"chat.unlink":      opsChatUnlink,
 	"payment.settle":   opsPaymentSettle, // ops_money.go
 	"payouts.lift":     opsHoldLift,      // ops_holds.go
 	"money.return":     opsMoneyReturn,   // ops_returns.go
@@ -215,7 +221,11 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 	var after func(map[string]any)
 	now := goes != nil && *goes == 0
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		id, err := ops.AskTx(ctx, tx, o.ID, o.Actor(), ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason}, goes)
+		ask := ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason}
+		if k.logged != nil {
+			ask.Logged = k.logged(detail)
+		}
+		id, err := ops.AskTx(ctx, tx, o.ID, o.Actor(), ask, goes)
 		if err != nil {
 			return err
 		}
