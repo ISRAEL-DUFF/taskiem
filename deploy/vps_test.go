@@ -80,7 +80,8 @@ esac
 `)
 	// curl: the kit tarballs codeload would serve; everything else answers.
 	stub("curl", `for a in "$@"; do case $a in https://codeload.github.com/*) echo "kit ${a##*/}" >>"$CALLS"; cat "$KITS/${a##*/}.tgz"; exit 0 ;;
-  https://alerts.test/*) [ -z "${ALERTS_DOWN:-}" ] || exit 22; echo "alert $(tr -d '\n')" >>"$CALLS"; exit 0 ;; esac; done
+  https://alerts.test/*) [ -z "${ALERTS_DOWN:-}" ] || exit 22; echo "alert $(tr -d '\n')" >>"$CALLS"; exit 0 ;;
+  --mail-from) shift "$((++n))"; echo "mail-from $1" >>"$CALLS"; exit 0 ;; *) n=$((${n:-0} + 1)) ;; esac; done
 exit 0
 `)
 	// cosign: CI's signed statement of the channel a release was promoted
@@ -406,6 +407,23 @@ func TestVPSResendsAnAlertThatDidNotGoOut(t *testing.T) {
 	_, _ = v.run("", "check")
 	if got := v.alerts(); len(got) != 1 {
 		t.Errorf("the same problems alerted again: %q", got)
+	}
+}
+
+// TestVPSAlertEmailTakesASenderWithAName: the app accepts a sender written
+// with a name ("Taskiem <noreply@example.com>"), so the script must too:
+// MAIL FROM takes the bare address, and a mail server refuses the rest
+// (501), which left alerts unsent.
+func TestVPSAlertEmailTakesASenderWithAName(t *testing.T) {
+	for _, from := range []string{"Taskiem <noreply@example.com>", "noreply@example.com"} {
+		v := newVPS(t)
+		v.write(filepath.Join(v.dir, "etc", "vps.conf"), "ALERT_EMAIL='ops@example.com'\n")
+		v.write(filepath.Join(v.kit, "taskiem.env"), "TASKIEM_SMTP_URL='smtps://u:p@mail.example.com:465'\nTASKIEM_ALERT_FROM='"+from+"'\n")
+		v.write(filepath.Join(v.state, "update-failed"), "taskiem:broken\n")
+		out, _ := v.run("", "check")
+		if b, _ := os.ReadFile(v.log); !strings.Contains(string(b), "mail-from noreply@example.com\n") {
+			t.Errorf("sender %q: MAIL FROM is not the bare address: %s\n%s", from, b, out)
+		}
 	}
 }
 

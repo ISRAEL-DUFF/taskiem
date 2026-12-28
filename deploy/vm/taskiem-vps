@@ -589,19 +589,23 @@ in_window() {
 # guard it.
 NOTIFY_SENT=yes
 notify() { # SUBJECT BODY
-  local subject body=$2 smtp from to webhook msg tried=0 sent=0
+  local subject body=$2 smtp from sender to webhook msg tried=0 sent=0
   subject="[Taskiem $(conf DOMAIN)] $1"
   log "ALERT: $1"
   to=$(conf ALERT_EMAIL)
   smtp=$(env_get "$KIT/taskiem.env" TASKIEM_SMTP_URL)
   from=$(env_get "$KIT/taskiem.env" TASKIEM_ALERT_FROM)
+  # The sender may carry a name ("Taskiem <noreply@example.com>"), as the
+  # app allows: the From header keeps it, SMTP takes the bare address.
+  sender=$from
+  case $sender in *"<"*">"*) sender=${sender##*<} sender=${sender%%>*} ;; esac
   if [ -n "$to" ] && [ -n "$smtp" ]; then
     msg=$(mktemp)
     printf 'From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n\r\n%s\r\n' "$from" "$to" "$subject" "$(date -R)" "$body" >"$msg"
     local tls=()
     [ "${smtp%%://*}" != smtp ] || tls=(--ssl-reqd) # smtp:// must upgrade with STARTTLS
     tried=$((tried + 1))
-    if curl -fsS --max-time 30 "${tls[@]}" --url "$smtp" --mail-from "$from" --mail-rcpt "$to" --upload-file "$msg" >/dev/null; then
+    if curl -fsS --max-time 30 "${tls[@]}" --url "$smtp" --mail-from "$sender" --mail-rcpt "$to" --upload-file "$msg" >/dev/null; then
       sent=$((sent + 1))
     else
       log "alert email failed"
