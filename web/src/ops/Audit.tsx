@@ -20,13 +20,14 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Money and payments", action: "money.,payment.", money: true },
   { label: "Wallets: numbers asked for, payments read back", action: "ops.wallet.", money: true },
   { label: "Payments out stopped, or turned back on", action: "ops.payouts.", money: true },
+  { label: "Airtime and bills: asked again, tokens sent again", action: "ops.purchase.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },
   { label: "People's safety", action: "ops.people.,ops.customer,people." },
   { label: "Lawful requests", action: "ops.lawful." },
   { label: "Looking inside a business: asked, finished", action: "ops.inside." },
   { label: "Orders looked at", action: "order.view" },
   { label: "Runs looked at", action: "run.view" },
-  { label: "Reminders to businesses", action: "ops.refunds.remind,ops.approval.remind,ops.connection.remind" },
+  { label: "Reminders to businesses", action: "ops.refunds.remind,ops.approval.remind,ops.connection.remind,ops.rider_pay.remind" },
   { label: "Messages sent again, domains, addresses and guards", action: "ops.message.,ops.domain.,ops.address.,ops.form.lift_guard" },
   { label: "Codes, links and test notifications for a person", action: "person.unlock_codes,person.email_link,person.test_push" },
   { label: "Support cases and notes", action: "ops.case.,ops.note." },
@@ -43,7 +44,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
 export function entryBusiness(e: AuditEntry): string | null {
   const d = e.detail ?? {};
   for (const k of ["tenant", "business", "publisher_tenant"]) if (typeof d[k] === "string" && d[k]) return d[k] as string;
-  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection)\.remind$|ops\.(message|domain|address)\.|ops\.form\.lift_guard$|ops\.inside\.|ops\.limit\.|ops\.wallet\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
+  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection|rider_pay)\.remind$|ops\.(message|domain|address)\.|ops\.form\.lift_guard$|ops\.inside\.|ops\.limit\.|ops\.wallet\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
   const asked = e.action.startsWith("ops.request.") && typeof d.kind === "string" && d.kind.startsWith("business.");
   return isTarget || asked ? e.target : null;
 }

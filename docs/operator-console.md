@@ -59,6 +59,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Money jobs | Yes | — | — | — | Yes | — | — |
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
+| [Airtime and bills](#airtime-and-bills), [rider pay](#rider-pay): look, ask iswallet again, send a token again, remind | Yes | Yes | Yes | — | — | — | — |
 | How a person's own wallet is, on their account | Yes | — | Yes | — | — | — | — |
 | [Stop payments out](#payouts-on-hold), and turn them back on (two people) | Yes | — | Yes | — | — | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
@@ -195,6 +196,8 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.wallet.number` | the tenant id |
 | `ops.wallet.read_back` | `<tenant id>/<days>` |
+| `ops.purchase.look`, `ops.purchase.token` | the purchase's id |
+| `ops.rider_pay.remind` | the business's id |
 | `ops.payouts.hold` | `<tenant id>/<wallets or all>`, or `everyone/<wallets or all>` |
 | `ops.plan.trial` | `<tenant id>/<days>` |
 | `ops.plan.give` | `<tenant id>/<plan>/<last day>` |
@@ -229,6 +232,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
 | A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
+| Airtime and bills | [How billers do, one purchase, orders paid from wallets, and bills between businesses](#airtime-and-bills) (`GET /v1/ops/purchases`, `POST /v1/ops/purchases/find`, `GET /v1/ops/purchases/{id}`) | With a reason: ask iswallet again, send a token to its buyer again (`POST …/look`, `…/token`) |
+| Rider pay | [Businesses whose riders' pay or cash stands still](#rider-pay) (`GET /v1/ops/rider-pay`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/rider-pay/remind`) |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -256,6 +261,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
 | Owner, Support, Engineer | [Refunds](#find-an-order) businesses have owed customers for more than 3 days |
 | Owner, Finance | Open [money alarms](#money-alarms), and stuck payments |
+| Owner, Finance, Support | Billers of airtime or bills that [fail today](#airtime-and-bills), and businesses whose [riders' pay stopped](#rider-pay) |
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
 | Owner, Support | Requests about people's data due within a week, and how many are late |
@@ -473,6 +479,44 @@ In code: [`api/ops_returns.go`](../api/ops_returns.go).
 **A person's own wallet** (Finance), on [their account](#find-a-person): open, held or closed; when it was opened; its tier; whether it has an account number; how many withdrawals are on the way or failed. Never what it holds.
 
 In code: [`api/ops_wallet.go`](../api/ops_wallet.go), [`engine/lookback`](../engine/lookback/lookback.go), [migration 02110](../engine/db/migrations/02110_ops_wallets.sql).
+
+## Airtime and bills
+
+Airtime, data, electricity and TV, bought from a business's wallet or a person's own ([how a purchase works](spec/bills-airtime.md)). Support and Finance see and use this.
+
+**Find a purchase** by the 12 characters after Reference on its receipt, or by its address. The latest 10 of 30 days are also on a business's wallet page and on a person's account. Its page says what kind it was, the biller, the amount, when, and how it stands. Whose number or meter it was for, and a token, are never shown. Why it failed shows when the words are Taskiem's own; a biller's words are not repeated.
+
+**Ask iswallet again** (`purchase.look`), with a reason and a passkey, asks by the key the purchase was sent under, so nothing is bought twice.
+
+| iswallet says | What happens |
+| --- | --- |
+| It ended, and the purchase still waits | It goes on as if iswallet's own notice had come: the money log's line, the token kept, the buyer told. The notice coming later changes nothing |
+| It ended, but the purchase stopped before anyone knew | Nothing. [Two people settle it](#money-alarms) in Money alarms |
+| Delivered, with a token Taskiem does not have | The token is kept for the buyer |
+| It ended, and Taskiem is working on it | Nothing. Look again in a minute |
+| Something other than what Taskiem has | Nothing. The page says to tell an engineer |
+| On its way, no record, or no answer | Nothing. Ask again later |
+
+**Send the token again** (`purchase.token`), once a day for each purchase, to whoever bought it and nobody else. A member of a business gets a notice that opens the purchase, and the token in their chat if they linked one; a person gets it in their chat with Taskiem. If the buyer has left the business, its owner can read the token on the purchase in Payments.
+
+**How billers do**, over a day and a week. Purchases stopped by the buyer's side (too little money, a limit, a number the biller does not know, a payout hold) are counted apart. A biller is failing, on Home too, when more than half of five or more others failed in a day.
+
+**Orders and invoices paid from a wallet**, over 30 days: counted; paid an hour ago or more and not counted yet; on the way for over a day; and those the order or invoice could not take, which wait in the business's To match.
+
+**Bills between linked businesses** ([linked businesses](spec/business-links.md)): how many were paid in 30 days, are on the way for over a day, have no known end, or were paid 3 days ago or more and not matched by the supplier. Those with no known end are settled in Money alarms like any payment.
+
+## Rider pay
+
+Businesses whose riders' pay or cash stands still, the longest first (Support, Finance):
+
+- **Stopped**: a payout whose run ended without saying whether it was paid. Only the business can say so, with **Not paid** on its Riders' pay page, after a look at its bank.
+- **May or may not have left**: its run waits for an answer. Finance settles it in [Money alarms](#money-alarms).
+- **On the way for 3 days or more**: most wait for a yes in the business.
+- **Cash held past the limit** the business set for its riders.
+
+**Remind the business** tells those who look after its riders what is stopped or held, once a day at most. Staff never mark a payout or take cash in.
+
+In code: [`api/ops_bills.go`](../api/ops_bills.go), [migration 02140](../engine/db/migrations/02140_ops_purchases.sql).
 
 ## Payouts on hold
 

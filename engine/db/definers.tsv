@@ -704,3 +704,8 @@ taskiem_ops_wallet_returns()	@ISRAEL-DUFF (operator-console; to review)	What was
 taskiem_wallet_returns_due(integer)	@ISRAEL-DUFF (operator-console; to review)	What is to be sent back or asked after now, for the job that sends it (02130)
 taskiem_wallet_return_sending(uuid)	@ISRAEL-DUFF (operator-console; to review)	Marks one as about to be sent (02130)
 taskiem_wallet_return_went(uuid,text,text,text)	@ISRAEL-DUFF (operator-console; to review)	How sending one back went; forgets the account once it ended (02130)
+taskiem_ops_purchases()	@ISRAEL-DUFF (operator-console; to review)	How each biller of airtime, data, electricity and TV does, for staff: counts only (02140)
+taskiem_ops_purchase_of(uuid,uuid)	@ISRAEL-DUFF (operator-console; to review)	Whose a purchase is, by its id or the part of it on a receipt, for staff (02140)
+taskiem_ops_link_bills()	@ISRAEL-DUFF (operator-console; to review)	How many bills between linked businesses stand where, for staff (02140)
+taskiem_ops_wallet_pays()	@ISRAEL-DUFF (operator-console; to review)	How many orders and invoices paid from a wallet are late, for staff (02140)
+taskiem_ops_rider_pay(integer,integer)	@ISRAEL-DUFF (operator-console; to review)	Businesses whose riders' pay or cash stands still, for staff: counts and sums, no names (02140)

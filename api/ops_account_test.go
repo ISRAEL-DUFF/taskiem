@@ -245,6 +245,7 @@ func TestAnOwnerReplacesALostPasskey(t *testing.T) {
 	efe.reset(ek, 200, id2(bola, "mod@taskiem.test"), "x")
 
 	// With no email, a link that could reach nobody is not made.
+	w.srv.WaitBackground() // a message still on its way reads it
 	w.srv.Alerts = nil
 	bola.reset(bk, 409, id2(bola, "mod@taskiem.test"), "x")
 }

@@ -307,7 +307,7 @@ func (c *client) settle(ctx context.Context, req connector.Request, kind string)
 	if effects.Classify(err) == effects.KindFatal && err != nil {
 		// The question was refused (a key turned off), not the payment: it
 		// may have gone when it was first sent.
-		return nil, fmt.Errorf("iswallet: could not look up this request, first sent %s ago: %v: %w", c.now().Sub(req.KeyFirstSent).Round(time.Minute), err, effects.ErrIndeterminate)
+		return nil, fmt.Errorf("iswallet: could not look up this request, first sent %s ago: %s: %w", c.now().Sub(req.KeyFirstSent).Round(time.Minute), err.Error(), effects.ErrIndeterminate)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("iswallet: looking up this request, first sent %s ago, before sending it again: %w", c.now().Sub(req.KeyFirstSent).Round(time.Minute), err)

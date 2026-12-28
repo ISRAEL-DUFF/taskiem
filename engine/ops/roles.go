@@ -93,7 +93,8 @@ const (
 	// their way out of people's own wallets.
 	MoneyAlarms Permission = "money.alarms"
 	// WalletView is how a business's wallet does, WalletHelp asking for its
-	// account number again and reading missed payments back.
+	// account number again and reading missed payments back. They cover
+	// airtime and bills, and riders' pay, too.
 	WalletView Permission = "wallet.view"
 	WalletHelp Permission = "wallet.help"
 	// PayoutsHold is putting payments out on hold, and approving that they
@@ -152,7 +153,7 @@ var grants = map[Permission][]Role{
 // MoneyActions is how the platform chain's money changes begin: what
 // Finance may search of it. A new action that moves or settles money starts
 // with one of these.
-var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts."}
+var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts.", "ops.purchase.", "ops.rider_pay."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.

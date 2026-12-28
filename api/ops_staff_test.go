@@ -167,6 +167,7 @@ func TestOwnersManageStaff(t *testing.T) {
 // it, one Owner alone could be the second person.
 func TestInvitingWithoutEmail(t *testing.T) {
 	w := opsWorld(t)
+	w.srv.WaitBackground() // a message still on its way reads it
 	w.srv.Alerts = nil
 	ada, ak := enrolOperator(t, w, "ada@taskiem.test", ops.Owner)
 	bola, bk := enrolOperator(t, w, "bola@taskiem.test", ops.Owner)

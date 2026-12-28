@@ -9,6 +9,7 @@ import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
+import { Bills, Purchase, RiderPay } from "./Bills";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Case, Cases, NewCase } from "./Cases";
@@ -94,6 +95,10 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/forms", needs: ["work.view"], element: () => <FindForm />, menu: { group: "Support", label: "Find a form", icon: "forms" } },
   { path: "/ops/tenants/:id/reach", needs: ["work.view"], element: () => <Reach /> },
   { path: "/ops/refunds", needs: ["work.view"], element: () => <Refunds />, menu: { group: "Support", label: "Refunds owed", icon: "money" } },
+
+  { path: "/ops/bills", needs: ["wallet.view"], element: () => <Bills />, menu: { group: "Support", label: "Airtime and bills", icon: "money" } },
+  { path: "/ops/purchases/:id", needs: ["wallet.view"], element: () => <Purchase /> },
+  { path: "/ops/rider-pay", needs: ["wallet.view"], element: () => <RiderPay />, menu: { group: "Support", label: "Rider pay", icon: "money" } },
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },

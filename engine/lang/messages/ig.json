@@ -469,6 +469,26 @@
       "text": "Otu ịkwụ ụgwọ",
       "reviewed": false
     },
+    "bill.token_again.title": {
+      "text": "Ọkụ eletrik ị zụrụ, ezigara ya ọzọ",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Ndị enyemaka Taskiem zigaara gị nọmba mita gị ọzọ. Mepee ihe ị zụrụ ka ị hụ ha.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Ndị na-ebugara gị ngwaahịa na-eche gị",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Ụgwọ kwụsịrị tupu ụlọ akụ ekwuo otú ha gara: {count}, {amount} n'ozuzu. Lelee ụlọ akụ gị, wee kaa ndị na-erughị akara na a kwụghị ha.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Ndị na-ebugara gị ngwaahịa ji ego gị karịa oge i nyere: {count}, {amount} n'ozuzu. Jụọ ha ya, ma dee ya mgbe o rutere.",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Weghachiri ndị ahịa {paid} ha",
       "reviewed": false

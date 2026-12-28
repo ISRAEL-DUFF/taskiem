@@ -135,6 +135,14 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/wallet/number":    ops.WalletHelp,
 	"POST /tenants/{id}/wallet/read-back": ops.WalletHelp,
 
+	"GET /purchases":                      ops.WalletView,
+	"POST /purchases/find":                ops.WalletView,
+	"GET /purchases/{id}":                 ops.WalletView,
+	"POST /purchases/{id}/look":           ops.WalletHelp,
+	"POST /purchases/{id}/token":          ops.WalletHelp,
+	"GET /rider-pay":                      ops.WalletView,
+	"POST /tenants/{id}/rider-pay/remind": ops.WalletHelp,
+
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,
 	"GET /storefront-reviews/{id}/image":       ops.Trust,

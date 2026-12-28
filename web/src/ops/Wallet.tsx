@@ -9,7 +9,8 @@ import { toast } from "../toast";
 import { ErrorBox, Field, useAction, useLoad } from "../ui";
 import { many } from "./business";
 import { useCan } from "./can";
-import { opsGet, withStepUp, type MoneyHealth, type OpsWalletState, type WalletProblem } from "./client";
+import { opsGet, withStepUp, type MoneyHealth, type OpsPurchase, type OpsWalletState, type WalletProblem } from "./client";
+import { Purchases } from "./Bills";
 import { Holds } from "./Holds";
 import { healthLines, lateWords, numberWords, outWords, sentWords, sweepWords, wrongWords } from "./wallet";
 import { when } from "./work";
@@ -95,7 +96,7 @@ function Trouble() {
 export function Wallet() {
   const { id = "" } = useParams();
   const can = useCan();
-  const { data, error, reload } = useLoad(() => opsGet<{ tenant: { id: string; name: string }; wallet: OpsWalletState | null }>(`/tenants/${id}/wallet`), [id]);
+  const { data, error, reload } = useLoad(() => opsGet<{ tenant: { id: string; name: string }; wallet: OpsWalletState | null; purchases: OpsPurchase[] }>(`/tenants/${id}/wallet`), [id]);
   if (!data) return <>{error ? <ErrorBox error={error} /> : <div className="empty">Loading…</div>}</>;
   const { tenant, wallet: x } = data;
   return (
@@ -120,6 +121,13 @@ export function Wallet() {
             <Holds tenant={tenant.id} onDone={reload} />
           </div>
         </>
+      )}
+      {data.purchases.length > 0 && (
+        <section className="card" aria-label="Airtime and bills">
+          <h2>Airtime and bills</h2>
+          <p className="hint">The latest 10 of the last 30 days.</p>
+          <Purchases list={data.purchases} />
+        </section>
       )}
     </>
   );

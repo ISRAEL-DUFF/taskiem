@@ -405,6 +405,8 @@ export interface PersonFound {
 
 /** A person's account, for staff who said why. */
 export interface PersonAccount {
+  /** Airtime and bills from their own wallet, for who may see them. */
+  purchases?: OpsPurchase[];
   id: string;
   name: string;
   status: string;
@@ -795,6 +797,77 @@ export interface OpsRefundsOwed {
   kobo: number;
   oldest: string;
   orders: string[];
+  asked_at: string | null;
+}
+
+/** A purchase of airtime, data, electricity or TV (api/ops_bills.go). */
+export interface OpsPurchase {
+  id: string;
+  /** What its receipt shows. */
+  reference: string;
+  business: { id: string; name: string } | null;
+  person: string | null;
+  category: "airtime" | "data" | "electricity" | "tv";
+  biller: string;
+  product: string | null;
+  prepaid: boolean;
+  amount_kobo: number;
+  status: string;
+  /** Taskiem's own words; "other" when a provider's words say why. */
+  why: string;
+  at: string;
+  ended_at: string | null;
+  run_id: string | null;
+  /** Nobody knows how it ended. */
+  stuck: boolean;
+  has_token: boolean;
+  token_sent_again_at: string | null;
+}
+
+/** How a biller does; "theirs" are those the buyer's side stopped. */
+export interface OpsBiller {
+  category: string;
+  biller: string;
+  week: number;
+  week_failed: number;
+  week_theirs: number;
+  day: number;
+  day_failed: number;
+  day_theirs: number;
+  waiting: number;
+  oldest: string | null;
+  failing: boolean;
+}
+
+export interface OpsLinkBills {
+  paid: number;
+  late: number;
+  unknown: number;
+  unmatched: number;
+  oldest: string | null;
+}
+
+/** Orders and invoices people paid from their wallets. */
+export interface OpsWalletPays {
+  paid: number;
+  late: number;
+  slow: number;
+  unmatched: number;
+  oldest: string | null;
+}
+
+/** A business whose riders' pay or cash stands still. */
+export interface OpsRiderPay {
+  tenant_id: string;
+  tenant_name: string;
+  tenant_status: string;
+  stopped: number;
+  stopped_kobo: number;
+  unsure: number;
+  slow: number;
+  riders_late: number;
+  cash_kobo: number;
+  oldest: string;
   asked_at: string | null;
 }
 

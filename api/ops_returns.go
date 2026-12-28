@@ -241,7 +241,7 @@ func (s *Server) lookTransfer(ctx context.Context, x *moneyLook, holds int64) er
 	from, err := uuid.Parse(x.alarm.Detail["from_tenant"])
 	if err != nil || x.alarm.AmountKobo == nil {
 		x.Says = "Taskiem's records do not say which wallet it came from: ask iswallet"
-		return nil
+		return nil //nolint:nilerr // said on the page
 	}
 	h, err := s.opsWalletHolder(ctx, nil, &from)
 	switch {

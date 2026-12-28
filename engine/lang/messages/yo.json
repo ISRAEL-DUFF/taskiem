@@ -469,6 +469,26 @@
       "text": "Ìsanwó kan",
       "reviewed": false
     },
+    "bill.token_again.title": {
+      "text": "Iná mànàmáná tí o rà, a tún fi ránṣẹ́",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Ìrànlọ́wọ́ Taskiem tún fi àwọn nọ́ńbà mítà rẹ ránṣẹ́ sí ọ. Ṣí ohun tí o rà láti rí wọn.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Àwọn awakọ̀ rẹ ń dúró dè ọ́",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Àwọn owó tó dúró kí báńkì tó sọ bí wọ́n ṣe lọ: {count}, {amount} lápapọ̀. Yẹ báńkì rẹ wò, kí o sì sàmì sí àwọn tí kò dé pé a kò san wọ́n.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Àwọn awakọ̀ tó di owó rẹ mú ju àkókò tí o fún wọn: {count}, {amount} lápapọ̀. Béèrè rẹ̀, kí o sì kọ ọ́ sílẹ̀ nígbà tó bá dé.",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Dá {paid} àwọn oníbàárà padà",
       "reviewed": false

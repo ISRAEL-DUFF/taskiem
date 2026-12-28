@@ -417,6 +417,13 @@ func (s *Server) createYouBill(w http.ResponseWriter, r *http.Request) {
 	}, map[string]any{"kind": "bill", "category": in.Category, "via": "you"})
 }
 
+// youPayFailWords are why the wallet refused: its limit for today, and its
+// balance. taskiem_ops_purchases (02140) knows them too.
+var youPayFailWords = []string{
+	"Your wallet's limit for today is reached: nothing left your wallet.",
+	"Your wallet does not hold enough for it and the bank's fee: nothing left your wallet.",
+}
+
 // youPayFailedWordsTx, in a person's money space, writes why payment id
 // failed in their words when its run's payment step said (iswallet's
 // LIMIT_EXCEEDED: the wallet's limit for today; INSUFFICIENT_FUNDS); a
@@ -458,9 +465,9 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 		case payouts.Of(p.Error.Message) != nil:
 			words = p.Error.Message
 		case strings.Contains(p.Error.Message, "LIMIT_EXCEEDED"):
-			words = "Your wallet's limit for today is reached: nothing left your wallet."
+			words = youPayFailWords[0]
 		case strings.Contains(p.Error.Message, "INSUFFICIENT_FUNDS"):
-			words = "Your wallet does not hold enough for it and the bank's fee: nothing left your wallet."
+			words = youPayFailWords[1]
 		}
 	}
 	if words == "" {

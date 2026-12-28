@@ -192,7 +192,15 @@ func (s *Server) opsWallet(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant": t, "wallet": x, "at": time.Now()})
+	var bought []*opsPurchaseView
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) (err error) {
+		bought, err = opsPurchasesTx(ctx, tx, t.ID, nil)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tenant": t, "wallet": x, "purchases": bought, "at": time.Now()})
 }
 
 func (s *Server) opsWalletNow(ctx context.Context, id uuid.UUID) (x *opsWalletState, err error) {

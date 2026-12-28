@@ -534,6 +534,31 @@
       "reviewed": true,
       "context": "Stands for the amount in ops.settled.paid and ops.settled.not_paid when it is not known"
     },
+    "bill.token_again.title": {
+      "text": "Your prepaid electricity, sent again",
+      "reviewed": true,
+      "context": "Notice to who bought prepaid electricity: Taskiem's staff sent its token again"
+    },
+    "bill.token_again.body": {
+      "text": "Taskiem support sent you the numbers for your meter again. Open the purchase to see them.",
+      "reviewed": true,
+      "context": "Notice body"
+    },
+    "riders.remind.title": {
+      "text": "Your riders wait for you",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it of riders' pay or cash that stands still"
+    },
+    "riders.remind.pay": {
+      "text": "Payouts that stopped before the bank said how they went: {count}, {amount} in all. Check your bank, then mark those that did not arrive as not paid.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} payouts, {amount} their sum. 'not paid' is the button on Riders' pay"
+    },
+    "riders.remind.cash": {
+      "text": "Riders holding your cash past your limit: {count}, {amount} in all. Ask for it, and record it when it comes.",
+      "reviewed": true,
+      "context": "Notice body, one part; {count} riders, {amount} the cash they collected at the door"
+    },
     "order.refund_remind.title": {
       "text": "Send customers their {paid} back",
       "reviewed": true,

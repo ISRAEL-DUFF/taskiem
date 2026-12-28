@@ -494,6 +494,26 @@
       "text": "One payment",
       "reviewed": false
     },
+    "bill.token_again.title": {
+      "text": "Your prepaid light, we don send am again",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Taskiem support don send you the numbers for your meter again. Open wetin you buy make you see dem.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Your riders dey wait for you",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Payouts wey stop before bank talk how e go: {count}, {amount} all together. Check your bank, then mark the ones wey no reach as not paid.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Riders wey still hold your cash pass your limit: {count}, {amount} all together. Ask for am, and record am when e come.",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Return customers their {paid}",
       "reviewed": false

@@ -55,15 +55,15 @@ export function Ask({ op, target, path, hint, button, done, onDone, needs = "wor
   );
 }
 
-type Props = { op: string; target: string; path: string; hint: string; askedAt: string | null; onDone: () => void; button?: string };
+type Props = { op: string; target: string; path: string; hint: string; askedAt: string | null; onDone: () => void; button?: string; needs?: Permission };
 
-export function Remind({ op, target, path, hint, askedAt, onDone, button = "Remind the business" }: Props) {
+export function Remind({ op, target, path, hint, askedAt, onDone, button = "Remind the business", needs = "work.help" }: Props) {
   const can = useCan();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const act = useAction();
   if (askedAt && !mayAsk(askedAt)) return <p className="hint">Reminded {when(askedAt)}. It can be reminded again a day later.</p>;
-  if (!can("work.help")) return askedAt ? <p className="hint">Reminded {when(askedAt)}.</p> : null;
+  if (!can(needs)) return askedAt ? <p className="hint">Reminded {when(askedAt)}.</p> : null;
   if (!open)
     return (
       <p>

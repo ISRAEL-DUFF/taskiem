@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
+import { Purchases } from "./Bills";
 import { Holds } from "./Holds";
 import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
@@ -342,6 +343,12 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
                 <Holds tenant={p.wallet.space} person />
               </>
             )}
+          </Card>
+        )}
+        {p.purchases && p.purchases.length > 0 && (
+          <Card title="Airtime and bills">
+            <p className="hint">The latest 10 of the last 30 days, from their own wallet.</p>
+            <Purchases list={p.purchases} />
           </Card>
         )}
         <Card title="Terms agreed to">

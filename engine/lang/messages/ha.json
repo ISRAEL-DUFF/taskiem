@@ -469,6 +469,26 @@
       "text": "Wani biya",
       "reviewed": false
     },
+    "bill.token_again.title": {
+      "text": "Wutar lantarkin da ka saya, an sake aikowa",
+      "reviewed": false
+    },
+    "bill.token_again.body": {
+      "text": "Tallafin Taskiem ya sake aiko maka da lambobin mitarka. Buɗe sayayyar don ka gan su.",
+      "reviewed": false
+    },
+    "riders.remind.title": {
+      "text": "Mahayanka suna jiranka",
+      "reviewed": false
+    },
+    "riders.remind.pay": {
+      "text": "Biyan da ya tsaya kafin banki ya faɗi yadda ya ƙare: {count}, jimla {amount}. Duba bankinka, sannan ka yi wa waɗanda ba su isa ba alamar ba a biya ba.",
+      "reviewed": false
+    },
+    "riders.remind.cash": {
+      "text": "Mahaya da suke riƙe da kuɗinka fiye da iyakar da ka sa: {count}, jimla {amount}. Tambaye su, ka rubuta idan ya zo.",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Mayar wa abokan ciniki {paid} ɗinsu",
       "reviewed": false

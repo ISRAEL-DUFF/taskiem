@@ -2335,3 +2335,22 @@ wallet_returns.state
 wallet_returns.to_tenant
 wallet_returns.to_wallet
 wallet_returns.tries
+# Purchases, and riders' pay and cash that stand still, for staff (02140)
+payment_bills.biller_name
+payment_bills.category
+payment_bills.payment_id
+payments.created_at
+payments.id
+payments.kind
+payments.reason
+rider_cash_late.rider_id
+rider_cash_late.since
+rider_cash_late.tenant_id
+rider_payouts.created_at
+rider_payouts.net_kobo
+rider_payouts.run_id
+rider_payouts.status
+rider_payouts.tenant_id
+rider_remittances.amount_kobo
+rider_remittances.paid_kobo
+rider_remittances.rider_id
