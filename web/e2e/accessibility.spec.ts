@@ -1591,7 +1591,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Pay on a rider passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Rider Pay ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@riderpay.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1644,7 +1644,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`A list of people to pay passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Pay List ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@paylist.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1704,7 +1704,7 @@ for (const scheme of ["light", "dark"] as const)
           // the default theme, then
         }
       }, scheme);
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Collect ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@collect.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1740,7 +1740,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Where we pay a staff member passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Staff Pay ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@staffpay.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1801,7 +1801,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Payroll passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Payroll ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@payroll.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1863,7 +1863,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Save as… from a message passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Save As ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@saveas.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2010,7 +2010,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Results at the third term and a teacher's view pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Results ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@results.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2166,7 +2166,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Results checking and corrections pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Checks ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@checks.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2334,7 +2334,7 @@ for (const scheme of ["light", "dark"] as const)
         return out.stream;
       };
     });
-    const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+    const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
     const r = await page.request.post("/v1/signup", {
       headers: { "X-Taskiem-Request": "1" },
       data: { tenant: `Reading ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@reading.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2469,7 +2469,7 @@ for (const scheme of ["light", "dark"] as const)
   test(`a rider's Deliveries, one delivery and the business's order said by voice pass axe and fit 390 px, ${scheme} theme`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+    const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
     const r = await page.request.post("/v1/signup", {
       headers: { "X-Taskiem-Request": "1" },
       data: { tenant: `Swift ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@riders.test`, name: "Bayo Rider", password: "correct horse battery" },
