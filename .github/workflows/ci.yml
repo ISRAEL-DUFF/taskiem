@@ -634,6 +634,18 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/bin/sudo-vps"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The ports a server serves on are free
+        # Now and then something on GitHub's machine holds 443 (11 of 85
+        # runs in late December 2026), and Caddy could not start: wait for
+        # it, and say what it is.
+        run: |
+          for i in $(seq 60); do
+            held=$(sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )')
+            [ -n "$held" ] || exit 0
+            echo "held ($i): $held"
+            sleep 2
+          done
+          echo "a port the install needs is still held"; exit 1
       - name: Install
         run: |
           # The runner's own address: Taskiem's containers reach Postgres as a server reaches its database host.
@@ -729,6 +741,7 @@ jobs:
           curl -fsk -X PUT -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' -d '{"value":"v"}' https://localhost/v1/secrets/prod/ci_three
       - if: failure()
         run: |
+          sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' || true
           sudo docker compose --project-directory /opt/taskiem logs --tail 200 || true
           sudo cat /var/lib/taskiem-vps/last-update.log || true
 
