@@ -182,7 +182,14 @@ for (const width of [1280, 390])
     // how they may pay.
     await expect.poll(async () => (await (await s.request.get("/v1/trade-orders", { headers: H })).json()).orders?.length).toBe(1);
     const order = (await (await s.request.get("/v1/trade-orders", { headers: H })).json()).orders[0].id as string;
+    // Priced from the seller's own table, which this server cannot read: put
+    // here as api/link_shop_test.go finds it.
+    sql(
+      `UPDATE link_orders SET lines = jsonb_set(jsonb_set(lines, '{0,price_kobo}', '280000'), '{0,priced_by}', '"catalogue"') WHERE order_id = '${order}'; ` +
+        `UPDATE storefront_orders SET total_kobo = 5600000 WHERE id = '${order}'`,
+    );
     await s.goto(`/trade-orders/${order}`);
+    await expect(s.getByRole("main")).toContainText("₦56,000");
     const card = s.getByTestId("order-first");
     await expect(card).toContainText(`First order from ${buyer.name}`);
     await expect(card).toContainText("Blocked, they can’t order from you or message you, and they are not told.");
