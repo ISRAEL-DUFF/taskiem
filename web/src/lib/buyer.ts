@@ -4,7 +4,7 @@
 
 import { ORDER_STEPS } from "./cardframe";
 import { priceAt } from "./deals";
-import { PAY_STEPS, toPay } from "./orderpay";
+import { PAY_STEPS, orderToBePaid } from "./orderpay";
 import type { ItemLink, PriceItem } from "./pricelists";
 import type { Purchase } from "./purchases";
 import { formatPrice } from "./storefront";
@@ -154,7 +154,7 @@ function stateOf(
       ? { word: "Refunded", tone: "lime", quote: false }
       : { word: "Cancelled", tone: "plain", quote: false };
   if (p.pay?.unpaid) return { word: "Not paid in time", tone: "plain", quote: false };
-  if (toPay(p.pay)) return { word: "To pay", tone: "warn", step: 1, quote: false };
+  if (orderToBePaid(p)) return { word: "To pay", tone: "warn", step: 1, quote: false };
   if (p.status === "cancelled" || p.seller_status === "cancelled")
     return { word: "Cancelled", tone: "danger", quote: false };
   if (p.seller_status === "declined")

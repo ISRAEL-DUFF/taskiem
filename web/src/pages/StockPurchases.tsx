@@ -33,6 +33,7 @@ import { feeInput, feeKobo } from "../lib/orders";
 import { quantity, type StockItem, type StockView } from "../lib/stock";
 import { formatPrice } from "../lib/storefront";
 import { sellerLine } from "../lib/tradeorders";
+import { askCancelPaid } from "../lib/orderpay";
 
 /** Orders to suppliers on the Stock page (docs/stock.md "Suppliers and
  * purchase orders"): order what is low, approve and send, mark confirmed,
@@ -225,8 +226,8 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
                     className="small danger"
                     disabled={act.busy}
                     onClick={() =>
-                      confirm(`Cancel ${p.reference} to ${p.supplier}?`) &&
-                      step(p, "cancel", `${p.reference} cancelled`)
+                      confirm(p.pay?.paid_at ? Object.values(askCancelPaid(p.reference, p.supplier, p.total_kobo)).slice(0, 2).join(" ") : `Cancel ${p.reference} to ${p.supplier}?`) &&
+                      step(p, "cancel", p.pay?.paid_at ? `Asked ${p.supplier} to cancel ${p.reference}` : `${p.reference} cancelled`)
                     }
                   >
                     Cancel<span className="sr-only"> {p.reference}</span>

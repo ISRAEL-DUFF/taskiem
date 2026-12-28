@@ -190,7 +190,11 @@ func containing(active []links.Link, want string) []links.Link {
 // --- bills ---
 
 func billOut(b links.Bill) map[string]any {
-	return map[string]any{"reference": b.Reference, "business": b.SupplierName, "link": b.LinkID.String(), "status": b.Status,
+	payBy := "" // of an order to be paid now: not owed, cancelled if not paid by then
+	if b.PayBy != nil {
+		payBy = b.PayBy.UTC().Format(time.RFC3339)
+	}
+	return map[string]any{"pay_by": payBy, "reference": b.Reference, "business": b.SupplierName, "link": b.LinkID.String(), "status": b.Status,
 		"amount_kobo": b.AmountKobo, "paid_kobo": b.PaidKobo, "due_kobo": b.DueKobo, "due_on": b.DueOn, "due_time": b.DueTime,
 		"payable": b.PayingKobo == 0 && !b.Disputed && b.DueKobo > 0 && b.PayAccountNumber != "" && b.Status != "void"}
 }
@@ -241,7 +245,9 @@ func (s *Server) linkListBills(ctx context.Context, p *Principal, c linkconn.Cal
 					break
 				}
 				bills = append(bills, billOut(b))
-				due += b.DueKobo
+				if b.PayBy == nil {
+					due += b.DueKobo
+				}
 			}
 			if len(all) < linkListBillsPage {
 				break

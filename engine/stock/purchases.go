@@ -1575,6 +1575,11 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 	if x.Status == Drafted || x.Status == Cancelled {
 		return x, fmt.Errorf("%w: %s is %s", ErrPurchase, x.Reference, StatusWords[x.Status])
 	}
+	if x.Pay != nil {
+		// Its bill is what is paid: recorded here too, the money would go
+		// out twice.
+		return x, fmt.Errorf("%w: %s is paid through its bill", ErrPurchase, x.Reference)
+	}
 	if key == "" || log == nil {
 		return x, fmt.Errorf("%w: an idempotency key", ErrPurchase)
 	}

@@ -9544,6 +9544,16 @@
       "reviewed": true,
       "context": "A bill arrived; {amount} is what is left to pay"
     },
+    "bill.pay_by": {
+      "text": "Pay by {by}, or the order cancels itself.",
+      "reviewed": true,
+      "context": "After a bill of an order to be paid now: until when it can be paid"
+    },
+    "bill.to_pay_title": {
+      "text": "Orders waiting for you to pay:",
+      "reviewed": true,
+      "context": "Above the bills of orders to be paid now, which are not counted as owed"
+    },
     "bill.due_on": {
       "text": "Due {date}.",
       "reviewed": true,
@@ -10075,7 +10085,7 @@
       "context": "The buyer's money for a cancelled order is back in its Taskiem wallet"
     },
     "order.link.refunded": {
-      "text": "*{from}* cancelled order {reference}, and the {amount} you paid is back in your Taskiem wallet.",
+      "text": "*{from}* sent back the {amount} you paid for order {reference}, which was cancelled. It is in your Taskiem wallet.",
       "reviewed": true,
       "context": "The buyer's money for a cancelled order is back in its Taskiem wallet"
     },
@@ -10105,7 +10115,7 @@
       "context": "The seller's wallet has too little to refund a cancelled order"
     },
     "order.link.refund_short": {
-      "text": "You cancelled order {reference}, and {amount} goes back to *{to}*. Add {short} to your wallet and the refund goes by itself.",
+      "text": "Order {reference} was cancelled, and {amount} goes back to *{to}*. Add {short} to your wallet and the refund goes by itself.",
       "reviewed": true,
       "context": "The seller's wallet has too little to refund a cancelled order; it goes by itself once money is added"
     },
@@ -10115,7 +10125,7 @@
       "context": "The seller sends the refund itself: one of the two has no Taskiem wallet it can go by"
     },
     "order.link.refund_to_send": {
-      "text": "You cancelled order {reference}, and *{to}* paid {amount} for it. Taskiem can't send it from your wallet to theirs, so send it back yourself, then mark the order refunded.",
+      "text": "Order {reference} was cancelled, and *{to}* paid {amount} for it. Taskiem can't send it from your wallet to theirs, so send it back yourself, then mark the order refunded.",
       "reviewed": true,
       "context": "The seller sends the refund itself, then says so on the order"
     },

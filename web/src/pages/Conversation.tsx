@@ -417,7 +417,7 @@ function CardActions({
         );
       break;
     case "order:cancel_asked":
-      if (card.pay?.paid_at && can("storefront.manage|order.handle"))
+      if (card.pay?.paid_at && can("storefront.manage"))
         buttons = (
           <>
             <button

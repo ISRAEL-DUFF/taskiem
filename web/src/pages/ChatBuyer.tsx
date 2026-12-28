@@ -10,6 +10,7 @@ import {
   billState,
   billStatus,
   canPay,
+  payByWords,
   sentLine,
   type Bill,
   type BillPaySettings,
@@ -70,7 +71,7 @@ import {
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
-import { askCancelPaid, paidHowWords, payByLine, refundLine, toPay, type PayHow } from "../lib/orderpay";
+import { askCancelPaid, paidHowWords, payByLine, refundLine, orderToBePaid, type PayHow } from "../lib/orderpay";
 import { OrderPaySheet, PayHowPick } from "./OrderPay";
 import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
@@ -1045,7 +1046,7 @@ export function PurchaseView({
   const st = purchaseState(purchase);
   const steps = buyerSteps(purchase);
   // Accepted, and to be paid now: Pay is what is left to do.
-  const unpaid = toPay(purchase.pay);
+  const unpaid = orderToBePaid(purchase);
   const [paying, setPaying] = useState(false);
   // Paid, or on its way: the order closes with the pay sheet.
   const landed = useRef(false);
@@ -1519,7 +1520,7 @@ export function BillView({
         <div className="tk-bill-hero" data-testid="bill-hero">
           <span className="tk-kicker">
             {hero.label}
-            {due && bill.due_kobo > 0 ? ` · ${duePast(bill.due_on, bill.due_time) ? "was due" : "due"} ${due}` : ""}
+            {payByWords(bill) ? ` · ${payByWords(bill)}` : due && bill.due_kobo > 0 ? ` · ${duePast(bill.due_on, bill.due_time) ? "was due" : "due"} ${due}` : ""}
           </span>
           <b>{formatPrice(hero.kobo)}</b>
           <span className="tk-row-sub">{hero.sub}</span>

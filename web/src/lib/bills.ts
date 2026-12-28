@@ -90,7 +90,7 @@ export function billState(b: Pick<Bill, "status" | "due_kobo" | "uncounted_kobo"
 }
 
 /** A bill's hero: the figure that matters, what it is, and the bar. */
-export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name"> & { uncounted_kobo?: number }): {
+export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name"> & { uncounted_kobo?: number; pay_by?: string }): {
   label: string;
   kobo: number;
   sub: string;
@@ -101,7 +101,7 @@ export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | 
     case "sent":
       return { label: "Paid", kobo: b.amount_kobo, sub: `Waiting for ${b.supplier_name} to confirm it`, paid: 1 };
     case "void":
-      return { label: "Cancelled", kobo: b.amount_kobo, sub: `${b.supplier_name} cancelled this invoice`, paid };
+      return { label: "Cancelled", kobo: b.amount_kobo, sub: b.pay_by ? "The order was cancelled. Nobody owes anything" : `${b.supplier_name} cancelled this invoice`, paid };
     case "paid":
       return { label: "Paid in full", kobo: b.amount_kobo, sub: "Nothing left to pay", paid: 1 };
     default:

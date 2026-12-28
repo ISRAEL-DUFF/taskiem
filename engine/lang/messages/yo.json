@@ -8138,6 +8138,14 @@
       "text": "*{supplier}* fi ìwé owó {reference} ránṣẹ́: {amount} láti san. Ó wà lábẹ́ Bills.",
       "reviewed": false
     },
+    "bill.pay_by": {
+      "text": "Ẹ san ṣaaju {by}, bi bẹẹ kọ ọja-ibere naa maa fagile funra rẹ.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Awọn ọja-ibere ti n duro de owo yin:",
+      "reviewed": false
+    },
     "bill.due_on": {
       "text": "Ọjọ́ ìsanwó: {date}.",
       "reviewed": false
@@ -8563,7 +8571,7 @@
       "reviewed": false
     },
     "order.link.refunded": {
-      "text": "*{from}* fagile ọja-ibere {reference}, {amount} ti ẹ san si ti pada sinu wallet Taskiem yin.",
+      "text": "*{from}* ti da {amount} ti ẹ san fun ọja-ibere {reference} pada, eyi ti a fagile. O wa ninu wallet Taskiem yin.",
       "reviewed": false
     },
     "order.link.refunded_by_hand_title": {
@@ -8587,7 +8595,7 @@
       "reviewed": false
     },
     "order.link.refund_short": {
-      "text": "Ẹ fagile ọja-ibere {reference}, {amount} yoo si pada sọdọ *{to}*. Ẹ fi {short} kun wallet yin, owo naa yoo si lọ funra rẹ.",
+      "text": "A ti fagile ọja-ibere {reference}, {amount} yoo si pada sọdọ *{to}*. Ẹ fi {short} kun wallet yin, owo naa yoo si lọ funra rẹ.",
       "reviewed": false
     },
     "order.link.refund_to_send_title": {
@@ -8595,7 +8603,7 @@
       "reviewed": false
     },
     "order.link.refund_to_send": {
-      "text": "Ẹ fagile ọja-ibere {reference}, *{to}* si ti san {amount} fun un. Taskiem ko le fi i ranṣẹ lati wallet yin si tiwọn, nitorina ẹ da a pada funra yin, ki ẹ si samisi pe ẹ ti da a pada.",
+      "text": "A ti fagile ọja-ibere {reference}, *{to}* si ti san {amount} fun un. Taskiem ko le fi i ranṣẹ lati wallet yin si tiwọn, nitorina ẹ da a pada funra yin, ki ẹ si samisi pe ẹ ti da a pada.",
       "reviewed": false
     },
     "order.link.button_accept": {

@@ -1056,6 +1056,9 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			s.warn("links: the buyer's line of an order paid", "tenant", buyer, "err", err)
 		}
 	}
+	if t.Event == "refund_by_hand" {
+		seller = uuid.Nil // its own card asks it to send it (tellRefundWaits)
+	}
 	return s.postCards(ctx, t.Link,
 		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay}},
 		cardSide{tenant: buyer, mine: buyerMine, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal, Pay: buyerPay}})

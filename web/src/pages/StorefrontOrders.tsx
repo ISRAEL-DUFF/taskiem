@@ -40,6 +40,8 @@ import {
   paymentSummary,
   priceChangeLine,
   refundLine,
+  refundWaits,
+  tradeRefundLine,
   relativeAge,
   telLink,
   timeLeft,
@@ -292,7 +294,7 @@ export function StorefrontOrders() {
             <Item
               key={o.id}
               testid="order"
-              className={o.status === "refund_due" ? "sf-refund" : undefined}
+              className={refundWaits(o) ? "sf-refund" : undefined}
               to={`/storefront/orders/${encodeURIComponent(o.reference)}`}
               icon={
                 o.status === "refund_due"
@@ -304,7 +306,7 @@ export function StorefrontOrders() {
                       : "inbox"
               }
               tone={
-                o.status === "refund_due"
+                refundWaits(o)
                   ? "danger"
                   : WAITING.has(o.status)
                     ? "warn"
@@ -347,7 +349,7 @@ export function StorefrontOrders() {
                   {o.note && <span className="sub">{o.note}</span>}
                   {o.status === "refund_due" && (
                     <span className="sf-refund-line">
-                      {refundLine(o.total_kobo, o.paid_by)}
+                      {o.trade_pay ? tradeRefundLine(o.total_kobo, o.trade_pay) : refundLine(o.total_kobo, o.paid_by)}
                     </span>
                   )}
                 </>
@@ -484,7 +486,17 @@ export function StorefrontOrder() {
                 <ErrorBox error={cancel.error} />
               </div>
             )}
-          {o.status === "refund_due" && (
+          {o.status === "refund_due" && o.trade_pay && (
+            <div className="sf-refund-note" role="status" data-testid="trade-refund">
+              {tradeRefundLine(o.total_kobo, o.trade_pay)}
+              <div className="toolbar">
+                <Link className="button" to={`/trade-orders/${encodeURIComponent(o.reference)}`}>
+                  Open the order
+                </Link>
+              </div>
+            </div>
+          )}
+          {o.status === "refund_due" && !o.trade_pay && (
             <div className="sf-refund-note" role="status">
               {refundLine(o.deposit_kobo ?? o.total_kobo, o.paid_by)}
               {o.note && <div className="hint">{o.note}</div>}

@@ -924,9 +924,12 @@ func (s *Invoices) Send(ctx context.Context, tenant uuid.UUID, idOrNumber, by, k
 			}
 		}
 		// The customer's credit counts towards it first: the message says
-		// what is left to pay.
-		if cur, out.CreditKobo, became, err = s.applyCredit(ctx, tx, tenant, cur); err != nil {
-			return err
+		// what is left to pay. An order to be paid now is paid whole, in
+		// one payment: the credit stays theirs for what they owe.
+		if cur.PayBy == nil {
+			if cur, out.CreditKobo, became, err = s.applyCredit(ctx, tx, tenant, cur); err != nil {
+				return err
+			}
 		}
 		if key == "" {
 			key = "send:" + cur.ID.String() + ":" + s.now().UTC().Format(time.RFC3339Nano)

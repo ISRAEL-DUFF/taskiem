@@ -8378,6 +8378,14 @@
       "text": "*{supplier}* send invoice {reference}: {amount} to pay. E dey under Bills.",
       "reviewed": false
     },
+    "bill.pay_by": {
+      "text": "Pay before {by}, or the order go cancel by itself.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Orders wey dey wait make you pay:",
+      "reviewed": false
+    },
     "bill.due_on": {
       "text": "E due {date}.",
       "reviewed": false
@@ -8811,7 +8819,7 @@
       "reviewed": false
     },
     "order.link.refunded": {
-      "text": "*{from}* cancel order {reference}, and the {amount} wey you pay don return to your Taskiem wallet.",
+      "text": "*{from}* don send back the {amount} wey you pay for order {reference}, wey don cancel. E dey your Taskiem wallet.",
       "reviewed": false
     },
     "order.link.refunded_by_hand_title": {
@@ -8835,7 +8843,7 @@
       "reviewed": false
     },
     "order.link.refund_short": {
-      "text": "You cancel order {reference}, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
+      "text": "Order {reference} don cancel, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
       "reviewed": false
     },
     "order.link.refund_to_send_title": {
@@ -8843,7 +8851,7 @@
       "reviewed": false
     },
     "order.link.refund_to_send": {
-      "text": "You cancel order {reference}, and *{to}* pay {amount} for am. Taskiem no fit send am from your wallet to their own, so send am back yourself, then mark the order refunded.",
+      "text": "Order {reference} don cancel, and *{to}* pay {amount} for am. Taskiem no fit send am from your wallet to their own, so send am back yourself, then mark the order refunded.",
       "reviewed": false
     },
     "order.link.button_accept": {

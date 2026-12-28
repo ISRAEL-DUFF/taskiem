@@ -8137,6 +8137,14 @@
       "text": "*{supplier}* ya aiko takardar kuɗi {reference}: {amount} da za a biya. Yana ƙarƙashin Bills.",
       "reviewed": false
     },
+    "bill.pay_by": {
+      "text": "Ku biya kafin {by}, ko odar ta soke kanta.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Odar da ke jiran ku biya:",
+      "reviewed": false
+    },
     "bill.due_on": {
       "text": "Ranar biya: {date}.",
       "reviewed": false
@@ -8562,7 +8570,7 @@
       "reviewed": false
     },
     "order.link.refunded": {
-      "text": "*{from}* sun soke odar {reference}, kuma {amount} da kuka biya ya dawo cikin wallet ɗinku na Taskiem.",
+      "text": "*{from}* sun mayar da {amount} da kuka biya na odar {reference}, wadda aka soke. Yana cikin wallet ɗinku na Taskiem.",
       "reviewed": false
     },
     "order.link.refunded_by_hand_title": {
@@ -8586,7 +8594,7 @@
       "reviewed": false
     },
     "order.link.refund_short": {
-      "text": "Kun soke odar {reference}, kuma {amount} zai koma ga *{to}*. Ku ƙara {short} a wallet ɗinku, mayarwar za ta tafi da kanta.",
+      "text": "An soke odar {reference}, kuma {amount} zai koma ga *{to}*. Ku ƙara {short} a wallet ɗinku, mayarwar za ta tafi da kanta.",
       "reviewed": false
     },
     "order.link.refund_to_send_title": {
@@ -8594,7 +8602,7 @@
       "reviewed": false
     },
     "order.link.refund_to_send": {
-      "text": "Kun soke odar {reference}, kuma *{to}* sun biya {amount}. Taskiem ba zai iya tura shi daga wallet ɗinku zuwa nasu ba, don haka ku mayar da shi da kanku, sannan ku nuna cewa kun mayar.",
+      "text": "An soke odar {reference}, kuma *{to}* sun biya {amount}. Taskiem ba zai iya tura shi daga wallet ɗinku zuwa nasu ba, don haka ku mayar da shi da kanku, sannan ku nuna cewa kun mayar.",
       "reviewed": false
     },
     "order.link.button_accept": {

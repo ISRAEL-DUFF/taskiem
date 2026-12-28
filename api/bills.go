@@ -776,11 +776,24 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 	}
 	lines := []string{c.t("bill.list_title")}
 	var total int64
+	var toPay []string
 	for _, b := range list {
-		lines = append(lines, c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo))+billDue(c.lang.Tag, b))
+		line := c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo)) + billDue(c.lang.Tag, b)
+		if b.PayBy != nil {
+			toPay = append(toPay, line) // an order to be paid now: not owed
+			continue
+		}
+		lines = append(lines, line)
 		total += b.DueKobo
 	}
-	lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	if total > 0 {
+		lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	} else {
+		lines = nil
+	}
+	if len(toPay) > 0 {
+		lines = append(append(lines, c.t("bill.to_pay_title")), toPay...)
+	}
 	return true, c.say(ctx, s, strings.Join(lines, "\n"))
 }
 
@@ -789,6 +802,9 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 var billNumberRe = regexp.MustCompile(`^[A-Za-z]{1,6}-?[0-9]{1,12}$`)
 
 func billDue(l lang.Tag, b links.Bill) string {
+	if b.PayBy != nil && b.DueKobo > 0 && b.Status != "void" {
+		return " " + tr(l, "bill.pay_by", "by", b.PayBy.In(lagosTZ).Format("2 Jan, 15:04"))
+	}
 	if b.DueOn == "" {
 		return ""
 	}

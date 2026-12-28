@@ -26,6 +26,16 @@ const (
 	tradePaidSQL   = `EXISTS (SELECT 1 FROM link_orders lp WHERE lp.order_id = storefront_orders.id AND lp.paid_at IS NOT NULL)`
 )
 
+// tradePaySQL is where the payment of a linked order to be paid now stands
+// (Order.TradePay), "" for any other order.
+const tradePaySQL = `CASE WHEN storefront_orders.kind = 'trade' THEN COALESCE((SELECT CASE
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'by_hand') THEN 'refund_by_hand'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'short') THEN 'refund_short'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'due') THEN 'refund_due'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'sent') THEN 'refunded'
+	  WHEN lp.paid_at IS NOT NULL THEN 'paid' ELSE 'to_pay' END
+	FROM link_orders lp WHERE lp.order_id = storefront_orders.id AND lp.pay = 'now'), '') ELSE '' END`
+
 // AcceptTradeTx is the status an accepted order of a linked business
 // takes, by whichever path accepts it, in the seller's scope:
 // awaiting_payment with a day to pay it when the buyer chose to pay now,
@@ -75,20 +85,25 @@ func TradeRefundsTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) (bo
 
 // tradeRefundedTx says the seller sent a cancelled linked order's money
 // back itself (MarkRefunded), what of it had not gone by itself. Refused
-// while one is on its way: it would go twice.
-func tradeRefundedTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) error {
+// while one goes by itself, asked for yet or not: it would go twice.
+func (o *Orders) tradeRefundedTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error {
 	var going bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM link_refunds WHERE order_id = $1 AND status = 'due' AND asked_at IS NOT NULL)`, order).Scan(&going); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM link_refunds WHERE order_id = $1 AND status = 'due')`, order).Scan(&going); err != nil {
 		return err
 	}
 	if going {
 		return fmt.Errorf("%w: the money is on its way back from your wallet already", ErrDecision)
 	}
+	if o.HandRefunded != nil {
+		if err := o.HandRefunded(ctx, tx, tenant, order, actor); err != nil {
+			return err
+		}
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM link_orders_due d USING link_refunds r WHERE d.tenant_id = $1 AND d.kind = 'refund' AND d.object_id = r.id
-		AND r.order_id = $2 AND r.status IN ('due', 'short', 'by_hand')`, tenant, order); err != nil {
+		AND r.order_id = $2 AND r.status IN ('short', 'by_hand')`, tenant, order); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, `UPDATE link_refunds SET status = 'sent', short_kobo = NULL, sent_at = now(), updated_at = now()
-		WHERE order_id = $1 AND status IN ('due', 'short', 'by_hand')`, order)
+		WHERE order_id = $1 AND status IN ('short', 'by_hand')`, order)
 	return err
 }

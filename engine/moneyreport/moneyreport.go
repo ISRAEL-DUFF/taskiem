@@ -748,7 +748,7 @@ func ExportInvoices(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to t
 			dueOn = x.due.Format("2006-01-02")
 		}
 		still := x.total - x.paid
-		if still < 0 || x.status == "void" {
+		if still < 0 || x.status == "void" || x.status == "awaiting_payment" { // an order to be paid now is never owed
 			still = 0
 		}
 		cust := ""

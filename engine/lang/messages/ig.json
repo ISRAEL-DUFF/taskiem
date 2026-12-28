@@ -8136,6 +8136,14 @@
       "text": "*{supplier}* zitere akwụkwọ ụgwọ {reference}: {amount} ị ga-akwụ. Ọ dị n'okpuru Bills.",
       "reviewed": false
     },
+    "bill.pay_by": {
+      "text": "Kwụọ tupu {by}, ma ọ bụghị ya ọda ahụ ga-akagbu onwe ya.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Ọda na-eche ka ị kwụọ:",
+      "reviewed": false
+    },
     "bill.due_on": {
       "text": "Ụbọchị ịkwụ ụgwọ: {date}.",
       "reviewed": false
@@ -8561,7 +8569,7 @@
       "reviewed": false
     },
     "order.link.refunded": {
-      "text": "*{from}* kagburu ọda {reference}, {amount} ị kwụrụ alọghachila na wallet Taskiem gị.",
+      "text": "*{from}* ezighachila {amount} ị kwụrụ maka ọda {reference}, nke a kagburu. Ọ dị na wallet Taskiem gị.",
       "reviewed": false
     },
     "order.link.refunded_by_hand_title": {
@@ -8585,7 +8593,7 @@
       "reviewed": false
     },
     "order.link.refund_short": {
-      "text": "Ị kagburu ọda {reference}, {amount} ga-alaghachikwuru *{to}*. Tinye {short} na wallet gị, nkwụghachi ahụ ga-aga n'onwe ya.",
+      "text": "Akagburu ọda {reference}, {amount} ga-alaghachikwuru *{to}*. Tinye {short} na wallet gị, nkwụghachi ahụ ga-aga n'onwe ya.",
       "reviewed": false
     },
     "order.link.refund_to_send_title": {
@@ -8593,7 +8601,7 @@
       "reviewed": false
     },
     "order.link.refund_to_send": {
-      "text": "Ị kagburu ọda {reference}, *{to}* kwụrụ {amount} maka ya. Taskiem enweghị ike iziga ya site na wallet gị gaa na nke ha, ya mere zighachi ya n'onwe gị, wee kaa akara na e zighachiela ya.",
+      "text": "Akagburu ọda {reference}, *{to}* kwụrụ {amount} maka ya. Taskiem enweghị ike iziga ya site na wallet gị gaa na nke ha, ya mere zighachi ya n'onwe gị, wee kaa akara na e zighachiela ya.",
       "reviewed": false
     },
     "order.link.button_accept": {

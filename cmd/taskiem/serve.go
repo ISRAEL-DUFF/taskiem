@@ -1022,7 +1022,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	wireOrderTransfers(e.invoices, e.orders)
 	// An order from a linked business to be paid now moves with its
 	// invoice's payment (business links).
-	api.WirePayNow(e.invoices)
+	api.WirePayNow(e.invoices, e.orders, vault)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).

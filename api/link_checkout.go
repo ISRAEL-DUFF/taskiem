@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -49,12 +50,17 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	var c links.Checkout
 	var d links.DeliverTo
 	var later links.PayLater
+	now := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if c, err = links.SellerCheckoutTx(r.Context(), tx, p.TenantID, link); err != nil {
 			return err
 		}
 		if later, err = links.PayLaterTx(r.Context(), tx, p.TenantID, link); err != nil {
+			return err
+		}
+		// Paid now through its bill, which only a business using Money gets.
+		if now, err = areas.Enabled(r.Context(), tx, p.TenantID, areas.Money); err != nil {
 			return err
 		}
 		d, err = links.DeliverToTx(r.Context(), tx, s.Vault, p.TenantID)
@@ -104,7 +110,7 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"pickup": c.Pickup, "delivery": c.Delivery, "zones": out, "pickup_places": places,
 		"deliver_to": map[string]any{"address": d.Address, "phone": d.Phone},
 		// How it can be paid: right after it is accepted, or on the terms.
-		"pay": map[string]any{"now": true, "later": later}})
+		"pay": map[string]any{"now": now, "later": later}})
 }
 
 // cleanChoice checks the choice's own shape and puts its phone in E.164.

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -32,11 +34,22 @@ import (
 
 // WirePayNow has the business's invoices tell an order to be paid now of
 // its payment, in the payment's own transaction: paid, a payment undone,
-// and money that came after it was cancelled.
-func WirePayNow(inv *invoicing.Invoices) {
+// and money that came after it was cancelled. And its orders, of one
+// cancelled unpaid by whichever path (its invoice goes with it), and of one
+// whose money the seller sent back itself.
+func WirePayNow(inv *invoicing.Invoices, orders *storefront.Orders, cipher pii.Cipher) {
 	inv.Counted = invoicing.ChainCounted(inv.Counted, payNowCounted)
-	inv.Undone = invoicing.ChainUndone(inv.Undone, payNowUndone)
+	inv.Undone = invoicing.ChainUndone(inv.Undone, payNowUndone(inv))
 	inv.Late = links.LateMoneyTx
+	if orders == nil {
+		return
+	}
+	orders.ToPayCancelled = func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error {
+		return voidToPayTx(ctx, tx, inv, tenant, order, actor)
+	}
+	orders.HandRefunded = func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error {
+		return handRefundedTx(ctx, tx, inv, cipher, tenant, order, actor)
+	}
 }
 
 func payNowCounted(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k invoicing.Counted, p invoicing.PaymentIn) error {
@@ -75,18 +88,26 @@ func paidHowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, entry *uuid.UUI
 	return "transfer", nil
 }
 
-func payNowUndone(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice, part uuid.UUID, _ string) error {
-	if x.Status == "paid" {
-		return nil
+func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice, part uuid.UUID, by string) error {
+	return func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice, part uuid.UUID, by string) error {
+		if x.Status == "paid" {
+			return nil
+		}
+		id, ok, err := links.PayNowOf(ctx, tx, tenant, x.ID)
+		if err != nil || !ok {
+			return err
+		}
+		var entry *uuid.UUID
+		if err := tx.QueryRow(ctx, `SELECT entry_id FROM customer_invoice_payments WHERE tenant_id = $1 AND id = $2`, tenant, part).Scan(&entry); err != nil {
+			return err
+		}
+		closed, err := links.UnpaidAgainTx(ctx, tx, tenant, x.ID, entry)
+		if err != nil || !closed {
+			return err
+		}
+		// Of a cancelled order: nothing is to be paid of it any more.
+		return voidToPayTx(ctx, tx, inv, tenant, id, by)
 	}
-	if _, ok, err := links.PayNowOf(ctx, tx, tenant, x.ID); err != nil || !ok {
-		return err
-	}
-	var entry *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT entry_id FROM customer_invoice_payments WHERE tenant_id = $1 AND id = $2`, tenant, part).Scan(&entry); err != nil {
-		return err
-	}
-	return links.UnpaidAgainTx(ctx, tx, tenant, x.ID, entry)
 }
 
 // billToPay raises the invoice of an order just accepted that is to be
@@ -144,7 +165,7 @@ func (s *Server) closeToPay(ctx context.Context, buyer, purchase uuid.UUID, unpa
 				return err
 			}
 			told = t
-			return s.cancelToPayTx(ctx, tx, t.Tenant, o, unpaid, actor)
+			return s.cancelToPayTx(ctx, tx, t.Tenant, o, actor)
 		})
 		if errors.Is(err, links.ErrPaying) && try == 0 {
 			withdrew, werr := s.withdrawPayment(ctx, buyer, purchase, actor)
@@ -163,29 +184,100 @@ func (s *Server) closeToPay(ctx context.Context, buyer, purchase uuid.UUID, unpa
 }
 
 // cancelToPayTx is the seller's side of an order cancelled before it was
-// paid, in its scope.
-func (s *Server) cancelToPayTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o links.Order, unpaid bool, actor string) error {
-	if _, _, err := s.Orders.DecideTx(ctx, tx, seller, o.OrderReference, links.DecideCancel, "", actor); err != nil {
-		return err
-	}
-	return s.voidToPayTx(ctx, tx, seller, o, unpaid, actor)
+// paid, in its scope: its invoice goes with it (voidToPayTx).
+func (s *Server) cancelToPayTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o links.Order, actor string) error {
+	_, _, err := s.Orders.DecideTx(ctx, tx, seller, o.OrderReference, links.DecideCancel, "", actor)
+	return err
 }
 
 // voidToPayTx voids the invoice of an order cancelled before it was paid,
 // and closes the account numbers given for it: money that still comes goes
-// back by itself (links.LateMoneyTx).
-func (s *Server) voidToPayTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o links.Order, unpaid bool, actor string) error {
-	if o.InvoiceID == nil || s.Invoices == nil {
-		return links.Undue(ctx, tx, seller, "invoice", o.ID)
-	}
-	why := "Order " + o.Reference + " was cancelled"
-	if unpaid {
-		why = "Order " + o.Reference + " was not paid in time"
-	}
-	if _, err := s.Invoices.Void(ctx, tx, seller, o.InvoiceID.String(), why, actor); err != nil {
+// back by itself (links.LateMoneyTx). Refused while the buyer's "I have
+// paid" waits for the seller's word: the money may be with it.
+func voidToPayTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, seller, order uuid.UUID, actor string) error {
+	var ref string
+	var invoice *uuid.UUID
+	var unpaid bool
+	if err := tx.QueryRow(ctx, `SELECT purchase_reference, invoice_id, unpaid_at IS NOT NULL FROM link_orders WHERE tenant_id = $1 AND order_id = $2`, seller, order).
+		Scan(&ref, &invoice, &unpaid); err != nil {
 		return err
 	}
-	return invoicing.CloseAccounts(ctx, tx, seller, o.InvoiceID, nil, "cancelled", "")
+	if invoice == nil {
+		return links.Undue(ctx, tx, seller, "invoice", order)
+	}
+	if claimed, err := links.ClaimedTx(ctx, tx, seller, *invoice); err != nil {
+		return err
+	} else if claimed {
+		return fmt.Errorf("%w: they say they have paid for %s. Say whether the money came first", storefront.ErrDecision, ref)
+	}
+	why := "Order " + ref + " was cancelled"
+	if unpaid {
+		why = "Order " + ref + " was not paid in time"
+	}
+	if _, err := inv.Void(ctx, tx, seller, invoice.String(), why, actor); err != nil {
+		return err
+	}
+	return invoicing.CloseAccounts(ctx, tx, seller, invoice, nil, "cancelled", "")
+}
+
+// closeMine closes the buyer's side of an order still to be paid whose
+// link ended, a payment only waiting for someone's approval withdrawn.
+func (s *Server) closeMine(ctx context.Context, buyer, purchase uuid.UUID, actor string, audit func(tx pgx.Tx) error) error {
+	for try := 0; ; try++ {
+		err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			if audit != nil {
+				if err := audit(tx); err != nil {
+					return err
+				}
+			}
+			return links.CloseMineTx(ctx, tx, buyer, purchase)
+		})
+		if errors.Is(err, links.ErrPaying) && try == 0 {
+			withdrew, werr := s.withdrawPayment(ctx, buyer, purchase, actor)
+			if werr != nil {
+				return werr
+			}
+			if withdrew {
+				continue
+			}
+		}
+		return err
+	}
+}
+
+// closeEnded cancels an order still to be paid whose link ended, for the
+// buyer: its own side, the seller's being out of its reach. The worker
+// closes that one when its day to pay is over; nothing can be paid of it
+// meanwhile. ok false when the link is there still.
+func (s *Server) closeEnded(ctx context.Context, buyer, purchase uuid.UUID, actor string, audit func(tx pgx.Tx) error) (ok bool, err error) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+		var err error
+		ok, err = links.EndedTx(ctx, tx, purchase)
+		return err
+	}); err != nil || !ok {
+		return false, err
+	}
+	return true, s.closeMine(ctx, buyer, purchase, actor, audit)
+}
+
+// closeBuyers closes the buyer's side of an order the seller cancelled
+// before it was paid, once their link ended: no mirror reaches it.
+func (s *Server) closeBuyers(ctx context.Context, seller, id uuid.UUID) error {
+	var o links.Order
+	ended := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		var err error
+		if o, err = links.GetOrderTx(ctx, tx, id.String(), false); errors.Is(err, links.ErrNotFound) {
+			return nil
+		} else if err != nil || o.Pay == nil || o.Pay.PaidAt != nil || o.Status != links.OrderCancelled {
+			return err
+		}
+		ended, err = links.LinkEndedTx(ctx, tx, o.LinkID)
+		return err
+	}); err != nil || !ended {
+		return err
+	}
+	return s.closeMine(ctx, o.Buyer, o.Purchase, "system:link-orders", nil)
 }
 
 // withdrawPayment stops a payment of the order that only waits for someone
@@ -238,28 +330,21 @@ func (s *Server) closeUnpaid(ctx context.Context, seller, id uuid.UUID) error {
 			}
 		}
 		over = o.Pay.By == nil || !time.Now().Before(*o.Pay.By)
-		l, err := links.GetTx(ctx, tx, o.LinkID)
-		if errors.Is(err, links.ErrNotFound) {
-			ended = true
-			return nil
-		}
-		ended = err == nil && l.State != links.Active
+		ended, err = links.LinkEndedTx(ctx, tx, o.LinkID)
 		return err
 	}); err != nil || !over {
 		return err
 	}
 	if ended {
 		// Neither side reaches the other any more: each is closed on its own.
-		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{o.Buyer}, func(tx pgx.Tx) error {
-			return links.CloseMineTx(ctx, tx, o.Buyer, o.Purchase)
-		}); err != nil {
+		if err := s.closeMine(ctx, o.Buyer, o.Purchase, actor, nil); err != nil {
 			return err
 		}
 		return db.InTenantTxRetry(ctx, s.Store.Pool, []uuid.UUID{seller}, false, func(tx pgx.Tx) error {
 			if _, err := tx.Exec(ctx, `UPDATE link_orders SET unpaid_at = now(), updated_at = now() WHERE order_id = $1`, id); err != nil {
 				return err
 			}
-			return s.cancelToPayTx(ctx, tx, seller, o, true, actor)
+			return s.cancelToPayTx(ctx, tx, seller, o, actor)
 		})
 	}
 	told, err := s.closeToPay(ctx, o.Buyer, o.Purchase, true, by, actor, nil)
@@ -440,12 +525,94 @@ func (s *Server) refundedTx(ctx context.Context, tx pgx.Tx, r links.OrderRefund,
 	if r.Invoice == nil {
 		return nil
 	}
-	x, err := s.Invoices.Get(ctx, tx, r.Seller, r.Invoice.String())
+	return closeRefundedTx(ctx, tx, s.Invoices, r)
+}
+
+// handRefundedTx records the money of a cancelled order the seller sent
+// back itself, in its scope, what of it had not gone by itself: out of its
+// money (it left its bank, or its till), the payment it gave back counting
+// for that much less and off the invoice, the invoice void.
+func handRefundedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, cipher pii.Cipher, seller, order uuid.UUID, actor string) error {
+	rows, err := tx.Query(ctx, `SELECT id FROM link_refunds WHERE order_id = $1 AND status IN ('short', 'by_hand') ORDER BY created_at, id`, order)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	log := inv.MoneyLog
+	if log == nil {
+		log = &moneylog.Log{Pool: inv.Pool, PII: cipher}
+	}
+	m := &matching.Matcher{Invoices: inv, PII: cipher}
+	var r links.OrderRefund
+	for _, id := range ids {
+		if r, err = links.RefundTx(ctx, tx, id); err != nil {
+			return err
+		}
+		if err := links.RefundSentTx(ctx, tx, r, ""); err != nil {
+			return err
+		}
+		if r.Entry == nil {
+			// Only recorded, with no money of the log's: nothing to take out.
+			if r.Invoice != nil {
+				if err := undoRecordedTx(ctx, tx, inv, seller, *r.Invoice); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		channel := "bank"
+		if err := tx.QueryRow(ctx, `SELECT CASE WHEN kind = 'cash' THEN 'cash' ELSE 'bank' END FROM money_entries WHERE tenant_id = $1 AND id = $2`, seller, *r.Entry).Scan(&channel); err != nil {
+			return err
+		}
+		now, amount := time.Now(), r.AmountKobo
+		out, _, err := log.RecordTx(ctx, tx, seller, moneylog.Entry{Direction: "out", Kind: "refund", Status: "settled", Channel: channel, Reference: "order-refund:" + r.ID.String(),
+			AmountKobo: &amount, OccurredAt: &now, Source: "entered", EnteredBy: actor, Corrects: r.Entry, Description: "Refund for order " + r.Reference})
+		if err != nil {
+			return err
+		}
+		if err := m.TakeBackTx(ctx, tx, seller, *r.Entry, out, r.AmountKobo, r.Invoice); err != nil {
+			return err
+		}
+	}
+	if r.Invoice == nil {
+		return nil
+	}
+	return closeRefundedTx(ctx, tx, inv, r)
+}
+
+// undoRecordedTx takes the payments of an invoice that name no money of the
+// log off it.
+func undoRecordedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, seller, invoice uuid.UUID) error {
+	rows, err := tx.Query(ctx, `SELECT p.id FROM customer_invoice_payments p WHERE p.tenant_id = $1 AND p.invoice_id = $2 AND p.entry_id IS NULL AND p.undoes IS NULL
+		AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) ORDER BY p.created_at DESC, p.id`, seller, invoice)
+	if err != nil {
+		return err
+	}
+	parts, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if _, err := inv.UndoPayment(ctx, tx, seller, invoice.String(), p, "system:reversal"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// closeRefundedTx voids the invoice of a cancelled order whose money went
+// back, unless some of its money still has to go, and closes its account
+// numbers.
+func closeRefundedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, r links.OrderRefund) error {
+	x, err := inv.Get(ctx, tx, r.Seller, r.Invoice.String())
 	if err != nil {
 		return err
 	}
 	if x.Status != "paid" && x.Status != "void" {
-		if _, err := s.Invoices.Void(ctx, tx, r.Seller, r.Invoice.String(), "Order "+r.Reference+" was cancelled and its money sent back", "system:link-orders"); err != nil {
+		if _, err := inv.Void(ctx, tx, r.Seller, r.Invoice.String(), "Order "+r.Reference+" was cancelled and its money sent back", "system:link-orders"); err != nil {
 			return err
 		}
 	}

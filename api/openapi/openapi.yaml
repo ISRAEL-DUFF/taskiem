@@ -82256,6 +82256,10 @@ components:
         kind:
           type: string
           enum: [order, enquiry, callback, booking, hire, space, tickets, class, quote, trade, chat, app]
+        trade_pay:
+          type: string
+          enum: [to_pay, paid, refund_due, refund_short, refund_by_hand, refunded]
+          description: Where the payment of a linked business's order to be paid now stands. refund_due goes back from the wallet by itself, refund_short once money is added to it, refund_by_hand is sent by the seller, who then marks it sent. Absent on any other order.
         in_app:
           type: boolean
           description: 'Made by a person in the Taskiem app: an order of the kind app, a booking made there, or an order confirmed in their app conversation. "Write to them in the app" (POST /v1/customer-chats/app) answers for these.'

@@ -392,6 +392,10 @@ func (e *OtherOffError) Error() string {
 // actionArea is the part of Taskiem a link action's document belongs to.
 func actionArea(action string) (areas.Area, bool) {
 	switch {
+	case action == "link.order.cancelled", action == "link.order.unpaid":
+		// An order still to be paid is called off (paynow.go) whatever the
+		// other side turned off since: else it could never end.
+		return "", false
 	case action == "link.prices":
 		// A supplier's prices are what the other side buys from: Linked
 		// businesses', not its stock's (it may keep no stock here).

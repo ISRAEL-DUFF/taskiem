@@ -292,7 +292,7 @@ export function purchaseActions(p: Purchase) {
         p.status === "part_received") &&
       !linkedOrder(p),
     answerDelivery: answersDelivery(p),
-    pay: p.status !== "drafted" && p.status !== "cancelled",
+    pay: p.status !== "drafted" && p.status !== "cancelled" && !p.pay,
     cancel:
       (p.status === "drafted" ||
         p.status === "sent" ||

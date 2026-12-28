@@ -83,6 +83,9 @@ function Way({ icon, name, sub, first = false, disabled, onPick, testid }: { ico
   );
 }
 
+/** Told when an order's pay sheet closes, with the order's id. */
+const PAY_CLOSED = "taskiem:order-pay-closed";
+
 /** What is being paid: our order, and its bill once it is with us. */
 export interface OrderToPay {
   id: string;
@@ -122,11 +125,16 @@ function useOrderBill(o: OrderToPay): { bill?: string; missing: boolean } {
 export function OrderPaySheet({ order, start, onClose, onPaid }: { order: OrderToPay; start?: "wallet" | "transfer"; onClose: () => void; onPaid?: () => void }) {
   const { bill: id, missing } = useOrderBill(order);
   const live = useLiveBill(id ?? "");
+  // The order's card, wherever it is, reads its bill again.
+  const close = () => {
+    window.dispatchEvent(new CustomEvent(PAY_CLOSED, { detail: order.id }));
+    onClose();
+  };
   const b = live.bill;
   return b ? (
-    <PayOf order={order} bill={b} start={start} setBill={live.setBill} reread={live.reread} onClose={onClose} onPaid={onPaid} />
+    <PayOf order={order} bill={b} start={start} setBill={live.setBill} reread={live.reread} onClose={close} onPaid={onPaid} />
   ) : (
-    <Sheet title={`Pay ${naira(order.amount_kobo)}`} sub={`${order.seller} accepted your order`} onClose={onClose} testid="order-pay-sheet">
+    <Sheet title={`Pay ${naira(order.amount_kobo)}`} sub={`${order.seller} accepted your order`} onClose={close} testid="order-pay-sheet">
       <div className="tk-sheet-list tk-form-body">
         {missing || live.failed ? (
           <p className="tk-form-now" role="status">
@@ -202,6 +210,7 @@ function PayOf({
         ? fee
         : `${naira(balance)} in it${balance < bill.due_kobo ? " · not enough" : ` · ${fee}`}`;
   const done = bill.status === "paid" || bill.due_kobo <= 0;
+  const gone = bill.status === "void";
   const pending = pendingLine(bill);
   const checkout = !byTransfer && ways.includes("checkout") ? bill.pay_link : undefined;
   return (
@@ -222,9 +231,9 @@ function PayOf({
             onAgain={() => void x.ask(false)}
             onLonger={longer ? undefined : () => (setLonger(true), void x.ask(true))}
           />
-        ) : done || underWay(bill) ? (
+        ) : gone || done || underWay(bill) ? (
           <p className="tk-form-now" role="status" data-testid="bill-pending">
-            {done ? `${order.reference} is paid.` : pending}
+            {gone ? `${order.reference} was cancelled. Nobody owes anything.` : done ? `${order.reference} is paid.` : pending}
           </p>
         ) : (
           <>
@@ -281,8 +290,14 @@ export function OrderPayButtons({ order, onPaid }: { order: OrderToPay; onPaid?:
   const [open, setOpen] = useState<"wallet" | "transfer">();
   const live = useLiveBill(order.bill ?? "");
   const b = live.bill;
+  const { reread } = live;
+  useEffect(() => {
+    const again = (e: Event) => void ((e as CustomEvent<string>).detail === order.id && order.bill && reread());
+    window.addEventListener(PAY_CLOSED, again);
+    return () => window.removeEventListener(PAY_CLOSED, again);
+  }, [order.id, order.bill, reread]);
   const sheet = open && (
-    <OrderPaySheet order={order} start={open} onClose={() => (setOpen(undefined), void (order.bill && live.reread()))} onPaid={onPaid} />
+    <OrderPaySheet order={order} start={open} onClose={() => setOpen(undefined)} onPaid={onPaid} />
   );
   if (b && underWay(b))
     return (
@@ -294,8 +309,10 @@ export function OrderPayButtons({ order, onPaid }: { order: OrderToPay; onPaid?:
       </>
     );
   if (b && b.due_kobo <= 0) return <>{sheet}</>;
-  const way = b ? walletWay(b) : "now";
-  const ways = b?.ways_to_pay ?? ["transfer"];
+  // Read first, so that what is pressed is what can be done.
+  if (!b && order.bill && !live.failed) return <>{sheet}</>;
+  const way = b && walletWay(b);
+  const ways = b?.ways_to_pay ?? [];
   const what = <span className="sr-only"> {order.reference}</span>;
   return (
     <>

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -32,8 +33,9 @@ const OrderToPay = "awaiting_payment"
 var ErrPaying = errors.New("links: a payment of the order is on its way")
 
 // refundSQL is what goes back of an order's money, as one figure
-// (stock.PayRefund's JSON), null when nothing does.
-const refundSQL = `(SELECT jsonb_build_object('amount_kobo', sum(r.amount_kobo),
+// (stock.PayRefund's JSON), null when nothing does: what is still to go
+// back while any is, else all that went.
+const refundSQL = `(SELECT jsonb_build_object('amount_kobo', COALESCE(sum(r.amount_kobo) FILTER (WHERE r.status <> 'sent'), sum(r.amount_kobo)),
 	'status', CASE WHEN bool_or(r.status = 'by_hand') THEN 'by_hand' WHEN bool_or(r.status = 'short') THEN 'short'
 		WHEN bool_or(r.status = 'due') THEN 'due' ELSE 'sent' END,
 	'short_kobo', COALESCE(max(r.short_kobo) FILTER (WHERE r.status = 'short'), 0),
@@ -51,6 +53,14 @@ func SetPurchasePayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, how s
 	case stock.PayNow, stock.PayLater:
 	default:
 		return fmt.Errorf("%w: pay is now or later", ErrInvalid)
+	}
+	if how == stock.PayNow {
+		// Paid through its bill, which only a business using Money gets.
+		if on, err := areas.Enabled(ctx, tx, buyer, areas.Money); err != nil {
+			return err
+		} else if !on {
+			return fmt.Errorf("%w: turn on Money to pay for an order now", ErrInvalid)
+		}
 	}
 	// Asked again with what it was sent with, it is the same.
 	tag, err := tx.Exec(ctx, `UPDATE purchase_orders SET pay = $3, updated_at = CASE WHEN status = 'drafted' THEN now() ELSE updated_at END
@@ -98,8 +108,24 @@ func PaidNowTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, how st
 	if err != nil {
 		return id, false, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'paid', updated_at = now() WHERE id = $1 AND status = 'awaiting_payment'`, id); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'paid', updated_at = now() WHERE id = $1 AND status = 'awaiting_payment'`, id)
+	if err != nil {
 		return id, false, err
+	}
+	if tag.RowsAffected() == 0 {
+		// Called off before the money was counted: it goes back.
+		tag, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'refund_due', updated_at = now() WHERE id = $1 AND status IN ('cancelled', 'declined')`, id)
+		if err != nil {
+			return id, false, err
+		}
+		if tag.RowsAffected() > 0 {
+			if _, err := storefront.TradeRefundsTx(ctx, tx, seller, id); err != nil {
+				return id, false, err
+			}
+			if err := dueTx(ctx, tx, seller, "mirror", id, 0); err != nil {
+				return id, false, err
+			}
+		}
 	}
 	return id, true, Undue(ctx, tx, seller, "unpaid", id)
 }
@@ -108,48 +134,54 @@ func PaidNowTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, how st
 // match, or money the bank took back), in the seller's scope: an order
 // paid and still with the seller waits for its payment again, a new day;
 // one that went out already is owed as any order is. A refund of that
-// payment not sent yet goes nowhere.
-func UnpaidAgainTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, entry *uuid.UUID) error {
+// payment not sent yet goes nowhere; closed says none of a cancelled
+// order's money waits any more, so the caller voids its invoice.
+func UnpaidAgainTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, entry *uuid.UUID) (closed bool, err error) {
 	id, ok, err := PayNowOf(ctx, tx, seller, invoice)
 	if err != nil || !ok {
-		return err
+		return false, err
 	}
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT status FROM storefront_orders WHERE id = $1 FOR UPDATE`, id).Scan(&status); err != nil {
-		return err
+		return false, err
 	}
 	switch status {
 	case "paid":
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET paid_at = NULL, paid_how = NULL, ready_at = NULL WHERE order_id = $1`, id); err != nil {
-			return err
+			return false, err
 		}
 		next, err := storefront.AcceptTradeTx(ctx, tx, seller, id)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1`, id, next); err != nil {
-			return err
+			return false, err
 		}
 		_, err = tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = (SELECT pay_by FROM link_orders WHERE order_id = $3), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 			seller, invoice, id)
-		return err
+		return false, err
 	case "dispatched", "on_the_way", "arrived", "completed":
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET pay = 'later', pay_by = NULL, paid_at = NULL, paid_how = NULL, updated_at = now() WHERE order_id = $1`, id); err != nil {
-			return err
+			return false, err
 		}
 		_, err := tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, seller, invoice)
-		return err
+		return false, err
 	case "refund_due":
-		if entry == nil {
-			return nil
+		// (A payment only recorded, with no money of the log's: once none of
+		// those is counted any more.)
+		if _, err := tx.Exec(ctx, `UPDATE link_refunds r SET status = 'void', short_kobo = NULL, updated_at = now()
+			WHERE r.order_id = $1 AND r.entry_id IS NOT DISTINCT FROM $2 AND r.status IN ('due', 'short', 'by_hand') AND r.asked_at IS NULL
+			  AND ($2::uuid IS NOT NULL OR NOT EXISTS (SELECT 1 FROM customer_invoice_payments p WHERE p.invoice_id = $3 AND p.entry_id IS NULL AND p.undoes IS NULL
+			       AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)))`, id, entry, invoice); err != nil {
+			return false, err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE link_refunds SET status = 'void', short_kobo = NULL, updated_at = now()
-			WHERE order_id = $1 AND entry_id = $2 AND status IN ('due', 'short', 'by_hand') AND asked_at IS NULL`, id, *entry); err != nil {
-			return err
+		if err := refundsDoneTx(ctx, tx, seller, id); err != nil {
+			return false, err
 		}
-		return refundsDoneTx(ctx, tx, seller, id)
+		err := tx.QueryRow(ctx, `SELECT status <> 'refund_due' FROM storefront_orders WHERE id = $1`, id).Scan(&closed)
+		return closed, err
 	}
-	return nil
+	return false, nil
 }
 
 // LateMoneyTx puts money that came for an order already cancelled on its
@@ -162,8 +194,17 @@ func LateMoneyTx(ctx context.Context, tx pgx.Tx, seller, invoice, entry uuid.UUI
 		return false, err
 	}
 	left, ok, err := moneylog.LockLeft(ctx, tx, entry)
-	if err != nil || !ok || left <= 0 {
+	if err != nil || !ok {
 		return false, err
+	}
+	// Going back already (heard of again): what is left of it is what
+	// nothing else has, that refund's not included.
+	var going bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM link_refunds WHERE order_id = $1 AND entry_id = $2 AND status <> 'void')`, id, entry).Scan(&going); err != nil || going {
+		return going, err
+	}
+	if left <= 0 {
+		return false, nil
 	}
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT status FROM storefront_orders WHERE id = $1 FOR UPDATE`, id).Scan(&status); err != nil {
@@ -175,11 +216,16 @@ func LateMoneyTx(ctx context.Context, tx pgx.Tx, seller, invoice, entry uuid.UUI
 	var refund uuid.UUID
 	err = tx.QueryRow(ctx, `INSERT INTO link_refunds (id, tenant_id, order_id, link_id, buyer_tenant, entry_id, reason, amount_kobo)
 		SELECT $2, tenant_id, order_id, link_id, buyer_tenant, $3, 'late', $4 FROM link_orders WHERE order_id = $1
-		ON CONFLICT (order_id, entry_id) DO NOTHING RETURNING id`, id, uuid.Must(uuid.NewV7()), entry, left).Scan(&refund)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil // going back already
-	}
+		ON CONFLICT (order_id, entry_id) DO UPDATE SET status = 'due', reason = 'late', amount_kobo = EXCLUDED.amount_kobo, short_kobo = NULL,
+			asked_at = NULL, attempt = link_refunds.attempt + 1, updated_at = now() WHERE link_refunds.status = 'void'
+		RETURNING id`, id, uuid.Must(uuid.NewV7()), entry, left).Scan(&refund)
 	if err != nil {
+		return false, err
+	}
+	// Nothing else is offered it meanwhile (taskiem_money_entry_left leaves
+	// it out too).
+	if _, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, held_reason) VALUES ($1, $2, 'matched', $3)
+		ON CONFLICT (entry_id) DO UPDATE SET state = EXCLUDED.state, held_reason = EXCLUDED.held_reason, considered_at = now()`, entry, seller, HeldGoingBack); err != nil {
 		return false, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'refund_due', updated_at = now() WHERE id = $1`, id); err != nil {
@@ -189,6 +235,17 @@ func LateMoneyTx(ctx context.Context, tx pgx.Tx, seller, invoice, entry uuid.UUI
 		return false, err
 	}
 	return true, dueTx(ctx, tx, seller, "refund", refund, 0)
+}
+
+// HeldGoingBack is why late money is not for anything else.
+const HeldGoingBack = "the money went back to the payer, or is on its way back: the order it came for was cancelled"
+
+// ClaimedTx is whether the buyer said it paid the invoice of the seller in
+// scope and the seller has not said yet whether the money came.
+func ClaimedTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID) (bool, error) {
+	var open bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM payment_claims WHERE tenant_id = $1 AND invoice_id = $2 AND status = 'open')`, seller, invoice).Scan(&open)
+	return open, err
 }
 
 // PayWaitsTx is the run of a payment of an order to be paid now that waits
@@ -212,12 +269,29 @@ func PayWaitsTx(ctx context.Context, tx pgx.Tx, purchase uuid.UUID) (*uuid.UUID,
 // its bill, and nothing of the seller's: for a link that ended, where
 // neither side can be entered from the other.
 func CloseMineTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID) error {
-	if err := closeBillTx(ctx, tx, buyer, id); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'cancelled', cancelled_at = now(), seller_status = 'cancelled', cancel_asked_at = NULL, updated_at = now()
+		WHERE id = $1 AND seller_status = 'awaiting_payment'`, id)
+	if err != nil || tag.RowsAffected() == 0 {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'cancelled', cancelled_at = now(), seller_status = 'cancelled', cancel_asked_at = NULL, updated_at = now()
-		WHERE id = $1 AND seller_status = 'awaiting_payment'`, id)
-	return err
+	return closeBillTx(ctx, tx, buyer, id)
+}
+
+// EndedTx is whether the purchase of the buyer in scope is one still to be
+// paid whose link has ended: the seller's side is out of its reach.
+func EndedTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
+	p, err := purchaseTx(ctx, tx, id)
+	if err != nil || p.Link == nil || p.SellerStatus != OrderToPay || p.Status == "cancelled" {
+		return false, err
+	}
+	on, err := active(ctx, tx, *p.Link)
+	return !on, err
+}
+
+// LinkEndedTx is whether an order's link has ended, for either side.
+func LinkEndedTx(ctx context.Context, tx pgx.Tx, link uuid.UUID) (bool, error) {
+	on, err := active(ctx, tx, link)
+	return !on, err
 }
 
 // CloseToPayTx cancels an accepted order still to be paid, from the
@@ -268,6 +342,14 @@ func CloseToPayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, unpaid bo
 	}
 	if o.Status != OrderToPay {
 		return nil, o, fmt.Errorf("%w: %s is %s", ErrState, p.Reference, o.Status)
+	}
+	// "I have paid" waits for the seller's word first: money may be with it.
+	if o.InvoiceID != nil {
+		if claimed, err := ClaimedTx(ctx, tx, seller, *o.InvoiceID); err != nil {
+			return nil, o, err
+		} else if claimed {
+			return nil, o, ErrPaying
+		}
 	}
 	if unpaid {
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET unpaid_at = now(), updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
@@ -353,15 +435,20 @@ const RefundRetry = 5 * time.Minute
 // HoldRefundTx keeps why a refund waits, nothing of it having moved: short,
 // with what the seller adds to its wallet first (kobo), or by_hand, for the
 // seller to send itself. It reports whether that is news; both sides'
-// orders follow by the mirror.
+// orders follow by the mirror. Settled meanwhile (the seller sent it
+// itself while the wallet was asked), it stays so.
 func HoldRefundTx(ctx context.Context, tx pgx.Tx, r OrderRefund, status string, short int64) (bool, error) {
 	var kobo *int64
 	if status == stock.RefundShort && short > 0 {
 		kobo = &short
 	}
-	if _, err := tx.Exec(ctx, `UPDATE link_refunds SET status = $2, short_kobo = $3,
-		attempt = attempt + CASE WHEN asked_at IS NULL THEN 0 ELSE 1 END, asked_at = NULL, updated_at = now() WHERE id = $1`, r.ID, status, kobo); err != nil {
+	tag, err := tx.Exec(ctx, `UPDATE link_refunds SET status = $2, short_kobo = $3,
+		attempt = attempt + CASE WHEN asked_at IS NULL THEN 0 ELSE 1 END, asked_at = NULL, updated_at = now() WHERE id = $1 AND status IN ('due', 'short')`, r.ID, status, kobo)
+	if err != nil {
 		return false, err
+	}
+	if tag.RowsAffected() == 0 {
+		return false, Undue(ctx, tx, r.Seller, "refund", r.ID)
 	}
 	if status == stock.RefundByHand {
 		if err := Undue(ctx, tx, r.Seller, "refund", r.ID); err != nil {

@@ -664,7 +664,9 @@ func (s *Server) riderAlerts(ctx context.Context, p *Principal) ([]chatAlert, er
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		// Ready to go out, as dispatch has it (dispatch.ReadyReason): paid,
 		// nothing to pay before delivery, or paid at the door.
-		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at, o.paid_at IS NOT NULL FROM storefront_orders o
+		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at,
+				o.paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM link_orders lo WHERE lo.order_id = o.id AND lo.paid_at IS NOT NULL)
+			FROM storefront_orders o
 			WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
 			  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
 			  AND o.stage <> 'on_the_way' -- out with the business itself

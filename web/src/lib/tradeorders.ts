@@ -5,7 +5,7 @@
 
 import { answersDelivery, type Purchase } from "./purchases";
 import type { SaidLine } from "./ridervoice";
-import { byWords, refundLine, toPay, type OrderPay } from "./orderpay";
+import { byWords, refundLine, orderToBePaid, type OrderPay } from "./orderpay";
 
 export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "awaiting_payment" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
@@ -178,11 +178,11 @@ export function sellerAsk(o: TradeOrder): string {
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay">): string {
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay"> & { status?: string }): string {
   if (!p.link_id) return "";
   if (p.pay?.refund) return `${refundLine(p.pay.refund, false, p.supplier)}.`;
   if (p.pay?.unpaid) return "It was not paid in time, so it cancelled itself. Nobody owes anything.";
-  if (toPay(p.pay)) return `${p.supplier} accepted it. Pay by ${byWords(p.pay?.by ?? "")}, or it cancels itself.`;
+  if (orderToBePaid(p)) return `${p.supplier} accepted it. Pay by ${byWords(p.pay?.by ?? "")}, or it cancels itself.`;
   switch (p.seller_status) {
     case undefined:
     case null:

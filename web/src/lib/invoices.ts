@@ -125,6 +125,8 @@ export interface CustomerInvoice {
   due_on?: string;
   /** The time of that day (HH:MM, Lagos); left out for its end. */
   due_time?: string;
+  /** An order's invoice to be paid now: until when, or both cancel themselves. */
+  pay_by?: string;
   note?: string;
   connection: string;
   fee_paid_by: FeePaidBy;
@@ -350,10 +352,11 @@ export function invoiceActions(status: InvoiceStatus | string, can: (perm: strin
     edit: manage && status === "draft",
     send: manage && (status === "draft" || status === "recorded"),
     sendAgain: manage && (status === "sent" || status === "part_paid" || status === "overdue"),
-    void: manage && status !== "paid" && status !== "void",
+    // An order's invoice still to be paid ends with its order, never by hand.
+    void: manage && status !== "paid" && status !== "void" && status !== "awaiting_payment",
     undo: manage,
     reveal: can("pii.reveal"),
-    amend: manage && status !== "draft" && status !== "void",
+    amend: manage && status !== "draft" && status !== "void" && status !== "awaiting_payment",
   };
 }
 

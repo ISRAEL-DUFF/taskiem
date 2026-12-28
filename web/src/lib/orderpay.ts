@@ -101,6 +101,11 @@ export const payByLine = (by: string | undefined, now = new Date()) =>
 /** An order accepted and not paid yet, with nothing ended. */
 export const toPay = (p: OrderPay | undefined): boolean => !!p && !!p.by && !p.paid_at && !p.unpaid && !p.refund;
 
+/** The same of the whole order: one cancelled before it was paid still has
+ * its time in pay.by. */
+export const orderToBePaid = (o: { status?: string; seller_status?: string | null; pay?: OrderPay }): boolean =>
+  toPay(o.pay) && o.status !== "cancelled" && o.seller_status !== "cancelled";
+
 /** Asking the seller to cancel an order that is paid. */
 export const askCancelPaid = (ref: string, seller: string, kobo: number) => ({
   title: `Ask to cancel ${ref}?`,
@@ -277,7 +282,7 @@ export function refundLine(r: OrderRefund, seller: boolean, other: string, now =
   const m = naira(r.amount_kobo);
   switch (r.status) {
     case "sent":
-      return `${seller ? `${m} went back to ${other}` : r.by_hand ? `${other} sent ${m} back to you` : `${m} is back in your wallet`}${r.sent_at ? ` · ${atWords(r.sent_at, now)}` : ""}`;
+      return `${seller ? (r.by_hand ? `You sent ${m} back to ${other}` : `${m} went back to ${other}`) : r.by_hand ? `${other} sent ${m} back to you` : `${m} is back in your wallet`}${r.sent_at ? ` · ${atWords(r.sent_at, now)}` : ""}`;
     case "short":
       return `Add ${naira(r.short_kobo ?? 0)} to your wallet and ${m} goes back to ${other} by itself`;
     case "by_hand":

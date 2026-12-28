@@ -157,6 +157,9 @@ export interface Order {
   paid_at?: string | null;
   /** How it was paid: card (its Paystack page), transfer (the account number given for it), other (money matched to it). */
   paid_by?: "card" | "transfer" | "other";
+  /** Where the payment of a linked business's order to be paid now stands
+   * (business links); absent on any other order. */
+  trade_pay?: "to_pay" | "paid" | "refund_due" | "refund_short" | "refund_by_hand" | "refunded";
   run_id?: string | null;
   note?: string;
   decided_by?: string;
@@ -677,8 +680,10 @@ export function priceChangeLine(pc: PriceChange | null | undefined): string {
 /** How the customer pays, and whether they have. */
 export function paymentSummary(
   o: Pick<Order, "payment" | "paid_at" | "kind"> &
-    Partial<Pick<Order, "deposit_kobo">>,
+    Partial<Pick<Order, "deposit_kobo" | "trade_pay">>,
 ): string {
+  if (o.trade_pay)
+    return o.trade_pay === "to_pay" ? "Pays before you prepare it · not paid" : o.trade_pay === "refunded" ? "Paid, and refunded" : "Pays before you prepare it · paid";
   if (o.kind === "booking") {
     if (o.payment === "none") return "Pays at the appointment";
     const when =
@@ -693,6 +698,25 @@ export function paymentSummary(
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
   return `${when} · ${o.paid_at ? "paid" : "not paid"}`;
+}
+
+/** An order whose refund waits for someone here: a linked business's goes
+ * back from the wallet by itself, so only one short of money or sent by
+ * hand does. */
+export const refundWaits = (o: Pick<Order, "status" | "trade_pay">): boolean =>
+  o.status === "refund_due" && (!o.trade_pay || o.trade_pay === "refund_short" || o.trade_pay === "refund_by_hand");
+
+/** An order that waits for the owner: to answer, or its refund. */
+export const waitsForOwner = (o: Pick<Order, "status" | "trade_pay">): boolean =>
+  o.status === "received" || o.status === "price_changed" || refundWaits(o);
+
+/** The refund line of a linked business's order it paid for: never through
+ * Paystack, and never marked here (its own page does). */
+export function tradeRefundLine(kobo: number, pay: Order["trade_pay"]): string {
+  const m = formatPrice(kobo);
+  if (pay === "refund_short") return `${m} goes back to them by itself once your wallet has enough.`;
+  if (pay === "refund_by_hand") return `Send ${m} back to them yourself, then mark it sent on the order's own page.`;
+  return `${m} is on its way back to them from your wallet.`;
 }
 
 /** The line a refund_due order carries. */

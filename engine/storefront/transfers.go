@@ -196,7 +196,7 @@ func (o *Orders) MarkRefunded(ctx context.Context, tenant uuid.UUID, reference, 
 			return fmt.Errorf("%w: %s is not waiting for a refund (%s)", ErrDecision, reference, strings.ReplaceAll(ord.Status, "_", " "))
 		}
 		if ord.Kind == "trade" {
-			if err := tradeRefundedTx(ctx, tx, tenant, ord.ID); err != nil {
+			if err := o.tradeRefundedTx(ctx, tx, tenant, ord.ID, actor); err != nil {
 				return err
 			}
 		}

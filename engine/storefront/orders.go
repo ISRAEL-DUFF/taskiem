@@ -110,6 +110,14 @@ type Orders struct {
 	// the kind trade, a message meant for its customer (business links
 	// §7): in its own Taskiem, not by SMS.
 	TradeNotify func(ctx context.Context, tenant uuid.UUID, ord Order, text string) error
+	// ToPayCancelled hears, in the transaction that cancels it, of a linked
+	// business's order cancelled before it was paid, by whichever path: its
+	// invoice goes with it (api.WirePayNow). An error undoes the cancel.
+	ToPayCancelled func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error
+	// HandRefunded records, in MarkRefunded's transaction, the money of a
+	// cancelled linked order the seller sent back itself: off its invoice
+	// and out of its money (api.WirePayNow).
+	HandRefunded func(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, actor string) error
 	// ChatNotify tells the customer of an order of the kind chat a message
 	// meant for them, in their WhatsApp thread with the business (chat-
 	// five-more-flows.md, phase 2), not by SMS; "{link}" is already the
@@ -253,6 +261,9 @@ type Order struct {
 	// PartRefundedKobo is what was given back (or is owed back) for items
 	// taken off the order once paid (RemoveItem, "We're out for today").
 	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
+	// TradePay is where the payment of a linked business's order to be paid
+	// now stands, its refund included (trade_pay.go); "" for any other.
+	TradePay string `json:"trade_pay,omitempty"`
 	// OnIt is who is on it now, filled by the order's own page.
 	OnIt        any `json:"taken,omitempty"`
 	subject     string
@@ -282,7 +293,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
 	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, ''), storefront_orders.commitment_kobo,
 	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
-	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo, ` + tradePaySQL
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -291,7 +302,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
 		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode, &x.CommitmentKobo,
-		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo, &x.TradePay)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -1806,6 +1817,11 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			}
 			if err := audit(ctx, tx, tenant, "storefront.order_"+next, reference, map[string]any{"by": actor}); err != nil {
 				return err
+			}
+			if ord.Kind == "trade" && ord.Status == "awaiting_payment" && (next == "cancelled" || next == "refund_due") && o.ToPayCancelled != nil {
+				if err := o.ToPayCancelled(ctx, tx, tenant, ord.ID, actor); err != nil {
+					return err
+				}
 			}
 			// Part paid only (shares of an order placed together, a part
 			// matched to it): the business is told what to send back.

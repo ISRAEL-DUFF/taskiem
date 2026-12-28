@@ -22,7 +22,7 @@ import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
 import { daysValue } from "../lib/statements";
-import { refundLine, toPay } from "../lib/orderpay";
+import { refundLine, orderToBePaid } from "../lib/orderpay";
 import { OrderPaySheet } from "./OrderPay";
 import { OrderPayRows } from "./ChatBuyer";
 import { deliveryWords } from "../lib/sellercheckout";
@@ -1559,7 +1559,7 @@ function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
   return (
     <>
       <OrderPayRows p={p} />
-      {toPay(p.pay) && can("invoice.manage") && (
+      {orderToBePaid(p) && can("invoice.manage") && (
         <div className="row-actions">
           <button type="button" className="primary" onClick={() => setOpen(true)} data-testid="purchase-pay">
             Pay {naira(p.total_kobo)}

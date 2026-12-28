@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { purchaseState } from "./buyer";
 import { cardStatus, isDiary } from "./cardframe";
 import { cardLine, cardSub, type DocCard } from "./linkchat";
-import { byWords, payLaterHint, payWords, refundLine, toPay, type OrderPay } from "./orderpay";
+import { byWords, payLaterHint, payWords, refundLine, orderToBePaid, toPay, type OrderPay } from "./orderpay";
 import { billsDue, ordersDue, owedBySupplier, type Bill } from "./bills";
 import { sellerAsk, sellerLine, sellerSteps, type TradeOrder } from "./tradeorders";
 
@@ -115,4 +115,12 @@ it("never counts an order waiting to be paid as owed", () => {
   expect(billsDue(list)).toBe(100);
   expect(ordersDue(list)).toBe(500);
   expect(owedBySupplier(list)[0]?.dueKobo).toBe(100);
+});
+
+it("knows an order cancelled before it was paid is not to be paid", () => {
+  const pay: OrderPay = { how: "now", by };
+  expect(orderToBePaid({ status: "sent", seller_status: "awaiting_payment", pay })).toBe(true);
+  expect(orderToBePaid({ status: "cancelled", seller_status: "awaiting_payment", pay })).toBe(false);
+  expect(orderToBePaid({ status: "sent", seller_status: "cancelled", pay })).toBe(false);
+  expect(orderToBePaid({ status: "sent" })).toBe(false);
 });

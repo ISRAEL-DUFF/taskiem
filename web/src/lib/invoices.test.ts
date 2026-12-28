@@ -633,3 +633,7 @@ describe("giving a customer an account number", () => {
     expect(accountWords({ id: "a", channel: "paystack/main", account_number: "1234567890", reference: "CUS_ada" })).toBe("1234567890 (paystack/main), reference CUS_ada");
   });
 });
+
+it("leaves an order's invoice waiting for payment to its order", () => {
+  expect(invoiceActions("awaiting_payment", () => true)).toMatchObject({ void: false, amend: false, edit: false });
+});

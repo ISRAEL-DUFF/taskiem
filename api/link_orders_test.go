@@ -39,7 +39,7 @@ func withLinkedOrders(w *world) {
 	}
 	w.srv.Orders.TradeNotify = w.srv.TradeNotify
 	w.srv.Invoices.DueFor, w.srv.Invoices.Reminded = w.srv.InvoiceDueFor, w.srv.InvoiceReminded
-	api.WirePayNow(w.srv.Invoices)
+	api.WirePayNow(w.srv.Invoices, w.srv.Orders, w.env.Vault)
 }
 
 // drainLinked does the linked-order work due (orders written, mirrors,

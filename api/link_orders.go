@@ -351,10 +351,6 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		if accepted != nil {
 			return links.DueStockTx(ctx, tx, tenant, o.ID)
 		}
-		if decide == links.DecideCancel && toPay {
-			// Not paid yet: its invoice goes with it (link_pay_now.go).
-			return s.voidToPayTx(ctx, tx, tenant, o, false, actor)
-		}
 		return nil
 	})
 	if err != nil {
@@ -437,7 +433,9 @@ func (s *Server) lowerLinkedStockLater(ctx context.Context, seller, id uuid.UUID
 func (s *Server) mirrorLinkedOrder(ctx context.Context, seller, id uuid.UUID) links.Order {
 	s.billToPay(ctx, seller, id) // to be paid now: its bill is there as it is told accepted
 	var told *links.Told
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+	if err := s.closeBuyers(ctx, seller, id); err != nil {
+		s.Logger.Warn("links: the buyer's side of a cancelled order whose link ended (the worker tries again)", "tenant", seller, "err", err)
+	} else if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
 		var err error
 		told, err = links.MirrorOrderTx(ctx, tx, seller, id)
 		return err
@@ -641,9 +639,14 @@ func (s *Server) cancelLinkedPurchase(w http.ResponseWriter, r *http.Request, id
 	}
 	if toPay {
 		// Accepted and not paid yet: cancelled at once on both sides.
-		told, err := s.closeToPay(r.Context(), p.TenantID, id, false, actorOf(p), p.Actor(), func(tx pgx.Tx) error {
+		audit := func(tx pgx.Tx) error {
 			return auditTx(r, tx, "purchase.cancel", id.String(), map[string]any{"purchase_id": id, "linked": true, "to_pay": true})
-		})
+		}
+		var told *links.Told
+		ended, err := s.closeEnded(r.Context(), p.TenantID, id, p.Actor(), audit)
+		if err == nil && !ended {
+			told, err = s.closeToPay(r.Context(), p.TenantID, id, false, actorOf(p), p.Actor(), audit)
+		}
 		if errors.Is(err, links.ErrPaying) {
 			err = fmt.Errorf("%w: your payment for this order is on its way. Once it is paid you can ask to cancel, and the money comes back.", errConflict)
 		}
@@ -813,6 +816,9 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.writeLinkedOrder(ctx, d.Tenant, d.ID)
 		case "mirror":
 			s.billToPay(ctx, d.Tenant, d.ID)
+			if err = s.closeBuyers(ctx, d.Tenant, d.ID); err != nil {
+				break
+			}
 			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{d.Tenant}, func(tx pgx.Tx) error {
 				told, err := links.MirrorOrderTx(ctx, tx, d.Tenant, d.ID)
 				if err == nil {
