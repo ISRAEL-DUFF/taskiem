@@ -36,6 +36,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Data requests](#data-requests): the log, writing to an account's owner, a number that is still theirs | Yes | Yes | — | — | — | — | — |
 | Delete an account for its person | Ask, and approve | Ask, and approve | — | — | — | — | — |
 | [Support cases](#support-cases), and staff's notes about a business or a person | Yes | Yes | Yes | View | View | — | — |
+| [Orders, and refunds owed](#find-an-order): look | Yes | Yes | Yes | Yes | Yes | — | — |
+| [Automation of a business](#automation-of-a-business), and a run by its id: look | Yes | Yes | Yes | Yes | Yes | — | — |
+| Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -162,6 +165,9 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.case.open` | `new` |
 | `ops.case.reply`, `ops.case.note`, `ops.case.close`, `ops.case.reopen` | the case's number |
 | `ops.case.assign` | `<case number>/<staff member's id>`, or `/nobody` |
+| `ops.refunds.remind` | the business's id |
+| `ops.approval.remind` | the run's id |
+| `ops.connection.remind` | the connection's id |
 | `ops.note.add` | the business's or person's id |
 | `ops.note.remove` | the note's id |
 | `ops.person.keep_number` | the person's id |
@@ -189,6 +195,9 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
 | Cases | [Who asked for help](#support-cases), and answering them (`/v1/ops/cases`, `/v1/ops/notes`) | — |
+| Find an order | [An order by its number](#find-an-order): what holds it (`GET /v1/ops/orders/{number}`) | — |
+| Find a run | [A run by its id](#automation-of-a-business), and a business's workflows, runs, approvals and connections (`GET /v1/ops/runs/{run}`, `GET /v1/ops/tenants/{id}/work`) | Remind who may approve, or ask for a service to be connected again, with a reason (`POST …/approvals/{run}/remind`, `POST …/connections/{connection}/remind`) |
+| Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
@@ -216,6 +225,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
 | Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
+| Owner, Support, Engineer | [Refunds](#find-an-order) businesses have owed customers for more than 3 days |
 | Owner, Finance | Open [money alarms](#money-alarms), and payments stuck on their way out of people's wallets |
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
@@ -280,6 +290,44 @@ A person may have 5 cases open and write 20 messages an hour. What is written is
 There is no live chat, no calls and no rating.
 
 In code: [`api/ops_cases.go`](../api/ops_cases.go), [`api/support.go`](../api/support.go), [`api/support_box.go`](../api/support_box.go), [`engine/support`](../engine/support/support.go), `web/src/ops/Cases.tsx`, `web/src/pages/Help.tsx`.
+
+## Find an order
+
+Someone asks "why wasn't my order sent?". **Find an order** takes the **whole** of its number (`AK-7QX4KD`), and nothing in part. Bookings, hires, tickets and orders between linked businesses have one too. **Where it is** says first, in a sentence each, what holds it: not paid, or paid in part; the business has not accepted it, or closed it; its order desk holds it or has not reached the buyer; no rider took it, or a rider could not deliver it and why; its workflow waits for an approval or failed; money the business owes back. Then:
+
+- **Money**: the total, what is paid, how and when, shares, and what was sent back.
+- **Delivery**: each rider it was offered to, and how it went. No rider is named.
+- **What happened**: each status it came to, when, and whether by the business, the customer or by itself.
+- **Workflow and messages**: where its workflow stands, and SMS and emails to the customer since it was made.
+
+Never who ordered, what they ordered, where it goes, a note, or what a message said. When something failed the page says the **kind** of error (the connection was refused, the service did not answer, what was sent was wrong, nobody knows whether it happened) and which service, never the error itself: those quote customers.
+
+Owners, Support, Finance, Moderators and Engineers can look, and each look is recorded with the order's number and its business (`order.view`). Nobody at Taskiem can change an order.
+
+**Refunds owed** lists the businesses that owe a customer money back: orders that closed after they were paid, and items taken off a paid order. Taskiem sends no refund for a business. **Remind the business** (Owners, Support and Engineers) tells those who look after its orders how many wait and how much, in Taskiem and on their chats. It needs a reason and the passkey, once a day at most for a business, and is in the business's own audit log (`staff.refunds_reminder`). A share of an order that was paid too late shows on the order alone, since Taskiem is not told when it was sent back.
+
+In code: [`api/ops_orders.go`](../api/ops_orders.go), [`api/ops_faults.go`](../api/ops_faults.go), `web/src/ops/Orders.tsx`.
+
+## Automation of a business
+
+**Its workflows, runs and connections**, from a business's Automation card, says how each stands:
+
+- **To look at**: runs that failed in 30 days, or stopped until someone checks whether a step happened, each with the service and the [kind of error](#find-an-order); and how many wait for a turn.
+- **Waiting for a yes**: approvals, since when, and how many of those needed have said yes.
+- **Connections**: each service, whether it still lets Taskiem in, and whether its answers stopped looking as before.
+- **Workflows**: what starts each one, whether it is live, its runs this week and when it goes next. They go by the start of their id, which the business sees in a workflow's address.
+- **What starts them**: when a service was last asked for news and what kind of error it gave, and calls that started nothing because the business was suspended.
+
+**Find a run** takes the address of a run's page, or its id, and lists its steps by service and action: which is done, failed or waits, when, and after how many tries. An order's page links to its run, and a run to its order.
+
+Never shown: what a workflow, a step or a connection is called, what a run was given or answered, what an approval asks, or a key. Each run looked at is recorded with its business (`run.view`). Nobody at Taskiem starts, stops or changes a run, or decides an approval.
+
+Two reminders, for Owners, Support and Engineers, each with a reason and the passkey, once a day at most, and in the business's own audit log:
+
+- **Remind who may approve it** tells the people who may decide that approval now, however long it has waited (`staff.approval_reminder`). When nobody may, it says so: the business's owner gives someone the role.
+- **Ask for a service to be connected again** sends those who look after connections the page that does it (`staff.connection_reminder`). Not for an account that is Taskiem's own.
+
+In code: [`api/ops_work.go`](../api/ops_work.go), [`api/ops_faults.go`](../api/ops_faults.go), `web/src/ops/Work.tsx`.
 
 ## Data requests
 

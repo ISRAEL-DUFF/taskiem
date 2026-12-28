@@ -454,6 +454,30 @@
       "reviewed": false,
       "same": true
     },
+    "order.refund_remind.title": {
+      "text": "Return customers their {paid}",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Money wey dey wait to return: {count}. Taskiem support dey beg you make you send am, then mark each order refunded.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Something dey wait for your yes",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "One work don stop until person approve am. Taskiem support dey beg you make you look: talk yes or no for Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Make you connect {service} again",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Work wey dey use {service} fit dey stop, because e no dey let Taskiem enter again. Taskiem support dey beg you make you connect am again. We no dey ever ask for your password.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Person pay share of {paid} after {reference} don close, so e no fit count. Return am give whoever pay am; the money log get the payment.",
       "reviewed": false

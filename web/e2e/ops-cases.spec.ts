@@ -1,63 +1,12 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { expect, test, type Browser, type Page } from "@playwright/test";
-import { axe, describe } from "./a11y";
+import { expect, test, type Page } from "@playwright/test";
+import { base, check, enrol, invite, sql } from "./ops-kit";
 
 // Support cases on the real server (docs/operator-console.md#support-cases):
 // someone asks in Help, Support answers, they read it and write again, and
 // staff keep notes and write down a case for someone with no account.
-// WebAuthn needs a host name, so this browses localhost.
 test.use({ bypassCSP: true });
 test.describe.configure({ mode: "serial" });
-const base = "http://localhost:18080";
 const stamp = Date.now().toString(36);
-
-function database(): string {
-  const db = process.env.TASKIEM_TEST_DATABASE_URL;
-  if (!db) throw new Error("set TASKIEM_TEST_DATABASE_URL");
-  return db.replace(/\/[^/?]*(\?.*)?$/, "/taskiem_e2e$1");
-}
-const sql = (text: string) => execFileSync("psql", [database(), "-v", "ON_ERROR_STOP=1", "-tAqc", text], { encoding: "utf8" }).trim();
-
-function invite(email: string, roles: string): string {
-  const out = execFileSync(fileURLToPath(new URL("../../bin/taskiem-e2e", import.meta.url)), ["operators", "add", email, "--role", roles], {
-    encoding: "utf8",
-    env: { ...process.env, TASKIEM_DATABASE_URL: database(), TASKIEM_PUBLIC_URL: base },
-  });
-  const link = out.match(/https?:\/\/\S+#\S+/)?.[0];
-  if (!link) throw new Error(out);
-  return link;
-}
-
-async function enrol(browser: Browser, link: string, width: number): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: 2 });
-  const page = await ctx.newPage();
-  const cdp = await ctx.newCDPSession(page);
-  await cdp.send("WebAuthn.enable");
-  await cdp.send("WebAuthn.addVirtualAuthenticator", {
-    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
-  });
-  await page.goto(link);
-  await page.getByLabel("Name for this passkey").fill("Virtual key");
-  await page.getByRole("button", { name: "Create passkey" }).click();
-  await expect(page.getByRole("navigation", { name: "Operator console", includeHidden: true })).toBeAttached();
-  return page;
-}
-
-async function check(page: Page, where: string, width: number) {
-  const found: string[] = [];
-  await page.evaluate(() => window.scrollTo(0, 0));
-  for (const scheme of ["light", "dark"] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
-    const vs = await axe(page);
-    if (vs.length) found.push(describe(`${where} (${scheme})`, vs));
-    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${where}-${width}-${scheme}.png`, fullPage: true });
-  }
-  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
-  expect(found, found.join("\n\n")).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth), where).toBeLessThanOrEqual(width);
-}
 
 let support: Page;
 let engineer: Page;

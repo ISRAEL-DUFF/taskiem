@@ -484,6 +484,36 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "order.refund_remind.title": {
+      "text": "Send customers their {paid} back",
+      "reviewed": true,
+      "context": "Notice to a business: Taskiem's staff remind it that customers wait for refunds; {paid} is the sum"
+    },
+    "order.refund_remind.body": {
+      "text": "Refunds waiting: {count}. Taskiem support asks you to send them, then mark each order refunded.",
+      "reviewed": true,
+      "context": "Notice body; {count} is how many refunds wait"
+    },
+    "approval.remind.title": {
+      "text": "Something waits for your yes",
+      "reviewed": true,
+      "context": "Notice to people in a business who may approve something"
+    },
+    "approval.remind.body": {
+      "text": "A workflow has stopped until someone approves it. Taskiem support asks you to look: say yes or no in Approvals.",
+      "reviewed": true,
+      "context": "Notice body: Taskiem's staff reminded them"
+    },
+    "connection.remind.title": {
+      "text": "Connect {service} again",
+      "reviewed": true,
+      "context": "Notice to a business: a connection may need connecting again; {service} is the service"
+    },
+    "connection.remind.body": {
+      "text": "Work that uses {service} may be stopping, because it no longer lets Taskiem in. Taskiem support asks you to connect it again. We never ask for your password.",
+      "reviewed": true,
+      "context": "Notice body; {service} is the service"
+    },
     "order.late_share.body": {
       "text": "A share of {paid} was paid after {reference} closed, so it could not count. Send it back to whoever paid it; the money log has the payment.",
       "reviewed": true,

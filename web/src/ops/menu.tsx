@@ -13,6 +13,8 @@ import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Case, Cases, NewCase } from "./Cases";
 import { DataRequest, DataRequests } from "./DataRequests";
+import { FindRun, Run, Work } from "./Work";
+import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { MyAccount } from "./MyAccount";
@@ -53,7 +55,9 @@ export type Permission =
   | "staff"
   | "status.manage"
   | "status.view"
-  | "trust";
+  | "trust"
+  | "work.help"
+  | "work.view";
 
 export interface OpsPage {
   path: string;
@@ -74,9 +78,15 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/cases", needs: ["case.view"], element: () => <Cases />, menu: { group: "Support", label: "Cases", icon: "chat" } },
   { path: "/ops/cases/new", needs: ["case.manage"], element: () => <NewCase /> },
   { path: "/ops/cases/:id", needs: ["case.view"], element: () => <Case /> },
+  { path: "/ops/orders", needs: ["work.view"], element: () => <FindOrder />, menu: { group: "Support", label: "Find an order", icon: "bag" } },
+  { path: "/ops/orders/:reference", needs: ["work.view"], element: () => <Order /> },
+  { path: "/ops/runs", needs: ["work.view"], element: () => <FindRun />, menu: { group: "Support", label: "Find a run", icon: "runs" } },
+  { path: "/ops/runs/:id", needs: ["work.view"], element: () => <Run /> },
+  { path: "/ops/refunds", needs: ["work.view"], element: () => <Refunds />, menu: { group: "Support", label: "Refunds owed", icon: "money" } },
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
+  { path: "/ops/tenants/:id/work", needs: ["work.view"], element: () => <Work /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
   { path: "/ops/accounts/:id", needs: ["person.view"], element: () => <Account /> },
   {

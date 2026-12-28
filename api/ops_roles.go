@@ -30,6 +30,14 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /account/codes":                ops.Signed, // Owners': taskiem_ops_recovery_make
 	"POST /account/sessions/end":         ops.Signed,
 
+	"GET /orders/{reference}":                            ops.WorkView,
+	"GET /refunds":                                       ops.WorkView,
+	"GET /tenants/{id}/work":                             ops.WorkView,
+	"GET /runs/{run}":                                    ops.WorkView,
+	"POST /tenants/{id}/approvals/{run}/remind":          ops.WorkHelp,
+	"POST /tenants/{id}/connections/{connection}/remind": ops.WorkHelp,
+	"POST /tenants/{id}/refunds/remind":                  ops.WorkHelp,
+
 	"GET /home/totals": ops.Home,
 	"GET /home/needs":  ops.Home,
 

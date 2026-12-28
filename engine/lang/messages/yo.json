@@ -429,6 +429,30 @@
       "text": "Oníbàárà náà",
       "reviewed": false
     },
+    "order.refund_remind.title": {
+      "text": "Dá {paid} àwọn oníbàárà padà",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Owó tó ń dúró láti dá padà: {count}. Ìrànlọ́wọ́ Taskiem ń rọ̀ ọ́ láti dá wọn padà, lẹ́yìn náà kí o sàmì sí òdò kọ̀ọ̀kan pé o ti dá a padà.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Ohun kan ń dúró de ìfọwọ́sí rẹ",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "Iṣẹ́ kan ti dúró títí ẹnìkan yóò fi fọwọ́ sí i. Ìrànlọ́wọ́ Taskiem ń rọ̀ ọ́ láti wò ó: sọ bẹ́ẹ̀ni tàbí bẹ́ẹ̀kọ́ ní Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Tún {service} so pọ̀",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Iṣẹ́ tó ń lo {service} lè máa dúró, torí kò gba Taskiem láyè mọ́. Ìrànlọ́wọ́ Taskiem ń rọ̀ ọ́ láti tún un so pọ̀. A kì í béèrè ọ̀rọ̀ aṣínà rẹ láé.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "Ẹnì kan san ìpín {paid} lẹ́yìn tí {reference} ti parí, nítorí náà kò lè kà á. Dá a padà fún ẹni tó san án; ìwé owó ní ìsanwó náà.",
       "reviewed": false

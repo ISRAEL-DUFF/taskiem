@@ -2265,3 +2265,16 @@ staff_notes.at
 staff_notes.written_by
 staff_notes.box_id
 staff_notes.sealed
+storefront_orders.part_refunded_kobo
+storefront_order_steps.order_id
+storefront_order_steps.status
+storefront_order_steps.at
+order_part_refunds.tenant_id
+order_part_refunds.order_id
+order_part_refunds.amount_kobo
+order_part_refunds.status
+order_part_refunds.created_at
+staff_nudges.tenant_id
+staff_nudges.what
+staff_nudges.at
+staff_nudges.by

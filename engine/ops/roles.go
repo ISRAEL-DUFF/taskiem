@@ -69,6 +69,11 @@ const (
 	// answering them, and writing notes.
 	CaseView   Permission = "case.view"
 	CaseManage Permission = "case.manage"
+	// WorkView is looking at a business's orders, runs, connections and
+	// messages: how each stands, never what is in it. WorkHelp is reminding
+	// the business of them, and sending a message again.
+	WorkView Permission = "work.view"
+	WorkHelp Permission = "work.help"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
 	TrialExtend Permission = "trial.extend"
@@ -110,6 +115,8 @@ var grants = map[Permission][]Role{
 	PersonView:         {Support, Finance, Moderator},
 	CaseView:           {Support, Finance, Moderator, Engineer},
 	CaseManage:         {Support, Finance},
+	WorkView:           {Support, Finance, Moderator, Engineer},
+	WorkHelp:           {Support, Engineer},
 	TrialExtend:        {Support, Finance},
 	PlanChange:         {Finance},
 	LimitRaise:         {Support, Engineer},

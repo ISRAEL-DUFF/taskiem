@@ -429,6 +429,30 @@
       "text": "Abokin cinikin",
       "reviewed": false
     },
+    "order.refund_remind.title": {
+      "text": "Mayar wa abokan ciniki {paid} ɗinsu",
+      "reviewed": false
+    },
+    "order.refund_remind.body": {
+      "text": "Kuɗin da ake jira a mayar: {count}. Tallafin Taskiem na roƙonka ka mayar da su, sannan ka yi wa kowace oda alamar an mayar.",
+      "reviewed": false
+    },
+    "approval.remind.title": {
+      "text": "Wani abu yana jiran amincewarka",
+      "reviewed": false
+    },
+    "approval.remind.body": {
+      "text": "Wani aiki ya tsaya har sai wani ya amince. Tallafin Taskiem na roƙonka ka duba: ka ce eh ko a'a a Approvals.",
+      "reviewed": false
+    },
+    "connection.remind.title": {
+      "text": "Sake haɗa {service}",
+      "reviewed": false
+    },
+    "connection.remind.body": {
+      "text": "Aikin da ke amfani da {service} na iya tsayawa, domin ba ya barin Taskiem ya shiga. Tallafin Taskiem na roƙonka ka sake haɗa shi. Ba ma taɓa tambayar kalmar sirrinka.",
+      "reviewed": false
+    },
     "order.late_share.body": {
       "text": "An biya kaso na {paid} bayan {reference} ta rufe, don haka ba za a iya ƙirga shi ba. Mayar da shi ga wanda ya biya; littafin kuɗi yana da biyan.",
       "reviewed": false

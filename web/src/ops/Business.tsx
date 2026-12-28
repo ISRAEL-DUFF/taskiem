@@ -357,6 +357,11 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
               ["Refused this week", a.refused.length > 0 && `${many(a.refused.reduce((sum, x) => sum + x.hits, 0), "call")} while it was suspended`],
             ]}
           />
+          {can("work.view") && (
+            <p>
+              <Link to={`/ops/tenants/${view.tenant.id}/work`}>Its workflows, runs and connections</Link>
+            </p>
+          )}
         </Card>
         <Card title="Channels">
           <Rows

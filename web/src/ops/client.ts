@@ -505,6 +505,173 @@ export interface OpsDataRequest {
   deleting: boolean;
 }
 
+/** A failure's kind (api/ops_faults.go): never what it said. */
+export interface OpsFault {
+  class: string;
+  http: number;
+  connector: string;
+  action: string;
+  at: string | null;
+}
+
+export interface OpsRun {
+  id: string;
+  status: string;
+  environment: string;
+  started_at: string;
+  ended_at: string | null;
+  /** While queued: whose limit it waits for. */
+  queue: string;
+  last_at: string | null;
+  fault: OpsFault | null;
+  /** Since when it waits for someone's yes. */
+  approval: string | null;
+}
+
+export interface OpsOrderDelivery {
+  status: string;
+  offered_at: string | null;
+  expires_at: string | null;
+  accepted_at: string | null;
+  picked_up_at: string | null;
+  arrived_at: string | null;
+  delivered_at: string | null;
+  finished_at: string | null;
+  failed_at: string | null;
+  why: string;
+  fee_kobo: number | null;
+  paid_how: string;
+  proof: boolean;
+}
+
+/** An order by its number (api/ops_orders.go): nothing of its customer. */
+export interface OpsOrder {
+  reference: string;
+  kind: string;
+  status: string;
+  stage: string;
+  created_at: string;
+  expires_at: string | null;
+  decided_at: string | null;
+  by_itself: boolean;
+  completed_at: string | null;
+  starts_at: string | null;
+  returned_at: string | null;
+  waitlist: boolean;
+  price_changed: boolean;
+  in_app: boolean;
+  fulfilment: string;
+  forgotten: boolean;
+  payment: string;
+  total_kobo: number;
+  deposit_kobo: number | null;
+  extra_kobo: number;
+  paid_kobo: number;
+  paid_at: string | null;
+  has_link: boolean;
+  refunded_at: string | null;
+  part_refunded_kobo: number;
+  refund_kobo: number;
+  payments: { at: string; kobo: number; how: string; undone: boolean }[];
+  refunds: { at: string; kobo: number; kind: "item" | "payment"; status: string; how: string; done_at: string | null }[];
+  shares: { count: number; paid: number; late_count: number; late_kobo: number };
+  deliveries: OpsOrderDelivery[];
+  steps: { status: string; at: string; by: string }[];
+  desk: {
+    state: string;
+    given: boolean;
+    attempts: number;
+    call_at: string | null;
+    call_why: string;
+    hold: string;
+    delivery: string;
+    retry_at: string | null;
+    answered_at: string | null;
+  } | null;
+  trade: {
+    ready_at: string | null;
+    picked_up_at: string | null;
+    delivered_at: string | null;
+    receipt_at: string | null;
+    short_at: string | null;
+    cancel_asked_at: string | null;
+    over_limit_at: string | null;
+  } | null;
+  messages: { channel: string; status: string; attempts: number; at: string; done_at: string | null; fault: OpsFault | null }[];
+  run: OpsRun | null;
+  run_gone: boolean;
+}
+
+export interface OpsRunStep {
+  kind: string;
+  connector: string;
+  action: string;
+  tries: number;
+  state: string;
+  at: string;
+  due_at: string | null;
+}
+
+export interface OpsApprovalOpen {
+  run_id: string;
+  workflow_id: string;
+  requested_at: string;
+  timeout_at: string | null;
+  required: number;
+  yes: number;
+  asked_at: string | null;
+}
+
+export interface OpsWorkflow {
+  id: string;
+  live: boolean;
+  tool: boolean;
+  made_at: string;
+  starts: string[];
+  runs: number;
+  failed: number;
+  stuck: number;
+  last_run_at: string | null;
+  next_fire_at: string | null;
+}
+
+export interface OpsConnection {
+  id: string;
+  service: string;
+  environment: string;
+  status: string;
+  auth: string;
+  ours: boolean;
+  made_at: string;
+  changed: number;
+  asked_at: string | null;
+}
+
+/** A business's automation (api/ops_work.go): no names, no contents. */
+export interface OpsWork {
+  workflows: OpsWorkflow[];
+  workflows_total: number;
+  trouble: { id: string; workflow_id: string; status: string; started_at: string; fault: OpsFault | null }[];
+  queued: number;
+  queued_plan: number;
+  approvals: OpsApprovalOpen[];
+  polls: { service: string; polled_at: string | null; fault: OpsFault | null }[];
+  refused: { kind: string; reason: string; hits: number; last_at: string }[];
+  connections: OpsConnection[];
+}
+
+/** A business that owes customers money back. */
+export interface OpsRefundsOwed {
+  tenant_id: string;
+  tenant_name: string;
+  tenant_status: string;
+  owed: number;
+  kobo: number;
+  oldest: string;
+  orders: string[];
+  asked_at: string | null;
+}
+
 /** A support case (api/ops_cases.go). */
 export interface OpsCase {
   id: number;
