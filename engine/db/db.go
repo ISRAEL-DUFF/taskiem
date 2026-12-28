@@ -41,10 +41,17 @@ func Migrate(ctx context.Context, dsn string) ([]*goose.MigrationResult, error) 
 // MigrateWith is Migrate with another lock timeout; 0 waits for ever.
 // Concurrent runs take turns, under goose's session-level advisory lock.
 func MigrateWith(ctx context.Context, dsn string, lockTimeout time.Duration) ([]*goose.MigrationResult, error) {
-	if err := prepareOwner(ctx, dsn); err != nil {
+	held, err := prepareOwner(ctx, dsn, lockTimeout)
+	if err != nil {
 		return nil, err
 	}
-	return migrate(ctx, dsn, lockTimeout, mustSub(migrations, "migrations"))
+	fsys := mustSub(migrations, "migrations")
+	if held {
+		if fsys, err = unforced(fsys); err != nil {
+			return nil, err
+		}
+	}
+	return migrate(ctx, dsn, lockTimeout, fsys)
 }
 
 func migrate(ctx context.Context, dsn string, lockTimeout time.Duration, fsys fs.FS) ([]*goose.MigrationResult, error) {
