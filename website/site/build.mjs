@@ -93,6 +93,26 @@ const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 const svg = async (f) => (await readFile(path.join(brand, f), "utf8")).trim();
 const MARK = await svg("mark.svg"), MARKREV = await svg("mark-reversed.svg"), WORD = await svg("wordmark.svg"), WORDREV = await svg("wordmark-reversed.svg");
 
+// ---------- the blog ----------
+// One file per article in blog/: a <!--post {...}--> line (title, description,
+// date, topic, author; "draft": true keeps it off the site), then its words.
+// An article is about the owner's problem; Taskiem comes last, in <aside class="us">,
+// and says only what the product does today (README, "The blog").
+const drafts = process.argv.includes("--drafts");
+const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const posts = [];
+for (const f of (await readdir(path.join(here, "blog"))).filter((f) => f.endsWith(".html"))) {
+  const src = await readFile(path.join(here, "blog", f), "utf8");
+  const m = src.match(/^<!--post (\{.*?\})-->\n/);
+  if (!m) throw new Error(`blog/${f}: no <!--post {...}--> line`);
+  const p = JSON.parse(m[1]);
+  for (const k of ["title", "description", "date", "topic", "author"]) if (!p[k]) throw new Error(`blog/${f}: no ${k}`);
+  if (p.draft && !drafts) continue;
+  const words = src.slice(m[0].length);
+  posts.push({ ...p, path: `/blog/${f.slice(0, -5)}`, words, minutes: Math.max(1, Math.round(words.replace(/<[^>]*>/g, " ").split(/\s+/).length / 220)) });
+}
+posts.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
+
 // ---------- shared parts ----------
 const NAV = [["What it does", "/#control"], ["Voice", "/#voice"], ["Inventory", "/inventory"], ["E-commerce", "/ecommerce"], ["Trade", "/#trade"], ["Your page", "/storefront"], ["Schools", "/schools"], ["Pricing", "/pricing"]];
 const header = (current) => `<header class="top">
@@ -122,7 +142,7 @@ const footer = `<footer class="foot">
       <nav class="foot-cols" aria-label="Footer">
         <div><p class="label">Product</p><a href="/#control">What it does</a><a href="/#voice">Voice</a><a href="/#pay">Pay and bills</a><a href="/#you">For you</a><a href="/#trade">Trade</a><a href="/storefront">Your page</a><a href="/pricing">Pricing</a></div>
         <div><p class="label">Features</p><a href="/inventory">Inventory</a><a href="/ecommerce">E-commerce</a><a href="/security">Security</a><a href="/tables">Your records</a><a href="/schools">Schools</a></div>
-        <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a><a href="/contact">Contact</a>${legal}</div>
+        <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a>${posts.length ? `<a href="/blog">Blog</a>` : ""}<a href="/contact">Contact</a>${legal}</div>
       </nav>
     </div>
     <div class="foot-co">
@@ -187,6 +207,8 @@ const embed = (f, title, source) => `<div class="tform">
       </div>`;
 
 // ---------- pages ----------
+// The address visitors are on: taskiem.ng redirects here, and search engines are given one address.
+const SITE = "https://www.taskiem.ng";
 const page = (meta, own, body) => `<!doctype html>
 <html lang="en">
 <head>
@@ -194,13 +216,13 @@ const page = (meta, own, body) => `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(meta.title)}</title>
 <meta name="description" content="${esc(meta.description)}">
-<link rel="canonical" href="https://taskiem.ng${meta.path}">
-<meta property="og:type" content="website">
+<link rel="canonical" href="${SITE}${meta.path}">
+<meta property="og:type" content="${meta.post ? "article" : "website"}">
 <meta property="og:site_name" content="Taskiem">
 <meta property="og:title" content="${esc(meta.title)}">
 <meta property="og:description" content="${esc(meta.description)}">
-<meta property="og:url" content="https://taskiem.ng${meta.path}">
-<meta property="og:image" content="https://taskiem.ng/img/og.png">
+<meta property="og:url" content="${SITE}${meta.path}">
+<meta property="og:image" content="${SITE}/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0d3b2e">
 <link rel="icon" href="/img/mark-small.svg" type="image/svg+xml">
@@ -209,7 +231,8 @@ const page = (meta, own, body) => `<!doctype html>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
-${own}
+${meta.ld ? `<script type="application/ld+json">${JSON.stringify(meta.ld).replaceAll("<", "\\u003c")}</script>
+` : ""}${own}
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -262,6 +285,34 @@ for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWi
   await writeFile(path.join(dist, f), page(meta, own, body));
   console.log(`dist/${f}`);
 }
+
+// ---------- the blog's pages ----------
+if (posts.length) await mkdir(path.join(dist, "blog"), { recursive: true });
+const by = (p) => `<span>${esc(p.author)}</span><time datetime="${p.date}">${day(p.date)}</time><span>${p.minutes} minute read</span>`;
+for (const p of posts) {
+  const join = `<a class="btn btn-lime btn-big" href="${webFrom(p.path)}">${startWords}</a>`;
+  const more = posts.filter((x) => x !== p).sort((a, b) => (b.topic === p.topic) - (a.topic === p.topic)).slice(0, 3);
+  const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, author: { "@type": "Person", name: p.author }, publisher: { "@type": "Organization", name: "Taskiem", url: SITE }, mainEntityOfPage: SITE + p.path };
+  await writeFile(path.join(dist, `${p.path.slice(1)}.html`), page({ title: `${p.title} · Taskiem`, description: p.description, path: p.path, post: true, ld }, "", `${header("/blog")}
+<main class="post">
+  <article>
+    <header class="wrap"><p class="label"><a href="/blog">Blog</a> · ${esc(p.topic)}</p><h1>${esc(p.title)}</h1><p class="lead">${esc(p.description)}</p><p class="by">${by(p)}</p></header>
+    <div class="prose">${p.words.replace("{{JOIN}}", join)}</div>
+  </article>
+  ${more.length ? `<section class="wrap more"><h2>Read next</h2><ul class="posts">${more.map(card).join("")}</ul></section>` : ""}
+</main>
+${footer}`));
+  console.log(`dist${p.path}.html`);
+}
+function card(p) { return `<li><a href="${p.path}"><small>${esc(p.topic)}</small><b>${esc(p.title)}</b><span>${esc(p.description)}</span><em>${by(p)}</em></a></li>`; }
+if (posts.length) await writeFile(path.join(dist, "blog.html"), page({ title: "Blog · Taskiem", description: "Plain, useful writing for people who run a business in Nigeria: getting paid, stock, staff, selling on WhatsApp and running a school.", path: "/blog" }, "", `${header("/blog")}
+<main class="post"><div class="wrap"><header><h1>For people who run a business.</h1><p class="lead">Getting paid, stock, staff and selling in the chat. Plain advice you can use today.</p></header><ul class="posts all">${posts.map(card).join("")}</ul></div></main>
+${footer}`));
+
+// For search engines: every page of the site, and where the list is.
+const listed = [...(await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => (f === "index.html" ? "/" : `/${f.slice(0, -5)}`)).sort().map((u) => [u]), ...posts.map((p) => [p.path, p.updated || p.date])];
+await writeFile(path.join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map(([u, d]) => `<url><loc>${SITE}${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
+await writeFile(path.join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 
 // Clean addresses (/pricing, not pricing.html). The privacy notice and account
 // deletion live in the app; Google Play keeps these two addresses.
