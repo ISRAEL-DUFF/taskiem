@@ -5145,7 +5145,8 @@ class OrderLater {
   final int? limitKobo;
   /// The seller has chosen neither a limit nor No limit yet (its side only)
   final bool? needsLimit;
-  /// The seller lets the buyer pay later no more; here for refund
+  /// The seller does not let the buyer pay later; here on a new order, which
+  /// accepting lets it, or for refund
   final bool? notGiven;
   /// By how much the order goes over the limit (the seller's side only)
   final int? overKobo;
