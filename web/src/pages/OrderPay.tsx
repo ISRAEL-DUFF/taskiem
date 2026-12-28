@@ -298,17 +298,19 @@ function PayOf({
 /** The ways to pay on the accepted order's card: each opens the sheet at
  * its own step; while a payment is under way, that in words. */
 export function OrderPayButtons({ order, onPaid }: { order: OrderToPay; onPaid?: () => void }) {
-  const [open, setOpen] = useState<"wallet" | "transfer">();
-  const live = useLiveBill(order.bill ?? "");
+  const [open, setOpen] = useState<"choose" | "wallet" | "transfer">();
+  // A change just accepted: its bill is read off the order once it has come.
+  const { bill: id, missing, over } = useOrderBill(order);
+  const live = useLiveBill(id ?? "");
   const b = live.bill;
   const { reread } = live;
   useEffect(() => {
-    const again = (e: Event) => void ((e as CustomEvent<string>).detail === order.id && order.bill && reread());
+    const again = (e: Event) => void ((e as CustomEvent<string>).detail === order.id && id && reread());
     window.addEventListener(PAY_CLOSED, again);
     return () => window.removeEventListener(PAY_CLOSED, again);
-  }, [order.id, order.bill, reread]);
+  }, [order.id, id, reread]);
   const sheet = open && (
-    <OrderPaySheet order={order} start={open} onClose={() => setOpen(undefined)} onPaid={onPaid} />
+    <OrderPaySheet order={{ ...order, bill: id }} start={open === "choose" ? undefined : open} onClose={() => setOpen(undefined)} onPaid={onPaid} />
   );
   if (b && underWay(b))
     return (
@@ -319,9 +321,9 @@ export function OrderPayButtons({ order, onPaid }: { order: OrderToPay; onPaid?:
         {sheet}
       </>
     );
-  if (b && b.due_kobo <= 0) return <>{sheet}</>;
+  if (over || (b && (b.status === "void" || b.due_kobo <= 0))) return <>{sheet}</>;
   // Read first, so that what is pressed is what can be done.
-  if (!b && order.bill && !live.failed) return <>{sheet}</>;
+  if (!b && !missing && !live.failed) return <>{sheet}</>;
   const way = b && walletWay(b);
   const ways = b?.ways_to_pay ?? [];
   const what = <span className="sr-only"> {order.reference}</span>;
@@ -334,7 +336,7 @@ export function OrderPayButtons({ order, onPaid }: { order: OrderToPay; onPaid?:
         </button>
       )}
       {(ways.includes("transfer") || !way) && (
-        <button type="button" className={way ? "small" : "small primary"} onClick={() => setOpen("transfer")} data-testid="card-pay-transfer">
+        <button type="button" className={way ? "small" : "small primary"} onClick={() => setOpen(ways.includes("transfer") ? "transfer" : "choose")} data-testid="card-pay-transfer">
           {ways.includes("transfer") ? "Pay by transfer" : "Pay"}
           {what}
         </button>

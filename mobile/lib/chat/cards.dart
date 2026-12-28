@@ -439,7 +439,7 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
         // Read first, so that what is pressed is what can be done.
         if (b == null && bill.isNotEmpty && acts.bills != null && !acts.bills!.failed(bill)) return noAnswers;
         // Paid, or a payment under way: the line under the slip says which.
-        if (b != null && (b.status == 'paid' || b.dueKobo <= 0 || b.pending != null || acts.bills!.paying(bill))) return noAnswers;
+        if (b != null && (b.status == 'paid' || b.status == 'void' || b.dueKobo <= 0 || b.pending != null || acts.bills!.paying(bill))) return noAnswers;
         final ways = b?.waysToPay ?? const ['transfer', 'wallet_now'];
         final transfer = ways.contains('transfer');
         final wallet = ways.contains('wallet_now') || ways.contains('wallet_approval');
