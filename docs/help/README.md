@@ -271,6 +271,7 @@ This is what the manual is written for. The AI itself is built later.
 | --- | --- |
 | Whom is the help for? | Everybody (28 December 2026). |
 | Are the pages published for people to read? | Yes, on a help site of its own, made to be a pleasure to read (28 December 2026). Never on the docs site, which the founder means to retire. A page appears when it is **Done** and its feature is on for customers. This method and the lists stay internal. |
+| What does the help site look like? | The app's own screens on 3D phones, with the taps played, in dark pine, lime and white. No drawings or cartoons (28 December 2026). The approved sample is [website/help-sample](../../website/help-sample/README.md). |
 
 ## Still to decide
 
@@ -286,3 +287,4 @@ This is what the manual is written for. The AI itself is built later.
 | 28 December 2026 | First version. |
 | 28 December 2026 | A command finds what has no row; the lists gained **Found at**, and the areas are named. |
 | 28 December 2026 | The help is for everybody, and its pages are published on a help site of their own, not the docs site. |
+| 28 December 2026 | The help site's look is decided, and its sample is kept in `website/help-sample`. |

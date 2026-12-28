@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Taskiem help</title>
+<meta name="claude:search" content="A design sample of a help site for the Taskiem app. The home page shows the app on 3D phones that turn as you scroll, a search box and a list of every guide. One guide is written: a step by step walk-through of taking an order, with the taps played on a phone. Dark green and white.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b100e);--ink:light-dark(#101613,#eef3f0);--mute:light-dark(#56625b,#9daaa3);--line:light-dark(#e2e7e3,#25302a);--mist:light-dark(#f1f4ef,#151c18);--go:light-dark(#0d3b2e,#c8f169);--pine:#0d3b2e;--lime:#c8f169;--ease:cubic-bezier(.22,.8,.2,1);--pad:max(5vw,20px)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:84px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ol,ul{margin:0;padding:0}ol,ul{list-style:none}a{color:inherit}button,input{font:inherit;color:inherit}
+h1,h2,h3,summary,.q{font-family:Geologica,Inter,sans-serif;text-wrap:balance}
+h1,h2{font-weight:500;letter-spacing:-.035em;line-height:1.04}
+:focus-visible{outline:2px solid var(--lime);outline-offset:4px;border-radius:6px}
+[hidden]{display:none!important}
+.top{position:fixed;z-index:20;inset:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:18px var(--pad);color:#fff;transition:color .3s,background .3s}
+.top:before{content:"";position:absolute;inset:0 0 -34px;z-index:-1;background:linear-gradient(#0f4435 45%,#0f443500);opacity:var(--sc,0);transition:opacity .3s;pointer-events:none}.top.solid:before,.guide .top:before{display:none}
+.top a{text-decoration:none;display:flex;align-items:center;gap:10px;min-height:44px;font:500 17px Geologica,sans-serif;letter-spacing:-.01em}
+.top svg{width:30px;height:30px}.top nav{display:flex;gap:28px}.top nav a{font:500 15px Inter,sans-serif;letter-spacing:0}
+.top.solid{color:var(--ink);background:color-mix(in srgb,var(--bg) 86%,transparent);backdrop-filter:blur(18px)}
+.pine{background:radial-gradient(90% 70% at 78% 8%,#1f7355 0,#13503d 34%,transparent 72%),linear-gradient(180deg,#0f4536,#0a2f25 55%,#061d17);color:#fff}
+/* home */
+.stage{position:relative;overflow:clip;border-radius:0 0 clamp(28px,4vw,56px) clamp(28px,4vw,56px)}
+.wrap{position:absolute;inset:0}.sky{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+.sky canvas{width:100%;height:100%;display:block}
+.hero,.ch{position:relative;min-height:100vh;min-height:100svh;padding-inline:var(--pad)}
+.hero{text-align:center;padding-top:clamp(104px,15.500svh,168px)}
+.hero h1{font-size:clamp(42px,6.400vw,92px)}
+.hero h1 span{display:block;height:1.16em;overflow:hidden;position:relative}
+.hero h1 i{font-style:normal;position:absolute;inset:0;white-space:nowrap;transition:transform .8s var(--ease),opacity .5s;transform:translateY(80%);opacity:0;color:#d9e8df}
+.hero h1 i.on{transform:none;opacity:1}.hero h1 i.off{transform:translateY(-80%)}
+.find{position:relative;max-width:560px;margin:clamp(22px,3.400svh,36px) auto 0;text-align:left;z-index:3}
+.find input{width:100%;height:60px;border:0;border-radius:30px;padding:0 62px 0 26px;font-size:17px;background:#fff;color:#101613;box-shadow:0 1px 0 #ffffff40 inset,0 24px 60px -18px #00100ab0}
+.find input::placeholder{color:#5c6862}
+.find button{position:absolute;right:7px;top:7px;width:46px;height:46px;border-radius:50%;border:0;background:var(--pine);color:var(--lime);display:grid;place-items:center;cursor:pointer}
+.hits{position:absolute;inset:70px 0 auto;background:#fff;color:#101613;border-radius:26px;padding:10px;box-shadow:0 30px 80px -20px #000a;max-height:46svh;overflow:auto}
+.hits a,.hits p{display:flex;justify-content:space-between;gap:16px;padding:11px 16px;border-radius:16px;text-decoration:none}.hits a{font-weight:600}.hits a:hover{background:#f1f4ef}.hits small{color:#5c6862;font-size:14px;font-weight:400;flex:none}
+.ch{display:flex;align-items:center}
+.ch>div{width:min(500px,44vw)}
+.ch h2{font-size:clamp(36px,4.700vw,68px)}
+.ch p{margin-top:20px;font-size:19px;line-height:1.55;color:#c4d6cc;max-width:25em}
+.ch ul{margin-top:30px;border-top:1px solid #ffffff24;max-width:430px}
+.ch li{border-bottom:1px solid #ffffff24;padding:13px 0;font-size:16px;color:#dbe7e0;display:flex;justify-content:space-between}
+.ch li a{color:var(--lime);font-weight:600;text-decoration:none;display:flex;justify-content:space-between;width:100%}
+.ch .flat{display:none}
+.nogl .sky canvas{display:none}.nogl .ch{justify-content:space-between;gap:5vw}.nogl .ch .flat{display:block;width:min(300px,36vw);border-radius:40px;border:8px solid #050b08}
+.all{padding:clamp(84px,11vw,168px) var(--pad);max-width:1440px;margin:auto}
+.all>header{display:flex;justify-content:space-between;align-items:end;gap:30px;flex-wrap:wrap;margin-bottom:clamp(32px,5vw,64px)}
+.all h2,.know h2{font-size:clamp(36px,5vw,72px)}.all header p{max-width:23em;color:var(--mute)}
+details{border-top:1px solid var(--line)}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:20px;justify-content:space-between}summary::-webkit-details-marker{display:none}
+.all summary{padding:clamp(17px,1.900vw,28px) 0;font-size:clamp(23px,2.700vw,38px);letter-spacing:-.025em;font-weight:400;line-height:1.15;transition:padding .5s var(--ease)}
+.all summary:hover{padding-left:14px}
+.all summary span{color:var(--mute);font:400 16px Inter,sans-serif;letter-spacing:0;font-variant-numeric:tabular-nums}
+.cols{columns:4 230px;column-gap:36px;padding:6px 0 44px;font-size:16px;color:var(--mute)}.cols li{break-inside:avoid;padding:6px 0}.cols a{color:var(--go);font-weight:600;text-underline-offset:4px}
+.foot{border-radius:clamp(28px,4vw,56px) clamp(28px,4vw,56px) 0 0;padding:clamp(56px,7vw,104px) var(--pad) 44px}
+.foot .in{display:flex;justify-content:space-between;align-items:end;gap:40px;flex-wrap:wrap}.foot svg{width:min(330px,60vw);height:auto;display:block}.foot p{max-width:31em;font-size:15px;color:#b9cdc2}
+/* guide */
+.guide .top{position:absolute;color:var(--ink)}.guide .top nav{color:#fff}.guide .top nav a:first-child{display:none}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46vw)}
+.left{padding:0 6vw 12vh var(--pad)}
+.open{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding-top:80px}
+.open h1{font-size:clamp(42px,5.200vw,80px)}.open .lead{margin-top:26px;font-size:clamp(18px,1.450vw,21px);line-height:1.55;color:var(--mute);max-width:27em}
+.open .who{margin-top:34px;font-size:15px;color:var(--mute);border-top:1px solid var(--line);padding-top:18px;max-width:430px}.open .who b{color:var(--ink);font-weight:600}
+.step{min-height:78svh;display:flex;flex-direction:column;justify-content:center;transition:opacity .5s;opacity:.42}.step.on,.step:focus-within{opacity:1}
+.step h2{font-size:clamp(30px,3.100vw,48px);line-height:1.1}.step p{margin-top:18px;font-size:19px;max-width:26em}.step p+p{margin-top:12px;font-size:16px;color:var(--mute)}
+.step b,.know b{font-weight:600;color:var(--go)}
+.n{font:500 16px Inter,sans-serif;color:var(--mute);margin-bottom:14px}
+.show{position:sticky;top:0;height:100vh;height:100svh;border-radius:clamp(28px,4vw,56px) 0 0 clamp(28px,4vw,56px);overflow:hidden}
+.cam{position:absolute;inset:0;display:grid;place-items:center;transition:transform 1.1s var(--ease);will-change:transform}
+.ph{--w:min(23vw,calc((100svh - 150px)/2.100),350px);width:var(--w);aspect-ratio:1/2.105;border-radius:calc(var(--w)*.163);padding:calc(var(--w)*.034);background:#020403;position:relative;flex:none;margin-bottom:36px;box-shadow:0 0 0 calc(var(--w)*.007) #35413b,0 0 0 calc(var(--w)*.013) #a9b5ae,0 0 0 calc(var(--w)*.017) #4b5750,0 60px 90px -30px #000c,0 20px 40px -10px #0008}
+.ph:before,.ph:after{content:"";position:absolute;background:#77837c;width:1.200%;border-radius:2px}.ph:before{left:-2.800%;top:22%;height:8%;box-shadow:0 calc(var(--w)*.21) 0 #77837c}.ph:after{right:-2.800%;top:27%;height:13%}
+.scr{position:relative;width:100%;height:100%;overflow:hidden;border-radius:calc(var(--w)*.129);background:#fff}
+.scr img{position:absolute;inset:0;width:100%;height:100%;display:block;visibility:hidden}
+.dot{position:absolute;width:15%;aspect-ratio:1;margin:-7.500% 0 0 -7.500%;border-radius:50%;background:#101613;opacity:0;box-shadow:0 0 0 2px #fff9;pointer-events:none;z-index:5}
+.bar{position:absolute;inset:auto 0 0;padding:0 clamp(20px,3vw,44px) 26px;display:flex;align-items:center;gap:10px;z-index:4}
+.bar button{border:0;background:none;padding:21px 0;flex:1;cursor:pointer}.bar button i{display:block;height:3px;border-radius:2px;background:#ffffff38;overflow:hidden}.bar button i:after{content:"";display:block;height:100%;width:100%;background:var(--lime);transform:scaleX(var(--p,0));transform-origin:0 0}
+.bar .pp{flex:none;width:44px;height:44px;padding:0;display:grid;place-items:center;color:#fff}
+.know{padding:clamp(76px,10vw,150px) var(--pad);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.500fr);gap:clamp(24px,5vw,90px);max-width:1440px;margin:auto}
+.know+.know{padding-top:0}.know h2{font-size:clamp(32px,3.700vw,54px)}
+.know summary{padding:21px 0;font-size:clamp(19px,1.500vw,23px);letter-spacing:-.015em;font-weight:500;line-height:1.3}.know details p{padding:0 50px 26px 0;color:var(--mute);max-width:38em}
+summary svg{flex:none;width:18px;height:18px;transition:transform .4s var(--ease)}[open]>summary svg{transform:rotate(45deg)}
+@media(max-width:900px){.top nav a:first-child{display:none}
+ .hero h1{font-size:clamp(33px,9.900vw,64px)}.ch{align-items:flex-end;padding-bottom:36px}.ch>div{width:100%}.ch h2{font-size:clamp(31px,8vw,48px)}.ch p{font-size:17px;margin-top:12px}.ch ul{margin-top:16px;max-width:none}.ch li{padding:9px 0;font-size:15.500px}.ch li:nth-child(n+4){display:none}
+ .ch:before{content:"";position:absolute;inset:42% 0 -14%;background:linear-gradient(transparent,#08251ddd 24%,#07211a 82%,transparent);z-index:0}.ch>div{position:relative}
+ .split{display:flex;flex-direction:column}.show{order:-1;height:54svh;border-radius:0 0 32px 32px;z-index:5}.left{padding:0 var(--pad) 40px}
+ .open{min-height:0;padding:34px 0 44px}.open h1{font-size:clamp(36px,9.600vw,56px)}.step{min-height:46svh;justify-content:flex-start;padding-top:28px}.step p{font-size:17px}
+ .ph{--w:min(66vw,290px)}.cam{place-items:start center}.bar{padding-bottom:6px;background:linear-gradient(transparent,#061d17e0)}
+ .know{display:block}.know h2{margin-bottom:22px}.guide .top{color:#fff}.guide .show:before{content:"";position:absolute;inset:0 0 auto;height:110px;background:linear-gradient(#0f4536 30%,transparent);z-index:3;opacity:var(--hd,1);transition:opacity .4s}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head>
+<body>
+<header class="top" id="top"><a href="#home" aria-label="Taskiem help, home"><svg viewBox="0 0 100 100" aria-hidden="true"><g stroke="currentColor" stroke-width="11" stroke-linecap="round" fill="none"><path d="M27 40H61M42 22V58Q42 74 58 74H64"/></g><circle cx="78" cy="74" r="7" fill="var(--lime)"/></svg>Taskiem help</a><nav><a href="#take-an-order">Take an order</a><a href="#guides">All guides</a></nav></header>
+
+<main id="home">
+<div class="stage pine"><div class="wrap"><div class="sky" aria-hidden="true"><canvas id="gl"></canvas></div></div>
+<section class="hero"><h1 aria-label="How do I do this in Taskiem?">How do I<span id="ask"></span></h1>
+<form class="find" id="ff" role="search"><input id="q" type="search" autocomplete="off" placeholder="Type what you want to do" aria-label="Search the guides"><button aria-label="Search"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="8.500" cy="8.500" r="5.500"/><path d="M13 13l4.500 4.500"/></svg></button><div class="hits" id="hits" hidden></div></form></section>
+<div id="chs"></div></div>
+<section class="all" id="guides"><header><h2>Every guide</h2><p id="cnt"></p></header><div id="list"></div></section>
+</main>
+
+<main id="guide" hidden>
+<div class="split"><div class="left">
+<div class="open" data-s="-1"><h1>Take an order for a customer</h1><p class="lead">Someone told you what they want. Put the order together for them and send it to their chat. Their yes confirms it.</p><p class="who">In the phone app. For <b>owners, admins, shift managers and cashiers</b>.</p></div>
+<ol id="steps"></ol></div>
+<div class="show pine" id="show"><div class="cam" id="cam"><div class="ph"><div class="scr" id="scr" role="img" aria-label="The Taskiem app, playing this step"><div class="dot" id="dot"></div></div></div></div><div class="bar" id="bar"></div></div></div>
+<section class="know"><h2>When it is not that simple</h2><div id="k1"></div></section>
+<section class="know"><h2>They have already said yes</h2><div id="k2"></div></section>
+<section class="know"><h2>If something goes wrong</h2><div id="k3"></div></section>
+</main>
+<footer class="foot pine"><div class="in">WORDMARK<p>A design sample. The screens are the real app, with made-up names and amounts. “Take an order for a customer” is the one guide written so far.</p></div></footer>
+<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches,W='Take an order for a customer';
+const G=GUIDES;
+const plus='<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg>',arrow='<span aria-hidden="true">→</span>';
+const lk=x=>x===W?`<a href="#take-an-order">${x}</a>`:x;
+const C=[['s0','take an order?','Every order, from first message to the door','Take one yourself, accept the ones that come in, and move each along until it is delivered.',[W,'Accepting and declining','Cancelling and refunds','Giving orders to riders']],
+['money','see what came in?','What came in, and what went out','Today’s money, what is still on its way, and anything that does not add up.',['The Money page','Leaks','Who owes you','Your accountant']],
+['pay','pay my staff?','Pay day, person by person','Prepare the month, get it approved, and see who has not been paid and why.',['Prepare payroll','Approve payroll','Payslips','Account changes']],
+['school','collect school fees?','A whole school term on one screen','What has been collected, who still owes, and results when they are ready.',['Term fees','Debtors and reminders','Report cards','Clearance']],
+['wallet','send money?','A wallet that is just yours','No business needed. Add money, send it, withdraw it and pay bills.',['Your wallet','Send money','Withdraw','Paying with PIN and fingerprint']],
+['voice','ask it out loud?','Ask out loud and hear the answer','Say “how much came in today?” Taskiem shows what it heard, then tells you.',['Talk to Taskiem','What you can say','Voice languages','Voice settings']]];
+$('#ask').innerHTML=C.map((c,i)=>`<i${i?'':' class="on"'}>${c[1]}</i>`).join('');
+$('#chs').innerHTML=C.map(c=>`<section class="ch"><div><h2>${c[2]}</h2><p>${c[3]}</p><ul>${c[4].map(x=>`<li>${x===W?`<a href="#take-an-order">${x}${arrow}</a>`:x}</li>`).join('')}</ul></div><img class="flat" src="${c[0]}.webp" alt="" loading="lazy"></section>`).join('');
+$('#cnt').textContent=G.reduce((n,g)=>n+g[1].length,0)+' guides will cover everything in Taskiem. One is written, to show how each will look.';
+$('#list').innerHTML=G.map((g,i)=>`<details name="g"${i?'':' open'}><summary>${g[0]}<span>${g[1].length}</span></summary><ul class="cols">${g[1].map(x=>`<li>${lk(x)}</li>`).join('')}</ul></details>`).join('');
+// the stage
+let spin=0;const hero=$('.hero'),stageEl=$('.stage');
+const at=()=>Math.max(0,Math.min(C.length,scrollY/innerHeight));
+let S;try{S=TK.stage($('#gl'),C.map(c=>c[0]+'.webp'),{at,spin:()=>spin,still})}catch(e){document.documentElement.classList.add('nogl')}
+if(!still)setInterval(()=>{if(document.hidden||$('#home').hidden||scrollY>innerHeight*.35||document.activeElement===$('#q'))return;const I=$$('#ask i'),a=spin%C.length;spin++;const b=spin%C.length;I.forEach((e,i)=>e.className=i===a?'off':i===b?'on':'')},3200);
+// search
+const hits=$('#hits');
+const find=()=>{const w=$('#q').value.toLowerCase().split(/\W+/).filter(x=>x.length>1&&!['how','do','to','the','an','my','can','in'].includes(x));if(!w.length)return hits.hidden=true;
+ const all=G.flatMap(g=>g[1].map(x=>[x,g[0]])),stem=y=>y.replace(/(ing|s|ed)$/,''),df=w.map(y=>1/(1+all.filter(x=>x[0].toLowerCase().includes(stem(y))).length)),r=all.map(x=>[...x,w.reduce((n,y,i)=>n+(x[0].toLowerCase().includes(stem(y))?4*df[i]:0)+(x[1].toLowerCase().includes(stem(y))?.02:0),0)+(x[0]===W?.001:0)]).filter(x=>x[2]>.01).sort((a,b)=>b[2]-a[2]).slice(0,7);
+ hits.hidden=false;hits.innerHTML=r.length?r.map(x=>x[0]===W?`<a href="#take-an-order">${x[0]}<small>${x[1]}</small></a>`:`<p>${x[0]}<small>Not written yet</small></p>`).join(''):'<p>Nothing found. Try one word, like “refund”.</p>'};
+$('#q').oninput=find;$('#ff').onsubmit=e=>{e.preventDefault();find();const a=hits.querySelector('a:first-child');if(a)location.hash=a.hash};
+addEventListener('click',e=>{if(!e.target.closest('#ff'))hits.hidden=true});
+// the guide
+const X={plus:[346,800],nw:[142,744],who:[170,331],add:[348,368],del:[246,293],send:[195,737]};
+const ST=[['Open Orders and tap <b>+</b>','It is at the bottom right. Then tap <b>New order</b>.','','s0',[['plus','fade','s1'],['nw','push','s2']]],
+['Pick who it is for','People you chatted with last are at the top. For anyone else, type their name in <b>Search customers</b>.','Someone paying in front of you is a sale, not an order. Use Record a sale for them.','s2',[['who','push','s3']]],
+['Tap <b>+</b> beside each thing they want','Tap it again for one more. The total at the bottom keeps count.','Not in your products? Tap <b>Add something not in the list</b> and give it a name and a price.','s3',[['add','cut','s4']]],
+['Say how it gets to them','Choose <b>Delivery</b>, then put in the address and your fee. Or choose <b>They pick it up</b>.','Add a note if you like. It goes to them with the order.','s4',[[null,'up','s5'],['del','cut','s5']]],
+['Tap <b>Send to them to confirm</b>','The button carries their name. The order lands in their chat, and their yes confirms it.','Until then, it stays on your Orders page under Waiting for the customer.','s5',[['send','pop','s6']]]];
+$('#steps').innerHTML=ST.map((s,i)=>`<li class="step" id="step-${i+1}" data-s="${i}"><div class="n">Step ${i+1} of ${ST.length}</div><h2>${s[0]}</h2><p>${s[1]}</p>${s[2]?`<p>${s[2]}</p>`:''}</li>`).join('');
+const acc=(id,a)=>$(id).innerHTML=a.map((x,i)=>`<details><summary>${x[0]}${plus}</summary><p>${x[1]}</p></details>`).join('');
+acc('#k1',[['It comes in sizes','Tap <b>+</b> and pick the size. Each size has its own price.'],['It has no price yet','Tap <b>Give a price</b> under its name. The price is for this order only.'],['They will come for it','Choose <b>They pick it up</b>. If you have more than one shop, tap the one they will go to.']]);
+acc('#k2',[['Confirm it yourself','Tap <b>They’ve already agreed</b> under the big button and say how they are paying. The order is confirmed at once.'],['Send them a pay link','They pay on its page. This shows only if you have a page to pay on.'],['Paid in cash','It is counted in Money now. Tapped by mistake? Tap <b>Undo</b>.'],['Paying by transfer','It is matched to the order when the money comes in.'],['They pay on delivery','They pay at the door. This is only for an order you deliver.'],['I’ll arrange it with them','However the two of you agree.']]);
+acc('#k3',[['“Mama Tunde has an order being worked on”','There is already an unfinished order in that customer’s chat. Tap <b>Open their chat</b>, then finish it or drop it. After that you can start a new one.'],['I can’t find the customer','Only people who have a chat with your business show here. If they are standing in front of you, use Record a sale.'],['I can’t tap + on a product','It says “None left”. Your stock for it is zero, so it can’t go on an order until you record stock coming in.'],['I don’t see New order','You need Orders turned on, and a role that works on orders: owner, admin, shift manager or cashier. Ask the owner if yours is different.']]);
+const scr=$('#scr'),dot=$('#dot'),cam=$('#cam'),show=$('#show'),im={};
+for(let i=0;i<7;i++){const e=new Image();e.alt='';e.dataset.src=`s${i}.webp`;im['s'+i]=e;scr.insertBefore(e,dot)}
+$('#bar').innerHTML=`<button class="pp" id="pp" aria-label="Pause"></button>`+ST.map((s,i)=>`<button aria-label="Step ${i+1}" data-go="${i}"><i></i></button>`).join('');
+const segs=$$('#bar [data-go] i'),ic=p=>$('#pp').innerHTML=p?'<svg width="16" height="16" fill="currentColor"><path d="M4 2l10 6-10 6z"/></svg>':'<svg width="16" height="16" fill="currentColor"><rect x="3" y="2" width="3.500" height="12" rx="1"/><rect x="9.500" y="2" width="3.500" height="12" rx="1"/></svg>';
+let run=0,paused=still,cur=null,mode=null;ic(paused);$('#pp').setAttribute('aria-label',paused?'Play':'Pause');
+const E={duration:620,easing:'cubic-bezier(.22,.8,.2,1)',fill:'both'};
+const only=n=>{for(const k in im){im[k].getAnimations().forEach(a=>a.cancel());im[k].style.cssText=k===n?'visibility:visible':''}cur=n};
+const look=(p,z=1)=>{const ph=$('.ph'),H=show.clientHeight,h=ph.offsetHeight,small=h>H-90;const y=p?p[1]/844:.12;let ty=0;if(small){z=1;ty=Math.min(scrollY<60?84:26,Math.max(H-h-64,H*.46-y*h))}
+ cam.style.transform=small?`translateY(${ty}px)`:`translate(${p?-(p[0]/390-.5)*ph.offsetWidth*(z-1):0}px,${p?-(y-.5)*h*(z-1):0}px) scale(${z})`};
+const wait=(ms,id)=>new Promise((ok,no)=>{let left=ms,t=performance.now();const f=n=>{if(id!==run)return no('x');if(!paused)left-=n-t;t=n;left<=0?ok():requestAnimationFrame(f)};requestAnimationFrame(f)});
+const move=(k,n)=>{const a=im[cur],b=im[n];if(cur===n)return;b.style.visibility='visible';const T={push:[[{transform:'none'},{transform:'translateX(-26%)',filter:'brightness(.82)'}],[{transform:'translateX(100%)'},{transform:'none'}],1],pop:[[{transform:'none'},{transform:'translateX(100%)'}],[{transform:'translateX(-26%)',filter:'brightness(.82)'},{transform:'none',filter:'none'}],0],fade:[[{opacity:1},{opacity:1}],[{opacity:0},{opacity:1}],1],up:[[{opacity:1},{opacity:1}],[{opacity:0,transform:'translateY(5%)'},{opacity:1,transform:'none'}],1],cut:[[{opacity:1},{opacity:1}],[{opacity:0},{opacity:1}],1]}[k];
+ a.style.zIndex=T[2]?1:2;b.style.zIndex=T[2]?2:1;const o={...E,duration:k==='cut'?160:k==='fade'?320:620};a.animate(T[0],o);b.animate(T[1],o).finished.then(()=>{if(cur===n)only(n)}).catch(()=>{});cur=n};
+const tap=async(p,id)=>{dot.style.left=p[0]/3.900+'%';dot.style.top=p[1]/8.440+'%';dot.style.background=p===X.plus||p===X.send?'#c8f169':'#101613';
+ dot.animate([{opacity:0,transform:'scale(1.9)'},{opacity:.42,transform:'scale(1)',offset:.55},{opacity:.62,transform:'scale(.74)',offset:.75},{opacity:0,transform:'scale(1.7)'}],{duration:1050,easing:'ease-out'});await wait(760,id)};
+async function step(i,id,first){const s=ST[i];if(first||cur!==s[3])only(s[3]);const n=s[4].length;look(s[4][0][0]?X[s[4][0][0]]:null,1.06);await wait(950,id);
+ for(let j=0;j<n;j++){const [t,k,to]=s[4][j];segs[i].style.setProperty('--p',(j+.4)/n);if(t){look(X[t],1.12);await wait(320,id);await tap(X[t],id)}move(k,to);segs[i].style.setProperty('--p',(j+1)/n);look(t?X[t]:X.del,1.04);await wait(j<n-1?1000:300,id)}look(i===4?[195,690]:null,1);await wait(1500,id)}
+async function play(m){if(m===mode)return;mode=m;const id=++run;dot.getAnimations().forEach(a=>a.cancel());segs.forEach((e,i)=>e.style.setProperty('--p',i<m?1:0));
+ if(still){only(ST[Math.max(0,m)][3]);const t=ST[Math.max(0,m)][4][0][0]||'del';look(X[t]);dot.style.cssText=`opacity:.35;left:${X[t][0]/3.900}%;top:${X[t][1]/8.440}%`;return}
+ try{for(;;){if(m<0){segs.forEach(e=>e.style.setProperty('--p',0));for(let i=0;i<ST.length;i++)await step(i,id,!i)}else{segs[m].style.setProperty('--p',0);await step(m,id,true)}}}catch(e){if(e!=='x')throw e}}
+$('#bar').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='pp'){paused=!paused;ic(paused);b.setAttribute('aria-label',paused?'Play':'Pause')}else{const t=$('#step-'+(+b.dataset.go+1)),m=innerWidth<=900;scrollTo({top:t.getBoundingClientRect().top+scrollY-(m?innerHeight*.54:(innerHeight-t.offsetHeight)/2),behavior:still?'auto':'smooth'})}};
+const pick=()=>{if($('#guide').hidden)return;const y=innerWidth<=900?innerHeight*.72:innerHeight*.5;let b=null;for(const e of $$('[data-s]')){const r=e.getBoundingClientRect();if(r.top<=y)b=e}b=b||$('[data-s]');$$('.step').forEach(e=>e.classList.toggle('on',e===b));play(+b.dataset.s)};
+const bar=()=>{const g=!$('#guide').hidden,el=g?null:stageEl;$('#top').classList.toggle('solid',!g&&el.getBoundingClientRect().bottom<50);$('#top').style.setProperty('--sc',scrollY>60?1:0);show.style.setProperty('--hd',scrollY<60?1:0)};
+addEventListener('scroll',()=>{bar();pick()},{passive:true});addEventListener('resize',()=>{mode=null;pick()});
+const route=()=>{const g=location.hash==='#take-an-order';$('#guide').hidden=!g;$('#home').hidden=g;document.body.classList.toggle('guide',g);hits.hidden=true;run++;mode=null;
+ if(g){for(const k in im)if(!im[k].src)im[k].src=im[k].dataset.src;scrollTo(0,0);pick()}else if(location.hash==='#guides')$('#guides').scrollIntoView();else scrollTo(0,0);bar();S&&S.go()};
+addEventListener('hashchange',route);route()}
+</script></body></html>

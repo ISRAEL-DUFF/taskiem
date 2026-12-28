@@ -3,7 +3,8 @@
 // index.html is written for the claude.ai viewer, which adds <!doctype html>, <head> and <body>,
 // so it is wrapped in a full document here. A version's other pages (v3's schools.html) are
 // full documents already and are copied beside it, so the links between them work.
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+// v7's index.html is a full document too, with its script and pictures beside it.
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, existsSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,6 +16,11 @@ for (const v of readdirSync(here).filter(d => /^v\d+$/.test(d)).sort()) {
   if (!existsSync(join(dir, 'index.html'))) continue;
   const out = join(here, 'dist', v);
   mkdirSync(out, { recursive: true });
+  if (/^<!doctype/i.test(readFileSync(join(dir, 'index.html'), 'utf8'))) {
+    cpSync(dir, out, { recursive: true, filter: f => f !== join(dir, 'src') });
+    console.log(`dist/${v}/index.html`);
+    continue;
+  }
   writeFileSync(join(out, 'index.html'), head + readFileSync(join(dir, 'index.html'), 'utf8') + '\n</body>\n</html>\n');
   console.log(`dist/${v}/index.html`);
   for (const f of readdirSync(dir).filter(f => f.endsWith('.html') && f !== 'index.html' && !f.endsWith('-src.html') && f !== 'src.html')) {
