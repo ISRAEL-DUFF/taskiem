@@ -843,6 +843,10 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .ops-needs li { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--border); }
 .ops-needs li:first-child { border-top: 0; }
 .ops-needs li > :first-child { font-weight: 500; justify-self: start; }
+.ops-passkeys, .ops-codes { list-style: none; margin: 12px 0; padding: 0; }
+.ops-passkeys li { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--border); }
+.ops-passkeys strong { overflow-wrap: anywhere; }
+.ops-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 20px; font-family: var(--mono, monospace); }
 .ops-bar .bar { opacity: 0.55; }
 .ops-bar.on .bar { opacity: 1; }
 .ops-look, .ops-bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

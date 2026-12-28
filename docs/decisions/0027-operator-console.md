@@ -1,6 +1,6 @@
 # 0027 — An operator identity apart from tenants, a console on it, and a platform audit chain
 
-Date: 2026-10-08 · Amended by [0078](0078-staff-roles-and-two-people.md) (roles, staff managed in the console by two Owners, sessions of four hours) and [0079](0079-what-staff-see-of-a-business.md) (what a business's page shows) · Status: Accepted (who gets operator accounts and the SSO issuer pending P4-X1, P4-X2)
+Date: 2026-10-08 · Amended by [0078](0078-staff-roles-and-two-people.md) (roles, staff managed in the console by two Owners, sessions of four hours), [0079](0079-what-staff-see-of-a-business.md) (what a business's page shows) and [0083](0083-staff-keep-their-own-ways-in.md) (lost passkeys, recovery codes, the lock) · Status: Accepted (who gets operator accounts and the SSO issuer pending P4-X1, P4-X2)
 
 ## Context
 

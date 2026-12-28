@@ -98,17 +98,28 @@ func (s *Server) opsRoutes(r chi.Router) {
 	r.Post("/auth/enrol", s.opsEnrol)
 	r.Get("/auth/sso/start", s.opsSSOStart)
 	r.Get("/auth/sso/callback", s.opsSSOCallback)
+	r.Post("/auth/recover", s.opsRecover) // an Owner's recovery code (ops_account.go)
 	r.Group(func(r chi.Router) {
 		r.Use(s.operatorAuth, s.opsAllowed, s.opsRecordViews)
 		r.Get("/me", s.opsMe)
 		r.Post("/auth/logout", s.opsLogout)
 		r.Post("/step-up/options", s.opsStepUpOptions)
+		r.Post("/auth/lock", s.opsLock) // half an hour without use (ops_account.go)
+		r.Post("/auth/unlock/options", s.opsUnlockOptions)
+		r.Post("/auth/unlock", s.opsUnlock)
+		r.Get("/account", s.opsAccountMine) // one's own passkeys and ways back in
+		r.Post("/account/passkeys/options", s.opsPasskeyOptions)
+		r.Post("/account/passkeys", s.opsPasskeyAdd)
+		r.Post("/account/passkeys/{id}/remove", s.opsPasskeyRemove)
+		r.Post("/account/codes", s.opsCodes)
+		r.Post("/account/sessions/end", s.opsSessionsEnd)
 		r.Get("/requests", s.opsRequests) // what takes two people (ops_requests.go)
 		r.Post("/requests", s.opsAsk)
 		r.Post("/requests/{id}/{decision}", s.opsDecide)
 		r.Get("/staff", s.opsStaff) // who works here (ops_staff.go)
 		r.Post("/staff/{id}/off", s.opsStaffOff)
 		r.Post("/staff/{id}/link", s.opsStaffLink)
+		r.Post("/staff/{id}/reset", s.opsStaffReset)
 		r.Get("/catalogue/queue", s.opsQueue)
 		r.Get("/catalogue/submissions/{id}", s.opsSubmission)
 		r.Post("/catalogue/submissions/{id}/review", s.opsReview)
@@ -116,6 +127,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/catalogue/publishers", s.opsPublishers)
 		r.Post("/catalogue/publishers/{slug}/{action}", s.opsPublisherAction)
 		r.Get("/catalogue/reviewers", s.opsReviewers)
+		r.Post("/catalogue/reviewers", s.opsSetReviewer)
 		r.Get("/status/incidents", s.opsIncidents)
 		r.Post("/status/incidents", s.opsOpenIncident)
 		r.Post("/status/incidents/{id}/updates", s.opsUpdateIncident)
@@ -175,7 +187,7 @@ func (s *Server) opsOn(next http.Handler) http.Handler {
 func (s *Server) opsRecordViews(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		self := strings.HasSuffix(path, "/ops/me") || strings.HasSuffix(path, "/ops/audit/export") ||
+		self := strings.HasSuffix(path, "/ops/me") || strings.HasSuffix(path, "/ops/account") || strings.HasSuffix(path, "/ops/audit/export") ||
 			strings.Contains(path, "/ops/tenants/")
 		if r.Method == http.MethodGet && !self {
 			o := operatorFrom(r.Context())
@@ -206,9 +218,9 @@ func (s *Server) operatorAuth(next http.Handler) http.Handler {
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
 			return
 		}
-		o := Operator{token: c.Value}
-		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at, roles FROM taskiem_ops_session($1)`, ops.HashToken(c.Value)).
-			Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt, &o.Roles)
+		o, locked := Operator{token: c.Value}, false
+		err = s.Store.Pool.QueryRow(r.Context(), `SELECT operator_id, email, name, auth_method, expires_at, roles, locked FROM taskiem_ops_session_use($1, make_interval(secs => $2))`,
+			ops.HashToken(c.Value), ops.IdleLock.Seconds()).Scan(&o.ID, &o.Email, &o.Name, &o.AuthMethod, &o.ExpiresAt, &o.Roles, &locked)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.clearOpsCookie(w)
 			writeErr(w, http.StatusUnauthorized, "operator sign-in required")
@@ -220,6 +232,10 @@ func (s *Server) operatorAuth(next http.Handler) http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get(csrfHeader) == "" {
 			writeErr(w, http.StatusForbidden, "missing "+csrfHeader+" header")
+			return
+		}
+		if locked && !opsWhileLocked[strings.TrimPrefix(r.URL.Path, opsCookiePath)] {
+			writeJSON(w, http.StatusLocked, map[string]any{"error": "The console locked because it was not used for a while. Open it again with your passkey.", "locked": true, "email": o.Email})
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), operatorCtxKey{}, &o)))
@@ -251,7 +267,7 @@ func (s *Server) opsMe(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can, "alone": st.Alone})
+	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can, "alone": st.Alone, "lock_minutes": int(ops.IdleLock.Minutes())})
 }
 
 // --- sessions ---
@@ -435,7 +451,7 @@ func (s *Server) opsPasskeyLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"operator_id": operator})
 }
 
-// --- enrolment (a one-time link from taskiem operators add|enrol) ---
+// --- enrolment (a one-time link: an invitation, a lost passkey, a recovery code) ---
 
 type enrolReq struct {
 	Token      string          `json:"token"`
@@ -459,27 +475,35 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 	}
 	id, email, name, err := s.enrolment(r, req.Token)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid: it was used, it expired, or the operator is disabled; ask for a new one (taskiem operators enrol)")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid: it was used, it expired, or the account is turned off; ask an Owner for a new one")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_credential_ids($1)`, id)
+	pk, err := s.opsCreation(r.Context(), id, email, name, "")
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"email": email, "publicKey": pk})
+}
+
+// opsCreation is what a browser needs to make operator id a new passkey.
+// scope is "" for one from a link.
+func (s *Server) opsCreation(ctx context.Context, id uuid.UUID, email, name, scope string) (map[string]any, error) {
+	rows, err := s.Store.Pool.Query(ctx, `SELECT * FROM taskiem_ops_credential_ids($1)`, id)
+	if err != nil {
+		return nil, err
 	}
 	existing, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
-	ch, err := s.opsChallenge(r.Context(), "enrol", &id, "")
+	ch, err := s.opsChallenge(ctx, "enrol", &id, scope)
 	if err != nil {
-		s.fail(w, r, err)
-		return
+		return nil, err
 	}
 	exclude := make([]any, len(existing))
 	for i, c := range existing {
@@ -492,7 +516,7 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 	if name == "" {
 		name = email
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"email": email, "publicKey": map[string]any{
+	return map[string]any{
 		"challenge":              b64.EncodeToString(ch),
 		"rp":                     map[string]any{"id": s.WebAuthn.RPID, "name": s.WebAuthn.RPName},
 		"user":                   map[string]any{"id": b64.EncodeToString(id[:]), "name": email, "displayName": name + " (Taskiem operator)"},
@@ -501,7 +525,35 @@ func (s *Server) opsEnrolOptions(w http.ResponseWriter, r *http.Request) {
 		"attestation":            "none",
 		"excludeCredentials":     exclude,
 		"timeout":                60000,
-	}})
+	}, nil
+}
+
+// opsRegistered is the new passkey in c, made for operator id and scope.
+func (s *Server) opsRegistered(ctx context.Context, c credentialJSON, id uuid.UUID, scope string) (*webauthn.Credential, error) {
+	_, clientData, err := c.decode()
+	if err != nil {
+		return nil, err
+	}
+	att, err := b64.DecodeString(c.Response.AttestationObject)
+	if err != nil {
+		return nil, fmt.Errorf("%w: bad attestationObject", errBadRequest)
+	}
+	ch, err := s.opsTakeChallenge(ctx, clientData, "enrol", &id, scope)
+	if err != nil {
+		return nil, err
+	}
+	return s.WebAuthn.VerifyRegistration(ch, clientData, att)
+}
+
+// passkeyName is the name someone gave a passkey, to 64 characters.
+func passkeyName(name string) string {
+	if name = strings.TrimSpace(name); name == "" {
+		return "Passkey"
+	}
+	if c := []rune(name); len(c) > 64 {
+		name = string(c[:64])
+	}
+	return name
 }
 
 func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
@@ -519,40 +571,19 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 	}
 	id, email, _, err := s.enrolment(r, req.Token)
 	if errors.Is(err, pgx.ErrNoRows) {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask for a new one")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask an Owner for a new one")
 		return
 	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	_, clientData, err := req.Credential.decode()
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	att, err := b64.DecodeString(req.Credential.Response.AttestationObject)
-	if err != nil {
-		s.fail(w, r, fmt.Errorf("%w: bad attestationObject", errBadRequest))
-		return
-	}
-	ch, err := s.opsTakeChallenge(r.Context(), clientData, "enrol", &id, "")
+	cred, err := s.opsRegistered(r.Context(), *req.Credential, id, "")
 	if err != nil {
 		s.passkeyFail(w, r, err)
 		return
 	}
-	cred, err := s.WebAuthn.VerifyRegistration(ch, clientData, att)
-	if err != nil {
-		s.passkeyFail(w, r, err)
-		return
-	}
-	name := strings.TrimSpace(req.Name)
-	if name == "" {
-		name = "Passkey"
-	}
-	if len(name) > 64 {
-		name = name[:64]
-	}
+	name := passkeyName(req.Name)
 	var ok bool
 	err = s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_ops_enrol_complete($1, $2, $3, $4, $5, $6, $7, $8, $9)`, ops.HashToken(req.Token), id,
 		cred.ID, cred.PublicKey, cred.Alg, int64(cred.SignCount), cred.AAGUID, cred.BackupEligible, name).Scan(&ok)
@@ -566,7 +597,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !ok {
-		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask for a new one")
+		writeErr(w, http.StatusUnauthorized, "this enrolment link is not valid any more; ask an Owner for a new one")
 		return
 	}
 	if err := ops.Audit(r.Context(), s.Store.Pool, "operator:"+email, "operator.passkey.add", email,
@@ -607,8 +638,14 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.request.ask          <kind>/<target>
 //	ops.request.approve, ops.request.refuse, ops.request.withdraw
 //	                         <request id>
-//	ops.staff.off, ops.staff.link
+//	ops.staff.off, ops.staff.link, ops.staff.reset
 //	                         <operator id>
+//	ops.reviewer.add, ops.reviewer.remove
+//	                         <email, lower case>
+//	ops.account.passkey.add, ops.account.codes, ops.account.sessions.end
+//	                         self
+//	ops.account.passkey.remove
+//	                         <the passkey's id on Your account>
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
 //	                         <agent id>
@@ -624,7 +661,8 @@ var opsStepUpOps = map[string]bool{
 	"ops.tenant.suspend": true, "ops.tenant.resume": true,
 	"ops.plan.trial": true, "ops.plan.give": true, "ops.plan.change": true, "ops.limit.raise": true, "ops.limit.end": true,
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
-	"ops.staff.off": true, "ops.staff.link": true,
+	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
+	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 
@@ -632,7 +670,6 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 	if !s.passkeysOn(w) {
 		return
 	}
-	o := operatorFrom(r.Context())
 	var req struct {
 		Operation string `json:"operation"`
 		Target    string `json:"target"`
@@ -645,6 +682,13 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: name the operation and its target this passkey confirms (operation, target)", errBadRequest))
 		return
 	}
+	s.opsAssertOptions(w, r, req.Operation, req.Target)
+}
+
+// opsAssertOptions asks the signed-in operator for one of their passkeys,
+// for op on target only.
+func (s *Server) opsAssertOptions(w http.ResponseWriter, r *http.Request, op, target string) {
+	o := operatorFrom(r.Context())
 	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_credential_ids($1)`, o.ID)
 	if err != nil {
 		s.fail(w, r, err)
@@ -656,10 +700,10 @@ func (s *Server) opsStepUpOptions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(ids) == 0 {
-		s.fail(w, r, fmt.Errorf("%w: you have no passkey: every operator write needs one (taskiem operators enrol)", errForbidden))
+		s.fail(w, r, fmt.Errorf("%w: you have no passkey, and every change needs one: ask an Owner to send you a link", errForbidden))
 		return
 	}
-	ch, err := s.opsChallenge(r.Context(), "step_up", &o.ID, stepUpScope(req.Operation, req.Target))
+	ch, err := s.opsChallenge(r.Context(), "step_up", &o.ID, stepUpScope(op, target))
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -7,7 +7,61 @@ import { assertFrom, createFrom, type CreationJSON, type RequestJSON } from "../
 import type { Card, Image, Item, Storefront } from "../lib/storefront";
 import type { Finding, Verification } from "../lib/trust";
 
+/** While the console is locked, requests wait here and go on once it opens. */
+let locked: { opened: Promise<boolean>; settle: (ok: boolean) => void } | null = null;
+/** How the last lock ended: an answer to something sent before it did is not
+ * a new one. */
+let ended = { n: 0, ok: true };
+
+function lock(email: string): Promise<boolean> {
+  if (!locked) {
+    let settle: (ok: boolean) => void = () => {};
+    const opened = new Promise<boolean>((r) => (settle = r));
+    locked = { opened, settle };
+  }
+  window.dispatchEvent(new CustomEvent("taskiem:ops-locked", { detail: email }));
+  return locked.opened;
+}
+
+/** The console is open again, or (ok false) its person signed out instead. */
+export function opsUnlocked(ok: boolean) {
+  locked?.settle(ok);
+  locked = null;
+  ended = { n: ended.n + 1, ok };
+  window.dispatchEvent(new Event("taskiem:ops-unlocked"));
+}
+
+/** Locks this session here and on the server. */
+export async function opsLockNow() {
+  if (locked) return;
+  void lock("");
+  await opsPost("/auth/lock").catch(() => {}); // offline: the server's own half hour ends it
+}
+
+export async function opsUnlock() {
+  const { publicKey } = await opsPost<{ publicKey: RequestJSON }>("/auth/unlock/options");
+  await opsPost("/auth/unlock", { step_up: { passkey: await assertFrom(publicKey) } });
+  opsUnlocked(true);
+}
+
+/** Whether the session is open, which counts as using it. With show, one
+ * that is locked shows so. */
+export async function opsProbe(show: boolean): Promise<boolean> {
+  try {
+    const res = await fetch("/v1/ops/me", { credentials: "same-origin" });
+    if (res.status === 423 && show) void lock("");
+    if (res.status === 401) {
+      opsUnlocked(false);
+      window.dispatchEvent(new Event("taskiem:ops-unauthorised"));
+    }
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function opsApi<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
+  const sent = ended.n;
   const res = await fetch(`/v1/ops${path}`, {
     method,
     credentials: "same-origin",
@@ -23,6 +77,10 @@ export async function opsApi<T = unknown>(method: string, path: string, body?: u
     data = { error: text };
   }
   if (!res.ok) {
+    if (res.status === 423 && data.locked) {
+      if (sent !== ended.n ? ended.ok : await lock(typeof data.email === "string" ? data.email : "")) return opsApi<T>(method, path, body);
+      throw new ApiError(401, "You signed out.");
+    }
     if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("taskiem:ops-unauthorised"));
     throw new ApiError(res.status, (data.error as string) ?? res.statusText, [], data);
   }
@@ -50,6 +108,12 @@ export async function opsEnrol(token: string, name: string) {
   await opsPost("/auth/enrol", { token, name, credential: await createFrom(publicKey) });
 }
 
+/** A spare passkey, confirmed with one they have. */
+export async function opsAddPasskey(name: string) {
+  const { publicKey } = await withStepUp<{ publicKey: CreationJSON }>("ops.account.passkey.add", "self", "/account/passkeys/options", {});
+  await opsPost("/account/passkeys", { name, credential: await createFrom(publicKey) });
+}
+
 // --- response shapes ---
 
 export type OpsRole = "owner" | "support" | "finance" | "moderator" | "engineer" | "content" | "read_only";
@@ -61,6 +125,8 @@ export interface OpsMe {
   can: string[];
   /** An Owner nobody else could approve for (docs/operator-console.md#one-owner). */
   alone: boolean;
+  /** How long the console goes unused before it locks. */
+  lock_minutes: number;
 }
 
 /** One of Taskiem's staff (GET /staff). */
@@ -115,6 +181,8 @@ export interface OpsAsked {
   goes_at: string | null;
   /** What happened to an invited person's sign-in link. */
   link?: string;
+  /** The link itself, for an Owner who is alone when it was not emailed. */
+  link_url?: string;
 }
 
 export interface QueueItem {

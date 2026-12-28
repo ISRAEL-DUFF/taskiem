@@ -3,13 +3,14 @@
 // their own. Its own minimal layout over the same design tokens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api";
 import { Icon } from "../icons";
 import { passkeysSupported } from "../passkeys";
 import { ErrorBox, Field, useAction, useFocusTrap, useScrollableTables } from "../ui";
 import { opsEnrol, opsGet, opsPasskeySignIn, opsPost, type OpsMe } from "./client";
 import { AloneContext, CanContext } from "./can";
+import { LockScreen, useIdleLock } from "./Lock";
 import { landing, menuFor, opens, PAGES } from "./menu";
 import { roleNames } from "./roles";
 import { Toaster } from "../toast";
@@ -59,7 +60,24 @@ function OpsShell() {
     return () => window.removeEventListener("taskiem:ops-unauthorised", onOut);
   }, []);
 
+  // Locked: null when open, else who is signed in ("" when that is not known).
+  const [locked, setLocked] = useState<string | null>(null);
+  useEffect(() => {
+    const onLock = (e: Event) => setLocked((was) => (e as CustomEvent<string>).detail || was || "");
+    const onOpen = () => setLocked(null);
+    window.addEventListener("taskiem:ops-locked", onLock);
+    window.addEventListener("taskiem:ops-unlocked", onOpen);
+    return () => {
+      window.removeEventListener("taskiem:ops-locked", onLock);
+      window.removeEventListener("taskiem:ops-unlocked", onOpen);
+    };
+  }, []);
+  useIdleLock(me?.lock_minutes ?? 30, !!me && locked === null);
+
   if (loc.pathname === "/ops/enrol") return <Enrol onDone={refresh} />;
+  if (loc.pathname === "/ops/recover") return <Recover />;
+  const lock = locked !== null && <LockScreen email={locked || me?.operator.email || ""} onSignOut={() => setMe(null)} />;
+  if (lock && !me) return lock;
   if (me === undefined && failed) {
     return (
       <main className="login card">
@@ -76,7 +94,15 @@ function OpsShell() {
     return loc.pathname === "/ops/login" ? <OpsLogin onDone={refresh} from={from} /> : <Navigate to="/ops/login" replace state={{ from: loc.pathname + loc.search }} />;
   }
   if (loc.pathname === "/ops/login") return <Navigate to={landing(from, me.can)} replace />;
-  return <SignedIn me={me} onSignOut={() => setMe(null)} />;
+  // What was open stays as it was, out of sight, until the passkey is proved.
+  return (
+    <>
+      {lock}
+      <div style={{ display: lock ? "none" : "contents" }}>
+        <SignedIn me={me} onSignOut={() => setMe(null)} />
+      </div>
+    </>
+  );
 }
 
 /** A session's length as a person says it: 4 hours, 90 minutes. */
@@ -126,11 +152,50 @@ function OpsLogin({ onDone, from }: { onDone: () => Promise<void>; from: unknown
       {config && (
         <p className="hint">You stay signed in for {stay(config.session_minutes)}. Every change asks for your passkey again.</p>
       )}
+      <p className="hint">
+        Lost your passkey? Ask an Owner to replace it, or <Link to="/ops/recover">use a recovery code</Link> if you are one.
+      </p>
     </main>
   );
 }
 
-/** Enrolment from the one-time link `taskiem operators add|enrol` prints
+/** An Owner's way back when every passkey is lost: a code, for a new one. */
+function Recover() {
+  const navigate = useNavigate();
+  const [f, setF] = useState({ email: "", code: "" });
+  const act = useAction();
+  return (
+    <main className="login card">
+      <h1>Use a recovery code</h1>
+      <p>Owners make these codes on Your account. One code lets you make one new passkey, and then it is used up.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => {
+            const { token } = await opsPost<{ token: string }>("/auth/recover", { email: f.email.trim(), code: f.code });
+            navigate(`/ops/enrol#${token}`, { replace: true });
+          }, false);
+        }}
+      >
+        <Field label="Work email">
+          <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={254} required autoComplete="username" />
+        </Field>
+        <Field label="Recovery code">
+          <input value={f.code} onChange={(e) => setF({ ...f, code: e.target.value })} maxLength={40} required autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH-IJKL-MNOP" />
+        </Field>
+        <ErrorBox error={act.error} />
+        <button className="primary" type="submit" disabled={act.busy || !f.email.trim() || !f.code.trim()} style={{ width: "100%" }}>
+          Continue
+        </button>
+      </form>
+      <p className="hint">
+        Not an Owner? Ask one to replace your passkey. <Link to="/ops/login">Back to signing in</Link>
+      </p>
+    </main>
+  );
+}
+
+/** Enrolment from a one-time link, or a recovery code
  * (the token is in the URL fragment, never sent to a server by itself). */
 function Enrol({ onDone }: { onDone: () => Promise<void> }) {
   const navigate = useNavigate();
@@ -242,6 +307,9 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
             </span>
             <div>
               <span style={{ color: "var(--text)", fontWeight: 500, overflowWrap: "anywhere" }}>{who}</span>
+              <div>
+                <Link to="/ops/account">Your account</Link>
+              </div>
               <div>{[roleNames(me.operator.roles), me.reviewer ? "Connector reviewer" : ""].filter(Boolean).join(", ")}</div>
               <div>Signed in until {new Date(me.operator.expires_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>
             </div>

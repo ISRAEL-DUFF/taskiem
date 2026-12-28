@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type OpsMe, type OpsRequest, type OpsRole, type OpsStaff } from "./client";
+import { opsGet, withStepUp, type OpsAsked, type OpsMe, type OpsRequest, type OpsRole, type OpsStaff } from "./client";
 import { ask, askedWords, linkNote } from "./Requests";
 import { ROLES, roleNames } from "./roles";
 
@@ -57,7 +57,7 @@ export function Staff({ me }: { me: OpsMe }) {
         </div>
       )}
       {asked && (
-        <div className="notice" role="status">
+        <div className="notice" role="status" style={{ overflowWrap: "anywhere" }}>
           {asked}
         </div>
       )}
@@ -111,6 +111,9 @@ function RolePicker({ value, onChange }: { value: OpsRole[]; onChange: (v: OpsRo
   );
 }
 
+/** What happened to a new link (api/ops_staff.go giveEnrolLink). */
+type NewLink = Pick<OpsAsked, "link" | "link_url">;
+
 const WAITS = "Asked. Another Owner approves it in Requests.";
 
 function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: boolean; onClose: () => void; onDone: (msg: string) => void }) {
@@ -125,7 +128,7 @@ function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: 
         e.preventDefault();
         void act.run(async () => {
           const out = await ask("staff.invite", email, f.reason.trim(), { name: f.name.trim(), roles });
-          onDone(askedWords(out, linkNote(email, out.link), WAITS));
+          onDone(askedWords(out, linkNote(email, out.link, out.link_url), WAITS));
         }, false);
       }}
     >
@@ -133,7 +136,9 @@ function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: 
       <p className="hint">
         {canMail
           ? `${alone ? "They" : "Once another Owner approves, they"} get an email with a link to make their passkey. It works once, for 24 hours.`
-          : "Taskiem cannot send email yet. Someone with access to the server makes their sign-in link: taskiem operators enrol EMAIL"}
+          : alone
+            ? "Taskiem cannot send email yet, so you get their sign-in link to hand over yourself."
+            : "Taskiem cannot send email yet, so nobody would get their sign-in link. Send it from here once it can."}
       </p>
       <Field label="Name">
         <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={100} required autoComplete="off" />
@@ -159,13 +164,14 @@ function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: 
 }
 
 function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; mine: boolean; alone: boolean; approvable: boolean; canMail: boolean; onDone: (msg: string) => void }) {
-  const [open, setOpen] = useState<"" | "roles" | "off">("");
+  const [open, setOpen] = useState<"" | "roles" | "off" | "reset">("");
   const [roles, setRoles] = useState<OpsRole[]>(p.roles);
   const [reason, setReason] = useState("");
   const act = useAction();
   const name = p.name || p.email;
-  const never = p.passkeys === 0 && !p.sso;
-  const show = (what: "roles" | "off") => {
+  const never = p.passkeys === 0;
+  const linked = canMail || alone;
+  const show = (what: "roles" | "off" | "reset") => {
     setOpen(what);
     setRoles(p.roles);
     setReason("");
@@ -175,6 +181,8 @@ function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; 
     setOpen("");
     onDone(msg);
   };
+  const newLink = (out: NewLink) =>
+    out.link === "sent" ? `A new link is on its way to ${p.email}.` : out.link_url ? linkNote(p.email, out.link, out.link_url) : `The email to ${p.email} was not sent. Try again with a new link.`;
   const same = roles.length === p.roles.length && roles.every((r) => p.roles.includes(r));
   return (
     <article className="card" style={{ marginTop: 16 }} data-testid="ops-staff" aria-label={name}>
@@ -186,19 +194,24 @@ function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; 
         {p.name && <>{p.email} · </>}
         <strong>{roleNames(p.roles) || "No role"}</strong>
       </p>
-      <p className="hint">{never ? "Has not made a passkey yet" : p.last_sign_in ? `Last sign-in: ${fmtTime(p.last_sign_in)}` : "Has not signed in yet"}</p>
+      <p className="hint">{never && !p.sso ? "Has no passkey yet" : p.last_sign_in ? `Last sign-in: ${fmtTime(p.last_sign_in)}` : "Has not signed in yet"}</p>
       {!mine && !approvable && p.roles.includes("owner") && (
         <p className="hint">Changing their roles needs a third Owner to approve it. You can turn them off instead.</p>
       )}
       {!mine && !open && (
         <div className="row">
           {approvable && <button onClick={() => show("roles")}>Change roles</button>}
-          {never && canMail && (
+          {!never && linked && <button onClick={() => show("reset")}>Replace a lost passkey</button>}
+          {never && linked && (
             <button
               disabled={act.busy}
-              onClick={() => void act.run(() => withStepUp("ops.staff.link", p.id, `/staff/${p.id}/link`, {}), `A new link is on its way to ${p.email}.`)}
+              onClick={() =>
+                void act.run(async () => {
+                  finish(newLink(await withStepUp<NewLink>("ops.staff.link", p.id, `/staff/${p.id}/link`, {})));
+                }, false)
+              }
             >
-              Email a new link
+              {canMail ? "Email a new link" : "Make a new link"}
             </button>
           )}
           <button className="danger" onClick={() => show("off")}>
@@ -223,6 +236,31 @@ function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; 
           <div className="row">
             <button className="primary" disabled={act.busy || same || !roles.length || !reason.trim()}>
               {alone ? "Change with passkey" : "Ask with passkey"}
+            </button>
+            <button type="button" onClick={() => setOpen("")}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {open === "reset" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              finish(newLink(await withStepUp<NewLink>("ops.staff.reset", p.id, `/staff/${p.id}/reset`, { reason: reason.trim() })));
+            }, false);
+          }}
+        >
+          <p>
+            Be sure it is {name} who asked: speak to them. Every passkey they have stops working and they are signed out at once. They get a link to make a new one.
+          </p>
+          <Field label="Why (kept in the platform audit)">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </Field>
+          <div className="row">
+            <button className="primary" disabled={act.busy || !reason.trim()}>
+              Replace with passkey
             </button>
             <button type="button" onClick={() => setOpen("")}>
               Cancel

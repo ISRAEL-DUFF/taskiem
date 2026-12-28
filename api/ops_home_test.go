@@ -152,7 +152,7 @@ func TestHomeNeeds(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO operator_requests (kind, target, target_name, detail, reason, asked_by, expires_at) SELECT 'business.suspend', $1::text, 'Busy Ltd', '{}', 'Scam', id, now() + interval '1 day' FROM operators WHERE email = 'support@taskiem.test'`, id["Busy"])
-	is("an Owner", needs(owner), "money_alarms 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
+	is("an Owner", needs(owner), "money_alarms 1", "no_spare 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
 	is("Support", needs(support), "trials_ending 1", "trials_stuck 1", "unpaid 1") // not their own request
 	is("an Engineer", needs(engineer))
 	for role, want := range map[ops.Role][]string{
@@ -187,7 +187,7 @@ func TestHomeNeeds(t *testing.T) {
 		INSERT INTO people_appeals (id, action_id, person_id, text) SELECT gen_random_uuid(), id, person_id, 'It was not me' FROM m`)
 	exec(`INSERT INTO explore_featured (id, business, until, created_by) VALUES (gen_random_uuid(), $1, now() + interval '3 days', 'x')`, id["Busy"])
 	is("Support, data requests", needs(support), "data_requests 2", "trials_ending 1", "trials_stuck 1", "unpaid 1")
-	is("the Owner who recorded the lawful request", needs(owner), "appeals 1", "data_requests 2", "featured_ending 1", "featured_hidden 1", "money_alarms 1", "money_jobs 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
+	is("the Owner who recorded the lawful request", needs(owner), "appeals 1", "data_requests 2", "featured_ending 1", "featured_hidden 1", "money_alarms 1", "money_jobs 1", "no_spare 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
 	if n := needs(owner2); n["lawful"] != 1 || n["appeals"] != 1 {
 		t.Errorf("the other Owner: %v", n)
 	}

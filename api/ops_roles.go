@@ -19,6 +19,17 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /auth/logout":     ops.Signed,
 	"POST /step-up/options": ops.Signed, // a challenge changes nothing: the write it is for is checked itself
 
+	// Everyone's own (ops_account.go).
+	"POST /auth/lock":                    ops.Signed,
+	"POST /auth/unlock/options":          ops.Signed,
+	"POST /auth/unlock":                  ops.Signed,
+	"GET /account":                       ops.Signed,
+	"POST /account/passkeys/options":     ops.Signed,
+	"POST /account/passkeys":             ops.Signed,
+	"POST /account/passkeys/{id}/remove": ops.Signed,
+	"POST /account/codes":                ops.Signed, // Owners': taskiem_ops_recovery_make
+	"POST /account/sessions/end":         ops.Signed,
+
 	"GET /home/totals": ops.Home,
 	"GET /home/needs":  ops.Home,
 
@@ -28,9 +39,11 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /requests":                 ops.Signed,
 	"POST /requests/{id}/{decision}": ops.Signed,
 
-	"GET /staff":            ops.Staff,
-	"POST /staff/{id}/off":  ops.Staff,
-	"POST /staff/{id}/link": ops.Staff,
+	"GET /staff":                ops.Staff,
+	"POST /staff/{id}/off":      ops.Staff,
+	"POST /staff/{id}/link":     ops.Staff,
+	"POST /staff/{id}/reset":    ops.Staff,
+	"POST /catalogue/reviewers": ops.Staff,
 
 	"GET /catalogue/queue":                       ops.ConnectorsView,
 	"GET /catalogue/submissions/{id}":            ops.ConnectorsView,

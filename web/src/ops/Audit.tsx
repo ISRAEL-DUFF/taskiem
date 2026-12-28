@@ -15,7 +15,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Plans and trials changed", action: "ops.plan.", money: true },
   { label: "Limits raised", action: "ops.limit." },
   { label: "Requests between two people", action: "ops.request." },
-  { label: "Staff: invited, roles, turned off", action: "operator.add,operator.roles,operator.disable,operator.enrol.,operator.passkey" },
+  { label: "Staff: invited, roles, turned off", action: "operator.add,operator.roles,operator.disable,operator.enrol.,operator.passkey,operator.recovery." },
   { label: "Signing in and out", action: "operator.sign_" },
   { label: "Money and payments", action: "money.,payment.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },

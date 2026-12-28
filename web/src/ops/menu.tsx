@@ -13,6 +13,7 @@ import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
+import { MyAccount } from "./MyAccount";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
 import { Publishers, Reviewers, Status } from "./Pages";
 import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding } from "./People";
@@ -36,6 +37,7 @@ export type Permission =
   | "health.view"
   | "lawful"
   | "revenue.view"
+  | "signed"
   | "trial.extend"
   | "plan.change"
   | "person.view"
@@ -114,6 +116,7 @@ export const PAGES: readonly OpsPage[] = [
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },
   { path: "/ops/staff", needs: ["staff"], element: (me) => <Staff me={me} />, menu: { group: "Staff and audit", label: "Staff", icon: "members" } },
+  { path: "/ops/account", needs: ["signed"], element: (me) => <MyAccount me={me} /> }, // from their name, under the menu
   { path: "/ops/audit", needs: ["audit", "audit.money"], element: () => <Audit />, menu: { group: "Staff and audit", label: "Platform audit", icon: "audit" } },
 ];
 

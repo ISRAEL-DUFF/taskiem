@@ -233,7 +233,7 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 			after(out)
 		}
 		s.mailStaff(ctx, []string{o.Email}, "Taskiem staff: you did this alone",
-			fmt.Sprintf("You are the only Owner who could approve it, so this was done at once: %s.\n\nIf it was not you, someone can sign in as you. Read it: %s\n", k.title, link))
+			fmt.Sprintf("You are the only Owner who could approve it, so this was done at once: %s.\n\nIf it was not you, someone can sign in as you: sign out everywhere and remove passkeys you do not know at %s/ops/account\n\nRead it: %s\n", k.title, strings.TrimRight(s.PublicURL, "/"), link))
 	case goes != nil:
 		s.mailStaff(ctx, append(approvers, o.Email), "Taskiem staff: this goes through in 24 hours",
 			fmt.Sprintf("%s asked for this alone: %s.\n\nIt cannot be undone, so it waits until %s. Stop it before then, or it goes through by itself: %s\n",

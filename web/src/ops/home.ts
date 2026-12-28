@@ -119,6 +119,7 @@ interface Said {
 }
 
 const NEEDS: Record<string, Said> = {
+  no_spare: { one: "way to sign in, and no spare", more: "ways to sign in, and no spare", to: "/ops/account", hint: "Add a second passkey or make recovery codes, so that losing one does not lock you out." },
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
   money_alarms: { one: "money alarm open", more: "money alarms open", hint: "On the server: taskiem alarms" },
   money_jobs: { one: "money job has stopped", more: "money jobs have stopped", hint: "On the server: taskiem alarms check" },

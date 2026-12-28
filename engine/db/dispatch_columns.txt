@@ -790,6 +790,10 @@ operator_enrolments.expires_at
 operator_enrolments.operator_id
 operator_enrolments.token_hash
 operator_enrolments.used_at
+operator_recovery_codes.code_hash
+operator_recovery_codes.created_at
+operator_recovery_codes.operator_id
+operator_recovery_codes.used_at
 operator_requests.asked_at
 operator_requests.asked_by
 operator_requests.decided_at
@@ -810,6 +814,7 @@ operator_sessions.auth_method
 operator_sessions.created_at
 operator_sessions.expires_at
 operator_sessions.ip
+operator_sessions.last_used_at
 operator_sessions.operator_id
 operator_sessions.revoked_at
 operator_sessions.token_hash

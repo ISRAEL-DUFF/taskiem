@@ -4,7 +4,7 @@ The operator console is where Taskiem's own operators review connector submissio
 
 Operators are their own identity, separate from every organisation's members. An operator account is not a role in a tenant, an operator's session is never accepted by the tenant API, and a tenant's session, API key or passkey never opens the console. Design: [decision 0027](decisions/0027-operator-console.md); threats: boundary B19 in the [threat model](security/threat-model.md).
 
-The CLI keeps working for everything the console does (`taskiem catalogue`, `taskiem status`, `taskiem tenants`, `taskiem billing`, `taskiem pools`), and for what it does not: changing limits, plans, pools and the reviewer list stays in the CLI.
+The CLI keeps working for everything the console does (`taskiem catalogue`, `taskiem status`, `taskiem tenants`, `taskiem billing`, `taskiem pools`), and for what it does not.
 
 ## Accounts
 
@@ -22,7 +22,7 @@ taskiem operators disable ada@taskiem.example                  # leaver: session
 
 The enrolment link (`https://<public URL>/ops/enrol#<token>`) works once and lasts 24 hours (`--ttl`, at most 7 days). The token is in the URL fragment, which browsers never send to a server or in a `Referer`; the page removes it from the address bar. Give the link to the operator over a channel you trust: whoever opens it first enrols a passkey on the account. Opening it creates a passkey (fingerprint, face or PIN; user verification is required) and signs the operator in. `add` on the email of someone turned off brings them back with nothing that signed them in before: they make a new passkey.
 
-To review catalogue submissions an operator must also be on the reviewer list (`taskiem catalogue reviewers add EMAIL`); the console shows the list but does not change it.
+To review catalogue submissions someone must also be on the reviewer list, which an Owner keeps in the console: **Connector reviewers**, with a reason and a passkey.
 
 ## Roles
 
@@ -88,12 +88,26 @@ In the record, what one did alone has `"alone": true`.
 
 **Staff** lists everyone with an account, for Owners.
 
-- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, which ends the one before, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, for as long as the person has no passkey. When it cannot be emailed, an Owner who is [the only one](#one-owner) is shown the link, to hand over themselves.
 - **Change roles**: another Owner approves (at once, with [one Owner](#one-owner)), and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
 - **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email, and so is the person when they were an Owner. Nobody turns themselves off, so an Owner is always left.
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
 
-A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): nobody else could approve it.
+- **Replace a lost passkey**: one Owner, with a reason, at once, after speaking to the person to be sure it is them. Every passkey they have stops, they are signed out everywhere, an Owner's recovery codes end, and they get a link to make a new one. The other Owners are told by email. A new Owner cannot do it to another Owner in their first 24 hours.
+
+With two Owners, taking the role from one of them is done from the CLI too (`operators role`): nobody else could approve it.
+
+## Your account
+
+Everyone opens it from their name, under the menu ([decision 0083](decisions/0083-staff-keep-their-own-ways-in.md)). Each change asks for the passkey, is in the platform audit, and is emailed to the person, in case it was not them.
+
+- **Passkeys**: add one on another phone, computer or security key, up to ten, or remove one, never the last.
+- **Recovery codes**, for Owners: ten, shown once and kept hashed. Each works once, at `/ops/recover` with the Owner's email, to make a new passkey within 30 minutes; the person and the other Owners are told. New codes end the ones before, and all end when they stop being an Owner or their passkey is replaced. Anyone who is not an Owner asks one instead.
+- **Sign out everywhere else**, which also ends any link to a new passkey not used yet.
+
+**Home** tells an Owner with one passkey and no codes: if they are the only one, nobody else could let them back in. With neither, the way back is the server (`taskiem operators reset`, then `enrol`).
+
+**The console locks after 30 minutes without use.** The server refuses everything from that session until its person proves their passkey, or signs out. The page hides what it showed and keeps what was being written, so work goes on where it stopped. Reading or typing counts as use, in any tab. The session's length does not change: four hours after signing in it ends. Someone with no passkey (single sign-on only) signs in again.
 
 ## The record
 
@@ -112,7 +126,7 @@ The search is in the page's address, and each search is itself recorded. Finance
 | Passkey | **Sign in with your passkey** at `/ops/login`. The passkey must be one enrolled as an operator: a passkey the same person uses as a member of an organisation does not sign them in here, and an operator's passkey does not sign in to an organisation. |
 | Single sign-on | Optional: OpenID Connect from one issuer you configure (`TASKIEM_OPS_OIDC_*`). Only an existing, active operator signs in, by the verified email address; there are no accounts made by sign-in. The first sign-in pins the issuer's subject to the account, and a different subject with the same email is refused. SSO signs in only: writes still need the operator's passkey. |
 
-A session lasts four hours (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use. It is an `HttpOnly`, `SameSite=Strict` cookie (`taskiem_ops_session`, `Secure` in production) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
+A session lasts four hours (`TASKIEM_OPS_SESSION_TTL`, 5 minutes to 8 hours) and is not extended by use, and [locks after 30 minutes without any](#your-account). It is an `HttpOnly`, `SameSite=Strict` cookie (`taskiem_ops_session`, `Secure` in production) sent only to `/v1/ops`, so the browser never sends it to the tenant API. Requests other than `GET` need the `X-Taskiem-Request` header, as in the tenant console. Signing out ends the session in the database.
 
 ## Every write asks for the passkey again
 
@@ -130,6 +144,10 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.form.suspend`, `ops.form.restore` | the form id |
 | `ops.verification.remove` | the tenant id |
 | `ops.report.dismiss`, `ops.report.action`, `ops.report.contact` | the report id |
+| `ops.staff.off`, `ops.staff.link`, `ops.staff.reset` | the staff member's id |
+| `ops.reviewer.add`, `ops.reviewer.remove` | the reviewer's email, in lower case |
+| `ops.account.passkey.add`, `ops.account.codes`, `ops.account.sessions.end` | `self` |
+| `ops.account.passkey.remove` | the passkey's id on Your account |
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
@@ -149,7 +167,7 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 | --- | --- | --- |
 | Connector reviews | Submissions in review (or in every state); a submission's package digests, signing key, licence and attestation, the manifest summary (hosts, actions and their classes, personal fields), every automated check and conformance case, lint findings, its history, and the [review checklist](connector-submissions.md#review-checklist). Approve with every one of the eight items confirmed and a note; reject with a note. | `taskiem catalogue queue`, `show`, `review` |
 | Connector publishers | Namespaces and their status; verify, suspend (with a note the publisher sees: every version stops loading at once), reinstate | `taskiem catalogue publishers` |
-| Connector reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
+| Connector reviewers | Who may review; an Owner adds one of the staff, or takes someone off | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
@@ -174,7 +192,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Who | What |
 | --- | --- |
 | Everyone | [Requests](#two-people) they may approve or refuse, never their own |
-| Owner | Lawful requests to approve (not those they recorded) or to answer |
+| Owner | A second [passkey or recovery codes](#your-account) to make, when they have neither. Lawful requests to approve (not those they recorded) or to answer |
 | Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
 | Owner, Finance | Open [money alarms](runbooks/money-alarms.md) |

@@ -20,7 +20,7 @@ func opsRoutes(t *testing.T, w *world) []string {
 	var out []string
 	err := chi.Walk(w.srv.Handler().(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
 		route = strings.ReplaceAll(route, "/*/", "/")
-		if p, ok := strings.CutPrefix(route, "/v1/ops"); ok && (!strings.HasPrefix(p, "/auth/") || p == "/auth/logout") {
+		if p, ok := strings.CutPrefix(route, "/v1/ops"); ok && (!strings.HasPrefix(p, "/auth/") || p == "/auth/logout" || p == "/auth/lock" || strings.HasPrefix(p, "/auth/unlock")) {
 			out = append(out, method+" "+p)
 		}
 		return nil

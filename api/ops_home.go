@@ -135,6 +135,21 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			add(n)
 			return nil
 		}},
+		{slices.Contains(o.Roles, ops.Owner), func(ctx context.Context) error {
+			// Nobody may be there to bring an Owner back.
+			keys, err := ops.Passkeys(ctx, s.Store.Pool, o.ID)
+			if err != nil {
+				return err
+			}
+			left, _, err := ops.CodesLeft(ctx, s.Store.Pool, o.ID)
+			if err != nil {
+				return err
+			}
+			if len(keys) < 2 && left == 0 {
+				add(opsNeed{Key: "no_spare", Count: 1})
+			}
+			return nil
+		}},
 		{may(ops.AuditMoney), func(ctx context.Context) error {
 			list, err := moneywatch.Open(ctx, s.Store.Pool)
 			if err != nil {

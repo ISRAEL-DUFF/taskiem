@@ -73,14 +73,15 @@ export function Requests() {
 }
 
 /** What happened to an invited person's sign-in link. */
-export function linkNote(email: string, link?: string): string {
+export function linkNote(email: string, link?: string, url?: string): string {
+  if (url) return `The link was not emailed, so give it to ${email} yourself, in person or by a call. It works once, for 24 hours, and whoever opens it signs in as them: ${url}`;
   switch (link) {
     case "sent":
       return `${email} has been sent a link to make their passkey. It works once, for 24 hours.`;
     case "failed":
       return `${email} is on the staff, but the email with their link was not sent. Send a new one from Staff.`;
     case "no_mail":
-      return `${email} is on the staff. Taskiem cannot send email yet, so someone with access to the server makes their link: taskiem operators enrol ${email}`;
+      return `${email} is on the staff. Taskiem cannot send email yet, so they have no link: send one from Staff once it can.`;
     default:
       return "";
   }
@@ -91,8 +92,8 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
   const act = useAction();
   const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
     void act.run(async () => {
-      const out = await withStepUp<{ link?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
-      onDone(decision === "approve" ? linkNote(q.target, out.link) : "");
+      const out = await withStepUp<{ link?: string; link_url?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      onDone(decision === "approve" ? linkNote(q.target, out.link, out.link_url) : "");
     }, done);
   const roles = q.kind.startsWith("staff.") && Array.isArray(q.detail.roles) ? (q.detail.roles as string[]) : null;
   const was = Array.isArray(q.detail.was) ? (q.detail.was as string[]) : [];

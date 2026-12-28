@@ -4,7 +4,8 @@
 import { useState } from "react";
 import { actorLabel, impacts, isClosed, statusesFor, toRFC3339, updateTarget } from "../lib/ops";
 import { Badge, ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
-import { opsGet, withStepUp, type Incident, type OpsMe, type Publisher } from "./client";
+import { useCan } from "./can";
+import { opsGet, withStepUp, type Incident, type OpsMe, type OpsStaff, type Publisher } from "./client";
 
 export function Publishers() {
   const { data, error, reload } = useLoad(() => opsGet<{ publishers: Publisher[] }>("/catalogue/publishers"), []);
@@ -84,36 +85,87 @@ export function Publishers() {
 }
 
 export function Reviewers({ me }: { me: OpsMe }) {
-  const { data, error } = useLoad(() => opsGet<{ reviewers: { email: string; added_by: string; added_at: string }[] }>("/catalogue/reviewers"), []);
+  const can = useCan();
+  const { data, error, reload } = useLoad(() => opsGet<{ reviewers: { email: string; added_by: string; added_at: string }[] }>("/catalogue/reviewers"), []);
+  const owner = can("staff");
+  const [off, setOff] = useState("");
   return (
     <>
       <h1>Reviewers</h1>
       <p className="hint">
-        Operators who may review catalogue submissions. {me.reviewer ? "You are on the list." : "You are not on the list."} The list changes from the
-        operator CLI only: <code>taskiem catalogue reviewers add|remove EMAIL</code>.
+        The staff who may review connectors sent to the catalogue. {me.reviewer ? "You are on the list." : "You are not on the list."}
+        {!owner && " An Owner changes it."}
       </p>
       <ErrorBox error={error} />
-      {data && (
-        <table>
-          <thead>
-            <tr>
-              <th>Reviewer</th>
-              <th>Added by</th>
-              <th>Added</th>
-            </tr>
-          </thead>
-          <tbody>
-            {data.reviewers.map((r) => (
-              <tr key={r.email}>
-                <td>{r.email}</td>
-                <td>{r.added_by}</td>
-                <td>{fmtTime(r.added_at)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
+      {data?.reviewers.length === 0 && <div className="empty">Nobody reviews connectors yet.</div>}
+      {data?.reviewers.map((r) => (
+        <article key={r.email} className="card" style={{ marginTop: 16 }} aria-label={r.email} data-testid="ops-reviewer">
+          <strong style={{ overflowWrap: "anywhere" }}>{r.email}</strong>
+          <p className="hint">
+            Added by {actorLabel(r.added_by)}, {fmtTime(r.added_at)}
+          </p>
+          {owner && off !== r.email && <button onClick={() => setOff(r.email)}>Take off the list</button>}
+          {owner && off === r.email && <ReviewerForm email={r.email} onClose={() => setOff("")} onDone={() => (setOff(""), reload())} />}
+        </article>
+      ))}
+      {owner && data && <ReviewerForm key={data.reviewers.length} on={data.reviewers.map((r) => r.email)} onDone={reload} />}
     </>
+  );
+}
+
+/** Takes email off the list, or with none given, adds one of the staff. */
+function ReviewerForm({ email, on = [], onClose, onDone }: { email?: string; on?: string[]; onClose?: () => void; onDone: () => void }) {
+  const staff = useLoad(async () => (email ? null : (await opsGet<{ staff: OpsStaff[] }>("/staff")).staff.filter((p) => p.status === "active")), []);
+  const [who, setWho] = useState(email ?? "");
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  const left = (staff.data ?? []).filter((p) => !on.includes(p.email));
+  if (!email && !staff.error && left.length === 0) return null;
+  return (
+    <form
+      className={email ? undefined : "card"}
+      style={{ marginTop: 16 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act.run(
+          async () => {
+            await withStepUp(email ? "ops.reviewer.remove" : "ops.reviewer.add", who, "/catalogue/reviewers", { email: who, on: !email, reason: reason.trim() });
+            onDone();
+          },
+          email ? `${who} no longer reviews connectors.` : `${who} can review connectors now.`,
+        );
+      }}
+    >
+      {!email && (
+        <>
+          <h2 style={{ marginTop: 0 }}>Add a reviewer</h2>
+          <Field label="Who">
+            <select value={who} onChange={(e) => setWho(e.target.value)} required>
+              <option value="">Choose one of the staff</option>
+              {left.map((p) => (
+                <option key={p.id} value={p.email}>
+                  {p.name ? `${p.name}, ${p.email}` : p.email}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      )}
+      <Field label="Why (kept in the platform audit)">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error ?? staff.error} />
+      <div className="row">
+        <button className={email ? "danger" : "primary"} disabled={act.busy || !who || !reason.trim()}>
+          {email ? "Take off with passkey" : "Add with passkey"}
+        </button>
+        {onClose && (
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        )}
+      </div>
+    </form>
   );
 }
 

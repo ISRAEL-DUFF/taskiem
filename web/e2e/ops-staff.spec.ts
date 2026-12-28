@@ -232,7 +232,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Status page", "Voice", "Requests"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Status page", "Voice", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();
@@ -250,7 +250,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   const email = `gozie-${stamp}@taskiem.test`;
   const gozie = await enrol(browser, invite(email, "read_only"), 1280);
   await expect(gozie.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
-  await expect(menu(gozie).getByRole("link")).toHaveText(["Home"]);
+  await expect(menu(gozie).getByRole("link")).toHaveText(["Home", "Your account"]);
   await check(gozie, "menu-read-only", 1280);
   sql(`UPDATE operators SET roles = '{content}' WHERE email = '${email}'`);
   await gozie.goto(`${base}/ops/featured`);
@@ -317,4 +317,129 @@ test("an Owner who is the only one invites someone alone, and what cannot be und
   } finally {
     sql(`UPDATE operators SET approves_from = now() - interval '1 minute' WHERE ${others}`);
   }
+});
+
+test("someone looks after their own way in: a spare passkey, recovery codes, and the lock", async ({ browser }) => {
+  const email = `dayo-${stamp}@taskiem.test`;
+  const dayo = await enrol(browser, invite(email, "owner"), 390);
+  await dayo.getByRole("link", { name: "1 way to sign in, and no spare" }).click();
+  await expect(dayo.getByRole("heading", { name: "Your account", level: 1 })).toBeVisible();
+  await check(dayo, "account", 390);
+
+  await dayo.getByRole("button", { name: "Make recovery codes" }).click();
+  const codes = dayo.getByTestId("ops-codes").getByRole("listitem");
+  await expect(codes).toHaveCount(10);
+  const code = (await codes.first().textContent()) ?? "";
+  await check(dayo, "account-codes", 390);
+  await dayo.setViewportSize({ width: 1280, height: 900 });
+  await check(dayo, "account-codes", 1280);
+  await dayo.getByRole("button", { name: "I have saved them" }).click();
+  await expect(dayo.getByText(/^10 codes left/)).toBeVisible();
+  expect(await dayo.content()).not.toContain(code);
+  await check(dayo, "account", 1280);
+
+  // A device makes one passkey an account: another holds the spare.
+  const cdp = await dayo.context().newCDPSession(dayo);
+  await cdp.send("WebAuthn.enable");
+  const device = () =>
+    cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: { protocol: "ctap2", transport: "usb", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+    });
+  // There once the passkey they have is proved: before, it would answer too.
+  let laptop = "";
+  await dayo.route("**/v1/ops/account/passkeys/options", async (route) => {
+    laptop = (await device()).authenticatorId;
+    await route.continue();
+  });
+  await dayo.getByRole("button", { name: "Add a passkey" }).click();
+  await dayo.getByLabel("Name for the new passkey").fill("Office laptop");
+  await check(dayo, "account-add", 1280);
+  await dayo.getByRole("button", { name: "Add with passkey" }).click();
+  await dayo.getByRole("button", { name: "Remove Office laptop" }).click();
+  await check(dayo, "account-remove", 1280);
+  await dayo.getByRole("button", { name: "Remove with passkey" }).click();
+  await expect(dayo.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+  await cdp.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId: laptop });
+  await dayo.getByRole("button", { name: "Sign out everywhere else" }).click();
+  await expect(dayo.getByText("You were not signed in anywhere else.")).toBeVisible();
+
+  // Half an hour without use: what was being written waits behind the lock.
+  await dayo.goto(`${base}/ops/staff`);
+  await dayo.getByRole("button", { name: "Invite someone" }).click();
+  await dayo.getByLabel("Name", { exact: true }).fill("Kemi Ola");
+  await dayo.getByLabel("Work email").fill(`kemi-${stamp}@taskiem.test`);
+  await dayo.getByRole("checkbox", { name: /^Support/ }).check();
+  await dayo.getByLabel(/^Why/).fill("Written before the lock");
+  const unused = () => sql(`UPDATE operator_sessions SET last_used_at = now() - interval '31 minutes' WHERE operator_id = (SELECT id FROM operators WHERE email = '${email}')`);
+  unused();
+  await dayo.getByRole("button", { name: "Ask with passkey" }).click();
+  await expect(dayo.getByRole("heading", { name: "Locked" })).toBeVisible();
+  await expect(dayo.getByText(`You are signed in as ${email}.`, { exact: false })).toBeVisible();
+  await expect(dayo.getByRole("navigation", { name: "Operator console" })).toHaveCount(0);
+  await check(dayo, "locked", 1280);
+  await dayo.setViewportSize({ width: 390, height: 900 });
+  await check(dayo, "locked", 390);
+  await dayo.getByRole("button", { name: "Open with your passkey" }).click();
+  await expect(dayo.getByText("Asked. Another Owner approves it in Requests.")).toBeVisible();
+  // Opened again from nothing, it is still locked.
+  unused();
+  await dayo.goto(`${base}/ops/requests`);
+  await expect(dayo.getByRole("heading", { name: "Locked" })).toBeVisible();
+  await dayo.getByRole("button", { name: "Open with your passkey" }).click();
+  await dayo.getByTestId("ops-request").filter({ hasText: "Written before the lock" }).getByRole("button", { name: "Take it back with passkey" }).click();
+  await expect(dayo.getByText("Written before the lock")).toHaveCount(0);
+
+  // Every passkey lost: a code makes a new one.
+  await dayo.context().clearCookies();
+  await dayo.goto(`${base}/ops/login`);
+  await dayo.getByRole("link", { name: "use a recovery code" }).click();
+  await dayo.getByLabel("Work email").fill(email);
+  await dayo.getByLabel("Recovery code").fill("ABCD-EFGH-IJKL-MNOP");
+  await dayo.getByRole("button", { name: "Continue" }).click();
+  await expect(dayo.getByText("That email and code do not go together", { exact: false })).toBeVisible();
+  await check(dayo, "recover", 390);
+  await dayo.getByLabel("Recovery code").fill(code.toLowerCase());
+  await dayo.getByRole("button", { name: "Continue" }).click();
+  await expect(dayo.getByRole("heading", { name: "Enrol your passkey" })).toBeVisible();
+  await device();
+  await dayo.getByLabel("Name for this passkey").fill("New phone");
+  await dayo.getByRole("button", { name: "Create passkey" }).click();
+  await expect(dayo.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await dayo.goto(`${base}/ops/account`);
+  await expect(dayo.getByText(/^9 codes left/)).toBeVisible();
+  await dayo.getByRole("button", { name: "Remove Virtual key" }).click();
+  await check(dayo, "account-remove", 390);
+  await dayo.getByRole("button", { name: "Remove with passkey" }).click();
+  await expect(dayo.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+});
+
+test("an Owner replaces a lost passkey, and keeps the list of reviewers", async ({ browser }) => {
+  const email = `femi-${stamp}@taskiem.test`;
+  const femi = await enrol(browser, invite(email, "content"), 390);
+  await owner.goto(`${base}/ops/reviewers`);
+  await owner.getByLabel("Who").selectOption({ label: email });
+  await owner.getByLabel(/^Why/).fill("Knows connectors");
+  await check(owner, "reviewers", 1280);
+  await owner.getByRole("button", { name: "Add with passkey" }).click();
+  const row = owner.getByTestId("ops-reviewer").filter({ hasText: email });
+  await expect(row).toBeVisible();
+  await femi.goto(`${base}/ops/catalogue`);
+  await expect(femi.getByRole("heading", { name: "Not in your role" })).toHaveCount(0);
+  await row.getByRole("button", { name: "Take off the list" }).click();
+  await row.getByLabel(/^Why/).fill("Moved to other work");
+  await owner.setViewportSize({ width: 390, height: 900 });
+  await check(owner, "reviewers", 390);
+  await owner.setViewportSize({ width: 1280, height: 900 });
+  await row.getByRole("button", { name: "Take off with passkey" }).click();
+  await expect(row).toHaveCount(0);
+
+  await owner.goto(`${base}/ops/staff`);
+  const p = owner.getByTestId("ops-staff").filter({ hasText: email });
+  await p.getByRole("button", { name: "Replace a lost passkey" }).click();
+  await p.getByLabel(/^Why/).fill("Lost their phone on Friday");
+  await check(owner, "staff-reset", 1280);
+  await p.getByRole("button", { name: "Replace with passkey" }).click();
+  await expect(owner.getByText(`A new link is on its way to ${email}.`)).toBeVisible();
+  await femi.goto(`${base}/ops`);
+  await expect(femi.getByRole("button", { name: "Sign in with your passkey" })).toBeVisible();
 });
