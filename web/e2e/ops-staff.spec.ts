@@ -232,7 +232,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Data requests", "Status page", "Voice", "Requests", "Your account"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "All businesses", "Find a person", "Data requests", "Status page", "Voice", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();
@@ -242,7 +242,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   }
 
   await owner.goto(`${base}/ops`);
-  await expect(menu(owner).getByRole("group")).toHaveCount(6);
+  await expect(menu(owner).getByRole("group")).toHaveCount(7);
   await expect(menu(owner).getByRole("group", { name: "Staff and audit" }).getByRole("link")).toHaveText(["Requests", "Staff", "Platform audit"]);
   await check(owner, "menu-owner", 1280);
 

@@ -427,6 +427,7 @@ type Server struct {
 	// previewAnyPort lets a link preview reach any port (tests' local pages).
 	previewAnyPort bool
 	bg             sync.WaitGroup
+	supportKeys    supportBoxes // what support cases are sealed with (support_box.go)
 	bgActive       atomic.Int64 // work running after its request was answered (reset emails)
 	// failShopRefresh makes every refresh of a shop's copy fail (tests:
 	// FailShopRefresh).
@@ -563,6 +564,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermMemberManage)).Get("/agent-visits", s.listAgentVisits)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits", s.inviteAgent)
 			r.With(s.need(PermMemberManage), s.tenantWide).Post("/agent-visits/{id}/end", s.endAgentVisit)
+			r.Get("/me/support", s.mySupport) // help from a person at Taskiem (support.go)
+			r.Post("/me/support", s.askSupport)
+			r.Get("/me/support/{id}", s.mySupport)
+			r.Post("/me/support/{id}", s.writeSupport)
 			r.Get("/me/invitations", s.myInvitations)
 			r.Post("/me/invitations/{tenant}/accept", s.acceptInvitation)
 			r.Post("/me/invitations/{tenant}/decline", s.declineInvitation)

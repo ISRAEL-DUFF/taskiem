@@ -158,6 +158,17 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
 		r.Post("/accounts/{id}", s.opsAccount)
 		r.Post("/accounts/{id}/keep-number", s.opsKeepNumber)
+		r.Get("/cases", s.opsCases) // who asked for help (ops_cases.go)
+		r.Post("/cases", s.opsCaseOpen)
+		r.Get("/cases/{id}", s.opsCase)
+		r.Post("/cases/{id}/reply", s.opsCaseReply)
+		r.Post("/cases/{id}/note", s.opsCaseNote)
+		r.Post("/cases/{id}/assign", s.opsCaseAssign)
+		r.Post("/cases/{id}/close", s.opsCaseState(true))
+		r.Post("/cases/{id}/reopen", s.opsCaseState(false))
+		r.Get("/notes/{kind}/{id}", s.opsNotes)
+		r.Post("/notes/{kind}/{id}", s.opsNoteAdd)
+		r.Post("/note/{id}/remove", s.opsNoteRemove)
 		r.Get("/money/alarms", s.opsMoneyAlarms) // what is wrong with money (ops_money.go)
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
 		r.Get("/money/jobs", s.opsMoneyJobs)
@@ -661,6 +672,14 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.data.add             <the kind of request>
 //	ops.data.warn            <request number>/<person id>
 //	ops.data.close           <request number>/<done|refused>
+//	ops.case.open            new
+//	ops.case.reply           <case number>
+//	ops.case.note            <case number>
+//	ops.case.assign          <case number>/<operator id, or nobody>
+//	ops.case.close           <case number>
+//	ops.case.reopen          <case number>
+//	ops.note.add             <business or person id>
+//	ops.note.remove          <note id>
 //	ops.person.keep_number   <person id>
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
@@ -680,6 +699,8 @@ var opsStepUpOps = map[string]bool{
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
 	"ops.money.alarm.close": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
+	"ops.case.open": true, "ops.case.reply": true, "ops.case.note": true, "ops.case.assign": true, "ops.case.close": true, "ops.case.reopen": true,
+	"ops.note.add": true, "ops.note.remove": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 

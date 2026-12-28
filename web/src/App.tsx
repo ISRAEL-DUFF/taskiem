@@ -46,6 +46,7 @@ import { BusinessWalletPage } from "./pages/Wallet";
 import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
+import { HelpCase, HelpPage } from "./pages/Help";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
@@ -932,6 +933,10 @@ function SignedIn() {
             )}
             <div className="spacer" />
             <VoiceMic place="nav" />
+            <NavLink to="/you/help">
+              <Icon name="info" />
+              Help
+            </NavLink>
             <div className="who">
               <span className="avatar" aria-hidden="true">
                 {initials(name)}
@@ -990,6 +995,8 @@ function SignedIn() {
                     <Route path="/you/pay" element={<MoneyOnYou />} />
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/you/help" element={<HelpPage />} />
+                    <Route path="/you/help/:id" element={<HelpCase />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
                     <Route

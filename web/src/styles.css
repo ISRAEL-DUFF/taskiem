@@ -852,6 +852,13 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .ops-look, .ops-bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ops-look strong { margin-right: 6px; }
 .ops-bills li { display: grid; gap: 2px; }
+.ops-thread { list-style: none; margin: 16px 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.ops-thread li { max-width: min(92%, 620px); padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); }
+.ops-thread .hint { margin: 0; }
+.ops-thread .said { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ops-thread .ours { align-self: flex-end; background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+.ops-thread .kept { align-self: flex-end; border-style: dashed; background: none; }
+.ops-thread .event { align-self: center; max-width: 100%; padding: 0; border: 0; background: none; text-align: center; }
 .ops-photos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-photos li { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ops-photos img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-sm); background: var(--code-bg); }

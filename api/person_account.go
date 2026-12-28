@@ -498,6 +498,10 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			WHERE l.basket_id = b.id AND l.person_id = $1 AND b.state <> 'placed'`, person); err != nil {
 			return err
 		}
+		// What they asked Taskiem's support, and staff's notes about them.
+		if _, err := tx.Exec(ctx, `SELECT taskiem_support_forget()`); err != nil {
+			return err
+		}
 		// Their groups (5b, §14, §17 Q17): they leave each (the last one
 		// out closes it), their marks go, their messages stay as from
 		// "Deleted account".

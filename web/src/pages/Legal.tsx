@@ -172,6 +172,10 @@ export function PrivacyPage() {
             A business's records, including its copy of its conversations with you and your orders with it: as long as that business keeps them under
             its own rules and the law (for example, tax records).
           </li>
+          <li>
+            What you ask Taskiem's support, with the answers and our staff's notes: until you delete your account, and at most a year after the question
+            is closed. Notes our staff keep about your account go with it.
+          </li>
           <li>Records kept for safety and the law (the record of important actions, reports, payments): for the time the law or our safety needs.</li>
         </ul>
       </Section>

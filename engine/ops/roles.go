@@ -65,6 +65,10 @@ const (
 	// deleting an account for its person (which takes two), and saying that
 	// a number unused for long is still theirs.
 	DataRequests Permission = "data.requests"
+	// CaseView is reading support cases and staff's notes, CaseManage
+	// answering them, and writing notes.
+	CaseView   Permission = "case.view"
+	CaseManage Permission = "case.manage"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
 	TrialExtend Permission = "trial.extend"
@@ -104,6 +108,8 @@ var grants = map[Permission][]Role{
 	BusinessSuspendAsk: {Support, Finance},
 	Revenue:            {Support, Finance},
 	PersonView:         {Support, Finance, Moderator},
+	CaseView:           {Support, Finance, Moderator, Engineer},
+	CaseManage:         {Support, Finance},
 	TrialExtend:        {Support, Finance},
 	PlanChange:         {Finance},
 	LimitRaise:         {Support, Engineer},

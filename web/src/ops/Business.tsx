@@ -8,6 +8,7 @@ import { naira } from "../lib/invoices";
 import { Badge, ErrorBox, fmtTime, useLoad } from "../ui";
 import { against, FILTERS, foundBy, limitName, limitValue, nextWords, many, pausedWords, planWords, toLookAt, waiting } from "./business";
 import { useCan } from "./can";
+import { CasesAbout, Notes } from "./Cases";
 import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./client";
 import { ChangeCard, Raises } from "./Plans";
 import { SuspendCard } from "./Requests";
@@ -184,6 +185,12 @@ function OneBusiness({ id }: { id: string }) {
           <p className="hint">Forms anyone can open. Stop one that harms people; the business’s own forms for its staff are not shown.</p>
           <FormsFound q={t.id} />
         </>
+      )}
+      {!personal && can("case.view") && (
+        <div className="ops-cards">
+          <CasesAbout kind="tenant" id={t.id} name={t.name} />
+          <Notes kind="business" id={t.id} />
+        </div>
       )}
       <SuspendCard tenant={t.id} name={t.name} status={t.status} onDone={reload} />
       <p className="hint">

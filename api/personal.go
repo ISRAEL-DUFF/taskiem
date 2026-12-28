@@ -79,7 +79,7 @@ var peoplePersonRoutes = regexp.MustCompile(`^(POST /v1/people/lookup|GET /v1/pe
 
 func personalAllowed(method, path string) bool {
 	route := method + " " + strings.TrimSuffix(path, "/")
-	return personalRoutes.MatchString(route) || discoverPersonRoutes.MatchString(route) || peoplePersonRoutes.MatchString(route) || peopleChatPersonRoutes.MatchString(route) || groupPersonRoutes.MatchString(route) || basketPersonRoutes.MatchString(route) || safetyPersonRoutes.MatchString(route) ||
+	return personalRoutes.MatchString(route) || discoverPersonRoutes.MatchString(route) || peoplePersonRoutes.MatchString(route) || peopleChatPersonRoutes.MatchString(route) || groupPersonRoutes.MatchString(route) || basketPersonRoutes.MatchString(route) || safetyPersonRoutes.MatchString(route) || supportPersonRoutes.MatchString(route) ||
 		customerToolPersonRoutes.MatchString(route)
 }
 

@@ -505,6 +505,42 @@ export interface OpsDataRequest {
   deleting: boolean;
 }
 
+/** A support case (api/ops_cases.go). */
+export interface OpsCase {
+  id: number;
+  subject: string;
+  about: "orders" | "money" | "account" | "messages" | "workflows" | "billing" | "other";
+  source: "staff" | "web" | "app" | "whatsapp" | "telegram";
+  person_id: string | null;
+  person_name: string;
+  /** Where someone with no account wrote from. */
+  contact: string;
+  tenant_id: string | null;
+  tenant_name: string | null;
+  /** open: we have to answer. waiting: they do. */
+  state: "open" | "waiting" | "closed";
+  assignee: string | null;
+  assignee_email: string | null;
+  opened_at: string;
+  reply_due_at: string;
+  replied_at: string | null;
+  closed_at: string | null;
+  late: boolean;
+}
+
+export interface OpsCaseFull extends OpsCase {
+  entries: { id: string; at: string; kind: "message" | "reply" | "note" | "event"; by: string; text: string; sent_to: string[] | null }[];
+}
+
+export interface OpsNote {
+  id: string;
+  at: string;
+  by: string;
+  text: string;
+  /** Whether who looks may take it away. */
+  mine: boolean;
+}
+
 /** The account a data request is about: masked, with what stops it from being deleted. */
 export interface DataAccount {
   id: string;

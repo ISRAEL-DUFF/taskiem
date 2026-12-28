@@ -11,6 +11,7 @@ import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
+import { Case, Cases, NewCase } from "./Cases";
 import { DataRequest, DataRequests } from "./DataRequests";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
@@ -32,6 +33,8 @@ export type Permission =
   | "business.suspend"
   | "business.suspend.ask"
   | "business.view"
+  | "case.manage"
+  | "case.view"
   | "connectors.manage"
   | "connectors.view"
   | "data.requests"
@@ -62,11 +65,15 @@ export interface OpsPage {
 }
 
 /** The menu's groups, in order. */
-export const GROUPS = ["Home", "Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
+export const GROUPS = ["Home", "Support", "Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const PAGES: readonly OpsPage[] = [
   { path: "/ops/home", needs: ["home"], element: () => <Home />, menu: { group: "Home", label: "Home", icon: "dashboard" } },
+
+  { path: "/ops/cases", needs: ["case.view"], element: () => <Cases />, menu: { group: "Support", label: "Cases", icon: "chat" } },
+  { path: "/ops/cases/new", needs: ["case.manage"], element: () => <NewCase /> },
+  { path: "/ops/cases/:id", needs: ["case.view"], element: () => <Case /> },
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },

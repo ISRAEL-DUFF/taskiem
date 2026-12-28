@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { useCan } from "./can";
+import { CasesAbout, Notes } from "./Cases";
 import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
 
 export function FindPerson() {
@@ -307,6 +308,12 @@ function Opened({ p }: { p: PersonAccount }) {
           <p>{p.money_space ? (p.money_space === "active" ? "They have their own money space." : `Their own money space is ${p.money_space}.`) : "No money space of their own."}</p>
           <p className="hint">What is in it is theirs alone, and never shown here.</p>
         </Card>
+        {can("case.view") && p.status !== "deleted" && (
+          <>
+            <CasesAbout kind="person" id={p.id} name={p.name} />
+            <Notes kind="person" id={p.id} />
+          </>
+        )}
       </div>
       <p className="hint">
         Id <code>{p.id}</code>

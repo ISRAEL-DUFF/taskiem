@@ -194,6 +194,14 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			add(n)
 			return nil
 		}},
+		{may(ops.CaseManage), func(ctx context.Context) error {
+			n := opsNeed{Key: "cases"}
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT waiting, late, oldest FROM taskiem_ops_cases_waiting()`).Scan(&n.Count, &n.Late, &n.Oldest); err != nil {
+				return err
+			}
+			add(n)
+			return nil
+		}},
 		{may(ops.DataRequests), func(ctx context.Context) error {
 			n := opsNeed{Key: "data_requests"}
 			var first *time.Time

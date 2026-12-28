@@ -13,6 +13,7 @@ import { Discover, DiscoverBusiness } from "./Discover";
 import { PersonChatList, PersonChatPage, StartChat } from "./PersonChats";
 import { BlockedPage, ContactsPage, PayoutPage, PeoplePrivacyPage, PersonLinkPage, RequestsPage, YouPeopleSettings } from "./People";
 import { PeopleChatPage } from "./PeopleChat";
+import { HelpCard, HelpCase, HelpPage } from "./Help";
 import { GroupChatPage } from "./GroupChat";
 import { GroupInfoPage, GroupLinkPage } from "./Groups";
 import { PeopleLiveProvider } from "./PeopleLive";
@@ -94,6 +95,8 @@ export function YouApp() {
           <Route path="/you/settings/privacy" element={<YouPrivacyPage />} />
           <Route path="/you/settings/delete" element={<DeleteAccountPage />} />
           <Route path="/you/settings/standing" element={<YouStandingPage />} />
+          <Route path="/you/help" element={<HelpPage />} />
+          <Route path="/you/help/:id" element={<HelpCase />} />
           <Route path="/you/start" element={<StartSomething />} />
           <Route path="/you/chats/new" element={<StartChat />} />
           <Route path="/you/chats/:id" element={<PersonChatRoute />} />
@@ -373,6 +376,7 @@ function YouSettings() {
           Sign out
         </button>
       </section>
+      <HelpCard />
       <YouPrivacyLinks />
     </>
   );

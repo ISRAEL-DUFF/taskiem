@@ -586,6 +586,10 @@ func (s *Server) SafetyTick(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		// Support cases closed a year ago (ops_cases.go).
+		if _, err := tx.Exec(ctx, `SELECT taskiem_support_purge(interval '1 year')`); err != nil {
+			return err
+		}
 		rows, err = tx.Query(ctx, `SELECT what, n FROM taskiem_people_safety_purge(make_interval(secs => $1), make_interval(secs => $2))`,
 			peoplesafety.ReportsKept.Seconds(), peoplesafety.HeldKept.Seconds())
 		if err != nil {

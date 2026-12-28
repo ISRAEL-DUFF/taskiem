@@ -78,6 +78,18 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /data-requests/{id}/close":  ops.DataRequests,
 	"POST /accounts/{id}/keep-number": ops.DataRequests,
 
+	"GET /cases":              ops.CaseView,
+	"POST /cases":             ops.CaseManage,
+	"GET /cases/{id}":         ops.CaseView,
+	"POST /cases/{id}/reply":  ops.CaseManage,
+	"POST /cases/{id}/note":   ops.CaseManage,
+	"POST /cases/{id}/assign": ops.CaseManage,
+	"POST /cases/{id}/close":  ops.CaseManage,
+	"POST /cases/{id}/reopen": ops.CaseManage,
+	"GET /notes/{kind}/{id}":  ops.CaseView, // and that page's own permission (opsNoteAbout)
+	"POST /notes/{kind}/{id}": ops.CaseManage,
+	"POST /note/{id}/remove":  ops.CaseManage,
+
 	"GET /money/alarms":             ops.MoneyAlarms,
 	"POST /money/alarms/{id}/close": ops.MoneyAlarms,
 	"GET /money/stuck":              ops.MoneyAlarms,

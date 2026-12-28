@@ -48272,6 +48272,147 @@ paths:
           description: Removed
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/support:
+    get:
+      operationId: mySupport
+      tags:
+      - You
+      summary: What you asked Taskiem's support
+      description: 'Your questions to the people who work at Taskiem, the last touched first (50), with how each stands: `open` (we have yet
+        to answer), `waiting` (we answered) or `closed`. `email` is where to write if you cannot sign in, empty when there is none.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: Your questions
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [cases, email]
+                properties:
+                  cases:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportCase'
+                  email:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: askSupport
+      tags:
+      - You
+      summary: Ask a person at Taskiem
+      description: 'Opens a question with its first message. A person answers, in support hours (Monday to Saturday, 8am to 6pm in
+        Lagos): `reply_due_at` is when the first answer is due. The answer comes to this question, to your devices, your linked
+        chats and your confirmed email. From a business you belong to, the question says which. 409 with five open already.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  description: What you need help with, at most 3,000 characters. It starts with what names the question.
+                about:
+                  type: string
+                  enum: [orders, money, account, messages, workflows, billing, other]
+                from:
+                  type: string
+                  enum: [web, app]
+      responses:
+        '201':
+          description: Asked
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, reply_due_at]
+                properties:
+                  id:
+                    type: integer
+                  reply_due_at:
+                    type: string
+                    format: date-time
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/support/{id}:
+    get:
+      operationId: mySupportCase
+      tags:
+      - You
+      summary: One question, with its messages
+      description: One of your questions with everything said in it, oldest first. 404 for one that is not yours.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The question
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCase'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: writeSupport
+      tags:
+      - You
+      summary: Write again in a question
+      description: Adds your message (at most 3,000 characters), which opens the question again if it was closed. 409 past 20 in an hour.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [text]
+              properties:
+                text:
+                  type: string
+      responses:
+        '200':
+          description: The question, as it now is
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportCase'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/notifications:
     get:
       operationId: myNotifications
@@ -76702,6 +76843,62 @@ components:
         qr:
           type: string
           description: The QR code's address (SVG; ?format=png for PNG).
+    SupportCase:
+      type: object
+      additionalProperties: false
+      required: [id, subject, about, state, opened_at, at, reply_due_at, last]
+      description: A question to the people who work at Taskiem.
+      properties:
+        id:
+          type: integer
+        subject:
+          type: string
+        about:
+          type: string
+          enum: [orders, money, account, messages, workflows, billing, other]
+        state:
+          type: string
+          enum: [open, waiting, closed]
+        opened_at:
+          type: string
+          format: date-time
+        at:
+          type: string
+          format: date-time
+          description: When something was last said in it.
+        reply_due_at:
+          type: [string, 'null']
+          format: date-time
+          description: When the first answer is due, while there is none.
+        last:
+          type: object
+          additionalProperties: false
+          required: [mine, text]
+          properties:
+            mine:
+              type: boolean
+            text:
+              type: string
+              description: How the last message begins (200 characters).
+        messages:
+          type: array
+          description: Everything said, oldest first; with one question only.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, at, mine, text]
+            properties:
+              id:
+                type: string
+                format: uuid
+              at:
+                type: string
+                format: date-time
+              mine:
+                type: boolean
+                description: Yours; false for Taskiem's answer.
+              text:
+                type: string
     YouNotifications:
       type: object
       additionalProperties: false

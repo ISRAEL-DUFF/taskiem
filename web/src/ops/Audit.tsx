@@ -21,6 +21,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },
   { label: "People's safety", action: "ops.people.,ops.customer,people." },
   { label: "Lawful requests", action: "ops.lawful." },
+  { label: "Support cases and notes", action: "ops.case.,ops.note." },
   { label: "Accounts and data requests", action: "data_request.,account.,person." },
   { label: "Bank accounts, wallets and limits people set themselves", action: "you." },
   { label: "Field agents", action: "ops.agent." },

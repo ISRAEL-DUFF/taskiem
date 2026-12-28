@@ -35,6 +35,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Find a person](#find-a-person) and open their account | Yes | Yes | Yes | Yes | — | — | — |
 | [Data requests](#data-requests): the log, writing to an account's owner, a number that is still theirs | Yes | Yes | — | — | — | — | — |
 | Delete an account for its person | Ask, and approve | Ask, and approve | — | — | — | — | — |
+| [Support cases](#support-cases), and staff's notes about a business or a person | Yes | Yes | Yes | View | View | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -158,6 +159,11 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.data.add` | the kind of data request |
 | `ops.data.warn` | `<request number>/<person id>` |
 | `ops.data.close` | `<request number>/done` or `/refused` |
+| `ops.case.open` | `new` |
+| `ops.case.reply`, `ops.case.note`, `ops.case.close`, `ops.case.reopen` | the case's number |
+| `ops.case.assign` | `<case number>/<staff member's id>`, or `/nobody` |
+| `ops.note.add` | the business's or person's id |
+| `ops.note.remove` | the note's id |
 | `ops.person.keep_number` | the person's id |
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
@@ -172,7 +178,7 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 
 ## What the console does
 
-The menu groups the pages (Businesses and people, Trust and safety, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
+The menu groups the pages (Support, Businesses and people, Trust and safety, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
 
 | Page | What | Same as |
 | --- | --- | --- |
@@ -182,6 +188,7 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
+| Cases | [Who asked for help](#support-cases), and answering them (`/v1/ops/cases`, `/v1/ops/notes`) | — |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
@@ -208,6 +215,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner | A second [passkey or recovery codes](#your-account) to make, when they have neither. Lawful requests to approve (not those they recorded) or to answer |
 | Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
+| Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
 | Owner, Finance | Open [money alarms](#money-alarms), and payments stuck on their way out of people's wallets |
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
@@ -255,6 +263,23 @@ Someone writes that they cannot sign in. **Find a person** takes the **whole** o
 - The status of their own money space. Never what is in it, or their chats.
 
 Staff can only look here, but for one thing. When the account was not used for 180 days, a code to its phone asks "Is this a new number for you?"; Support, once sure of the person, says here that [the number is still theirs](runbooks/reissued-numbers.md), with how they made sure and their passkey (`person.keep_number`). **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+
+## Support cases
+
+Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/you/help`, linked from You's settings and from a business's own menu), or by calling or writing, when staff **write it down**. Each has a number, what it is about, the person or where they wrote from, the business it is about when there is one, and one person looking after it.
+
+**Support hours** are Monday to Saturday, 8am to 6pm in Lagos. The first answer is due within 4 of those hours: a case that comes on Saturday at 5pm is due on Monday at 11am. One still without an answer then says **Late**, here and on [Home](#home). Public holidays count as working days.
+
+- **Answer** it as Taskiem support: the person never sees who wrote. The answer is in Help, and goes to their phone or browser as a notification, to the WhatsApp and Telegram chats they linked, and to their email when it is confirmed. The case says which of these it went to. To someone without an account it goes to their email; when they gave a phone number, call or write yourself and note it.
+- **A note** in a case, and **Staff notes** on a business's or a person's page, are for staff alone. Whoever wrote one, or an Owner, may take it away.
+- **Look after it**, or give it to someone who may answer cases. They are told by email, and each time the person writes again; when nobody looks after it, everyone in Support is told, or the Owners when there is none. Those emails name no one and quote nothing.
+- **Close** it when nothing more is needed. The person is not told, and writing in it opens it again.
+
+A person may have 5 cases open and write 20 messages an hour. What is written is sealed under a key the platform's KMS keeps, and everything staff do here is in [the record](#the-record) without the words (`ops.case.*`, `ops.note.*`). A case is deleted a year after it closed; when a person deletes their account, their cases and the notes about them go with it. Never write down a password, a PIN or a code.
+
+There is no live chat, no calls and no rating.
+
+In code: [`api/ops_cases.go`](../api/ops_cases.go), [`api/support.go`](../api/support.go), [`api/support_box.go`](../api/support_box.go), [`engine/support`](../engine/support/support.go), `web/src/ops/Cases.tsx`, `web/src/pages/Help.tsx`.
 
 ## Data requests
 

@@ -125,6 +125,7 @@ const NEEDS: Record<string, Said> = {
   money_jobs: { one: "money job has stopped", more: "money jobs have stopped", to: "/ops/money" },
   money_stuck: { one: "payment stuck on its way out of a person’s wallet", more: "payments stuck on their way out of people’s wallets", to: "/ops/money" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
+  cases: { one: "person waiting for an answer from support", more: "people waiting for an answer from support", to: "/ops/cases" },
   data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", to: "/ops/data-requests" },
   storefront_reviews: { one: "storefront to review", more: "storefronts to review", to: "/ops/storefront-reviews" },
   page_reports: { one: "report of a page or form", more: "reports of pages or forms", to: "/ops/reports" },
