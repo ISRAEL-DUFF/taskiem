@@ -41,6 +41,9 @@ func Migrate(ctx context.Context, dsn string) ([]*goose.MigrationResult, error) 
 // MigrateWith is Migrate with another lock timeout; 0 waits for ever.
 // Concurrent runs take turns, under goose's session-level advisory lock.
 func MigrateWith(ctx context.Context, dsn string, lockTimeout time.Duration) ([]*goose.MigrationResult, error) {
+	if err := prepareOwner(ctx, dsn); err != nil {
+		return nil, err
+	}
 	return migrate(ctx, dsn, lockTimeout, mustSub(migrations, "migrations"))
 }
 
@@ -115,17 +118,20 @@ func migrate(ctx context.Context, dsn string, lockTimeout time.Duration, fsys fs
 	}
 }
 
-// provider is a goose provider whose connections have lockTimeout.
+// provider is a goose provider whose connections have lockTimeout. It is
+// SET once connected, not sent as a startup parameter: PgBouncer (a
+// Xenibase project's session pooler) refuses a connection whose startup
+// message has a parameter it does not track, "unsupported startup
+// parameter: lock_timeout".
 func provider(dsn string, lockTimeout time.Duration, fsys fs.FS) (*goose.Provider, *sql.DB, error) {
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, nil, err
 	}
-	if cfg.RuntimeParams == nil {
-		cfg.RuntimeParams = map[string]string{}
-	}
-	cfg.RuntimeParams["lock_timeout"] = strconv.FormatInt(lockTimeout.Milliseconds(), 10)
-	sqlDB := stdlib.OpenDB(*cfg)
+	sqlDB := stdlib.OpenDB(*cfg, stdlib.OptionAfterConnect(func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SELECT set_config('lock_timeout', $1, false)", strconv.FormatInt(lockTimeout.Milliseconds(), 10))
+		return err
+	}))
 	// Another run holding the lock is waited for, checking every second,
 	// for up to 5 minutes.
 	locker, err := lock.NewPostgresSessionLocker(lock.WithLockTimeout(1, 300))
