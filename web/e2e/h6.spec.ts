@@ -10,7 +10,7 @@ import { axe, describe } from "./a11y";
 test.use({ viewport: { width: 390, height: 844 }, bypassCSP: true });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function check(page: Page, where: string) {
   const found: string[] = [];
