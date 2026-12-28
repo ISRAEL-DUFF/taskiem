@@ -578,3 +578,37 @@ func TestOrderPaidAsItIsCancelled(t *testing.T) {
 		}
 	}
 }
+
+// Bought for the business's own use under a label of its own, paid at
+// once: it is that label's spending, and no longer once its money is back.
+func TestOrderPaidNowUnderItsLabel(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	label := w.buyer.must(201, "POST", "/v1/money/labels", map[string]any{"name": "Kitchen supplies"})["id"].(string)
+	p := w.buyer.must(201, "POST", "/v1/supplier-prices/"+w.link+"/order", map[string]any{"pay": "now",
+		"lines": []any{map[string]any{"seller_item_id": w.stocked, "quantity": 20, "treatment": "record", "label_id": label}}}, "Idempotency-Key", uuid.NewString())["purchase"].(map[string]any)
+	id := p["id"].(string)
+	ref := w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	drainLinked(t, w.world)
+	w.accept(ref)
+	spent := func() (float64, map[string]any) {
+		t.Helper()
+		rep := w.buyer.must(200, "GET", "/v1/money/spending", nil)
+		for _, l := range rep["labels"].([]any) {
+			if m := l.(map[string]any); m["name"] == "Kitchen supplies" {
+				return m["kobo"].(float64), rep
+			}
+		}
+		return 0, rep
+	}
+	profit := func(rep map[string]any, field string) any { return rep["profit"].(map[string]any)[field] }
+	n, rep := spent()
+	w.check("nothing before it is paid", n == 0 && rep["total_kobo"] == float64(0), rep)
+	w.fromWallet(id)
+	n, rep = spent()
+	w.check("under its label", n == 5600000 && rep["total_kobo"] == n && profit(rep, "costs_kobo") == n, rep)
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/cancel", nil)
+	drainLinked(t, w.world)
+	w.check("refunded", refundOf(w.buyers(id))["status"] == "sent", w.buyers(id))
+	n, rep = spent()
+	w.check("no spending once it is back", n == 0 && rep["total_kobo"] == float64(0) && profit(rep, "in_kobo") == float64(0) && profit(rep, "profit_kobo") == float64(0), rep)
+}

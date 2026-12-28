@@ -29,7 +29,9 @@ import (
 // payout's reference). A purchase's expense is shared among its order's
 // treatments under its label (spend.EntryPartsTx); a bill's payout among
 // the bill's lines by label and treatment (spend.BillPartsTx), at the
-// bill's prices.
+// bill's prices. An order paid at once then cancelled, its money back in
+// the wallet, was no spending: what came back is left out of the payout,
+// and out of the money in.
 
 // LabelSpend is one label's spending in a period; LabelID is nil for Not
 // labelled.
@@ -71,6 +73,10 @@ type Spending struct {
 	Labels      []LabelSpend `json:"labels"`
 	Profit      Profit       `json:"profit"`
 }
+
+// moneyBack is an order (o) whose money is back in our Taskiem wallet; one
+// the supplier sent back itself is known only as the money in it made.
+const moneyBack = `o.refund_status = 'sent' AND NOT o.refund_by_hand`
 
 // SpendingOf sums up the tenant's spending in [from, to), by label.
 func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) (Spending, error) {
@@ -176,6 +182,15 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 			if err := tx.QueryRow(ctx, `SELECT bill_id FROM bill_payments WHERE tenant_id = $1 AND payout_ref = $2 ORDER BY created_at LIMIT 1`, tenant, m.ref).Scan(&bill); err != nil {
 				return out, err
 			}
+			var back int64
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(o.refund_kobo), 0)::bigint FROM bills b JOIN purchase_orders o ON o.tenant_id = b.tenant_id AND o.id = b.purchase_id
+				WHERE b.tenant_id = $1 AND b.id = $2 AND `+moneyBack, tenant, bill).Scan(&back); err != nil {
+				return out, err
+			}
+			if m.amount -= back; m.amount <= 0 {
+				continue
+			}
+			parts[0].Kobo = m.amount
 			weights, err := spend.BillPartsTx(ctx, tx, tenant, bill)
 			if err != nil {
 				return out, err
@@ -209,7 +224,12 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 		WHERE m.currency = 'NGN' AND m.direction = 'in' AND m.status = 'settled'`, tenant, from, to).Scan(&sold); err != nil {
 		return out, err
 	}
-	out.Profit = Profit{InKobo: s.OwnInSettled, FeesKobo: s.FeesKobo, CostsKobo: out.TotalKobo - out.ToKeepKobo + sold}
+	var back int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(o.refund_kobo), 0)::bigint FROM purchase_orders o
+		WHERE o.tenant_id = $1 AND o.refunded_at >= $2 AND o.refunded_at < $3 AND `+moneyBack, tenant, from, to).Scan(&back); err != nil {
+		return out, err
+	}
+	out.Profit = Profit{InKobo: s.OwnInSettled - back, FeesKobo: s.FeesKobo, CostsKobo: out.TotalKobo - out.ToKeepKobo + sold}
 	out.Profit.ProfitKobo = out.Profit.InKobo - out.Profit.FeesKobo - out.Profit.CostsKobo
 	return out, nil
 }
