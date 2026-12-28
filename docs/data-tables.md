@@ -114,7 +114,7 @@ Rows, requests and size are the Xenibase project's own quotas: the data API's `p
 
 ## Deleting a table
 
-`DELETE /v1/tables/{id}` with `{"confirm": "<the table's name>"}` drops the Postgres table and every row (Xenibase keeps the project's backups on its own schedule), then forgets the table; it is audited as `table.delete`. Decision 0033 has an organisation's project deleted with the organisation; Taskiem has no organisation deletion yet, so until it does an operator deletes the project in Xenibase.
+`DELETE /v1/tables/{id}` with `{"confirm": "<the table's name>"}` drops the Postgres table and every row (Xenibase keeps the project's backups on its own schedule), then forgets the table; it is audited as `table.delete`. An organisation's project is deleted when it is [closed and removed](operator-console.md#close-a-business), without a final backup; one of its own is left to it.
 
 ## Kept tables
 

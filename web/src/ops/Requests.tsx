@@ -1,6 +1,7 @@
 // What takes two of Taskiem's staff (docs/operator-console.md#two-people):
 // what waits for a second person, what was decided, and asking.
 
+import { OwnerAsked } from "./ownerAsked";
 import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -46,7 +47,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (["person.unlock", "person.recover", "number.release", "chat.unlink"].includes(q.kind) && can("person.view")) return <Link to={`/ops/accounts/${q.target.split("/")[0]}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
-  if (q.kind === "payouts.lift" && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
+  if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -141,6 +142,9 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         </p>
       )}
       {q.kind === "person.recover" && <RecoverAsked d={q.detail} />}
+      {q.kind === "business.owner" && <OwnerAsked d={q.detail} />}
+      {q.kind === "business.close" && <p>It stops at once. For 30 days it can be opened again; then everything in it is removed for good but its money records. Closed because:</p>}
+      {q.kind === "business.reopen" && <p>Its people can sign in again, and it is as they left it. Opened because:</p>}
       {q.kind === "number.release" && <p>The number comes off the account, so whoever has it now can use it. It is not theirs any more because:</p>}
       {q.kind === "chat.unlink" && <p>Taskiem stops writing to it, and nothing written there reaches their account. They lost it:</p>}
       {q.kind === "payment.settle" && (
@@ -159,6 +163,11 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "payouts.lift" && (
         <p>
           {heldWhat(q.detail.scope as PayoutHold["scope"]).replace(/^p/, "P")}, stopped {fmtTime(String(q.detail.held_at))} by {String(q.detail.held_by).replace(/^operator:/, "")}: {String(q.detail.held_for)}
+        </p>
+      )}
+      {q.kind === "account.unfreeze" && (
+        <p>
+          Frozen {fmtTime(String(q.detail.frozen_at))} by {String(q.detail.frozen_by).replace(/^operator:/, "")}: {String(q.detail.frozen_for)}
         </p>
       )}
       {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}

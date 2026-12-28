@@ -55,6 +55,9 @@ const (
 	HealthView       Permission = "health.view"
 	BusinessView     Permission = "business.view"
 	BusinessSuspend  Permission = "business.suspend"
+	// BusinessClose is closing one for good, or opening it again (decision
+	// 0090): asked for by those who may ask to suspend one.
+	BusinessClose Permission = "business.close"
 	// BusinessSuspendAsk is asking someone who may (api/ops_requests.go).
 	BusinessSuspendAsk Permission = "business.suspend.ask"
 	// Revenue is what businesses pay Taskiem: its invoices to them.
@@ -106,6 +109,8 @@ const (
 	// PayoutsHold is putting payments out on hold, and approving that they
 	// are turned back on.
 	PayoutsHold Permission = "payouts.hold"
+	// AccountFreeze is freezing a bank account, so nothing is paid to it.
+	AccountFreeze Permission = "account.freeze"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -137,6 +142,7 @@ var grants = map[Permission][]Role{
 	PersonHelp:         {Support},
 	AccountLock:        {Support, Moderator},
 	AccountRecover:     {},
+	BusinessClose:      {},
 	CaseView:           {Support, Finance, Moderator, Engineer},
 	CaseManage:         {Support, Finance},
 	WorkView:           {Support, Finance, Moderator, Engineer},
@@ -150,6 +156,7 @@ var grants = map[Permission][]Role{
 	WalletView:         {Support, Finance},
 	WalletHelp:         {Support, Finance},
 	PayoutsHold:        {Finance},
+	AccountFreeze:      {Support, Finance},
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},

@@ -1,0 +1,113 @@
+# Tables with a tenant_id that keep a removed business's rows, and why (migration 02210,
+# docs/operator-console.md#close-a-business). Every other one has the policy `closing`, by
+# which its rows are deleted: a new table needs that policy, or a line here.
+audit_anchors	Taskiem's own record of it: what staff did, what was reported, what it owed
+audit_chain_heads	Taskiem's own record of it: what staff did, what was reported, what it owed
+audit_log	Taskiem's own record of it: what staff did, what was reported, what it owed
+billing_notices	Taskiem's own record of it: what staff did, what was reported, what it owed
+billing_payments	Taskiem's own record of it: what staff did, what was reported, what it owed
+billing_webhook_receipts	Taskiem's own record of it: what staff did, what was reported, what it owed
+container_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
+customer_message_charges	Taskiem's own record of it: what staff did, what was reported, what it owed
+customer_reports	Taskiem's own record of it: what staff did, what was reported, what it owed
+frozen_accounts	Taskiem's own record of it: what staff did, what was reported, what it owed
+invoices	Taskiem's own record of it: what staff did, what was reported, what it owed
+limit_raises	Taskiem's own record of it: what staff did, what was reported, what it owed
+moderation_checks	Taskiem's own record of it: what staff did, what was reported, what it owed
+money_alarms	Taskiem's own record of it: what staff did, what was reported, what it owed
+owner_replacements	Taskiem's own record of it: what staff did, what was reported, what it owed
+page_reports	Taskiem's own record of it: what staff did, what was reported, what it owed
+payout_holds	Taskiem's own record of it: what staff did, what was reported, what it owed
+secret_read_digests	Taskiem's own record of it: what staff did, what was reported, what it owed
+secret_reads	Taskiem's own record of it: what staff did, what was reported, what it owed
+staff_notes	Taskiem's own record of it: what staff did, what was reported, what it owed
+subscriptions	Taskiem's own record of it: what staff did, what was reported, what it owed
+support_access	Taskiem's own record of it: what staff did, what was reported, what it owed
+support_access_looks	Taskiem's own record of it: what staff did, what was reported, what it owed
+support_cases	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_closings	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_limit_hits	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_limits	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_verifications	Taskiem's own record of it: what staff did, what was reported, what it owed
+tenant_verifications_removed	Taskiem's own record of it: what staff did, what was reported, what it owed
+usage_snapshots	Taskiem's own record of it: what staff did, what was reported, what it owed
+voice_deleted_use	Taskiem's own record of it: what staff did, what was reported, what it owed
+whatsapp_template_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
+bill_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+bills	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_accounts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_credit_notes	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_doc_counters	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_invoice_accounts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_invoice_amendments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_invoice_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_invoices	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+customer_receipts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+invoice_customer_links	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+invoice_customers	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_entries	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_entry_reasons	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_fee_rates	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_in_rules	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_reversals	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_settlement_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+money_settlements	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+order_item_removals	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+order_part_refunds	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+payment_batches	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+payment_bills	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+payment_claims	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+purchase_lines	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+purchase_orders	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+purchase_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+purchase_receipts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+spend_labels	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+stock_items	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+stock_sales	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+storefront_order_payments	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+storefront_order_steps	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+storefront_orders	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+supplier_items	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+suppliers	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+wallet_accounts	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+wallet_transfers_in	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+you_payment_ends	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+you_pays	The books, which the law has a business keep: money in and out, bills, invoices, receipts, orders, purchases
+business_places	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+deliveries	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+rider_payouts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+rider_remittance_parts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+rider_remittances	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+riders	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_classes	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_close_entries	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_daily_closes	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_discounts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_enrollments	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_families	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_fee_items	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_receipt_counters	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_receipts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_sessions	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_student_accounts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_students	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_subjects	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_term_invoices	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_term_invoicings	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+school_terms	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+storefront_actions	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+storefront_fronts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+storefronts	What the books point at: ids and settings; the people in them are sealed, and their keys are destroyed
+link_blind_requests	What another business has too: a chat between the two
+link_conversations	What another business has too: a chat between the two
+link_message_edits	What another business has too: a chat between the two
+link_message_reactions	What another business has too: a chat between the two
+link_messages	What another business has too: a chat between the two
+link_notices	What another business has too: a chat between the two
+link_offers	What another business has too: a chat between the two
+link_orders	What another business has too: a chat between the two
+subject_keys	The keys: each is destroyed, and the row says so
+tenant_byok_keys	The keys: each is destroyed, and the row says so
+tenant_keys	The keys: each is destroyed, and the row says so

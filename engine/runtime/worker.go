@@ -143,6 +143,8 @@ type Worker struct {
 	CallTimeout time.Duration
 	Hooks       *Hooks
 	Logger      *slog.Logger
+	// Accounts are the bank accounts nothing is paid to.
+	Accounts payouts.Accounts
 	// Drain is how long in-flight steps may run on after shutdown begins
 	// before they are cancelled (spec 15.4); default 30s. Nothing new is
 	// claimed once shutdown begins.
@@ -1030,7 +1032,20 @@ func (w *Worker) payoutHeld(ctx context.Context, tx pgx.Tx, p *plan) (*payouts.H
 	if p.conn == nil || !payouts.Sends(p.conn.Manifest, p.action) {
 		return nil, nil
 	}
-	return payouts.Check(ctx, tx, p.c.tenant, walletStep(p.sched.Connector, p.sched.Connection))
+	held, err := payouts.Check(ctx, tx, p.c.tenant, walletStep(p.sched.Connector, p.sched.Connection))
+	if held != nil || err != nil || !w.Accounts.Ready() {
+		return held, err
+	}
+	to, err := payouts.To(p.sched.Input, func(v any) (any, error) {
+		if !pii.IsEnvelope(v) || w.Store.PII == nil {
+			return v, nil
+		}
+		return w.Store.PII.OpenTx(ctx, tx, p.c.tenant, v.(map[string]any))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return w.Accounts.Check(ctx, tx, to)
 }
 
 // walletStep is that a step acts on a Taskiem wallet: iswallet on Taskiem's

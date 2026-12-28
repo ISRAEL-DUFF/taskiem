@@ -161,6 +161,8 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsWalletRoutes(r)            // wallets, as a whole and a business's (ops_wallet.go)
 		s.opsBillRoutes(r)              // airtime and bills, and riders' pay (ops_bills.go)
 		s.opsHoldRoutes(r)              // payments out on hold (ops_holds.go)
+		s.opsOwnerRoutes(r)             // a lost owner replaced (ops_owners.go)
+		s.opsFrozenRoutes(r)            // frozen bank accounts (ops_frozen.go)
 		s.opsWorkRoutes(r)              // a business's automation (ops_work.go)
 		r.Get("/signups", s.opsSignups) // how many sign up, and why one could not (ops_signups.go)
 		r.Post("/signups/find", s.opsFindSignup)
@@ -679,7 +681,10 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.purchase.look, ops.purchase.token
 //	                         <the purchase's id>
 //	ops.rider_pay.remind     <tenant id>
+//	ops.tenant.owner_stop    <tenant id>
 //	ops.payouts.hold         <tenant id, or everyone>/<wallets or all>
+//	ops.payouts.freeze       number/<its last 4 digits>, person/<id> or
+//	                         business/<id>
 //	ops.request.ask          <kind>/<target>
 //	ops.request.approve, ops.request.refuse, ops.request.withdraw
 //	                         <request id>
@@ -733,9 +738,9 @@ var opsStepUpOps = map[string]bool{
 	"ops.report.dismiss": true, "ops.report.action": true, "ops.report.contact": true,
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
-	"ops.tenant.suspend": true, "ops.tenant.resume": true,
+	"ops.tenant.suspend": true, "ops.tenant.owner_stop": true, "ops.tenant.resume": true,
 	"ops.plan.trial": true, "ops.plan.give": true, "ops.plan.change": true, "ops.limit.raise": true, "ops.limit.end": true,
-	"ops.wallet.number": true, "ops.wallet.read_back": true, "ops.payouts.hold": true,
+	"ops.wallet.number": true, "ops.wallet.read_back": true, "ops.payouts.hold": true, "ops.payouts.freeze": true,
 	"ops.records.check": true, "ops.purchase.look": true, "ops.purchase.token": true, "ops.rider_pay.remind": true,
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,

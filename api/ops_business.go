@@ -102,7 +102,7 @@ func parseOpsFind(q string, shopHosts []string) opsFind {
 }
 
 // opsBusinessFilters are the lists a page can link to.
-var opsBusinessFilters = []string{"", "suspended", "unpaid", "trial", "ending", "stuck"}
+var opsBusinessFilters = []string{"", "suspended", "unpaid", "trial", "ending", "stuck", "closed"}
 
 type opsFoundRow struct {
 	opsTenantRow

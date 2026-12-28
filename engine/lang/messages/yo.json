@@ -437,6 +437,22 @@
       "text": "Láti gbà á padà, kọ̀wé sí {email}.",
       "reviewed": false
     },
+    "ops.account.frozen.title": {
+      "text": "A ti dí àkáǹtì báńkì kan",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem ti dí àkáǹtì báńkì tó parí pẹ̀lú {last4}, kò sì ní san ohunkóhun sí i. Kọ̀wé sí ìrànlọ́wọ́ Taskiem láti mọ ìdí rẹ̀.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "Àkáǹtì báńkì náà ti ń ṣiṣẹ́ padà",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem lè sanwó sí àkáǹtì báńkì tó parí pẹ̀lú {last4} padà. Tún ìsanwó tí a kọ̀ rán.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "A ti dá ìsanwó jáde dúró",
       "reviewed": false

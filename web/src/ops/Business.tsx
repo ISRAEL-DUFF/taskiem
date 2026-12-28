@@ -11,7 +11,8 @@ import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
 import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./client";
 import { ChangeCard, Raises } from "./Plans";
-import { SuspendCard } from "./Requests";
+import { StopCards } from "./Closing";
+import { OwnersCard } from "./Owners";
 import { FormsFound, VerificationCard } from "./Trust";
 
 type Page = { tenants: FoundRow[]; has_more: boolean };
@@ -197,7 +198,8 @@ function OneBusiness({ id }: { id: string }) {
           <Notes kind="business" id={t.id} />
         </div>
       )}
-      <SuspendCard tenant={t.id} name={t.name} status={t.status} onDone={reload} />
+      {!personal && t.status !== "deleted" && <OwnersCard tenant={t.id} active={t.status === "active"} names={Object.fromEntries((data.cards?.team.owners ?? []).map((o) => [o.id, o.name]))} />}
+      <StopCards tenant={t.id} name={t.name} status={t.status} personal={personal} onDone={reload} />
       <p className="hint">
         Id <code>{t.id}</code> · worker pool {t.pool}
         {can("audit") && (

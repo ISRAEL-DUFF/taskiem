@@ -22,16 +22,22 @@ import (
 type Held struct {
 	// Everyone is that payments are stopped for all, not for this payer.
 	Everyone bool
+	// Account is that the account it goes to is frozen, whoever pays.
+	Account bool
 }
 
 // The sentences are matched where a failure is explained (Is).
 const (
 	everyone = "Taskiem has paused payments out for everyone for now. Nothing was sent. Try again once they are back on."
 	one      = "Taskiem has paused payments out of this account. Nothing was sent. Write to Taskiem's support to know why."
+	frozen   = "Taskiem has frozen a bank account this was going to, and pays nothing to it. Nothing was sent. Write to Taskiem's support to know why."
 )
 
 func (h *Held) Error() string {
-	if h.Everyone {
+	switch {
+	case h.Account:
+		return frozen
+	case h.Everyone:
 		return everyone
 	}
 	return one
@@ -41,11 +47,13 @@ func (h *Held) Error() string {
 // is (effects.ErrFatal): it is not tried again by itself.
 func (h *Held) Is(target error) bool { return target == effects.ErrFatal }
 
-// Whose is "one" or "everyone"; empty for no hold.
+// Whose is "one", "everyone" or "account"; empty for no hold.
 func (h *Held) Whose() string {
 	switch {
 	case h == nil:
 		return ""
+	case h.Account:
+		return "account"
 	case h.Everyone:
 		return "everyone"
 	}
@@ -63,6 +71,8 @@ func Of(message string) *Held {
 		return &Held{Everyone: true}
 	case one:
 		return &Held{}
+	case frozen:
+		return &Held{Account: true}
 	}
 	return nil
 }

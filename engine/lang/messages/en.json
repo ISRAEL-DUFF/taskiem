@@ -494,6 +494,26 @@
       "reviewed": true,
       "context": "After account.locked: {email} is Taskiem's support address"
     },
+    "ops.account.frozen.title": {
+      "text": "A bank account is frozen",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to a person: Taskiem's staff froze the bank account their money goes to"
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem has frozen the bank account ending {last4} and pays nothing to it. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.account.frozen.title; last4 is the account's last four digits"
+    },
+    "ops.account.unfrozen.title": {
+      "text": "A bank account works again",
+      "reviewed": true,
+      "context": "Notice to the same people once the account can be paid again"
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem can pay the bank account ending {last4} again. Send again any payment that was refused.",
+      "reviewed": true,
+      "context": "Under ops.account.unfrozen.title; last4 is the account's last four digits"
+    },
     "ops.payouts.held.title": {
       "text": "Payments out are paused",
       "reviewed": true,

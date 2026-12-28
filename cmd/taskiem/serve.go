@@ -63,6 +63,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/people"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
 	"github.com/israel-duff/taskiem/engine/pii"
@@ -1606,7 +1607,7 @@ func serve(ctx context.Context, args []string) error {
 		for _, q := range cfg.Queues {
 			w := &runtime.Worker{Store: e.store, Registry: e.registry, Secrets: e.vault, Connections: e.vault,
 				Egress: &egress.Guard{Logger: log, Loopback: loopback}, ID: prefix + strings.TrimSpace(q) + "/" + strconv.Itoa(os.Getpid()),
-				Queue: strings.TrimSpace(q), Pool: cfg.Cloud.WorkerPool, Logger: log,
+				Queue: strings.TrimSpace(q), Pool: cfg.Cloud.WorkerPool, Logger: log, Accounts: payouts.Accounts{Key: cfg.Messages.HashKey},
 				Drain: cfg.Shutdown.WorkerDrain}
 			if w.Queue == "container" {
 				// Container steps (spec 7.5): the sandbox runner and egress proxy.
@@ -1917,6 +1918,7 @@ func (e *engine) chat(srv *api.Server) {
 	if len(e.cfg.Messages.HashKey) == 32 {
 		srv.ChatLinks = &chatlinks.Links{Pool: e.pool, Key: e.cfg.Messages.HashKey, Base: e.cfg.PublicURL}
 		srv.PhoneIndex = newPhoneIndex(e.cfg, e)
+		srv.PayAccounts = payouts.Accounts{Key: e.cfg.Messages.HashKey}
 		// A business message on You: pushed to the person's own devices,
 		// else (a person's reply only) the SMS.
 		srv.Answered = &chatlinks.Tell{Pool: e.pool, Links: srv.ChatLinks, Messages: e.messages, Push: srv.PersonPusher()}

@@ -139,6 +139,11 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /money/wallets":             ops.WalletView,
 	"GET /money/holds":               ops.WalletView,
 	"POST /money/holds":              ops.PayoutsHold,
+	"GET /money/frozen":              ops.WalletView,
+	"GET /tenants/{id}/closing":      ops.BusinessView,
+	"GET /tenants/{id}/owners":       ops.BusinessView,
+	"POST /tenants/{id}/owners/stop": ops.AccountLock,
+	"POST /money/frozen":             ops.AccountFreeze,
 
 	"GET /tenants/{id}/wallet":            ops.WalletView,
 	"POST /tenants/{id}/wallet/number":    ops.WalletHelp,

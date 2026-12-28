@@ -346,6 +346,9 @@ type Server struct {
 	// PhoneIndex finds a person's storefront orders by their verified
 	// phone (engine/phoneindex); nil: none are found.
 	PhoneIndex *phoneindex.Index
+	// PayAccounts are the bank accounts staff froze (ops_frozen.go); the
+	// worker that sends payments asks the same.
+	PayAccounts payouts.Accounts
 	// People is finding people and what each may see of another
 	// (people.go, engine/people); nil: one with no key (no links, contact
 	// matching or adding contacts).

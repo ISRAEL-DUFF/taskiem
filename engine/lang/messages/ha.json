@@ -437,6 +437,22 @@
       "text": "Don karɓo shi, rubuta wa {email}.",
       "reviewed": false
     },
+    "ops.account.frozen.title": {
+      "text": "An daskarar da asusun banki",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem ta daskarar da asusun banki mai ƙarewa da {last4}, ba ta biyan komai zuwa gare shi. Rubuta wa tallafin Taskiem don sanin dalili.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "Asusun banki ya dawo aiki",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem na iya biya zuwa asusun banki mai ƙarewa da {last4} kuma. Sake tura duk biyan da aka ƙi.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "An dakatar da biyan kuɗi zuwa waje",
       "reviewed": false

@@ -8,6 +8,7 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { Purchases } from "./Bills";
+import { Frozen } from "./Frozen";
 import { Holds } from "./Holds";
 import { AccountSafety, LockedAccounts } from "./Locks";
 import { LostContacts } from "./Recovery";
@@ -353,6 +354,7 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
                 <Holds tenant={p.wallet.space} person />
               </>
             )}
+            <Frozen of={{ person: p.id }} />
           </Card>
         )}
         {p.purchases && p.purchases.length > 0 && (

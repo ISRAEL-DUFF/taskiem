@@ -551,6 +551,15 @@ func opsSuspendTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, tenan
 	if _, err := tx.Exec(ctx, `SELECT taskiem_ops_requests_settle($1)`, tenant); err != nil {
 		return err
 	}
+	if action == "resume" {
+		var closed bool
+		if err := tx.QueryRow(ctx, `SELECT taskiem_closing_stands($1)`, tenant).Scan(&closed); err != nil {
+			return err
+		}
+		if closed {
+			return fmt.Errorf("%w: the organisation is closed: it is opened again instead", errConflict)
+		}
+	}
 	if err := widen(tenant); err != nil {
 		return err
 	}

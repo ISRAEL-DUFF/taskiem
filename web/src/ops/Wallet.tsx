@@ -11,6 +11,7 @@ import { many } from "./business";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type MoneyHealth, type OpsPurchase, type OpsWalletState, type WalletProblem } from "./client";
 import { Purchases } from "./Bills";
+import { Frozen } from "./Frozen";
 import { Holds } from "./Holds";
 import { healthLines, lateWords, numberWords, outWords, sentWords, sweepWords, wrongWords } from "./wallet";
 import { when } from "./work";
@@ -22,6 +23,7 @@ export function Wallets() {
       <h1>Wallets</h1>
       <Health />
       {can("wallet.view") && <Holds />}
+      {can("wallet.view") && <Frozen />}
       {can("wallet.view") && <Trouble />}
     </>
   );
@@ -109,6 +111,7 @@ export function Wallet() {
         <>
           <div className="empty">It has no Taskiem wallet. Its owner opens one in Payments.</div>
           <Holds tenant={tenant.id} />
+          <Frozen of={{ tenant: tenant.id }} />
         </>
       ) : (
         <>
@@ -119,6 +122,7 @@ export function Wallet() {
             <Reading x={x} id={tenant.id} onDone={reload} />
             <Out x={x} alarms={can("money.alarms")} />
             <Holds tenant={tenant.id} onDone={reload} />
+            <Frozen of={{ tenant: tenant.id }} />
           </div>
         </>
       )}

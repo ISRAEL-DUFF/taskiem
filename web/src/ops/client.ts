@@ -1520,3 +1520,60 @@ export interface OpsSchool {
   claims: { count: number; oldest: string | null };
   pending: { count: number; oldest: string | null };
 }
+
+/** A bank account staff froze: nothing is paid to it. */
+export interface OwnerReplacement {
+  id: string;
+  tenant: string;
+  name: string;
+  person: string;
+  proofs: string[];
+  note: string;
+  asked_by: string;
+  started_by: string;
+  started_at: string;
+  ends_at: string;
+  stopped_at: string | null;
+  stopped_by: string | null;
+  stopped_why: string | null;
+  done_at: string | null;
+}
+
+export interface OwnersSeen {
+  owners: { person: string; active: boolean; locked: boolean; seen_at: string | null }[];
+  replacements: OwnerReplacement[];
+  /** No owner used Taskiem in the last 14 days. */
+  quiet: boolean;
+  asked: boolean;
+}
+
+export interface BusinessClosing {
+  tenant: string;
+  name: string;
+  reason: string;
+  closed_by: string;
+  closed_at: string;
+  remove_at: string;
+  held: string | null;
+  started_at: string | null;
+  removed_at: string | null;
+  reopened_at: string | null;
+  reopened_by: string | null;
+  reopened_why: string | null;
+}
+
+export interface FrozenAccount {
+  id: string;
+  last4: string;
+  bank: string;
+  tenant: string | null;
+  name: string | null;
+  person: string | null;
+  reason: string;
+  frozen_by: string;
+  frozen_at: string;
+  lifted_by: string | null;
+  lifted_why: string | null;
+  lifted_at: string | null;
+  asked: boolean;
+}

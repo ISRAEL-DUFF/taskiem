@@ -47,8 +47,11 @@ type opsRequestKind struct {
 var opsRequestKinds = map[string]opsRequestKind{
 	"business.suspend": businessRequest("Suspend a business", "suspend"),
 	"business.resume":  businessRequest("Resume a business", "resume"),
-	"business.limit":   opsLimitRequest, // ops_plans.go
-	"staff.invite":     opsStaffInvite,  // ops_staff.go
+	"business.limit":   opsLimitRequest,   // ops_plans.go
+	"business.close":   opsCloseBusiness,  // ops_closing.go
+	"business.reopen":  opsReopenBusiness, // ops_closing.go
+	"business.owner":   opsOwnerReplace,   // ops_owners.go
+	"staff.invite":     opsStaffInvite,    // ops_staff.go
 	"staff.roles":      opsStaffRoles,
 	"person.delete":    opsPersonDelete,  // ops_data.go
 	"person.unlock":    opsAccountUnlock, // ops_locks.go
@@ -57,6 +60,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"chat.unlink":      opsChatUnlink,
 	"payment.settle":   opsPaymentSettle, // ops_money.go
 	"payouts.lift":     opsHoldLift,      // ops_holds.go
+	"account.unfreeze": opsUnfreeze,      // ops_frozen.go
 	"money.return":     opsMoneyReturn,   // ops_returns.go
 }
 

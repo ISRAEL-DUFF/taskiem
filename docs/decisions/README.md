@@ -92,3 +92,4 @@ Names: the index uses today's names. Xenibase was called PGDock until October 20
 | [0087](0087-records-checked-every-day.md) | Every day's records are checked against iswallet and Paystack, payment by payment; nothing is corrected by itself, and a day that differs twice raises one alarm | Accepted; amends 0027 |
 | [0088](0088-lock-an-account.md) | One of the staff can lock someone's account at once, and nothing signs in to it; two people unlock it, and nothing in it is lost | Accepted; amends 0027 |
 | [0089](0089-recover-an-account.md) | Someone who lost every way in gets their account back with two proofs, two people and 72 hours in which any contact of theirs can stop it; payments out wait 72 hours more | Accepted; amends 0027 |
+| [0090](0090-close-a-business.md) | A business is closed at once by an Owner and can be opened again for 30 days; then everything in it is removed but its books, whose people can no longer be read |

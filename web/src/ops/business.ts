@@ -16,6 +16,7 @@ export const FILTERS: { value: string; label: string }[] = [
   { value: "stuck", label: "Trial with nothing done" },
   { value: "unpaid", label: "Plan unpaid" },
   { value: "suspended", label: "Suspended" },
+  { value: "closed", label: "Closed" },
 ];
 
 /** Why a business is in the results, when it is not its name. */
@@ -106,7 +107,7 @@ export function toLookAt(v: BusinessView): Look[] {
   const c = v.cards;
   const out: Look[] = [];
   const say = (about: Look["about"], when: unknown, text: string) => when && out.push({ about, text });
-  if (!c) return out;
+  if (!c || v.tenant.status === "deleted") return out;
   say("Plan", ["past_due", "degraded"].includes(v.subscription?.status ?? ""), `Its plan is unpaid${v.subscription?.past_due_since ? ` since ${fmtTime(v.subscription.past_due_since)}` : ""}.`);
   const page = c.selling.page;
   say("Selling", page?.paused, `Its page takes no orders or bookings: ${pausedWords(page?.paused ?? "")}.`);

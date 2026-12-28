@@ -462,6 +462,22 @@
       "text": "To collect am back, write to {email}.",
       "reviewed": false
     },
+    "ops.account.frozen.title": {
+      "text": "Dem don freeze one bank account",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem don freeze the bank account wey end with {last4}, e no dey pay anything enter am. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "The bank account don dey work again",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem fit pay the bank account wey end with {last4} again. Send any payment wey dem refuse again.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "Dem don pause payments wey dey go out",
       "reviewed": false

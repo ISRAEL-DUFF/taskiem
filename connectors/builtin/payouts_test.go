@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	"encoding/json"
 	"regexp"
 	"testing"
 
@@ -32,6 +33,18 @@ func TestHoldsKnowWhatSendsMoney(t *testing.T) {
 		"storefront refund":                 "the order's own refund asks (engine/storefront/refunds.go)",
 		"zoho_books record_payment":         "bookkeeping",
 	}
+	noAccount := map[string]string{
+		"anchor book_transfer":        "between accounts at Anchor",
+		"breet withdraw_crypto":       "to a crypto wallet",
+		"breet withdraw_to_bank":      "to an account saved at Breet, by its id",
+		"iswallet pay_bill":           "a bill",
+		"iswallet transfer":           "between Taskiem wallets",
+		"mpesa b2c_payment":           "to a phone",
+		"mtnmomo transfer":            "to a phone",
+		"paystack refund_transaction": "back the way it came",
+		"paystack transfer":           "to a recipient, whose step before it names the account",
+	}
+	accountField := regexp.MustCompile(`"(account_number|bank_account_no|nuban)"`)
 	named := regexp.MustCompile(`transfer|pay|refund|withdraw|disburse|debit|cash_?out|send_money`)
 	r := connector.NewRegistry()
 	if err := Register(r, Options{}); err != nil {
@@ -47,6 +60,12 @@ func TestHoldsKnowWhatSendsMoney(t *testing.T) {
 				seen++
 			}
 			_, none := sendsNone[key]
+			if sends && noAccount[key] == "" {
+				in, _ := json.Marshal(a.Input)
+				if !accountField.Match(in) {
+					t.Errorf("%s names no account a freeze would find (numberKeys in engine/payouts/accounts.go); if it pays none, list it here", key)
+				}
+			}
 			if sends && none {
 				t.Errorf("%s is listed as sending none, and is held", key)
 			}

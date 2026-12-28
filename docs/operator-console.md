@@ -45,7 +45,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Help someone sign in: unlock codes, email a link, test notifications | Yes | Yes | — | — | — | — | — |
 | [Lock an account](#lock-an-account), ask to unlock it, remove a payment PIN | Yes | Yes | — | Yes | — | — | — |
 | Ask to [recover an account](#recover-an-account), to release a number or to disconnect a lost chat app | Yes | Yes | — | — | — | — | — |
-| Agree to unlock or recover an account, release a number or disconnect a chat app | Yes | — | — | — | — | — | — |
+| Ask to [replace a lost owner](#replace-a-lost-owner) of a business | Yes | Yes | — | — | — | — | — |
+| Agree to unlock or recover an account, replace a lost owner, release a number or disconnect a chat app | Yes | — | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
@@ -53,6 +54,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
 | Raise a limit until a date | Yes | A little; ask for more | — | — | A little; ask for more, and approve | — | — |
 | Suspend or resume a business | Yes | Ask | Ask | Yes | — | — | — |
+| [Close a business](#close-a-business), or open it again | Yes | Ask | Ask | — | — | — | — |
 | Storefront reviews, reports, forms, badges, people's safety, field agents | Yes | — | — | Yes | — | — | — |
 | Lawful requests | Yes | — | — | — | — | — | — |
 | Connector publishers | Yes | — | — | Yes | — | — | — |
@@ -79,7 +81,7 @@ Some changes take two people: one asks, another approves, each with their passke
 
 - **Nobody approves their own request**, whatever their role. The person who asked can take it back.
 - The approver reads who asked, for what and why. Approving does it at once, in the same transaction: if it can no longer be done, it says so and nothing changes. Refusing needs a reason.
-- A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once. Suspending or resuming a business from its page ends what waits about it.
+- A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once. Suspending, resuming or closing a business ends what waits about it.
 - **New staff approve nothing in their first 24 hours**, nor for 24 hours after they are given a role they did not have. They may refuse.
 - It is refused at once when nobody else could approve it, unless who asks is the only Owner ([one Owner](#one-owner)).
 - Everyone who may decide is told by email that a request waits, with who asked and what kind; whom it is about is in the console only. The person who asked is told what was decided.
@@ -92,6 +94,8 @@ Some changes take two people: one asks, another approves, each with their passke
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
 | [Recover an account](#recover-an-account), release a phone number, disconnect a chat app | Support, Owner | An Owner |
+| [Replace a lost owner](#replace-a-lost-owner) of a business | Support, Owner | An Owner |
+| [Close a business](#close-a-business), or open it again | Support, Finance, Owner | An Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
@@ -200,12 +204,14 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
+| `ops.tenant.owner_stop` | the tenant id |
 | `ops.wallet.number` | the tenant id |
 | `ops.wallet.read_back` | `<tenant id>/<days>` |
 | `ops.records.check` | the day, `iswallet` or `paystack`, and the wallet's tenant, by `/` |
 | `ops.purchase.look`, `ops.purchase.token` | the purchase's id |
 | `ops.rider_pay.remind` | the business's id |
 | `ops.payouts.hold` | `<tenant id>/<wallets or all>`, or `everyone/<wallets or all>` |
+| `ops.payouts.freeze` | `number/<its last 4 digits>`, `person/<id>` or `business/<id>` |
 | `ops.plan.trial` | `<tenant id>/<days>` |
 | `ops.plan.give` | `<tenant id>/<plan>/<last day>` |
 | `ops.plan.change` | `<tenant id>/<plan>` |
@@ -300,6 +306,28 @@ First, what is wrong or waiting, in a sentence each: its plan is unpaid, its pag
 Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
 
 **What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone, and to Finance [how the wallet is](#wallets). Opening a business's page is recorded in the platform audit chain.
+
+## Replace a lost owner
+
+A business whose only owner died, left or cannot be found has nobody who can add another. On its page, **Who owns it** says when each owner last used Taskiem. When none has for 14 days, Support can ask for another; before that, an owner adds them in Members. An owner who only lost their phone gets [their own account back](#recover-an-account) instead.
+
+1. The new owner needs a Taskiem account of their own. Support gives its number or email, **two proofs** that they may speak for the business (its registration papers, paper that the owner died or their own letter, an ID, others who work there, its bank account, what only they would know), and what they saw. Look, and keep no copy.
+2. An Owner agrees. The business's owners and admins are told everywhere they can be reached, and it is in the business's own log.
+3. For **72 hours, an owner who uses Taskiem at all stops it by that alone**. Anyone who may lock an account can stop it too, alone, with a reason (`ops.tenant.owner_stop`).
+4. Then they are an owner. **The one before stays an owner**: the new one decides in Members who else does. Nothing else about the business changes. If it is stopped, everyone who was told hears that too.
+
+It does not go through when the business is suspended meanwhile, or the new owner's account is closed or locked.
+
+## Close a business
+
+For a business that has ended ([decision 0090](decisions/0090-close-a-business.md)). Support or Finance asks from its page with a reason, and an Owner agrees.
+
+- **It stops at once**, as when it is [suspended](governance.md#suspended-tenants), its plan is not billed again, and its owners and admins are told, with the day its data goes. They hear once more a week before.
+- **For 30 days it can be opened again**, asked for and agreed to the same way. It is as they left it; one that was suspended before stays suspended. It cannot just be resumed.
+- **Then everything in it is removed for good**: its people's places in it, customers, products, pages, chats, workflows, runs, connections, files it kept with Taskiem and data tables. Nobody has a copy, so whoever wants its records downloads them, or writes to us, before then.
+- **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why.
+
+It is refused while its wallet holds money (more than the bank's fee to take it out) or does not say what it holds, while a payment or withdrawal has not ended, while there are businesses under it, and while a legal demand about someone in it is open. The money and the demand are looked at again on the day: its data waits as long as they stand, Owners get an email, and Home counts it. The job goes on every minute or so until a business is done (`ops.tenant.remove` in the platform audit chain). To find them, choose **Closed** in Businesses.
 
 ## Look inside
 
@@ -613,7 +641,20 @@ A business's owners are told when its payments stop and when they are back on, w
 
 What a hold cannot stop: a payment made in the payment company's own dashboard, and one a business's workflow makes with a plain web request or a program of its own, which Taskiem cannot tell from any other.
 
-In code: [`api/ops_holds.go`](../api/ops_holds.go), [`engine/payouts`](../engine/payouts/payouts.go), [migration 02120](../engine/db/migrations/02120_payout_holds.sql).
+### Freeze a bank account
+
+When money went to a thief's account, or an account was taken over, Support, Finance or an Owner **freezes the bank account** at once, alone, with a reason and a passkey. From then on Taskiem pays nothing to it, for anyone. Unfreezing it is for Finance and Owners, and takes [two people](#two-people).
+
+- **By its number**, on Wallets, when someone reports it.
+- **From the page of whose it is**: a person's account, or a business's wallet page, when it may be a thief who saved it there. Staff do not see the number, only its last four digits, as everywhere. For a business it is the account its withdrawals go to, else its own on its invoices.
+
+Every payment step asks right before it sends, a list of payments too: one frozen account in a list stops the whole list, so nothing is half paid. The run fails saying a frozen account is why; nothing is sent later by itself. A payment sent before goes on: ask the bank to hold it. The number counts at every bank, as payment companies call the same bank by different codes. Those whose page it was frozen from are told, without the reason, which a business reads in its own log; one frozen by its number has nobody to tell.
+
+It is kept as a hash of its number, under a key the database does not have (`TASKIEM_MESSAGE_HASH_KEY`; without it accounts cannot be frozen). What it cannot stop is what a hold cannot, a payment to a recipient saved at the payment company before and named only by its id there, and a card refund.
+
+In code: [`api/ops_frozen.go`](../api/ops_frozen.go), [`engine/payouts/accounts.go`](../engine/payouts/accounts.go), [migration 02190](../engine/db/migrations/02190_frozen_accounts.sql).
+
+Holds, in code: [`api/ops_holds.go`](../api/ops_holds.go), [`engine/payouts`](../engine/payouts/payouts.go), [migration 02120](../engine/db/migrations/02120_payout_holds.sql).
 
 ## Plans, trials and limits
 

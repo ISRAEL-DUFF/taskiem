@@ -437,6 +437,22 @@
       "text": "Iji nwetaghachi ya, degara {email} akwụkwọ.",
       "reviewed": false
     },
+    "ops.account.frozen.title": {
+      "text": "E mechiela akaụntụ ụlọ akụ",
+      "reviewed": false
+    },
+    "ops.account.frozen.body": {
+      "text": "Taskiem emechiela akaụntụ ụlọ akụ nke jedebere na {last4}, ọ naghịkwa akwụ ihe ọ bụla na ya. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.title": {
+      "text": "Akaụntụ ụlọ akụ na-arụ ọrụ ọzọ",
+      "reviewed": false
+    },
+    "ops.account.unfrozen.body": {
+      "text": "Taskiem nwere ike ịkwụ ụgwọ na akaụntụ ụlọ akụ nke jedebere na {last4} ọzọ. Zigharịa ụgwọ ọ bụla a jụrụ.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "A kwụsịtụla ịkwụ ụgwọ na-apụ apụ",
       "reviewed": false

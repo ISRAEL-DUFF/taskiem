@@ -48,6 +48,9 @@ describe("a business's page", () => {
       "Its connection to paystack has expired.",
       "Nobody who can sign in owns it.",
     ]);
+    // Closed and removed: nothing is left to look at.
+    const gone = view(c, sub({ status: "past_due" }));
+    expect(toLookAt({ ...gone, tenant: { ...gone.tenant, status: "deleted" } })).toEqual([]);
   });
   it("says why a page is paused for an unpaid plan, not the word kept for it", () => {
     expect(pausedWords("unpaid")).toBe("it has had no paid Taskiem plan for a month");

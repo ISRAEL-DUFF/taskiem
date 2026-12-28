@@ -11,7 +11,7 @@ import { opsGet, type AuditEntry } from "./client";
 /** What can be asked for, and how those entries begin. */
 export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Everything", action: "", money: true },
-  { label: "Businesses suspended or resumed", action: "ops.tenant." },
+  { label: "Businesses suspended or closed, owners replaced", action: "ops.tenant." },
   { label: "Plans and trials changed", action: "ops.plan.", money: true },
   { label: "Limits raised", action: "ops.limit." },
   { label: "Requests between two people", action: "ops.request." },
@@ -19,7 +19,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Signing in and out", action: "operator.sign_" },
   { label: "Money and payments", action: "money.,payment.", money: true },
   { label: "Wallets: numbers asked for, payments read back", action: "ops.wallet.", money: true },
-  { label: "Payments out stopped, or turned back on", action: "ops.payouts.", money: true },
+  { label: "Payments out stopped or back on, accounts frozen", action: "ops.payouts.", money: true },
   { label: "Airtime and bills: asked again, tokens sent again", action: "ops.purchase.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },
   { label: "People's safety", action: "ops.people.,ops.customer,people." },
