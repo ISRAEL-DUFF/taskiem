@@ -794,3 +794,54 @@ wait_for_login db1_app 'postgres://db1_app:pw@db.example.com:5432/db1?sslmode=ve
 		t.Errorf("the token is on curl's command line: %s", b)
 	}
 }
+
+// TestVPSSetupTakesTheNewestAfterAFailedInstall: a first setup that
+// stopped before Taskiem ran has its release in current already. Run
+// again, setup must not keep that release (v1.0.0 could not migrate, and
+// setup went on using it once v1.0.1 was out); on a server Taskiem runs
+// on, it keeps the one running.
+func TestVPSSetupTakesTheNewestAfterAFailedInstall(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	script, err := filepath.Abs("vm/taskiem-vps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := t.TempDir()
+	// Setup's own lines, from the choice of release until it is set.
+	release := func() string {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", `set -Eeuo pipefail
+IMAGE_REPO=taskiem
+test_mode() { false; }
+channel_digest() { echo newest; }
+verify_image() { echo "verified $1"; }
+set_image() { echo "set $1"; }
+source <(sed -n '/^running_release() /,/^}/p' "$0")
+source <(echo 'choose() {'; sed -n '/^  # The release: the channel/,/^  set_image /p' "$0"; echo '}')
+choose`, script)
+		cmd.Env = append(os.Environ(), "STATE="+state)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	const newest = "verified taskiem@newest\nset taskiem@newest\n"
+	if got := release(); got != newest {
+		t.Errorf("a new server: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(state, "current"), []byte("taskiem@failed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := release(); got != newest {
+		t.Errorf("after a setup that stopped: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(state, "bootstrapped"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := release(); got != "set taskiem@failed\n" {
+		t.Errorf("on a running server: %q", got)
+	}
+}

@@ -524,6 +524,14 @@ wait_for_login() { # ROLE URL
   [ -z "$said" ] || log "$role signs in"
 }
 
+# The release setup keeps: the one this server runs. A setup that stopped
+# before Taskiem first ran leaves its release in current too, and running
+# it again must take the channel's newest, which may be the fix.
+running_release() {
+  [ -f "$STATE/bootstrapped" ] || return 0
+  cat "$STATE/current" 2>/dev/null || true
+}
+
 set_image() { # REF
   env_set "$KIT/.env" TASKIEM_IMAGE "$1"
   printf '%s\n' "$1" >"$STATE/current"
@@ -871,11 +879,10 @@ cmd_setup() {
 
   # The release: the channel's newest signed image (or a local test image).
   local ref
+  ref=$(running_release)
   if test_mode; then
     ref=$TASKIEM_VPS_IMAGE_OVERRIDE
-  elif [ -s "$STATE/current" ]; then
-    ref=$(cat "$STATE/current")
-  else
+  elif [ -z "$ref" ]; then
     ref="$IMAGE_REPO@$(channel_digest)"
     verify_image "$ref"
   fi
