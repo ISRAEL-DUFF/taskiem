@@ -19,7 +19,7 @@ func TestHideSecrets(t *testing.T) {
 		"password: Lagos123!":                             "password: [hidden]",
 		"the password is Lagos123":                        "the password is [hidden]",
 		"2 bags of rice, ₦45,000, at 14 Allen Avenue":     "2 bags of rice, ₦45,000, at 14 Allen Avenue",
-		"key madeup-key-1a2b3c4d5e6f7g8h9i now":        "key [hidden] now",
+		"key madeup-key-1a2b3c4d5e6f7g8h9i now":           "key [hidden] now",
 		"run 1f0a3b52-7f4f-4a3e-9a5c-0123456789ab failed": "run 1f0a3b52-7f4f-4a3e-9a5c-0123456789ab failed",
 	} {
 		if got := HideSecrets(in); got != want {
