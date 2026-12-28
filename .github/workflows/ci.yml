@@ -630,6 +630,13 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/bin/sudo-vps"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Ports on 127.0.0.1 only
+        # Some runners come with a program (outbound-proxy) on
+        # 127.0.0.2:443, beside which nothing can take 443 on every address, as a server's Caddy
+        # does. This job only asks at localhost.
+        run: |
+          sed -i 's/ports: \["80:80", "443:443", "443:443\/udp"\]/ports: ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443\/udp"]/' deploy/vm/docker-compose.yml
+          grep -qF '"127.0.0.1:443:443"' deploy/vm/docker-compose.yml
       - name: Install
         run: |
           # The runner's own address: Taskiem's containers reach Postgres as a server reaches its database host.
@@ -722,7 +729,7 @@ jobs:
           curl -fsk -X PUT -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' -d '{"value":"v"}' https://localhost/v1/secrets/prod/ci_three
       - if: failure()
         run: |
-          # Now and then the install finds 443 in use on the runner: by what?
+          # What holds the ports, should the install find one in use.
           sudo ss -tuanp '( sport = :80 or sport = :443 )' || true
           sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
           sudo docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' || true
