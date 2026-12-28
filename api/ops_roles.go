@@ -19,6 +19,9 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /auth/logout":     ops.Signed,
 	"POST /step-up/options": ops.Signed, // a challenge changes nothing: the write it is for is checked itself
 
+	"GET /home/totals": ops.Home,
+	"GET /home/needs":  ops.Home,
+
 	// The kind of request says who may ask and who may decide
 	// (opsRequestKinds); the list shows only those.
 	"GET /requests":                  ops.Signed,

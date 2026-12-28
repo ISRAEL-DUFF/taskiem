@@ -46,7 +46,7 @@ async function moderator(browser: Browser, who: "mod1" | "mod2", width = 390): P
   await page.goto(link);
   await page.getByLabel("Name for this passkey").fill("Virtual key");
   await page.getByRole("button", { name: "Create passkey" }).click();
-  await expect(page.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   signedIn[who] = page;
   return page;
 }

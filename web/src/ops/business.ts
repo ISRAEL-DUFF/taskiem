@@ -12,6 +12,8 @@ export const many = (x: number, one: string, more = `${one}s`) => `${n(x)} ${x =
 export const FILTERS: { value: string; label: string }[] = [
   { value: "", label: "All" },
   { value: "trial", label: "On trial" },
+  { value: "ending", label: "Trial ending" },
+  { value: "stuck", label: "Trial with nothing done" },
   { value: "unpaid", label: "Plan unpaid" },
   { value: "suspended", label: "Suspended" },
 ];

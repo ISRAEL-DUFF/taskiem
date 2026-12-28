@@ -12,6 +12,7 @@ import { Audit } from "./Audit";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Featured } from "./Featured";
+import { Home } from "./Home";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
 import { Publishers, Reviewers, Status } from "./Pages";
 import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding } from "./People";
@@ -31,6 +32,7 @@ export type Permission =
   | "connectors.manage"
   | "connectors.view"
   | "featured"
+  | "home"
   | "health.view"
   | "lawful"
   | "revenue.view"
@@ -54,10 +56,12 @@ export interface OpsPage {
 }
 
 /** The menu's groups, in order. */
-export const GROUPS = ["Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
+export const GROUPS = ["Home", "Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const PAGES: readonly OpsPage[] = [
+  { path: "/ops/home", needs: ["home"], element: () => <Home />, menu: { group: "Home", label: "Home", icon: "dashboard" } },
+
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },

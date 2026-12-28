@@ -1,0 +1,227 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/status"
+	"github.com/israel-duff/taskiem/engine/totals"
+)
+
+// The first page of the console (docs/operator-console.md#home): how the
+// platform is doing, and what waits for the person looking.
+
+// totalsLate is how long without a count means the job has stopped: it
+// counts every hour.
+const totalsLate = 3 * time.Hour
+
+// opsHomeTotals is the platform's figures over 7 or 30 full days against as
+// many before. It reads the daily totals only, never a business.
+func (s *Server) opsHomeTotals(w http.ResponseWriter, r *http.Request) {
+	days := 30
+	switch r.URL.Query().Get("days") {
+	case "", "30":
+	case "7":
+		days = 7
+	default:
+		writeErr(w, http.StatusBadRequest, "days is 7 or 30")
+		return
+	}
+	now := time.Now()
+	rep, err := totals.ReadReport(r.Context(), s.Store.Pool, days, now)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		*totals.Report
+		// Late is that the figures have not been counted for some hours.
+		Late bool `json:"late"`
+	}{rep, rep.CountedAt != nil && now.Sub(*rep.CountedAt) > totalsLate})
+}
+
+// opsNeed is one kind of thing that waits: how many, and since when. It
+// names nobody.
+type opsNeed struct {
+	Key   string `json:"key"`
+	Count int64  `json:"count"`
+	// More is that there may be others: Count is as many as its list shows.
+	More   bool       `json:"more"`
+	Oldest *time.Time `json:"oldest"`
+	// Late is how many of them are past the day they were due.
+	Late int64 `json:"late"`
+}
+
+// opsNeedLists are the queues that are counted from the function their own
+// page lists them with, so that the two agree: a count and the oldest.
+// Any one of may sees it; most is how many rows the function gives. With
+// byThem, $1 is the person looking, whose own work another must decide.
+var opsNeedLists = []struct {
+	key    string
+	may    []ops.Permission
+	most   int64
+	sql    string
+	byThem bool
+}{
+	{"storefront_reviews", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_storefront_reviews('pending')`, false},
+	{"page_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_page_reports('open')`, false},
+	{"people_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_reports('open')`, false},
+	{"customer_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_customer_reports('open')`, false},
+	{"held", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_held('held')`, false},
+	{"appeals", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_appeals('open') WHERE operator <> $1`, true},
+	{"closures", []ops.Permission{ops.Trust}, 500, `SELECT count(*), min(since) FROM taskiem_ops_people_closure_waits(NULL)`, false},
+	{"lawful", []ops.Permission{ops.Lawful}, 500, `SELECT count(*), min(received_at) FROM taskiem_ops_lawful_requests(NULL) WHERE state = 'approved' OR state = 'recorded' AND recorded_by <> $1`, true},
+	{"unpaid", []ops.Permission{ops.Revenue}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'unpaid', 500, 0)`, false},
+	// Content writes to businesses on trial: how many, not which.
+	{"trials_ending", []ops.Permission{ops.TrialExtend, ops.FeaturedRow}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'ending', 500, 0)`, false},
+	{"trials_stuck", []ops.Permission{ops.TrialExtend, ops.FeaturedRow}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'stuck', 500, 0)`, false},
+	{"featured_ending", []ops.Permission{ops.FeaturedRow}, 0, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_featured() WHERE ended_at IS NULL AND until > now() AND until <= now() + interval '7 days'`, false},
+	{"featured_hidden", []ops.Permission{ops.FeaturedRow}, 0, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_featured() WHERE ended_at IS NULL AND starts_at <= now() AND until > now() AND NOT shown`, false},
+}
+
+// opsHomeNeeds is what waits for someone with this person's roles, and
+// nothing that does not.
+func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	o := operatorFrom(ctx)
+	may := func(p ops.Permission) bool { return ops.Can(o.Roles, p) }
+	out := []opsNeed{}
+	add := func(n opsNeed) {
+		if n.Count > 0 {
+			out = append(out, n)
+		}
+	}
+	steps := []struct {
+		on bool
+		fn func(context.Context) error
+	}{
+		{true, func(ctx context.Context) error {
+			list, err := ops.Requests(ctx, s.Store.Pool, true)
+			if err != nil {
+				return err
+			}
+			n := opsNeed{Key: "requests", More: len(list) >= 300}
+			for _, q := range list { // the oldest first
+				if opsRequestFor(o, q).Decides {
+					if n.Count++; n.Oldest == nil {
+						n.Oldest = &q.AskedAt
+					}
+				}
+			}
+			add(n)
+			return nil
+		}},
+		{true, func(ctx context.Context) error {
+			// Only the reviewer list decides, whatever their roles.
+			is, err := s.opsReviewer(ctx, o.Email)
+			if err != nil || !is {
+				return err
+			}
+			n := opsNeed{Key: "connectors"}
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT count(*), min(submitted_at) FROM taskiem_catalogue_queue(ARRAY['in_review'])`).Scan(&n.Count, &n.Oldest); err != nil {
+				return err
+			}
+			add(n)
+			return nil
+		}},
+		{may(ops.AuditMoney), func(ctx context.Context) error {
+			list, err := moneywatch.Open(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			n := opsNeed{Key: "money_alarms", Count: int64(len(list))}
+			if len(list) > 0 {
+				n.Oldest = &list[0].At
+			}
+			add(n)
+			return nil
+		}},
+		{may(ops.StatusManage), func(ctx context.Context) error {
+			jobs, err := moneywatch.States(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			var stopped int64
+			for _, j := range jobs {
+				if j.Stopped {
+					stopped++
+				}
+			}
+			add(opsNeed{Key: "money_jobs", Count: stopped})
+			list, err := status.Incidents(ctx, s.Store.Pool, time.Now().AddDate(0, 0, -90), true)
+			if err != nil {
+				return err
+			}
+			n := opsNeed{Key: "incidents"}
+			for _, i := range list {
+				if !i.Closed {
+					if n.Count++; n.Oldest == nil || i.CreatedAt.Before(*n.Oldest) {
+						n.Oldest = &i.CreatedAt
+					}
+				}
+			}
+			add(n)
+			return nil
+		}},
+		{may(ops.DataRequests), func(ctx context.Context) error {
+			n := opsNeed{Key: "data_requests"}
+			var first *time.Time
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT due, late, first_due FROM taskiem_ops_data_requests_due($1::date, $2)`, dayInLagos(time.Now()), dataRequestSoon).Scan(&n.Count, &n.Late, &first); err != nil {
+				return err
+			}
+			add(n)
+			return nil
+		}},
+		{may(ops.Staff), func(ctx context.Context) error {
+			// One who has nothing to sign in with yet approves nothing.
+			var owners int64
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT count(*) FROM taskiem_ops_operators() WHERE status = 'active' AND 'owner' = ANY (roles) AND (passkeys > 0 OR sso)`).Scan(&owners); err != nil {
+				return err
+			}
+			if owners < 2 {
+				add(opsNeed{Key: "one_owner", Count: 1})
+			}
+			return nil
+		}},
+	}
+	for _, st := range steps {
+		if st.on {
+			if err := st.fn(ctx); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+	}
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+		for _, l := range opsNeedLists {
+			if !slices.ContainsFunc(l.may, may) {
+				continue
+			}
+			n := opsNeed{Key: l.key}
+			var args []any
+			if l.byThem {
+				args = append(args, o.Actor())
+			}
+			if err := tx.QueryRow(ctx, l.sql, args...).Scan(&n.Count, &n.Oldest); err != nil {
+				return err
+			}
+			if n.More = l.most > 0 && n.Count >= l.most; n.More {
+				n.Oldest = nil // of the newest only
+			}
+			add(n)
+		}
+		return nil
+	})
+	if err != nil {
+		s.opsDBFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"needs": out, "at": time.Now()})
+}

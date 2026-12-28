@@ -2,7 +2,7 @@
 // operators, signed in with a passkey (or single sign-on) to a session of
 // their own. Its own minimal layout over the same design tokens.
 
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api";
 import { Icon } from "../icons";
@@ -221,9 +221,11 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
           </div>
           {menu.map((g) => (
             <div key={g.group} role="group" aria-label={g.group} style={{ display: "contents" }}>
-              <div className="section" aria-hidden="true">
-                {g.group}
-              </div>
+              {g.group !== "Home" && (
+                <div className="section" aria-hidden="true">
+                  {g.group}
+                </div>
+              )}
               {g.pages.map((p) => (
                 <NavLink key={p.path} to={p.path}>
                   <Icon name={p.menu?.icon ?? ""} />
@@ -260,17 +262,12 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
   );
 }
 
-/** A page the person's role does not include, or a role with no page yet. */
+/** A page the person's role does not include. */
 function Closed() {
-  const some = menuFor(useContext(CanContext)).length > 0;
   return (
     <>
-      <h1>{some ? "Not in your role" : "Nothing to open yet"}</h1>
-      <p className="hint">
-        {some
-          ? "Your role does not include this page. An Owner can change your role."
-          : "Your role is for totals, and those are not here yet. An Owner can give you another role."}
-      </p>
+      <h1>Not in your role</h1>
+      <p className="hint">Your role does not include this page. An Owner can change your role.</p>
     </>
   );
 }

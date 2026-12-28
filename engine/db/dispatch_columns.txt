@@ -973,6 +973,7 @@ remote_subscriptions.checked_at
 remote_subscriptions.desired
 remote_subscriptions.next_attempt_at
 remote_subscriptions.tenant_id
+subscriptions.trial_end
 repair_jobs.attempts
 repair_jobs.available_at
 repair_jobs.reason

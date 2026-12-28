@@ -56,13 +56,13 @@ func TestEveryOpsRouteNamesItsPermission(t *testing.T) {
 // table is docs/operator-console.md#roles.
 func TestRolesPermissions(t *testing.T) {
 	want := map[ops.Role]string{
-		ops.Support:   "business.suspend.ask business.view health.view limit.raise person.view revenue.view signed status.view trial.extend",
-		ops.Finance:   "audit.money business.suspend.ask business.view health.view person.view plan.change revenue.view signed status.view trial.extend",
-		ops.Moderator: "business.suspend business.view connectors.manage connectors.view health.view person.view signed status.view trust",
-		ops.Engineer:  "business.view health.view limit.approve limit.raise signed status.manage status.view",
-		ops.Content:   "featured signed",
-		ops.ReadOnly:  "signed",
-		ops.Owner:     "audit audit.money business.suspend business.suspend.ask business.view connectors.manage connectors.view featured health.view lawful limit.approve limit.raise person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust",
+		ops.Support:   "business.suspend.ask business.view data.requests health.view home limit.raise person.view revenue.view signed status.view trial.extend",
+		ops.Finance:   "audit.money business.suspend.ask business.view health.view home person.view plan.change revenue.view signed status.view trial.extend",
+		ops.Moderator: "business.suspend business.view connectors.manage connectors.view health.view home person.view signed status.view trust",
+		ops.Engineer:  "business.view health.view home limit.approve limit.raise signed status.manage status.view",
+		ops.Content:   "featured home signed",
+		ops.ReadOnly:  "home signed",
+		ops.Owner:     "audit audit.money business.suspend business.suspend.ask business.view connectors.manage connectors.view data.requests featured health.view home lawful limit.approve limit.raise person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust",
 	}
 	for _, r := range ops.Roles {
 		var got []string

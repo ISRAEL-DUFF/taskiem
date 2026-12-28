@@ -102,7 +102,7 @@ func parseOpsFind(q string, shopHosts []string) opsFind {
 }
 
 // opsBusinessFilters are the lists a page can link to.
-var opsBusinessFilters = []string{"", "suspended", "unpaid", "trial"}
+var opsBusinessFilters = []string{"", "suspended", "unpaid", "trial", "ending", "stuck"}
 
 type opsFoundRow struct {
 	opsTenantRow
@@ -140,7 +140,7 @@ func (s *Server) opsTenants(w http.ResponseWriter, r *http.Request) {
 	}
 	filter := r.URL.Query().Get("filter")
 	if !slices.Contains(opsBusinessFilters, filter) {
-		writeErr(w, http.StatusBadRequest, "filter is suspended, unpaid or trial")
+		writeErr(w, http.StatusBadRequest, "filter is suspended, unpaid, trial, ending or stuck")
 		return
 	}
 	out, err := s.opsFindBusinesses(r.Context(), r.URL.Query().Get("q"), filter, limit+1, offset)

@@ -228,9 +228,9 @@ test("the record says who did what, by person and by business", async () => {
 test("the menu shows what a role may use, in groups, and nothing else opens", async ({ browser }) => {
   const menu = (page: Page) => page.getByRole("navigation", { name: "Operator console" });
   await support.goto(`${base}/ops`);
-  await expect(support.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
+  await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["All businesses", "Status page", "Voice", "Requests"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Status page", "Voice", "Requests"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();
@@ -240,18 +240,18 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   }
 
   await owner.goto(`${base}/ops`);
-  await expect(menu(owner).getByRole("group")).toHaveCount(5);
+  await expect(menu(owner).getByRole("group")).toHaveCount(6);
   await expect(menu(owner).getByRole("group", { name: "Staff and audit" }).getByRole("link")).toHaveText(["Requests", "Staff", "Platform audit"]);
   await check(owner, "menu-owner", 1280);
 
-  // A role with no page yet says so; given another, its next click shows it.
+  // Read-only has Home and nothing else; given another role, its next click shows it.
   const email = `gozie-${stamp}@taskiem.test`;
   const gozie = await enrol(browser, invite(email, "read_only"), 1280);
-  await expect(gozie.getByRole("heading", { name: "Nothing to open yet" })).toBeVisible();
-  await expect(menu(gozie).getByRole("link")).toHaveCount(0);
-  await check(gozie, "menu-none", 1280);
+  await expect(gozie.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(menu(gozie).getByRole("link")).toHaveText(["Home"]);
+  await check(gozie, "menu-read-only", 1280);
   sql(`UPDATE operators SET roles = '{content}' WHERE email = '${email}'`);
-  await gozie.goto(`${base}/ops`);
+  await gozie.goto(`${base}/ops/featured`);
   await expect(gozie.getByRole("heading", { name: "Featured in Explore" }).first()).toBeVisible();
 });
 
@@ -266,7 +266,7 @@ test("signing in opens the page an email linked to, and a server that does not a
   await support.context().clearCookies();
   await support.goto(`${base}/ops/staff`);
   await support.getByRole("button", { name: "Sign in with your passkey" }).click();
-  await expect(support.getByRole("heading", { name: "Businesses", level: 1 })).toBeVisible();
+  await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
 
   await support.route("**/v1/ops/me", (r) => r.fulfill({ status: 503, contentType: "application/json", body: '{"error":"not now"}' }));
   await support.goto(`${base}/ops/requests`);

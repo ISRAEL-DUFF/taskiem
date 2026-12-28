@@ -30,6 +30,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 
 | | Owner | Support | Finance | Moderator | Engineer | Content | Read-only |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| [Home](#home): totals, and what waits for you | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
 | [Find a person](#find-a-person) and open their account | Yes | Yes | Yes | Yes | — | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
@@ -46,7 +47,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
 
-The connector review queue is for Owners, Moderators and anyone on the reviewer list, and only someone on that list can decide. Read-only opens nothing yet: it is for the totals on Home, which come next. In code: [`engine/ops/roles.go`](../engine/ops/roles.go) says which roles have each permission, and [`api/ops_roles.go`](../api/ops_roles.go) which permission each route needs.
+The connector review queue is for Owners, Moderators and anyone on the reviewer list, and only someone on that list can decide. Read-only has Home and nothing else. In code: [`engine/ops/roles.go`](../engine/ops/roles.go) says which roles have each permission, and [`api/ops_roles.go`](../api/ops_roles.go) which permission each route needs.
 
 Everyone who had an account before roles is an Owner. Give each the role they need with `taskiem operators role`, and keep at least two Owners: some things need a second one.
 
@@ -150,9 +151,34 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 
 **Storefront reviews open a business's page,** its catalogue, photos and reports, and nothing else of it: the review needs them, and every decision is recorded in the platform chain and the business's.
 
+## Home
+
+The first page for everyone who works here: what waits for them, then how the platform is doing.
+
+**Needs you** counts what someone with your roles can deal with, and links to the list. It names nobody, and nothing on it is for another role.
+
+| Who | What |
+| --- | --- |
+| Everyone | [Requests](#two-people) they may approve or refuse, never their own |
+| Owner | Lawful requests to approve (not those they recorded) or to answer, and that only one Owner can sign in, so nobody can approve a change to the staff |
+| Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
+| The reviewer list | Connectors to review |
+| Owner, Finance | Open [money alarms](runbooks/money-alarms.md) |
+| Owner, Finance, Support | Plans not paid for |
+| Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
+| Owner, Support | Requests about people's data due within a week, and how many are late |
+| Owner, Engineer | Money jobs that stopped, and open incidents or maintenance on the status page |
+| Owner, Content | Featured businesses that come off within a week, or are not showing |
+
+Money alarms, money jobs and data requests have no page here yet: Home says the command to run on the server.
+
+**How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. Above it is what there is now, against as many days ago, and below it one figure day by day, and businesses by plan, payment and part of Taskiem. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
+
+In code: [`api/ops_home.go`](../api/ops_home.go), [`engine/totals/report.go`](../engine/totals/report.go), `web/src/ops/Home.tsx`.
+
 ## Find a business
 
-Newest first, 50 at a time. Search takes part of a business's name, or the **whole** of something its owner or customer has in hand: its page's address, its own website (one it gave and has not proven says so), its WhatsApp number, the number of the wallet account it is paid into, or its id. A result says which of these it was found by. **On trial**, **Plan unpaid** and **Suspended** narrow the list. A person's own money space is never listed or found by its number: it opens by its id only.
+Newest first, 50 at a time. Search takes part of a business's name, or the **whole** of something its owner or customer has in hand: its page's address, its own website (one it gave and has not proven says so), its WhatsApp number, the number of the wallet account it is paid into, or its id. A result says which of these it was found by. **On trial**, **Trial ending** (within a week), **Trial with nothing done** (3 days in, no sale, order, invoice or run), **Plan unpaid** and **Suspended** narrow the list. A person's own money space is never listed or found by its number: it opens by its id only.
 
 ## One business
 

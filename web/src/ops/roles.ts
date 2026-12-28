@@ -10,7 +10,7 @@ export const ROLES: { role: OpsRole; name: string; what: string }[] = [
   { role: "moderator", name: "Moderator", what: "reviews, reports, people's safety, field agents and connectors, and finds people and suspends businesses" },
   { role: "engineer", name: "Engineer", what: "the status page, how the platform is doing, and raising limits" },
   { role: "content", name: "Content", what: "what Explore features" },
-  { role: "read_only", name: "Read-only", what: "totals only, once Home has them" },
+  { role: "read_only", name: "Read-only", what: "the totals on Home, and nothing else" },
 ];
 
 /** "Support, Finance". One this page does not know shows as the server has it. */

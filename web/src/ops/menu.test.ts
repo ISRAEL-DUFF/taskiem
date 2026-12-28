@@ -35,7 +35,7 @@ test("the menu shows what a role may use, and no empty group", () => {
   ]);
   // Engineers approve large raises, so they have Requests too.
   expect(labels(["signed", "limit.raise", "limit.approve"])).toEqual(["Staff and audit: Requests"]);
-  expect(labels(["signed", "featured"])).toEqual(["Growth and content: Featured in Explore"]);
+  expect(labels(["signed", "home", "featured"])).toEqual(["Home: Home", "Growth and content: Featured in Explore"]);
   expect(labels(["signed"])).toEqual([]);
   expect(menuFor([...permissions] as string[]).map((g) => g.group)).toEqual([...GROUPS]);
 });

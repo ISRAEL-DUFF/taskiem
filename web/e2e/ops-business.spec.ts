@@ -45,6 +45,7 @@ async function enrol(browser: Browser, link: string, width: number): Promise<Pag
 
 async function check(page: Page, where: string, width: number) {
   const found: string[] = [];
+  await page.evaluate(() => window.scrollTo(0, 0));
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     await page.evaluate((s) => document.documentElement.setAttribute("data-theme", s), scheme);
@@ -216,4 +217,45 @@ test("Support finds a person by their number, and opens the account for a reason
   await finance.getByRole("button", { name: "Search" }).click();
   await expect(finance.getByText("No account has this.")).toBeVisible();
   await check(finance, "person-none", 1280);
+});
+
+test("Home says what waits for each role, and how the platform is doing", async ({ browser }) => {
+  // 61 days of figures: the scheduler counts its own over them within the hour.
+  sql(`INSERT INTO platform_totals (day, flows, levels, counted, missed, counted_at)
+    SELECT (now() AT TIME ZONE 'Africa/Lagos')::date - n, jsonb_build_object('businesses_new', 3 + n % 4, 'businesses_active', 140 - n + 9 * (n % 7), 'people_new', 40 - n / 3, 'sales_kobo', (900 - 6 * n + 40 * (n % 7))::bigint * 1000000,
+        'orders', 320 - 2 * n + 15 * (n % 7), 'orders_kobo', 0, 'runs', 2100 - 9 * n, 'ai_tokens', 150000, 'revenue_kobo', 4500000 * (n % 3), 'wallet_in_kobo', 220000000, 'wallet_out_kobo', 180000000, 'personal_in_kobo', 9000000, 'personal_out_kobo', 7000000)
+      || CASE WHEN n < 20 THEN '{"runs_failed": 12}' ELSE '{}' END::jsonb,
+      jsonb_build_object('businesses', 412 - 3 * n, 'businesses_suspended', 4, 'businesses_active_30', 260 - n, 'shops', 188 - n, 'people', 5210 - 30 * n, 'personal_spaces', 830,
+        'plan.free', 240, 'plan.pro', 120, 'plan.business', 52, 'subscription.trial', 61, 'subscription.active', 330, 'subscription.past_due', 21, 'area.storefront', 390, 'area.money', 402, 'area.schools', 18), 412, 0, now()
+    FROM generate_series(0, 61) n ON CONFLICT (day) DO UPDATE SET flows = EXCLUDED.flows, levels = EXCLUDED.levels, counted_at = now(), missed = 0`);
+  sql(`INSERT INTO plans (id, name, tier, monthly_kobo, annual_kobo, active, updated_by) VALUES ('e2e_home', 'E2E', 'shop', 0, 0, false, 'e2e') ON CONFLICT DO NOTHING`);
+  sql(`INSERT INTO subscriptions (tenant_id, plan_id, status, period_start, period_end, trial_end, updated_by)
+    VALUES ('${shop}', 'e2e_home', 'trial', now(), now() + interval '3 days', now() + interval '3 days', 'e2e')
+    ON CONFLICT (tenant_id) DO UPDATE SET status = 'trial', trial_end = now() + interval '3 days'`);
+  const tile = (page: Page, name: string) => page.locator(".stat").filter({ hasText: name });
+
+  await support.goto(`${base}/ops`);
+  await expect(support).toHaveURL(/\/ops\/home$/);
+  await expect(tile(support, "New people")).toContainText("Up");
+  await expect(support.getByText("against the 30 days before")).toBeVisible();
+  await check(support, "home", 390);
+  await support.getByRole("link", { name: /trials? ends? within a week/ }).click();
+  await expect(support.getByRole("link", { name })).toBeVisible();
+
+  await finance.goto(`${base}/ops/home`);
+  await expect(tile(finance, "Runs that failed")).toContainText("Not counted on all of these days");
+  await finance.getByRole("button", { name: "7 days" }).click();
+  await expect(tile(finance, "Runs that failed")).toContainText("84");
+  await finance.getByRole("button", { name: "30 days" }).click();
+  await finance.getByLabel("What to show").selectOption("Orders");
+  await finance.locator(".ops-bar").nth(10).hover();
+  await expect(finance.locator(".money-bars-picked")).toContainText(/\d{3}/);
+  await check(finance, "home", 1280);
+  await finance.getByText("See the figures").click();
+  await expect(finance.getByRole("table", { name: "Orders, day by day" }).getByRole("row")).toHaveCount(31);
+
+  const content = await enrol(browser, invite(`ada-${stamp}@taskiem.test`, "content"), 390);
+  await expect(content.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await expect(content.getByText(/trials? ends? within a week/)).toBeVisible();
+  await expect(content.getByRole("link", { name: /within a week/ })).toHaveCount(0);
 });

@@ -40,6 +40,9 @@ type Permission string
 const (
 	// Signed is any operator's: who they are, signing out, their passkey.
 	Signed Permission = "signed"
+	// Home is the platform's totals, and what waits for the person: each
+	// thing on that list needs its own permission (api/ops_home.go).
+	Home Permission = "home"
 	// ConnectorsView is the connector review queue, and reviewing from it.
 	// It is also the reviewer list's, whatever their roles, and the
 	// database lets nobody else decide.
@@ -58,6 +61,9 @@ const (
 	Revenue Permission = "revenue.view"
 	// PersonView is finding a person, and opening their account saying why.
 	PersonView Permission = "person.view"
+	// DataRequests is what people asked about their own data: seeing that
+	// some are due. They are answered from the command line.
+	DataRequests Permission = "data.requests"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
 	TrialExtend Permission = "trial.extend"
@@ -82,6 +88,8 @@ const (
 // grants is who has each permission besides Owners, who have every one.
 var grants = map[Permission][]Role{
 	Signed:             Roles,
+	Home:               Roles,
+	DataRequests:       {Support},
 	ConnectorsView:     {Moderator},
 	ConnectorsManage:   {Moderator},
 	StatusView:         {Support, Finance, Moderator, Engineer},

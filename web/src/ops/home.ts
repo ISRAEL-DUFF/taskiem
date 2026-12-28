@@ -1,0 +1,150 @@
+// What Home says, in plain words (docs/operator-console.md#home).
+
+import { AREA_NAMES, type AreaKey } from "../lib/areas";
+import { naira } from "../lib/invoices";
+import { many } from "./business";
+
+export type Figures = Record<string, number>;
+
+export interface HomeTotals {
+  days: number;
+  from: string;
+  to: string;
+  before_from: string;
+  before_to: string;
+  /** A figure not counted on every day of its period is absent. */
+  sums: Figures;
+  before: Figures;
+  today: Figures | null;
+  levels: Figures | null;
+  levels_then: Figures | null;
+  series: { day: string; figures: Figures }[];
+  counted_at: string | null;
+  missed: number;
+  late: boolean;
+}
+
+export interface Need {
+  key: string;
+  count: number;
+  more: boolean;
+  oldest: string | null;
+  late: number;
+}
+
+/** What happened in the period: each has a tile, and can be drawn by day. */
+export const MEASURES: { key: string; name: string; money?: boolean }[] = [
+  { key: "businesses_new", name: "New businesses" },
+  { key: "people_new", name: "New people" },
+  { key: "sales_kobo", name: "Businesses’ sales", money: true },
+  { key: "orders", name: "Orders" },
+  { key: "wallet_in_kobo", name: "Into businesses’ wallets", money: true },
+  { key: "wallet_out_kobo", name: "Out of businesses’ wallets", money: true },
+  { key: "revenue_kobo", name: "Paid to Taskiem", money: true },
+  { key: "runs", name: "Workflow runs" },
+  { key: "runs_failed", name: "Runs that failed" },
+  { key: "ai_tokens", name: "AI tokens" },
+];
+
+/** Drawn by day only: a business active on two days is one business. */
+export const DAILY = [{ key: "businesses_active", name: "Active businesses" }, ...MEASURES] as { key: string; name: string; money?: boolean }[];
+
+/** What there is now. */
+export const LEVELS: { key: string; name: string }[] = [
+  { key: "businesses", name: "Businesses" },
+  { key: "businesses_active_30", name: "Active in 30 days" },
+  { key: "shops", name: "Open shops" },
+  { key: "people", name: "People" },
+];
+
+/** A figure in full: "₦1,234,500", "1,024". */
+export const full = (x: number, money = false) => (money ? naira(x) : x.toLocaleString("en-NG"));
+
+/** A figure short enough for a tile: "₦12.3M" from a million up. */
+export function short(x: number, money = false): string {
+  const v = money ? x / 100 : x;
+  if (Math.abs(v) < 1_000_000) return full(money ? Math.round(v) * 100 : x, money);
+  return (money ? "₦" : "") + v.toLocaleString("en", { notation: "compact", maximumFractionDigits: 1 });
+}
+
+/** Now against before: "Up 12% from 1,024", "Same as before", or "" when
+ * there is nothing to set it against. */
+export function change(now: number | undefined, before: number | undefined, money = false): string {
+  if (now === undefined || before === undefined) return "";
+  if (now === before) return "Same as before";
+  const from = `from ${short(before, money)}`;
+  if (before <= 0) return `${now > before ? "Up" : "Down"} ${from}`;
+  const by = Math.round((Math.abs(now - before) / before) * 100);
+  if (now > before && now >= 10 * before) return `Up ${from}`;
+  return `${now > before ? "Up" : "Down"} ${by < 1 ? "under 1" : by}% ${from}`;
+}
+
+/** "Mon 4 Jan" for a day as the server has it. */
+export function dayWords(day: string): string {
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+const STATES: Record<string, string> = {
+  trial: "On trial",
+  active: "Paid",
+  past_due: "Unpaid",
+  degraded: "Unpaid, held to the lowest limits",
+  comped: "Free",
+  cancelled: "Cancelled",
+};
+
+/** A business under another, or one that is not billed, has no plan of its
+ * own (engine/totals counts it as self_hosted). */
+const PLANS: Record<string, string> = { self_hosted: "No plan of its own" };
+
+const words = (k: string) => (k.charAt(0).toUpperCase() + k.slice(1)).replaceAll("_", " ");
+
+/** Businesses by plan, state or part of Taskiem, most first. */
+export function split(levels: Figures, by: "plan." | "subscription." | "area."): { key: string; name: string; n: number }[] {
+  return Object.entries(levels)
+    .filter(([k, n]) => k.startsWith(by) && n > 0)
+    .map(([k, n]) => {
+      const key = k.slice(by.length);
+      return { key, n, name: (by === "subscription." ? STATES[key] : by === "area." ? AREA_NAMES[key as AreaKey] : PLANS[key]) ?? words(key) };
+    })
+    .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
+
+interface Said {
+  one: string;
+  more: string;
+  /** Where it is dealt with; none when that is the command line. */
+  to?: string;
+  hint?: string;
+}
+
+const NEEDS: Record<string, Said> = {
+  requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
+  one_owner: { one: "Owner who can sign in: nobody can approve a change to the staff", more: "", to: "/ops/staff", hint: "Add a second on the server: taskiem operators add EMAIL --role owner" },
+  money_alarms: { one: "money alarm open", more: "money alarms open", hint: "On the server: taskiem alarms" },
+  money_jobs: { one: "money job has stopped", more: "money jobs have stopped", hint: "On the server: taskiem alarms check" },
+  incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
+  data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", hint: "On the server: taskiem people requests" },
+  storefront_reviews: { one: "storefront to review", more: "storefronts to review", to: "/ops/storefront-reviews" },
+  page_reports: { one: "report of a page or form", more: "reports of pages or forms", to: "/ops/reports" },
+  people_reports: { one: "report of a person or group", more: "reports of people or groups", to: "/ops/people/reports" },
+  customer_reports: { one: "report of a business by a customer", more: "reports of businesses by customers", to: "/ops/people/reports?kind=business" },
+  held: { one: "message held for a decision", more: "messages held for a decision", to: "/ops/people/held" },
+  appeals: { one: "appeal to decide", more: "appeals to decide", to: "/ops/people/appeals" },
+  closures: { one: "account closing waits for the person’s business", more: "account closings wait for the person’s business", to: "/ops/people" },
+  lawful: { one: "lawful request not answered", more: "lawful requests not answered", to: "/ops/lawful" },
+  connectors: { one: "connector to review", more: "connectors to review", to: "/ops/catalogue" },
+  unpaid: { one: "business has not paid for its plan", more: "businesses have not paid for their plans", to: "/ops/tenants?filter=unpaid" },
+  trials_ending: { one: "trial ends within a week", more: "trials end within a week", to: "/ops/tenants?filter=ending" },
+  trials_stuck: { one: "trial with nothing sold or run after 3 days", more: "trials with nothing sold or run after 3 days", to: "/ops/tenants?filter=stuck" },
+  featured_ending: { one: "featured business comes off Explore within a week", more: "featured businesses come off Explore within a week", to: "/ops/featured" },
+  featured_hidden: { one: "featured business is not showing in Explore", more: "featured businesses are not showing in Explore", to: "/ops/featured" },
+};
+
+/** "3 storefronts to review", where it leads, and what else to say. */
+export function needWords(n: Need): { text: string; to?: string; hint?: string } {
+  const s = NEEDS[n.key] ?? { one: words(n.key), more: words(n.key) };
+  const late = n.late > 0 ? `, ${n.late} of them late` : "";
+  const text = n.more ? `${n.count.toLocaleString("en-NG")} or more ${s.more}` : many(n.count, s.one, s.more);
+  return { text: text + late, to: s.to, hint: s.hint };
+}

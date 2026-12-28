@@ -838,6 +838,13 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .ops-cards .kv > div { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; padding: 6px 0; border-top: 1px solid var(--border); }
 .ops-cards .kv > div:first-child { border-top: none; }
 .ops-cards .kv dd { margin: 0; overflow-wrap: anywhere; }
+.ops-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.ops-needs { list-style: none; margin: 12px 0; padding: 4px 20px; }
+.ops-needs li { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--border); }
+.ops-needs li:first-child { border-top: 0; }
+.ops-needs li > :first-child { font-weight: 500; justify-self: start; }
+.ops-bar .bar { opacity: 0.55; }
+.ops-bar.on .bar { opacity: 1; }
 .ops-look, .ops-bills { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ops-look strong { margin-right: 6px; }
 .ops-bills li { display: grid; gap: 2px; }
