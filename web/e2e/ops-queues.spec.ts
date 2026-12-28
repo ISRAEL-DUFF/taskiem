@@ -34,6 +34,9 @@ test.beforeAll(async ({ browser }) => {
   wide = await staff(browser, "q-two", 1280);
 });
 
+// Fifty-five old reports would push those of later specs off the first page.
+test.afterAll(() => sql(`DELETE FROM page_reports WHERE tenant_id = '${shop}'`));
+
 test("a report is taken, noted on and found again among one's own", async () => {
   await mod.goto(`${base}/ops/reports`);
   const mine = mod.getByTestId("ops-report").filter({ hasText: shopName });
