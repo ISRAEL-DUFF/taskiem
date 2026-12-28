@@ -51,6 +51,9 @@ export interface TradeLine {
 }
 
 export interface TradeOrder {
+  /** False: the buyer trades with us without a connection (one order read
+   * by itself says so). */
+  connected?: boolean;
   /** The storefront order's: a linked order is on the Orders page with
    * every order, under order_reference (the buyer's reference unless
    * another order had it). */

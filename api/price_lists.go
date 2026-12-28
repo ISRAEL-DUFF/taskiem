@@ -448,8 +448,8 @@ type supplierPricesOut struct {
 	Suppliers []links.SupplierPrices `json:"suppliers"`
 	// Of one link asked for (?link=): whether we are connected with it, at
 	// our own prices; and Closed, that it takes no orders of ours now.
-	Connected bool `json:"connected,omitempty"`
-	Closed    bool `json:"closed,omitempty"`
+	Connected *bool `json:"connected,omitempty"`
+	Closed    bool  `json:"closed,omitempty"`
 }
 
 // listSupplierPrices is GET /v1/supplier-prices: the prices linked
@@ -471,7 +471,11 @@ func (s *Server) listSupplierPrices(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, linkErr(err))
 			return
 		}
-		out.Connected, out.Closed = err == nil && l.State == links.Active && l.Connected, err == nil && !open
+		if err == nil {
+			// Said both ways: left out, it reads as connected.
+			connected := l.State == links.Active && l.Connected
+			out.Connected, out.Closed = &connected, !open
+		}
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error

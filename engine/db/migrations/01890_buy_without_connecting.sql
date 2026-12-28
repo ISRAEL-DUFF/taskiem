@@ -455,6 +455,9 @@ ALTER FUNCTION taskiem_links_of() OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_links_of() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_links_of() TO taskiem_app;
 
+-- Which of a seller's tables its shop is read from (below); as storefronts
+-- and storefront_catalogue are read.
+CREATE POLICY dispatch ON data_tables FOR SELECT TO taskiem_dispatch USING (true);
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_link_takes_orders(p_business uuid)
  RETURNS boolean
@@ -469,7 +472,9 @@ AS $function$
     ELSE EXISTS (SELECT 1 FROM tenants t WHERE t.id = p_business AND t.status = 'active' AND t.kind = 'business')
      AND EXISTS (SELECT 1 FROM storefronts s WHERE s.tenant_id = p_business AND s.status = 'published' AND s.orders_paused IS NULL
            -- With something a business can order (links.storefrontItemsTx).
-           AND EXISTS (SELECT 1 FROM storefront_catalogue c WHERE c.storefront_id = s.id AND (c.item->>'available')::boolean AND (c.item->>'price_kobo')::bigint > 0
+           AND EXISTS (SELECT 1 FROM storefront_catalogue c WHERE c.storefront_id = s.id
+                          AND c.table_name = COALESCE((SELECT d.name FROM data_tables d WHERE d.id = s.catalogue_table), '')
+                          AND (c.item->>'available')::boolean AND (c.item->>'price_kobo')::bigint > 0
                           AND COALESCE((c.item->>'duration_minutes')::int, 0) = 0 AND COALESCE(c.item->>'variant_of', '') = ''
                           AND COALESCE(NULLIF(c.item->'options', 'null'::jsonb), '[]'::jsonb) = '[]'::jsonb AND COALESCE(c.item->'starts', 'null'::jsonb) = 'null'::jsonb))
      AND NOT EXISTS (SELECT 1 FROM business_areas b WHERE b.tenant_id = p_business AND b.area IN ('links', 'orders', 'storefront') AND NOT b.enabled)
@@ -887,6 +892,7 @@ AS $function$
                       AND l.a_tenant = LEAST(p_me, p_business) AND l.b_tenant = GREATEST(p_me, p_business))
 $function$;
 -- +goose StatementEnd
+DROP POLICY dispatch ON data_tables;
 DROP FUNCTION taskiem_link_connect(business_links, uuid);
 -- Two not connected were never linked, to what stood before: ended.
 ALTER TABLE business_links NO FORCE ROW LEVEL SECURITY;

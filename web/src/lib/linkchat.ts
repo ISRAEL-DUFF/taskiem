@@ -274,6 +274,10 @@ export interface Conversation {
   /** The business has a logo (see `logoSrc`). */
   logo?: boolean;
   state: "active" | "ended";
+  /** False: they trade without a connection (docs/spec/business-links.md
+   * §16.12), and how an ask to connect stands, when one does. */
+  connected?: boolean;
+  connect?: "requested" | "asked_us";
   last?: LinkMessage;
   unread: number;
   muted: boolean;

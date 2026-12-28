@@ -50,6 +50,8 @@ import {
 } from "../lib/linkchat";
 import { Icon, TaskiemMark } from "../icons";
 import { MentionText } from "./Mentions";
+import { meetPlaces, NOT_CONNECTED, NOT_TAKING, type Meet } from "../lib/meet";
+import { MeetSlip, readFacts, useMeet, type MeetAct } from "./Meet";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";
 import { useConfirm } from "./ConfirmSheet";
@@ -1464,6 +1466,7 @@ export function ConversationPane({
   conv,
   onBack,
   onChanged,
+  onLinks,
   others = [],
   roles = {},
   link,
@@ -1473,6 +1476,8 @@ export function ConversationPane({
   conv: Conversation;
   onBack: () => void;
   onChanged: () => void;
+  /** The links themselves changed (an ask to connect made or answered). */
+  onLinks?: () => void;
   /** How we trade with each linked business, by link (the picker's lines). */
   roles?: Record<string, LinkRole>;
   /** The link with this business, for the contact panel. */
@@ -1486,6 +1491,7 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  const unconnected = conv.connected === false;
   // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
   const salesOn = useMaySeeSales("link");
   const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
@@ -1557,7 +1563,8 @@ export function ConversationPane({
       get<{ items: PriceItem[]; whose?: "ours" | "theirs" }>(
         `/v1/link-chats/${conv.link}/items`,
       ).catch(() => ({ items: [] as PriceItem[], whose: undefined })),
-    [conv.link],
+    // Connected, their own prices take the place of the shop's.
+    [conv.link, conv.connected],
   );
   const items = { data: priced.data?.items };
   // What "/invoice" and "/order" offer: what is between us and them only.
@@ -1660,7 +1667,7 @@ export function ConversationPane({
   // offer on their items. The rest of ours is in the Taskiem chat.
   const businessTiles: ExtraTile[] = chatTools
     ? [
-        ...(supplies
+        ...(supplies && !unconnected
           ? [
               {
                 key: "offer",
@@ -1682,7 +1689,7 @@ export function ConversationPane({
               },
             ]
           : []),
-        ...(can("invoice.read")
+        ...(can("invoice.read") && !unconnected
           ? [
               {
                 key: "statement",
@@ -1719,7 +1726,11 @@ export function ConversationPane({
           kind: "business" as const,
           id: o.link,
           name: o.name,
-          sub: chatTools ? linkedLine(roles[o.link]) : undefined,
+          sub: chatTools
+            ? o.connected === false
+              ? NOT_CONNECTED
+              : linkedLine(roles[o.link])
+            : undefined,
         })),
       // Our own services are not offered in a business's conversation
       // with chat tools: what we offer them goes by Share my prices and
@@ -2150,6 +2161,60 @@ export function ConversationPane({
       onChanged();
     }, "Deleted for you");
   };
+  // Trading without a connection (business-links.md §16.12): who they are,
+  // or that we are not connected, at the start of the thread, and an ask to
+  // connect where it was made. Not messages: they are drawn beside them.
+  const facts = useLoad(
+    () =>
+      unconnected
+        ? readFacts(conv.link).catch(() => undefined)
+        : Promise.resolve(undefined),
+    [conv.link, unconnected, conv.connect],
+  );
+  const about = facts.data;
+  const meet = useMeet({
+    link: conv.link,
+    business: conv.business,
+    name: conv.name,
+    buying: about?.first?.bought ?? priced.data?.whose === "theirs",
+  });
+  const mayLink = can("link.manage");
+  const onMeet = async (what: MeetAct) => {
+    if (!(await meet.act(what))) return;
+    onChanged();
+    onLinks?.();
+    // Blocked: the chat is over for us.
+    if (what === "Block") onBack();
+    // The line both sides have once connected.
+    else if (what === "Accept") pull(last).catch(setError);
+  };
+  const slips = useMemo(
+    () =>
+      meetPlaces({
+        conv,
+        facts: about,
+        messages: threadItems ?? [],
+        hasOlder,
+        detached,
+        askedAt: link?.state === "requested" || link?.state === "asked_us" ? link.requested_at : undefined,
+      }),
+    [conv, about, threadItems, hasOlder, detached, link],
+  );
+  // What stood when the chat was opened just shows; an ask made since comes in.
+  const [stood] = useState(conv.connect);
+  const slip = (what: Meet) => (
+    <MeetSlip
+      key={`meet-${what}`}
+      what={what}
+      name={conv.name}
+      logo={logo}
+      facts={about}
+      asked={!!conv.connect}
+      arrive={(what === "asked" || what === "asks") && conv.connect !== stood}
+      busy={meet.busy}
+      onAct={mayLink ? (a) => void onMeet(a) : undefined}
+    />
+  );
   const shown = threadItems;
   // What arrives while the conversation is open lands with its motion;
   // what was there already, or loads from further back, just shows.
@@ -2292,6 +2357,8 @@ export function ConversationPane({
             <span className="typing" data-testid="chat-typing">
               typing…
             </span>
+          ) : unconnected ? (
+            NOT_CONNECTED
           ) : link ? (
             headLine(link.role)
           ) : undefined
@@ -2386,7 +2453,7 @@ export function ConversationPane({
           </>
         )}
       />
-      <ErrorBox error={error ?? act.error ?? c.fileError} />
+      <ErrorBox error={error ?? act.error ?? meet.error ?? c.fileError} />
       <ChatStream
         items={shown}
         thread={thread}
@@ -2396,8 +2463,11 @@ export function ConversationPane({
         startsRun={startsRun}
         unread={unread}
         empty={`No messages yet. Say hello to ${conv.name}.`}
-        render={(m, { first }) =>
-          runs.member.has(m.id) ? null : m.kind === "taskiem" ? (
+        tail={slips.end.map(slip)}
+        render={(m, { first }) => (
+          <>
+          {slips.before.get(m.id)?.map(slip)}
+          {runs.member.has(m.id) ? null : m.kind === "taskiem" ? (
             <TaskiemNote m={m} />
           ) : runs.lead.has(m.id) ? (
             <DiaryRun
@@ -2439,8 +2509,9 @@ export function ConversationPane({
               onAgain={supplies ? orderAgain : undefined}
               refs={{ link: conv.link, openTool: chatTools ? c.openTool : undefined }}
             />
-          )
-        }
+          )}
+          </>
+        )}
         overlay={
           thread.away || detached ? (
             <ThreadJump
@@ -2475,6 +2546,11 @@ export function ConversationPane({
           logo={logo}
           supplies={!!supplies}
           startItem={shopAt.item}
+          connect={conv.connect}
+          onAsked={() => {
+            onChanged();
+            onLinks?.();
+          }}
           onClose={() => setShopAt(undefined)}
           onAsk={(words) => {
             setShopAt(undefined);
@@ -2511,7 +2587,9 @@ export function ConversationPane({
         <p className="hint" style={{ padding: "10px 14px" }}>
           {conv.state === "active"
             ? "You can read this conversation. Someone who writes to linked businesses for your business can reply."
-            : "This link has ended. The conversation stays."}
+            : unconnected
+              ? `${NOT_TAKING}. The conversation stays.`
+              : "This link has ended. The conversation stays."}
         </p>
       )}
       {info && (
@@ -2548,7 +2626,9 @@ export function ConversationPane({
           link={link}
           card={card}
           canManage={can("chat.trade")}
-          busy={act.busy}
+          facts={about}
+          onMeet={mayLink ? (a) => void onMeet(a) : undefined}
+          busy={act.busy || meet.busy}
           media={<MediaAndFiles messages={messages ?? []} other={conv.name} />}
           onClose={() => setInfoOpen(false)}
           onSetting={settings}
@@ -2574,6 +2654,7 @@ export function ConversationPane({
         />
       )}
       {confirmNode}
+      {meet.node}
       {saveAs.node}
     </section>
     </PayFromMessages>

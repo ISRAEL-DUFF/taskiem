@@ -24,6 +24,7 @@ import { naira, toKobo } from "../lib/invoices";
 import { overLimitWords, refundLine, refundOf, orderToBePaid } from "../lib/orderpay";
 import { OrderPaySheet } from "./OrderPay";
 import { OrderPayRows } from "./ChatBuyer";
+import { FirstOrderCard } from "./Meet";
 import { BuyerTerms } from "./PayLater";
 import { deliveryWords } from "../lib/sellercheckout";
 import {
@@ -296,7 +297,7 @@ export function TradeOrderPage() {
               data-testid="trade-over-limit"
             >
               {overLimitWords(o.later, o.buyer_name)}{" "}
-              <Link to={`/links/${o.link}/statement`}>Their statement</Link>
+              {o.connected !== false && <Link to={`/links/${o.link}/statement`}>Their statement</Link>}
             </div>
           )}
           {o.note && <p className="hint">Their note: “{o.note}”</p>}
@@ -342,7 +343,11 @@ export function TradeOrderPage() {
           )}
           {can("storefront.manage") && <SellerActions o={o} onDone={reload} />}
           <DocThread doc="order" reference={o.reference} />
-          {can("link.manage") && <BuyerTerms link={o.link} name={o.buyer_name} onDone={reload} />}
+          {o.connected === false ? (
+            <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
+          ) : (
+            can("link.manage") && <BuyerTerms link={o.link} name={o.buyer_name} onDone={reload} />
+          )}
         </>
       )}
     </>

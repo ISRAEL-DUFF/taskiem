@@ -12,6 +12,7 @@ import {
   CATEGORY_NAMES,
   cardLine,
   cardOffer,
+  cardOrders,
   popularLine,
   recentlyViewed,
   rememberViewed,
@@ -28,13 +29,16 @@ import {
 import type { Conversation } from "../lib/linkchat";
 import { EmptyState, ErrorBox, Skeleton, useAction, useFocusTrap } from "../ui";
 import { AskCategories } from "./CategoryPicker";
+import { BusinessShop } from "./BusinessShop";
 import { ChatAvatar } from "./ChatAvatar";
+import { useConnect } from "./Meet";
 
 // Explore: finding a business by browsing, on a screen of its own over the
 // chats. A search box, then cards (the business's logo and name, a line, a
 // swipe of its photos with dots, and Connect). Connect asks the business to
 // link at once, as supplier and customer both; nothing is shared until it
-// accepts. Only businesses that chose to be found are here.
+// accepts. A business whose shop takes our orders has Order instead, with
+// Connect under it (docs/spec/business-links.md §16.12). Only businesses that chose to be found are here.
 
 const reduced = () =>
   typeof window.matchMedia === "function" &&
@@ -151,6 +155,7 @@ export function Card({
   asked,
   pending,
   onConnect,
+  onOrder,
   onWithdraw,
   onMessage,
   incoming,
@@ -167,6 +172,8 @@ export function Card({
   asked: boolean;
   pending?: BusinessLink;
   onConnect: () => void;
+  /** Its shop takes our orders without connecting first (cardOrders). */
+  onOrder?: () => void;
   onWithdraw: () => void;
   onMessage: () => void;
   /** Their ask to us (state asked_us), and how it is answered. */
@@ -182,6 +189,15 @@ export function Card({
   as?: "li" | "div";
 }) {
   const offer = asked ? "requested" : cardOffer(card.state);
+  // Its shop takes our orders without connecting first: Order is the
+  // button, and Connect (or how the ask stands) goes under it.
+  const orders = !!onOrder && cardOrders(card, true);
+  const quiet = (words: string, sr: string, off: boolean, go?: () => void) => (
+    <button type="button" className="tk-x-withdraw" disabled={busy || off} onClick={go}>
+      {words}
+      <span className="sr-only"> {sr}</span>
+    </button>
+  );
   const line = cardLine(card);
   const popular = popularLine(card);
   const Tag = as;
@@ -215,7 +231,22 @@ export function Card({
           {popular && <span className="tk-x-links">{popular}</span>}
         </div>
         <div className="explore-act">
-          {offer === "connect" &&
+          {orders && (
+            <span className="tk-x-asked">
+              <button type="button" className="tk-x-connect" disabled={busy} onClick={onOrder}>
+                Order<span className="sr-only"> from {card.name}</span>
+              </button>
+              {manage && offer === "connect" && quiet("Connect", `with ${card.name}`, false, onConnect)}
+              {manage && offer === "requested" && quiet("Withdraw", `request to ${card.name}`, !pending, onWithdraw)}
+              {manage && offer === "asked" && incoming && onAnswer && (
+                <span className="tk-x-answers">
+                  {quiet("Not now", `: say no to ${card.name}`, false, () => onAnswer(incoming, "decline"))}
+                  {quiet("Accept", `${card.name}'s request to connect`, false, () => onAnswer(incoming, "accept"))}
+                </span>
+              )}
+            </span>
+          )}
+          {!orders && offer === "connect" &&
             (manage ? (
               <button
                 type="button"
@@ -228,7 +259,7 @@ export function Card({
             ) : (
               <span className="tk-pill">Not linked</span>
             ))}
-          {offer === "requested" && (
+          {!orders && offer === "requested" && (
             <span className="tk-x-asked">
               <span className="tk-pill lime">Requested</span>
               {manage && (asked || pending) && (
@@ -249,7 +280,7 @@ export function Card({
               Message<span className="sr-only"> {card.name}</span>
             </button>
           )}
-          {offer === "asked" &&
+          {!orders && offer === "asked" &&
             (manage && incoming && onAnswer ? (
               <span className="tk-x-asked">
                 <button
@@ -288,7 +319,16 @@ export function Card({
       {!manage && (offer === "connect" || offer === "asked") && (
         <p className="tk-x-note">An owner or admin can connect.</p>
       )}
-      {offer === "asked" && manage && (
+      {orders && offer === "requested" && (
+        <p className="tk-x-note">You asked to connect. You can order while you wait.</p>
+      )}
+      {orders && offer === "asked" && manage && (
+        <p className="tk-x-note">
+          {card.name} asked to connect. Then they can give you special prices
+          and let you pay later.
+        </p>
+      )}
+      {!orders && offer === "asked" && manage && (
         <p className="tk-x-note">
           {card.name} asked to link with you. Accept to message, share price
           lists and order.
@@ -319,7 +359,7 @@ export function Explore({
   const box = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   // A dialog opened over it ("What do you sell?") owns the keys while open.
-  useFocusTrap(box, true, onClose, () => !box.current?.querySelector(".modal"));
+  useFocusTrap(box, true, onClose, () => !box.current?.querySelector(".modal, .shop"));
   // The page behind does not scroll.
   useEffect(() => {
     document.documentElement.classList.add("no-scroll");
@@ -339,7 +379,7 @@ export function Explore({
   const doneAsking = useCallback(() => setAskCats(false), []);
   // Recently viewed: this browser only, for the business signed in.
   // Per person and business: someone else signing in here does not see it.
-  const me = useAuth().me;
+  const { me, can } = useAuth();
   const owner = me?.tenant_id && me.user?.id ? `${me.user.id}:${me.tenant_id}` : undefined;
   const [recent, setRecent] = useState<ExploreCard[]>(() => recentlyViewed(owner));
   // Checked with the server once open: a business that stopped being
@@ -475,6 +515,35 @@ export function Explore({
       setAsked((m) => ({ ...m, [card.business]: out.link ?? true }));
       onChanged();
     }, `Asked ${card.name} to link`);
+  // Order from a business not connected: its shop, over this page; once an
+  // order goes, the chat it opens. Connecting is asked about first there and
+  // on such a card, as an order needs none.
+  const mayOrder = can("table.edit") && can("storefront.manage");
+  const [shop, setShop] = useState<{ card: ExploreCard; link: string }>();
+  const placed = useRef(false);
+  const order = (card: ExploreCard) =>
+    void act.run(async () => {
+      seen(card);
+      const { link } = await post<{ link: string }>(`/v1/explore/${encodeURIComponent(card.business)}/shop`);
+      placed.current = false;
+      setShop({ card, link });
+    }, false);
+  const shut = () => {
+    const at = shop;
+    setShop(undefined);
+    if (!at || !placed.current) return;
+    onChanged();
+    // The chat takes the place of Explore in the history.
+    navigate(`/chat?with=${at.link}`, { replace: true });
+  };
+  const meet = useConnect(true);
+  const connectToo = (card: ExploreCard) =>
+    void meet.ask(card).then((link) => {
+      if (!link) return;
+      seen(card);
+      setAsked((m) => ({ ...m, [card.business]: link }));
+      onChanged();
+    });
   const withdraw = (card: ExploreCard, link: BusinessLink) =>
     void act.run(async () => {
       seen(card);
@@ -557,12 +626,13 @@ export function Explore({
         key={c.business}
         card={c}
         manage={manage}
-        busy={act.busy}
+        busy={act.busy || meet.run.busy}
         asked={!!a}
         pending={
           (a && a !== true ? a : undefined) ?? pendingTo(links, c.business)
         }
-        onConnect={() => connect(c)}
+        onOrder={cardOrders(c, mayOrder) ? () => order(c) : undefined}
+        onConnect={() => (cardOrders(c, mayOrder) ? connectToo(c) : connect(c))}
         onWithdraw={() => {
           const l =
             (a && a !== true ? a : undefined) ?? pendingTo(links, c.business);
@@ -607,7 +677,8 @@ export function Explore({
       ref={box}
       data-testid="explore"
     >
-      <header className="tk-x-head">
+      {/* Out of reach while a shop is open over it. */}
+      <header className="tk-x-head" inert={!!shop || undefined}>
         <button
           type="button"
           className="tk-x-back"
@@ -645,7 +716,7 @@ export function Explore({
           Your business in Explore
         </Link>
       </header>
-      <div className="explore-body tk-x-body">
+      <div className="explore-body tk-x-body" inert={!!shop || undefined}>
         {start && (start.categories ?? []).length > 0 && (
           <FilterBar
             testid="explore-filters"
@@ -663,6 +734,7 @@ export function Explore({
           />
         )}
         {askCats && <AskCategories onClose={doneAsking} />}
+        {meet.node}
         {filtering && start && (
           <FilterSheet
             testid="explore-filters-sheet"
@@ -675,7 +747,7 @@ export function Explore({
             }}
           />
         )}
-        <ErrorBox error={error ?? act.error} />
+        <ErrorBox error={error ?? act.error ?? meet.run.error} />
         {searching ? (
           !results ? (
             <Skeleton rows={2} label="Searching businesses…" />
@@ -838,6 +910,24 @@ export function Explore({
           </>
         )}
       </div>
+      {shop && (
+        <BusinessShop
+          link={shop.link}
+          business={shop.card.name}
+          businessId={shop.card.business}
+          logo={shop.card.logo ? exploreLogo(shop.card.business, shop.card.v) : undefined}
+          supplies={mayOrder}
+          connect={asked[shop.card.business] || shop.card.state === "requested" ? "requested" : shop.card.state === "asked_us" ? "asked_us" : undefined}
+          opensChat={!convs.some((x) => x.link === shop.link)}
+          backLabel="Back to Find a business"
+          onClose={shut}
+          onPlaced={() => (placed.current = true)}
+          onAsked={() => {
+            setAsked((m) => ({ ...m, [shop.card.business]: true }));
+            onChanged();
+          }}
+        />
+      )}
     </div>,
     document.body,
   );

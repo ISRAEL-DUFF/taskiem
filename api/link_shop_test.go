@@ -105,11 +105,16 @@ func TestBuyWithoutConnecting(t *testing.T) {
 	w := newMeetWorld(t)
 	card := w.buyer.must(200, "GET", "/v1/explore/"+w.sellerID, nil)["card"].(map[string]any)
 	w.check("the card", card["state"] == "none" && card["takes_orders"] == true, card)
+	// Items kept for another of their lists are not the shop's.
+	w.exec(`UPDATE storefront_catalogue SET table_name = 'x_' || table_name WHERE tenant_id = $1`, w.sellerID)
+	card = w.buyer.must(200, "GET", "/v1/explore/"+w.sellerID, nil)["card"].(map[string]any)
+	w.check("an empty shop's card", card["takes_orders"] == false, card)
+	w.exec(`UPDATE storefront_catalogue SET table_name = substr(table_name, 3) WHERE tenant_id = $1`, w.sellerID)
 
 	w.open()
 	prices := w.buyer.must(200, "GET", "/v1/supplier-prices?link="+w.link, nil)
 	items := prices["suppliers"].([]any)[0].(map[string]any)["items"].([]any)
-	w.check("the shop's prices", prices["connected"] == nil && prices["closed"] == nil && len(items) == 1 && items[0].(map[string]any)["price_kobo"] == float64(280000), prices)
+	w.check("the shop's prices", prices["connected"] == false && prices["closed"] == nil && len(items) == 1 && items[0].(map[string]any)["price_kobo"] == float64(280000), prices)
 	w.check("looking is nothing said", w.chat(w.seller) == nil && w.chat(w.buyer) == nil && len(w.links(w.buyer)) == 0 && len(w.links(w.seller)) == 1, w.links(w.seller))
 	if code, _ := w.seller.do("GET", "/v1/links/"+w.link+"/about", nil); code != 404 {
 		t.Errorf("who looked at the shop is not the seller's to read: %d", code)

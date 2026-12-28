@@ -809,6 +809,7 @@ fieldset.tk-notice-choices label.row > input[type="radio"] { margin: 3px 0 0; }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-card .carousel-dot[aria-current="true"]::after { background: var(--brand-dark); } }
 .tk-x-card .explore-about { margin: 6px 4px 4px; padding: 0; font-size: 14px; line-height: 1.5; color: color-mix(in srgb, var(--text) 82%, var(--muted)); -webkit-line-clamp: 4; }
 .tk-x-sheet .tk-x-card .explore-about { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; }
+.tk-x-answers { display: flex; gap: 12px; }
 .tk-x-card .tk-x-note { margin: 8px 4px 2px; }
 .tk-x-asked .tk-x-connect { min-height: 36px; padding: 0 14px; }
 

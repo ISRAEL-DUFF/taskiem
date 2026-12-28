@@ -9,7 +9,9 @@ import {
   type Conversation,
   type LinkMessage,
 } from "../lib/linkchat";
+import { firstWords, NOT_CONNECTED, NOT_TAKING, type LinkFacts } from "../lib/meet";
 import { ChatAvatar } from "./ChatAvatar";
+import type { MeetAct } from "./Meet";
 
 /** A round icon button with its words under it (WhatsApp's row of actions under the name). */
 function RoundAction({
@@ -114,6 +116,8 @@ export function ContactInfo({
   onClose,
   onSetting,
   onEndLink,
+  facts,
+  onMeet,
   onSearch,
 }: {
   conv: Conversation;
@@ -131,8 +135,13 @@ export function ContactInfo({
   ) => void;
   /** Asks to end the link (the page confirms first). */
   onEndLink?: () => void;
+  /** Of a business we trade with without a connection: what it is known by,
+   * and Connect or Block (for whoever may). */
+  facts?: LinkFacts;
+  onMeet?: (what: MeetAct) => void;
   onSearch: () => void;
 }) {
+  const unconnected = conv.connected === false;
   const [view, setView] = useState<"info" | "starred">("info");
   const [starred, setStarred] = useState<LinkMessage[]>();
   useEffect(() => {
@@ -215,12 +224,16 @@ export function ContactInfo({
         <div className="info-hero">
           <ChatAvatar name={conv.name} logo={logo} className="big" />
           <p className="chat-info-name">{conv.name}</p>
-          {link && <p className="hint">{roleLine(link.role)}</p>}
+          {unconnected ? (
+            <p className="hint">{[NOT_CONNECTED, firstWords(facts)].filter(Boolean).join(" · ")}</p>
+          ) : (
+            link && <p className="hint">{roleLine(link.role)}</p>
+          )}
           {link?.state === "active" && link.answered_at && (
             <p className="hint">Linked {fmtTime(link.answered_at)}</p>
           )}
           {conv.state !== "active" && (
-            <p className="hint">The link has ended.</p>
+            <p className="hint">{unconnected ? `${NOT_TAKING}.` : "The link has ended."}</p>
           )}
           <div className="info-round-row">
             <RoundAction icon="search" label="Search" onClick={onSearch} />
@@ -304,6 +317,22 @@ export function ContactInfo({
               }
               testid="info-archive"
             />
+          </section>
+        )}
+
+        {unconnected && onMeet && conv.state === "active" && (
+          <section className="info-section flush">
+            {conv.connect === "requested" ? (
+              <InfoRow icon="plus" label="You asked to connect" sub="Withdraw" disabled={busy} onClick={() => onMeet("Withdraw")} testid="info-connect" />
+            ) : conv.connect === "asked_us" ? (
+              <>
+                <InfoRow icon="check" label={`Connect with ${conv.name}`} sub="They asked to connect" disabled={busy} onClick={() => onMeet("Accept")} testid="info-connect" />
+                <InfoRow icon="close" label="Not now" disabled={busy} onClick={() => onMeet("Not now")} testid="info-not-now" />
+              </>
+            ) : (
+              <InfoRow icon="plus" label={`Connect with ${conv.name}`} disabled={busy} onClick={() => onMeet("Connect")} testid="info-connect" />
+            )}
+            <InfoRow icon="close" label={`Block ${conv.name}`} danger disabled={busy} onClick={() => onMeet("Block")} testid="info-block" />
           </section>
         )}
 

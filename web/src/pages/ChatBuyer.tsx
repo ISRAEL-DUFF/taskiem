@@ -38,6 +38,7 @@ import { ownLinked } from "../lib/pricelists";
 import type { Purchase } from "../lib/purchases";
 import type { StockView } from "../lib/stock";
 import type { Supplier } from "../lib/purchases";
+import { NOT_TAKING } from "../lib/meet";
 import { formatPrice } from "../lib/storefront";
 import { nairaKobo } from "../lib/toolforms";
 import { ErrorBox, fmtTime, Items, Row, useAction, useLoad } from "../ui";
@@ -152,7 +153,8 @@ export function OrderSheet({
   business,
   start,
   from,
-  browse = false,
+  browse: looks = false,
+  opensChat = false,
   onClose,
   onPlaced,
   onQty,
@@ -164,6 +166,8 @@ export function OrderSheet({
   /** Someone who may not order looks around their shop: no bag, no
    * steppers (docs/spec/business-chat-tools.md §3). */
   browse?: boolean;
+  /** There is no chat with them yet: the order opens it. */
+  opensChat?: boolean;
   onClose: () => void;
   onPlaced?: (words: string) => void;
   /** The bag changed (opened from the shop, whose bag it is too). */
@@ -172,11 +176,19 @@ export function OrderSheet({
   const { can } = useAuth();
   const prices = useLoad(
     () =>
-      get<{ suppliers: SupplierPrices[] }>(
-        `/v1/supplier-prices?link=${encodeURIComponent(link)}`,
-      ),
+      get<{
+        suppliers: SupplierPrices[];
+        connected?: boolean;
+        closed?: boolean;
+      }>(`/v1/supplier-prices?link=${encodeURIComponent(link)}`),
     [link],
   );
+  // Not connected with them: the shop's prices, paid once accepted, with no
+  // offer and no quote (business-links.md §16.12); a shop that takes no
+  // orders of ours now is only looked at.
+  const connected = prices.data?.connected !== false;
+  const closed = prices.data?.closed === true;
+  const browse = looks || closed;
   const links = useLoad(
     () =>
       get<{ item_links: ItemLink[] }>(
@@ -250,7 +262,8 @@ export function OrderSheet({
   );
   const [note, setNote] = useState("");
   // Make an offer (phase 7): our own price for the whole order.
-  const [offering, setOffering] = useState(!!start?.offer);
+  const [wantsOffer, setOffering] = useState(!!start?.offer);
+  const offering = wantsOffer && connected;
   const [offerText, setOfferText] = useState("");
   const [mine, setMine] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -533,7 +546,11 @@ export function OrderSheet({
       }
       sub={
         step === "pick"
-          ? storefront
+          ? !connected
+            ? closed
+              ? NOT_TAKING
+              : `Shop prices · ${updated}`
+            : storefront
             ? `Their storefront prices · ${updated}`
             : `Your prices · ${updated}`
           : undefined
@@ -580,7 +597,7 @@ export function OrderSheet({
             <div
               className={`tk-foot-two${asksWay && !offering ? " stack" : ""}`}
             >
-              {can("chat.trade") && (
+              {can("chat.trade") && connected && (
                 <button
                   type="button"
                   className="tk-btn ghost"
@@ -961,36 +978,38 @@ export function OrderSheet({
               ))}
             </>
           )}
-          <div className="tk-offer" data-testid="make-offer">
-            <button
-              type="button"
-              className="tk-chip-btn"
-              aria-pressed={offering}
-              onClick={() => setOffering(!offering)}
-            >
-              {offering ? "Pay their price instead" : "Make an offer"}
-            </button>
-            {offering && (
-              <KitField
-                label="Your price for the whole order"
-                hint={`Their price is ${formatPrice(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.`}
-                error={offerText.trim() ? offerProblem : undefined}
+          {connected && (
+            <div className="tk-offer" data-testid="make-offer">
+              <button
+                type="button"
+                className="tk-chip-btn"
+                aria-pressed={offering}
+                onClick={() => setOffering(!offering)}
               >
-                <input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={offerText}
-                  onChange={(e) => setOfferText(e.target.value)}
-                  placeholder="740,000"
-                />
-              </KitField>
-            )}
-            {offering && offerKobo > 0 && !offerProblem && (
-              <p className="tk-form-now" aria-live="polite">
-                {offWords(offerKobo, bag.total)} their price
-              </p>
-            )}
-          </div>
+                {offering ? "Pay their price instead" : "Make an offer"}
+              </button>
+              {offering && (
+                <KitField
+                  label="Your price for the whole order"
+                  hint={`Their price is ${formatPrice(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.`}
+                  error={offerText.trim() ? offerProblem : undefined}
+                >
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={offerText}
+                    onChange={(e) => setOfferText(e.target.value)}
+                    placeholder="740,000"
+                  />
+                </KitField>
+              )}
+              {offering && offerKobo > 0 && !offerProblem && (
+                <p className="tk-form-now" aria-live="polite">
+                  {offWords(offerKobo, bag.total)} their price
+                </p>
+              )}
+            </div>
+          )}
           <KitField label="A note for them (optional)">
             <input
               value={note}
@@ -1012,6 +1031,12 @@ export function OrderSheet({
               {asksWay
                 ? "Payment as you agree in the chat. The invoice arrives here."
                 : "Delivery and payment as you agree in the chat. The invoice arrives here."}
+            </p>
+          )}
+          {!connected && opensChat && (
+            <p className="tk-form-now" data-testid="order-shares">
+              {business} sees your business’s name and this order. A chat with
+              them opens.
             </p>
           )}
           <ErrorBox error={error} />
