@@ -11,7 +11,7 @@ test.use({ bypassCSP: true });
 // database as the app would register it. Against the real server.
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 function sql(text: string): string {
   const base = process.env.TASKIEM_TEST_DATABASE_URL;

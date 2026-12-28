@@ -17,7 +17,7 @@ test.use({
 });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function signUp(page: Page, tenant: string) {
   const r = await page.request.post("/v1/signup", {
@@ -476,7 +476,8 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   );
   await expect(page.getByRole("list", { name: "The recording" })).toContainText("A sound file of all 2 things said in it");
   await page.getByRole("button", { name: "Save the recording" }).click();
-  await expect(page.getByText("The recording is no longer kept.")).toBeVisible();
+  // Beside the button, and in a toast too when that is off the screen.
+  await expect(page.getByText("The recording is no longer kept.").first()).toBeVisible();
   fails = false;
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save the recording" }).click();

@@ -19,7 +19,7 @@ test.use({
 });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const NAMES = ["Amina Yusuf", "Bola Ade", "Chidinma Okafor", "Kelechi Umeh"];
 
 /** A school with one class of four, a term started, Mathematics in the class. */
