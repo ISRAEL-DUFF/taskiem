@@ -555,6 +555,72 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
   await check(owner, "money", 1280);
 });
 
+test("Finance looks up money nobody owns, records it or sends it back", async ({ browser }) => {
+  const alarmID = (n: number) => `0190b000-0000-7000-8000-00000000000${n}`;
+  const [nobody, closed, theirs] = [alarmID(1), alarmID(2), alarmID(3)];
+  sql(
+    `INSERT INTO money_alarms (id, kind, ref, amount_kobo, detail) VALUES ('${nobody}', 'no_owner', 'iswallet:cr_${stamp}', 500000, '{"wallet": "w_81"}'),
+     ('${closed}', 'closed_wallet', 'closed_${stamp}', 300000, '{"wallet": "w_82", "why": "wallet_money"}'), ('${theirs}', 'no_owner', 'iswallet:th_${stamp}', 90000, '{"wallet": "w_83"}')`,
+  );
+  const finance = await enrol(browser, invite(`bisi-${stamp}@taskiem.test`, "finance"), 390);
+  // No iswallet here (api/ops_returns_test.go has one): its answers are stood in.
+  const found = { business: null, business_name: "", holds_kobo: 500000, to: "", amount_kobo: 0 };
+  const looks: Record<string, unknown> = {
+    [nobody]: { found: { ...found, whose: "nobody", can: "return", to: "GTBank ••7766", amount_kobo: 490000, says: "It came from a bank account, and can go back there" } },
+    [closed]: {
+      found: { ...found, whose: "closed_person", can: "pay_person", holds_kobo: 300000, amount_kobo: 290000, says: "What is left is the person's. Ask them for a bank account in their own name" },
+      banks: [{ code: "058", name: "GTBank" }],
+    },
+    [theirs]: { found: { ...found, whose: "business", business: shop, business_name: "Ada Obi Stores", holds_kobo: null, can: "record", says: "It is the wallet of Ada Obi Stores" } },
+  };
+  for (const [id, json] of Object.entries(looks)) await finance.route(`**/v1/ops/money/alarms/${id}/look`, (r) => r.fulfill({ json }));
+  await finance.goto(`${base}/ops/money`);
+  const card = (ref: string) => finance.getByTestId("ops-money-alarm").filter({ hasText: ref });
+  for (const ref of ["cr_", "closed_", "th_"]) await card(ref + stamp).getByRole("button", { name: "Look it up" }).click();
+  await expect(card("cr_" + stamp).getByText("₦4,900 would go back to GTBank ••7766, after the bank’s fee.")).toBeVisible();
+  await expect(card("th_" + stamp).getByRole("button", { name: "Record it with passkey" })).toBeDisabled();
+  const person = card("closed_" + stamp);
+  await expect(person.getByText("Moderators closed this account.")).toBeVisible();
+  await person.getByLabel("The person’s bank").selectOption("058");
+  await person.getByLabel(/^Account number/).fill("0123 456 789");
+  await person.getByLabel(/^Why/).fill("Case 12: they gave it by email");
+  await expect(person.getByLabel(/^Account number/)).toHaveValue("0123456789");
+  let asked: { kind?: string; target?: string; detail?: unknown } = {};
+  await finance.route("**/v1/ops/requests", (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    asked = r.request().postDataJSON() as typeof asked;
+    return r.fulfill({ status: 201, json: { id: closed, state: "waiting", goes_at: null } });
+  });
+  await check(finance, "money-back", 390);
+  await person.getByRole("button", { name: "Ask to send with passkey" }).click();
+  await expect(finance.getByText("Asked. Someone else in Finance, or an Owner, approves it in Requests.")).toBeVisible();
+  expect(asked).toMatchObject({ kind: "money.return", target: closed, detail: { bank_code: "058", account_number: "0123456789" } });
+
+  // How each stands, for whoever looks next.
+  const back = { id: nobody, how: "bank", bank: "GTBank", last4: "7766", account_name: "EZE NGOZI", amount_kobo: 490000, error: null, asked_by: "x", approved_by: "y", at: new Date().toISOString() };
+  const alarm = { kind: "no_owner", business: null, business_name: "", amount_kobo: 500000, detail: { wallet: "w_81" }, at: new Date().toISOString(), returning: false, return: null };
+  await owner.route("**/v1/ops/money/alarms", (r) =>
+    r.fulfill({
+      json: {
+        alarms: [
+          { ...alarm, id: nobody, ref: "iswallet:a", return: { ...back, state: "sent" } },
+          { ...alarm, id: closed, ref: "iswallet:b", return: { ...back, state: "sending", error: "ON_HOLD" } },
+          { ...alarm, id: theirs, ref: "iswallet:c", return: { ...back, state: "failed", error: "INSUFFICIENT_FUNDS" } },
+          { ...alarm, id: shop, ref: "iswallet:d", returning: true },
+        ],
+      },
+    }),
+  );
+  await owner.setViewportSize({ width: 1280, height: 900 });
+  await owner.goto(`${base}/ops/money`);
+  await expect(owner.getByText("is with the bank. This closes by itself when it arrives.")).toBeVisible();
+  await expect(owner.getByText("is being sent, but payments out are on hold.")).toBeVisible();
+  await expect(owner.getByText("did not go: the wallet does not hold enough")).toBeVisible();
+  await expect(owner.getByRole("button", { name: "Close with passkey" })).toHaveCount(1);
+  await check(owner, "money-back", 1280);
+  sql(`UPDATE money_alarms SET closed_at = now(), closed_by = 'e2e', note = 'e2e' WHERE id IN ('${nobody}', '${closed}', '${theirs}')`);
+});
+
 test("Support says a number unused for long is still its person's", async () => {
   const id = sql(`INSERT INTO users (id, email, name, created_at) VALUES (gen_random_uuid(), 'ife-${stamp}@people.test', 'Ife Bello', now() - interval '400 days') RETURNING id`);
   const number = `+23480${String(Date.now()).slice(-8)}`;

@@ -273,6 +273,17 @@ func (s *Server) Credit(wallet, reference, id string, kobo int64, at time.Time) 
 		"counterparty": map[string]any{"name": "EZE NGOZI"}, "virtual_account": map[string]any{"reference": reference}})
 }
 
+// CreditFrom is Credit from a bank account, as iswallet names one, and adds
+// it to what the wallet holds.
+func (s *Server) CreditFrom(wallet, id, bank, code, number string, kobo int64, at time.Time) {
+	s.Credit(wallet, "", id, kobo, at)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c := s.credits[wallet][len(s.credits[wallet])-1]
+	c["counterparty"] = map[string]any{"name": "EZE NGOZI", "bank_name": bank, "bank_code": code, "account_number": number}
+	s.balances[wallet] = s.balanceLocked(wallet) + kobo
+}
+
 // RefuseNumbers refuses account numbers with a code, until "".
 func (s *Server) RefuseNumbers(code string) {
 	s.mu.Lock()

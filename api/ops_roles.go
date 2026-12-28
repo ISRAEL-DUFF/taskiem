@@ -119,15 +119,17 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /notes/{kind}/{id}": ops.CaseManage,
 	"POST /note/{id}/remove":  ops.CaseManage,
 
-	"GET /money/alarms":             ops.MoneyAlarms,
-	"POST /money/alarms/{id}/close": ops.MoneyAlarms,
-	"GET /money/stuck":              ops.MoneyAlarms,
-	"POST /money/stuck/{run}/check": ops.MoneyAlarms, // settling one is asked for (opsRequestKinds)
-	"GET /money/jobs":               ops.StatusManage,
-	"GET /money/health":             ops.HealthView,
-	"GET /money/wallets":            ops.WalletView,
-	"GET /money/holds":              ops.WalletView,
-	"POST /money/holds":             ops.PayoutsHold,
+	"GET /money/alarms":              ops.MoneyAlarms,
+	"POST /money/alarms/{id}/close":  ops.MoneyAlarms,
+	"POST /money/alarms/{id}/look":   ops.MoneyAlarms, // sending it back is asked for (opsRequestKinds)
+	"POST /money/alarms/{id}/record": ops.MoneyAlarms,
+	"GET /money/stuck":               ops.MoneyAlarms,
+	"POST /money/stuck/{run}/check":  ops.MoneyAlarms, // settling one is asked for (opsRequestKinds)
+	"GET /money/jobs":                ops.StatusManage,
+	"GET /money/health":              ops.HealthView,
+	"GET /money/wallets":             ops.WalletView,
+	"GET /money/holds":               ops.WalletView,
+	"POST /money/holds":              ops.PayoutsHold,
 
 	"GET /tenants/{id}/wallet":            ops.WalletView,
 	"POST /tenants/{id}/wallet/number":    ops.WalletHelp,

@@ -156,6 +156,22 @@ func TestPastTheReplayWindowLooksTheKeyUpFirst(t *testing.T) {
 	}
 }
 
+// A lookup before a resend that is refused (the key was turned off) says
+// nothing of the payment: it is not known, never failed.
+func TestARefusedLookupIsNotAFailedPayment(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"error":{"code":"INVALID_API_KEY","message":"off"}}`))
+	}))
+	defer srv.Close()
+	req := write(2, time.Now().Add(-ReplayWindow-time.Hour))
+	req.Input, req.HTTP, req.Credentials = payoutIn, srv.Client(), map[string]string{"api_key": "isw_test_key"}
+	_, err := New(Options{BaseURL: srv.URL}).Actions["payout"].Execute(context.Background(), req)
+	if effects.Classify(err) != effects.KindIndeterminate {
+		t.Errorf("read as %v: %v", effects.Classify(err), err)
+	}
+}
+
 // find_request says what a payment became, in the shape its own action
 // answers, and sends nothing. "No record" is taken as nothing sent only
 // from a client that can read the wallet, with iswallet's own code for it.

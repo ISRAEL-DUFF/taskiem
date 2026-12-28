@@ -31,17 +31,19 @@ A business paid Taskiem for an invoice that another payment had already paid (`w
 
 Money reached a wallet under Taskiem's iswallet client that no business or person on Taskiem holds. Taskiem did not record it for anyone.
 
-1. Look for the wallet: `SELECT tenant_id, mode FROM receive_money WHERE wallet_id = '...'` as the admin role. A tenant named "Closed personal wallet" is a person who deleted their account, or whose account was closed. A business there has lost its connection: [iswallet's runbook](iswallet-platform.md#events-for-a-wallet-no-business-holds).
-2. Not there: ask iswallet whose wallet it is, by its `owner_ref`.
-3. A business's: put its connection back. The look-back then records the money by itself if it is less than 48 hours old; if older, [read its wallet back](../operator-console.md#wallets) from its wallet page.
-4. Nobody's any more: ask iswallet to send it back to who paid it. A `transfer:` one came from another Taskiem wallet, `from_tenant`.
+1. **Look it up**, on the alarm. It says whose wallet it is and what can be done ([the console](../operator-console.md#money-to-send-back)).
+2. Someone holds it: **Record it**. If that says iswallet does not have it, the business may have lost its connection: an Engineer puts it back ([iswallet's runbook](iswallet-platform.md#events-for-a-wallet-no-business-holds)), then record it again.
+3. Nobody holds it: ask to **send it back** to who paid it, and someone else approves.
+4. iswallet does not say who paid: write to them with the reference and the wallet's id, and close the alarm with what they did.
 
 ### A closed account holding money
 
 Moderators closed a person's account and its wallet was not empty. `why` says what we knew at that moment: `wallet_money` (it held the amount shown), `wallet_sending` (a withdrawal was on its way) or `wallet_unknown` (iswallet did not answer). The money is still the person's.
 
-1. Ask iswallet what the wallet holds now. Nothing: close the alarm and say so.
-2. Otherwise iswallet pays it to a bank account in the person's own name, once we agree how with the person. If the account was closed for fraud, ask the founder before anything is paid.
+1. Read why it was closed, on the person's page. For fraud, or when a lawful request asks about them, ask the founder before anything is paid.
+2. **Look it up**, on the alarm. Nothing in it: close the alarm and say so.
+3. Ask the person for a bank account in their own name, make sure it is them, and ask to **send it** there. Someone else approves.
+4. The bank gives another name, or Taskiem no longer knows the wallet's: iswallet pays it out. Write to them, and close the alarm with what they did.
 
 ### A money job that stopped
 

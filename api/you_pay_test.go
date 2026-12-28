@@ -42,7 +42,7 @@ func newYouPayWorld(t *testing.T) *youPayWorld {
 	sv, srv := iswallettest.Start(t)
 	sv.Secret = billsSecret
 	sv.Names = map[string]string{}
-	for _, c := range []*connector.Connector{iswallet.New(iswallet.Options{BaseURL: srv.URL, TestURL: srv.URL}), payconn.New(w.srv.PaymentsOps()), notify.New(&notify.Late{})} {
+	for _, c := range []*connector.Connector{iswallet.New(iswallet.Options{BaseURL: srv.URL, TestURL: srv.URL, LiveURL: srv.URL}), payconn.New(w.srv.PaymentsOps()), notify.New(&notify.Late{})} {
 		if err := w.env.Registry.Register(c); err != nil {
 			t.Fatal(err)
 		}

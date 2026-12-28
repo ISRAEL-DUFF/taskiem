@@ -486,6 +486,12 @@ func (s *Server) issueAccountNumber(ctx context.Context, tenant uuid.UUID, c *co
 // runAction runs one of a connector's actions with the credentials given,
 // for the platform's own calls outside a run.
 func (s *Server) runAction(ctx context.Context, tenant uuid.UUID, c *connector.Connector, creds map[string]string, action, purpose string, in map[string]any, key string) (map[string]any, error) {
+	return s.runActionAgain(ctx, tenant, c, creds, action, in, key, 1, time.Time{})
+}
+
+// runActionAgain is runAction for one that may have been sent before:
+// attempt counts from 1, and first is when its key was first sent.
+func (s *Server) runActionAgain(ctx context.Context, tenant uuid.UUID, c *connector.Connector, creds map[string]string, action string, in map[string]any, key string, attempt int, first time.Time) (map[string]any, error) {
 	a := c.Actions[action]
 	if a == nil {
 		return nil, fmt.Errorf("%w: %s cannot %s", errConflict, c.Manifest.Name, action)
@@ -497,7 +503,7 @@ func (s *Server) runAction(ctx context.Context, tenant uuid.UUID, c *connector.C
 	hc := g.Client(egress.Policy{Tenant: tenant.String(), Hosts: c.Manifest.HostsFor(creds), Purpose: "connector:" + c.Manifest.ID}, 20*time.Second)
 	cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
-	resp, err := a.Execute(cctx, connector.Request{Input: in, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: 1, IdempotencyKey: key})
+	resp, err := a.Execute(cctx, connector.Request{Input: in, Credentials: creds, HTTP: hc, Logger: s.Logger, Attempt: attempt, IdempotencyKey: key, KeyFirstSent: first})
 	if err != nil {
 		return nil, err
 	}

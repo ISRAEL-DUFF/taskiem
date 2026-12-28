@@ -29,6 +29,10 @@ type opsMoneyAlarm struct {
 	AmountKobo *int64            `json:"amount_kobo"`
 	Detail     map[string]string `json:"detail"`
 	At         time.Time         `json:"at"`
+	// Return is the last time two of the staff sent it back; Returning that
+	// someone asked to, and it waits in Requests.
+	Return    *opsReturn `json:"return"`
+	Returning bool       `json:"returning"`
 }
 
 func (s *Server) opsMoneyAlarms(w http.ResponseWriter, r *http.Request) {
@@ -37,9 +41,28 @@ func (s *Server) opsMoneyAlarms(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	returns, err := s.opsReturns(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	asked, err := ops.Requests(r.Context(), s.Store.Pool, true)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	returning := map[string]bool{}
+	for _, q := range asked {
+		if q.Kind == "money.return" {
+			returning[q.Target] = true
+		}
+	}
 	out := []opsMoneyAlarm{}
 	for _, a := range list {
-		v := opsMoneyAlarm{ID: a.ID, Kind: a.Kind, Ref: a.Ref, AmountKobo: a.AmountKobo, Detail: a.Detail, At: a.At}
+		v := opsMoneyAlarm{ID: a.ID, Kind: a.Kind, Ref: a.Ref, AmountKobo: a.AmountKobo, Detail: a.Detail, At: a.At, Returning: returning[a.ID.String()]}
+		if x, ok := returns[a.ID]; ok {
+			v.Return = &x
+		}
 		if a.Tenant != nil {
 			switch t, err := s.opsTenantRow(r.Context(), *a.Tenant); {
 			case err == nil && t.Kind != "personal":
@@ -74,6 +97,10 @@ func (s *Server) opsMoneyAlarmClose(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.money.alarm.close", id.String()) {
+		return
+	}
+	if err := s.returnGoing(r.Context(), id); err != nil {
+		s.opsDataFail(w, r, err)
 		return
 	}
 	err = moneywatch.Close(r.Context(), s.Store.Pool, id, note, operatorFrom(r.Context()).Actor())

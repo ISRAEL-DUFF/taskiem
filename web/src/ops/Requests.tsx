@@ -43,6 +43,7 @@ function Target({ q }: { q: OpsRequest }) {
   const name = q.target_name || q.target;
   if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
+  if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "payouts.lift" && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
@@ -136,6 +137,13 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}
           When it was asked for: {String(q.detail.says)}. {String(q.detail.provider ?? "iswallet")} is asked again before it is settled.
+        </p>
+      )}
+      {q.kind === "money.return" && (
+        <p>
+          {q.detail.closed_account ? "What is left in a closed account’s wallet" : "Money that came in for a wallet nobody holds"}
+          {q.detail.account_name ? `, to ${String(q.detail.account_name)}` : ""}. {q.detail.closed_account ? "Moderators closed the account: read why before you approve. " : ""}
+          Money sent cannot be called back.
         </p>
       )}
       {q.kind === "payouts.lift" && (

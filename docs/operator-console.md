@@ -87,6 +87,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
+| Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
@@ -170,6 +171,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.account.passkey.add`, `ops.account.codes`, `ops.account.sessions.end` | `self` |
 | `ops.account.passkey.remove` | the passkey's id on Your account |
 | `ops.money.alarm.close` | the alarm's id |
+| `ops.money.record` | the alarm's id |
 | `ops.data.add` | the kind of data request |
 | `ops.data.warn` | `<request number>/<person id>` |
 | `ops.data.close` | `<request number>/done` or `/refused` |
@@ -223,7 +225,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
-| Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
+| Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
 | A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
@@ -433,11 +435,23 @@ In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../ap
 
 What is wrong with money that only a person can put right. Three parts, each for who may deal with it:
 
-- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money. Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money.
+- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money. Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money. The last two can be [recorded or sent back](#money-to-send-back) from here.
 - **Stuck payments** (Finance): one queue of the payments whose end nobody knows, people's and businesses', the oldest first. A business's are its withdrawals and automatic sweeps to its own bank, payments to people, suppliers' bills, purchases, and what a workflow of its own paid. Each shows the amount, the bank with the account's last four digits, and when; a business's names the business, a person's not whose it is; never who was paid or what for. **Ask** says what the payment company's records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The company is asked again when it is done, so what it says then decides. Only for money out of a Taskiem wallet, when iswallet's records do not say, may what someone there told us settle it: a business asks its own payment company itself ([the runbook](runbooks/stuck-withdrawals.md)). It is in the business's log, and its owners are told.
 - **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
 
 In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../engine/moneywatch/moneywatch.go), [`api/stuck_payments.go`](../api/stuck_payments.go).
+
+### Money to send back
+
+**Look it up**, on an alarm for a wallet with no owner or a closed account, asks Taskiem's records whose wallet it is and iswallet what is in it (`money.look`). It changes nothing. Then one of these:
+
+- **Record it**: someone holds the wallet after all. Taskiem reads it back from iswallet and writes the payment into its holder's list. One person does it, it moves no money, and the alarm closes. It is in the holder's own log (`money.recorded`). If iswallet does not have the payment, the alarm stays.
+- **Send it back to who paid it**: nobody holds the wallet. iswallet's records say which bank account it came from, or which Taskiem wallet; staff cannot choose another.
+- **Send it to the person**: what is left in a closed account's wallet, to a bank account they give. The bank says whose it is, and it must be in the name the wallet was in. Payments from others that came in after it closed go back first.
+
+Sending takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The bank's fee comes out of it. Each can go only once: after a lost answer, iswallet is asked what became of it first. The alarm says how it stands, cannot be closed while the money is on its way, and closes by itself when it arrives. If the bank refuses it, look it up and ask again. [Holds on payments out](#payouts-on-hold) stop it too. The account number is sealed until then, and forgotten after ([decision 0086](decisions/0086-money-sent-back.md)).
+
+In code: [`api/ops_returns.go`](../api/ops_returns.go).
 
 ## Wallets
 

@@ -180,6 +180,8 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/note/{id}/remove", s.opsNoteRemove)
 		r.Get("/money/alarms", s.opsMoneyAlarms) // what is wrong with money (ops_money.go)
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
+		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
+		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
 		r.Get("/money/jobs", s.opsMoneyJobs)
 		r.Get("/money/stuck", s.opsStuckPayments)
 		r.Post("/money/stuck/{run}/check", s.opsStuckCheck)
@@ -681,6 +683,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.account.passkey.remove
 //	                         <the passkey's id on Your account>
 //	ops.money.alarm.close    <alarm id>
+//	ops.money.record         <alarm id>
 //	ops.data.add             <the kind of request>
 //	ops.data.warn            <request number>/<person id>
 //	ops.data.close           <request number>/<done|refused>
@@ -723,7 +726,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
-	"ops.money.alarm.close": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
+	"ops.money.alarm.close": true, "ops.money.record": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
 	"ops.case.open": true, "ops.case.reply": true, "ops.case.note": true, "ops.case.assign": true, "ops.case.close": true, "ops.case.reopen": true,
 	"ops.refunds.remind": true, "ops.approval.remind": true, "ops.connection.remind": true,
 	"ops.message.retry": true, "ops.inside.ask": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,

@@ -546,6 +546,35 @@ export interface MoneyAlarm {
   amount_kobo: number | null;
   detail: Record<string, string>;
   at: string;
+  return: MoneyReturn | null;
+  returning: boolean;
+}
+
+/** Money staff sent back out of a wallet nobody holds. */
+export interface MoneyReturn {
+  id: string;
+  how: "wallet" | "bank";
+  bank: string | null;
+  last4: string | null;
+  account_name: string | null;
+  amount_kobo: number;
+  state: "sending" | "sent" | "failed";
+  error: string | null;
+  asked_by: string;
+  approved_by: string;
+  at: string;
+}
+
+/** What looking up an alarm's money found. */
+export interface MoneyFound {
+  whose: "business" | "person" | "closed_business" | "closed_person" | "nobody";
+  business: string | null;
+  business_name: string;
+  holds_kobo: number | null;
+  can: "record" | "return" | "pay_person" | "nothing";
+  to: string;
+  amount_kobo: number;
+  says: string;
 }
 
 export interface MoneyJob {

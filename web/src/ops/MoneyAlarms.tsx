@@ -9,6 +9,7 @@ import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { useAlone, useCan } from "./can";
 import { opsGet, opsPost, withStepUp, type MoneyAlarm, type MoneyJob, type StuckCheck, type StuckPayment } from "./client";
 import { ask, askedWords } from "./Requests";
+import { SendBack } from "./SendBack";
 
 const RUNBOOKS = "https://github.com/israel-duff/taskiem/blob/main/docs/runbooks";
 
@@ -21,12 +22,12 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
   },
   no_owner: {
     title: "Money came in for a wallet with no owner",
-    todo: "Find whose wallet it is, with iswallet. Put a business’s connection back, or ask iswallet to return the money to who paid it.",
+    todo: "Look up whose wallet it is: record it for them, or send it back to who paid it.",
     at: "money-with-no-owner",
   },
   closed_wallet: {
     title: "A closed account may still hold money",
-    todo: "Ask iswallet what the wallet holds now. What is left is the person’s: agree with them how it is paid to a bank account in their own name.",
+    todo: "Look up what the wallet holds now. What is left is the person’s: ask them for a bank account in their own name, and send it there.",
     at: "a-closed-account-holding-money",
   },
 };
@@ -57,26 +58,33 @@ export function MoneyAlarms() {
 }
 
 function Alarms() {
+  const [told, setTold] = useState("");
   const { data, error, reload } = useLoad(() => opsGet<{ alarms: MoneyAlarm[] }>("/money/alarms"), []);
   return (
     <section aria-labelledby="ops-alarms">
       <h2 id="ops-alarms">To put right</h2>
       <p className="hint">Each stays here until someone deals with it and says how. Closing one moves no money: do what is owed first.</p>
+      {told && (
+        <div className="notice" role="status">
+          {told}
+        </div>
+      )}
       <ErrorBox error={error} />
       {!data && !error && <div className="empty">Loading…</div>}
       {data?.alarms.length === 0 && <div className="empty">No money alarm is open.</div>}
-      {data?.alarms.map((a) => <Alarm key={a.id} a={a} onDone={reload} />)}
+      {data?.alarms.map((a) => <Alarm key={a.id} a={a} onDone={(msg) => (setTold(msg), reload())} />)}
     </section>
   );
 }
 
 const DETAIL: Record<string, string> = { why: "Why", paid_reference: "The payment that counted", invoice: "Invoice", wallet: "Wallet at iswallet", from_tenant: "Sent from the wallet of" };
 
-function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: () => void }) {
+function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void }) {
   const can = useCan();
   const [note, setNote] = useState("");
   const act = useAction();
   const k = ALARMS[a.kind];
+  const going = a.returning || (a.return && a.return.state !== "failed");
   return (
     <article className="card" style={{ marginTop: 16 }} data-testid="ops-money-alarm">
       <h3 style={{ marginTop: 0 }}>{k.title}</h3>
@@ -109,21 +117,25 @@ function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: () => void }) {
       <p>
         {k.todo} <a href={`${RUNBOOKS}/money-alarms.md#${k.at}`}>Step by step</a>
       </p>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void act.run(async () => {
-            await withStepUp("ops.money.alarm.close", a.id, `/money/alarms/${a.id}/close`, { note: note.trim() });
-            onDone();
-          }, "Closed.");
-        }}
-      >
-        <Field label="How it was dealt with" hint="What someone else could check later, without anyone’s name or number.">
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Refunded on Paystack, 3 January" />
-        </Field>
-        <ErrorBox error={act.error} />
-        <button disabled={act.busy || !note.trim()}>Close with passkey</button>
-      </form>
+      {a.kind !== "charged_twice" && <SendBack a={a} onDone={onDone} />}
+      {!going && (
+        <form
+          style={{ marginTop: 16 }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              await withStepUp("ops.money.alarm.close", a.id, `/money/alarms/${a.id}/close`, { note: note.trim() });
+              onDone("Closed.");
+            }, false);
+          }}
+        >
+          <Field label="How it was dealt with" hint="What someone else could check later, without anyone’s name or number.">
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder="Refunded on Paystack, 3 January" />
+          </Field>
+          <ErrorBox error={act.error} />
+          <button disabled={act.busy || !note.trim()}>Close with passkey</button>
+        </form>
+      )}
     </article>
   );
 }
