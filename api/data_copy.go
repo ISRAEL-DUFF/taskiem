@@ -234,15 +234,15 @@ func (h *heldResponse) Write(b []byte) (int, error) {
 }
 
 type dataCopier struct {
-	ask     func(path string) (int, http.Header, []byte)
-	to      *http.ResponseController
-	zip     *zip.Writer
-	ctx     context.Context
+	ask func(path string) (int, http.Header, []byte)
+	to  *http.ResponseController
+	zip *zip.Writer
+	ctx context.Context
 	// signingIn is how they sign in, which their own side has no page of.
 	signingIn func() (map[string]any, error)
-	missing []string // what could not be read, in words
-	index   []string // what there is: name, then title
-	err     error    // the person's connection is gone
+	missing   []string // what could not be read, in words
+	index     []string // what there is: name, then title
+	err       error    // the person's connection is gone
 }
 
 // read asks for one page of theirs. Nothing (404) is nothing; anything else
