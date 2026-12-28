@@ -85,14 +85,14 @@ func TestRolesHoldOnEveryRoute(t *testing.T) {
 	routes := opsRoutes(t, w)
 	perms := api.OpsPermissions()
 	path := strings.NewReplacer("{id}", "11111111-1111-4111-8111-111111111111", "{tenant}", "11111111-1111-4111-8111-111111111111",
-		"{message}", "11111111-1111-4111-8111-111111111111", "{slug}", "acme", "{action}", "suspend", "{decision}", "approve")
+		"{message}", "11111111-1111-4111-8111-111111111111", "{run}", "11111111-1111-4111-8111-111111111111", "{slug}", "acme", "{action}", "suspend", "{decision}", "approve")
 	owner, _ := enrolOperator(t, w, "owner@taskiem.test")
 	for _, role := range ops.Roles[1:] {
 		c, _ := enrolOperator(t, w, string(role)+"@taskiem.test", role)
 		for _, r := range routes {
 			method, p, _ := strings.Cut(r, " ")
-			if p == "/auth/logout" {
-				continue
+			if p == "/auth/logout" || p == "/auth/lock" {
+				continue // nothing after it would be answered
 			}
 			var body any
 			if method != "GET" {
