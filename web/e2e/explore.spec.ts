@@ -217,8 +217,8 @@ test("Explore search: nothing found says so, a phone number is the one blind row
   await buyer.getByTestId("new-chat").click();
   const ex = buyer.getByTestId("explore");
   const box = ex.getByTestId("explore-search");
-  await box.fill("zzqx");
-  await expect(ex).toContainText("No business found for “zzqx”");
+  await box.fill("jjhf");
+  await expect(ex).toContainText("No business found for “jjhf”");
   await box.fill(`hidden hardware ${stamp}`);
   await expect(ex).toContainText("No business found");
   await box.fill("0803 123 4567");
