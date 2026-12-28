@@ -298,7 +298,7 @@ func (s *Server) accountFor(ctx context.Context, who string) (*Account, error) {
 	switch code {
 	case "":
 	case "wallet_sending":
-		a.Stops = append(a.Stops, "A withdrawal from their wallet has not ended: wait for it, or docs/runbooks/stuck-withdrawals.md.")
+		a.Stops = append(a.Stops, "A withdrawal from their wallet has not ended: wait for it, or have it settled on Money alarms if it is stuck.")
 	case "wallet_unknown":
 		a.Stops = append(a.Stops, "iswallet could not say what their wallet holds: try again later.")
 	default:

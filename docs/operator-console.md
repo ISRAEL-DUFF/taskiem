@@ -45,6 +45,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Connector publishers | Yes | — | — | Yes | — | — | — |
 | Status page | Yes | View | View | View | Yes | — | — |
 | Voice figures | Yes | View | View | View | View | — | — |
+| [Money alarms](#money-alarms), and settling a payment stuck out of a person's wallet (two people) | Yes | — | Yes | — | — | — | — |
+| Money jobs | Yes | — | — | — | Yes | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
@@ -70,6 +72,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
+| Settle a payment stuck on its way out of a person's wallet ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -79,7 +82,7 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 While there is one Owner, nobody could approve what they ask for, so they do it alone, with their passkey and a reason ([decision 0082](decisions/0082-one-owner-acts-alone.md)):
 
 - **What can be undone happens at once**: inviting someone, changing roles, raising a limit a lot.
-- **What cannot be undone waits 24 hours** (deleting an account), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
+- **What cannot be undone waits 24 hours** (deleting an account, settling a stuck payment), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
 - **They are emailed each time**, straight away: that it was done, or when it goes through. If someone else is using their passkey, this is how they find out.
 - If it cannot be done when its time comes, **Requests** says why, they are emailed once, and Taskiem tries again every ten minutes until the request lapses.
 
@@ -151,6 +154,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.reviewer.add`, `ops.reviewer.remove` | the reviewer's email, in lower case |
 | `ops.account.passkey.add`, `ops.account.codes`, `ops.account.sessions.end` | `self` |
 | `ops.account.passkey.remove` | the passkey's id on Your account |
+| `ops.money.alarm.close` | the alarm's id |
 | `ops.data.add` | the kind of data request |
 | `ops.data.warn` | `<request number>/<person id>` |
 | `ops.data.close` | `<request number>/done` or `/refused` |
@@ -179,6 +183,7 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
+| Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -203,14 +208,12 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner | A second [passkey or recovery codes](#your-account) to make, when they have neither. Lawful requests to approve (not those they recorded) or to answer |
 | Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
-| Owner, Finance | Open [money alarms](runbooks/money-alarms.md) |
+| Owner, Finance | Open [money alarms](#money-alarms), and payments stuck on their way out of people's wallets |
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
 | Owner, Support | Requests about people's data due within a week, and how many are late |
 | Owner, Engineer | Money jobs that stopped, and open incidents or maintenance on the status page |
 | Owner, Content | Featured businesses that come off within a week, or are not showing |
-
-Money alarms and money jobs have no page here yet: Home says the command to run on the server.
 
 **How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. Above it is what there is now, against as many days ago, and below it one figure day by day, and businesses by plan, payment and part of Taskiem. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
 
@@ -264,6 +267,16 @@ People may ask to see, copy, correct or delete their data, and are answered with
 - **Close** any other once they are answered: where they wrote from is hidden from then on.
 
 In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../api/data_requests.go).
+
+## Money alarms
+
+What is wrong with money that only a person can put right. Three parts, each for who may deal with it:
+
+- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money. Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money.
+- **Stuck on their way out of people's wallets** (Finance): withdrawals, payments and purchases whose end nobody knows. Each shows the amount, the bank with the account's last four digits, and when, to match to what the person wrote; never whose it is. **Ask iswallet** says what its records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. iswallet is asked again when it is done, so what it says then decides. Only when its records do not say may what someone there told us settle it ([the runbook](runbooks/stuck-withdrawals.md)).
+- **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
+
+In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../engine/moneywatch/moneywatch.go), [`api/stuck_payments.go`](../api/stuck_payments.go).
 
 ## Plans, trials and limits
 

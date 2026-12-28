@@ -1,20 +1,20 @@
 # Stuck withdrawals and payments on You
 
-For an engineer: a person says money they withdrew, sent or spent from their own wallet is "being checked" and stays so ([personal money](../spec/personal-money.md)). A business settles its own on its run's page; a person's wallet has no team, so we do it, with `taskiem payments`. Until the operator console has a page for this, support passes these to an engineer.
+For Finance: a person says money they withdrew, sent or spent from their own wallet is "being checked" and stays so ([personal money](../spec/personal-money.md)). A business settles its own on its run's page; a person's wallet has no team, so we do it, on **Money alarms** in the [operator console](../operator-console.md#money-alarms).
 
-**The rule: iswallet's records decide, not the person and not us.** The command asks iswallet by the key the payment was sent under, and settles it with the answer. It never sends money, and never sends a payment again.
+**The rule: iswallet's records decide, not the person and not us.** Taskiem asks iswallet by the key the payment was sent under, and settles it with the answer. It never sends money, and never sends a payment again.
 
-It needs what the server needs: run it where the server runs, with its environment (its database, its secrets and Taskiem's own iswallet keys).
+When the console cannot be reached, `taskiem payments` does the same on the server (run it alone for its usage).
 
 ## Steps
 
-1. **List them.** `taskiem payments stuck` shows each one's run, what it is (a withdrawal, a payment, a purchase), the amount, the bank with the account's last four digits, since when, and why it is stuck:
+1. **Find it** under **Stuck on their way out of people's wallets**. Each shows what it is (a withdrawal, a payment, a purchase), the amount, the bank with the account's last four digits, since when, and why it is stuck:
    - *it may or may not have left*: iswallet's answer never reached us, and the payment waits;
    - *it left, and the bank never said how it ended*: iswallet took it, and no word came before its time ran out.
 
-   Match the person's amount, bank and time to a row. An `other` row stopped at something that is not a payment: the command does not settle it.
-2. **Ask iswallet.** `taskiem payments check RUN` says what iswallet has, and changes nothing.
-3. **Settle it.** `taskiem payments settle RUN --note "Ticket 12: asked by the person"`. It asks again, then:
+   Match the person's amount, bank and time to a row. One that is "something that is not a payment" cannot be settled this way: ask an engineer.
+2. **Ask iswallet** says what iswallet has, and changes nothing.
+3. **Ask to settle it**, with why: "Ticket 12: asked by the person". Someone else in Finance, or an Owner, approves it in Requests; for an Owner who is alone it waits a day instead. Then Taskiem asks iswallet again, and:
 
 | iswallet says | What happens |
 |---|---|
@@ -26,15 +26,15 @@ It needs what the server needs: run it where the server runs, with its environme
 
 The person is told how it ended, on their phone and in the app. A failed one stops counting in the day's limit, and they may try again.
 
-4. **Only when iswallet's own records do not say.** Write to iswallet with the payout's id (`check` prints it). When they answer, settle it with their word, and put who said it and when in the note:
+4. **Only when iswallet's own records do not say.** Write to iswallet with the payout's id (it is in iswallet's answer). When they answer, ask to settle it with what they told you, and say who told you and when:
 
-   `taskiem payments settle RUN --iswallet-told-us not-paid --note "Ada at iswallet, email of 3 January: returned by the bank"`
+   "Ada at iswallet, email of 3 January: returned by the bank"
 
    What they told us is refused if their records say something else. One settled as paid on their word has no line on Transactions until iswallet's own event comes.
 
 ## What is kept
 
-Each settlement is in the person's audit chain and the platform's (`payment.settle`), before anything changes: the run, the amount, what iswallet said, the note, and who ran it (`cli:` and the machine's user name). Write a note someone else could check later, without the person's account number or phone number.
+Each settlement is in the person's audit chain and the platform's (`payment.settle`), before anything changes: the run, the amount, what iswallet said, the note, and who approved it (`cli:` and the machine's user name for one settled on the server). Write a note someone else could check later, without the person's account number or phone number.
 
 ## What not to do
 

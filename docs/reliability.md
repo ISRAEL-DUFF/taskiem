@@ -404,19 +404,19 @@ People chats are kept until the people delete them or their account ([decision 0
 
 ### Runbook: TaskiemBusinessChargedTwice
 
-`taskiem alarms` lists each payment. Refund it with the payment company, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#a-business-was-charged-twice)).
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment. Refund it with the payment company, then close the alarm there ([money alarms](runbooks/money-alarms.md#a-business-was-charged-twice)).
 
 ### Runbook: TaskiemMoneyNoOwner
 
-`taskiem alarms` lists each payment with its wallet. Find whose it was with iswallet, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#money-with-no-owner)).
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment with its wallet. Find whose it was with iswallet, then close the alarm there ([money alarms](runbooks/money-alarms.md#money-with-no-owner)).
 
 ### Runbook: TaskiemClosedAccountMoney
 
-`taskiem alarms` lists each wallet, with what it held. Pay the person their money, then `taskiem alarms close` ([money alarms](runbooks/money-alarms.md#a-closed-account-holding-money)).
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each wallet, with what it held. Pay the person their money, then close the alarm there ([money alarms](runbooks/money-alarms.md#a-closed-account-holding-money)).
 
 ### Runbook: TaskiemMoneyJobStopped
 
-`taskiem alarms` says which job, and why it cannot finish a round if it said. The alert goes by itself once a round finishes ([money alarms](runbooks/money-alarms.md#a-money-job-that-stopped)).
+**Money alarms** in the [operator console](operator-console.md#money-alarms) says which job, and why it cannot finish a round if it said. The alert goes by itself once a round finishes ([money alarms](runbooks/money-alarms.md#a-money-job-that-stopped)).
 
 ### Runbook: TaskiemTargetDown
 

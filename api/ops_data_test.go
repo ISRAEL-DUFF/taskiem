@@ -35,8 +35,14 @@ func TestStaffDeleteAnAccountForItsPerson(t *testing.T) {
 	owner, ok := enrolOperator(t, w, "ada@taskiem.test", ops.Owner)
 	sup, sk := enrolOperator(t, w, "sup@taskiem.test", ops.Support)
 	fin, _ := enrolOperator(t, w, "fin@taskiem.test", ops.Finance)
-	alive := func() int { t.Helper(); return w.one(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL`, id) }
-	open := func() []any { t.Helper(); return sup.must(200, "GET", "/v1/ops/data-requests", nil)["requests"].([]any) }
+	alive := func() int {
+		t.Helper()
+		return w.one(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL`, id)
+	}
+	open := func() []any {
+		t.Helper()
+		return sup.must(200, "GET", "/v1/ops/data-requests", nil)["requests"].([]any)
+	}
 
 	add := func(want int, kind, from string) map[string]any {
 		t.Helper()
@@ -145,7 +151,10 @@ func TestAnOwnerAloneDeletesAnAccountAfterADay(t *testing.T) {
 		t.Helper()
 		exec(`UPDATE operator_requests SET asked_at = asked_at - interval '25 hours', expires_at = expires_at - interval '25 hours', goes_at = goes_at - interval '25 hours' WHERE id = $1`, q)
 	}
-	alive := func() int { t.Helper(); return w.one(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL`, id) }
+	alive := func() int {
+		t.Helper()
+		return w.one(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL`, id)
+	}
 	if err := w.srv.StaffRequestsTick(ctx); err != nil || alive() != 1 {
 		t.Fatalf("before its day: %v", err)
 	}

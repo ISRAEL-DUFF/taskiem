@@ -443,6 +443,46 @@ export interface PersonAccount {
   number_asked: boolean;
 }
 
+/** Something wrong with money that a person puts right (api/ops_money.go). */
+export interface MoneyAlarm {
+  id: string;
+  kind: "charged_twice" | "no_owner" | "closed_wallet";
+  ref: string;
+  business: string | null;
+  business_name: string;
+  amount_kobo: number | null;
+  detail: Record<string, string>;
+  at: string;
+}
+
+export interface MoneyJob {
+  job: string;
+  what: string;
+  stopped: boolean;
+  idle_seconds: number;
+  error: string;
+}
+
+/** A payment out of a person's own wallet whose end nobody knows. */
+export interface StuckPayment {
+  run: string;
+  kind: "withdrawal" | "payment" | "purchase" | "other";
+  state: "parked" | "unknown";
+  amount_kobo: number;
+  to: string;
+  at: string;
+  settling: boolean;
+}
+
+/** What iswallet says of one now. */
+export interface StuckCheck {
+  verdict: "paid" | "not_paid" | "on_its_way" | "no_answer";
+  says: string;
+  settles: boolean;
+  /** Its records do not say: only what someone there tells us settles it. */
+  needs_told: boolean;
+}
+
 /** What someone asked about their data (api/ops_data.go). */
 export interface OpsDataRequest {
   id: number;

@@ -78,6 +78,12 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /data-requests/{id}/close":  ops.DataRequests,
 	"POST /accounts/{id}/keep-number": ops.DataRequests,
 
+	"GET /money/alarms":             ops.MoneyAlarms,
+	"POST /money/alarms/{id}/close": ops.MoneyAlarms,
+	"GET /money/stuck":              ops.MoneyAlarms,
+	"POST /money/stuck/{run}/check": ops.MoneyAlarms, // settling one is asked for (opsRequestKinds)
+	"GET /money/jobs":               ops.StatusManage,
+
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,
 	"GET /storefront-reviews/{id}/image":       ops.Trust,

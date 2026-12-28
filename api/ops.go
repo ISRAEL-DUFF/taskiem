@@ -158,6 +158,11 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
 		r.Post("/accounts/{id}", s.opsAccount)
 		r.Post("/accounts/{id}/keep-number", s.opsKeepNumber)
+		r.Get("/money/alarms", s.opsMoneyAlarms) // what is wrong with money (ops_money.go)
+		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
+		r.Get("/money/jobs", s.opsMoneyJobs)
+		r.Get("/money/stuck", s.opsStuckPayments)
+		r.Post("/money/stuck/{run}/check", s.opsStuckCheck)
 		r.Get("/data-requests", s.opsDataRequests) // what people asked about their data (ops_data.go)
 		r.Post("/data-requests", s.opsDataRequestAdd)
 		r.Post("/data-requests/{id}/look", s.opsDataRequestLook)
@@ -652,6 +657,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	                         self
 //	ops.account.passkey.remove
 //	                         <the passkey's id on Your account>
+//	ops.money.alarm.close    <alarm id>
 //	ops.data.add             <the kind of request>
 //	ops.data.warn            <request number>/<person id>
 //	ops.data.close           <request number>/<done|refused>
@@ -673,7 +679,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
-	"ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
+	"ops.money.alarm.close": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 

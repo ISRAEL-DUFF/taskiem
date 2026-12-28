@@ -113,7 +113,7 @@ export function split(levels: Figures, by: "plan." | "subscription." | "area."):
 interface Said {
   one: string;
   more: string;
-  /** Where it is dealt with; none when that is the command line. */
+  /** Where it is dealt with. */
   to?: string;
   hint?: string;
 }
@@ -121,8 +121,9 @@ interface Said {
 const NEEDS: Record<string, Said> = {
   no_spare: { one: "way to sign in, and no spare", more: "ways to sign in, and no spare", to: "/ops/account", hint: "Add a second passkey or make recovery codes, so that losing one does not lock you out." },
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
-  money_alarms: { one: "money alarm open", more: "money alarms open", hint: "On the server: taskiem alarms" },
-  money_jobs: { one: "money job has stopped", more: "money jobs have stopped", hint: "On the server: taskiem alarms check" },
+  money_alarms: { one: "money alarm open", more: "money alarms open", to: "/ops/money" },
+  money_jobs: { one: "money job has stopped", more: "money jobs have stopped", to: "/ops/money" },
+  money_stuck: { one: "payment stuck on its way out of a person’s wallet", more: "payments stuck on their way out of people’s wallets", to: "/ops/money" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
   data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", to: "/ops/data-requests" },
   storefront_reviews: { one: "storefront to review", more: "storefronts to review", to: "/ops/storefront-reviews" },

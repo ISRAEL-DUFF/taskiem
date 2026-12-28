@@ -500,6 +500,53 @@ test("Support answers a data request: the owner is written to, and two people de
   await check(owner, "data-closed", 1280);
 });
 
+test("Finance closes a money alarm, and two people settle a stuck withdrawal", async ({ browser }) => {
+  sql(
+    `INSERT INTO money_alarms (id, kind, ref, tenant_id, amount_kobo, detail) VALUES (gen_random_uuid(), 'charged_twice', 'ps_${stamp}', '${shop}', 1500000, '{"why": "already_paid", "invoice": "TSK-0042", "paid_reference": "ps_first"}')`,
+  );
+  const finance = await enrol(browser, invite(`uche-${stamp}@taskiem.test`, "finance"), 390);
+  // No iswallet here (TestTwoPeopleSettleAStuckWithdrawal has one): its part is stood in.
+  const run = "0190a000-0000-7000-8000-000000000001";
+  const stuck = { run, kind: "withdrawal", state: "unknown", amount_kobo: 500000, to: "GTBank ••6789", at: new Date(Date.now() - 86_400_000).toISOString(), settling: false };
+  for (const p of [finance, owner]) await p.route("**/v1/ops/money/stuck", (r) => r.fulfill({ json: { payments: [stuck] } }));
+  await finance.route(`**/v1/ops/money/stuck/${run}/check`, (r) =>
+    r.fulfill({ json: { verdict: "on_its_way", says: "iswallet took it (po_81) and does not know how it ended yet", settles: false, needs_told: true } }),
+  );
+  await finance.goto(`${base}/ops/home`);
+  await finance.getByRole("link", { name: /money alarms? open/ }).click();
+  const alarm = finance.getByTestId("ops-money-alarm").filter({ hasText: `ps_${stamp}` });
+  await expect(alarm.getByText("₦15,000")).toBeVisible();
+  await expect(finance.getByRole("heading", { name: "Jobs that move or count money" })).toHaveCount(0);
+  const one = finance.getByTestId("ops-stuck");
+  await one.getByRole("button", { name: "Ask iswallet" }).click();
+  await expect(one.getByText(/^iswallet took it \(po_81\)/)).toBeVisible();
+  await expect(one.getByRole("button", { name: "Ask to settle with passkey" })).toBeDisabled();
+  await one.getByLabel(/^What someone at iswallet told you/).selectOption("not_paid");
+  await one.getByLabel(/^Why/).fill("Ada at iswallet, email of 3 January");
+  await check(finance, "money", 390);
+  await alarm.getByLabel(/^How it was dealt with/).fill("Refunded on Paystack");
+  await alarm.getByRole("button", { name: "Close with passkey" }).click();
+  await expect(alarm).toHaveCount(0);
+  expect(sql(`SELECT count(*) FROM money_alarms WHERE ref = 'ps_${stamp}' AND closed_at IS NOT NULL`)).toBe("1");
+
+  await owner.setViewportSize({ width: 1280, height: 900 });
+  // Every job runs here, so one that stopped is stood in (TestStaffDealWithMoneyAlarms reads the real ones).
+  await owner.route("**/v1/ops/money/jobs", (r) =>
+    r.fulfill({
+      json: {
+        jobs: [
+          { job: "billing", what: "charging businesses for Taskiem", stopped: false, idle_seconds: 40, error: "" },
+          { job: "payouts", what: "reading what payment companies paid out", stopped: true, idle_seconds: 10800, error: "the payment company refused the key" },
+        ],
+      },
+    }),
+  );
+  await owner.goto(`${base}/ops/money`);
+  await expect(owner.getByRole("row", { name: /Stopped/ })).toContainText("the payment company refused the key");
+  await expect(owner.getByTestId("ops-stuck")).toBeVisible();
+  await check(owner, "money", 1280);
+});
+
 test("Support says a number unused for long is still its person's", async () => {
   const id = sql(`INSERT INTO users (id, email, name, created_at) VALUES (gen_random_uuid(), 'ife-${stamp}@people.test', 'Ife Bello', now() - interval '400 days') RETURNING id`);
   const number = `+23480${String(Date.now()).slice(-8)}`;

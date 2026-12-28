@@ -220,24 +220,12 @@ func (s *Server) SettleStuckPayment(ctx context.Context, run uuid.UUID, note, by
 	if note == "" || utf8.RuneCountInString(note) > 500 {
 		return nil, stuckRefused("say why, in at most 500 characters")
 	}
-	if told != "" && told != StuckPaid && told != StuckNotPaid {
-		return nil, stuckRefused("what iswallet told you is paid or not_paid, not %q", told)
-	}
 	c, err := s.CheckStuckPayment(ctx, run)
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case c.Verdict == StuckNoAnswer:
-		return c, stuckRefused("%s", c.Says)
-	case told != "" && (c.Verdict != StuckOnItsWay || c.State == "parked"):
-		if told == c.Verdict {
-			told = "" // iswallet's own records say so too
-			break
-		}
-		return c, stuckRefused("what you were told is not what iswallet's records say: %s", c.Says)
-	case c.Verdict == StuckOnItsWay && c.State != "parked" && told == "":
-		return c, stuckRefused("%s: ask them, then say what they told you", c.Says)
+	if told, err = c.mayBeSettled(told); err != nil {
+		return c, err
 	}
 	verdict := c.Verdict
 	if told != "" {
@@ -263,6 +251,25 @@ func (s *Server) SettleStuckPayment(ctx context.Context, run uuid.UUID, note, by
 	}
 	c.Verdict = verdict
 	return c, err
+}
+
+// mayBeSettled refuses, saying why, when what iswallet says now does not
+// settle it; and answers what of told still counts, "" when iswallet's own
+// records say the same.
+func (c *StuckCheck) mayBeSettled(told string) (string, error) {
+	switch {
+	case told != "" && told != StuckPaid && told != StuckNotPaid:
+		return "", stuckRefused("what iswallet told you is paid or not_paid, not %q", told)
+	case c.Verdict == StuckNoAnswer:
+		return "", stuckRefused("%s", c.Says)
+	case told != "" && told == c.Verdict:
+		return "", nil
+	case told != "" && (c.Verdict != StuckOnItsWay || c.State == "parked"):
+		return "", stuckRefused("what you were told is not what iswallet's records say: %s", c.Says)
+	case c.Verdict == StuckOnItsWay && c.State != "parked" && told == "":
+		return "", stuckRefused("%s: ask them, then say what they told you", c.Says)
+	}
+	return told, nil
 }
 
 // settleUnknownWithdrawal records how a withdrawal whose run ended before

@@ -248,12 +248,12 @@ func Problems(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 		if n > 0 {
 			// The time of the latest: one closed and one raised between two
 			// checks is news, though the count is the same.
-			out = append(out, fmt.Sprintf("money: %s (latest %s UTC): run taskiem alarms", words, newest.UTC().Format("2 January 15:04")))
+			out = append(out, fmt.Sprintf("money: %s (latest %s UTC): open Money alarms in the staff console", words, newest.UTC().Format("2 January 15:04")))
 		}
 	}
 	for _, s := range states {
 		if s.Stopped {
-			out = append(out, "money: a job has stopped, "+s.What+" ("+s.Name+"): run taskiem alarms")
+			out = append(out, "money: a job has stopped, "+s.What+" ("+s.Name+"): open Money alarms in the staff console")
 		}
 	}
 	return out, nil

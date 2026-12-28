@@ -16,6 +16,7 @@ import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { MyAccount } from "./MyAccount";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
+import { MoneyAlarms } from "./MoneyAlarms";
 import { Publishers, Reviewers, Status } from "./Pages";
 import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding } from "./People";
 import { Requests } from "./Requests";
@@ -38,6 +39,7 @@ export type Permission =
   | "home"
   | "health.view"
   | "lawful"
+  | "money.alarms"
   | "revenue.view"
   | "signed"
   | "trial.extend"
@@ -114,13 +116,19 @@ export const PAGES: readonly OpsPage[] = [
   },
 
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
+  {
+    path: "/ops/money",
+    needs: ["money.alarms", "status.manage"],
+    element: () => <MoneyAlarms />,
+    menu: { group: "Platform health", label: "Money alarms", icon: "money" },
+  },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

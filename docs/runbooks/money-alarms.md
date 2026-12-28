@@ -1,6 +1,6 @@
 # Money alarms
 
-For an engineer: something is wrong with money that only a person can put right, or a job that moves or counts money has stopped. Until the operator console has a page for these, `taskiem alarms` is where they are kept.
+For Finance, and an engineer for the jobs: something is wrong with money that only a person can put right, or a job that moves or counts money has stopped. They are on **Money alarms** in the [operator console](../operator-console.md#money-alarms), and Home counts them.
 
 **The rule: an alarm stays up until someone deals with it and says how.** Closing one moves no money. Do what is owed first, then close it.
 
@@ -13,9 +13,9 @@ The messages say what happened and how many, never who or how much.
 
 ## Steps
 
-1. `taskiem alarms` lists each open alarm with its id, when, the amount and what to look it up by, then the money jobs. On the single server: `sudo docker compose --project-directory /opt/taskiem exec taskiem /taskiem alarms`.
+1. **Money alarms** lists each open alarm with when, the amount and what to look it up by, and for an engineer the money jobs. When the console cannot be reached, `taskiem alarms` lists them on the server: `sudo docker compose --project-directory /opt/taskiem exec taskiem /taskiem alarms`.
 2. Deal with it, as below.
-3. `taskiem alarms close ID --note "Refunded on Paystack, 3 January, ticket 12"`. The note is kept in the platform's audit chain (`money.alarm.close`), with who ran it. Write what someone else could check later, without a person's name, account number or phone number.
+3. **Close it** with how it was dealt with: "Refunded on Paystack, 3 January, ticket 12". The note is kept in the platform's audit chain (`money.alarm.close`), with who closed it. Write what someone else could check later, without a person's name, account number or phone number.
 
 The same payment heard again never raises a second alarm, open or closed. Test money raises none.
 
@@ -47,7 +47,7 @@ Moderators closed a person's account and its wallet was not empty. `why` says wh
 
 It has not finished a round for 15 minutes to an hour, by the job. The alarm goes by itself when a round finishes: there is nothing to close.
 
-1. `taskiem alarms` marks it `STOPPED`, and says why it could not finish when the job said.
+1. Money alarms marks it Stopped, and says why it could not finish when the job said.
 2. With an error: fix what it names (most often the database).
 3. With none: the job is stuck, or its process is not running. Check that the process is up, then restart it; every job carries on from where it was.
 4. Many at once: a process is down. `billing`, `poller` and `schedules` run in the scheduler; the others in the API.

@@ -187,25 +187,25 @@ var Alerts = []Alert{
 	{
 		Name: "TaskiemBusinessChargedTwice", Severity: "ticket", For: "0m",
 		Summary:     "A business paid Taskiem twice",
-		Description: "A business paid an invoice that was already paid, or cancelled. The payment changed nothing for it, so it is owed back. Up until someone refunds it and says so (taskiem alarms close).",
+		Description: "A business paid an invoice that was already paid, or cancelled. The payment changed nothing for it, so it is owed back. Up until someone refunds it and says so (Money alarms in the staff console).",
 		Expr:        `max(taskiem_money_alarms_open{kind="charged_twice"}) > 0`,
 	},
 	{
 		Name: "TaskiemMoneyNoOwner", Severity: "ticket", For: "0m",
 		Summary:     "Money came in for a wallet nobody holds",
-		Description: "Money reached a wallet at iswallet, under Taskiem's client, that no business or person on Taskiem holds: a closed account, or a connection removed by hand. Up until someone finds whose it is and says so (taskiem alarms close).",
+		Description: "Money reached a wallet at iswallet, under Taskiem's client, that no business or person on Taskiem holds: a closed account, or a connection removed by hand. Up until someone finds whose it is and says so (Money alarms in the staff console).",
 		Expr:        `max(taskiem_money_alarms_open{kind="no_owner"}) > 0`,
 	},
 	{
 		Name: "TaskiemClosedAccountMoney", Severity: "ticket", For: "0m",
 		Summary:     "An account was closed with money in its wallet",
-		Description: "Moderators closed a person's account while its Taskiem wallet held money, or could not say that it was empty. The money is still the person's. Up until someone pays it out and says so (taskiem alarms close).",
+		Description: "Moderators closed a person's account while its Taskiem wallet held money, or could not say that it was empty. The money is still the person's. Up until someone pays it out and says so (Money alarms in the staff console).",
 		Expr:        `max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0`,
 	},
 	{
 		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
 		Summary:     "A background job that moves or counts money has stopped",
-		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. taskiem alarms lists the jobs, and why one cannot finish.",
+		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Money alarms in the staff console lists the jobs, and why one cannot finish.",
 		Expr:        `max by (money_job) (taskiem_money_job_stopped) > 0`,
 	},
 	{

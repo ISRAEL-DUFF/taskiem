@@ -578,7 +578,7 @@ tests:
     - exp_annotations:
         description: A business paid an invoice that was already paid, or cancelled.
           The payment changed nothing for it, so it is owed back. Up until someone
-          refunds it and says so (taskiem alarms close).
+          refunds it and says so (Money alarms in the staff console).
         runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiembusinesschargedtwice
         summary: A business paid Taskiem twice
       exp_labels:
@@ -614,7 +614,8 @@ tests:
     - exp_annotations:
         description: 'A background job that moves or counts money has not finished
           a round for 15 minutes to an hour, by the job: payments wait, or are not
-          seen. taskiem alarms lists the jobs, and why one cannot finish.'
+          seen. Money alarms in the staff console lists the jobs, and why one cannot
+          finish.'
         runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
         summary: A background job that moves or counts money has stopped
       exp_labels:

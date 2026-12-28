@@ -150,7 +150,7 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}},
-		{may(ops.AuditMoney), func(ctx context.Context) error {
+		{may(ops.MoneyAlarms), func(ctx context.Context) error {
 			list, err := moneywatch.Open(ctx, s.Store.Pool)
 			if err != nil {
 				return err
@@ -160,6 +160,11 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				n.Oldest = &list[0].At
 			}
 			add(n)
+			var stuck int64
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT count(*) FROM taskiem_ops_stuck_payments(NULL)`).Scan(&stuck); err != nil {
+				return err
+			}
+			add(opsNeed{Key: "money_stuck", Count: stuck})
 			return nil
 		}},
 		{may(ops.StatusManage), func(ctx context.Context) error {

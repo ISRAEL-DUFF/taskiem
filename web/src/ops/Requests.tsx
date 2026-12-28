@@ -41,6 +41,7 @@ function Target({ q }: { q: OpsRequest }) {
   const can = useCan();
   const name = q.target_name || q.target;
   if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
+  if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -88,12 +89,20 @@ export function linkNote(email: string, link?: string, url?: string): string {
   }
 }
 
+/** How a stuck payment was settled (api/stuck_payments.go). */
+export function settledWords(verdict: string): string {
+  if (verdict === "paid") return "Settled: it was paid. The person is told.";
+  if (verdict === "not_paid") return "Settled: the money is in their wallet. The person is told, and may try again.";
+  return "It goes on: Taskiem waits for the bank’s word again, and the person is told when it comes.";
+}
+
 function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => void }) {
   const [note, setNote] = useState("");
   const act = useAction();
   const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
     void act.run(async () => {
-      const out = await withStepUp<{ link?: string; link_url?: string; tell?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      const out = await withStepUp<{ link?: string; link_url?: string; tell?: string; settled?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      if (out.settled) return onDone(settledWords(out.settled));
       onDone(decision === "approve" ? out.tell ? `The account is deleted, but Taskiem could not write to them. Tell them yourself: ${out.tell}` : linkNote(q.target, out.link, out.link_url) : "");
     }, done);
   const roles = q.kind.startsWith("staff.") && Array.isArray(q.detail.roles) ? (q.detail.roles as string[]) : null;
@@ -114,6 +123,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           For good, for data request {String(q.detail.data_request)}. How they made sure it is them:
           {q.detail.though_used === true && " (someone else has used the account since its owner was written to)"}
+        </p>
+      )}
+      {q.kind === "payment.settle" && (
+        <p>
+          {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}
+          When it was asked for: {String(q.detail.says)}. iswallet is asked again before it is settled.
         </p>
       )}
       {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}
