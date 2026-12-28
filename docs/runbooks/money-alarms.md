@@ -33,7 +33,7 @@ Money reached a wallet under Taskiem's iswallet client that no business or perso
 
 1. Look for the wallet: `SELECT tenant_id, mode FROM receive_money WHERE wallet_id = '...'` as the admin role. A tenant named "Closed personal wallet" is a person who deleted their account, or whose account was closed. A business there has lost its connection: [iswallet's runbook](iswallet-platform.md#events-for-a-wallet-no-business-holds).
 2. Not there: ask iswallet whose wallet it is, by its `owner_ref`.
-3. A business's: put its connection back. The look-back then records the money by itself if it is less than 48 hours old; if older, enter it by hand on Money.
+3. A business's: put its connection back. The look-back then records the money by itself if it is less than 48 hours old; if older, [read its wallet back](../operator-console.md#wallets) from its wallet page.
 4. Nobody's any more: ask iswallet to send it back to who paid it. A `transfer:` one came from another Taskiem wallet, `from_tenant`.
 
 ### A closed account holding money
@@ -50,9 +50,9 @@ It has not finished a round for 15 minutes to an hour, by the job. The alarm goe
 1. Money alarms marks it Stopped, and says why it could not finish when the job said.
 2. With an error: fix what it names (most often the database).
 3. With none: the job is stuck, or its process is not running. Check that the process is up, then restart it; every job carries on from where it was.
-4. Many at once: a process is down. `billing`, `poller` and `schedules` run in the scheduler; the others in the API.
-
-5. A job this installation no longer runs on purpose: `DELETE FROM money_jobs WHERE job = '...'` as the admin role. It is watched again if it ever starts.
+4. `iswallet`: Taskiem's own key at iswallet got no answer for 20 minutes. An error with 401 or 403 means the key was refused: ask iswallet, and put the new one in ([its runbook](iswallet-platform.md)). Anything else: iswallet is down; ask them, and open an incident on the status page if it lasts.
+5. Many at once: a process is down. `billing`, `poller` and `schedules` run in the scheduler; the others in the API.
+6. A job this installation no longer runs on purpose: `DELETE FROM money_jobs WHERE job = '...'` as the admin role. It is watched again if it ever starts.
 
 One business's work failing does not raise this: the job goes on for the others, logs it, and tells that business where it can.
 

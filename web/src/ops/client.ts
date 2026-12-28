@@ -445,6 +445,77 @@ export interface PersonAccount {
   delete_asked: boolean;
   /** A code to their phone asks whether the number is new to them (api/reissued.go). */
   number_asked: boolean;
+  /** Their own wallet's state, null without one: only for Finance. */
+  wallet?: PersonWallet | null;
+}
+
+/** How a person's own wallet is; never what is in it (api/ops_wallet.go). */
+export interface PersonWallet {
+  /** Their money space, which its hold is on. */
+  space: string;
+  status: string;
+  mode: string;
+  opened_at: string;
+  tier: string | null;
+  has_number: boolean;
+  problem: string;
+  read_back: WalletReadBack | null;
+  withdrawals_waiting: Waiting;
+  withdrawals_failed: number;
+}
+
+export interface WalletReadBack {
+  last_ok_at: string | null;
+  failures: number;
+  fault: OpsFault | null;
+  found: number;
+  missed_on: string | null;
+}
+
+/** A business's wallet. */
+export interface OpsWalletState {
+  mode: string;
+  opened_at: string;
+  tier: string | null;
+  has_number: boolean;
+  bank: string | null;
+  /** iswallet's code for why it gave no number; "OTHER" without one. */
+  problem: string;
+  bank_set: boolean;
+  two_approvers: boolean;
+  change_waiting: boolean;
+  sweep: "off" | "weekly" | "above";
+  sweep_day: string | null;
+  sweep_time: string | null;
+  read_back: WalletReadBack | null;
+  withdrawals_waiting: Waiting;
+  withdrawals_failed: number;
+  withdrawals: { status: string; at: string; amount_kobo: number | null }[];
+  trouble: { run_id: string; sweep: boolean; status: string; started_at: string; fault: OpsFault | null }[];
+}
+
+export interface WalletProblem {
+  business: string;
+  business_name: string;
+  what: "no_number" | "not_read" | "failed" | "waiting";
+  since: string;
+}
+
+interface JobHealth {
+  stopped: boolean;
+  idle_seconds: number;
+  /** Its last round could not finish. */
+  failing: boolean;
+}
+
+/** Whether money into wallets is recorded (GET /money/health). */
+export interface MoneyHealth {
+  /** null where Taskiem has no wallets. */
+  iswallet: JobHealth | null;
+  reading_back: JobHealth | null;
+  wallets: { wallets: number; last_in_at: string | null; in_day: number; in_day_before: number; read_back: number; not_read: number };
+  /** Payments out nobody knows the end of, by kind. */
+  late: Record<string, number>;
 }
 
 /** Something wrong with money that a person puts right (api/ops_money.go). */

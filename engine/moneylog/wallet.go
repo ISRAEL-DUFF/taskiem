@@ -22,7 +22,7 @@ const WalletMovementsSQL = `SELECT e.direction, e.amount_kobo, COALESCE(e.occurr
 // WalletPayoutsSQL is every withdrawal from that wallet with its latest
 // status and when it was asked for. Money sent to someone through a payment
 // is not one: the payment has its own state.
-const WalletPayoutsSQL = `SELECT COALESCE(latest.status, e.status) AS status, COALESCE(e.occurred_at, e.recorded_at) AS at
+const WalletPayoutsSQL = `SELECT COALESCE(latest.status, e.status) AS status, COALESCE(e.occurred_at, e.recorded_at) AS at, e.amount_kobo
 	FROM money_entries e
 	LEFT JOIN (SELECT DISTINCT ON (corrects) corrects, status FROM money_entries WHERE tenant_id = $1 AND corrects IS NOT NULL
 		ORDER BY corrects, recorded_at DESC, id DESC) latest ON latest.corrects = e.id

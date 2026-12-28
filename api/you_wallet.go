@@ -279,14 +279,7 @@ func (s *Server) platformCall(ctx context.Context, person uuid.UUID, action, pur
 	if !s.limiter("you-banks:"+person.String(), time.Minute/receiveCallsPerMinute, receiveCallsPerMinute).Allow() {
 		return nil, refusePay(http.StatusTooManyRequests, "slow_down", "Too many tries just now: try again in a minute.")
 	}
-	keys, _ := s.Vault.Platform.For(receiveConnector, mode)
-	creds := map[string]string{}
-	for k, v := range keys {
-		if k != "shared_client" {
-			creds[k] = v
-		}
-	}
-	return s.runAction(ctx, uuid.Nil, c, withMode(creds, mode), action, purpose, in, "")
+	return s.runAction(ctx, uuid.Nil, c, s.platformKeys(mode), action, purpose, in, "")
 }
 
 // bankNameOf is the name a bank gives an account (a name enquiry):
@@ -574,17 +567,10 @@ func (s *Server) makeYouWallet(r *http.Request, c *connector.Connector, mode, na
 	if err != nil {
 		return err
 	}
-	keys, _ := s.Vault.Platform.For(receiveConnector, mode)
-	creds := map[string]string{}
-	for k, v := range keys {
-		if k != "shared_client" {
-			creds[k] = v
-		}
-	}
 	first, last := personNames(name)
 	in := map[string]any{"owner_type": "client_end_user", "owner_ref": "person:" + p.UserID.String(), "currency": "NGN",
 		"email": req.Email, "bvn": req.BVN, "first_name": first, "last_name": last}
-	out, err := s.runAction(ctx, p.TenantID, c, withMode(creds, mode), "create_wallet", "you.create_wallet", in, key)
+	out, err := s.runAction(ctx, p.TenantID, c, s.platformKeys(mode), "create_wallet", "you.create_wallet", in, key)
 	if err != nil {
 		if effects.Classify(err) == effects.KindFatal {
 			// Only the code: iswallet's text may repeat what it was sent.

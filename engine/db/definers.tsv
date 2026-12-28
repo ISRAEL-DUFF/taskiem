@@ -689,3 +689,6 @@ taskiem_ops_signup_tries(bytea)	@ISRAEL-DUFF (operator-console; to review)	What 
 taskiem_ops_signup_code(text)	@ISRAEL-DUFF (operator-console; to review)	How the last sign-in code to a number went, for staff who typed it whole: never the code (02070)
 taskiem_ops_terms(uuid)	@ISRAEL-DUFF (operator-console; to review)	The terms a person agreed to, for staff (02070)
 taskiem_support_access_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	The business a request to look inside is about, for one of its owners answering it in a chat (02090)
+taskiem_ops_wallet_health()	@ISRAEL-DUFF (operator-console; to review)	How many wallets there are and when money was last recorded into them, for staff: no amounts (02110)
+taskiem_ops_wallet_trouble()	@ISRAEL-DUFF (operator-console; to review)	Businesses whose wallet has no number, is not read back, or whose withdrawals fail, for staff (02110)
+taskiem_ops_money_space(uuid)	@ISRAEL-DUFF (operator-console; to review)	Which money space is a person's, for staff who opened their account saying why (02110)

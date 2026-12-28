@@ -336,14 +336,7 @@ func (s *Server) makeReceiveWallet(r *http.Request, c *connector.Connector, mode
 	}
 	// Taskiem making a wallet under its own client is not a business's
 	// shared-client call, which is kept to that business's wallets.
-	keys, _ := s.Vault.Platform.For(receiveConnector, mode)
-	creds := map[string]string{}
-	for k, v := range keys {
-		if k != "shared_client" {
-			creds[k] = v
-		}
-	}
-	creds = withMode(creds, mode)
+	creds := s.platformKeys(mode)
 	in := map[string]any{"owner_type": req.OwnerType, "owner_ref": "tenant:" + p.TenantID.String(), "currency": "NGN",
 		"business_email": req.BusinessEmail, "bvn": req.BVN, "business_name": req.BusinessName}
 	out, err := s.runAction(r.Context(), p.TenantID, c, creds, "create_wallet", "receive_money.create_wallet", in, key)

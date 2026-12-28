@@ -551,6 +551,7 @@ func (s *Server) RunInvoices(ctx context.Context) error {
 	go s.runInvoicePayments(ctx)
 	go s.runLinkMirrors(ctx) // linked invoices into their buyers' bills (bills.go)
 	go s.runSchoolAccounts(ctx)
+	go s.runWalletRail(ctx)  // Taskiem's own key at iswallet (ops_wallet.go)
 	go s.runSettlements(ctx) // money_payouts.go
 	go s.runSchoolFamilyInbox(ctx)
 	go s.runOverdue(ctx)

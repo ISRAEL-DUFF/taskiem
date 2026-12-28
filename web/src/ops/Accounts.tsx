@@ -13,6 +13,7 @@ import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./cli
 import { deviceWords } from "./reach";
 import { Ask } from "./Remind";
 import { termsWords } from "./signups";
+import { numberWords } from "./wallet";
 
 export function FindPerson() {
   const [who, setWho] = useState("");
@@ -315,6 +316,29 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
                   <li key={i}>{deviceWords(d)}</li>
                 ))}
               </ul>
+            )}
+          </Card>
+        )}
+        {p.wallet !== undefined && (
+          <Card title="Their own wallet">
+            {!p.wallet ? (
+              <p className="hint">None.</p>
+            ) : (
+              <>
+                <Rows
+                  rows={[
+                    ["State", p.wallet.status === "active" ? "Open" : p.wallet.status === "suspended" ? "Held: nothing goes out, and nothing is told of" : "Closed"],
+                    ["Opened", fmtTime(p.wallet.opened_at)],
+                    ["For", p.wallet.mode === "test" && "Test money only"],
+                    ["Tier", p.wallet.tier],
+                    ["Account number", p.wallet.has_number ? "Yes" : `None. ${numberWords(p.wallet.problem)}`],
+                    ["Withdrawals on the way", p.wallet.withdrawals_waiting.count > 0 && `${p.wallet.withdrawals_waiting.count}${p.wallet.withdrawals_waiting.oldest ? `, the oldest since ${fmtTime(p.wallet.withdrawals_waiting.oldest)}` : ""}`],
+                    ["Not paid in 30 days", p.wallet.withdrawals_failed > 0 && p.wallet.withdrawals_failed],
+                    ["Reading payments back", (p.wallet.read_back?.failures ?? 0) >= 3 && "Fails: a payment iswallet does not tell of is not recorded"],
+                  ]}
+                />
+                <p className="hint">What it holds and what went in or out is theirs, and is not shown.</p>
+              </>
             )}
           </Card>
         )}

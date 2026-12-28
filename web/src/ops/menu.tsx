@@ -14,6 +14,7 @@ import type { OpsMe } from "./client";
 import { Case, Cases, NewCase } from "./Cases";
 import { DataRequest, DataRequests } from "./DataRequests";
 import { FindRun, Run, Work } from "./Work";
+import { Wallet, Wallets } from "./Wallet";
 import { FindForm, Reach } from "./Reach";
 import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
@@ -61,6 +62,8 @@ export type Permission =
   | "status.manage"
   | "status.view"
   | "trust"
+  | "wallet.help"
+  | "wallet.view"
   | "work.help"
   | "work.view";
 
@@ -93,6 +96,7 @@ export const PAGES: readonly OpsPage[] = [
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
+  { path: "/ops/tenants/:id/wallet", needs: ["wallet.view"], element: () => <Wallet /> },
   { path: "/ops/tenants/:id/work", needs: ["work.view"], element: () => <Work /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
   { path: "/ops/signups", needs: ["person.view"], element: () => <Signups />, menu: { group: "Businesses and people", label: "Sign-ups", icon: "plus" } },
@@ -151,6 +155,7 @@ export const PAGES: readonly OpsPage[] = [
     element: () => <MoneyAlarms />,
     menu: { group: "Platform health", label: "Money alarms", icon: "money" },
   },
+  { path: "/ops/wallets", needs: ["health.view"], element: () => <Wallets />, menu: { group: "Platform health", label: "Wallets", icon: "money" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },

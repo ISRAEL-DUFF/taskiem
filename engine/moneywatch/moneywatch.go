@@ -127,6 +127,7 @@ const (
 	JobWallets         = "wallets"
 	JobBillPayments    = "bill_payments"
 	JobLookBack        = "look_back"
+	JobIswallet        = "iswallet"
 	JobPayouts         = "payouts"
 	JobPoller          = "poller"
 	JobSchedules       = "schedules"
@@ -154,6 +155,7 @@ var Jobs = []Job{
 	{JobWallets, "settling and telling what people's wallets paid and received", 15 * time.Minute},
 	{JobBillPayments, "settling payments of bills", 30 * time.Minute},
 	{JobLookBack, "looking back for money we were not told of", time.Hour},
+	{JobIswallet, "asking iswallet whether it answers Taskiem", 20 * time.Minute},
 	{JobPayouts, "reading what payment companies paid out", time.Hour},
 	{JobPoller, "asking payment companies for new payments", time.Hour},
 	{JobSchedules, "starting scheduled workflows, such as sending money to a bank", 15 * time.Minute},

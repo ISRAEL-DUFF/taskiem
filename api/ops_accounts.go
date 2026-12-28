@@ -151,7 +151,9 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	var devices []opsDevice
 	var terms []opsTerms
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+	var wallet map[string]any // Finance's
+	money := ops.Can(operatorFrom(r.Context()).Roles, ops.MoneyAlarms)
+	err := s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
 		if err = tx.QueryRow(r.Context(), `SELECT taskiem_ops_person($1)`, id).Scan(&raw); err != nil {
 			return err
 		}
@@ -163,6 +165,11 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 		}
 		if terms, err = s.opsTermsTx(r.Context(), tx, id); err != nil {
 			return err
+		}
+		if money {
+			if wallet, err = opsPersonWalletTx(r.Context(), tx, widen, id); err != nil {
+				return err
+			}
 		}
 		return ops.AuditTx(r.Context(), tx, operatorFrom(r.Context()).Actor(), "account.open", id.String(), map[string]any{"why": why})
 	})
@@ -182,6 +189,9 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 		p["email"], p["email_confirmed"] = "", false
 	}
 	p["devices"], p["terms"] = devices, terms
+	if money {
+		p["wallet"] = wallet
+	}
 	// A password signs nobody in where every business they are in asks for
 	// single sign-on, or in none.
 	p["password_works"] = false

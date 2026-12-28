@@ -11,7 +11,7 @@ A person writes to Support: "my customers can't order", "my withdrawal has not c
 1. **States, dates, counts, sums, kinds of error, public addresses and owners' names.** That is what a business's page in the console shows, for selling, money, schools, automation, channels and team.
 2. **Never contents.** Not a message, an order, a customer invoice, a run's data or a workflow; not the name of a customer, a member who is not an owner, or a pupil; not a secret, a card or an account number. A test puts such names in a business and fails if the page holds one.
 3. **Children are counted, never named.**
-4. **A person's own money space is not a business.** It is not listed or found, and its page shows its status alone.
+4. **A person's own money space is not a business.** It is not listed or found, and its page shows its status alone. (Phase 4: Finance also see, on the person's account, whether the wallet has a number, and how many withdrawals wait or failed.)
 5. **What Taskiem bills a business** is for Owners, Support and Finance.
 6. **Part of a name, or the whole of anything else.** A page address, website, WhatsApp number or wallet account number finds a business only when it is typed whole, so nobody can browse by them.
 7. **The same figures as the business's own.** Sales, orders and wallet money come from the code behind its own pages. They are read in that business's own scope. Only the search reads across businesses, through one definer function.

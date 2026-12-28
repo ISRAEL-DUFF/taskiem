@@ -124,6 +124,12 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /money/stuck":              ops.MoneyAlarms,
 	"POST /money/stuck/{run}/check": ops.MoneyAlarms, // settling one is asked for (opsRequestKinds)
 	"GET /money/jobs":               ops.StatusManage,
+	"GET /money/health":             ops.HealthView,
+	"GET /money/wallets":            ops.WalletView,
+
+	"GET /tenants/{id}/wallet":            ops.WalletView,
+	"POST /tenants/{id}/wallet/number":    ops.WalletHelp,
+	"POST /tenants/{id}/wallet/read-back": ops.WalletHelp,
 
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,

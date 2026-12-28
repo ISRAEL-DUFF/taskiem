@@ -92,6 +92,10 @@ const (
 	// MoneyAlarms is what is wrong with money: alarms, and payments stuck on
 	// their way out of people's own wallets.
 	MoneyAlarms Permission = "money.alarms"
+	// WalletView is how a business's wallet does, WalletHelp asking for its
+	// account number again and reading missed payments back.
+	WalletView Permission = "wallet.view"
+	WalletHelp Permission = "wallet.help"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -131,6 +135,8 @@ var grants = map[Permission][]Role{
 	LimitRaise:         {Support, Engineer},
 	LimitApprove:       {Engineer},
 	MoneyAlarms:        {Finance},
+	WalletView:         {Support, Finance},
+	WalletHelp:         {Support, Finance},
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},
@@ -142,7 +148,7 @@ var grants = map[Permission][]Role{
 // MoneyActions is how the platform chain's money changes begin: what
 // Finance may search of it. A new action that moves or settles money starts
 // with one of these.
-var MoneyActions = []string{"money.", "payment.", "ops.plan."}
+var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.

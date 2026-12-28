@@ -2297,3 +2297,6 @@ receive_money.withdraw_workflow_id
 run_events.step_id
 run_events.type
 runs.workflow_id
+receive_money.created_at
+money_lookbacks.failures
+money_lookbacks.last_ok_at

@@ -172,6 +172,23 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			add(n)
 			return nil
 		}},
+		{may(ops.WalletView), func(ctx context.Context) error {
+			list, err := s.opsWalletProblems(ctx)
+			if err != nil {
+				return err
+			}
+			n := opsNeed{Key: "wallets", More: len(list) >= 500}
+			for _, x := range list { // no_number, which only its owner may be able to put right, comes last
+				if x.What == "no_number" {
+					continue
+				}
+				if n.Count++; n.Oldest == nil {
+					n.Oldest = &x.Since
+				}
+			}
+			add(n)
+			return nil
+		}},
 		{may(ops.StatusManage), func(ctx context.Context) error {
 			jobs, err := moneywatch.States(ctx, s.Store.Pool)
 			if err != nil {

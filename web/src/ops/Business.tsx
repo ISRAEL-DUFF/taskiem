@@ -336,6 +336,11 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
               ],
             ]}
           />
+          {can("wallet.view") && money.wallet && (
+            <p>
+              <Link to={`/ops/tenants/${view.tenant.id}/wallet`}>Its wallet, and its withdrawals</Link>
+            </p>
+          )}
         </Card>
         {c.schools && (
           <Card title="School">

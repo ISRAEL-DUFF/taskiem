@@ -31,7 +31,7 @@ test("the menu shows what a role may use, and no empty group", () => {
   expect(labels(["signed", "business.view", "business.suspend.ask", "case.view", "data.requests", "health.view", "person.view", "status.view"])).toEqual([
     "Support: Cases",
     "Businesses and people: All businesses, Find a person, Sign-ups, Data requests",
-    "Platform health: Status page, Voice",
+    "Platform health: Status page, Wallets, Voice",
     "Staff and audit: Requests",
   ]);
   // Engineers approve large raises, so they have Requests too.

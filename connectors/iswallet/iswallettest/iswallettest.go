@@ -15,7 +15,7 @@
 // event of four fields (or, as iswallet proposes, with the payment on
 // it) and wallet.bill.failed after the refund. There is no reversed.
 // Around the bills it serves as much of the rest of iswallet as a business
-// needs to have a Taskiem wallet: wallets, account numbers, balances,
+// needs to have a Taskiem wallet: wallets, account numbers, balances, transactions,
 // banks, name enquiry, providers and webhook subscriptions; and, for
 // paying from a wallet, bank payouts (confirmed at once, or refused with
 // a code) and transfers between wallets.
@@ -175,6 +175,9 @@ type Server struct {
 	refuseOut  string
 	lose       bool
 	pendingOut bool
+	credits    map[string][]map[string]any // wallet -> its transactions
+	noNumber   string
+	off        bool
 }
 
 // Outflow is one bank payout as the fake keeps it.
@@ -255,6 +258,33 @@ func (s *Server) record(key string) (map[string]any, bool) {
 		}
 	}
 	return nil, false
+}
+
+// Credit puts money in a wallet's own account number without telling
+// anyone: only its transactions show it.
+func (s *Server) Credit(wallet, reference, id string, kobo int64, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.credits == nil {
+		s.credits = map[string][]map[string]any{}
+	}
+	s.credits[wallet] = append(s.credits[wallet], map[string]any{"txn_id": "txn_" + id, "type": "credit", "direction": "credit", "status": "confirmed", "amount": kobo,
+		"amount_credited": kobo, "currency": "NGN", "occurred_at": at.UTC().Format(time.RFC3339), "provider_reference": id,
+		"counterparty": map[string]any{"name": "EZE NGOZI"}, "virtual_account": map[string]any{"reference": reference}})
+}
+
+// RefuseNumbers refuses account numbers with a code, until "".
+func (s *Server) RefuseNumbers(code string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.noNumber = code
+}
+
+// Off stops it answering anything but 503, as when it is down.
+func (s *Server) Off(off bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.off = off
 }
 
 // Outflows are the bank payouts made, oldest first.
@@ -571,6 +601,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(http.StatusUnauthorized, "UNAUTHORIZED", "an API key is required")
 		return
 	}
+	if s.off {
+		refuse(http.StatusServiceUnavailable, "UNAVAILABLE", "down for a moment")
+		return
+	}
 	var body map[string]any
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &body); err != nil {
@@ -844,6 +878,10 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		}
 		reply(http.StatusCreated, map[string]any{"wallet_id": id, "internal_reference": "9000000001", "tier": tier, "owner_type": body["owner_type"]})
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/virtual-account"):
+		if s.noNumber != "" {
+			refuse(http.StatusUnprocessableEntity, s.noNumber, "a director's bvn is required for wallet "+seg[2])
+			return
+		}
 		ref, _ := body["reference"].(string)
 		a, ok := s.accounts[ref]
 		if !ok {
@@ -855,6 +893,15 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 	case r.Method == http.MethodGet && len(seg) == 4 && seg[1] == "wallets" && seg[3] == "balance":
 		b := s.balanceLocked(seg[2])
 		reply(http.StatusOK, map[string]any{"wallet_id": seg[2], "balances": []any{map[string]any{"currency": "NGN", "total": b, "available": b, "pending": 0, "scale": 2}}})
+	case r.Method == http.MethodGet && len(seg) == 4 && seg[1] == "wallets" && seg[3] == "transactions":
+		from, _ := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+		list := []any{}
+		for _, c := range s.credits[seg[2]] {
+			if at, _ := time.Parse(time.RFC3339, c["occurred_at"].(string)); !at.Before(from) {
+				list = append(list, c)
+			}
+		}
+		reply(http.StatusOK, map[string]any{"transactions": list, "pagination": map[string]any{"has_more": false}})
 	case r.Method == http.MethodGet && path == "/v1/banks":
 		reply(http.StatusOK, map[string]any{"banks": []any{map[string]any{"code": "058", "name": "GTBank"}, map[string]any{"code": "044", "name": "Access Bank"},
 			map[string]any{"code": "035", "name": "Wema Bank"}, map[string]any{"code": "999992", "name": "OPay"},

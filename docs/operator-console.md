@@ -57,6 +57,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Voice figures | Yes | View | View | View | View | — | — |
 | [Money alarms](#money-alarms), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
 | Money jobs | Yes | — | — | — | Yes | — | — |
+| [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
+| A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
+| How a person's own wallet is, on their account | Yes | — | Yes | — | — | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
@@ -186,6 +189,8 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
+| `ops.wallet.number` | the tenant id |
+| `ops.wallet.read_back` | `<tenant id>/<days>` |
 | `ops.plan.trial` | `<tenant id>/<days>` |
 | `ops.plan.give` | `<tenant id>/<plan>/<last day>` |
 | `ops.plan.change` | `<tenant id>/<plan>` |
@@ -216,6 +221,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
+| Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
+| A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -272,7 +279,7 @@ First, what is wrong or waiting, in a sentence each: its plan is unpaid, its pag
 
 Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
 
-**What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone. Opening a business's page is recorded in the platform audit chain.
+**What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone, and to Finance [how the wallet is](#wallets). Opening a business's page is recorded in the platform audit chain.
 
 ## Look inside
 
@@ -427,6 +434,27 @@ What is wrong with money that only a person can put right. Three parts, each for
 - **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
 
 In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../engine/moneywatch/moneywatch.go), [`api/stuck_payments.go`](../api/stuck_payments.go).
+
+## Wallets
+
+**The whole platform's** (everyone with platform health). A line each, marked **Look** when something is off:
+
+- **iswallet**: every 5 minutes Taskiem asks it, with its own key, for something that costs nothing. 20 minutes without an answer is a [money job that stopped](#money-alarms), which raises an alarm.
+- **Money recorded**: how many payments into wallets in the last 24 hours, and in the 24 before. None after a day with ten or more is off.
+- **iswallet's notices**: payments it never told Taskiem of, found by reading back.
+- **Reading back**: whether the [look-back](schools.md#the-look-back) runs, and how many wallets it cannot read.
+- **Payments out, stuck**: how many by kind, for Support to say "we know, it is being settled". Finance settles them in [Money alarms](#money-alarms).
+
+**Businesses to look at** (Support, Finance; Home counts all but the last kind): the last withdrawal or automatic sweep failed; one was sent a day ago and the bank has not said; its payments cannot be read back; an hour after it was opened it still has no account number.
+
+**One business's wallet** (Support, Finance), from its Money card: when it was opened, its tier, whether it has an account number and at which bank, or iswallet's code for why not; whether a bank account for withdrawals is given; when money goes there by itself; its last 20 withdrawals, each with its amount, time and how it ended; and what failed or stopped in 30 days by kind of error. Never its balance, who paid it, or an account number. Two things can be done, each with a reason and a passkey, and both are in its own log:
+
+- **Ask iswallet for the number again** (`wallet.number.ask`). It asks under the same reference, so there is never a second number. `KYC_REQUIRED` means that iswallet needs something from the owner first.
+- **Read back** 7, 30 or 90 days (`wallet.read_back`), when someone paid and the payment does not show. What iswallet lists and Taskiem has not recorded is recorded now, once, and counts towards invoices like any payment. It moves no money.
+
+**A person's own wallet** (Finance), on [their account](#find-a-person): open, held or closed; when it was opened; its tier; whether it has an account number; how many withdrawals are on the way or failed. Never what it holds.
+
+In code: [`api/ops_wallet.go`](../api/ops_wallet.go), [`engine/lookback`](../engine/lookback/lookback.go), [migration 02110](../engine/db/migrations/02110_ops_wallets.sql).
 
 ## Plans, trials and limits
 
