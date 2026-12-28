@@ -157,6 +157,8 @@ for (const [size, viewport] of [
     expect(sent.find((x) => x.path.endsWith("/order"))?.body).toEqual({
       lines: [{ seller_item_id: "p1", quantity: 3, treatment: "stock", stock_item_id: "si1" }],
       note: "Before Friday, please",
+      // Pay now comes first (docs/spec/business-links.md).
+      pay: "now",
     });
     expect(sent.some((x) => x.path === "/v1/stock/purchases/u2/send")).toBe(true);
 
