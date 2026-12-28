@@ -2,7 +2,7 @@ import { atClock, duePast } from "../lib/due";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { approverLine, billHero, billPath, billsDue, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
+import { approverLine, billHero, billPath, billsDue, ordersDue, payByWords, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
 import { dateLabel, naira, toKobo } from "../lib/invoices";
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
@@ -45,7 +45,9 @@ export function BillsPage() {
               </span>
             </div>
             <div className="hero-amount">{naira(billsDue(list))}</div>
-            <p className="hero-sub">To linked suppliers on Taskiem</p>
+            <p className="hero-sub">
+              To linked suppliers on Taskiem{ordersDue(list) > 0 ? ` · ${naira(ordersDue(list))} more for orders to pay now` : ""}
+            </p>
           </section>
           {can("invoice.manage") && <PayingBills />}
           {list.length === 0 ? (
@@ -77,7 +79,7 @@ export function BillsPage() {
 const wasDue = (b: Bill) => b.due_kobo > 0 && b.status !== "void" && duePast(b.due_on, b.due_time);
 
 function BillRow({ b }: { b: Bill }) {
-  const due = b.due_on ? `${wasDue(b) ? "was due" : "due"} ${dateLabel(b.due_on)}${atClock(b.due_time)}` : "no due date";
+  const due = payByWords(b) ? payByWords(b) : b.due_on ? `${wasDue(b) ? "was due" : "due"} ${dateLabel(b.due_on)}${atClock(b.due_time)}` : "no due date";
   return (
     <Item
       to={`/bills/${encodeURIComponent(b.id)}`}
@@ -145,7 +147,7 @@ export function BillPage() {
               </div>
               <div>
                 <dt>Due</dt>
-                <dd>{b.due_on ? `${wasDue(b) ? "Was due " : ""}${dateLabel(b.due_on)}${atClock(b.due_time)}` : "No date set"}</dd>
+                <dd>{payByWords(b) ? `${payByWords(b).replace(/^p/, "P")}, or the order cancels itself` : b.due_on ? `${wasDue(b) ? "Was due " : ""}${dateLabel(b.due_on)}${atClock(b.due_time)}` : "No date set"}</dd>
               </div>
             </dl>
           </section>

@@ -136,6 +136,8 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		route.StepUp = []string{}
 		if mayPayBillNow(p, st) {
 			route.StepUp = billStepUps(b.DueKobo)
+		} else {
+			route.Approvers = s.billApprovers(r.Context(), p.TenantID, st)
 		}
 		b.PayNow = &route
 	}

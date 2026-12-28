@@ -135,11 +135,11 @@
 .tk-chatcard-sub { font-size: 14px; color: var(--muted); }
 .bubble.mine .tk-chatcard-sub { color: var(--chat-out-meta); }
 .tk-progress { display: flex; flex-direction: column; gap: 6px; }
-.tk-progress-bar { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.tk-progress-bar { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; }
 .tk-progress-bar span { height: 5px; border-radius: 3px; background: var(--border-strong); }
 .tk-progress-bar span.done { background: var(--brand); }
 :root[data-theme="dark"] .tk-progress-bar span.done { background: var(--brand-dark); }
-.tk-progress-words { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); font-size: 11.5px; color: var(--muted); }
+.tk-progress-words { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); font-size: 11.5px; color: var(--muted); }
 .tk-progress-words .now { color: var(--text); font-weight: 600; }
 .tk-chatcard-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .tk-chatcard-actions .row-actions { display: contents; }

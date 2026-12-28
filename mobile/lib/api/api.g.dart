@@ -4932,7 +4932,7 @@ class LinkMessageAttachment {
 }
 
 class LinkDocCard {
-  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.receipt, required this.reference, this.wasKobo});
+  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.pay, this.receipt, required this.reference, this.wasKobo});
 
   final int? amountKobo;
   final ClaimCard? claim;
@@ -4952,6 +4952,7 @@ class LinkDocCard {
   /// (the seller's side), "You paid ₦1,400 by transfer" (the buyer's); on a
   /// credit card, what happened to the money.
   final String? note;
+  final OrderPay? pay;
   final ReceiptCard? receipt;
   final String reference;
   /// A deal's prices are against this (the seller's own), when more than
@@ -4967,6 +4968,7 @@ class LinkDocCard {
         event: j['event'] as String,
         id: j['id'] == null ? null : j['id'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        pay: j['pay'] == null ? null : OrderPay.fromJson(j['pay'] as Map<String, dynamic>),
         receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
         reference: j['reference'] as String,
         wasKobo: j['was_kobo'] == null ? null : (j['was_kobo'] as num).toInt(),
@@ -4981,6 +4983,7 @@ class LinkDocCard {
         'event': event,
         'id': ?id,
         'note': ?note,
+        'pay': ?pay?.toJson(),
         'receipt': ?receipt?.toJson(),
         'reference': reference,
         'was_kobo': ?wasKobo,
@@ -5120,6 +5123,80 @@ class LinkDocCardDealStepsItem {
         'by': by,
         'total_kobo': totalKobo,
         'who': ?who,
+      };
+}
+
+/// How an order between linked businesses is paid, when the buyer chose to pay
+/// now (docs/spec/business-links.md, "Paying for an order now"); absent on any
+/// other order
+class OrderPay {
+  const OrderPay({this.bill, this.billNumber, this.by, required this.how, this.paidAt, this.paidHow, this.refund, this.unpaid});
+
+  /// The buyer's own bill it is paid through (the buyer's side only)
+  final String? bill;
+  final String? billNumber;
+  /// Accepted, until when it can be paid; not paid by then it cancels itself
+  final DateTime? by;
+  final String how;
+  final DateTime? paidAt;
+  final String? paidHow;
+  /// The order was cancelled after money came for it, and the money goes back
+  final OrderPayRefund? refund;
+  /// It was not paid in time, so it cancelled itself; nobody owes anything
+  final bool? unpaid;
+
+  factory OrderPay.fromJson(Map<String, dynamic> j) => OrderPay(
+        bill: j['bill'] == null ? null : j['bill'] as String,
+        billNumber: j['bill_number'] == null ? null : j['bill_number'] as String,
+        by: j['by'] == null ? null : DateTime.parse(j['by'] as String),
+        how: j['how'] as String,
+        paidAt: j['paid_at'] == null ? null : DateTime.parse(j['paid_at'] as String),
+        paidHow: j['paid_how'] == null ? null : j['paid_how'] as String,
+        refund: j['refund'] == null ? null : OrderPayRefund.fromJson(j['refund'] as Map<String, dynamic>),
+        unpaid: j['unpaid'] == null ? null : j['unpaid'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'bill': ?bill,
+        'bill_number': ?billNumber,
+        'by': ?by?.toUtc().toIso8601String(),
+        'how': how,
+        'paid_at': ?paidAt?.toUtc().toIso8601String(),
+        'paid_how': ?paidHow,
+        'refund': ?refund?.toJson(),
+        'unpaid': ?unpaid,
+      };
+}
+
+/// The order was cancelled after money came for it, and the money goes back
+class OrderPayRefund {
+  const OrderPayRefund({required this.amountKobo, this.byHand, this.sentAt, this.shortKobo, required this.status});
+
+  final int amountKobo;
+  /// The seller sends it, or sent it, itself; else it goes into the buyer's
+  /// Taskiem wallet
+  final bool? byHand;
+  final DateTime? sentAt;
+  final int? shortKobo;
+  /// due, on its way; short, the seller's wallet has too little and it goes by
+  /// itself once short_kobo is added (the seller's side only; the buyer reads
+  /// due); by_hand, the seller sends it itself; sent
+  final String status;
+
+  factory OrderPayRefund.fromJson(Map<String, dynamic> j) => OrderPayRefund(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        byHand: j['by_hand'] == null ? null : j['by_hand'] as bool,
+        sentAt: j['sent_at'] == null ? null : DateTime.parse(j['sent_at'] as String),
+        shortKobo: j['short_kobo'] == null ? null : (j['short_kobo'] as num).toInt(),
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by_hand': ?byHand,
+        'sent_at': ?sentAt?.toUtc().toIso8601String(),
+        'short_kobo': ?shortKobo,
+        'status': status,
       };
 }
 
@@ -14681,10 +14758,12 @@ class SupplierPrices {
 }
 
 class SellerCheckout {
-  const SellerCheckout({required this.deliverTo, required this.delivery, required this.pickup, required this.pickupPlaces, required this.zones});
+  const SellerCheckout({required this.deliverTo, required this.delivery, this.pay, required this.pickup, required this.pickupPlaces, required this.zones});
 
   final SellerCheckoutDeliverTo deliverTo;
   final bool delivery;
+  /// How an order can be paid
+  final SellerCheckoutPay? pay;
   final bool pickup;
   final List<SellerCheckoutPickupPlacesItem> pickupPlaces;
   final List<SellerCheckoutZonesItem> zones;
@@ -14692,6 +14771,7 @@ class SellerCheckout {
   factory SellerCheckout.fromJson(Map<String, dynamic> j) => SellerCheckout(
         deliverTo: SellerCheckoutDeliverTo.fromJson(j['deliver_to'] as Map<String, dynamic>),
         delivery: j['delivery'] as bool,
+        pay: j['pay'] == null ? null : SellerCheckoutPay.fromJson(j['pay'] as Map<String, dynamic>),
         pickup: j['pickup'] as bool,
         pickupPlaces: (j['pickup_places'] as List).map((e) => SellerCheckoutPickupPlacesItem.fromJson(e as Map<String, dynamic>)).toList(),
         zones: (j['zones'] as List).map((e) => SellerCheckoutZonesItem.fromJson(e as Map<String, dynamic>)).toList(),
@@ -14700,6 +14780,7 @@ class SellerCheckout {
   Map<String, dynamic> toJson() => {
         'deliver_to': deliverTo.toJson(),
         'delivery': delivery,
+        'pay': ?pay?.toJson(),
         'pickup': pickup,
         'pickup_places': pickupPlaces.map((e) => e.toJson()).toList(),
         'zones': zones.map((e) => e.toJson()).toList(),
@@ -14720,6 +14801,49 @@ class SellerCheckoutDeliverTo {
   Map<String, dynamic> toJson() => {
         'address': address,
         'phone': phone,
+      };
+}
+
+/// How an order can be paid
+class SellerCheckoutPay {
+  const SellerCheckoutPay({this.later, required this.now});
+
+  /// On the seller's terms; absent when it gives none
+  final SellerCheckoutPayLater? later;
+  /// Right after the seller accepts, from the wallet or by transfer
+  final bool now;
+
+  factory SellerCheckoutPay.fromJson(Map<String, dynamic> j) => SellerCheckoutPay(
+        later: j['later'] == null ? null : SellerCheckoutPayLater.fromJson(j['later'] as Map<String, dynamic>),
+        now: j['now'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'later': ?later?.toJson(),
+        'now': now,
+      };
+}
+
+/// On the seller's terms; absent when it gives none
+class SellerCheckoutPayLater {
+  const SellerCheckoutPayLater({this.leftKobo, this.limitKobo, this.termsDays});
+
+  /// What is left of the limit; an order over it waits for the seller
+  final int? leftKobo;
+  final int? limitKobo;
+  /// The days there are to pay
+  final int? termsDays;
+
+  factory SellerCheckoutPayLater.fromJson(Map<String, dynamic> j) => SellerCheckoutPayLater(
+        leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
+        limitKobo: j['limit_kobo'] == null ? null : (j['limit_kobo'] as num).toInt(),
+        termsDays: j['terms_days'] == null ? null : (j['terms_days'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'left_kobo': ?leftKobo,
+        'limit_kobo': ?limitKobo,
+        'terms_days': ?termsDays,
       };
 }
 
@@ -23823,7 +23947,7 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, this.order, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payBy, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
@@ -23842,12 +23966,17 @@ class Bill {
   final List<Map<String, dynamic>> lines;
   final String link;
   final DateTime mirroredAt;
+  /// Our purchase order it is for, when it is an order to be paid now
+  final String? order;
   /// What the supplier's match has counted paid
   final int paidKobo;
   /// The account number the supplier issued this business; a transfer into it
   /// is matched to the supplier's invoices exactly
   final String? payAccountNumber;
   final String? payBankName;
+  /// An order to be paid now: until when it can be paid. Not a debt; not paid
+  /// by then, it is void
+  final DateTime? payBy;
   /// The supplier's invoice page, which takes a card or a transfer
   final String? payLink;
   /// GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from
@@ -23899,9 +24028,11 @@ class Bill {
         lines: (j['lines'] as List).map((e) => e as Map<String, dynamic>).toList(),
         link: j['link'] as String,
         mirroredAt: DateTime.parse(j['mirrored_at'] as String),
+        order: j['order'] == null ? null : j['order'] as String,
         paidKobo: (j['paid_kobo'] as num).toInt(),
         payAccountNumber: j['pay_account_number'] == null ? null : j['pay_account_number'] as String,
         payBankName: j['pay_bank_name'] == null ? null : j['pay_bank_name'] as String,
+        payBy: j['pay_by'] == null ? null : DateTime.parse(j['pay_by'] as String),
         payLink: j['pay_link'] == null ? null : j['pay_link'] as String,
         payNow: j['pay_now'] == null ? null : BillPayNow.fromJson(j['pay_now'] as Map<String, dynamic>),
         payingKobo: (j['paying_kobo'] as num).toInt(),
@@ -23929,9 +24060,11 @@ class Bill {
         'lines': lines.map((e) => e).toList(),
         'link': link,
         'mirrored_at': mirroredAt.toUtc().toIso8601String(),
+        'order': ?order,
         'paid_kobo': paidKobo,
         'pay_account_number': ?payAccountNumber,
         'pay_bank_name': ?payBankName,
+        'pay_by': ?payBy?.toUtc().toIso8601String(),
         'pay_link': ?payLink,
         'pay_now': ?payNow?.toJson(),
         'paying_kobo': payingKobo,
@@ -23950,8 +24083,10 @@ class Bill {
 /// GET /v1/bills/{id} only, with wallet_now or wallet_approval: how Pay from
 /// wallet goes, for the sheet to say before it asks to confirm
 class BillPayNow {
-  const BillPayNow({required this.arrives, this.feeKobo, required this.note, required this.route, required this.stepUp, this.why});
+  const BillPayNow({this.approvers, required this.arrives, this.feeKobo, required this.note, required this.route, required this.stepUp, this.why});
 
+  /// The first names of those who approve it, for one who sends it for approval
+  final List<String>? approvers;
   final String arrives;
   /// 0 wallet to wallet; by bank, the fee the payments account quotes, absent
   /// when it quotes none ("a small bank fee")
@@ -23973,6 +24108,7 @@ class BillPayNow {
   final String? why;
 
   factory BillPayNow.fromJson(Map<String, dynamic> j) => BillPayNow(
+        approvers: j['approvers'] == null ? null : (j['approvers'] as List).map((e) => e as String).toList(),
         arrives: j['arrives'] as String,
         feeKobo: j['fee_kobo'] == null ? null : (j['fee_kobo'] as num).toInt(),
         note: j['note'] as String,
@@ -23982,6 +24118,7 @@ class BillPayNow {
       );
 
   Map<String, dynamic> toJson() => {
+        'approvers': ?approvers?.map((e) => e).toList(),
         'arrives': arrives,
         'fee_kobo': ?feeKobo,
         'note': note,
@@ -25000,7 +25137,7 @@ class OrderInvoiced {
 /// An invoice the business sends a customer. Status and paid_kobo come only
 /// from the payments counted towards it.
 class CustomerInvoice {
-  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
+  const CustomerInvoice({required this.allowPartPayments, this.amendments, required this.connection, required this.createdAt, required this.createdBy, required this.currency, required this.customer, this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.feePaidBy, required this.id, this.kind, required this.lines, this.note, required this.number, this.paidAt, required this.paidKobo, this.payBy, this.payments, this.recordedAt, this.sentAt, required this.status, required this.totalKobo, this.voidReason, this.voidedAt});
 
   final bool allowPartPayments;
   final List<InvoiceAmendment>? amendments;
@@ -25027,6 +25164,9 @@ class CustomerInvoice {
   final String number;
   final Object? paidAt;
   final int paidKobo;
+  /// An order to be paid now: until when it can be paid. Not a debt; not paid
+  /// by then, it is void
+  final DateTime? payBy;
   final List<InvoicePayment>? payments;
   final Object? recordedAt;
   final Object? sentAt;
@@ -25055,6 +25195,7 @@ class CustomerInvoice {
         number: j['number'] as String,
         paidAt: j['paid_at'],
         paidKobo: (j['paid_kobo'] as num).toInt(),
+        payBy: j['pay_by'] == null ? null : DateTime.parse(j['pay_by'] as String),
         payments: j['payments'] == null ? null : (j['payments'] as List).map((e) => InvoicePayment.fromJson(e as Map<String, dynamic>)).toList(),
         recordedAt: j['recorded_at'],
         sentAt: j['sent_at'],
@@ -25084,6 +25225,7 @@ class CustomerInvoice {
         'number': number,
         'paid_at': ?paidAt,
         'paid_kobo': paidKobo,
+        'pay_by': ?payBy?.toUtc().toIso8601String(),
         'payments': ?payments?.map((e) => e.toJson()).toList(),
         'recorded_at': ?recordedAt,
         'sent_at': ?sentAt,
@@ -27466,7 +27608,7 @@ class SetPurchaseLineResponse {
 }
 
 class PurchaseOrder {
-  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
+  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.pay, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
 
   final Object? approvedBy;
   /// We asked the linked supplier to cancel it after it accepted
@@ -27498,6 +27640,7 @@ class PurchaseOrder {
   final bool? offer;
   final int owedKobo;
   final int paidKobo;
+  final OrderPay? pay;
   final Object? receivedAt;
   final int receivedKobo;
   final String reference;
@@ -27540,6 +27683,7 @@ class PurchaseOrder {
         offer: j['offer'] == null ? null : j['offer'] as bool,
         owedKobo: (j['owed_kobo'] as num).toInt(),
         paidKobo: (j['paid_kobo'] as num).toInt(),
+        pay: j['pay'] == null ? null : OrderPay.fromJson(j['pay'] as Map<String, dynamic>),
         receivedAt: j['received_at'],
         receivedKobo: (j['received_kobo'] as num).toInt(),
         reference: j['reference'] as String,
@@ -27577,6 +27721,7 @@ class PurchaseOrder {
         'offer': ?offer,
         'owed_kobo': owedKobo,
         'paid_kobo': paidKobo,
+        'pay': ?pay?.toJson(),
         'received_at': ?receivedAt,
         'received_kobo': receivedKobo,
         'reference': reference,

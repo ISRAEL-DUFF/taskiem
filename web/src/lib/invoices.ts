@@ -13,7 +13,7 @@ import { formatPrice } from "./storefront";
 import { parseNaira } from "./forms";
 import type { Tone } from "./orders";
 
-export type InvoiceStatus = "draft" | "recorded" | "sent" | "part_paid" | "paid" | "overdue" | "void";
+export type InvoiceStatus = "draft" | "recorded" | "sent" | "part_paid" | "paid" | "overdue" | "void" | "awaiting_payment";
 export type FeePaidBy = "business" | "customer";
 
 export interface InvoiceCustomer {
@@ -215,6 +215,8 @@ export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone }
   paid: { label: "Paid", tone: "ok" },
   overdue: { label: "Overdue", tone: "danger" },
   void: { label: "Void", tone: "muted" },
+  // An order paid as soon as it is accepted: not a debt while it waits.
+  awaiting_payment: { label: "Waiting for payment", tone: "warn" },
 };
 
 /** A status as a pill shows it. */

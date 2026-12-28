@@ -6,6 +6,7 @@ import { naira } from "./invoices";
 import { cmpTime } from "./stamp";
 import { whenWords } from "./time";
 import type { DealCard } from "./deals";
+import { payCard, type OrderPay } from "./orderpay";
 import type { Mention } from "./mentions";
 import type { FileFacts } from "./chatfiles";
 
@@ -94,6 +95,8 @@ export interface DocCard {
   /** A deal as it stood when the card was posted: steps, newest last. */
   deal?: DealCard;
   note?: string;
+  /** An order paid now: how its payment stood when the card was posted. */
+  pay?: OrderPay;
   /** A receipt's card (doc receipt): the receipt. */
   receipt?: ReceiptCard;
   /** A credit note's card (doc credit). */
@@ -393,6 +396,8 @@ export function cardLine(
 ): string {
   const who = mine ? "You" : other;
   if (card.claim) return claimLine(card.claim, mine, other);
+  const pay = payCard(card, other);
+  if (pay) return pay.title;
   // Receipts and credit notes Taskiem made: the line the server gave
   // this side ("Vedhub paid ₦1,400 by transfer").
   if (card.doc === "receipt")
@@ -429,7 +434,9 @@ export function cardHref(card: DocCard): string {
 }
 
 /** A card's second line: the amount, and a word. */
-export function cardSub(card: DocCard, now: number = Date.now()): string {
+export function cardSub(card: DocCard, now: number = Date.now(), other = "", current?: DocCard): string {
+  const pay = payCard(card, other, current, new Date(now));
+  if (pay) return pay.sub;
   // Paid by transfer: the line says the amount already.
   if (isTransferPaid(card)) return "";
   // A number given: its note is when it runs out, not words to quote.

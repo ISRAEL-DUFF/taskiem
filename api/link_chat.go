@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -1038,6 +1039,22 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 	if payNowNews(t.Event) {
 		// News of the order's payment, nobody's own words.
 		sellerMine, buyerMine = false, false
+	}
+	if t.Event == "paid" && buyerPay != nil && amount != nil {
+		// The buyer's own line of it, over the card of what comes next.
+		line := "You paid " + storefront.FormatNaira(*amount) + " for " + t.Reference
+		switch buyerPay.PaidHow {
+		case "wallet":
+			line += " from your wallet"
+		case "transfer":
+			line += " by transfer"
+		}
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			_, err := links.DiaryTx(ctx, tx, buyer, t.Link, line, links.Sender{})
+			return err
+		}); err != nil {
+			s.warn("links: the buyer's line of an order paid", "tenant", buyer, "err", err)
+		}
 	}
 	return s.postCards(ctx, t.Link,
 		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay}},

@@ -22,6 +22,9 @@ import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
 import { daysValue } from "../lib/statements";
+import { refundLine, toPay } from "../lib/orderpay";
+import { OrderPaySheet } from "./OrderPay";
+import { OrderPayRows } from "./ChatBuyer";
 import { deliveryWords } from "../lib/sellercheckout";
 import {
   buyerSteps,
@@ -280,6 +283,7 @@ export function TradeOrderPage() {
           {o.order_reference && !["delivered", "declined", "cancelled"].includes(o.status) && can("storefront.manage|order.handle") && (
             <OnIt reference={o.order_reference} taken={o.taken} />
           )}
+          {o.pay && <SellerPay o={o} onDone={reload} />}
           {sellerAsk(o) && (
             <div className="notice" role="status" data-testid="trade-ask">
               {sellerAsk(o)}
@@ -315,6 +319,7 @@ export function TradeOrderPage() {
             </section>
           )}
           {(o.status === "accepted" ||
+            o.status === "awaiting_payment" ||
             o.status === "ready" ||
             o.status === "dispatched" ||
             o.status === "delivered") && (
@@ -556,11 +561,15 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
             className="danger"
             disabled={act.busy}
             onClick={() =>
-              confirm(`Cancel ${o.reference} for ${o.buyer_name}?`) &&
+              confirm(
+                o.pay?.paid_at
+                  ? `Cancel and refund ${o.reference}? ${o.buyer_name} paid ${naira(o.total_kobo)} for it. The money goes back to them from your wallet.`
+                  : `Cancel ${o.reference} for ${o.buyer_name}?`,
+              ) &&
               void step("cancel", undefined, `${o.reference} cancelled`)
             }
           >
-            Cancel the order
+            {o.pay?.paid_at ? "Cancel and refund" : "Cancel the order"}
           </button>
         )}
         {can.decline && (
@@ -1280,6 +1289,7 @@ export function PurchasePage() {
               You asked {p.supplier} to cancel it; they cancel it or keep it.
             </p>
           )}
+          <BuyerPay p={p} onDone={reload} />
           {can("storefront.manage") &&
             (p.link_id || p.status === "drafted") &&
             p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
@@ -1489,6 +1499,83 @@ function LinesTreatCard({ p, onDone }: { p: Purchase; onDone: () => void }) {
   );
 }
 
+/** An order the buyer pays for as soon as it is accepted: paid, and money
+ * going back of one cancelled, with what is left for us to do. */
+function SellerPay({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
+  const { can } = useAuth();
+  const act = useAction();
+  const pay = o.pay;
+  const r = pay?.refund;
+  if (!pay?.paid_at && !r) return null;
+  const how = pay?.paid_how === "wallet" ? "from their wallet" : pay?.paid_how === "transfer" ? "by transfer" : "";
+  return (
+    <section className="card" aria-labelledby="trade-pay" data-testid="trade-pay">
+      <h2 id="trade-pay">Payment</h2>
+      <Items label="Payment">
+        {pay?.paid_at && (
+          <Row icon="check" tone="ok" title={["Paid", how].filter(Boolean).join(" ")} sub={<span className="sub">{fmtTime(pay.paid_at)}</span>} />
+        )}
+        {r && (
+          <Row
+            icon="undo"
+            tone={r.status === "sent" ? "ok" : r.status === "due" ? undefined : "warn"}
+            title={r.status === "sent" ? "Refunded" : "Refund"}
+            sub={<span className="sub">{refundLine(r, true, o.buyer_name)}</span>}
+          >
+            {r.status === "short" && can("storefront.manage") && (
+              <Link className="button small primary" to="/money/wallet?add=1">
+                Add money
+              </Link>
+            )}
+            {r.status === "by_hand" && can("storefront.manage") && (
+              <button
+                type="button"
+                className="small primary"
+                disabled={act.busy}
+                onClick={() =>
+                  confirm(`Have you sent ${naira(r.amount_kobo)} back to ${o.buyer_name}?`) &&
+                  void act.run(
+                    async () => (await post(`/v1/storefront/orders/${encodeURIComponent(o.order_reference)}/refunded`, {}), onDone()),
+                    `${o.buyer_name} is told`,
+                  )
+                }
+              >
+                Mark it sent
+              </button>
+            )}
+          </Row>
+        )}
+      </Items>
+      <ErrorBox error={act.error} />
+    </section>
+  );
+}
+
+/** Pay for our order once it is accepted. */
+function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(false);
+  if (!p.pay) return null;
+  return (
+    <>
+      <OrderPayRows p={p} />
+      {toPay(p.pay) && can("invoice.manage") && (
+        <div className="row-actions">
+          <button type="button" className="primary" onClick={() => setOpen(true)} data-testid="purchase-pay">
+            Pay {naira(p.total_kobo)}
+          </button>
+        </div>
+      )}
+      {open && (
+        <OrderPaySheet
+          order={{ id: p.id, reference: p.reference, seller: p.supplier, amount_kobo: p.total_kobo, by: p.pay.by, bill: p.pay.bill }}
+          onClose={() => (setOpen(false), onDone())}
+        />
+      )}
+    </>
+  );
+}
+
 function BuyerActions({
   p,
   onDone,
@@ -1577,7 +1664,9 @@ function BuyerActions({
             disabled={act.busy}
             onClick={() =>
               confirm(
-                asking
+                p.pay?.paid_at
+                  ? `Ask to cancel ${p.reference}? You paid ${naira(p.total_kobo)} for it. If ${p.supplier} agrees, the money comes back to your wallet.`
+                  : asking
                   ? `Ask ${p.supplier} to cancel ${p.reference}?`
                   : `Cancel ${p.reference}?`,
               ) &&

@@ -26,6 +26,8 @@ export interface BillPayNow {
   /** How the payer confirms, weakest first; empty when it goes for
    * approval. */
   step_up: string[];
+  /** Who approves it, for one who sends it for approval. */
+  approvers?: string[];
 }
 
 /** A payment of the bill from Taskiem under way (GET /v1/bills/{id}). */

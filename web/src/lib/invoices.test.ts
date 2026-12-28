@@ -127,14 +127,14 @@ describe("money", () => {
 
 describe("statuses and the list", () => {
   it("words every status for people", () => {
-    expect(Object.values(INVOICE_STATUS).map((s) => s.label)).toEqual(["Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void"]);
+    expect(Object.values(INVOICE_STATUS).map((s) => s.label)).toEqual(["Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void", "Waiting for payment"]);
     expect(invoiceStatus("paid")).toEqual({ label: "Paid", tone: "ok" });
     expect(invoiceStatus("overdue").tone).toBe("danger");
     expect(invoiceStatus("on_hold")).toEqual({ label: "on hold", tone: "muted" });
   });
 
   it("filters by status", () => {
-    expect(INVOICE_FILTERS.map((f) => f.label)).toEqual(["All", "Notebook debts", "Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void"]);
+    expect(INVOICE_FILTERS.map((f) => f.label)).toEqual(["All", "Notebook debts", "Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void", "Waiting for payment"]);
     expect(invoicesPath("credit")).toBe("/v1/invoices?kind=credit");
     expect(invoicesPath("recorded")).toBe("/v1/invoices?status=recorded");
     expect(invoicesPath("")).toBe("/v1/invoices");

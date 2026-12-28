@@ -81119,6 +81119,11 @@ components:
               items:
                 type: string
                 enum: [pin, fingerprint, passkey]
+            approvers:
+              type: array
+              description: The first names of those who approve it, for one who sends it for approval
+              items:
+                type: string
         ways_to_pay:
           type: array
           description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now; `pay_now` says how it goes) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
