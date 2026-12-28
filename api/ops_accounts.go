@@ -1,0 +1,161 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
+)
+
+// Staff find a person who wrote to Taskiem
+// (docs/operator-console.md#find-a-person): by the whole of their phone
+// number, email or id, so that nobody can be browsed. What is found is
+// hidden (a masked number) until the staff member says why they open it.
+// Both are recorded in the platform chain, in the transaction that reads.
+
+// opsFindsAnHour is how many searches for people one staff member may make
+// in an hour: more than anyone answering people needs, and too few to try
+// numbers one after another.
+const opsFindsAnHour = 60
+
+// opsPersonFound is a person as a search shows them.
+type opsPersonFound struct {
+	ID         uuid.UUID `json:"id"`
+	Found      string    `json:"found"`  // by: id, phone, email, whatsapp, telegram
+	Status     string    `json:"status"` // active, disabled, deleted
+	Phone      string    `json:"phone"`  // masked
+	Email      string    `json:"email"`  // masked
+	CreatedAt  time.Time `json:"created_at"`
+	Businesses int       `json:"businesses"`
+	Owns       int       `json:"owns"`
+}
+
+// opsFindPerson looks for a person. It is a POST so that a phone number or
+// an email is never in an address or a log of them.
+func (s *Server) opsFindPerson(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Who string `json:"who"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var number, email *string
+	var id *uuid.UUID
+	who := strings.TrimSpace(req.Who)
+	if u, err := uuid.Parse(who); err == nil {
+		id = &u
+	} else if strings.Contains(who, "@") && len(who) <= 254 && !strings.ContainsRune(who, 0) {
+		email = &who
+	} else if _, n := opsTyped(who); n != "" {
+		number = &n
+	} else {
+		writeErr(w, http.StatusUnprocessableEntity, "type the whole phone number, email or id")
+		return
+	}
+	ctx, o := r.Context(), operatorFrom(r.Context())
+	found := []opsPersonFound{}
+	busy := false
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+		// One search at a time for each of them, so that the count holds.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem_ops_find:' || $1, 0))`, o.Actor()); err != nil {
+			return err
+		}
+		var n int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND actor_id = $2 AND action = 'account.find' AND at > now() - interval '1 hour'`,
+			ops.PlatformChain, o.Actor()).Scan(&n); err != nil {
+			return err
+		}
+		if busy = n >= opsFindsAnHour; busy {
+			return nil
+		}
+		rows, err := tx.Query(ctx, `SELECT person_id, found, status, COALESCE(number, ''), email, created_at, businesses, owns FROM taskiem_ops_find_people($1, $2, $3)`, number, email, id)
+		if err != nil {
+			return err
+		}
+		if found, err = pgx.CollectRows(rows, pgx.RowToStructByPos[opsPersonFound]); err != nil {
+			return err
+		}
+		// What was typed is not kept: it may be anyone's number.
+		target, ids := "nobody", []uuid.UUID{}
+		for _, p := range found {
+			ids = append(ids, p.ID)
+		}
+		if len(ids) > 0 {
+			target = ids[0].String()
+		}
+		return ops.AuditTx(ctx, tx, o.Actor(), "account.find", target, map[string]any{"found": ids})
+	})
+	if err != nil {
+		s.opsDBFail(w, r, err)
+		return
+	}
+	if busy {
+		writeErr(w, http.StatusTooManyRequests, "that is many people looked for in an hour: wait a while, or ask an Owner")
+		return
+	}
+	for i := range found {
+		p := &found[i]
+		if p.Email = realEmail(p.Email); p.Email != "" {
+			p.Email = maskEmail(p.Email)
+		}
+		if p.Phone != "" {
+			p.Phone = whatsapp.MaskNumber(p.Phone)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"people": nonNil(found)})
+}
+
+// realEmail is an account's email, empty when Taskiem made one up for an
+// account without.
+func realEmail(e string) string {
+	if strings.HasSuffix(e, ".taskiem.invalid") {
+		return ""
+	}
+	return e
+}
+
+// opsAccount is one person, for a staff member who says why (?why=).
+func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
+	id, ok := opsID(w, r, "id", "person")
+	if !ok {
+		return
+	}
+	why, ok := opsWhy(w, r)
+	if !ok {
+		return
+	}
+	var raw json.RawMessage
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
+		if err := tx.QueryRow(r.Context(), `SELECT taskiem_ops_person($1)`, id).Scan(&raw); err != nil {
+			return err
+		}
+		if len(raw) == 0 {
+			return errOpsNotFound
+		}
+		return ops.AuditTx(r.Context(), tx, operatorFrom(r.Context()).Actor(), "account.open", id.String(), map[string]any{"why": why})
+	})
+	if errors.Is(err, errOpsNotFound) {
+		writeErr(w, http.StatusNotFound, "no such person")
+		return
+	}
+	var p map[string]any
+	if err == nil {
+		err = json.Unmarshal(raw, &p)
+	}
+	if err != nil {
+		s.opsDBFail(w, r, err)
+		return
+	}
+	if e, _ := p["email"].(string); realEmail(e) == "" {
+		p["email"], p["email_confirmed"] = "", false
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"person": p})
+}

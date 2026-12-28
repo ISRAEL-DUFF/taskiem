@@ -7,6 +7,7 @@
 import type { ReactElement } from "react";
 import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
+import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
@@ -35,6 +36,7 @@ export type Permission =
   | "revenue.view"
   | "trial.extend"
   | "plan.change"
+  | "person.view"
   | "limit.raise"
   | "limit.approve"
   | "staff"
@@ -52,12 +54,14 @@ export interface OpsPage {
 }
 
 /** The menu's groups, in order. */
-export const GROUPS = ["Businesses", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
+export const GROUPS = ["Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const PAGES: readonly OpsPage[] = [
-  { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses", label: "All businesses", icon: "store" } },
+  { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
+  { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
+  { path: "/ops/accounts/:id", needs: ["person.view"], element: () => <Account /> },
 
   {
     path: "/ops/storefront-reviews",

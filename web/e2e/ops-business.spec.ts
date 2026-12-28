@@ -178,3 +178,42 @@ test("Finance is offered a business's trial and plan", async () => {
   await card.getByRole("button", { name: "Give it with passkey" }).click();
   await expect.poll(() => sent).toMatchObject({ plan: "growth", reason: "A design partner" });
 });
+
+test("Support finds a person by their number, and opens the account for a reason", async () => {
+  const who = sql(`SELECT id FROM users WHERE email = 'tunde-${stamp}@shop.test'`);
+  const number = `+23480${String(Date.now()).slice(-8)}`;
+  sql(`INSERT INTO user_phones (user_id, number, last_signin_at) VALUES ('${who}', '${number}', now() - interval '3 days')`);
+  sql(`INSERT INTO phone_codes (number, purpose, user_id, code_hash, sent_via, created_at, expires_at, failures, sends, locked_until)
+    VALUES ('${number}', 'sign_in', '${who}', sha256('x'), 'sms', now() - interval '20 minutes', now() - interval '10 minutes', 5, 3, now() + interval '40 minutes')`);
+  await support.goto(`${base}/ops/accounts`);
+  await support.getByLabel("Phone number, email or id").fill(`0${number.slice(4)}`);
+  await support.getByRole("button", { name: "Search" }).click();
+  const found = support.getByRole("table", { name: "People found" });
+  await expect(found).toContainText("Found by: their phone number");
+  await expect(support.getByText("Tunde")).toHaveCount(0);
+  await expect(support.locator("body")).not.toContainText(number.slice(1));
+  expect(support.url()).toBe(`${base}/ops/accounts`);
+  await check(support, "person-found", 390);
+  await found.getByRole("link").click();
+  await expect(support.getByRole("button", { name: "Open account" })).toBeDisabled();
+  await check(support, "person-why", 390);
+  await support.getByLabel("Your reason").fill("No sign-in code comes");
+  await support.getByRole("button", { name: "Open account" }).click();
+  await expect(support.getByRole("heading", { name: "Tunde Balogun" })).toBeVisible();
+  await expect(support.getByRole("region", { name: "Codes and links sent" })).toContainText("Sign-in code, by SMS: locked, too many wrong tries");
+  await expect(support.getByRole("region", { name: "Businesses" }).getByRole("link", { name })).toBeVisible();
+  await check(support, "person", 390);
+
+  // From a business's page, on a computer.
+  await finance.goto(`${base}/ops/tenants/${shop}`);
+  await finance.getByRole("link", { name: "Tunde Balogun" }).click();
+  await finance.getByLabel("Your reason").fill("Their bill");
+  await finance.getByRole("button", { name: "Open account" }).click();
+  await expect(finance.getByRole("heading", { name: "Tunde Balogun" })).toBeVisible();
+  await check(finance, "person", 1280);
+  await finance.goto(`${base}/ops/accounts`);
+  await finance.getByLabel("Phone number, email or id").fill("0803 000 0000");
+  await finance.getByRole("button", { name: "Search" }).click();
+  await expect(finance.getByText("No account has this.")).toBeVisible();
+  await check(finance, "person-none", 1280);
+});

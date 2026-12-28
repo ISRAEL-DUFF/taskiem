@@ -2208,3 +2208,13 @@ platform_totals.levels
 platform_totals.missed
 receive_money.account_number
 receive_money.tenant_id
+email_verifications.created_at
+email_verifications.expires_at
+email_verifications.failures
+email_verifications.used_at
+email_verifications.user_id
+member_mfa.totp_confirmed_at
+member_mfa.totp_locked_until
+member_mfa.user_id
+webauthn_credentials.created_at
+webauthn_credentials.last_used_at

@@ -56,6 +56,8 @@ const (
 	BusinessSuspendAsk Permission = "business.suspend.ask"
 	// Revenue is what businesses pay Taskiem: its invoices to them.
 	Revenue Permission = "revenue.view"
+	// PersonView is finding a person, and opening their account saying why.
+	PersonView Permission = "person.view"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
 	TrialExtend Permission = "trial.extend"
@@ -89,6 +91,7 @@ var grants = map[Permission][]Role{
 	BusinessSuspend:    {Moderator},
 	BusinessSuspendAsk: {Support, Finance},
 	Revenue:            {Support, Finance},
+	PersonView:         {Support, Finance, Moderator},
 	TrialExtend:        {Support, Finance},
 	PlanChange:         {Finance},
 	LimitRaise:         {Support, Engineer},

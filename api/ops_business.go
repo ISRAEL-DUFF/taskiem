@@ -34,12 +34,11 @@ type opsFind struct {
 	account      string
 }
 
-func parseOpsFind(q string, shopHosts []string) opsFind {
-	f := opsFind{hosts: []string{}, slugs: []string{}}
-	q = strings.TrimSpace(q)
-	// A number, in every way people write one: 0803…, +234…, 234… and wa.me
-	// links as WhatsApp gives it, brackets, and the invisible marks that
-	// come with a pasted one.
+// opsTyped reads what someone typed as a number, in every way people write
+// one: 0803…, +234…, 234… and wa.me links as WhatsApp gives it, brackets, and
+// the invisible marks that come with a pasted one. digits is empty when it
+// is not only a number; phone is as Taskiem keeps one, empty when it is none.
+func opsTyped(q string) (digits, phone string) {
 	number := q
 	for _, link := range []string{"https://wa.me/", "http://wa.me/", "wa.me/"} {
 		if len(q) > len(link) && strings.EqualFold(q[:len(link)], link) {
@@ -47,7 +46,7 @@ func parseOpsFind(q string, shopHosts []string) opsFind {
 		}
 	}
 	other := false
-	digits := strings.Map(func(r rune) rune {
+	digits = strings.Map(func(r rune) rune {
 		switch {
 		case r >= '0' && r <= '9' || r == '+':
 			return r
@@ -56,16 +55,25 @@ func parseOpsFind(q string, shopHosts []string) opsFind {
 		}
 		return -1
 	}, number)
-	if !other {
-		if len(digits) == 13 && strings.HasPrefix(digits, phones.DefaultCountry) {
-			digits = "+" + digits
-		}
-		if n, err := phones.Normalise(digits); err == nil {
-			f.phone = strings.TrimPrefix(n, "+")
-		}
-		if len(digits) == 10 && digits[0] != '+' {
-			f.account = digits
-		}
+	if other {
+		return "", ""
+	}
+	if len(digits) == 13 && strings.HasPrefix(digits, phones.DefaultCountry) {
+		digits = "+" + digits
+	}
+	if n, err := phones.Normalise(digits); err == nil {
+		phone = n
+	}
+	return digits, phone
+}
+
+func parseOpsFind(q string, shopHosts []string) opsFind {
+	f := opsFind{hosts: []string{}, slugs: []string{}}
+	q = strings.TrimSpace(q)
+	digits, number := opsTyped(q)
+	f.phone = strings.TrimPrefix(number, "+")
+	if len(digits) == 10 && digits[0] != '+' {
+		f.account = digits
 	}
 	if q == "" || strings.Contains(q, "@") || strings.ContainsFunc(q, unicode.IsSpace) {
 		return f // a name, or an email: no address

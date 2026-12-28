@@ -31,6 +31,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | | Owner | Support | Finance | Moderator | Engineer | Content | Read-only |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
+| [Find a person](#find-a-person) and open their account | Yes | Yes | Yes | Yes | — | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -127,7 +128,7 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 
 ## What the console does
 
-The menu groups the pages (Businesses, Trust and safety, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
+The menu groups the pages (Businesses and people, Trust and safety, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
 
 | Page | What | Same as |
 | --- | --- | --- |
@@ -136,6 +137,7 @@ The menu groups the pages (Businesses, Trust and safety, Platform health, Growth
 | Connector reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
+| Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `GET /v1/ops/accounts/{id}?why=`) | — |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -168,6 +170,21 @@ First, what is wrong or waiting, in a sentence each: its plan is unpaid, its pag
 Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
 
 **What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone. Opening a business's page is recorded in the platform audit chain.
+
+## Find a person
+
+Someone writes that they cannot sign in. **Find a person** takes the **whole** of their phone number, email or id, and nothing in part, so nobody can be browsed. It also finds the person by the number they use Taskiem from on WhatsApp or Telegram. What is found shows masked: `+234••••••1001`, the first letter of an email, how many businesses they are in. What was typed is never in an address or on the record. Each staff member can search 60 times an hour.
+
+**Opening the account asks why**, and shows:
+
+- **Contact**: phone, email and whether each is confirmed, and whether WhatsApp or Telegram is connected.
+- **Signing in**: the ways they can (phone code, password, passkey), the authenticator app and the chat PIN, and until when either is locked. Never a password, a PIN or a key.
+- **Signed in now**: up to 20 devices, by kind and time. Not the device's name or internet address.
+- **Codes and links sent**: the last of each kind, how it went, how often, wrong tries, and whether it was used, ran out or is locked. Never the code.
+- **Businesses**: each they are in, with their role; an owner's name on a business's page links here.
+- Whether a moderator suspended them from chats with people (the decision itself is for Moderators), whether they asked about their data, and the status of their own money space. Never what is in it, or their chats.
+
+Staff can only look here. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
 
 ## Plans, trials and limits
 

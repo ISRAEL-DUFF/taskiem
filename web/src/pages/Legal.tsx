@@ -132,8 +132,9 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
-            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. Each time they look
-            is recorded.
+            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. To help you sign in,
+            some of them can find your account by your whole phone number or email, and see your name, how you sign in, which codes were sent (never the
+            codes) and which businesses you are in, once they write down why. Each time they look is recorded.
           </li>
           <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver

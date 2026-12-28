@@ -302,6 +302,46 @@ export interface BusinessCards {
   bills: OpsBill[] | null;
 }
 
+/** Someone a search found: masked until opened (api/ops_accounts.go). */
+export interface PersonFound {
+  id: string;
+  found: "id" | "phone" | "email" | "whatsapp" | "telegram";
+  status: string;
+  phone: string;
+  email: string;
+  created_at: string;
+  businesses: number;
+  owns: number;
+}
+
+/** A person's account, for staff who said why. */
+export interface PersonAccount {
+  id: string;
+  name: string;
+  status: string;
+  chats_suspended: boolean;
+  email: string;
+  email_confirmed: boolean;
+  created_at: string;
+  deleted_at: string | null;
+  last_used_at: string;
+  phone: { number: string; confirmed_at: string; last_signin_at: string | null } | null;
+  password: boolean;
+  passkey_only: boolean;
+  passkeys: { count: number; last_used_at: string | null };
+  authenticator: { on: boolean; locked_until: string | null };
+  pin: { set_at: string; locked_until: string | null } | null;
+  whatsapp: { number: string; since: string; last_at: string | null; dormant: boolean } | null;
+  telegram: { since: string; last_at: string | null; dormant: boolean } | null;
+  sessions: { how: string; device: string | null; since: string; last_at: string | null }[];
+  codes: { what: string; via: string; at: string; expires_at: string; sends: number; failures: number; locked_until: string | null; used: boolean }[];
+  businesses: { id: string; name: string; status: string; roles: string[] }[];
+  /** The status of their own money space, if they have one. */
+  money_space: string | null;
+  /** How many of their requests about their data are open. */
+  data_requests: number;
+}
+
 /** What the page needs to change a plan, a trial or a limit (api/ops_plans.go). */
 export interface PlanSide {
   billing: boolean;

@@ -234,6 +234,7 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
 const roleName = (r: string) => r.charAt(0).toUpperCase() + r.slice(1).replaceAll("_", " ");
 
 function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards }) {
+  const can = useCan();
   const s = view.subscription;
   const { now, before } = c.period;
   const { selling, money, automation: a, channels: ch, team } = c;
@@ -259,7 +260,18 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
         <Card title="Team">
           <Rows
             rows={[
-              ["Owners", team.owners.length ? team.owners.map((o) => `${o.name || "(no name)"}${o.status === "active" ? "" : " (turned off)"}`).join(", ") : "None"],
+              [
+                "Owners",
+                team.owners.length
+                  ? team.owners.map((o, i) => (
+                      <span key={o.id}>
+                        {i > 0 && ", "}
+                        {can("person.view") ? <Link to={`/ops/accounts/${o.id}`}>{o.name || "(no name)"}</Link> : o.name || "(no name)"}
+                        {o.status === "active" ? "" : " (turned off)"}
+                      </span>
+                    ))
+                  : "None",
+              ],
               ["Members", team.roles.map((r) => `${r.role ? roleName(r.role) : "Its own roles"} ${r.count}`).join(", ") || "None"],
               ["Invited", team.invited > 0 && many(team.invited, "person", "people")],
               ["Riders", team.riders > 0 && team.riders],

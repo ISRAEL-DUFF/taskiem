@@ -23,8 +23,8 @@ test("a page opened from another needs no less than it", () => {
 
 test("the menu shows what a role may use, and no empty group", () => {
   const labels = (can: string[]) => menuFor(can).map((g) => `${g.group}: ${g.pages.map((p) => p.menu?.label).join(", ")}`);
-  expect(labels(["signed", "business.view", "business.suspend.ask", "health.view", "status.view"])).toEqual([
-    "Businesses: All businesses",
+  expect(labels(["signed", "business.view", "business.suspend.ask", "health.view", "person.view", "status.view"])).toEqual([
+    "Businesses and people: All businesses, Find a person",
     "Platform health: Status page, Voice",
     "Staff and audit: Requests",
   ]);
