@@ -25,6 +25,7 @@
 /storefront/orders/ | app lib/chat/storefront_orders_page.dart
 /storefront/riders | app lib/chat/riders_page.dart
 /storefront/deliveries | app lib/chat/storefront_orders_page.dart
+/orders/settings | app lib/chat/orders_settings.dart
 /trade-orders | app lib/chat/trade_orders_page.dart
 /trade-orders/ | app lib/chat/trade_orders_page.dart
 /links/ | app lib/chat/statement_page.dart

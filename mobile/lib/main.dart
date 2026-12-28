@@ -46,6 +46,7 @@ import 'chat/purchases_page.dart' show openPurchase;
 import 'chat/storefront_orders_page.dart' show StorefrontOrdersPage, openStorefrontOrder;
 import 'chat/trade_orders_page.dart' show openTradeOrder;
 import 'chat/order_sheet.dart' show showOrderSheet;
+import 'chat/orders_settings.dart' show OrdersSettingsPage;
 import 'chat/orders_tab.dart' show OrdersTab;
 import 'chat/search_everywhere.dart' show openSearchEverywhere;
 import 'chat/today_tab.dart' show TodayTab;
@@ -817,6 +818,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
         openTradeOrder(context, auth, id);
       case RouteScreen.storefrontOrder:
         openStorefrontOrder(context, auth, id);
+      case RouteScreen.ordersSettings:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersSettingsPage(auth: auth)));
       case RouteScreen.payments:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SentPaymentsPage(auth: auth, open: id.isEmpty ? null : id)));
       case RouteScreen.paymentBatch:

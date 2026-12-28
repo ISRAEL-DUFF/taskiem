@@ -46,6 +46,7 @@ void main() {
     expect(routeOf('/storefront/orders/ORD-9'), (tab: tabOrders, screen: RouteScreen.storefrontOrder, id: 'ORD-9'));
     expect(routeOf('/invoices'), (tab: tabWallet, screen: RouteScreen.money, id: ''));
     expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
+    expect(routeOf('/orders/settings'), (tab: tabOrders, screen: RouteScreen.ordersSettings, id: ''));
     expect(routeOf('/storefront/orders'), (tab: tabOrders, screen: RouteScreen.none, id: ''));
     // A bad escape opens the tab, not a crash.
     expect(routeOf('/invoices/%E0%A4'), (tab: tabMoney, screen: RouteScreen.none, id: ''));

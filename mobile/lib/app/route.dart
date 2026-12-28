@@ -3,7 +3,7 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
 enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites }
@@ -200,6 +200,9 @@ AppRoute routeOf(String path) {
     };
     return (tab: tab, screen: screen, id: id);
   }
+  // Orders settings (the notice that one switch does it for every business,
+  // business-links §16.11), over Orders; one business's terms open there too.
+  if (p == '/orders/settings' || p.startsWith('/orders/settings/')) return (tab: tabOrders, screen: RouteScreen.ordersSettings, id: '');
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }
