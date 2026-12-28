@@ -300,6 +300,71 @@ func TestVPSTakesOnlyNewerReleasesOfItsChannel(t *testing.T) {
 	}
 }
 
+// TestVPSKeepsAManualRollback: a release a person left with taskiem-vps
+// rollback is still the newest on its channel, so the timer used to
+// install it again in the next window. It now waits for a newer release;
+// --now takes the same one again.
+func TestVPSKeepsAManualRollback(t *testing.T) {
+	v := newVPS(t)
+	current := func() string { return v.read(filepath.Join(v.state, "current")) }
+	upgrade := func(image string, args ...string) {
+		t.Helper()
+		if out, err := v.run(image, append([]string{"update"}, args...)...); err != nil || current() != image {
+			t.Fatalf("update %v to %s: %v, now running %s: %s", args, image, err, current(), out)
+		}
+	}
+	rollback := func(want string) {
+		t.Helper()
+		if out, err := v.run("", "rollback"); err != nil || current() != want {
+			t.Fatalf("rollback: %v, now running %s, want %s: %s", err, current(), want, out)
+		}
+	}
+
+	upgrade("taskiem:good2", "--auto")
+	rollback("taskiem:good")
+	before := len(v.ups())
+	if out, err := v.run("taskiem:good2", "update", "--auto"); err != nil {
+		t.Fatalf("the timer after a rollback: %v: %s", err, out)
+	}
+	if got := current(); got != "taskiem:good" || len(v.ups()) != before {
+		t.Fatalf("the timer undid the rollback: now running %s", got)
+	}
+	if out, _ := v.run("taskiem:good2", "update"); !strings.Contains(out, "rolled back by hand") || !strings.Contains(out, "--now") {
+		t.Errorf("a manual update does not say why it waits, or how to go on: %s", out)
+	}
+	if out, _ := v.run("", "check"); !strings.Contains(out, "taskiem:good2 was rolled back by hand") {
+		t.Errorf("the check does not say that a release is held back: %s", out)
+	}
+
+	// A newer release is taken as usual, and ends the wait.
+	upgrade("taskiem:old", "--auto")
+	if out, err := v.run("", "check"); err != nil {
+		t.Errorf("the check after a newer release: %v: %s", err, out)
+	}
+
+	// --now takes the release that was left, and ends the wait too.
+	upgrade("taskiem:good2", "--auto")
+	rollback("taskiem:old")
+	upgrade("taskiem:good2", "--now")
+	if out, err := v.run("", "check"); err != nil {
+		t.Errorf("the check after --now: %v: %s", err, out)
+	}
+
+	// After an upgrade that failed there is no other release to go back
+	// to: a rollback then must not forget the one that failed.
+	if out, err := v.run("taskiem:broken", "update", "--auto"); err == nil {
+		t.Fatalf("the broken release was accepted: %s", out)
+	}
+	rollback("taskiem:good2")
+	before = len(v.ups())
+	if out, err := v.run("taskiem:broken", "update", "--auto"); err != nil || len(v.ups()) != before {
+		t.Errorf("the timer tried the failed release again after a rollback: %v: %s", err, out)
+	}
+	if out, _ := v.run("", "check"); !strings.Contains(out, "taskiem:broken failed to upgrade") {
+		t.Errorf("the check calls a failed upgrade something else: %s", out)
+	}
+}
+
 // alerts is the alerts that reached the webhook.
 func (v *vps) alerts() []string {
 	b, _ := os.ReadFile(v.log)
