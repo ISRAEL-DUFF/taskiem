@@ -6,7 +6,8 @@ import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { raiseWords } from "./business";
 import { useCan } from "./can";
-import { opsGet, withStepUp, type OpsAsked, type OpsRequest } from "./client";
+import { opsGet, withStepUp, type OpsAsked, type OpsRequest, type PayoutHold } from "./client";
+import { heldWhat } from "./wallet";
 import { roleNames } from "./roles";
 
 const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
@@ -42,6 +43,7 @@ function Target({ q }: { q: OpsRequest }) {
   const name = q.target_name || q.target;
   if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
+  if (q.kind === "payouts.lift" && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -134,6 +136,11 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}
           When it was asked for: {String(q.detail.says)}. {String(q.detail.provider ?? "iswallet")} is asked again before it is settled.
+        </p>
+      )}
+      {q.kind === "payouts.lift" && (
+        <p>
+          {heldWhat(q.detail.scope as PayoutHold["scope"]).replace(/^p/, "P")}, stopped {fmtTime(String(q.detail.held_at))} by {String(q.detail.held_by).replace(/^operator:/, "")}: {String(q.detail.held_for)}
         </p>
       )}
       {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}

@@ -27,6 +27,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/lru"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -166,6 +167,10 @@ type StartRequest struct {
 	// UnpaidUntilOrdersStop: an order taken before orders stopped still
 	// starts after. Zero: now.
 	TakenAt time.Time
+	// Pays: the run is started to send money, so it is refused while
+	// payments out are on hold (*payouts.Held), before anyone is asked to
+	// approve it. The step that sends it asks again (worker.go).
+	Pays bool
 }
 
 // ParentRun is the subflow step a child run was started by.
@@ -288,6 +293,17 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		}
 		if fork != nil && fork.resumedBy != nil {
 			return &NotResumableError{Reason: fmt.Sprintf("run %s was already resumed as run %s; resume that run if it failed", fork.parent, *fork.resumedBy)}
+		}
+		if req.Pays {
+			wallet := false
+			def.Walk(func(st *wd.Step) {
+				wallet = wallet || walletStep(st.Connector, st.Connection)
+			})
+			if held, err := payouts.Check(ctx, tx, req.TenantID, wallet); err != nil {
+				return err
+			} else if held != nil {
+				return held
+			}
 		}
 		lim, err := s.limitsTx(ctx, tx, req.TenantID)
 		if err != nil {

@@ -2300,3 +2300,12 @@ runs.workflow_id
 receive_money.created_at
 money_lookbacks.failures
 money_lookbacks.last_ok_at
+payout_holds.id
+payout_holds.tenant_id
+payout_holds.scope
+payout_holds.reason
+payout_holds.held_by
+payout_holds.held_at
+payout_holds.lifted_by
+payout_holds.lifted_why
+payout_holds.lifted_at

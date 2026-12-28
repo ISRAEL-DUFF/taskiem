@@ -484,6 +484,36 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "ops.payouts.held.title": {
+      "text": "Payments out are paused",
+      "reviewed": true,
+      "context": "Notice to a business's owners, or to the person whose wallet it is: Taskiem's staff stopped payments out"
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem has paused payments from the Taskiem wallet. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: only payments from a Taskiem wallet"
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem has paused all payments out. Money still comes in. Write to Taskiem's support to know why.",
+      "reviewed": true,
+      "context": "Under ops.payouts.held.title: every payment out, whichever payment company it goes through"
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Payments out are back on",
+      "reviewed": true,
+      "context": "Notice to the same people once payments out work again"
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Payments from the Taskiem wallet work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: those from a Taskiem wallet"
+    },
+    "ops.payouts.lifted.all": {
+      "text": "All payments out work again. Send again any that was refused.",
+      "reviewed": true,
+      "context": "Under ops.payouts.lifted.title: every payment out"
+    },
     "ops.settled.title": {
       "text": "A payment being checked is settled",
       "reviewed": true,

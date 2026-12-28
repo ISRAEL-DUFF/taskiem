@@ -31517,7 +31517,7 @@ class FingerprintPayConfirmResponse {
 
 /// Receiving money with Taskiem (decision 0052).
 class ReceiveMoney {
-  const ReceiveMoney({this.account, this.accountProblem, required this.available, this.connection, required this.defaultOwnerType, this.mode, required this.on, this.ownerType, required this.plan, this.planNote, this.sweep, required this.twoApproversAboveKobo, this.withdrawTo, this.withdrawWaiting, this.withdrawWorkflowId});
+  const ReceiveMoney({this.account, this.accountProblem, required this.available, this.connection, required this.defaultOwnerType, this.mode, required this.on, this.ownerType, this.payoutsHeld, required this.plan, this.planNote, this.sweep, required this.twoApproversAboveKobo, this.withdrawTo, this.withdrawWaiting, this.withdrawWorkflowId});
 
   /// The business's own account number; transfers to it reach To match.
   final ReceiveMoneyAccount? account;
@@ -31531,6 +31531,9 @@ class ReceiveMoney {
   final String? mode;
   final bool on;
   final String? ownerType;
+  /// Whose hold stops payments out of the wallet now, the business's own (one)
+  /// or everyone's; absent when none does. Money still comes in.
+  final String? payoutsHeld;
   /// The business's plan includes it.
   final bool plan;
   final String? planNote;
@@ -31552,6 +31555,7 @@ class ReceiveMoney {
         mode: j['mode'] == null ? null : j['mode'] as String,
         on: j['on'] as bool,
         ownerType: j['owner_type'] == null ? null : j['owner_type'] as String,
+        payoutsHeld: j['payouts_held'] == null ? null : j['payouts_held'] as String,
         plan: j['plan'] as bool,
         planNote: j['plan_note'] == null ? null : j['plan_note'] as String,
         sweep: j['sweep'] == null ? null : ReceiveMoneySweep.fromJson(j['sweep'] as Map<String, dynamic>),
@@ -31570,6 +31574,7 @@ class ReceiveMoney {
         'mode': ?mode,
         'on': on,
         'owner_type': ?ownerType,
+        'payouts_held': ?payoutsHeld,
         'plan': plan,
         'plan_note': ?planNote,
         'sweep': ?sweep?.toJson(),

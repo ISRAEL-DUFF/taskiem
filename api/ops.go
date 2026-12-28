@@ -159,6 +159,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/accounts/{id}", s.opsAccount)
 		r.Post("/accounts/{id}/keep-number", s.opsKeepNumber)
 		s.opsWalletRoutes(r)            // wallets, as a whole and a business's (ops_wallet.go)
+		s.opsHoldRoutes(r)              // payments out on hold (ops_holds.go)
 		s.opsWorkRoutes(r)              // a business's automation (ops_work.go)
 		r.Get("/signups", s.opsSignups) // how many sign up, and why one could not (ops_signups.go)
 		r.Post("/signups/find", s.opsFindSignup)
@@ -667,6 +668,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	                         <report id>
 //	ops.wallet.number        <tenant id>
 //	ops.wallet.read_back     <tenant id>/<days>
+//	ops.payouts.hold         <tenant id, or everyone>/<wallets or all>
 //	ops.request.ask          <kind>/<target>
 //	ops.request.approve, ops.request.refuse, ops.request.withdraw
 //	                         <request id>
@@ -717,7 +719,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
 	"ops.tenant.suspend": true, "ops.tenant.resume": true,
 	"ops.plan.trial": true, "ops.plan.give": true, "ops.plan.change": true, "ops.limit.raise": true, "ops.limit.end": true,
-	"ops.wallet.number": true, "ops.wallet.read_back": true,
+	"ops.wallet.number": true, "ops.wallet.read_back": true, "ops.payouts.hold": true,
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,

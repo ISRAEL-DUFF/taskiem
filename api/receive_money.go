@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -161,6 +162,9 @@ type receiveMoneyView struct {
 	// WithdrawWaiting says what a change to withdrawals waits for (a
 	// second person, a promotion), in plain words; "" when none.
 	WithdrawWaiting string `json:"withdraw_waiting,omitempty"`
+	// Held is whose hold stops payments out of it now (ops_holds.go):
+	// "one", its own, or "everyone"; "" when none does.
+	Held string `json:"payouts_held,omitempty"`
 	// Sweep is the sweep to the bank (N2), once it is on.
 	Sweep *sweepView `json:"sweep,omitempty"`
 }
@@ -190,6 +194,11 @@ func (s *Server) receiveMoneyView(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	if out.WithdrawWaiting, err = withdrawWaiting(ctx, tx, m.WithdrawWorkflow); err != nil {
 		return out, err
 	}
+	held, err := payouts.Check(ctx, tx, tenant, true)
+	if err != nil {
+		return out, err
+	}
+	out.Held = held.Whose()
 	out.Sweep, err = s.sweepOf(ctx, tx, tenant)
 	return out, err
 }
@@ -1121,7 +1130,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	ref, created, err := s.Store.StartRun(r.Context(), runtime.StartRequest{
 		TenantID: p.TenantID, WorkflowID: *m.WithdrawWorkflow, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", DedupKey: "withdraw:" + key,
+		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", Pays: true, DedupKey: "withdraw:" + key,
 		// Its own money: an unpaid plan never holds it.
 		WhenUnpaid: runtime.UnpaidAlways,
 	})

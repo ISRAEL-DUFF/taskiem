@@ -1083,7 +1083,7 @@ func (s *Server) startBillPayVia(ctx context.Context, tenant uuid.UUID, bill str
 	}
 	ref, _, err := s.Store.StartRun(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: *st.WorkflowID, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": body},
-		StartedBy: startedBy, TriggerID: "bills/pay", DedupKey: "bill-payment:" + pay.ID.String()})
+		StartedBy: startedBy, TriggerID: "bills/pay", Pays: true, DedupKey: "bill-payment:" + pay.ID.String()})
 	if err != nil {
 		// Nothing will pay it: the bill is not left paying.
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {

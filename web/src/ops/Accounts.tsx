@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "rea
 import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
+import { Holds } from "./Holds";
 import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
 import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
@@ -338,6 +339,7 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
                   ]}
                 />
                 <p className="hint">What it holds and what went in or out is theirs, and is not shown.</p>
+                <Holds tenant={p.wallet.space} person />
               </>
             )}
           </Card>

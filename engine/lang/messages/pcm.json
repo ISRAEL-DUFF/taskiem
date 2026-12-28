@@ -454,6 +454,30 @@
       "reviewed": false,
       "same": true
     },
+    "ops.payouts.held.title": {
+      "text": "Dem don pause payments wey dey go out",
+      "reviewed": false
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem don pause payments from the Taskiem wallet. Money still dey enter. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem don pause all payments wey dey go out. Money still dey enter. Write Taskiem support to know why.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Payments wey dey go out don dey work again",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Payments from the Taskiem wallet don dey work again. Send any one wey dem refuse again.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.all": {
+      "text": "All payments wey dey go out don dey work again. Send any one wey dem refuse again.",
+      "reviewed": false
+    },
     "ops.settled.title": {
       "text": "Payment wey dem dey check don clear",
       "reviewed": false

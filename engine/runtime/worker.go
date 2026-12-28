@@ -34,6 +34,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -827,6 +828,18 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 		if !p.class.IsWrite() {
 			return takeRate(ctx, tx, p)
 		}
+		// Payments out on hold (docs/operator-console.md#payouts-on-hold):
+		// money nothing was sent for yet is not sent. A payment sent before
+		// the hold, maybe, is only asked after; sending it again, which its
+		// key makes the same payment, waits until the hold is off.
+		held, err := w.payoutHeld(ctx, tx, p)
+		if err != nil {
+			return err
+		}
+		if held != nil && len(intents) == 0 {
+			p.mode = modeDone
+			return w.recordFailure(ctx, tx, p, "fatal", held.Error())
+		}
 
 		// Choose how to proceed from what earlier attempts left behind.
 		seed := p.sched.Seed
@@ -901,6 +914,9 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 		}
 		if p.mode != modeSend {
 			return nil
+		}
+		if held != nil {
+			return &rateLimited{wait: heldRetry}
 		}
 		// A token before the intent: a write that must wait is not open.
 		if err := takeRate(ctx, tx, p); err != nil {
@@ -1002,6 +1018,25 @@ func (w *Worker) resolveExecutor(ctx context.Context, p *plan) error {
 		return fmt.Errorf("step type %q has no executor in this engine version", p.stepType)
 	}
 	return nil
+}
+
+// heldRetry is how often a payment that may have been sent already, and
+// would be sent again, looks whether the hold on payments out is off.
+const heldRetry = time.Minute
+
+// payoutHeld is the hold that stops what the step sends, nil when nothing
+// does or it sends no money.
+func (w *Worker) payoutHeld(ctx context.Context, tx pgx.Tx, p *plan) (*payouts.Held, error) {
+	if p.conn == nil || !payouts.Sends(p.conn.Manifest, p.action) {
+		return nil, nil
+	}
+	return payouts.Check(ctx, tx, p.c.tenant, walletStep(p.sched.Connector, p.sched.Connection))
+}
+
+// walletStep is that a step acts on a Taskiem wallet: iswallet on Taskiem's
+// own client. A step that names no connection may.
+func walletStep(ref, connection string) bool {
+	return strings.HasPrefix(ref, "iswallet@") && (connection == "" || connection == secrets.PlatformName)
 }
 
 func (w *Worker) fence(ctx context.Context, tx pgx.Tx, c claim) error {
@@ -1391,7 +1426,16 @@ func (w *Worker) reconcile(ctx context.Context, p *plan) (history.Event, error) 
 		}
 		// Retried only when it certainly did not commit: a second
 		// EffectIntent must never be appended.
-		err := db.InTenantTxRetry(ctx, w.Store.Pool, []uuid.UUID{p.c.tenant}, false, func(tx pgx.Tx) error { return w.recordIntent(ctx, tx, p) })
+		var held *payouts.Held
+		err := db.InTenantTxRetry(ctx, w.Store.Pool, []uuid.UUID{p.c.tenant}, false, func(tx pgx.Tx) (err error) {
+			if held, err = w.payoutHeld(ctx, tx, p); err != nil || held != nil {
+				return err
+			}
+			return w.recordIntent(ctx, tx, p)
+		})
+		if held != nil && err == nil {
+			return notApplied(p.c, held.Error()), nil
+		}
 		if errors.Is(err, errCancelled) && p.owes {
 			// Stopped while it was asking: the answer still stands.
 			return notApplied(p.c, gone), nil

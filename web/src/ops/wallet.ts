@@ -2,7 +2,7 @@
 // (docs/operator-console.md#wallets).
 
 import { many } from "./business";
-import type { MoneyHealth, OpsFault, OpsWalletState, WalletProblem } from "./client";
+import type { MoneyHealth, OpsFault, OpsWalletState, PayoutHold, WalletProblem } from "./client";
 import { ago } from "./MoneyAlarms";
 
 /** Why iswallet gave a wallet no account number. */
@@ -40,6 +40,7 @@ export const wrongWords = (what: WalletProblem["what"]) => WRONG[what];
 /** Why a withdrawal failed. Its connection is Taskiem's own, so there is
  * nothing for its owner to connect. */
 export function outWords(f: OpsFault): string {
+  if (f.class === "held") return "payments out were on hold. Nothing was sent.";
   const http = f.http ? ` (it answered ${f.http})` : "";
   if (f.connector.split("@")[0] !== "iswallet") return "it failed before iswallet was asked. Its page says where.";
   switch (f.class) {
@@ -51,6 +52,14 @@ export function outWords(f: OpsFault): string {
       return `iswallet refused it${http}. The usual reasons: too little in the wallet, a limit, or the bank account.`;
   }
 }
+
+const SCOPE: Record<PayoutHold["scope"], string> = {
+  wallets: "from Taskiem wallets",
+  all: "of every kind",
+};
+
+/** What stands still: "payments out from Taskiem wallets". */
+export const heldWhat = (scope: PayoutHold["scope"]) => `payments out ${SCOPE[scope]}`;
 
 const LATE: Record<string, [string, string]> = {
   withdrawal: ["withdrawal", "withdrawals"],

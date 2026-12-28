@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/templates"
@@ -138,6 +139,9 @@ type youWallet struct {
 	OpenedAt       time.Time   `json:"opened_at"`
 	// Status: active, on_hold (Taskiem's operators hold it) or closed.
 	Status string `json:"status"`
+	// Held is whose hold stops payments out of it now (ops_holds.go):
+	// "one", its own, or "everyone"; "" when none does.
+	Held string `json:"payouts_held,omitempty"`
 }
 
 // youBankAccount is "Your bank account" as the wallet shows it.
@@ -211,6 +215,7 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 	var opened time.Time
 	var status string
 	var kept bool
+	var held *payouts.Held
 	if err := s.tenantTx(ctx, space, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT m.pay_limit_kobo, t.status,
 			EXISTS (SELECT 1 FROM wallet_accounts w JOIN receive_money r ON r.tenant_id = w.tenant_id AND r.wallet_id = w.wallet_id WHERE w.tenant_id = m.tenant_id)
@@ -222,13 +227,16 @@ func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletVi
 		if m, err = loadReceiveMoney(ctx, tx, space); err != nil || m == nil {
 			return err
 		}
+		if held, err = payouts.Check(ctx, tx, space, true); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, `SELECT tier, created_at FROM receive_money WHERE tenant_id = $1`, space).Scan(&tier, &opened)
 	}); err != nil || m == nil {
 		return out, err
 	}
 	out.Asks = []string{}
 	wl := &youWallet{AccountNumber: m.AccountNumber, BankName: deref(m.BankName), AccountName: deref(m.AccountName),
-		Tier: deref(tier), OpenedAt: opened, Status: youSpaceStatus(status)}
+		Tier: deref(tier), OpenedAt: opened, Status: youSpaceStatus(status), Held: held.Whose()}
 	if m.AccountNumber == nil {
 		// iswallet's own words stay out of it: they are not the person's.
 		out.Finish = true
@@ -1435,7 +1443,7 @@ func (s *Server) youStartWithdraw(w http.ResponseWriter, r *http.Request, wf uui
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
 		TenantID: p.TenantID, WorkflowID: wf, Version: *sp.Version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "you/withdraw", DedupKey: sp.Key,
+		StartedBy: p.Actor(), TriggerID: "you/withdraw", Pays: true, DedupKey: sp.Key,
 		WhenUnpaid: runtime.UnpaidAlways,
 	})
 	if err != nil {

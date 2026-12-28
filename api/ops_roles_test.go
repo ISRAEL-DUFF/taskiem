@@ -57,12 +57,12 @@ func TestEveryOpsRouteNamesItsPermission(t *testing.T) {
 func TestRolesPermissions(t *testing.T) {
 	want := map[ops.Role]string{
 		ops.Support:   "business.inside business.suspend.ask business.view case.manage case.view data.requests health.view home limit.raise person.help person.view revenue.view signed status.view trial.extend wallet.help wallet.view work.help work.view",
-		ops.Finance:   "audit.money business.suspend.ask business.view case.manage case.view health.view home money.alarms person.view plan.change revenue.view signed status.view trial.extend wallet.help wallet.view work.view",
+		ops.Finance:   "audit.money business.suspend.ask business.view case.manage case.view health.view home money.alarms payouts.hold person.view plan.change revenue.view signed status.view trial.extend wallet.help wallet.view work.view",
 		ops.Moderator: "business.suspend business.view case.view connectors.manage connectors.view health.view home person.view signed status.view trust work.view",
 		ops.Engineer:  "business.inside business.view case.view health.view home limit.approve limit.raise signed status.manage status.view work.help work.view",
 		ops.Content:   "featured home signed",
 		ops.ReadOnly:  "home signed",
-		ops.Owner:     "audit audit.money business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view data.requests featured health.view home lawful limit.approve limit.raise money.alarms person.help person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
+		ops.Owner:     "audit audit.money business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view data.requests featured health.view home lawful limit.approve limit.raise money.alarms payouts.hold person.help person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
 	}
 	for _, r := range ops.Roles {
 		var got []string

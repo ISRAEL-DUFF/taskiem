@@ -429,6 +429,30 @@
       "text": "Onye ahịa ahụ",
       "reviewed": false
     },
+    "ops.payouts.held.title": {
+      "text": "A kwụsịtụla ịkwụ ụgwọ na-apụ apụ",
+      "reviewed": false
+    },
+    "ops.payouts.held.wallets": {
+      "text": "Taskiem akwụsịtụla ịkwụ ụgwọ site na wọlet Taskiem. Ego ka na-abata. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.payouts.held.all": {
+      "text": "Taskiem akwụsịtụla ịkwụ ụgwọ niile na-apụ apụ. Ego ka na-abata. Degara ndị nkwado Taskiem akwụkwọ ka ị mara ihe kpatara ya.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.title": {
+      "text": "Ịkwụ ụgwọ na-apụ apụ alọghachila",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.wallets": {
+      "text": "Ịkwụ ụgwọ site na wọlet Taskiem na-arụ ọrụ ọzọ. Zigharịa nke ọ bụla a jụrụ.",
+      "reviewed": false
+    },
+    "ops.payouts.lifted.all": {
+      "text": "Ịkwụ ụgwọ niile na-apụ apụ na-arụ ọrụ ọzọ. Zigharịa nke ọ bụla a jụrụ.",
+      "reviewed": false
+    },
     "ops.settled.title": {
       "text": "E doziela ịkwụ ụgwọ a na-elele",
       "reviewed": false

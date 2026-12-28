@@ -187,7 +187,24 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			add(n)
-			return nil
+			// Payments out on hold stay in sight until they are back on.
+			return platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+				holds, err := opsHoldsTx(ctx, tx, false)
+				if err != nil {
+					return err
+				}
+				n := opsNeed{Key: "payouts_held"}
+				for i := len(holds) - 1; i >= 0; i-- {
+					if holds[i].Tenant != nil && holds[i].Name == nil && !ops.Can(o.Roles, ops.MoneyAlarms) {
+						continue
+					}
+					if n.Count++; n.Oldest == nil {
+						n.Oldest = &holds[i].HeldAt
+					}
+				}
+				add(n)
+				return nil
+			})
 		}},
 		{may(ops.StatusManage), func(ctx context.Context) error {
 			jobs, err := moneywatch.States(ctx, s.Store.Pool)

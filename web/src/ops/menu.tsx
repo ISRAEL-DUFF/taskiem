@@ -63,6 +63,7 @@ export type Permission =
   | "status.view"
   | "trust"
   | "wallet.help"
+  | "payouts.hold"
   | "wallet.view"
   | "work.help"
   | "work.view";

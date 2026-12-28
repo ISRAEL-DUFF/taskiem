@@ -21,6 +21,8 @@ export function faultWords(f: OpsFault): string {
   const who = f.connector ? service(f.connector) : "a service";
   const http = f.http ? ` (it answered ${f.http})` : "";
   switch (f.class) {
+    case "held":
+      return "Taskiem had payments out on hold, so nothing was sent. It can be sent again once they are back on.";
     case "credential":
       return `${who} refused the business’s connection, or it is not connected${http}. The owner connects it again in Connections.`;
     case "transient":

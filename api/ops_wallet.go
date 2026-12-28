@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/payouts"
 )
 
 // Wallets (docs/operator-console.md#wallets): how Taskiem's wallets do as a
@@ -36,6 +37,9 @@ func (s *Server) opsWalletRoutes(r chi.Router) {
 
 // opsWalletState is a wallet: a business's, or a person's.
 type opsWalletState struct {
+	// Held is whose hold stops payments out of it now: "one", its own, or
+	// "everyone"; empty when none does (ops_holds.go).
+	Held      string    `json:"payouts_held"`
 	Mode      string    `json:"mode"`
 	OpenedAt  time.Time `json:"opened_at"`
 	Tier      *string   `json:"tier"`
@@ -116,6 +120,11 @@ func opsWalletTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (*opsWalletState,
 	if !x.HasNumber {
 		x.Problem = walletProblem(x.says)
 	}
+	held, err := payouts.Check(ctx, tx, id, true)
+	if err != nil {
+		return nil, err
+	}
+	x.Held = held.Whose()
 	var rb opsWalletRead
 	var said string
 	switch err := tx.QueryRow(ctx, `SELECT last_ok_at, failures, COALESCE(last_error, ''), found, missed_on::text FROM money_lookbacks WHERE tenant_id = $1 AND channel = $2 ORDER BY created_at DESC LIMIT 1`, id, moneylog.WalletChannel).
@@ -367,7 +376,7 @@ func opsPersonWalletTx(ctx context.Context, tx pgx.Tx, widen func(uuid.UUID) err
 	if err := tx.QueryRow(ctx, `SELECT status FROM tenants WHERE id = $1`, *space).Scan(&status); err != nil {
 		return nil, err
 	}
-	return map[string]any{"space": space, "status": status, "mode": x.Mode, "opened_at": x.OpenedAt, "tier": x.Tier, "has_number": x.HasNumber, "problem": x.Problem,
+	return map[string]any{"space": space, "status": status, "mode": x.Mode, "payouts_held": x.Held, "opened_at": x.OpenedAt, "tier": x.Tier, "has_number": x.HasNumber, "problem": x.Problem,
 		"read_back": x.Read, "withdrawals_waiting": x.Out, "withdrawals_failed": x.Failed}, nil
 }
 

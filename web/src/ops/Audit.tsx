@@ -19,6 +19,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Signing in and out", action: "operator.sign_" },
   { label: "Money and payments", action: "money.,payment.", money: true },
   { label: "Wallets: numbers asked for, payments read back", action: "ops.wallet.", money: true },
+  { label: "Payments out stopped, or turned back on", action: "ops.payouts.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },
   { label: "People's safety", action: "ops.people.,ops.customer,people." },
   { label: "Lawful requests", action: "ops.lawful." },

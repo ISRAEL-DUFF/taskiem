@@ -87,3 +87,4 @@ Names: the index uses today's names. Xenibase was called PGDock until October 20
 | [0082](0082-one-owner-acts-alone.md) | One Owner acts alone: at once for what can be undone, after a day for what cannot | Accepted; amends 0078 and 0069 |
 | [0083](0083-staff-keep-their-own-ways-in.md) | Staff keep their own passkeys and recovery codes, and the console locks after 30 minutes without use | Accepted; amends 0027 |
 | [0084](0084-staff-look-inside-when-the-owner-says-yes.md) | Staff look inside one part of a business only when its owner says yes: 24 hours, read only, each look in the business's own log; a school never | Accepted; amends 0079 |
+| [0085](0085-payments-out-on-hold.md) | Payments out can be stopped at once for one or for everyone while money in is still recorded; two people turn them back on, and what was stopped is not sent later | Accepted; amends 0027 |

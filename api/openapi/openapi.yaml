@@ -66409,6 +66409,10 @@ components:
         withdraw_waiting:
           type: string
           description: What a change to withdrawals still waits for (a second person under four-eyes, a promotion to a gated prod); the account and rule before stay in force until then.
+        payouts_held:
+          type: string
+          enum: [one, everyone]
+          description: Whose hold stops payments out of the wallet now, the business's own (one) or everyone's; absent when none does. Money still comes in.
         sweep:
           $ref: '#/components/schemas/ReceiveMoneySweep'
     ReceiveMoneySweep:
@@ -75985,6 +75989,10 @@ components:
                 type: string
                 enum: [active, on_hold, closed]
                 description: on_hold while Taskiem's operators hold it; closed once its person deleted their account.
+              payouts_held:
+                type: string
+                enum: [one, everyone]
+                description: Whose hold stops payments out of the wallet now, its own (one) or everyone's; absent when none does. Money still comes in.
         asks:
           type: array
           description: What opening asks for (email, bvn); empty once open.

@@ -10,6 +10,7 @@ import { ErrorBox, Field, useAction, useLoad } from "../ui";
 import { many } from "./business";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type MoneyHealth, type OpsWalletState, type WalletProblem } from "./client";
+import { Holds } from "./Holds";
 import { healthLines, lateWords, numberWords, outWords, sentWords, sweepWords, wrongWords } from "./wallet";
 import { when } from "./work";
 
@@ -19,6 +20,7 @@ export function Wallets() {
     <>
       <h1>Wallets</h1>
       <Health />
+      {can("wallet.view") && <Holds />}
       {can("wallet.view") && <Trouble />}
     </>
   );
@@ -103,7 +105,10 @@ export function Wallet() {
       </p>
       <h1>Wallet</h1>
       {!x ? (
-        <div className="empty">It has no Taskiem wallet. Its owner opens one in Payments.</div>
+        <>
+          <div className="empty">It has no Taskiem wallet. Its owner opens one in Payments.</div>
+          <Holds tenant={tenant.id} />
+        </>
       ) : (
         <>
           <p className="hint">What it holds, who paid it and its account numbers are not shown: its owner sees them in Payments.</p>
@@ -112,6 +117,7 @@ export function Wallet() {
             <State x={x} id={tenant.id} onDone={reload} />
             <Reading x={x} id={tenant.id} onDone={reload} />
             <Out x={x} alarms={can("money.alarms")} />
+            <Holds tenant={tenant.id} onDone={reload} />
           </div>
         </>
       )}

@@ -60,6 +60,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
 | How a person's own wallet is, on their account | Yes | — | Yes | — | — | — | — |
+| [Stop payments out](#payouts-on-hold), and turn them back on (two people) | Yes | — | Yes | — | — | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
@@ -86,6 +87,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
+| Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -191,6 +193,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.wallet.number` | the tenant id |
 | `ops.wallet.read_back` | `<tenant id>/<days>` |
+| `ops.payouts.hold` | `<tenant id>/<wallets or all>`, or `everyone/<wallets or all>` |
 | `ops.plan.trial` | `<tenant id>/<days>` |
 | `ops.plan.give` | `<tenant id>/<plan>/<last day>` |
 | `ops.plan.change` | `<tenant id>/<plan>` |
@@ -222,6 +225,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
+| Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
 | A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
@@ -455,6 +459,27 @@ In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../eng
 **A person's own wallet** (Finance), on [their account](#find-a-person): open, held or closed; when it was opened; its tier; whether it has an account number; how many withdrawals are on the way or failed. Never what it holds.
 
 In code: [`api/ops_wallet.go`](../api/ops_wallet.go), [`engine/lookback`](../engine/lookback/lookback.go), [migration 02110](../engine/db/migrations/02110_ops_wallets.sql).
+
+## Payouts on hold
+
+Finance or an Owner stops payments out **at once**, alone, with a reason and a passkey: a business's, on its wallet page; a person's, on their account under "Their own wallet"; or **everyone's**, on Wallets. Turning them back on takes [two people](#two-people); an Owner who is [alone](#one-owner) does it at once. Wallets lists the holds that stand and the last ones that ended, Home counts them until they are off, and Support sees them all but a person's ([decision 0085](decisions/0085-payments-out-on-hold.md)).
+
+Two kinds:
+
+- **Only from Taskiem wallets.** Withdrawals, automatic sweeps, payments to people and suppliers, purchases, and transfers between wallets.
+- **All**: also what goes through a payment company of a business's own (Paystack, Moniepoint and the others), refunds to its customers included.
+
+While a hold stands:
+
+- **Nothing new is sent**, whoever or whatever starts it: a person, a schedule, a workflow, a chat. What is started by hand is refused in plain words before anyone is asked to approve it. A run that reaches its payment fails there, saying so; it is not sent by itself later, so whoever wants it sends it again.
+- **A payment sent before the hold goes on**, and its end is recorded. One that may or may not have left is only asked after, and never sent again until the hold is off.
+- **Money that comes in is recorded**, invoices are matched and orders move on. That is the difference from [suspending](governance.md#suspended-tenants), which refuses the messages that say money came.
+
+A business's owners are told when its payments stop and when they are back on, without the reason; the reason is in its own audit log. A person is told in the app and their own chats. Their wallet page says so meanwhile. Nobody is written to about everyone's: open an incident on the status page.
+
+What a hold cannot stop: a payment made in the payment company's own dashboard, and one a business's workflow makes with a plain web request or a program of its own, which Taskiem cannot tell from any other.
+
+In code: [`api/ops_holds.go`](../api/ops_holds.go), [`engine/payouts`](../engine/payouts/payouts.go), [migration 02120](../engine/db/migrations/02120_payout_holds.sql).
 
 ## Plans, trials and limits
 

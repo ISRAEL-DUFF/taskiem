@@ -49,6 +49,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"staff.roles":      opsStaffRoles,
 	"person.delete":    opsPersonDelete,  // ops_data.go
 	"payment.settle":   opsPaymentSettle, // ops_money.go
+	"payouts.lift":     opsHoldLift,      // ops_holds.go
 }
 
 // businessRequest suspends or resumes a business: what Moderators and

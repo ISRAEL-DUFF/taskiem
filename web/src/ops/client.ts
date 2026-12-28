@@ -472,6 +472,24 @@ export interface WalletReadBack {
   missed_on: string | null;
 }
 
+/** Payments out on hold (api/ops_holds.go). tenant is null for everyone's;
+ * a person's has their id, and no name. */
+export interface PayoutHold {
+  id: string;
+  tenant: string | null;
+  name: string | null;
+  person: string | null;
+  scope: "wallets" | "all";
+  reason: string;
+  held_by: string;
+  held_at: string;
+  lifted_by: string | null;
+  lifted_why: string | null;
+  lifted_at: string | null;
+  /** Turning them back on waits for a second person. */
+  asked: boolean;
+}
+
 /** A business's wallet. */
 export interface OpsWalletState {
   mode: string;

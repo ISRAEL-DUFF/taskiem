@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
 
@@ -329,6 +330,8 @@ func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status str
 		return "unknown", unknown, nil
 	case status == "" && len(evs) == 0:
 		return "unknown", unknown, nil
+	case payouts.Of(failure) != nil:
+		return "failed", amount + " was not sent. " + failure, nil //nolint:nilerr // read from the words kept: how it ended, not a failure here
 	case strings.Contains(failure, "LIMIT_EXCEEDED"):
 		return "failed", amount + " was not sent: your wallet's limit for today is reached. Nothing left your wallet.", nil
 	case strings.Contains(failure, "INSUFFICIENT_FUNDS"):

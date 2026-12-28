@@ -10,6 +10,7 @@ const stamp = Date.now().toString(36);
 const name = `Balogun Phones ${stamp}`;
 
 let support: Page;
+let finance: Page;
 let shop = "";
 
 test.beforeAll(async ({ browser }) => {
@@ -31,10 +32,12 @@ test.beforeAll(async ({ browser }) => {
   ] as const)
     sql(`INSERT INTO money_entries (id, tenant_id, entry_key, occurred_at, direction, kind, amount_kobo, status, channel, reference, source) VALUES (gen_random_uuid(), '${shop}', '${stamp}${ref}', now() - interval '2 hours', 'out', 'payout', ${kobo}, '${status}', 'iswallet/taskiem', '${stamp}${ref}', 'step')`);
   support = await enrol(browser, invite(`uche-${stamp}@taskiem.test`, "support"), 1280);
+  finance = await enrol(browser, invite(`fin-${stamp}@taskiem.test`, "finance"), 1280);
 });
 
 test.afterAll(() => {
   sql(`DELETE FROM runs WHERE tenant_id = '${shop}'`);
+  sql(`DELETE FROM payout_holds WHERE tenant_id = '${shop}'`);
   sql(`DELETE FROM money_lookbacks WHERE tenant_id = '${shop}'`);
   sql(`UPDATE tenants SET status = 'suspended' WHERE id = '${shop}'`);
 });
@@ -79,4 +82,52 @@ test("a business's wallet says what is wrong, and no more", async () => {
   await back.getByLabel(/^Why/).fill("Case 12");
   await back.getByRole("button", { name: "Read back with passkey" }).click();
   await expect(back.getByRole("alert")).toBeVisible();
+});
+
+// Everyone's are not stopped here, other tests pay meanwhile: the server's
+// own tests do it (api/ops_holds_test.go).
+test("Finance stop a business's payments out at once, and turning them back on takes a second person", async ({ browser }) => {
+  await finance.goto(`${base}/ops/tenants/${shop}/wallet`);
+  const box = finance.getByTestId("ops-holds");
+  await box.getByRole("button", { name: "Stop payments out" }).click();
+  const form = box.getByRole("form", { name: "Stop payments out" });
+  await form.getByLabel(/^Why/).fill("Case 14: its owner says a stranger is in");
+  for (const width of [1280, 390]) {
+    await finance.setViewportSize({ width, height: 900 });
+    await check(finance, "ops-hold-form", width);
+  }
+  await finance.setViewportSize({ width: 1280, height: 900 });
+  await form.getByRole("button", { name: "Stop them with passkey" }).click();
+  await expect(box.getByTestId("ops-hold")).toContainText("Payments out from Taskiem wallets stopped");
+
+  // Support see it, and cannot put one on or take it off.
+  await support.goto(`${base}/ops/wallets`);
+  const all = support.getByTestId("ops-holds");
+  await expect(all.getByTestId("ops-hold").filter({ hasText: name })).toBeVisible();
+  await expect(all.getByRole("button")).toHaveCount(0);
+
+  await box.getByRole("button", { name: "Turn them back on" }).click();
+  await box.getByLabel(/^Why/).fill("Case 14: the owner has a new passkey");
+  await box.getByRole("button", { name: "Ask a second person" }).click();
+  await expect(box.getByText(/waits for a second person/)).toBeVisible();
+  await finance.goto(`${base}/ops/wallets`);
+  await expect(finance.getByRole("button", { name: "Stop everyone’s payments out" })).toBeVisible();
+  for (const width of [1280, 390]) {
+    await finance.setViewportSize({ width, height: 900 });
+    await check(finance, "ops-holds", width);
+  }
+
+  const other = await enrol(browser, invite(`fin2-${stamp}@taskiem.test`, "finance"), 1280);
+  // Past their first day, in which nobody approves anything.
+  sql(`UPDATE operators SET approves_from = now() - interval '1 minute' WHERE email = 'fin2-${stamp}@taskiem.test'`);
+  await other.goto(`${base}/ops/requests`);
+  const card = other.getByTestId("ops-request").filter({ hasText: name });
+  await expect(card).toContainText("Payments out from Taskiem wallets, stopped");
+  await check(other, "ops-hold-request", 1280);
+  await card.getByRole("button", { name: /Approve/ }).click();
+  await expect(card).toHaveCount(0);
+  await other.goto(`${base}/ops/tenants/${shop}/wallet`);
+  await expect(other.getByTestId("ops-holds")).toContainText("Not on hold.");
+  await other.getByText("Holds that ended (1)").click();
+  await expect(other.getByTestId("ops-holds-past")).toContainText("the owner has a new passkey");
 });

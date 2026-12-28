@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
@@ -454,6 +455,8 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 		}
 		_ = json.Unmarshal(raw, &p)
 		switch {
+		case payouts.Of(p.Error.Message) != nil:
+			words = p.Error.Message
 		case strings.Contains(p.Error.Message, "LIMIT_EXCEEDED"):
 			words = "Your wallet's limit for today is reached: nothing left your wallet."
 		case strings.Contains(p.Error.Message, "INSUFFICIENT_FUNDS"):
