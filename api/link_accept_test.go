@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"strings"
 	"testing"
 
@@ -10,9 +11,26 @@ import (
 // byItself turns the seller's main switch on or off.
 func (w *payNowWorld) byItself(on bool) {
 	w.t.Helper()
-	place := w.seller.must(200, "GET", "/v1/order-settings", nil)["places"].([]any)[0].(map[string]any)["id"].(string)
-	w.seller.must(200, "PUT", "/v1/order-places/"+place, map[string]any{"auto_accept": on})
+	byItself(w.t, w.seller, on)
 	w.srv.WaitBackground()
+}
+
+// byItself turns a business's main switch on or off.
+func byItself(t *testing.T, c *client, on bool) {
+	t.Helper()
+	place := c.must(200, "GET", "/v1/order-settings", nil)["places"].([]any)[0].(map[string]any)["id"].(string)
+	c.must(200, "PUT", "/v1/order-places/"+place, map[string]any{"auto_accept": on})
+}
+
+// ownSwitchOn puts a link as it was before one switch did it for every
+// business: its own switch on, the business buying on credit, for a week.
+func ownSwitchOn(t *testing.T, w *world, seller *client, link string) {
+	t.Helper()
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO trade_settings (tenant_id, link_id, invoice_at, auto_accept, updated_by, pay_later, auto_accept_until)
+		VALUES ($1, $2, 'delivered', true, 'system:migration', true, now() + interval '7 days')
+		ON CONFLICT (tenant_id, link_id) DO UPDATE SET auto_accept = true, pay_later = true, auto_accept_until = EXCLUDED.auto_accept_until`, tenantOf(t, seller), link); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // ordered places an order of n packs at a price a pack (0: the seller's).
@@ -45,7 +63,7 @@ func TestPayNowOrderAcceptedByItself(t *testing.T) {
 	w := newPayNowWorld(t, true)
 	// The switch off: it waits, with nothing to say of it. On, it is taken.
 	id, ref := w.order("now")
-	_, later := w.order("later")
+	_, later := w.order("")
 	w.check("waits", w.sellers(ref)["status"] == "received" && w.sellers(ref)["waits"] == nil, w.sellers(ref))
 	w.byItself(true)
 	drainLinked(t, w.world)
@@ -89,11 +107,12 @@ func TestPayNowOrderAcceptedByItself(t *testing.T) {
 	_, ref = w.ordered("now", 1, 0)
 	w.check("off", w.sellers(ref)["status"] == "received" && w.sellers(ref)["waits"] == nil, w.sellers(ref))
 
-	// The business's own setting never takes more than is left either.
-	link := w.seller.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
-	w.seller.must(200, "PUT", "/v1/links/"+link+"/trade", map[string]any{"auto_accept": true})
-	_, ref = w.ordered("later", 5, 0)
-	w.check("paid later, more than is left", w.sellers(ref)["status"] == "received" && waitsOf(w.sellers(ref))["why"] == "stock", w.sellers(ref))
+	// A business that pays later: never more than is left either.
+	w.byItself(true)
+	w.give(200, map[string]any{"pay_later": true, "no_limit": true})
+	w.check("the ones that waited", w.sellers(later)["status"] == "received" && waitsOf(w.sellers(later))["why"] == "stock", w.sellers(later))
 	_, ref = w.ordered("later", 4, 0)
+	w.check("paid later, more than is left", w.sellers(ref)["status"] == "received" && waitsOf(w.sellers(ref))["why"] == "stock", w.sellers(ref))
+	_, ref = w.ordered("later", 3, 0)
 	w.check("paid later, enough", w.sellers(ref)["status"] == "accepted" && w.shelf() == 0, []any{w.sellers(ref), w.shelf()})
 }

@@ -59,6 +59,19 @@ func SetPurchasePayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, how s
 	default:
 		return fmt.Errorf("%w: pay is now or later", ErrInvalid)
 	}
+	if how == stock.PayLater {
+		// Only a business the seller lets pay later (its terms, mirrored).
+		var given bool
+		var name string
+		err := tx.QueryRow(ctx, `SELECT s.name, EXISTS (SELECT 1 FROM supplier_terms t WHERE t.tenant_id = p.tenant_id AND t.link_id = COALESCE(p.link_id, s.link_id))
+			FROM purchase_orders p JOIN suppliers s ON s.tenant_id = p.tenant_id AND s.id = p.supplier_id WHERE p.tenant_id = $1 AND p.id = $2`, buyer, id).Scan(&name, &given)
+		if err != nil {
+			return err
+		}
+		if !given {
+			return fmt.Errorf("%w: %s does not let you pay later; pay for this order now", ErrInvalid, name)
+		}
+	}
 	if how == stock.PayNow {
 		// Paid through its bill, which only a business using Money gets.
 		if on, err := areas.Enabled(ctx, tx, buyer, areas.Money); err != nil {
@@ -92,7 +105,7 @@ func PayNowOf(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID) (uuid.U
 // takes them in.
 func LockPayInvoiceTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref string) error {
 	o, err := GetOrderTx(ctx, tx, ref, false)
-	if err != nil || o.Pay == nil || o.InvoiceID == nil {
+	if err != nil || o.InvoiceID == nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `SELECT 1 FROM customer_invoices WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, seller, *o.InvoiceID)
@@ -523,6 +536,27 @@ func payOf(now *bool, p stock.Pay, refund []byte) (*stock.Pay, error) {
 	return &p, nil
 }
 
+// laterOf reads on whose terms an order is paid later: nil when it is paid
+// now, or nothing is to be said of it.
+func laterOf(o Order, terms, refund []byte) (*stock.Later, error) {
+	if o.Pay != nil || o.Delivery != nil || terms == nil && refund == nil {
+		return nil, nil
+	}
+	l := &stock.Later{NotGiven: terms == nil}
+	if terms != nil {
+		if err := json.Unmarshal(terms, l); err != nil {
+			return nil, err
+		}
+	}
+	if refund != nil {
+		l.Refund = &stock.PayRefund{}
+		if err := json.Unmarshal(refund, l.Refund); err != nil {
+			return nil, err
+		}
+	}
+	return l, nil
+}
+
 // mirroredPay is what of a seller's Pay the buyer's purchase order keeps:
 // never what the seller's wallet has.
 type mirroredPay struct {
@@ -535,16 +569,15 @@ type mirroredPay struct {
 	Missing    bool
 }
 
-func mirrorPay(p *stock.Pay) mirroredPay {
+func mirrorPay(o Order) mirroredPay {
 	var m mirroredPay
-	if p == nil {
-		return m
+	if p := o.Pay; p != nil {
+		m.By, m.PaidAt = p.By, p.PaidAt
+		if p.PaidHow != "" {
+			m.PaidHow = &p.PaidHow
+		}
 	}
-	m.By, m.PaidAt = p.By, p.PaidAt
-	if p.PaidHow != "" {
-		m.PaidHow = &p.PaidHow
-	}
-	if r := p.Refund; r != nil {
+	if r := o.Refund(); r != nil {
 		s := r.Status
 		if s == stock.RefundShort {
 			s = stock.RefundDue
@@ -552,6 +585,18 @@ func mirrorPay(p *stock.Pay) mirroredPay {
 		m.Status, m.Kobo, m.SentAt, m.ByHand, m.Missing = &s, &r.AmountKobo, r.SentAt, r.ByHand, r.Missing
 	}
 	return m
+}
+
+// Refund is what goes back to the buyer of the order's money, however it is
+// paid; nil when nothing does.
+func (o Order) Refund() *stock.PayRefund {
+	switch {
+	case o.Pay != nil:
+		return o.Pay.Refund
+	case o.Later != nil:
+		return o.Later.Refund
+	}
+	return nil
 }
 
 // billedAtAccept is whether the order's invoice is raised as it is

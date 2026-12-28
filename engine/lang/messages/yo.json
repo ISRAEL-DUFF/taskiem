@@ -8862,6 +8862,18 @@
       "text": "A ko san {reference}: {reason}",
       "reviewed": false
     },
+    "order.link.one_switch_title": {
+      "text": "Bọ́tìnnì kan fún gbogbo ìbéèrè-ọjà",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "Ẹ ń gba àwọn ìbéèrè-ọjà *{who}* fúnra wọn lónìí. Láti {day}, bọ́tìnnì kan nínú Orders settings yóò máa ṣe é fún gbogbo iṣẹ́-òwò. Ẹ tan án kí ó lè máa bá a lọ bẹ́ẹ̀.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Ẹ fi òpin sí *{who}* náà, tàbí kí ẹ yan No limit, bí bẹ́ẹ̀ kọ́ ìbéèrè-ọjà wọn yóò dúró dè yín.",
+      "reviewed": false
+    },
     "order.link.over_limit_note": {
       "text": "O n duro: aṣẹ yii kọja kirẹditi {limit} ti {business} fun ọ (o jẹ {owed}). San awọn owo-ipe rẹ, tabi beere ki wọn gba a.",
       "reviewed": false

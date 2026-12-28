@@ -80,8 +80,7 @@ func (s *Server) putOrderPlace(w http.ResponseWriter, r *http.Request) {
 			if err := auditTx(r, tx, "orders.auto_accept", id.String(), map[string]any{"on": *in.AutoAccept}); err != nil {
 				return err
 			}
-			// Linked businesses' orders to be paid now, waiting there
-			// (link_accept.go).
+			// Linked businesses' orders waiting there (link_accept.go).
 			if *in.AutoAccept {
 				if err := links.AcceptWaitingTx(r.Context(), tx, p.TenantID); err != nil {
 					return err

@@ -6,7 +6,7 @@ import { naira } from "./invoices";
 import { cmpTime } from "./stamp";
 import { whenWords } from "./time";
 import type { DealCard } from "./deals";
-import { payCard, type OrderPay, type OrderWaits } from "./orderpay";
+import { payCard, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 import type { Mention } from "./mentions";
 import type { FileFacts } from "./chatfiles";
 
@@ -97,6 +97,8 @@ export interface DocCard {
   note?: string;
   /** An order paid now: how its payment stood when the card was posted. */
   pay?: OrderPay;
+  /** An order paid later: on whose terms, when the card was posted. */
+  later?: OrderLater;
   /** A new order's, on the seller's side: why it waits for it. */
   waits?: OrderWaits;
   /** A receipt's card (doc receipt): the receipt. */

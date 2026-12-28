@@ -21,6 +21,30 @@ OrderPay? payOf(Map<String, dynamic> order) => switch (order['pay']) {
   _ => null,
 };
 
+/// On whose terms an order is paid later, where the seller lets the buyer;
+/// null on any other.
+OrderLater? laterOf(Map<String, dynamic> order) => switch (order['later']) {
+  final Map m => OrderLater.fromJson(m.cast<String, dynamic>()),
+  _ => null,
+};
+
+/// The money going back of an order: one paid as soon as it was accepted, or
+/// for what did not come of one whose bill was paid already.
+OrderPayRefund? _back0(OrderPay? p, OrderLater? l) => switch ((p?.refund, l?.refund)) {
+  (final r?, _) => r,
+  (_, final r?) => OrderPayRefund(amountKobo: r.amountKobo, status: r.status, byHand: r.byHand, missing: r.missing, sentAt: r.sentAt, shortKobo: r.shortKobo),
+  _ => null,
+};
+
+/// [_back0] off an order's JSON (a purchase, a trade order).
+OrderPayRefund? refundOf(Map<String, dynamic> order) => _back0(payOf(order), laterOf(order));
+
+/// [_back0] of a card.
+OrderPayRefund? cardRefund(LinkDocCard c) => _back0(c.pay, c.later);
+
+/// "within 30 days", said after who pays later; "" with no days agreed.
+String _within(int? days) => switch (days) { null => '', 0 => ', on the day of the invoice', 1 => ', within 1 day', _ => ', within $days days' };
+
 /// Until when, in words: "10:42 tomorrow", "18:00 today", "09:15 on Fri 14
 /// Oct".
 String byWords(DateTime by, DateTime now) {
@@ -87,6 +111,8 @@ String waitsWords(OrderWaits w, {bool named = false}) {
       return 'you have only $n ${(w.unit ?? '').trim().isEmpty ? '' : 'of '}$item left';
     case 'price':
       return 'they suggested another price';
+    case 'limit':
+      return 'they have no limit yet';
     case 'no_price':
       return '${item.isEmpty ? 'an item' : item} has no price';
     default:
@@ -101,17 +127,29 @@ OrderWaits? waitsOf(Map<String, dynamic> order) => switch (order['waits']) {
 };
 
 /// Money going back for what did not come: the order itself stands.
-bool _missing(LinkDocCard c) => c.pay?.refund?.missing == true;
+bool _missing(LinkDocCard c) => cardRefund(c)?.missing == true;
 
 /// News of that money alone, to the buyer: the order's own card before it
 /// keeps what can be done (All came).
 bool isMissingNews(LinkDocCard c) => c.doc == 'purchase' && _missing(c) && const {'refunded', 'refund_due', 'refund_by_hand'}.contains(c.event);
 
 /// Delivered, or the count agreed, with money to go back for the rest.
-bool _missingToGo(LinkDocCard c) => _order(c) && _missing(c) && c.pay!.refund!.status != 'sent' && (c.event == 'delivered' || c.event == 'agree');
+bool _missingToGo(LinkDocCard c) => _order(c) && _missing(c) && cardRefund(c)!.status != 'sent' && (c.event == 'delivered' || c.event == 'agree');
 
 /// The seller sends the money back itself, or sent it.
-bool _byHand(OrderPay p) => p.refund?.byHand == true || p.refund?.status == 'by_hand';
+bool _byHand(OrderPayRefund? r) => r?.byHand == true || r?.status == 'by_hand';
+
+/// A new order over what the buyer may owe, on its page: by how much, and
+/// what accepting it means.
+(String, String) overLimitWords(OrderLater? l) {
+  final over = l?.overKobo ?? 0, limit = l?.limitKobo;
+  if (l == null || over <= 0 || limit == null) return ('Past their credit limit', 'It waits for them to pay; you can still accept it.');
+  final left = l.leftKobo ?? 0;
+  return (
+    '${naira(over)} over their limit',
+    'So it waits for you. They have ${left > 0 ? '${naira(left)} left' : 'nothing left'} of ${naira(limit)}. Accept it and they pay${l.termsDays == null ? ' later' : _within(l.termsDays).replaceFirst(',', '')}.',
+  );
+}
 
 typedef AskWords = ({String title, String body, String ok});
 
@@ -131,16 +169,24 @@ bool _order(LinkDocCard c) => c.doc == 'order' || c.doc == 'purchase';
 
 /// Whether an older card's order has moved on: it no longer says what is
 /// still to do.
-bool _over(LinkDocCard card, LinkDocCard? current) => current?.pay != null && (current!.event != card.event || current.pay!.paidAt != card.pay?.paidAt);
+bool _over(LinkDocCard card, LinkDocCard? current) =>
+    current != null && (current.pay != null || current.later != null) && (current.event != card.event || current.pay?.paidAt != card.pay?.paidAt);
 
-int _back(LinkDocCard c) => c.pay?.refund?.amountKobo ?? c.amountKobo ?? 0;
+int _back(LinkDocCard c) => cardRefund(c)?.amountKobo ?? c.amountKobo ?? 0;
+
+const _moneyBack = {'refunded', 'refund_due', 'refund_by_hand', 'refund_short', 'refund_to_send'};
+
+/// What these words are of: an order paid as soon as it is accepted, or the
+/// news of money going back for what did not come of one paid later.
+bool _told(LinkDocCard c) => _order(c) && (c.pay != null || (_missing(c) && _moneyBack.contains(c.event)));
 
 /// The line of an order paid now, for a chat's list and a small line: "Ada's
 /// Kitchen paid for order P-7QX4KD"; null for any other card, and for the
 /// events told as any order's (ready, sent out, delivered).
 String? payLine(LinkDocCard card, String other) {
-  final p = card.pay;
-  if (p == null || !_order(card)) return null;
+  if (!_told(card)) return null;
+  final p = card.pay ?? _none;
+  final refund = cardRefund(card);
   final seller = card.doc == 'order';
   final ref = card.reference;
   final money = naira(_back(card));
@@ -167,12 +213,12 @@ String? payLine(LinkDocCard card, String other) {
     case 'refund_short' || 'refund_to_send':
       return 'You cancelled order $ref';
     case 'refunded':
-      final hand = _byHand(p);
+      final hand = _byHand(refund);
       if (seller) return hand ? 'You sent $money back to $other' : '$money went back to $other';
       return hand ? '$other sent $money back to you' : '$money is back in your wallet';
     case 'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed':
-      if (seller) return p.refund == null ? null : 'You cancelled order $ref';
-      if (p.refund == null) return p.paidAt != null ? null : '$other cancelled order $ref';
+      if (seller) return refund == null ? null : 'You cancelled order $ref';
+      if (refund == null) return p.paidAt != null ? null : '$other cancelled order $ref';
       return switch (card.event) {
         'cancel' => '$other cancelled order $ref',
         'cancel_agreed' => '$other agreed to cancel order $ref',
@@ -186,11 +232,20 @@ String? payLine(LinkDocCard card, String other) {
 /// once they pay. They have until 10:42 tomorrow"); null as [payLine].
 String? payLineSub(LinkDocCard card, String other, {LinkDocCard? current, required DateTime now}) {
   if (_missingToGo(card)) {
-    if (current?.pay?.refund?.status == 'sent') return card.amountKobo == null ? '' : naira(card.amountKobo!);
-    return card.doc == 'order' ? '${naira(_back(card))} goes back to $other for what did not come' : _toBuyer(card.pay!, naira(_back(card)), other);
+    if (_backSent(current)) return card.amountKobo == null ? '' : naira(card.amountKobo!);
+    return card.doc == 'order' ? '${naira(_back(card))} goes back to $other for what did not come' : _toBuyer(cardRefund(card), naira(_back(card)), other);
+  }
+  if (_paidLater(card, current) case final l?) {
+    return [
+      if (card.amountKobo != null) naira(card.amountKobo!),
+      if ((card.wasKobo ?? 0) > (card.amountKobo ?? 0)) 'was ${naira(card.wasKobo!)}',
+      l,
+      if (cardNote(card).isNotEmpty) '“${cardNote(card)}”',
+    ].join(' · ');
   }
   if (payLine(card, other) == null) return null;
-  final p = card.pay!;
+  final p = card.pay ?? _none;
+  final r = cardRefund(card);
   final seller = card.doc == 'order';
   final over = _over(card, current);
   final by = p.by == null || over ? '' : byWords(p.by!, now);
@@ -211,15 +266,63 @@ String? payLineSub(LinkDocCard card, String other, {LinkDocCard? current, requir
       return say(seller ? 'what you kept for it is back in your stock' : 'nobody owes anything');
     case 'cancel_asked':
       return seller ? say('they have paid') : 'If they agree, $money comes back to your wallet';
-    case 'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed' when p.refund != null:
-      return seller ? '$money goes back to $other' : (_byHand(p) ? '$other sends $money back to you' : '$money is on its way to your wallet');
+    case 'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed' when r != null:
+      return seller ? '$money goes back to $other' : (_byHand(r) ? '$other sends $money back to you' : '$money is on its way to your wallet');
     case 'refund_short' || 'refund_to_send':
       return money;
     case 'refunded':
-      return [_missing(card) ? 'For what did not come of order ${card.reference}' : 'For order ${card.reference}', if (p.refund?.sentAt != null) whenInWords(p.refund!.sentAt!, now)].join(' · ');
+      return [_missing(card) ? 'For what did not come of order ${card.reference}' : 'For order ${card.reference}', if (r?.sentAt != null) whenInWords(r!.sentAt!, now)].join(' · ');
     default:
       return say('nobody owes anything');
   }
+}
+
+const _none = OrderPay(how: 'later');
+
+/// The money for what did not come went already, as the order's newest card
+/// says.
+bool _backSent(LinkDocCard? current) => current != null && cardRefund(current)?.status == 'sent';
+
+/// An order paid later on terms the seller gives, on a card that says so: the
+/// words after its amount; null for any other.
+String? _paidLater(LinkDocCard card, LinkDocCard? current) {
+  final l = card.later;
+  if (l == null || l.notGiven == true || !_order(card) || card.pay != null) return null;
+  return switch (card.event) {
+    'accept' || 'auto_accepted' || 'change_accepted' => '${card.doc == 'order' ? 'they pay' : 'you pay'} later${_within(l.termsDays)}',
+    'ordered' => 'to pay later',
+    _ => null,
+  };
+}
+
+/// What a slip of an order paid later on terms the seller gives says; null
+/// for any other card, and for the events told as any order's.
+List<String>? _laterSlip(LinkDocCard card, LinkDocCard? current) {
+  final pays = _paidLater(card, current);
+  if (pays == null) return null;
+  final seller = card.doc == 'order';
+  if (card.event == 'ordered') {
+    if (!seller) return const ['You sent it, to pay later'];
+    // Moved on since: it waits for nothing here.
+    final moved = current != null && current.event != card.event;
+    final over = card.later!.overKobo ?? 0;
+    final why = moved
+        ? ''
+        : over > 0
+        ? 'it is ${naira(over)} over their limit'
+        : card.waits == null
+        ? ''
+        : waitsWords(card.waits!);
+    return ['They sent it, to pay later', if (why.isNotEmpty) 'It waits for you: $why'];
+  }
+  return [
+    switch (card.event) {
+      'change_accepted' => seller ? 'They accepted the change' : 'You accepted the change',
+      'auto_accepted' when seller => 'Accepted by itself',
+      _ => seller ? 'You accepted it' : 'They accepted it',
+    },
+    '${pays[0].toUpperCase()}${pays.substring(1)}',
+  ];
 }
 
 /// What a slip of an order paid now says, a line each (the drawing's
@@ -230,17 +333,18 @@ List<String>? paySlipLines(LinkDocCard card, String other, {LinkDocCard? current
     final money = naira(_back(card));
     final given = card.event == 'delivered';
     // Gone since: the slip after it says so.
-    if (current?.pay?.refund?.status == 'sent') return [card.doc == 'order' ? (given ? 'You delivered it' : 'You agreed their count') : (given ? 'They delivered it' : 'They agreed your count')];
+    if (_backSent(current)) return [card.doc == 'order' ? (given ? 'You delivered it' : 'You agreed their count') : (given ? 'They delivered it' : 'They agreed your count')];
     if (card.doc == 'order') return [given ? 'You delivered it' : 'You agreed their count', '$money goes back to them for what did not come'];
-    return [given ? 'They delivered it' : 'They agreed your count', _toBuyer(card.pay!, money, 'They')];
+    return [given ? 'They delivered it' : 'They agreed your count', _toBuyer(cardRefund(card), money, 'They')];
   }
+  if (_laterSlip(card, current) case final l?) return l;
   if (payLine(card, other) == null) return null;
-  final p = card.pay!;
+  final p = card.pay ?? _none;
   final seller = card.doc == 'order';
   final over = _over(card, current);
   final by = p.by == null || over ? '' : byWords(p.by!, now);
   final money = naira(_back(card));
-  final r = p.refund;
+  final r = cardRefund(card);
   final missing = _missing(card);
   switch (card.event) {
     case 'ordered':
@@ -274,16 +378,16 @@ List<String>? paySlipLines(LinkDocCard card, String other, {LinkDocCard? current
     case 'refunded':
       final when = r?.sentAt == null ? '' : whenWords(r!.sentAt!, now);
       return [
-        if (seller) _byHand(p) ? 'You sent $money back to them' : '$money went back to them from your wallet' else _byHand(p) ? 'They sent $money back to you' : '$money is back in your wallet',
+        if (seller) _byHand(r) ? 'You sent $money back to them' : '$money went back to them from your wallet' else _byHand(r) ? 'They sent $money back to you' : '$money is back in your wallet',
         if (missing) ['For what did not come', if (r?.sentAt != null) whenInWords(r!.sentAt!, now)].join(' · ') else if (when.isNotEmpty) when,
       ];
     case 'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed':
       if (r == null) return const ['They cancelled it', 'Nobody owes anything'];
-      if (missing) return ['Not all of it came', seller ? '$money goes back to them' : _toBuyer(p, money, 'They', said: false)];
+      if (missing) return ['Not all of it came', seller ? '$money goes back to them' : _toBuyer(r, money, 'They', said: false)];
       if (seller) return ['You cancelled it', '$money goes back to them'];
       return [
         switch (card.event) { 'cancel' => 'They cancelled it', 'cancel_agreed' => 'They agreed to cancel it', _ => 'It is cancelled' },
-        _byHand(p) ? 'They send $money back to you' : '$money is on its way to your wallet',
+        _byHand(r) ? 'They send $money back to you' : '$money is on its way to your wallet',
       ];
   }
   return null;
@@ -291,9 +395,9 @@ List<String>? paySlipLines(LinkDocCard card, String other, {LinkDocCard? current
 
 /// The money on its way to the buyer for what did not come ([said] false: a
 /// line above says what for); [who] sends it.
-String _toBuyer(OrderPay p, String money, String who, {bool said = true}) {
+String _toBuyer(OrderPayRefund? r, String money, String who, {bool said = true}) {
   final what = said ? ' for what did not come' : '';
-  if (_byHand(p)) return '$who ${who == 'They' ? 'send' : 'sends'} $money back to you$what';
+  if (_byHand(r)) return '$who ${who == 'They' ? 'send' : 'sends'} $money back to you$what';
   return '$money$what is on its way to your wallet';
 }
 
@@ -303,25 +407,28 @@ typedef PayStatus = ({String word, CardTone tone, int? step, List<String> steps}
 /// for any other card, and for the events before it is accepted that any
 /// order has (a change, an offer).
 PayStatus? payStatus(LinkDocCard card) {
+  if (!_told(card)) return null;
   final p = card.pay;
-  if (p == null || !_order(card)) return null;
+  final r = cardRefund(card);
   final seller = card.doc == 'order';
   PayStatus at(String word, CardTone tone, int step) => (word: word, tone: tone, step: step, steps: paySteps);
   PayStatus over(String word, CardTone tone) => (word: word, tone: tone, step: null, steps: paySteps);
   // For what did not come: the order stands where it was, delivered.
   if (_missing(card)) {
+    PayStatus there(String word, CardTone tone) => p != null ? at(word, tone, 4) : (word: word, tone: tone, step: 3, steps: orderSteps);
     switch (card.event) {
       case 'refund_short':
-        return at('Refund waiting', CardTone.danger, 4);
+        return there('Refund waiting', CardTone.danger);
       case 'refund_to_send':
-        return at('Refund to send', CardTone.warn, 4);
+        return there('Refund to send', CardTone.warn);
       case 'refunded':
-        return at('Refunded', CardTone.lime, 4);
+        return there('Refunded', CardTone.lime);
       case 'refund_due' || 'refund_by_hand':
-        return at('Not all came', CardTone.warn, 4);
+        return there('Not all came', CardTone.warn);
     }
   }
-  PayStatus back(String word, CardTone tone, int step) => _byHand(p) ? over(word, tone) : (word: word, tone: tone, step: step, steps: refundSteps(seller));
+  if (p == null) return null;
+  PayStatus back(String word, CardTone tone, int step) => _byHand(r) ? over(word, tone) : (word: word, tone: tone, step: step, steps: refundSteps(seller));
   return switch (card.event) {
     'ordered' => seller ? at('New', CardTone.lime, 0) : at('Placed', CardTone.plain, 0),
     'accept' || 'auto_accepted' || 'change_accepted' => p.paidAt != null ? at('Paid', CardTone.lime, 2) : at(seller ? 'Not paid yet' : 'To pay', CardTone.warn, 1),
@@ -338,7 +445,7 @@ PayStatus? payStatus(LinkDocCard card) {
     'refund_short' => back('Refund waiting', CardTone.danger, 0),
     'refund_to_send' => over('Refund to send', CardTone.warn),
     'refunded' => back('Refunded', CardTone.lime, 2),
-    'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed' => p.refund != null ? back('Cancelled', CardTone.plain, 1) : over('Cancelled', CardTone.plain),
+    'refund_due' || 'refund_by_hand' || 'cancel' || 'cancel_agreed' => r != null ? back('Cancelled', CardTone.plain, 1) : over('Cancelled', CardTone.plain),
     _ => null,
   };
 }

@@ -4932,7 +4932,7 @@ class LinkMessageAttachment {
 }
 
 class LinkDocCard {
-  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.pay, this.receipt, required this.reference, this.waits, this.wasKobo});
+  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.later, this.note, this.pay, this.receipt, required this.reference, this.waits, this.wasKobo});
 
   final int? amountKobo;
   final ClaimCard? claim;
@@ -4948,6 +4948,7 @@ class LinkDocCard {
   final String event;
   /// Our document's id or number, to open it
   final String? id;
+  final OrderLater? later;
   /// On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer"
   /// (the seller's side), "You paid ₦1,400 by transfer" (the buyer's); on a
   /// credit card, what happened to the money.
@@ -4968,6 +4969,7 @@ class LinkDocCard {
         doc: j['doc'] as String,
         event: j['event'] as String,
         id: j['id'] == null ? null : j['id'] as String,
+        later: j['later'] == null ? null : OrderLater.fromJson(j['later'] as Map<String, dynamic>),
         note: j['note'] == null ? null : j['note'] as String,
         pay: j['pay'] == null ? null : OrderPay.fromJson(j['pay'] as Map<String, dynamic>),
         receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
@@ -4984,6 +4986,7 @@ class LinkDocCard {
         'doc': doc,
         'event': event,
         'id': ?id,
+        'later': ?later?.toJson(),
         'note': ?note,
         'pay': ?pay?.toJson(),
         'receipt': ?receipt?.toJson(),
@@ -5126,6 +5129,81 @@ class LinkDocCardDealStepsItem {
         'by': by,
         'total_kobo': totalKobo,
         'who': ?who,
+      };
+}
+
+/// On whose terms an order between linked businesses is paid later, when the
+/// seller lets the buyer (docs/spec/business-links.md, 16.11); absent on one
+/// paid now, or when it does not
+class OrderLater {
+  const OrderLater({this.leftKobo, this.limitKobo, this.needsLimit, this.notGiven, this.overKobo, this.refund, this.termsDays});
+
+  /// On a new order over the limit, what was left of it before the order (the
+  /// seller's side only)
+  final int? leftKobo;
+  /// What the buyer may owe (the seller's side only)
+  final int? limitKobo;
+  /// The seller has chosen neither a limit nor No limit yet (its side only)
+  final bool? needsLimit;
+  /// The seller lets the buyer pay later no more; here for refund
+  final bool? notGiven;
+  /// By how much the order goes over the limit (the seller's side only)
+  final int? overKobo;
+  /// What goes back of its bill, paid already, for what did not come (as
+  /// OrderPay's)
+  final OrderLaterRefund? refund;
+  /// The days there are to pay, from the invoice's
+  final int? termsDays;
+
+  factory OrderLater.fromJson(Map<String, dynamic> j) => OrderLater(
+        leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
+        limitKobo: j['limit_kobo'] == null ? null : (j['limit_kobo'] as num).toInt(),
+        needsLimit: j['needs_limit'] == null ? null : j['needs_limit'] as bool,
+        notGiven: j['not_given'] == null ? null : j['not_given'] as bool,
+        overKobo: j['over_kobo'] == null ? null : (j['over_kobo'] as num).toInt(),
+        refund: j['refund'] == null ? null : OrderLaterRefund.fromJson(j['refund'] as Map<String, dynamic>),
+        termsDays: j['terms_days'] == null ? null : (j['terms_days'] as num).toInt(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'left_kobo': ?leftKobo,
+        'limit_kobo': ?limitKobo,
+        'needs_limit': ?needsLimit,
+        'not_given': ?notGiven,
+        'over_kobo': ?overKobo,
+        'refund': ?refund?.toJson(),
+        'terms_days': ?termsDays,
+      };
+}
+
+/// What goes back of its bill, paid already, for what did not come (as
+/// OrderPay's)
+class OrderLaterRefund {
+  const OrderLaterRefund({required this.amountKobo, this.byHand, this.missing, this.sentAt, this.shortKobo, required this.status});
+
+  final int amountKobo;
+  final bool? byHand;
+  final bool? missing;
+  final DateTime? sentAt;
+  final int? shortKobo;
+  final String status;
+
+  factory OrderLaterRefund.fromJson(Map<String, dynamic> j) => OrderLaterRefund(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        byHand: j['by_hand'] == null ? null : j['by_hand'] as bool,
+        missing: j['missing'] == null ? null : j['missing'] as bool,
+        sentAt: j['sent_at'] == null ? null : DateTime.parse(j['sent_at'] as String),
+        shortKobo: j['short_kobo'] == null ? null : (j['short_kobo'] as num).toInt(),
+        status: j['status'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'by_hand': ?byHand,
+        'missing': ?missing,
+        'sent_at': ?sentAt?.toUtc().toIso8601String(),
+        'short_kobo': ?shortKobo,
+        'status': status,
       };
 }
 
@@ -5282,9 +5360,10 @@ class OrderWaits {
   /// How many of item are left (stock)
   final int? left;
   final String? unit;
-  /// later, it will be paid later; price, the buyer suggested another price;
-  /// no_price, item has no price; stock, it asks for more of item than the
-  /// seller has left
+  /// later, it would be paid later and the seller has not let the buyer; limit,
+  /// the buyer pays later with neither a limit nor No limit chosen; price, the
+  /// buyer suggested another price; no_price, item has no price; stock, it asks
+  /// for more of item than the seller has left
   final String why;
 
   factory OrderWaits.fromJson(Map<String, dynamic> j) => OrderWaits(
@@ -23987,10 +24066,16 @@ class AskBillTransferRequest {
 }
 
 class Bill {
-  const Bill({required this.allowPartPayments, required this.amountKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, this.order, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payBy, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
+  const Bill({required this.allowPartPayments, required this.amountKobo, this.backAt, this.backByHand, this.backKobo, required this.createdAt, required this.declaredPaidKobo, required this.disputed, required this.dueKobo, this.dueOn, this.dueTime, required this.id, required this.lines, required this.link, required this.mirroredAt, this.offAt, this.offKobo, this.order, required this.paidKobo, this.payAccountNumber, this.payBankName, this.payBy, this.payLink, this.payNow, required this.payingKobo, this.pending, required this.reference, required this.sentKobo, required this.status, required this.supplier, required this.supplierName, this.transfer, required this.uncountedKobo, this.waysToPay});
 
   final bool allowPartPayments;
   final int amountKobo;
+  final DateTime? backAt;
+  /// The supplier sent some of back_kobo itself, not from its wallet to yours
+  final bool? backByHand;
+  /// What the supplier gave back of it, paid already, for items that did not
+  /// come (amount_kobo is without it)
+  final int? backKobo;
   final DateTime createdAt;
   /// What the business says it paid outside Taskiem; its own figure
   final int declaredPaidKobo;
@@ -24006,6 +24091,10 @@ class Bill {
   final List<Map<String, dynamic>> lines;
   final String link;
   final DateTime mirroredAt;
+  final DateTime? offAt;
+  /// What came off it, not paid yet, for items that did not come (amount_kobo
+  /// is without it)
+  final int? offKobo;
   /// Our purchase order it is for, when it is an order to be paid now
   final String? order;
   /// What the supplier's match has counted paid
@@ -24058,6 +24147,9 @@ class Bill {
   factory Bill.fromJson(Map<String, dynamic> j) => Bill(
         allowPartPayments: j['allow_part_payments'] as bool,
         amountKobo: (j['amount_kobo'] as num).toInt(),
+        backAt: j['back_at'] == null ? null : DateTime.parse(j['back_at'] as String),
+        backByHand: j['back_by_hand'] == null ? null : j['back_by_hand'] as bool,
+        backKobo: j['back_kobo'] == null ? null : (j['back_kobo'] as num).toInt(),
         createdAt: DateTime.parse(j['created_at'] as String),
         declaredPaidKobo: (j['declared_paid_kobo'] as num).toInt(),
         disputed: j['disputed'] as bool,
@@ -24068,6 +24160,8 @@ class Bill {
         lines: (j['lines'] as List).map((e) => e as Map<String, dynamic>).toList(),
         link: j['link'] as String,
         mirroredAt: DateTime.parse(j['mirrored_at'] as String),
+        offAt: j['off_at'] == null ? null : DateTime.parse(j['off_at'] as String),
+        offKobo: j['off_kobo'] == null ? null : (j['off_kobo'] as num).toInt(),
         order: j['order'] == null ? null : j['order'] as String,
         paidKobo: (j['paid_kobo'] as num).toInt(),
         payAccountNumber: j['pay_account_number'] == null ? null : j['pay_account_number'] as String,
@@ -24090,6 +24184,9 @@ class Bill {
   Map<String, dynamic> toJson() => {
         'allow_part_payments': allowPartPayments,
         'amount_kobo': amountKobo,
+        'back_at': ?backAt?.toUtc().toIso8601String(),
+        'back_by_hand': ?backByHand,
+        'back_kobo': ?backKobo,
         'created_at': createdAt.toUtc().toIso8601String(),
         'declared_paid_kobo': declaredPaidKobo,
         'disputed': disputed,
@@ -24100,6 +24197,8 @@ class Bill {
         'lines': lines.map((e) => e).toList(),
         'link': link,
         'mirrored_at': mirroredAt.toUtc().toIso8601String(),
+        'off_at': ?offAt?.toUtc().toIso8601String(),
+        'off_kobo': ?offKobo,
         'order': ?order,
         'paid_kobo': paidKobo,
         'pay_account_number': ?payAccountNumber,
@@ -27648,7 +27747,7 @@ class SetPurchaseLineResponse {
 }
 
 class PurchaseOrder {
-  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.pay, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
+  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, required this.draftedBy, required this.id, this.invoicedAt, this.later, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.pay, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo});
 
   final Object? approvedBy;
   /// We asked the linked supplier to cancel it after it accepted
@@ -27672,6 +27771,7 @@ class PurchaseOrder {
   final String id;
   /// The linked supplier raised the order's invoice (mirrored)
   final DateTime? invoicedAt;
+  final OrderLater? later;
   final List<PurchaseLine> lines;
   /// Sent to a linked supplier, through this link (business links L2)
   final String? linkId;
@@ -27717,6 +27817,7 @@ class PurchaseOrder {
         draftedBy: j['drafted_by'] as String,
         id: j['id'] as String,
         invoicedAt: j['invoiced_at'] == null ? null : DateTime.parse(j['invoiced_at'] as String),
+        later: j['later'] == null ? null : OrderLater.fromJson(j['later'] as Map<String, dynamic>),
         lines: (j['lines'] as List).map((e) => PurchaseLine.fromJson(e as Map<String, dynamic>)).toList(),
         linkId: j['link_id'] == null ? null : j['link_id'] as String,
         note: j['note'] == null ? null : j['note'] as String,
@@ -27755,6 +27856,7 @@ class PurchaseOrder {
         'drafted_by': draftedBy,
         'id': id,
         'invoiced_at': ?invoicedAt?.toUtc().toIso8601String(),
+        'later': ?later?.toJson(),
         'lines': lines.map((e) => e.toJson()).toList(),
         'link_id': ?linkId,
         'note': ?note,

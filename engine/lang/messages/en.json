@@ -10449,6 +10449,21 @@
       "reviewed": true,
       "context": "Pay pressed on a bill in chat, refused; {reason} is the plain reason (not set up, already under way, no account number)"
     },
+    "order.link.one_switch_title": {
+      "text": "One switch for every order",
+      "reviewed": true,
+      "context": "A seller who accepts some businesses' orders by themselves is told one switch will do it for every business; the title"
+    },
+    "order.link.one_switch": {
+      "text": "You accept orders from *{who}* by themselves today. From {day}, one switch in Orders settings does it for every business. Turn it on to keep it that way.",
+      "reviewed": true,
+      "context": "A seller whose own setting accepts {who}'s orders by themselves is told that from {day} the one switch in Orders settings does it for every business"
+    },
+    "order.link.one_switch_limit": {
+      "text": "Set a limit for *{who}* too, or choose No limit, or their orders wait for you.",
+      "reviewed": true,
+      "context": "Added to order.link.one_switch: {who} pays later with no limit chosen"
+    },
     "order.link.over_limit_note": {
       "text": "Waiting: this order takes you past the {limit} credit {business} gives you (you owe {owed}). Pay your bills, or ask them to accept it.",
       "reviewed": true,

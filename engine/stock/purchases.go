@@ -627,6 +627,9 @@ type Purchase struct {
 	// (business-links.md, "Paying for an order now"): nil for an order on
 	// the seller's terms.
 	Pay *Pay `json:"pay,omitempty"`
+	// Later is on whose terms it is paid later, when a linked supplier lets
+	// us pay later; nil when it is paid now, or does not.
+	Later *Later `json:"later,omitempty"`
 }
 
 // How an order between linked businesses is paid: right after the seller
@@ -677,6 +680,27 @@ type PayRefund struct {
 	Missing bool `json:"missing,omitempty"`
 }
 
+// Later is on whose terms an order is paid later, when the seller lets the
+// buyer (Pay is for one paid now), as either side sees it.
+type Later struct {
+	// TermsDays is how long after its invoice it is to be paid; nil, none said.
+	TermsDays *int `json:"terms_days,omitempty"`
+	// LimitKobo is what the buyer may owe; NeedsLimit: the seller has chosen
+	// neither a limit nor No limit yet, so its orders wait.
+	LimitKobo  *int64 `json:"limit_kobo,omitempty"`
+	NeedsLimit bool   `json:"needs_limit,omitempty"`
+	// LeftKobo is what was left of the limit before a new order that goes
+	// over it, and OverKobo by how much it does.
+	LeftKobo *int64 `json:"left_kobo,omitempty"`
+	OverKobo *int64 `json:"over_kobo,omitempty"`
+	// NotGiven: the seller lets the buyer pay later no more; here only for
+	// Refund.
+	NotGiven bool `json:"not_given,omitempty"`
+	// Refund is what goes back of its bill, paid already, for what did not
+	// come.
+	Refund *PayRefund `json:"refund,omitempty"`
+}
+
 // Proposed reports whether a linked supplier drafted the order for us,
 // waiting for our Confirm (docs/spec/business-links.md §7).
 func (x Purchase) Proposed() bool {
@@ -703,11 +727,12 @@ const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.
 	o.offer, o.deal_history, o.deal_until,
 	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place,
 	o.pay = 'now', o.pay_by, o.pay_paid_at, COALESCE(o.pay_paid_how, ''), o.pay_bill,
-	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand, o.refund_missing`
+	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand, o.refund_missing,
+	(SELECT jsonb_build_object('terms_days', t.terms_days) FROM supplier_terms t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id)`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
-	var change, short []byte
+	var change, short, terms []byte
 	var now *bool
 	pay, back := Pay{How: PayNow}, PayRefund{}
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
@@ -715,7 +740,7 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
 		&x.Offer, &x.DealHistory, &x.DealUntil,
 		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing, &terms)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}
@@ -730,6 +755,17 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 			pay.Refund = &back
 		}
 		pay.Unpaid = x.Status == Cancelled && pay.PaidAt == nil && pay.Refund == nil && pay.By != nil && x.CancelledAt != nil && !x.CancelledAt.Before(*pay.By)
+	} else if terms != nil || back.Status != "" {
+		// Paid later, on the terms the supplier gives us.
+		x.Later = &Later{NotGiven: terms == nil}
+		if terms != nil {
+			if err := json.Unmarshal(terms, x.Later); err != nil {
+				return x, err
+			}
+		}
+		if back.Status != "" {
+			x.Later.Refund = &back
+		}
 	}
 	if change != nil {
 		if err := json.Unmarshal(change, &x.Change); err != nil {

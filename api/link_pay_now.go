@@ -96,13 +96,25 @@ func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, 
 		if x.Status == "paid" || ctx.Value(partBackKey{}) != nil {
 			return nil
 		}
-		id, ok, err := links.PayNowOf(ctx, tx, tenant, x.ID)
-		if err != nil || !ok {
-			return err
-		}
 		var entry *uuid.UUID
 		if err := tx.QueryRow(ctx, `SELECT entry_id FROM customer_invoice_payments WHERE tenant_id = $1 AND id = $2`, tenant, part).Scan(&entry); err != nil {
 			return err
+		}
+		id, ok, err := links.PayNowOf(ctx, tx, tenant, x.ID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			// Of an order paid later: what of it was still to go back for what
+			// did not come is only never owed now.
+			order, missing, err := links.MissingUndoneTx(ctx, tx, tenant, x.ID, entry)
+			if err != nil || missing <= 0 {
+				return err
+			}
+			if _, _, err := lessMissingTx(ctx, tx, inv, tenant, x.ID, order, missing, by); err != nil {
+				return err
+			}
+			return links.MissingOffTx(ctx, tx, order, missing)
 		}
 		closed, missing, err := links.UnpaidAgainTx(ctx, tx, tenant, x.ID, entry)
 		if err != nil {
@@ -110,7 +122,8 @@ func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, 
 		}
 		if missing > 0 {
 			// What did not come was to go back; now it is only never owed.
-			return lessMissingTx(ctx, tx, inv, tenant, x.ID, id, missing, by)
+			_, _, err := lessMissingTx(ctx, tx, inv, tenant, x.ID, id, missing, by)
+			return err
 		}
 		if !closed {
 			return nil
@@ -593,7 +606,7 @@ func partBackTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, m *matc
 	} else if err := undoRecordedTx(again, tx, inv, r.Seller, *r.Invoice); err != nil {
 		return err
 	}
-	if err := lessMissingTx(ctx, tx, inv, r.Seller, *r.Invoice, r.Order, r.AmountKobo, "system:link-orders"); err != nil {
+	if _, _, err := lessMissingTx(ctx, tx, inv, r.Seller, *r.Invoice, r.Order, r.AmountKobo, "system:link-orders"); err != nil {
 		return err
 	}
 	if left := paid - r.AmountKobo; left > 0 && len(parts) > 0 {
@@ -623,25 +636,26 @@ func partBackTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, m *matc
 }
 
 // lessMissingTx takes what did not come off an order's invoice, in the
-// seller's scope; the whole of it, and the invoice is void.
-func lessMissingTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, seller, invoice, order uuid.UUID, kobo int64, actor string) error {
+// seller's scope; the whole of it, and the invoice is void. It answers the
+// invoice, and whether what is left of it is paid by it.
+func lessMissingTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, seller, invoice, order uuid.UUID, kobo int64, actor string) (invoicing.Invoice, bool, error) {
 	var ref string
 	if err := tx.QueryRow(ctx, `SELECT purchase_reference FROM link_orders WHERE tenant_id = $1 AND order_id = $2`, seller, order).Scan(&ref); err != nil {
-		return err
+		return invoicing.Invoice{}, false, err
 	}
 	x, err := inv.Get(ctx, tx, seller, invoice.String())
 	if err != nil || x.Status == "void" {
-		return err
+		return x, false, err
 	}
 	if x.TotalKobo-kobo < 100 {
-		if _, err := inv.Void(ctx, tx, seller, invoice.String(), "Nothing of order "+ref+" came", actor); err != nil {
-			return err
+		if x, err = inv.Void(ctx, tx, seller, invoice.String(), "Nothing of order "+ref+" came", actor); err != nil {
+			return x, false, err
 		}
-		return invoicing.CloseAccounts(ctx, tx, seller, &invoice, nil, "cancelled", "")
+		return x, false, invoicing.CloseAccounts(ctx, tx, seller, &invoice, nil, "cancelled", "")
 	}
-	_, err = inv.Amend(ctx, tx, seller, invoice.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
+	a, err := inv.Amend(ctx, tx, seller, invoice.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
 		Description: "Did not come: " + ref, AmountKobo: kobo, Reason: "Not all of order " + ref + " came"}, actor)
-	return err
+	return a.Invoice, a.Became, err
 }
 
 // handRefundedTx records the money of a cancelled order the seller sent
@@ -789,15 +803,15 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 		words += "_missing"
 	}
 	s.background(ctx, "linked order refund", func(ctx context.Context) {
-		var pay *stock.Pay
+		var o links.Order
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{r.Seller}, func(tx pgx.Tx) error {
-			o, err := links.GetOrderTx(ctx, tx, r.Order.String(), false)
-			pay = o.Pay
+			var err error
+			o, err = links.GetOrderTx(ctx, tx, r.Order.String(), false)
 			return err
 		})
 		amount := r.AmountKobo
 		card := s.postCards(ctx, r.Link, cardSide{tenant: r.Seller, mine: true, card: links.DocCard{Doc: links.DocOrder, Event: event, Reference: r.Reference,
-			ID: r.Order.String(), AmountKobo: &amount, Pay: pay}})
+			ID: r.Order.String(), AmountKobo: &amount, Pay: o.Pay, Later: o.Later}})
 		s.tellHoldersSent(ctx, r.Seller, []string{PermStorefrontManage}, "order:"+r.Reference+":"+event, "/trade-orders/"+r.Order.String(),
 			func(l lang.Tag) (string, string) {
 				args := []string{"to", whatsapp.SafeText(r.BuyerName), "reference", r.Reference, "amount", storefront.FormatNaira(amount), "short", storefront.FormatNaira(short)}
@@ -806,7 +820,8 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 	})
 }
 
-// payTold is what people are told of an order to be paid now: nil for any
+// payTold is what people are told of an order to be paid now, or of the money
+// going back of one paid later (pay then holds only its refund): nil for any
 // other order.
 type payTold struct {
 	amount string
@@ -826,15 +841,18 @@ func (s *Server) payNowTold(ctx context.Context, t links.Told) *payTold {
 		var err error
 		o, err = links.GetOrderTx(ctx, tx, t.Order.String(), false)
 		return err
-	}); err != nil || o.Pay == nil {
+	}); err != nil || o.Pay == nil && o.Refund() == nil {
 		return nil
 	}
 	x := &payTold{pay: o.Pay, buyer: o.BuyerName, amount: storefront.FormatNaira(orderTotal(o.Lines) + o.DeliveryKobo)}
-	if r := o.Pay.Refund; r != nil {
+	if x.pay == nil {
+		x.pay = &stock.Pay{How: stock.PayLater, Refund: o.Refund()}
+	}
+	if r := o.Refund(); r != nil {
 		x.amount = storefront.FormatNaira(r.AmountKobo)
 	}
-	if o.Pay.By != nil {
-		x.by = o.Pay.By.In(storefront.Lagos).Format("2 Jan, 15:04")
+	if x.pay.By != nil {
+		x.by = x.pay.By.In(storefront.Lagos).Format("2 Jan, 15:04")
 	}
 	return x
 }

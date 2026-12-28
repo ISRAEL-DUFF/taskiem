@@ -55,6 +55,9 @@ type DocCard struct {
 	// Pay is how an order's card is paid, when the buyer chose to pay now,
 	// as this side saw it then (paynow.go).
 	Pay *stock.Pay `json:"pay,omitempty"`
+	// Later is on whose terms it is paid later, for a business the seller
+	// lets pay later, as this side sees it, and its money going back.
+	Later *stock.Later `json:"later,omitempty"`
 	// Waits is why a new order's card (ordered) says it waits for the
 	// seller, on its side, where it accepts orders by themselves (accept.go).
 	Waits *Waits `json:"waits,omitempty"`

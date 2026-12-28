@@ -9120,6 +9120,18 @@
       "text": "{reference} no pay: {reason}",
       "reviewed": false
     },
+    "order.link.one_switch_title": {
+      "text": "One switch for all di orders",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "You dey accept orders from *{who}* by themselves today. From {day}, one switch for Orders settings go do am for every business. On am make e continue like that.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Set limit for *{who}* too, or choose No limit, or their orders go wait for you.",
+      "reviewed": false
+    },
     "order.link.over_limit_note": {
       "text": "E dey wait: this order pass the {limit} credit wey {business} give you (you owe {owed}). Pay your bills, or ask dem make dem accept am.",
       "reviewed": false

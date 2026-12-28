@@ -225,6 +225,9 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}); err != nil {
 		s.Logger.Warn("links: noting an order's credit", "tenant", seller, "err", err)
 	}
+	if !c.Over && !c.Given {
+		return // no limit to be within any more: it only waits for the seller
+	}
 	key := "credit:" + o.ID.String() + ":" + map[bool]string{true: "over", false: "within"}[c.Over]
 	s.tellHoldersSent(ctx, o.Buyer, []string{PermInvoiceManage}, key, "/bills", func(l lang.Tag) (string, string) {
 		if c.Over {
@@ -245,18 +248,16 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}, nil, nil)
 }
 
-// creditAgain checks an order over the limit again (the worker, hourly):
-// within it now, the flag clears, both sides are told, and an order the
-// seller accepts by itself is accepted.
+// creditAgain checks an order over the limit again (the worker, hourly, and
+// as the seller changes what its buyer may owe): within it now, the flag
+// clears, both sides are told, and an order the seller accepts by itself is
+// accepted.
 func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
 	c, o := s.creditCheck(ctx, seller, id.String())
-	if o == nil || c.Over || !c.Changed {
+	if o == nil || c.Over || !links.AsProposed(o.Lines) {
 		return nil
 	}
-	if links.AsProposed(o.Lines) {
-		s.acceptByItself(ctx, seller, *o)
-	}
-	return nil
+	return s.acceptWaiting(ctx, seller, id)
 }
 
 // linkStatement is GET /v1/links/{id}/statement: the link's statement for

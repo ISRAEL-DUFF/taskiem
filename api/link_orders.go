@@ -46,6 +46,7 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/trade-orders/{id}/lines/{line}/item", s.setTradeLineItem)
 	r.With(s.need(PermLinkManage)).Get("/links/{id}/trade", s.getLinkTrade)
 	r.With(s.need(PermLinkManage), s.tenantWide).Put("/links/{id}/trade", s.putLinkTrade)
+	r.With(s.need(PermLinkManage)).Get("/pay-later", s.listPayLater) // link_pay_later.go
 	r.With(s.need(PermInvoiceRead)).Get("/links/{id}/statement", s.linkStatement)
 	r.With(manage, s.tenantWide).Put("/stock/suppliers/{id}/link", s.linkSupplier)
 	r.With(manage).Get("/stock/deliver-to", s.getDeliverTo)
@@ -130,6 +131,9 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if out.Order.Waits, err = links.WaitsTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order); err != nil {
+			return err
+		}
+		if err = links.FillLaterTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &out.Order); err != nil {
 			return err
 		}
 		if out.Order.Delivery != nil && s.Store != nil {
@@ -308,7 +312,7 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 	var amended invoicing.Invoice
 	toPay := false
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		if step == links.StepCancel {
+		if step == links.StepCancel || step == links.StepAgree || step == links.StepDelivered {
 			if err := links.LockPayInvoiceTx(ctx, tx, tenant, ref); err != nil {
 				return err
 			}
@@ -331,24 +335,28 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 				return err
 			}
 		}
-		// Agreeing a short count of an order invoiced already takes what
-		// was billed and did not come off the invoice. (Of an order paid
-		// before it went, it goes back: MissingRefundsTx, below.)
+		// What was billed and did not come, once the seller says fewer were
+		// delivered or agrees the buyer's count: of an order paid before it
+		// went it goes back; of any other it comes off what is still owed,
+		// and what was paid already goes back.
 		paidNow := cur.Pay != nil && cur.Pay.PaidAt != nil
-		if step == links.StepAgree && !paidNow && cur.InvoiceID != nil && cur.ShortAgreedAt == nil && cur.ShortAt != nil && cur.ShortKobo() > 0 && s.Invoices != nil {
-			a, err := s.Invoices.Amend(ctx, tx, tenant, cur.InvoiceID.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
-				Description: "Not all came: " + cur.Reference, AmountKobo: cur.ShortKobo(), Reason: "Agreed with " + cur.BuyerName + "'s count of what came"}, actor)
-			if err != nil && !errors.Is(err, invoicing.ErrState) {
+		missing := func() error {
+			var err error
+			if o, err = links.GetOrderTx(ctx, tx, cur.ID.String(), false); err != nil {
 				return err
 			}
-			became, amended = a.Became, a.Invoice
+			if paidNow {
+				return links.MissingRefundsTx(ctx, tx, tenant, o)
+			}
+			amended, became, err = s.missingLaterTx(ctx, tx, tenant, o, actor)
+			return err
 		}
 		if o, decide, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by); err != nil {
 			return err
 		}
 		if decide == "" {
 			if step == links.StepAgree {
-				return links.MissingRefundsTx(ctx, tx, tenant, o)
+				return missing()
 			}
 			return nil
 		}
@@ -362,12 +370,8 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		if accepted != nil {
 			return links.DueStockTx(ctx, tx, tenant, o.ID)
 		}
-		if step == links.StepDelivered && paidNow {
-			// Fewer than it paid for were delivered: the rest goes back.
-			if o, err = links.GetOrderTx(ctx, tx, o.ID.String(), false); err != nil {
-				return err
-			}
-			return links.MissingRefundsTx(ctx, tx, tenant, o)
+		if step == links.StepDelivered {
+			return missing()
 		}
 		return nil
 	})
@@ -508,83 +512,15 @@ func (s *Server) getLinkTrade(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var out links.Trade
+	var out linkTradeOut
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := links.GetTx(r.Context(), tx, id); err != nil {
-			return err
-		}
-		out, err = links.TradeTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
+		out, err = linkTradeTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
 		return err
 	}); err != nil {
 		s.fail(w, r, orderErr(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// putLinkTrade is PUT /v1/links/{id}/trade: how the business trades with
-// this linked business's orders: when it raises their invoice (accepted
-// or delivered), and whether it accepts them by themselves. A PUT changes
-// only what it names.
-func (s *Server) putLinkTrade(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	var in struct {
-		InvoiceAt  *string `json:"invoice_at"`
-		AutoAccept *bool   `json:"auto_accept"`
-		// Terms and the limit (L5): a number sets them, null clears them,
-		// absent leaves them.
-		TermsDays       json.RawMessage `json:"terms_days"`
-		CreditLimitKobo json.RawMessage `json:"credit_limit_kobo"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	p := principalFrom(r.Context())
-	var t links.Trade
-	if err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		if t, err = links.TradeTx(r.Context(), tx, p.TenantID, id); err != nil {
-			return err
-		}
-		if in.InvoiceAt != nil {
-			t.InvoiceAt = *in.InvoiceAt
-		}
-		if in.AutoAccept != nil {
-			t.AutoAccept = *in.AutoAccept
-		}
-		if len(in.TermsDays) > 0 {
-			t.TermsDays = nil
-			if string(in.TermsDays) != "null" {
-				if err := json.Unmarshal(in.TermsDays, &t.TermsDays); err != nil {
-					return fmt.Errorf("%w: terms_days is a number of days", links.ErrInvalid)
-				}
-			}
-		}
-		if len(in.CreditLimitKobo) > 0 {
-			t.CreditLimitKobo = nil
-			if string(in.CreditLimitKobo) != "null" {
-				if err := json.Unmarshal(in.CreditLimitKobo, &t.CreditLimitKobo); err != nil {
-					return fmt.Errorf("%w: credit_limit_kobo is an amount in kobo", links.ErrInvalid)
-				}
-			}
-		}
-		if err := links.SetTradeTx(r.Context(), tx, p.TenantID, id, t, p.Actor()); err != nil {
-			return err
-		}
-		return auditTx(r, tx, "link.trade_settings", id.String(), map[string]any{"invoice_at": t.InvoiceAt, "auto_accept": t.AutoAccept,
-			"terms_days": t.TermsDays, "credit_limit_kobo": t.CreditLimitKobo})
-	}); err != nil {
-		s.fail(w, r, orderErr(err))
-		return
-	}
-	// The buyer sees its terms and limit (with its prices).
-	s.mirrorPrices(r.Context(), p.TenantID, []uuid.UUID{id})
-	writeJSON(w, http.StatusOK, t)
 }
 
 // linkSupplier is PUT /v1/stock/suppliers/{id}/link: the supplier is a
@@ -866,6 +802,8 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.sendOrderRefund(ctx, d.Tenant, d.ID)
 		case "accept":
 			err = s.acceptWaiting(ctx, d.Tenant, d.ID)
+		case "switch":
+			err = s.tellOneSwitch(ctx, d.Tenant)
 		}
 		if err != nil {
 			s.Logger.Warn("links: linked-order work", "kind", d.Kind, "tenant", d.Tenant, "id", d.ID, "err", err)

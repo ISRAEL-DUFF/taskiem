@@ -49,6 +49,9 @@ type Credit struct {
 	Over        bool
 	// Changed: the order's flag was set or cleared by this check.
 	Changed bool
+	// Given: the seller lets the buyer pay later. No longer, an order that
+	// was over the limit it had only waits for the seller.
+	Given bool
 }
 
 // LockCreditTx makes the weighing of a link's credit, and the accepting
@@ -76,12 +79,13 @@ func CreditCheckTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref string)
 	}
 	var flagged *time.Time
 	var limit *int64
-	err = tx.QueryRow(ctx, `SELECT o.over_limit_at, (SELECT t.credit_limit_kobo FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id)
-		FROM link_orders o WHERE o.order_id = $1`, o.ID).Scan(&flagged, &limit)
+	c := Credit{}
+	err = tx.QueryRow(ctx, `SELECT o.over_limit_at, t.credit_limit_kobo, COALESCE(t.pay_later, false)
+		FROM link_orders o LEFT JOIN trade_settings t ON t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later WHERE o.order_id = $1`, o.ID).
+		Scan(&flagged, &limit, &c.Given)
 	if err != nil {
 		return o, Credit{}, err
 	}
-	c := Credit{}
 	if o.Status == OrderReceived && limit != nil && o.Pay == nil { // paid now, it is never owed
 		c.LimitKobo = *limit
 		if c.BalanceKobo, err = OpenBalanceTx(ctx, tx, seller, o.Buyer, o.LinkID); err != nil {
@@ -186,7 +190,7 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 	}
 	var terms *int
 	var limit *int64
-	if err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2`, tenant, link).Scan(&terms, &limit); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2 AND pay_later`, tenant, link).Scan(&terms, &limit); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
 	if len(theirs) > 0 || terms != nil || limit != nil {
@@ -261,20 +265,21 @@ type PayLater struct {
 }
 
 // PayLaterTx reads the terms the supplier on link gives the business in
-// scope, as it mirrors them, and what is left of them now.
-func PayLaterTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (PayLater, error) {
+// scope, as it mirrors them, and what is left of them now; nil when it does
+// not let it pay later.
+func PayLaterTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (*PayLater, error) {
 	var p PayLater
 	err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM supplier_terms WHERE tenant_id = $1 AND link_id = $2`, buyer, link).Scan(&p.TermsDays, &p.LimitKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return PayLater{}, nil
+		return nil, nil
 	}
 	if err != nil || p.LimitKobo == nil {
-		return p, err
+		return &p, err
 	}
 	owed, err := OwedBalanceTx(ctx, tx, buyer, link)
 	left := max(*p.LimitKobo-owed, 0)
 	p.LeftKobo = &left
-	return p, err
+	return &p, err
 }
 
 var lagos = func() *time.Location {

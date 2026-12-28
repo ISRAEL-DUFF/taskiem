@@ -291,6 +291,7 @@ func TestOrderPaidNow(t *testing.T) {
 	w.check("one invoice", w.count(`SELECT count(*) FROM customer_invoices WHERE tenant_id = $1`, w.sellerID) == 1, nil)
 
 	// Said later, or not said (an app from before): as it was.
+	w.give(200, map[string]any{"pay_later": true, "no_limit": true})
 	for _, pay := range []string{"", "later"} {
 		id, ref := w.order(pay)
 		w.accept(ref)

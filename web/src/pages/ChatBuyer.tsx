@@ -71,7 +71,7 @@ import {
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
-import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, orderToBePaid, type PayHow } from "../lib/orderpay";
+import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, refundOf, orderToBePaid, type PayHow } from "../lib/orderpay";
 import { OrderPaySheet, PayHowPick } from "./OrderPay";
 import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
@@ -1166,7 +1166,7 @@ export function PurchaseView({
             </li>
           </ul>
         )}
-        {mode === "" && purchase.pay && <OrderPayRows p={purchase} />}
+        {mode === "" && <OrderPayRows p={purchase} />}
         {mode === "" && unpaid && (
           <p className="tk-form-now">{payByLine(purchase.pay?.by)}</p>
         )}
@@ -1388,11 +1388,12 @@ export function PurchaseView({
  * kept in Bills. */
 export function OrderPayRows({ p }: { p: Purchase }) {
   const pay = p.pay;
-  if (!pay || (!pay.paid_at && !pay.refund && !pay.bill)) return null;
-  const how = paidHowWords(pay);
+  const back = refundOf(p);
+  if (!pay?.paid_at && !back && !pay?.bill) return null;
+  const how = pay ? paidHowWords(pay) : "";
   return (
     <Items label="Payment">
-      {pay.paid_at && (
+      {pay?.paid_at && (
         <Row
           icon="check"
           tone="ok"
@@ -1400,19 +1401,19 @@ export function OrderPayRows({ p }: { p: Purchase }) {
           sub={<span className="sub">{fmtTime(pay.paid_at)}</span>}
         />
       )}
-      {pay.refund && (
+      {back && (
         <Row
           icon="undo"
-          tone={pay.refund.status === "sent" ? "ok" : undefined}
-          title={pay.refund.status === "sent" ? "Refunded" : "Refund"}
+          tone={back.status === "sent" ? "ok" : undefined}
+          title={back.status === "sent" ? "Refunded" : "Refund"}
           sub={
             <span className="sub" data-testid="order-refund">
-              {refundLine(pay.refund, false, p.supplier)}
+              {refundLine(back, false, p.supplier)}
             </span>
           }
         />
       )}
-      {pay.bill && (
+      {pay?.bill && (
         <Row
           icon="invoices"
           title={

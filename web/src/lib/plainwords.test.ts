@@ -129,6 +129,7 @@ const OWNER_FILES = [
   "pages/OrderQueue.tsx",
   "lib/orderQueue.ts",
   "pages/OrderSettings.tsx",
+  "pages/PayLater.tsx",
   "lib/orderSettings.ts",
   // Places (busy-day.md, phase 7): Settings › Places, a place, Staff by place.
   "pages/OrderPlaces.tsx",

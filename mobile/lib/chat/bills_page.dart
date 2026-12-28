@@ -36,7 +36,7 @@ import 'pay_transfer.dart' show BillTransferSource, TransferLive, payBill, payWa
 import 'things_page.dart' show ThingsPage;
 import 'treat_line.dart' show LineMark;
 import 'order_pay_words.dart' show ordersDue, payByWords, waitsForOrder;
-import 'words.dart' show naira;
+import 'words.dart' show naira, whenInWords;
 import '../kit/mobile.dart' show TkCountUp, TkFormSheet, TkListRow, TkRoute, TkSection, TkSkeleton, tkInitials;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
@@ -544,6 +544,27 @@ class _BillPageState extends State<_BillPage> with Polling {
     );
   }
 
+  /// Money off or back for what did not come: "Back in your wallet · today,
+  /// 12:01", ₦5,600.
+  Widget _missing(String title, String icon, int kobo, String what, String at) {
+    final when = DateTime.tryParse(at);
+    return TkSection(
+      title: title,
+      inset: 56,
+      children: [
+        TkListRow(
+          title: 'For what did not come',
+          titleLines: 2,
+          sub: [what, if (when != null) whenInWords(when, DateTime.now())].join(' · '),
+          subLines: 3,
+          icon: icon,
+          amountKobo: kobo,
+          chevron: false,
+        ),
+      ],
+    );
+  }
+
   List<Widget> _parts(TkTokens t, Map<String, dynamic> b) {
     final supplier = _str(b['supplier_name']);
     final manage = _auth.can('invoice.manage');
@@ -573,6 +594,11 @@ class _BillPageState extends State<_BillPage> with Polling {
       if (paying > 0) note('b-clock', look.teal, '${naira(paying)} is under way', 'A payment from Taskiem: it waits for approval, then for the bank.'),
       if (sent.isNotEmpty) note('b-send', look.teal, '', sent),
       if (_int(b['due_kobo']) > 0 && (_str(b['pay_account_number']).isNotEmpty || _str(b['pay_link']).isNotEmpty)) TkSection(title: 'Or pay them yourself', children: [_yourself(t, b, supplier)]),
+      // What did not come of it: off what was still owed, and back of what
+      // was paid already.
+      if (_int(b['off_kobo']) > 0) _missing('Taken off', 'b-receipt', _int(b['off_kobo']), b['status'] == 'paid' || b['status'] == 'void' ? 'Off what you owed' : 'Off what you still owe', _str(b['off_at'])),
+      if (_int(b['back_kobo']) > 0)
+        _missing('Money back', 'b-wallet', _int(b['back_kobo']), b['back_by_hand'] == true ? 'Sent back to you by $supplier' : 'Back in your wallet', _str(b['back_at'])),
       TkSection(
         title: 'What it is for',
         children: [

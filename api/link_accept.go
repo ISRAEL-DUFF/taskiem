@@ -12,9 +12,9 @@ import (
 )
 
 // Linked businesses' orders accepted by themselves
-// (docs/spec/business-links.md, §16.11; engine/links, accept.go): one to be
-// paid now, at a place that accepts every order by itself; any, for a
-// business whose orders the seller accepts by themselves. Only at the
+// (docs/spec/business-links.md, §16.11; engine/links, accept.go), at a place
+// that accepts every order by itself: one to be paid now, and one paid later
+// by a business the seller lets pay later, within its limit. Only at the
 // seller's prices, never for more than it has left.
 
 // errWaits is an order not accepted by itself: something holds it for the

@@ -3,7 +3,7 @@
 // a supplier and an order read in a row, and the forms.
 
 import type { DealStep } from "./deals";
-import type { OrderPay } from "./orderpay";
+import type { OrderLater, OrderPay } from "./orderpay";
 import { whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
 import { quantity } from "./stock";
@@ -113,6 +113,8 @@ export interface Purchase {
   seller_note?: string;
   /** Paid right after the seller accepts (absent: paid later). */
   pay?: OrderPay;
+  /** Paid later: on whose terms, and what goes back for what did not come. */
+  later?: OrderLater;
   change?: PurchaseLine[];
   /** Sent at our own prices (an offer), and its history (phase 7). */
   offer?: boolean;

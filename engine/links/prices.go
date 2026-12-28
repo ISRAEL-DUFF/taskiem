@@ -742,7 +742,8 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 			return err
 		}
 	}
-	// The terms the seller gives this buyer go with its prices (L5).
+	// The terms the seller gives this buyer go with its prices (L5): the
+	// buyer has them exactly when it may pay later.
 	terms, err := TradeTx(ctx, tx, seller, link)
 	if err != nil {
 		return err
@@ -752,7 +753,7 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 	if err != nil {
 		return err
 	}
-	if terms.TermsDays == nil && terms.CreditLimitKobo == nil {
+	if !terms.PayLater {
 		_, err = tx.Exec(ctx, `DELETE FROM supplier_terms WHERE tenant_id = $1 AND link_id = $2`, buyer, link)
 	} else {
 		_, err = tx.Exec(ctx, `INSERT INTO supplier_terms (tenant_id, link_id, terms_days, credit_limit_kobo) VALUES ($1, $2, $3, $4)

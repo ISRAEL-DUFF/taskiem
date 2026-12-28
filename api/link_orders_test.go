@@ -483,8 +483,10 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 
 	// Set to accept by itself: at the seller's price, which is not what the
 	// buyer proposed, the order is the seller's change instead, for the
-	// buyer to accept; the seller is told so.
-	if got := seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"auto_accept": true}); got["auto_accept"] != true || got["invoice_at"] != "delivered" {
+	// buyer to accept; the seller is told so. (The switch the business had
+	// of its own, until its day: docs/spec/business-links.md, §16.11.)
+	ownSwitchOn(t, w.world, seller, sellerLink)
+	if got := seller.must(200, "GET", "/v1/links/"+sellerLink+"/trade", nil); got["auto_accept"] != true || got["invoice_at"] != "delivered" {
 		t.Fatalf("auto accept: %v", got)
 	}
 	before := len(w.graph.Sent(sellerOn))

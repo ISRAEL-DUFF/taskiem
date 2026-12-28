@@ -8861,6 +8861,18 @@
       "text": "Ba a biya {reference} ba: {reason}",
       "reviewed": false
     },
+    "order.link.one_switch_title": {
+      "text": "Maɓalli ɗaya don kowace oda",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "Yau kuna karɓar odar *{who}* da kansu. Daga {day}, maɓalli ɗaya a Orders settings zai yi wa kowace kasuwanci. Ku kunna shi don ya ci gaba haka.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Ku saita iyaka ga *{who}* ma, ko ku zaɓi No limit, in ba haka ba odarsu za ta jira ku.",
+      "reviewed": false
+    },
     "order.link.over_limit_note": {
       "text": "Yana jira: wannan oda ya wuce bashin {limit} da {business} suke ba ka (ana bin ka {owed}). Biya lissafinka, ko ka roƙe su su karɓa.",
       "reviewed": false

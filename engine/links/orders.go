@@ -311,6 +311,11 @@ type Order struct {
 	Delivery *Delivery `json:"delivery,omitempty"`
 	// Pay is how it is paid, when the buyer chose to pay now (paynow.go).
 	Pay *stock.Pay `json:"pay,omitempty"`
+	// Later is on whose terms it is paid later: those the seller gives this
+	// business, and what goes back of it for what did not come. Nil when it
+	// is paid now, or the seller has not let the business pay later
+	// (FillLaterTx fills what is left of its limit, on a new one over it).
+	Later *stock.Later `json:"later,omitempty"`
 	// PlaceAccepts: the place it is at accepts every order by itself; Waits
 	// is why this one still waits for the seller (WaitsTx, filled by the API).
 	PlaceAccepts bool   `json:"place_accepts,omitempty"`
@@ -343,14 +348,21 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	s.status, o.ready_at IS NOT NULL, COALESCE(s.fulfilment, ''), o.change, COALESCE(o.seller_note, ''), o.cancel_asked_at, o.short, o.short_at, o.receipt_at,
 	o.short_agreed_at, o.invoice_id,
 	COALESCE((SELECT t.invoice_at FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id), 'delivered'),
-	COALESCE((SELECT t.auto_accept FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id), false), o.placed_by_seller,
+	COALESCE((SELECT ` + ownSwitch + ` FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id), false), o.placed_by_seller,
 	COALESCE(s.decided_by, ''), CASE WHEN s.status IN ('accepted', 'awaiting_payment', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed') THEN s.decided_at END,
 	o.ready_at, o.delivered_at, s.created_at, GREATEST(o.updated_at, s.updated_at), o.over_limit_at,
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
 	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
 	COALESCE(s.zone, ''), COALESCE(s.delivery_kobo, 0),
 	o.pay = 'now', o.pay_by, o.paid_at, COALESCE(o.paid_how, ''), o.unpaid_at IS NOT NULL, ` + refundSQL + `,
-	COALESCE((SELECT b.auto_accept FROM business_places b WHERE b.tenant_id = s.tenant_id AND b.id = s.place_id AND b.retired_at IS NULL), false)`
+	COALESCE((SELECT b.auto_accept FROM business_places b WHERE b.tenant_id = s.tenant_id AND b.id = s.place_id AND b.retired_at IS NULL), false),
+	(SELECT jsonb_build_object('terms_days', t.terms_days, 'limit_kobo', t.credit_limit_kobo, 'needs_limit', t.credit_limit_kobo IS NULL AND NOT t.no_limit)
+		FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later)`
+
+// ownSwitch is whether a business's own switch still accepts its orders by
+// themselves (trade_settings, t): until its day, when the one switch in
+// Orders settings does it for every business.
+const ownSwitch = `(t.auto_accept AND now() < t.auto_accept_until)`
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -362,7 +374,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	var dl Delivery
 	var now *bool
 	var pay stock.Pay
-	var refund []byte
+	var refund, later []byte
 	err := r.Scan(&o.ID, &o.OrderReference, &o.Purchase, &o.LinkID, &o.Buyer, &o.BuyerName, &o.Reference, &lines, &o.TotalKobo, &o.Note,
 		&o.OrderStatus, &ready, &o.Fulfilment, &change, &o.SellerNote, &o.CancelAskedAt, &short, &o.ShortAt, &o.ReceiptAt,
 		&o.ShortAgreedAt, &o.InvoiceID, &o.InvoiceAt, &o.AutoAccept, &o.PlacedBySeller,
@@ -370,7 +382,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
 		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
 		&o.Zone, &o.DeliveryKobo,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund, &o.PlaceAccepts)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund, &o.PlaceAccepts, &later)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -378,6 +390,9 @@ func scanOrder(r pgx.Row) (Order, error) {
 		return o, err
 	}
 	if o.Pay, err = payOf(now, pay, refund); err != nil {
+		return o, err
+	}
+	if o.Later, err = laterOf(o, later, refund); err != nil {
 		return o, err
 	}
 	o.Status = TradeStatus(o.OrderStatus, ready)
@@ -460,17 +475,29 @@ func GetOrderTx(ctx context.Context, tx pgx.Tx, ref string, lock bool) (Order, e
 
 // Trade is how the business in scope trades with a linked business that
 // buys from it: when an order's invoice is raised (at acceptance, or once
-// the delivery is received), and whether its orders are accepted by
-// themselves when they arrive priced.
+// the delivery is received), and whether it may pay later.
 type Trade struct {
-	InvoiceAt  string `json:"invoice_at"`
-	AutoAccept bool   `json:"auto_accept"`
+	InvoiceAt string `json:"invoice_at"`
+	// AutoAccept is the switch a business had of its own, for its orders to
+	// be accepted by themselves: only what was on is on, until
+	// AutoAcceptUntil; then the one switch does it for every business.
+	AutoAccept      bool       `json:"auto_accept"`
+	AutoAcceptUntil *time.Time `json:"auto_accept_until,omitempty"`
+	// PayLater: it gets the goods first, then pays, up to CreditLimitKobo
+	// (what it may owe before its new orders wait, L5) or with no limit
+	// (NoLimit). Neither chosen yet, its orders wait for the seller
+	// (NeedsLimit). Not given, it pays as soon as its order is accepted.
+	PayLater bool `json:"pay_later"`
+	NoLimit  bool `json:"no_limit"`
 	// TermsDays is how long the buyer has to pay an invoice (its due date,
-	// unless the invoice names one); CreditLimitKobo what it may owe
-	// before its new orders wait (L5). Nil: none.
+	// unless the invoice names one). Nil: none.
 	TermsDays       *int   `json:"terms_days"`
 	CreditLimitKobo *int64 `json:"credit_limit_kobo"`
 }
+
+// NeedsLimit is whether a business that pays later still has neither a
+// limit nor No limit.
+func (t Trade) NeedsLimit() bool { return t.PayLater && !t.NoLimit && t.CreditLimitKobo == nil }
 
 // SetTradeTx sets how the business in scope trades with a link's orders.
 func SetTradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, t Trade, by string) error {
@@ -486,10 +513,29 @@ func SetTradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, t Trade,
 	if t.CreditLimitKobo != nil && (*t.CreditLimitKobo <= 0 || *t.CreditLimitKobo > 100000000000) {
 		return fmt.Errorf("%w: a credit limit is more than ₦0", ErrInvalid)
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO trade_settings (tenant_id, link_id, invoice_at, auto_accept, terms_days, credit_limit_kobo, updated_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
+	if t.CreditLimitKobo != nil && t.NoLimit {
+		return fmt.Errorf("%w: give a limit or say no limit, not both", ErrInvalid)
+	}
+	var own bool
+	if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT `+ownSwitch+` FROM trade_settings t WHERE t.tenant_id = $1 AND t.link_id = $2), false)`, tenant, link).Scan(&own); err != nil {
+		return err
+	}
+	if t.AutoAccept && !own {
+		return fmt.Errorf("%w: one switch in Orders settings now accepts the orders of every business by themselves", ErrState)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO trade_settings (tenant_id, link_id, invoice_at, auto_accept, terms_days, credit_limit_kobo, updated_by, pay_later, no_limit) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (tenant_id, link_id) DO UPDATE SET invoice_at = EXCLUDED.invoice_at, auto_accept = EXCLUDED.auto_accept,
-			terms_days = EXCLUDED.terms_days, credit_limit_kobo = EXCLUDED.credit_limit_kobo, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-		tenant, link, t.InvoiceAt, t.AutoAccept, t.TermsDays, t.CreditLimitKobo, by); err != nil {
+			terms_days = EXCLUDED.terms_days, credit_limit_kobo = EXCLUDED.credit_limit_kobo, updated_by = EXCLUDED.updated_by,
+			pay_later = EXCLUDED.pay_later, no_limit = EXCLUDED.no_limit, updated_at = now()`,
+		tenant, link, t.InvoiceAt, t.AutoAccept, t.TermsDays, t.CreditLimitKobo, by, t.PayLater, t.NoLimit); err != nil {
+		return err
+	}
+	// Its orders waiting are looked at again now: over the limit it had, or
+	// waiting for one to be chosen.
+	if _, err := tx.Exec(ctx, `INSERT INTO link_orders_due (tenant_id, kind, object_id)
+		SELECT s.tenant_id, 'credit', s.id FROM storefront_orders s JOIN link_orders o ON o.order_id = s.id
+		 WHERE s.tenant_id = $1 AND o.link_id = $2 AND s.kind = 'trade' AND s.status = 'received' AND o.pay IS DISTINCT FROM 'now' AND o.delivery_id IS NULL
+		ON CONFLICT (tenant_id, kind, object_id) DO UPDATE SET due_at = now(), tries = 0`, tenant, link); err != nil {
 		return err
 	}
 	// The buyer sees its terms as a mirror, written with its prices.
@@ -499,8 +545,9 @@ func SetTradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, t Trade,
 // TradeTx is how the business in scope trades with a link's orders.
 func TradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Trade, error) {
 	t := Trade{InvoiceAt: InvoiceAtDelivered}
-	err := tx.QueryRow(ctx, `SELECT invoice_at, auto_accept, terms_days, credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2`, tenant, link).
-		Scan(&t.InvoiceAt, &t.AutoAccept, &t.TermsDays, &t.CreditLimitKobo)
+	err := tx.QueryRow(ctx, `SELECT t.invoice_at, COALESCE(`+ownSwitch+`, false), CASE WHEN `+ownSwitch+` THEN t.auto_accept_until END, t.pay_later, t.no_limit, t.terms_days, t.credit_limit_kobo
+		FROM trade_settings t WHERE t.tenant_id = $1 AND t.link_id = $2`, tenant, link).
+		Scan(&t.InvoiceAt, &t.AutoAccept, &t.AutoAcceptUntil, &t.PayLater, &t.NoLimit, &t.TermsDays, &t.CreditLimitKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		err = nil
 	}
@@ -1361,7 +1408,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		status = "cancelled"
 	}
 	keepAsk := o.CancelAskedAt != nil && live(now)
-	pay := mirrorPay(o.Pay)
+	pay := mirrorPay(o)
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = $2, seller_note = NULLIF($3, ''), change = $4,
 		total_kobo = CASE WHEN $5 THEN $6 ELSE total_kobo END, delivery_kobo = CASE WHEN $5 THEN $15 ELSE delivery_kobo END, status = $7,
 		confirmed_at = CASE WHEN $7 = 'confirmed' THEN COALESCE(confirmed_at, now()) ELSE confirmed_at END,
@@ -1910,19 +1957,6 @@ func (o Order) billed(l OrderLine) int64 {
 		n = *l.Delivered
 	}
 	return min(n, l.Quantity)
-}
-
-// ShortKobo is what a short delivery the seller agreed takes off an order
-// already invoiced (at acceptance, or on delivery from the seller's count
-// after the day): the agreed price of what was billed and did not come.
-func (o Order) ShortKobo() int64 {
-	var t int64
-	for i, l := range o.Lines {
-		if b := o.billed(l); i < len(o.Short) && o.Short[i] < b {
-			t += (b - o.Short[i]) * l.PriceKobo
-		}
-	}
-	return t
 }
 
 // SetInvoiceTx records the invoice raised for an order, in the seller's

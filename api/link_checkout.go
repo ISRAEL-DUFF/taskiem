@@ -29,7 +29,8 @@ type orderChoiceIn struct {
 	DeliverTo     *links.DeliverTo `json:"deliver_to"`
 	SaveDeliverTo bool             `json:"save_deliver_to"`
 	// Pay is when it is paid: now, right after the seller accepts, or later,
-	// on the seller's terms. Empty is later (apps from before the choice).
+	// on the seller's terms, for a business it lets pay later. Empty is
+	// later, for the seller to decide (apps from before the choice).
 	Pay string `json:"pay"`
 }
 
@@ -49,7 +50,7 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var c links.Checkout
 	var d links.DeliverTo
-	var later links.PayLater
+	var later *links.PayLater
 	now := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
@@ -107,10 +108,15 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 			out[i].From = from[strings.ToLower(z.Name)]
 		}
 	}
+	// How it can be paid: right after it is accepted, or on the seller's
+	// terms, where it lets the business pay later.
+	pay := map[string]any{"now": now}
+	if later != nil {
+		pay["later"] = later
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"pickup": c.Pickup, "delivery": c.Delivery, "zones": out, "pickup_places": places,
 		"deliver_to": map[string]any{"address": d.Address, "phone": d.Phone},
-		// How it can be paid: right after it is accepted, or on the terms.
-		"pay": map[string]any{"now": now, "later": later}})
+		"pay":        pay})
 }
 
 // cleanChoice checks the choice's own shape and puts its phone in E.164.

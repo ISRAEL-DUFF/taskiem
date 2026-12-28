@@ -8860,6 +8860,18 @@
       "text": "Akwụghị {reference}: {reason}",
       "reviewed": false
     },
+    "order.link.one_switch_title": {
+      "text": "Otu ọdụ maka ọda ọ bụla",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "Taa ị na-anabata ọda *{who}* n'onwe ha. Site na {day}, otu ọdụ dị na Orders settings ga-eme ya maka azụmahịa niile. Gbanye ya ka ọ dịgide otu a.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Debekwa oke maka *{who}*, ma ọ bụ họrọ No limit, ma ọ bụghị ya ọda ha ga-echere gị.",
+      "reviewed": false
+    },
     "order.link.over_limit_note": {
       "text": "Ọ na-eche: iwu a gafere kredit {limit} {business} na-enye gị (ị ji {owed}). Kwụọ ụgwọ gị, ma ọ bụ rịọ ha ka ha nabata ya.",
       "reviewed": false

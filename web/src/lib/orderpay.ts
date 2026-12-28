@@ -27,9 +27,10 @@ export interface OrderRefund {
 /** Why a new order waits for the seller, where it accepts orders by
  * themselves; absent where it accepts none so, or nothing holds it. */
 export interface OrderWaits {
-  /** later: it will be paid later; price: the buyer suggested another;
-   * no_price: item has none; stock: it asks for more of item than is left. */
-  why: "later" | "price" | "no_price" | "stock";
+  /** limit: it is paid later, and they have no limit yet; price: the buyer
+   * suggested another; no_price: item has none; stock: it asks for more of
+   * item than is left. */
+  why: "later" | "limit" | "price" | "no_price" | "stock";
   item?: string;
   unit?: string;
   left?: number;
@@ -48,6 +49,8 @@ export function waitsWords(w: OrderWaits, named = false): string {
     }
     case "price":
       return "they suggested another price";
+    case "limit":
+      return "they have no limit yet";
     case "no_price":
       return `${item || "an item"} has no price`;
     default:
@@ -57,8 +60,8 @@ export function waitsWords(w: OrderWaits, named = false): string {
 
 /** News only of money going back to us for what did not come: the delivery's
  * card before it keeps what can be done (All came). */
-export const isMissingNews = (c: Pick<DocCard, "doc" | "event" | "pay">): boolean =>
-  c.doc === "purchase" && !!c.pay?.refund?.missing && ["refunded", "refund_due", "refund_by_hand"].includes(c.event);
+export const isMissingNews = (c: Pick<DocCard, "doc" | "event" | "pay" | "later">): boolean =>
+  c.doc === "purchase" && !!refundOf(c)?.missing && ["refunded", "refund_due", "refund_by_hand"].includes(c.event);
 
 /** How an order to be paid now stands; absent on an order paid later. */
 export interface OrderPay {
@@ -73,6 +76,39 @@ export interface OrderPay {
   bill?: string;
   bill_number?: string;
   refund?: OrderRefund;
+}
+
+/** An order paid later: on whose terms, as the seller lets the buyer
+ * (absent on one paid now). */
+export interface OrderLater {
+  terms_days?: number;
+  limit_kobo?: number;
+  /** The seller has not chosen a limit, or No limit, yet. */
+  needs_limit?: boolean;
+  left_kobo?: number;
+  /** By how much it is over what is left. */
+  over_kobo?: number;
+  /** Sent to pay later where the seller does not give it. */
+  not_given?: boolean;
+  /** For items that did not come, once its bill was paid. */
+  refund?: OrderRefund;
+}
+
+/** The money going back of an order, or of its card: one paid as soon as it
+ * was accepted, or what did not come of one whose bill was paid already. */
+export const refundOf = (o: { pay?: OrderPay; later?: OrderLater }): OrderRefund | undefined => o.pay?.refund ?? o.later?.refund;
+
+/** "within 30 days", said after who pays later; "" with no days agreed. */
+const within = (days?: number) => (days === undefined ? "" : days === 0 ? "on the day of the invoice" : `within ${days} ${days === 1 ? "day" : "days"}`);
+
+/** A new order over what the buyer may owe, on its page: by how much, and
+ * what accepting it means. */
+export function overLimitWords(l: OrderLater | undefined, buyer: string): string {
+  const over = l?.over_kobo ?? 0;
+  if (!l || over <= 0 || l.limit_kobo === undefined)
+    return `This order takes ${buyer} past the credit limit you give them. It waits for them to pay, and you can still accept it.`;
+  const left = l.left_kobo ?? 0;
+  return `This order is ${naira(over)} over ${buyer}'s limit, so it waits for you. They have ${left > 0 ? `${naira(left)} left` : "nothing left"} of ${naira(l.limit_kobo)}. Accept it and they pay ${within(l.terms_days) || "later"}.`;
 }
 
 /** What Pay later gives: absent parts are not set by the seller. */
@@ -174,20 +210,61 @@ export interface PayCard {
 
 const isOrder = (c: Pick<DocCard, "doc">) => c.doc === "order" || c.doc === "purchase";
 
-/** The card's own words for an order paid now; undefined for any other
+const LATER: Partial<OrderPay> = {};
+const MONEY_BACK = ["refunded", "refund_due", "refund_by_hand", "refund_short", "refund_to_send"];
+
+/** An order paid later on terms the seller gives, on a card that says so:
+ * who pays when, or why it waits; undefined for any other card. */
+function laterCard(card: DocCard, other: string, current?: DocCard): Pick<PayCard, "title" | "sub"> | undefined {
+  const l = card.later;
+  if (!l || l.not_given || card.pay || !isOrder(card)) return undefined;
+  const seller = card.doc === "order";
+  const ref = card.reference;
+  const say = (words: string) =>
+    [
+      card.amount_kobo !== undefined ? naira(card.amount_kobo) : "",
+      card.was_kobo !== undefined && card.was_kobo > (card.amount_kobo ?? 0) ? `was ${naira(card.was_kobo)}` : "",
+      words,
+      card.note ? `“${card.note}”` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  if (card.event === "ordered") {
+    // Moved on since: it waits for nothing here.
+    const moved = !!current && current.event !== card.event;
+    const over = l.over_kobo ?? 0;
+    const why = !seller || moved ? "" : over > 0 ? `it is ${naira(over)} over their limit` : card.waits ? waitsWords(card.waits) : "";
+    return { title: seller ? `${other} sent order ${ref}` : `You sent order ${ref}`, sub: say(`to pay later${why ? `. It waits for you: ${why}` : ""}`) };
+  }
+  if (!["accept", "auto_accepted", "change_accepted"].includes(card.event)) return undefined;
+  const days = within(l.terms_days);
+  return {
+    title:
+      card.event === "auto_accepted" && seller
+        ? `Order ${ref} was accepted by itself`
+        : card.event === "change_accepted"
+          ? `${seller ? other : "You"} accepted the change to order ${ref}`
+          : `${seller ? "You" : other} accepted order ${ref}`,
+    sub: say(`${seller ? "they pay" : "you pay"} later${days ? `, ${days}` : ""}`),
+  };
+}
+
+/** The card's own words for an order paid now, and for one paid later on
+ * the seller's terms or with money going back; undefined for any other
  * card, and for the events told as any order's (ready, sent out,
  * delivered: only their steps are longer, payStatus). `current` is the
  * order's newest card, when this one is older. */
 export function payCard(card: DocCard, other: string, current?: DocCard, now = new Date()): Pick<PayCard, "title" | "sub"> | undefined {
-  const p = card.pay;
-  if (!p || !isOrder(card)) return undefined;
+  if (!isOrder(card)) return undefined;
+  const r = refundOf(card);
+  const p = card.pay ?? (r?.missing ? LATER : undefined);
+  if (!p) return laterCard(card, other, current);
   const seller = card.doc === "order";
   const ref = card.reference;
   const amount = card.amount_kobo !== undefined ? naira(card.amount_kobo) : "";
   const say = (title: string, ...sub: string[]) => ({ title, sub: [amount, ...sub].filter(Boolean).join(" · ") });
   // An older card no longer says what is still to do.
-  const over = !!current?.pay && (current.event !== card.event || current.pay.paid_at !== p.paid_at);
-  const r = p.refund;
+  const over = !!(current?.pay ?? current?.later) && (current?.event !== card.event || current?.pay?.paid_at !== p.paid_at);
   const money = naira(r?.amount_kobo ?? card.amount_kobo ?? 0);
   const hand = !!r?.by_hand || r?.status === "by_hand";
   const toBuyer = hand ? `${other} sends ${money} back to you for what did not come` : `${money} for what did not come is on its way to your wallet`;
@@ -197,9 +274,10 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
     return {
       title: card.event === "delivered" ? `${who} delivered order ${ref}` : `${who} agreed the count of order ${ref}`,
       // Gone since: the card after it says so.
-      sub: current?.pay?.refund?.status === "sent" ? amount : seller ? `${money} goes back to ${other} for what did not come` : toBuyer,
+      sub: current && refundOf(current)?.status === "sent" ? amount : seller ? `${money} goes back to ${other} for what did not come` : toBuyer,
     };
   }
+  if (!card.pay && !MONEY_BACK.includes(card.event)) return laterCard(card, other, current);
   switch (card.event) {
     case "ordered":
       return seller
@@ -280,23 +358,26 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
 
 /** The pill and the steps of an order paid now, from its newest card. */
 export function payStatus(card: DocCard): Omit<PayCard, "title" | "sub"> | undefined {
+  if (!isOrder(card)) return undefined;
   const p = card.pay;
-  if (!p || !isOrder(card)) return undefined;
   const seller = card.doc === "order";
   const at = (word: string, tone: PayCard["tone"], step: number) => ({ word, tone, steps: PAY_STEPS, step });
   // For what did not come: the order stands where it was, delivered.
-  if (p.refund?.missing)
+  if (refundOf(card)?.missing) {
+    const there = (word: string, tone: PayCard["tone"]) => (p ? at(word, tone, 4) : { word, tone, step: 3 });
     switch (card.event) {
       case "refund_short":
-        return at("Refund waiting", "warn", 4);
+        return there("Refund waiting", "warn");
       case "refund_to_send":
-        return at("Refund to send", "warn", 4);
+        return there("Refund to send", "warn");
       case "refunded":
-        return at("Refunded", "lime", 4);
+        return there("Refunded", "lime");
       case "refund_due":
       case "refund_by_hand":
-        return at("Not all came", "warn", 4);
+        return there("Not all came", "warn");
     }
+  }
+  if (!p) return undefined;
   const back = (word: string, tone: PayCard["tone"], step: number) =>
     p.refund?.by_hand || p.refund?.status === "by_hand" ? { word, tone } : { word, tone, steps: refundSteps(seller), step };
   switch (card.event) {
@@ -361,7 +442,7 @@ export function refundLine(r: OrderRefund, seller: boolean, other: string, now =
 
 /** Whether an order's bill is cancelled: with it, or because nothing of it
  * came and all its money goes back. */
-export const billGone = (o: { status?: string; total_kobo?: number; pay?: OrderPay }): boolean => {
-  const r = o.pay?.refund;
+export const billGone = (o: { status?: string; total_kobo?: number; pay?: OrderPay; later?: OrderLater }): boolean => {
+  const r = refundOf(o);
   return !!(r && (!r.missing || r.amount_kobo >= (o.total_kobo ?? 0))) || !!o.pay?.unpaid || o.status === "cancelled";
 };

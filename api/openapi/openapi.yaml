@@ -15577,7 +15577,7 @@ paths:
       operationId: getLinkTrade
       tags:
       - Links
-      summary: When a linked business's orders are invoiced
+      summary: How a linked business's orders are paid and invoiced
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -15596,21 +15596,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [invoice_at, auto_accept]
-                properties:
-                  invoice_at:
-                    type: string
-                    enum: [accepted, delivered]
-                  auto_accept:
-                    type: boolean
-                  terms_days:
-                    type: [integer, 'null']
-                    description: Days the buyer has to pay; an invoice to it with no due date takes it
-                  credit_limit_kobo:
-                    type: [integer, 'null']
-                    description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+                $ref: '#/components/schemas/LinkTrade'
         default:
           $ref: '#/components/responses/Error'
     put:
@@ -15618,7 +15604,7 @@ paths:
       tags:
       - Links
       summary: Choose how a linked business's orders are handled
-      description: When their invoice is raised, at acceptance or once the delivery is received (the default), and whether they are accepted by themselves when they arrive priced (off by default). A PUT changes only what it names.
+      description: 'When their invoice is raised, at acceptance or once the delivery is received (the default), and whether the business may pay later: it gets the goods first, then pays, up to a limit or with no limit, one of which has to be chosen (docs/spec/business-links.md, 16.11). Not let, it pays as soon as its order is accepted. Setting terms or a limit lets it pay later. A PUT changes only what it names.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -15646,7 +15632,13 @@ paths:
                   enum: [accepted, delivered]
                 auto_accept:
                   type: boolean
-                  description: Accept its orders by themselves when they arrive priced
+                  description: Its own switch to accept its orders by themselves, which only turns off; one switch in Orders settings (PUT /v1/order-places/{id}) does it for every business
+                pay_later:
+                  type: boolean
+                  description: Let it pay later; true needs credit_limit_kobo or no_limit, unless one is set
+                no_limit:
+                  type: boolean
+                  description: It may owe any amount
                 terms_days:
                   type: [integer, 'null']
                   minimum: 0
@@ -15662,21 +15654,80 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/LinkTrade'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/pay-later:
+    get:
+      operationId: listPayLater
+      tags:
+      - Links
+      summary: Who can pay later
+      description: 'The linked businesses that may pay later, those that need a limit first, each with its limit, days to pay and what it owes; and those that pay as soon as their order is accepted, those that order most first (docs/spec/business-links.md, 16.11).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: link.manage
+      responses:
+        '200':
+          description: Who can pay later, and who pays now
+          content:
+            application/json:
+              schema:
                 type: object
                 additionalProperties: false
-                required: [invoice_at, auto_accept]
+                required: [later, now]
                 properties:
-                  invoice_at:
-                    type: string
-                    enum: [accepted, delivered]
-                  auto_accept:
-                    type: boolean
-                  terms_days:
-                    type: [integer, 'null']
-                    description: Days the buyer has to pay; an invoice to it with no due date takes it
-                  credit_limit_kobo:
-                    type: [integer, 'null']
-                    description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+                  later:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [link, business, name, limit_kobo, no_limit, needs_limit, terms_days, owed_kobo, left_kobo]
+                      properties:
+                        link:
+                          type: string
+                          format: uuid
+                        business:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        limit_kobo:
+                          type: [integer, 'null']
+                        no_limit:
+                          type: boolean
+                        needs_limit:
+                          type: boolean
+                          description: Neither a limit nor No limit is chosen, so its orders wait
+                        terms_days:
+                          type: [integer, 'null']
+                        owed_kobo:
+                          type: integer
+                        left_kobo:
+                          type: [integer, 'null']
+                          description: What is left of its limit
+                  now:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [link, business, name, orders]
+                      properties:
+                        link:
+                          type: string
+                          format: uuid
+                        business:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        orders:
+                          type: integer
+                        last_order_at:
+                          type: string
+                          format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/links/{id}/statement:
@@ -21770,7 +21821,7 @@ paths:
       tags:
       - Storefront
       summary: Change a place's settings
-      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Of linked businesses'' orders, only those to be paid now, at the seller''s prices and for no more than is left; any other waits. Off: each waits to be accepted. Answers the business''s places.'
+      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Of linked businesses'' orders, those to be paid now and those paid later within the limit set for them, at the seller''s prices and for no more than is left; any other waits. Off: each waits to be accepted. Answers the business''s places.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -62770,7 +62821,7 @@ components:
           description: The alert's key, for Later (its kind and what it is about)
         kind:
           type: string
-          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left, pickup_address]
+          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left, pickup_address, one_switch]
         at:
           type: string
           format: date-time
@@ -71248,6 +71299,8 @@ components:
           description: The linked supplier agreed our count of what came
         pay:
           $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
         cancel_asked_at:
           type: string
           format: date-time
@@ -71328,6 +71381,84 @@ components:
             missing:
               type: boolean
               description: For items that did not come, once the seller said or agreed so; the order itself stands
+    OrderLater:
+      type: object
+      additionalProperties: false
+      description: On whose terms an order between linked businesses is paid later, when the seller lets the buyer (docs/spec/business-links.md, 16.11); absent on one paid now, or when it does not
+      properties:
+        terms_days:
+          type: integer
+          description: The days there are to pay, from the invoice's
+        limit_kobo:
+          type: integer
+          description: What the buyer may owe (the seller's side only)
+        needs_limit:
+          type: boolean
+          description: The seller has chosen neither a limit nor No limit yet (its side only)
+        left_kobo:
+          type: integer
+          description: On a new order over the limit, what was left of it before the order (the seller's side only)
+        over_kobo:
+          type: integer
+          description: By how much the order goes over the limit (the seller's side only)
+        not_given:
+          type: boolean
+          description: The seller lets the buyer pay later no more; here for refund
+        refund:
+          type: object
+          additionalProperties: false
+          required: [status, amount_kobo]
+          description: What goes back of its bill, paid already, for what did not come (as OrderPay's)
+          properties:
+            status:
+              type: string
+              enum: [due, short, by_hand, sent]
+            amount_kobo:
+              type: integer
+            short_kobo:
+              type: integer
+            sent_at:
+              type: string
+              format: date-time
+            by_hand:
+              type: boolean
+            missing:
+              type: boolean
+    LinkTrade:
+      type: object
+      additionalProperties: false
+      required: [invoice_at, auto_accept, pay_later, no_limit, needs_limit, terms_days, credit_limit_kobo, owed_kobo, left_kobo]
+      description: How the business trades with a linked business that buys from it
+      properties:
+        invoice_at:
+          type: string
+          enum: [accepted, delivered]
+        auto_accept:
+          type: boolean
+          description: Its own switch still accepts its orders by themselves, until auto_accept_until; then the one switch in Orders settings does it for every business
+        auto_accept_until:
+          type: string
+          format: date-time
+        pay_later:
+          type: boolean
+          description: It gets the goods first, then pays; else it pays as soon as its order is accepted
+        no_limit:
+          type: boolean
+        needs_limit:
+          type: boolean
+          description: It pays later, with neither a limit nor No limit chosen, so its orders wait
+        terms_days:
+          type: [integer, 'null']
+          description: Days the buyer has to pay; an invoice to it with no due date takes it
+        credit_limit_kobo:
+          type: [integer, 'null']
+          description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+        owed_kobo:
+          type: integer
+          description: What it owes now
+        left_kobo:
+          type: [integer, 'null']
+          description: What is left of the limit
     OrderWaits:
       type: object
       additionalProperties: false
@@ -71336,8 +71467,8 @@ components:
       properties:
         why:
           type: string
-          enum: [later, price, no_price, stock]
-          description: 'later, it will be paid later; price, the buyer suggested another price; no_price, item has no price; stock, it asks for more of item than the seller has left'
+          enum: [later, limit, price, no_price, stock]
+          description: 'later, it would be paid later and the seller has not let the buyer; limit, the buyer pays later with neither a limit nor No limit chosen; price, the buyer suggested another price; no_price, item has no price; stock, it asks for more of item than the seller has left'
         item:
           type: string
         unit:
@@ -72242,6 +72373,8 @@ components:
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
         pay:
           $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
         waits:
           $ref: '#/components/schemas/OrderWaits'
         note:
@@ -78090,6 +78223,8 @@ components:
           type: string
         pay:
           $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
         cancel_asked_at:
           type: string
           format: date-time
@@ -78123,7 +78258,7 @@ components:
           description: The order takes the buyer past the credit limit; it is not accepted by itself, and may still be accepted
         place_accepts:
           type: boolean
-          description: The place it is at accepts every order by itself; of linked businesses' orders, those to be paid now
+          description: The place it is at accepts every order by itself; of linked businesses' orders, those to be paid now, and those paid later within the limit the seller set
         waits:
           $ref: '#/components/schemas/OrderWaits'
         deal_history:
@@ -81222,6 +81357,21 @@ components:
           description: The account number the supplier issued this business; a transfer into it is matched to the supplier's invoices exactly
         pay_bank_name:
           type: string
+        back_kobo:
+          type: integer
+          description: What the supplier gave back of it, paid already, for items that did not come (amount_kobo is without it)
+        back_at:
+          type: string
+          format: date-time
+        back_by_hand:
+          type: boolean
+          description: The supplier sent some of back_kobo itself, not from its wallet to yours
+        off_kobo:
+          type: integer
+          description: What came off it, not paid yet, for items that did not come (amount_kobo is without it)
+        off_at:
+          type: string
+          format: date-time
         pay_link:
           type: string
           description: The supplier's invoice page, which takes a card or a transfer

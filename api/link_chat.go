@@ -987,13 +987,15 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 	var amount *int64
 	// How it is paid, when the buyer chose to pay now: as each side sees it.
 	var sellerPay, buyerPay *stock.Pay
+	// Or on whose terms it is paid later, where the seller lets the buyer.
+	var sellerLater, buyerLater *stock.Later
 	var waits *links.Waits // why a new one waits for the seller
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(ctx, tx, buyer, t.Purchase, false)
 		if err != nil {
 			return err // no total: the cards go without it
 		}
-		buyerPay = x.Pay
+		buyerPay, buyerLater = x.Pay, x.Later
 		total := x.TotalKobo
 		// A change waiting on the buyer: what it would come to.
 		if len(x.Change) > 0 {
@@ -1029,16 +1031,16 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			return nil
 		})
 	}
-	if buyerPay != nil {
-		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
-			o, err := links.GetOrderTx(ctx, tx, t.Order.String(), false)
-			sellerPay = o.Pay
-			if err == nil && t.Event == "ordered" {
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		o, err := links.GetOrderTx(ctx, tx, t.Order.String(), false)
+		if err == nil && t.Event == "ordered" {
+			if err = links.FillLaterTx(ctx, tx, seller, &o); err == nil {
 				waits, err = links.WaitsTx(ctx, tx, seller, o)
 			}
-			return err
-		})
-	}
+		}
+		sellerPay, sellerLater = o.Pay, o.Later
+		return err
+	})
 	sellerMine, buyerMine := seller == t.FromTenant, buyer == t.FromTenant
 	if payNowNews(t.Event) {
 		// News of the order's payment, nobody's own words.
@@ -1064,8 +1066,8 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 		seller = uuid.Nil // its own card asks it to send it (tellRefundWaits)
 	}
 	return s.postCards(ctx, t.Link,
-		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay, Waits: waits}},
-		cardSide{tenant: buyer, mine: buyerMine, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal, Pay: buyerPay}})
+		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay, Later: sellerLater, Waits: waits}},
+		cardSide{tenant: buyer, mine: buyerMine, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal, Pay: buyerPay, Later: buyerLater}})
 }
 
 // payNowNews are the events of an order's payment, or of its money going

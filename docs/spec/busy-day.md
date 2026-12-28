@@ -128,11 +128,10 @@ sent where it is paid after acceptance, stock taken, and the approval's
 cards closed on every channel. The order is marked `accepted_by_itself`
 ("Accepted by itself" in the queue).
 
-A linked business's order is taken by this switch when it is to be paid now,
-at the seller's prices, for no more than is left; any other waits and says
-why ([business-links.md](business-links.md) §16.11). Its link's own
-auto-accept (Links › trade settings) takes those paid later too, with the
-buyer's credit checked. A chat order is accepted when it is placed, as before.
+A linked business's order is taken by this switch at the seller's prices, for
+no more than is left, when it is to be paid now, or paid later by a business
+the seller lets, within its limit; any other waits and says why
+([business-links.md](business-links.md) §16.11). A chat order is accepted when it is placed, as before.
 
 ### Checks at checkout
 

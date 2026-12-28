@@ -3,6 +3,7 @@ package links
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,14 +14,16 @@ import (
 
 // Orders accepted by themselves (docs/spec/business-links.md, §16.11). A
 // place that accepts every order by itself (business_places.auto_accept)
-// takes a linked business's order to be paid now; the link's own setting
-// (trade_settings.auto_accept) takes one paid later too, within its limit.
-// Either way only at the seller's prices, and never for more than the
-// seller has left: any other waits for the seller, and says why.
+// takes a linked business's order too: one to be paid now, and one paid
+// later by a business the seller lets pay later, within its limit. Only at
+// the seller's prices, and never for more than the seller has left: any
+// other waits for the seller, and says why. (The switch a business had of
+// its own works until its day: trade_settings.auto_accept_until.)
 
 // Why an order waits for the seller though it accepts orders by themselves.
 const (
-	WaitsLater   = "later"    // it will be paid later
+	WaitsLater   = "later"    // it would be paid later, and the seller has not let them
+	WaitsLimit   = "limit"    // they pay later, with neither a limit nor No limit chosen
 	WaitsPrice   = "price"    // the buyer suggested another price
 	WaitsNoPrice = "no_price" // an item has no price of the seller's
 	WaitsStock   = "stock"    // it asks for more than the seller has left
@@ -38,11 +41,15 @@ type Waits struct {
 }
 
 // ByItself reports whether the seller accepts orders like this one by
-// themselves, whatever this one says: by the place's switch, one to be paid
-// now; by the link's own, any.
+// themselves, whatever this one says: paid now, or later by a business that
+// may, with its limit chosen (its own switch, while it lasts, asks for no
+// limit).
 func (o Order) ByItself() bool {
-	return o.AutoAccept || o.PlaceAccepts && o.Pay != nil
+	return (o.AutoAccept || o.PlaceAccepts) && (o.Pay != nil || o.given() && (o.AutoAccept || !o.Later.NeedsLimit))
 }
+
+// given is whether the seller lets the order's business pay later.
+func (o Order) given() bool { return o.Later != nil && !o.Later.NotGiven }
 
 // FillWaitsTx says why each of the seller in scope's orders waits, on those
 // that do (Order.Waits).
@@ -53,6 +60,28 @@ func FillWaitsTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, orders []Orde
 			return err
 		}
 		orders[i].Waits = w
+		if err := FillLaterTx(ctx, tx, seller, &orders[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// FillLaterTx says, on a new order over its buyer's limit, what was left of
+// it and by how much the order goes over (Order.Later), in the seller's
+// scope.
+func FillLaterTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o *Order) error {
+	if o.Status != OrderReceived || o.OverLimitAt == nil || !o.given() || o.Later.LimitKobo == nil {
+		return nil
+	}
+	owed, err := OpenBalanceTx(ctx, tx, seller, o.Buyer, o.LinkID)
+	if err != nil {
+		return err
+	}
+	left := max(*o.Later.LimitKobo-owed, 0)
+	o.Later.LeftKobo = &left
+	if over := owed + linesTotal(o.Lines) + o.DeliveryKobo - *o.Later.LimitKobo; over > 0 {
+		o.Later.OverKobo = &over
 	}
 	return nil
 }
@@ -65,6 +94,9 @@ func WaitsTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) (*Waits,
 		return nil, nil
 	}
 	if !o.ByItself() {
+		if o.given() {
+			return &Waits{Why: WaitsLimit}, nil
+		}
 		return &Waits{Why: WaitsLater}, nil
 	}
 	if IsOffer(o.Lines) {
@@ -184,37 +216,40 @@ func AcceptAgainTx(ctx context.Context, tx pgx.Tx, seller, order uuid.UUID, agai
 	return err
 }
 
-// AcceptWaitingTx puts the orders to be paid now that wait at the seller in
-// scope's places that accept by themselves on the worker's list: a place's
-// switch was turned on, or orders were moved to it.
+// AcceptWaitingTx puts the orders that wait at the seller in scope's places
+// that accept by themselves on the worker's list, those paid later only by
+// businesses that may: a place's switch was turned on, or orders were moved
+// to it.
 func AcceptWaitingTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) error {
 	_, err := tx.Exec(ctx, `INSERT INTO link_orders_due (tenant_id, kind, object_id)
 		SELECT s.tenant_id, 'accept', s.id FROM storefront_orders s JOIN link_orders o ON o.order_id = s.id
 		  JOIN business_places b ON b.tenant_id = s.tenant_id AND b.id = s.place_id AND b.auto_accept AND b.retired_at IS NULL
-		 WHERE s.tenant_id = $1 AND s.kind = 'trade' AND s.status = 'received' AND o.pay = 'now'
+		 WHERE s.tenant_id = $1 AND s.kind = 'trade' AND s.status = 'received'
+		   AND (o.pay = 'now' OR EXISTS (SELECT 1 FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later))
 		ON CONFLICT (tenant_id, kind, object_id) DO UPDATE SET due_at = now(), tries = 0`, seller)
 	return err
 }
 
 // --- money back for what did not come ---
 
-// MissingKobo is what an order paid before it went is worth less, once the
+// MissingKobo is what an order already invoiced is worth less, once the
 // seller said fewer were delivered, or agreed the buyer's count: the agreed
-// price of what was paid for and did not come. When nothing came at all,
-// the delivery fee goes back too.
+// price of what was billed and did not come. When nothing came at all, the
+// delivery fee goes too.
 func (o Order) MissingKobo() int64 {
 	var t int64
 	some := false
 	for i, l := range o.Lines {
-		came := l.Quantity
+		billed := o.billed(l)
+		came := billed
 		if l.Delivered != nil {
-			came = min(*l.Delivered, l.Quantity)
+			came = min(*l.Delivered, billed)
 		}
 		if o.ShortAgreedAt != nil && i < len(o.Short) {
 			came = min(came, o.Short[i])
 		}
 		some = some || came > 0
-		t += (l.Quantity - came) * l.PriceKobo
+		t += (billed - came) * l.PriceKobo
 	}
 	if t > 0 && !some {
 		t += o.DeliveryKobo
@@ -222,23 +257,26 @@ func (o Order) MissingKobo() int64 {
 	return t
 }
 
-// MissingRefundsTx puts down what goes back of a paid order's money for
-// what did not come, in the seller's scope, each on the worker's list: the
-// newest payment's first, never more than was paid and not going back
-// already. Nothing when all of it was put down before.
+// MissingRefundsTx puts down what goes back of the money of an order paid
+// before it went, for what did not come, in the seller's scope. Nothing when
+// all of it was put down before.
 func MissingRefundsTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order) error {
 	if o.Pay == nil || o.Pay.PaidAt == nil || o.InvoiceID == nil || o.Status != OrderDelivered {
 		return nil
 	}
-	owed := o.MissingKobo()
-	if owed <= 0 {
-		return nil
-	}
-	var down int64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo), 0)::bigint FROM link_refunds WHERE order_id = $1 AND reason = 'missing' AND status <> 'void'`, o.ID).Scan(&down); err != nil {
+	owed, err := MissingLeftTx(ctx, tx, o)
+	if err != nil {
 		return err
 	}
-	if owed -= down; owed <= 0 {
+	return GiveBackTx(ctx, tx, seller, o, owed)
+}
+
+// GiveBackTx puts down owed kobo going back of what was paid of an order's
+// invoice, for what did not come, in the seller's scope, each payment's part
+// on the worker's list: the newest payment's first, never more than was paid
+// and not going back already.
+func GiveBackTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order, owed int64) error {
+	if owed <= 0 || o.InvoiceID == nil {
 		return nil
 	}
 	rows, err := tx.Query(ctx, `SELECT p.entry_id, sum(p.amount_kobo)::bigint - COALESCE((SELECT sum(r.amount_kobo) FROM link_refunds r
@@ -276,4 +314,39 @@ func MissingRefundsTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, o Order)
 		owed -= n
 	}
 	return nil
+}
+
+// MissingUndoneTx follows a payment of the invoice of an order paid later
+// being undone (a wrong match), in the seller's scope: what of it was still
+// to go back for what did not come goes nowhere, and is for the caller to
+// take off the invoice instead. (UnpaidAgainTx, for one paid now.)
+func MissingUndoneTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, entry *uuid.UUID) (order uuid.UUID, kobo int64, err error) {
+	err = tx.QueryRow(ctx, `WITH gone AS (UPDATE link_refunds r SET status = 'void', short_kobo = NULL, updated_at = now() FROM link_orders o
+		WHERE o.order_id = r.order_id AND o.tenant_id = $1 AND o.invoice_id = $2 AND o.pay IS DISTINCT FROM 'now'
+		  AND r.reason = 'missing' AND r.entry_id IS NOT DISTINCT FROM $3 AND r.status IN ('due', 'short', 'by_hand') AND r.asked_at IS NULL RETURNING r.order_id, r.amount_kobo)
+		SELECT order_id, sum(amount_kobo)::bigint FROM gone GROUP BY order_id`, seller, invoice, entry).Scan(&order, &kobo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return order, 0, nil
+	}
+	return order, kobo, err
+}
+
+// MissingOffTx says kobo more came off what an order paid later is owed for
+// what did not come (its bill says so), in the seller's scope.
+func MissingOffTx(ctx context.Context, tx pgx.Tx, order uuid.UUID, kobo int64) error {
+	_, err := tx.Exec(ctx, `UPDATE link_orders SET missing_off_kobo = missing_off_kobo + $2, missing_off_at = now(), updated_at = now() WHERE order_id = $1`, order, kobo)
+	return err
+}
+
+// MissingLeftTx is what of an order's MissingKobo was neither taken off its
+// invoice nor put down to go back yet, in the seller's scope.
+func MissingLeftTx(ctx context.Context, tx pgx.Tx, o Order) (int64, error) {
+	owed := o.MissingKobo()
+	if owed <= 0 {
+		return 0, nil
+	}
+	var done int64
+	err := tx.QueryRow(ctx, `SELECT o.missing_off_kobo + COALESCE((SELECT sum(r.amount_kobo) FROM link_refunds r WHERE r.order_id = o.order_id AND r.reason = 'missing' AND r.status <> 'void'), 0)::bigint
+		FROM link_orders o WHERE o.order_id = $1`, o.ID).Scan(&done)
+	return max(owed-done, 0), err
 }

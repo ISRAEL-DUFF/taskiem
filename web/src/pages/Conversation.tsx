@@ -8,7 +8,7 @@ import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
 import { BillCardPay } from "./BillPayNow";
 import { OrderPayButtons, OrderPaySheet, type OrderToPay } from "./OrderPay";
-import { cancelAndRefund, isMissingNews, toPay } from "../lib/orderpay";
+import { cancelAndRefund, isMissingNews, refundOf, toPay } from "../lib/orderpay";
 import { BillTransferLive } from "./PayByTransfer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
@@ -1322,7 +1322,7 @@ function CardFrame({
   // Where an order's money is belongs to the card that tells of it: the
   // cards before it say only that it is cancelled or refunded.
   const going =
-    st.step !== undefined && !(now && now.pay?.refund && !now.pay.refund.missing && !card.pay?.refund);
+    st.step !== undefined && !(now && refundOf(now) && !refundOf(now)?.missing && !refundOf(card));
   return (
     <article className="tk-chatcard" aria-label={cardKicker(card)}>
       <span className="tk-chatcard-top">

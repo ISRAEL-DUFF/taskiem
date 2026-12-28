@@ -40,7 +40,7 @@ import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
 import 'saved_accounts.dart' show SavedApi;
 import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
 import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder;
-import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, orderToBePaid, waitsForOrder;
+import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, refundOf, orderToBePaid, waitsForOrder;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeTyped, feeKobo;
@@ -88,7 +88,7 @@ String sellerLine(Map<String, dynamic> p) {
   final cancel = _str(p['cancel_asked_at']).isNotEmpty;
   final now = DateTime.now();
   final pay = payOf(p);
-  if (pay?.refund case final r?) return '${refundLine(r, seller: false, other: s, now: now)}.';
+  if (refundOf(p) case final r?) return '${refundLine(r, seller: false, other: s, now: now)}.';
   if (pay?.unpaid == true) return 'It was not paid in time, so it cancelled itself. Nobody owes anything.';
   if (orderToBePaid(p)) return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
   return switch (_str(p['seller_status'])) {

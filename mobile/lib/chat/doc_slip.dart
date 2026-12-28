@@ -12,6 +12,7 @@ import '../kit/slip.dart';
 import '../theme/theme.dart';
 import 'cards.dart' show CardActs, CardAnswers, noAnswers;
 import 'deal.dart';
+import 'order_pay_words.dart' show cardRefund;
 import 'words.dart';
 
 /// How wide a document's slip is, and one whose answers are longer (a
@@ -59,7 +60,7 @@ class DocSlip extends StatelessWidget {
     final st = pill ?? cardStatus(at, now);
     // Where an order's money is belongs to the slip that tells of it: those
     // before it say only that it is cancelled or refunded.
-    final road = at.pay?.refund == null || card.pay?.refund != null;
+    final road = cardRefund(at) == null || cardRefund(card) != null;
     final top = <Widget>[
       TkSlipTop(
         label: cardKicker(card),

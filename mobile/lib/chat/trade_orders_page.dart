@@ -13,7 +13,7 @@ import '../kit/polling.dart';
 import '../app/auth.dart';
 import '../app/openers.dart';
 import '../app/you_money.dart' show RequestKey;
-import '../kit/forms.dart' show TkStepper, TkSwitch, errorWords, nairaKobo, nairaText;
+import '../kit/forms.dart' show TkStepper, errorWords, nairaKobo, nairaText;
 import '../kit/list.dart' show TkEmpty, TkSearchBox;
 import '../kit/modal.dart';
 import '../kit/open.dart' show TkInWords, TkMark, TkOpen, TkOpenLine, tkMarkGround, tkOpenAmount;
@@ -35,13 +35,14 @@ import 'tags.dart' show quantity;
 import 'words.dart' show CardTone, naira;
 import '../kit/icon.dart';
 import '../kit/look.dart';
-import '../kit/mobile.dart' show TkCountUp, TkFormGroup, TkFormSheet, TkListRow, TkPanel, TkRoute, TkSection, TkSkeleton, tkAmountFits, tkInitials, tkWordsWide;
+import '../kit/mobile.dart' show TkCountUp, TkFormSheet, TkListRow, TkPanel, TkRoute, TkSection, TkSkeleton, tkAmountFits, tkInitials, tkWordsWide;
 import '../theme/look.dart';
 import 'order_decide.dart' show askTradeOrder;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 import 'order_pay.dart' show OrderPayRows;
-import 'order_pay_words.dart' show byWords, cancelAndRefund, payOf, refundLine, waitsOf, waitsWords;
+import 'order_pay_words.dart' show byWords, cancelAndRefund, laterOf, overLimitWords, payOf, refundLine, refundOf, waitsOf, waitsWords;
 import 'order_places.dart' show OrderPlaceRow;
+import 'pay_later_page.dart' show PayLaterTermsPage;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -97,7 +98,7 @@ String sellerAsk(Map<String, dynamic> o, [DateTime? at]) {
   final pay = payOf(o);
   // Their count first, where money for what did not come went already.
   final count = s == 'delivered' && _str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty;
-  if (pay?.refund case final r? when !count) return '${refundLine(r, seller: true, other: buyer, now: now)}.';
+  if (refundOf(o) case final r? when !count) return '${refundLine(r, seller: true, other: buyer, now: now)}.';
   if (pay?.unpaid == true) return '$buyer did not pay in time, so it cancelled itself. Nobody owes anything.';
   if (s == 'awaiting_payment') return 'Prepare it once $buyer pays.${pay?.by == null ? '' : ' They have until ${byWords(pay!.by!, now)}, or it cancels itself.'}';
   if (s == 'received') return _whyItWaits(o) ?? 'Accept it, change it, or decline it.';
@@ -552,7 +553,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             _TermsRow(
               auth: _auth,
               order: o,
-              open: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => _TradeSettings(auth: _auth, order: o, onDone: _load, onStatement: links.statement))),
+              open: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => PayLaterTermsPage(auth: _auth, link: _str(o['link']), name: buyer, backLabel: 'Back to ${_str(o['reference'])}', onChanged: _load, onStatement: links.statement))),
             ),
           TkListRow(
             title: 'Messages about it',
@@ -758,8 +759,8 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             const SizedBox(height: 16),
             TkCallout(
               leading: TkSquare('b-alert', color: look.orange),
-              title: 'Past their credit limit',
-              sub: 'It waits for them to pay; you can still accept it.',
+              title: overLimitWords(laterOf(o)).$1,
+              sub: overLimitWords(laterOf(o)).$2,
               subLines: 6,
               color: look.orange,
               button: 'Their statement',
@@ -1216,7 +1217,8 @@ class _DeliveredSheetState extends State<_DeliveredSheet> with TkSending {
 }
 
 /// Their terms as a row on the order: when the invoice is raised and the
-/// days to pay ("Invoice once delivered · 30 days to pay"), opening them.
+/// days to pay ("Invoice once delivered · 30 days to pay"), or that they pay
+/// as soon as it is accepted; opening them.
 class _TermsRow extends StatefulWidget {
   const _TermsRow({required this.auth, required this.order, required this.open});
   final Auth auth;
@@ -1231,6 +1233,7 @@ class _TermsRow extends StatefulWidget {
 
 class _TermsRowState extends State<_TermsRow> {
   int? _days;
+  bool _later = true;
 
   @override
   void initState() {
@@ -1241,7 +1244,7 @@ class _TermsRowState extends State<_TermsRow> {
   Future<void> _read() async {
     try {
       final r = (await widget.auth.transport.send('GET', '/v1/links/${_str(widget.order['link'])}/trade') as Map).cast<String, dynamic>();
-      if (mounted) setState(() => _days = (r['terms_days'] as num?)?.toInt());
+      if (mounted) setState(() => (_later = r['pay_later'] != false, _days = (r['terms_days'] as num?)?.toInt()));
     } on Object {
       // The row says what it can without them.
     }
@@ -1253,10 +1256,12 @@ class _TermsRowState extends State<_TermsRow> {
     return TkListRow(
       title: '${_str(o['buyer_name'])}’s orders',
       titleLines: 2,
-      sub: [
-        o['invoice_at'] == 'accepted' ? 'Invoice when you accept' : 'Invoice once delivered',
-        if (_days != null) _days == 1 ? '1 day to pay' : '$_days days to pay',
-      ].join(' · '),
+      sub: !_later
+          ? 'They pay as soon as you accept'
+          : [
+              o['invoice_at'] == 'accepted' ? 'Invoice when you accept' : 'Invoice once delivered',
+              if (_days != null) _days == 1 ? '1 day to pay' : '$_days days to pay',
+            ].join(' · '),
       subLines: 2,
       icon: 'b-receipt',
       trailing: const TkGoes(),
@@ -1264,189 +1269,6 @@ class _TermsRowState extends State<_TermsRow> {
         await widget.open();
         if (mounted) await _read();
       },
-    );
-  }
-}
-
-/// TradeSettings: how this linked business's orders are handled: when
-/// their invoice is raised and whether they are accepted by themselves,
-/// saved at once; days to pay and a credit limit, saved with Save terms.
-class _TradeSettings extends StatefulWidget {
-  const _TradeSettings({required this.auth, required this.order, required this.onDone, required this.onStatement});
-  final Auth auth;
-  final Map<String, dynamic> order;
-  final Future<void> Function() onDone;
-  final void Function(BuildContext context, String link)? onStatement;
-
-  @override
-  State<_TradeSettings> createState() => _TradeSettingsState();
-}
-
-class _TradeSettingsState extends State<_TradeSettings> {
-  Map<String, dynamic>? _terms;
-  final _days = TextEditingController();
-  final _limit = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  String get _link => _str(widget.order['link']);
-
-  /// The order as this page last saved it: the page was opened with the
-  /// order as it was, so a saved choice shows here at once.
-  late final Map<String, dynamic> _order = {...widget.order};
-
-  @override
-  void initState() {
-    super.initState();
-    _days.addListener(() => setState(() {}));
-    _limit.addListener(() => setState(() {}));
-    _loadTerms();
-  }
-
-  @override
-  void dispose() {
-    _days.dispose();
-    _limit.dispose();
-    super.dispose();
-  }
-
-  /// Reads the terms; the boxes are filled from them only when [fill]
-  /// (the first read, and after Save terms): what is typed and not saved
-  /// stays through another change (the web's `days ?? terms`).
-  Future<void> _loadTerms({bool fill = true}) async {
-    try {
-      final r = (await widget.auth.transport.send('GET', '/v1/links/$_link/trade') as Map).cast<String, dynamic>();
-      if (!mounted) return;
-      setState(() {
-        // The first time they are read, whatever asked: an empty box saved
-        // takes a term away.
-        final first = _terms == null;
-        _terms = r;
-        _error = null;
-        if (fill || first) {
-          _days.text = r['terms_days'] != null ? '${r['terms_days']}' : '';
-          _limit.text = r['credit_limit_kobo'] != null ? nairaText(_int(r['credit_limit_kobo'])) : '';
-        }
-      });
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
-    }
-  }
-
-  Future<void> _save(Map<String, Object?> body) async {
-    setState(() => (_busy = true, _error = null));
-    try {
-      await widget.auth.transport.send('PUT', '/v1/links/$_link/trade', body: body);
-      if (mounted) setState(() => _order.addAll({for (final k in const ['invoice_at', 'auto_accept']) if (body.containsKey(k)) k: body[k]}));
-      if (mounted) showTkToast(context, 'Saved');
-      await widget.onDone();
-      await _loadTerms(fill: body.containsKey('terms_days'));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  @override
-  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
-
-  Widget _page(BuildContext context) {
-    final o = _order;
-    final buyer = _str(o['buyer_name']);
-    final days = daysValue(_days.text);
-    final limit = _limit.text.trim().isEmpty ? null : (nairaKobo(_limit.text) ?? -1);
-    final badLimit = limit != null && limit <= 0;
-    final at = o['invoice_at'] == 'accepted' ? 'accepted' : 'delivered';
-    const ats = [('delivered', 'Once the delivery is received', ''), ('accepted', 'When I accept an order', '')];
-    final auto = o['auto_accept'] == true;
-    final terms = _terms;
-    return TkPageScreen(
-      title: '$buyer’s orders',
-      backLabel: 'Back to ${_str(o['reference'])}',
-      description: 'Each order’s invoice is raised by itself and becomes their bill on Taskiem.',
-      foot: TkCta(
-        label: 'Save terms',
-        onTap: _busy || days == -1 || badLimit || terms == null ? null : () => _save({'terms_days': days, 'credit_limit_kobo': limit}),
-      ),
-      children: [
-        if (_error != null && terms != null) TkWrong(_error!),
-        TkSection(
-          title: 'Their orders',
-          lead: const TkQuiet('Saved at once'),
-          inset: 56,
-          children: [
-            TkListRow(
-              title: 'Raise the invoice',
-              sub: ats.firstWhere((x) => x.$1 == at).$2,
-              subLines: 2,
-              icon: 'b-receipt',
-              trailing: const TkGoes(),
-              onTap: _busy
-                  ? null
-                  : () async {
-                      final pick = await showTkPick<String>(context, title: 'Raise the invoice', value: at, choices: ats);
-                      if (pick != null && pick != at && mounted) await _save({'invoice_at': pick});
-                    },
-            ),
-            TkListRow(
-              title: 'Accept their orders by themselves',
-              titleLines: 3,
-              sub: auto
-                  ? 'Paid now or later, when every item has a price'
-                  : o['place_accepts'] == true
-                  ? 'Only what they pay for now. Orders paid later wait for you'
-                  : 'Every order waits for you',
-              subLines: 4,
-              icon: 'b-check-ring',
-              trailing: TkSwitch(label: 'Accept their orders by themselves when every item has a price', on: auto, onChanged: _busy ? null : (v) => _save({'auto_accept': v})),
-              alsoTaps: _busy ? null : () => _save({'auto_accept': !auto}),
-              merge: false,
-            ),
-          ],
-        ),
-        TkSection(
-          title: 'Their terms',
-          lead: const TkQuiet('Used once you press Save terms'),
-          children: [
-            // Not said before they are known: an empty box means a term too.
-            if (terms == null && _error != null)
-              TkNotLoaded('Couldn’t load their terms', why: _error!, onTry: _loadTerms)
-            else if (terms == null)
-              const TkSkeleton(rows: 2, label: 'Loading their terms…')
-            else Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: TkFormGroup(
-                children: [
-                  TkKitField(
-                    label: 'Days to pay',
-                    hint: days == -1 ? null : 'Each invoice to them is due this many days after it is raised. Empty: your usual.',
-                    error: days == -1 ? 'From 0 to 365 days.' : null,
-                    child: TkTextBox(controller: _days, digits: 3, hint: 'Your usual'),
-                  ),
-                  TkKitField(
-                    label: 'Credit limit',
-                    hint: badLimit ? null : 'Past it, their new orders wait for payment or your own accept. Empty: no limit.',
-                    error: badLimit ? 'A limit in naira, like 500,000.' : null,
-                    child: TkTextBox(controller: _limit, money: true, prefix: '₦', hint: 'No limit'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        _Under(
-          children: [
-            TkListRow(
-              title: 'Their statement',
-              sub: 'What they bought, paid and owe',
-              subLines: 2,
-              icon: 'b-file',
-              trailing: const TkGoes(),
-              onTap: () => (widget.onStatement ?? (c, l) => openStatement(c, widget.auth, l))(context, _link),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

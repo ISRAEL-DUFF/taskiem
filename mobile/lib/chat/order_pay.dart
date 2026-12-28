@@ -330,7 +330,7 @@ class OrderPayRows extends StatefulWidget {
   /// Whether there is anything to show.
   static bool has(Map<String, dynamic> order, {required bool seller}) {
     final p = payOf(order);
-    return p != null && (p.paidAt != null || p.refund != null || (!seller && (p.bill ?? '').isNotEmpty));
+    return refundOf(order) != null || p != null && (p.paidAt != null || (!seller && (p.bill ?? '').isNotEmpty));
   }
 
   @override
@@ -359,26 +359,26 @@ class _OrderPayRowsState extends State<OrderPayRows> {
   @override
   Widget build(BuildContext context) {
     final p = payOf(widget.order);
-    if (p == null || !OrderPayRows.has(widget.order, seller: widget.seller)) return const SizedBox.shrink();
+    if (!OrderPayRows.has(widget.order, seller: widget.seller)) return const SizedBox.shrink();
     final seller = widget.seller;
     final now = widget.now();
-    final r = p.refund;
-    final how = paidHowWords(p, seller: seller);
+    final r = refundOf(widget.order);
+    final how = p == null ? '' : paidHowWords(p, seller: seller);
     final may = widget.auth.can('storefront.manage');
     // What did not come goes back, and the rest of the bill stays paid;
     // nothing came, and it is cancelled.
-    final gone = (r != null && (r.missing != true || r.amountKobo >= ((widget.order['total_kobo'] as num?)?.toInt() ?? 0))) || p.unpaid == true || _str('status') == 'cancelled';
+    final gone = (r != null && (r.missing != true || r.amountKobo >= ((widget.order['total_kobo'] as num?)?.toInt() ?? 0))) || p?.unpaid == true || _str('status') == 'cancelled';
     return TkPanel(
       inset: 56,
       children: [
-        if (p.paidAt != null) TkListRow(title: how.isEmpty ? 'Paid' : 'Paid $how', titleLines: 2, sub: whenWords(p.paidAt!, now), icon: 'b-check-ring', chevron: false),
+        if (p?.paidAt != null) TkListRow(title: how.isEmpty ? 'Paid' : 'Paid $how', titleLines: 2, sub: whenWords(p!.paidAt!, now), icon: 'b-check-ring', chevron: false),
         if (r != null)
           TkListRow(title: r.status == 'sent' ? 'Refunded' : 'Refund', sub: refundLine(r, seller: seller, other: seller ? _str('buyer_name') : _str('supplier'), now: now), subLines: 4, icon: 'b-refund', chevron: false),
         if (seller && r?.status == 'short' && may)
           TkListRow(title: 'Add money', sub: 'To your wallet, by transfer from any bank', subLines: 2, icon: 'b-plus', trailing: const TkGoes(), onTap: _busy ? null : _addMoney),
         if (seller && r?.status == 'by_hand' && may)
           TkListRow(title: 'Mark it sent', sub: 'Once you have sent it back', subLines: 2, icon: 'b-check', trailing: const TkGoes(), onTap: _busy ? null : _sent),
-        if (!seller && (p.bill ?? '').isNotEmpty)
+        if (!seller && p != null && (p.bill ?? '').isNotEmpty)
           TkListRow(
             title: 'Bill ${p.billNumber ?? ''}'.trim(),
             sub: '${gone ? 'Cancelled' : p.paidAt != null ? 'Paid' : 'To pay'} · kept in Bills',

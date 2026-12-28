@@ -446,8 +446,12 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
-			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint, max(r.sent_at), COALESCE(bool_or(r.payout_ref IS NULL), false) FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo, &bill.BackAt, &bill.BackByHand); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(missing_off_kobo), 0)::bigint, max(missing_off_at) FROM link_orders WHERE tenant_id = $1 AND invoice_id = $2`,
+			seller, x.ID).Scan(&bill.OffKobo, &bill.OffAt); err != nil {
 			return err
 		}
 		// The way to pay: the account number issued to this buyer (the

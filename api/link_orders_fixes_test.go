@@ -51,7 +51,7 @@ func TestLinkedOrderFixes(t *testing.T) {
 	seller.must(200, "PUT", "/v1/price-lists/"+list+"/items", map[string]any{"items": []any{map[string]any{"item_id": sRice, "price_kobo": 4200000, "min_quantity": 1}}})
 	seller.must(200, "PUT", "/v1/price-lists/"+list+"/links", map[string]any{"links": []string{sellerLink}})
 	buyer.must(200, "PUT", "/v1/item-links/"+link, map[string]any{"item_id": rice, "seller_item_id": sRice})
-	seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"auto_accept": true})
+	ownSwitchOn(t, w.world, seller, sellerLink)
 	purchase := func(id string) map[string]any {
 		t.Helper()
 		return buyer.must(200, "GET", "/v1/stock/purchases/"+id, nil)["purchase"].(map[string]any)

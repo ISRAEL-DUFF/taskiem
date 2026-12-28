@@ -5,7 +5,7 @@
 
 import { answersDelivery, type Purchase } from "./purchases";
 import type { SaidLine } from "./ridervoice";
-import { byWords, refundLine, orderToBePaid, waitsWords, type OrderPay, type OrderWaits } from "./orderpay";
+import { byWords, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 
 export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "awaiting_payment" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
@@ -95,6 +95,9 @@ export interface TradeOrder {
   invoice_at: "accepted" | "delivered";
   /** Paid right after we accept (absent: paid later, on our terms). */
   pay?: OrderPay;
+  /** Paid later: on what terms, how far it is over their limit, and what
+   * goes back for what did not come. */
+  later?: OrderLater;
   /** The place it is at accepts every order by itself; and why this one
    * still waits for us. */
   place_accepts?: boolean;
@@ -171,7 +174,8 @@ export function sellerAsk(o: TradeOrder): string {
     return `${o.waits && !o.over_limit_at ? `It waits for you: ${waitsWords(o.waits, true)}. ` : ""}Accept it, change it, or decline it.`;
   // Their count first, where money for what did not come went already.
   const count = o.status === "delivered" && !!o.short_at && !o.short_agreed_at;
-  if (o.pay?.refund && !count) return `${refundLine(o.pay.refund, true, o.buyer_name)}.`;
+  const back = refundOf(o);
+  if (back && !count) return `${refundLine(back, true, o.buyer_name)}.`;
   if (o.pay?.unpaid) return `${o.buyer_name} did not pay in time, so it cancelled itself. Nobody owes anything.`;
   if (o.status === "awaiting_payment")
     return `Prepare it once ${o.buyer_name} pays.${o.pay?.by ? ` They have until ${byWords(o.pay.by)}, or it cancels itself.` : ""}`;
@@ -186,9 +190,10 @@ export function sellerAsk(o: TradeOrder): string {
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay"> & { status?: string }): string {
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later"> & { status?: string }): string {
   if (!p.link_id) return "";
-  if (p.pay?.refund) return `${refundLine(p.pay.refund, false, p.supplier)}.`;
+  const back = refundOf(p);
+  if (back) return `${refundLine(back, false, p.supplier)}.`;
   if (p.pay?.unpaid) return "It was not paid in time, so it cancelled itself. Nobody owes anything.";
   if (orderToBePaid(p)) return `${p.supplier} accepted it. Pay by ${byWords(p.pay?.by ?? "")}, or it cancels itself.`;
   switch (p.seller_status) {

@@ -54,8 +54,18 @@ type Bill struct {
 	// PayBy: the bill of an order to be paid now (paynow.go): until when it
 	// can be paid, after which it and its order are cancelled. It is never
 	// counted owed. Order is that order, ours.
-	PayBy            *time.Time `json:"pay_by,omitempty"`
-	Order            *uuid.UUID `json:"order,omitempty"`
+	PayBy *time.Time `json:"pay_by,omitempty"`
+	Order *uuid.UUID `json:"order,omitempty"`
+	// BackKobo is what the supplier gave back of it for items that did not
+	// come, paid already, and OffKobo what came off it before it was paid
+	// (AmountKobo is without either).
+	BackKobo int64      `json:"back_kobo,omitempty"`
+	BackAt   *time.Time `json:"back_at,omitempty"`
+	// BackByHand: some of it was sent by the supplier itself, not from its
+	// wallet to ours.
+	BackByHand       bool       `json:"back_by_hand,omitempty"`
+	OffKobo          int64      `json:"off_kobo,omitempty"`
+	OffAt            *time.Time `json:"off_at,omitempty"`
 	Status           string     `json:"status"`
 	AllowParts       bool       `json:"allow_part_payments"`
 	Disputed         bool       `json:"disputed"`
@@ -137,8 +147,12 @@ type Mirror struct {
 	// PayBy: the invoice of an order to be paid now (paynow.go).
 	PayBy *time.Time
 	// BackKobo: what was given back of it, for what did not come of a paid
-	// order.
-	BackKobo int64
+	// order, and when; OffKobo what came off it before it was paid.
+	BackKobo   int64
+	BackAt     *time.Time
+	BackByHand bool
+	OffKobo    int64
+	OffAt      *time.Time
 }
 
 // MirrorBillTx writes a bill from its invoice into the business in scope
@@ -163,17 +177,17 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 	}
 	var inserted bool
 	err := tx.QueryRow(ctx, `INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, paid_kobo,
-			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time, pay_by, back_kobo)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time, $22, $23)
+			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time, pay_by, back_kobo, back_at, back_by_hand, off_kobo, off_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time, $22, $23, $24, $25, $26, $27)
 		ON CONFLICT (tenant_id, link_id, source_id) DO UPDATE SET supplier_name = EXCLUDED.supplier_name, reference = EXCLUDED.reference,
 			lines = EXCLUDED.lines, amount_kobo = EXCLUDED.amount_kobo, paid_kobo = EXCLUDED.paid_kobo, due_on = EXCLUDED.due_on, due_time = EXCLUDED.due_time,
 			voided = EXCLUDED.voided, allow_part_payments = EXCLUDED.allow_part_payments, pay_account_number = EXCLUDED.pay_account_number,
 			pay_bank_name = EXCLUDED.pay_bank_name, pay_link = EXCLUDED.pay_link, pay_by_transfer = COALESCE($17, bills.pay_by_transfer), transfer_longer = COALESCE($19, bills.transfer_longer),
 			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id),
-			pay_by = EXCLUDED.pay_by, back_kobo = EXCLUDED.back_kobo, mirrored_at = now()
+			pay_by = EXCLUDED.pay_by, back_kobo = EXCLUDED.back_kobo, back_at = EXCLUDED.back_at, back_by_hand = EXCLUDED.back_by_hand, off_kobo = EXCLUDED.off_kobo, off_at = EXCLUDED.off_at, mirrored_at = now()
 		RETURNING xmax = 0`,
 		uuid.Must(uuid.NewV7()), buyer, m.Link, m.Supplier, m.SupplierName, m.Source, m.Reference, m.Lines, m.AmountKobo, m.PaidKobo,
-		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime), m.PayBy, m.BackKobo).Scan(&inserted)
+		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime), m.PayBy, m.BackKobo, m.BackAt, m.BackByHand, m.OffKobo, m.OffAt).Scan(&inserted)
 	if err == nil && m.Purchase != nil {
 		// The order it pays for, when it is to be paid now: how it is paid.
 		_, err = tx.Exec(ctx, `UPDATE purchase_orders p SET pay_bill = b.id, updated_at = now() FROM bills b
@@ -211,13 +225,13 @@ const uncountedSQL = `(SELECT u + GREATEST(bills.sent_kobo - bills.back_kobo - u
 const billCols = `id, link_id, supplier_tenant, supplier_name, reference, lines, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),
 	status, allow_part_payments, disputed, declared_paid_kobo, paying_kobo, sent_kobo, ` + uncountedSQL + `, COALESCE(pay_account_number, ''), COALESCE(pay_bank_name, ''), COALESCE(pay_link, ''),
 	pay_by_transfer, transfer_longer, transfer, transfer_asked_at, COALESCE(transfer_problem, ''), mirrored_at, created_at,
-	COALESCE(to_char(due_time, 'HH24:MI'), ''), pay_by, CASE WHEN pay_by IS NOT NULL THEN purchase_id END`
+	COALESCE(to_char(due_time, 'HH24:MI'), ''), pay_by, CASE WHEN pay_by IS NOT NULL THEN purchase_id END, back_kobo, back_at, back_by_hand, off_kobo, off_at`
 
 func scanBill(r pgx.Row) (Bill, error) {
 	var b Bill
 	err := r.Scan(&b.ID, &b.LinkID, &b.Supplier, &b.SupplierName, &b.Reference, &b.Lines, &b.AmountKobo, &b.PaidKobo, &b.DueOn,
 		&b.Status, &b.AllowParts, &b.Disputed, &b.DeclaredPaidKobo, &b.PayingKobo, &b.SentKobo, &b.UncountedKobo, &b.PayAccountNumber, &b.PayBankName, &b.PayLink,
-		&b.PayByTransfer, &b.TransferLonger, &b.Transfer, &b.TransferAskedAt, &b.TransferProblem, &b.MirroredAt, &b.CreatedAt, &b.DueTime, &b.PayBy, &b.Order)
+		&b.PayByTransfer, &b.TransferLonger, &b.Transfer, &b.TransferAskedAt, &b.TransferProblem, &b.MirroredAt, &b.CreatedAt, &b.DueTime, &b.PayBy, &b.Order, &b.BackKobo, &b.BackAt, &b.BackByHand, &b.OffKobo, &b.OffAt)
 	// What was sent and is not counted yet is not due again.
 	if b.Status != "void" && b.AmountKobo > b.PaidKobo+b.UncountedKobo {
 		b.DueKobo = b.AmountKobo - b.PaidKobo - b.UncountedKobo

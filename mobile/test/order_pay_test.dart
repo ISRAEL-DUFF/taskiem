@@ -264,6 +264,47 @@ void main() {
       expect(sellerAsk({...o, 'short_at': 'x'}, now), contains('Agree their count'));
     });
 
+    test('paid later, on the terms the seller gives', () {
+      LinkDocCard card(String doc, String event, Map<String, Object?> later, [Map<String, Object?>? more]) =>
+          LinkDocCard.fromJson({'doc': doc, 'event': event, 'reference': 'PO-0007', 'amount_kobo': _kobo, 'later': later, ...?more});
+      List<String>? said(LinkDocCard c, [LinkDocCard? current]) => paySlipLines(c, _rivers, current: current, now: now);
+      expect(said(card('order', 'auto_accepted', {'terms_days': 30})), ['Accepted by itself', 'They pay later, within 30 days']);
+      expect(said(card('order', 'accept', {})), ['You accepted it', 'They pay later']);
+      expect(said(card('purchase', 'auto_accepted', {'terms_days': 1})), ['They accepted it', 'You pay later, within 1 day']);
+      expect(said(card('purchase', 'accept', {'terms_days': 0})), ['They accepted it', 'You pay later, on the day of the invoice']);
+      final over = card('order', 'ordered', {'terms_days': 30, 'limit_kobo': 50000000, 'left_kobo': 2000000, 'over_kobo': 3600000});
+      expect(said(over), ['They sent it, to pay later', 'It waits for you: it is ₦36,000 over their limit']);
+      expect(said(over, card('order', 'accept', {'terms_days': 30})), ['They sent it, to pay later'], reason: 'accepted since');
+      expect(said(card('order', 'ordered', {'needs_limit': true}, {'waits': {'why': 'limit'}})), ['They sent it, to pay later', 'It waits for you: they have no limit yet']);
+      expect(said(card('purchase', 'ordered', {'terms_days': 30})), ['You sent it, to pay later']);
+      expect(cardSub(card('order', 'accept', {'terms_days': 30}), other: _rivers, now: now), '₦56,000 · they pay later, within 30 days');
+      expect(cardStatus(over, now).word, 'New');
+      expect(stepsFor(over), orderSteps);
+      expect(overLimitWords(over.later), ('₦36,000 over their limit', 'So it waits for you. They have ₦20,000 left of ₦500,000. Accept it and they pay within 30 days.'));
+      expect(overLimitWords(const OrderLater(overKobo: 100, limitKobo: 5000)).$2, 'So it waits for you. They have nothing left of ₦50. Accept it and they pay later.');
+      expect(overLimitWords(null).$1, 'Past their credit limit', reason: 'an older server');
+    });
+
+    test('what did not come of one paid later already', () {
+      LinkDocCard card(String doc, String event, String status, [Map<String, Object?>? more]) => LinkDocCard.fromJson({
+        'doc': doc, 'event': event, 'reference': 'PO-0007', 'amount_kobo': _kobo,
+        'later': {'terms_days': 30, 'refund': {'status': status, 'amount_kobo': 560000, 'missing': true, ...?more}},
+      });
+      List<String>? said(LinkDocCard c, [LinkDocCard? current]) => paySlipLines(c, _rivers, current: current, now: now);
+      expect(said(card('purchase', 'agree', 'due')), ['They agreed your count', '₦5,600 for what did not come is on its way to your wallet']);
+      expect(said(card('purchase', 'agree', 'due'), card('purchase', 'refunded', 'sent')), ['They agreed your count']);
+      expect(said(card('order', 'refund_short', 'short', {'short_kobo': 440000})), ['Not all of it came', 'Your wallet has ₦1,200. Add ₦4,400 and the refund goes by itself']);
+      expect(said(card('purchase', 'refunded', 'sent')), ['₦5,600 is back in your wallet', 'For what did not come']);
+      expect(said(card('order', 'refunded', 'sent')), ['₦5,600 went back to them from your wallet', 'For what did not come']);
+      expect(cardLine(card('purchase', 'refunded', 'sent'), false, _rivers), '₦5,600 is back in your wallet');
+      expect(isMissingNews(card('purchase', 'refunded', 'sent')), isTrue);
+      final st = payStatus(card('order', 'refund_short', 'short'))!;
+      expect((st.word, st.step, st.steps), ('Refund waiting', 3, orderSteps));
+      expect(cardStatus(card('purchase', 'agree', 'due'), now).word, 'Count agreed');
+      final o = {..._trade({}, {'status': 'delivered'}), 'pay': null, 'later': {'refund': {'status': 'short', 'amount_kobo': 560000, 'short_kobo': 440000, 'missing': true}}};
+      expect(sellerAsk(o, now), 'Add ₦4,400 to your wallet and ₦5,600 for what did not come goes back to $_rivers by itself.');
+    });
+
     test('an order paid later reads as it did', () {
       final c = LinkDocCard.fromJson({'doc': 'purchase', 'event': 'accept', 'reference': 'PO-0007', 'amount_kobo': _kobo});
       expect(cardLine(c, false, _market), '$_market accepted order PO-0007');
@@ -688,6 +729,41 @@ void main() {
     expect(find.text('Add money'), findsOneWidget);
     await looks(t, 'order-pay-seller-missing');
     await expectPressable(t);
+    await _drain(t);
+  });
+
+  testWidgets('paid later, in the chat: accepted by itself, over the limit, and money back of a bill paid already', (t) async {
+    _phone(t, 2300);
+    Map<String, Object?> later(Map<String, Object?> m, Map<String, Object?> l) => {...m, 'card': {...(m['card']! as Map)..remove('pay'), 'later': l}};
+    Map<String, Object?> back(String status, [Map<String, Object?>? more]) => {'terms_days': 30, 'refund': {'status': status, 'amount_kobo': 560000, 'missing': true, ...?more}};
+    await _chat(t, _rivers, [
+      later(_card('order', 'auto_accepted', 'PO-0006', {}, -60), {'terms_days': 30}),
+      later(_card('order', 'ordered', 'PO-0007', {}, -55), {'terms_days': 30, 'limit_kobo': 50000000, 'left_kobo': 2000000, 'over_kobo': 3600000}),
+      later(_card('order', 'refund_short', 'PO-0008', {}, -50, mine: true), back('short', {'short_kobo': 440000})),
+      later(_card('purchase', 'agree', 'PO-0014', {}, -40), back('due')),
+      later(_card('purchase', 'refunded', 'PO-0015', {}, -39), back('sent', {'sent_at': _at(-39)})),
+    ]);
+    for (final w in ['They pay later, within 30 days', 'It waits for you: it is ₦36,000 over their limit', 'Not all of it came', 'They agreed your count', '₦5,600 is back in your wallet']) {
+      expect(find.text(w), findsOneWidget, reason: w);
+    }
+    expect(_label('Add money'), findsOneWidget);
+    await looks(t, 'order-later-chat');
+    await expectPressable(t);
+    await _drain(t);
+  });
+
+  testWidgets('the seller\'s page of one over their limit; and of money going back of a bill paid already', (t) async {
+    _phone(t, 1100);
+    var o = {..._trade({}, {'status': 'received', 'over_limit_at': _at(-5)}), 'pay': null, 'later': {'terms_days': 30, 'limit_kobo': 50000000, 'left_kobo': 2000000, 'over_kobo': 3600000}};
+    Future<void> open() => page(t, (c) => TradeOrderPage(auth: c.auth, id: 'T7', follow: false), (r) => r.method == 'GET' && r.url.path == '/v1/trade-orders/T7' ? {'order': o} : const {});
+    await open();
+    expect(find.text('₦36,000 over their limit'), findsOneWidget);
+    expect(_label('Accept'), findsOneWidget);
+    await looks(t, 'order-later-over');
+    await _drain(t);
+    o = {..._trade({}, {'status': 'delivered', 'invoice_id': 'INV-0008'}), 'pay': null, 'later': {'refund': {'status': 'short', 'amount_kobo': 560000, 'short_kobo': 440000, 'missing': true}}};
+    await open();
+    expect(find.text('Add money'), findsOneWidget);
     await _drain(t);
   });
 

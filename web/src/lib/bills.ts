@@ -55,6 +55,14 @@ export interface Bill {
    * (not a debt: not paid by then, the order cancels itself), and our order. */
   pay_by?: string;
   order?: string;
+  /** Taken off it for what did not come. */
+  off_kobo?: number;
+  off_at?: string;
+  /** Given back of what was paid already, for what did not come. */
+  back_kobo?: number;
+  back_at?: string;
+  /** Sent back by the supplier itself, not to the wallet. */
+  back_by_hand?: boolean;
 }
 
 export const billPath = (id: string) => `/v1/bills/${encodeURIComponent(id)}`;

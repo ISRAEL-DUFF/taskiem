@@ -363,8 +363,8 @@ test("why orders wait, and money back for what did not come; All came stays on t
   await page.route("**/v1/trade-orders/T8", (r) => r.fulfill(json({ order })));
   await page.goto("/trade-orders/T8");
   await expect(page.getByTestId("trade-ask")).toHaveText("It waits for you: you have only 1 bag of Ofada rice, 25kg left. Accept it, change it, or decline it.");
-  await expect(page.getByText("Only what they pay for now. Orders paid later wait for you.")).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: "Accept their orders by themselves" })).not.toBeChecked();
+  // Real: linked now, so it pays as soon as it is accepted.
+  await expect(page.getByRole("switch", { name: "Can pay later" })).not.toBeChecked();
   await look(page, "waits-page");
 });
 
