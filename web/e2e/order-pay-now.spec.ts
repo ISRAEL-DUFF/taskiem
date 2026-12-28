@@ -189,14 +189,25 @@ test("a transfer number from the card, and staff who ask", async ({ browser }) =
   await expect(page.getByTestId("card-pay-wallet")).toHaveText(/Ask to pay from wallet/);
 });
 
+test("their change accepted: our card asks us to pay, its bill read off the order once it has come", async ({ browser }) => {
+  const { page, link } = await linked(browser, "buyer");
+  await money(page, () => bill());
+  let reads = 0;
+  await page.route("**/v1/stock/purchases/PO-0007", (r) => r.fulfill(json({ purchase: purchase("PO-0007", { by: tomorrow(), ...(++reads > 1 ? { bill: BILL } : {}) }, { link_id: link, seller_status: "awaiting_payment" }) })));
+  await chat(page, link, [card(link, true, 22, "purchase", "change_accepted", "PO-0007", { by: tomorrow() })]);
+  await page.getByTestId("card-pay-wallet").click();
+  await expect(page.getByTestId("order-pay-sheet").getByTestId("pay-pin")).toBeVisible();
+  expect(reads).toBeGreaterThan(1);
+});
+
 test("the buyer's cards: placed, to pay, paid, not paid in time, cancelled and refunded", async ({ browser }) => {
   const { page, link } = await linked(browser, "buyer");
   await money(page, () => bill());
   const items = [{ item_id: "rice", name: "Ofada rice, 25kg", unit: "bag", category: "Grains", price_kobo: 2_800_000, min_quantity: 1, available: true }];
   await page.route(`**/v1/link-chats/${link}/items`, (r) => r.fulfill(json({ items, whose: "theirs" })));
   await page.route("**/v1/supplier-prices?*", (r) => r.fulfill(json({ suppliers: [{ link, business: "sup", name: BR, items, updated_at: at(1) }] })));
-  await page.route("**/v1/stock/purchases/PO-0010", (r) => r.fulfill(json(purchase("PO-0010", { unpaid: true }, { link_id: link, status: "cancelled", seller_status: "cancelled" }))));
-  await page.route("**/v1/stock/purchases/PO-0009", (r) => r.fulfill(json(purchase("PO-0009", { by: tomorrow(), paid_at: at(30), paid_how: "wallet", bill: BILL, bill_number: "INV-0008" }, { link_id: link }))));
+  await page.route("**/v1/stock/purchases/PO-0010", (r) => r.fulfill(json({ purchase: purchase("PO-0010", { unpaid: true }, { link_id: link, status: "cancelled", seller_status: "cancelled" }) })));
+  await page.route("**/v1/stock/purchases/PO-0009", (r) => r.fulfill(json({ purchase: purchase("PO-0009", { by: tomorrow(), paid_at: at(30), paid_how: "wallet", bill: BILL, bill_number: "INV-0008" }, { link_id: link }) })));
   await page.route("**/v1/stock/purchases", (r) => r.fulfill(json({ purchases: [purchase("PO-0009", { by: tomorrow(), paid_at: at(30), paid_how: "wallet", bill: BILL, bill_number: "INV-0008" }, { link_id: link })] })));
   const paid = { paid_at: at(20), paid_how: "wallet", bill: BILL };
   const list = [

@@ -47,6 +47,7 @@ const _refStatus = {
   'received': 'new',
   'changed': 'changed',
   'accepted': 'accepted',
+  'awaiting_payment': 'waiting for payment',
   'dispatched': 'on the way',
   'delivered': 'delivered',
   'declined': 'declined',

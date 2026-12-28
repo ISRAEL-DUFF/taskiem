@@ -21,6 +21,7 @@ const cardVerbs = <String, String>{
   'cancel': 'cancelled order',
   'cancel_agreed': 'agreed to cancel order',
   'cancelled_by_buyer': 'cancelled order',
+  'cancelled_to_pay': 'cancelled order',
   'cancel_asked': 'asked to cancel order',
   'keep': 'kept order',
   'received': 'received all of order',

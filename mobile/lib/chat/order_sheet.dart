@@ -13,7 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout;
+import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout, SellerCheckoutPay;
 import '../api/transport.dart';
 import '../app/phone.dart' show showPhone;
 import '../kit/filters.dart' show TkAnswers;
@@ -41,6 +41,7 @@ import 'shop.dart' show AreaOffNote, areaOffWords;
 import 'tags.dart' show unitPlural;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
+import 'order_pay.dart' show PayHowPick;
 import 'words.dart' show dayWords, naira;
 
 /// Where the sheet starts: an item in the bag, a past order's lines, a
@@ -152,6 +153,11 @@ class _OrderSheetState extends State<OrderSheet> {
   // and an address typed for this order (null: the one saved).
   SellerCheckout? _checkout;
   bool _checkoutRead = false;
+
+  // How it is paid (order_pay.dart): right after they accept, or later where
+  // they give it; null, an order as they agree it.
+  SellerCheckoutPay? _pay;
+  bool _later = false;
   String? _way;
   String? _placeId;
   String? _zone;
@@ -245,6 +251,7 @@ class _OrderSheetState extends State<OrderSheet> {
     if (!mounted) return;
     setState(() {
       _checkoutRead = true;
+      _pay = c?.pay?.now == true ? c!.pay : null;
       if (c == null || !(c.pickup || c.delivery)) return;
       _checkout = c;
       _way = c.pickup ? 'pickup' : 'delivery';
@@ -459,10 +466,11 @@ class _OrderSheetState extends State<OrderSheet> {
       }
       final deal = _offering ? {'offer': true, 'total_kobo': offerKobo} : <String, Object?>{};
       final how = _howFields;
-      final what = '$lines|${_note.text.trim()}|$deal|$how';
+      final pay = _pay == null ? const <String, Object?>{} : {'pay': _pay!.later != null && _later ? 'later' : 'now'};
+      final what = '$lines|${_note.text.trim()}|$deal|$how|$pay';
       var order = _madeOrders[what];
       if (order == null) {
-        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how}) as Map<String, dynamic>;
+        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how, ...pay}) as Map<String, dynamic>;
         order = _madeOrders[what] = (out['purchase'] as Map).cast<String, dynamic>();
       }
       try {
@@ -810,7 +818,10 @@ class _OrderSheetState extends State<OrderSheet> {
         ],
         tkOnLine(TkInWords(label: _offering ? 'Pay their price instead' : 'Make an offer', flush: true, onTap: _busy ? null : () => setState(() => _offering = !_offering))),
         TkFormGroup(children: [TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday'))]),
-        TkQuiet(_checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.'),
+        if (_pay case final pay?)
+          PayHowPick(pay: pay, later: _later, onLater: _busy ? null : (v) => setState(() => _later = v), total: offered ? offerKobo : total, seller: _biz, delivery: _checkout == null)
+        else
+          TkQuiet(_checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.'),
         const TkOpenLine(dashed: true),
         Semantics(
           liveRegion: true,

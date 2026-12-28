@@ -1151,7 +1151,8 @@ function Bubble({
               card.doc === "delivery" ||
               card.doc === "dispatch" ||
               card.event === "refund_short" ||
-              card.event === "refund_to_send") && (
+              card.event === "refund_to_send" ||
+              (card.doc === "purchase" && card.event === "change_accepted")) && (
               <CardActions
                 card={card}
                 other={other}
@@ -1635,9 +1636,11 @@ export function ConversationPane({
     });
   const orderAgain = async (card: DocCard) =>
     openOrder.current({
-      last: await get<Purchase>(
-        `/v1/stock/purchases/${encodeURIComponent(card.id ?? card.reference)}`,
-      ),
+      last: (
+        await get<{ purchase: Purchase }>(
+          `/v1/stock/purchases/${encodeURIComponent(card.id ?? card.reference)}`,
+        )
+      ).purchase,
     });
   const priceItems = (items.data ?? [])
     .filter((it) => it.available)
@@ -2181,7 +2184,7 @@ export function ConversationPane({
       // unless we are writing or something else is open (the card stays).
       if (
         m.card.doc === "purchase" &&
-        ["accept", "auto_accepted"].includes(m.card.event) &&
+        ["accept", "auto_accepted", "change_accepted"].includes(m.card.event) &&
         toPay(m.card.pay) &&
         can("invoice.manage") &&
         !shown.some(

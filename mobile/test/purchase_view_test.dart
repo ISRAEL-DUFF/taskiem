@@ -82,7 +82,7 @@ void main() {
           child: TkOpen(
             child: TkSheet(
               title: 'PO-0007',
-              body: PurchaseView(auth: chats.auth, purchase: p, onSaved: said.add, onReorder: reorders.add),
+              body: PurchaseView(auth: chats.auth, purchase: p, onSaved: (w) => said.add(w ?? ""), onReorder: reorders.add),
             ),
           ),
         ),

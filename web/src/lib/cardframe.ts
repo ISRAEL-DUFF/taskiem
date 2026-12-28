@@ -1,7 +1,7 @@
 // The card frame (docs/spec/chat-tools.md §3): what a document card shows
 // on its top line and its progress, from the event it carries.
 
-import { PAY_STEPS, payStatus } from "./orderpay";
+import { PAY_STEPS, payStatus, toPay } from "./orderpay";
 import { isDelivery, transferExpired, type DocCard } from "./linkchat";
 
 /** blue: it is moving, with nothing for you to do. */
@@ -160,6 +160,8 @@ export function isDiary(card: DocCard, mine: boolean): boolean {
     card.event !== "transfer_part" &&
     card.event !== "proposed" &&
     card.event !== "refund_short" &&
-    card.event !== "refund_to_send"
+    card.event !== "refund_to_send" &&
+    // Their change accepted, and the order now ours to pay.
+    !(card.doc === "purchase" && card.event === "change_accepted" && toPay(card.pay))
   );
 }

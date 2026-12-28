@@ -41,6 +41,8 @@ import 'book_sheet.dart' show bookLine, linkServices, showBookSheet;
 import 'money_sheets.dart' show InvoiceAdd;
 import 'business_shop.dart';
 import 'order_decide.dart' show askTradeOrderCard;
+import 'order_pay.dart';
+import 'order_pay_words.dart';
 import 'order_sheet.dart';
 import 'shop.dart' show openShopOf;
 import 'bills_page.dart' show openBill;
@@ -726,6 +728,10 @@ class ConversationData extends ChangeNotifier {
     });
   }
 
+  /// Our order accepted while the chat is open, to be paid now: the screen
+  /// brings up the ways to pay, once.
+  LinkDocCard? toPayNow;
+
   /// The message the burst is round (a good moment, for 900 ms).
   String? cheer;
   Timer? _cheerOff;
@@ -754,11 +760,18 @@ class ConversationData extends ChangeNotifier {
     for (final m in all) {
       final card = m.card;
       if (card == null || !fresh(m) || !_told.add(m.id)) continue;
-      if (isNews(card.event, m.mine) && chats.soundOn && !sounded) {
+      // Our order just accepted, to be paid now, and nothing newer of it.
+      if (card.doc == 'purchase' &&
+          const {'accept', 'auto_accepted', 'change_accepted'}.contains(card.event) &&
+          toPay(card.pay) &&
+          !all.any((x) => x.card?.doc == 'purchase' && x.card!.reference == card.reference && x.createdAt.isAfter(m.createdAt))) {
+        toPayNow = card;
+      }
+      if (isNews(card.event, m.mine, doc: card.doc) && chats.soundOn && !sounded) {
         sounded = true;
         unawaited(chime());
       }
-      if (isGoodMoment(card.event, m.mine, firstOrder)) {
+      if (isGoodMoment(card.event, m.mine, firstOrder, doc: card.doc)) {
         cheer = m.id;
         _cheerOff?.cancel();
         _cheerOff = Timer(const Duration(milliseconds: 900), () {
@@ -1025,7 +1038,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
     bills: _bills,
     onTransfer: widget.onOpenDoc == null ? (card) => unawaited(_askTransfer(card.id ?? card.reference)) : null,
     onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
-    ask: (title, ok) => askSure(context, title: title, ok: ok, danger: true, icon: 'b-alert'),
+    // An order to be paid now, and its money going back (order_pay.dart).
+    onPayOrder: (card, way) => unawaited(_payOrder(card, way)),
+    onAgain: () => _supplies ? (card) => unawaited(_orderAgain(card)) : null,
+    onAddMoney: () => addMoneyForRefund(context, widget.data.chats.auth),
+    onRefundSent: (card) async {
+      final done = await markRefundSent(context, widget.data.chats.auth, order: card.id ?? card.reference, reference: card.reference, buyer: widget.data.conv.name);
+      if (done) await widget.data.pull().catchError((Object _) {});
+    },
+    ask: (title, ok, {body}) => askSure(context, title: title, body: body, ok: ok, danger: true, icon: 'b-alert'),
     askAccept: (card, {note, onRead}) => askTradeOrderCard(
       context,
       widget.data.chats.auth,
@@ -1050,6 +1071,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _text.text = widget.data.chats.draft(widget.data.conv.link);
     _words = _text.text;
     _text.addListener(_typed);
+    widget.data.addListener(_accepted);
     if (widget.data.messages == null) widget.data.open();
     // The rest once it has slid in: the slide has the phone to itself.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1086,6 +1108,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    widget.data.removeListener(_accepted);
     _bills.dispose();
     _tags.dispose();
     _tools.dispose();
@@ -1304,6 +1327,51 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _bills.took(bill, r);
     setState(() => _transferEpoch++);
     unawaited(widget.data.pull().catchError((Object _) {}));
+  }
+
+  /// Pay for our order, just accepted (order_pay.dart): by the way pressed
+  /// on its slip, or, [way] null, the ways in a sheet. A transfer's number
+  /// comes into the chat as its own slip.
+  Future<void> _payOrder(LinkDocCard card, [String? way]) async {
+    final chats = widget.data.chats;
+    await payOrder(
+      context,
+      auth: chats.auth,
+      start: way,
+      now: chats.now,
+      sound: chats.soundOn,
+      order: (id: card.id ?? card.reference, reference: card.reference, seller: widget.data.conv.name, kobo: card.amountKobo ?? 0, by: card.pay?.by, bill: card.pay?.bill),
+      onTransfer: _askTransfer,
+      onPaid: (bill, r) {
+        if (!mounted) return;
+        _bills.took(bill, r);
+        setState(() => _transferEpoch++);
+        unawaited(widget.data.pull().catchError((Object _) {}));
+      },
+    );
+  }
+
+  /// What an order asked for, in a new one.
+  Future<void> _orderAgain(LinkDocCard card) async {
+    try {
+      final p = await readPurchase(widget.data.chats.auth, card.id ?? card.reference);
+      if (mounted) await _order(OrderStart(last: p));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  /// Our order accepted while this chat is open: the ways to pay come up,
+  /// unless we are writing, or something else is open (its slip stays).
+  void _accepted() {
+    final card = widget.data.toPayNow;
+    if (card == null) return;
+    widget.data.toPayNow = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.onOpenDoc != null) return;
+      if (_text.text.trim().isNotEmpty || _tools.opened || _sel.on || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (widget.data.chats.auth.can('invoice.manage')) unawaited(_payOrder(card));
+    });
   }
 
   /// A receipt's or a credit note's card (invoices-and-money-log.md §6.7):
@@ -2092,7 +2160,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             order: folds.orders.contains(m.id),
             entries: [
               for (final id in lead)
-                if (byId[id] case final e?) _diaryEntry(e, d.conv.name, d.chats.auth, _acts.onOpen),
+                if (byId[id] case final e?) _diaryEntry(e, d.conv.name, d.chats.auth, _acts.onOpen, current: e.card == null ? null : current['${e.card!.doc}:${e.card!.reference}'], now: now),
             ],
           );
         }
@@ -2126,9 +2194,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ? _bills.of(billId)
             : _bills.known(billId);
         final head = billHeads.contains(m.id) && billNow != null;
+        // Our order to be paid now is paid through its bill: a payment under
+        // way shows on its slip too.
+        final payId = card != null && card.doc == 'purchase' && newest.contains(m.id) && toPay(card.pay) && d.chats.auth.can('invoice.manage') ? card.pay!.bill ?? '' : '';
         // The bill's state read live over what its cards say.
         final CardStatus? pill = card?.claim != null
             ? claimPill(card!.claim!.status)
+            : payId.isNotEmpty && _bills.known(payId)?.status == 'paid'
+            ? (word: 'Paid', tone: CardTone.lime, step: 2)
+            : payId.isNotEmpty && _bills.paying(payId)
+            ? (word: 'Paying', tone: CardTone.plain, step: 1)
             : card == null || card.doc != 'bill' || card.event == 'transfer'
             ? null
             : paidRefs.contains(card.reference) || billNow?.status == 'paid'
@@ -2178,7 +2253,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         final note = card?.doc == 'receipt' && (card!.note ?? '').isNotEmpty ? card.note! : null;
         // Read from the bill (`pending`), so it is there when the chat is
         // opened again.
-        final sent = head ? _bills.pendingLine(billId) : null;
+        final sent = head ? _bills.pendingLine(billId) : (payId.isNotEmpty ? _bills.pendingLine(payId) : null);
         if (note != null || sent != null) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2224,7 +2299,7 @@ bool _startsRun(LinkMessage prev, LinkMessage m) {
 
 /// A diary line of a business chat as its fold draws it: a payment made
 /// from the chat says how it stands (H7); a card's line opens its document.
-DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, [void Function(LinkDocCard card)? onOpen]) {
+DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, void Function(LinkDocCard card)? onOpen, {LinkDocCard? current, DateTime? now}) {
   final c = m.card;
   final words = c != null ? cardLine(c, true, other) : (m.body ?? '');
   return DiaryEntry(
@@ -2234,7 +2309,7 @@ DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, [void Function(Li
         ? PayDiaryLine(auth: auth, words: m.body ?? '', when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), payment: m.payment, batch: m.batch, fold: more)
         : DiaryLine(
             words: words,
-            sub: c != null ? cardSub(c) : null,
+            sub: c != null ? cardSub(c, other: other, current: current, now: now) : null,
             when: 'You, ${clock(m.createdAt)}',
             time: clock(m.createdAt),
             more: more,
@@ -2562,12 +2637,12 @@ class _Bubble extends StatelessWidget {
                                   time: stamp,
                                   lines: card.claim != null
                                       ? claimLines(theirs: !mine, who: other, seller: other, how: card.claim!.how, status: card.claim!.status)
-                                      : [slipLine(card, mine, other, paid: paid, now: now)],
+                                      : paySlipLines(card, other, current: current, now: now) ?? [slipLine(card, mine, other, paid: paid, now: now)],
                                   view: viewAnswer(card, acts),
                                   answers: card.claim != null
                                       ? _claimActions(context, card, mine)
-                                      : latest && (!mine || isDelivery(card))
-                                      ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed)
+                                      : latest && (!mine || isDelivery(card) || const {'refund_short', 'refund_to_send'}.contains(card.event) || (card.doc == 'purchase' && card.event == 'change_accepted'))
+                                      ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed, other: other)
                                       : noAnswers,
                                   // A deal to answer (theirs, the newest of its order).
                                   dealing: latest && !mine,

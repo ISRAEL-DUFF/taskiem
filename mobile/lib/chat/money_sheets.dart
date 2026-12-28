@@ -53,6 +53,8 @@ String dateLabel(String? d) {
   'paid' => (label: 'Paid', tone: CardTone.lime),
   'overdue' => (label: 'Overdue', tone: CardTone.warn),
   'void' => (label: 'Void', tone: CardTone.plain),
+  // An order paid as soon as it is accepted: not a debt while it waits.
+  'awaiting_payment' => (label: 'Waiting for payment', tone: CardTone.warn),
   _ => (label: s.replaceAll('_', ' '), tone: CardTone.plain),
 };
 

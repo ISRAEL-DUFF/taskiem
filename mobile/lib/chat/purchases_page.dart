@@ -39,6 +39,8 @@ import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
 import 'saved_accounts.dart' show SavedApi;
 import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
+import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder;
+import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, toPay, waitsForOrder;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeTyped, feeKobo;
@@ -84,12 +86,17 @@ String sellerLine(Map<String, dynamic> p) {
   if (_str(p['link_id']).isEmpty) return '';
   final s = _str(p['supplier']);
   final cancel = _str(p['cancel_asked_at']).isNotEmpty;
+  final now = DateTime.now();
+  final pay = payOf(p);
+  if (pay?.refund case final r?) return '${refundLine(r, seller: false, other: s, now: now)}.';
+  if (pay?.unpaid == true) return 'It was not paid in time, so it cancelled itself. Nobody owes anything.';
+  if (toPay(pay) && _str(p['status']) != 'cancelled') return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
   return switch (_str(p['seller_status'])) {
     '' => 'On its way to $s on Taskiem.',
     'proposed' => '$s drafted this order for you. Confirm it, saying how each line is treated, or cancel it.',
     'received' => cancel ? '' : '$s has it, and has not answered yet.',
     'changed' => '$s asks to change it.',
-    'accepted' => cancel ? 'You asked $s to cancel it.' : '$s accepted it.',
+    'accepted' || 'awaiting_payment' => cancel ? 'You asked $s to cancel it.' : pay?.paidAt != null ? 'You paid, and $s is preparing it.' : '$s accepted it.',
     'ready' => '$s has it ready.',
     'dispatched' => '$s sent it on its way.',
     'delivered' => '$s delivered it.',
@@ -381,6 +388,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     final kept = lines.where((l) => l['treatment'] == 'track').fold(0, (n, l) => n + _int(l['received']));
     final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
     final chat = Openers.conversation != null && _str(p['link_id']).isNotEmpty;
+    final paid = payOf(p)?.paidAt != null;
     return [
       // The supplier, with what they last said, and their conversation.
       TkListRow(
@@ -485,6 +493,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
           ),
         ],
       ),
+      if (OrderPayRows.has(p, seller: false)) TkSection(title: 'Payment', children: [OrderPayRows(auth: _auth, order: p, seller: false, onDone: _load)]),
       if (_deliverTo != null && manage && ownPlaceOpen(p)) _whereTo(p),
       // The lines kept track of, once something came: their rows on
       // Things we have (what a business buys §9).
@@ -559,11 +568,14 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                 onTap: _busy
                     ? null
                     : () async {
+                        final ask = paid
+                            ? askCancelPaid(ref, supplier, _int(p['total_kobo']))
+                            : (title: asking ? 'Ask $supplier to cancel $ref?' : 'Cancel $ref?', body: '$supplier is told.', ok: asking ? 'Ask to cancel' : 'Cancel the order');
                         final yes = await askSure(
                           context,
-                          title: asking ? 'Ask $supplier to cancel $ref?' : 'Cancel $ref?',
-                          body: '$supplier is told.',
-                          ok: asking ? 'Ask to cancel' : 'Cancel the order',
+                          title: ask.title,
+                          body: ask.body,
+                          ok: ask.ok,
                           cancel: 'Keep it',
                           danger: true,
                           icon: 'b-box',
@@ -644,12 +656,15 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     final supplier = _str(p['supplier']);
     final status = _str(p['status']);
     final linked = _str(p['link_id']).isNotEmpty;
+    final unpaid = status != 'cancelled' && toPay(payOf(p));
     final words = answer
         ? 'Say what came'
         : manage && steps.acceptChange
         ? 'They ask to change it'
         : manage && steps.confirmProposed
         ? 'Confirm their draft'
+        : unpaid
+        ? 'To pay'
         : purchaseStatus(status).label;
     String when(String k) => _str(p[k]).isEmpty ? '' : shortDay(_str(p[k]));
     final latest = ['received_at', 'delivered_at', 'confirmed_at', 'sent_at'].firstWhere((k) => _str(p[k]).isNotEmpty, orElse: () => '');
@@ -684,9 +699,17 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
         ] else if (manage && steps.acceptChange) ...[
           const SizedBox(height: 22),
           TkCta(label: 'Accept the change', waits: false, onTap: _busy ? null : () => _go('accept-change', 'Change accepted')),
+        ] else if (unpaid && _auth.can('invoice.manage')) ...[
+          const SizedBox(height: 22),
+          TkCta(label: 'Pay ${naira(_int(p['total_kobo']))}', waits: false, onTap: _busy ? null : () => _pay(p)),
         ],
       ],
     );
+  }
+
+  /// The ways to pay for it, accepted and to be paid now.
+  Future<void> _pay(Map<String, dynamic> p) async {
+    if (await payOrder(context, auth: _auth, order: orderToPay(p)) && mounted) await _load();
   }
 
   Future<void> _short(Map<String, dynamic> p) async {
@@ -1201,8 +1224,10 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
           _busy
               ? null
               : () async {
-                  final yes = await askSure(context, title: 'Cancel $ref to $supplier?', body: '$supplier is told.', ok: 'Cancel the order', cancel: 'Keep it', danger: true, icon: 'b-box');
-                  if (yes) await _step(p, 'cancel', '$ref cancelled');
+                  final paid = payOf(p)?.paidAt != null;
+                  final ask = paid ? askCancelPaid(ref, supplier, _int(p['total_kobo'])) : (title: 'Cancel $ref to $supplier?', body: '$supplier is told.', ok: 'Cancel the order');
+                  final yes = await askSure(context, title: ask.title, body: ask.body, ok: ask.ok, cancel: 'Keep it', danger: true, icon: 'b-box');
+                  if (yes) await _step(p, 'cancel', paid ? 'Asked $supplier to cancel $ref' : '$ref cancelled');
                 },
           danger: true,
         ),
@@ -1375,7 +1400,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
   int _owed(Map<String, dynamic> s) {
     final link = _str(s['link_id']);
     if (link.isEmpty) return _int(s['owed_kobo']);
-    return _bills.where((b) => b['link'] == link && b['status'] != 'void' && _int(b['due_kobo']) > 0).fold(0, (n, b) => n + _int(b['due_kobo']));
+    return _bills.where((b) => b['link'] == link && b['status'] != 'void' && _int(b['due_kobo']) > 0 && !waitsForOrder(b)).fold(0, (n, b) => n + _int(b['due_kobo']));
   }
 
   Future<void> _run(Future<void> Function() f, String done) async {
@@ -1421,7 +1446,7 @@ class _SuppliersPageState extends State<_SuppliersPageOpen> {
     final limit = _limit;
     // Linked suppliers' open bills, by supplier.
     final owedLinked = <String, ({String name, int due, int bills})>{};
-    for (final b in _bills.where((b) => b['status'] != 'void' && _int(b['due_kobo']) > 0)) {
+    for (final b in _bills.where((b) => b['status'] != 'void' && _int(b['due_kobo']) > 0 && !waitsForOrder(b))) {
       final k = _str(b['supplier']).isNotEmpty ? _str(b['supplier']) : _str(b['supplier_name']);
       final was = owedLinked[k];
       owedLinked[k] = (name: _str(b['supplier_name']), due: (was?.due ?? 0) + _int(b['due_kobo']), bills: (was?.bills ?? 0) + 1);

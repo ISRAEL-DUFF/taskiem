@@ -4,6 +4,7 @@
 // makes its rows, its tile's line and badge, and its chips from it.
 
 import 'due_when.dart' show atClock;
+import 'order_pay_words.dart' show payByWords, payOf, paySteps, toPay;
 import 'words.dart';
 
 typedef ToolKey = String;
@@ -223,6 +224,7 @@ const _orderWord = {
   'changed': 'Changed',
   'proposed': 'Draft',
   'accepted': 'Accepted',
+  'awaiting_payment': 'Waiting for payment',
   'ready': 'Ready',
   'dispatched': 'On the way',
   'arrived': 'At the door',
@@ -231,21 +233,39 @@ const _orderWord = {
   'cancelled': 'Cancelled',
 };
 
-/// buyer.ts purchaseState: an order to a supplier, as its pill says it.
-({String word, CardTone tone, int? step, bool quote}) purchaseState(Map<String, dynamic> p) {
+/// buyer.ts purchaseState: an order to a supplier, as its pill says it, and
+/// how far it is on its [steps]: on one paid right after they accept, Paid
+/// is a step of its own.
+({String word, CardTone tone, int? step, bool quote, List<String> steps}) purchaseState(Map<String, dynamic> p) {
+  final s = _purchaseState(p);
+  final pay = payOf(p);
+  if (pay == null) return (word: s.word, tone: s.tone, step: s.step, quote: s.quote, steps: orderSteps);
+  final step = switch (s.step) { null => null, 1 => pay.paidAt != null ? 2 : 1, final n when n >= 2 => n + 1, final n => n };
+  return (word: s.word, tone: s.tone, step: step, quote: s.quote, steps: paySteps);
+}
+
+({String word, CardTone tone, int? step, bool quote}) _purchaseState(Map<String, dynamic> p) {
+  final pay = payOf(p);
+  if (pay?.refund case final r?) {
+    return r.status == 'sent' ? (word: 'Refunded', tone: CardTone.lime, step: null, quote: false) : (word: 'Cancelled', tone: CardTone.plain, step: null, quote: false);
+  }
+  if (pay?.unpaid == true) return (word: 'Not paid in time', tone: CardTone.plain, step: null, quote: false);
   final status = _str(p['status']);
   final seller = _str(p['seller_status']);
   if (status == 'cancelled' || seller == 'cancelled') return (word: 'Cancelled', tone: CardTone.danger, step: null, quote: false);
   if (seller == 'declined') return (word: 'Declined', tone: CardTone.danger, step: null, quote: false);
   if (status == 'received') return (word: 'Received', tone: CardTone.lime, step: 3, quote: false);
+  if (toPay(pay)) return (word: 'To pay', tone: CardTone.warn, step: 1, quote: false);
   switch (seller) {
     case 'proposed':
       return (word: 'Their quote: confirm it', tone: CardTone.warn, step: 0, quote: true);
     case 'changed':
       return (word: 'They changed it', tone: CardTone.warn, step: 0, quote: false);
     case 'accepted':
+    case 'awaiting_payment':
     case 'ready':
-      return (word: seller == 'ready' ? 'Ready' : 'Accepted', tone: CardTone.lime, step: 1, quote: false);
+      final asked = p['cancel_asked_at'] != null && pay != null;
+      return (word: asked ? 'Cancel asked' : seller == 'ready' ? 'Ready' : pay?.paidAt != null ? 'Paid' : 'Accepted', tone: CardTone.lime, step: 1, quote: false);
     case 'dispatched':
       return (word: 'On the way', tone: CardTone.lime, step: 2, quote: false);
     case 'delivered':
@@ -263,6 +283,8 @@ const _invoiceStatus = {
   'paid': ('Paid', CardTone.lime),
   'overdue': ('Overdue', CardTone.warn),
   'void': ('Void', CardTone.plain),
+  // An order paid as soon as it is accepted: not a debt while it waits.
+  'awaiting_payment': ('Waiting for payment', CardTone.warn),
 };
 
 bool _owing(Map<String, dynamic> x) =>
@@ -539,11 +561,12 @@ final List<Tool> tools = [
           final due = _int(b['due_kobo']) ?? 0;
           final dueOn = b['due_on'] as String?;
           final status = _str(b['status']);
+          final by = payByWords(b, DateTime.now());
           return ToolRow(
             id: _str(b['id']),
             name: _str(b['reference']),
             sub:
-                '${_str(b['supplier_name'])} · ${due > 0 ? '${naira(due)} to pay${dueOn != null ? ' · due ${toolDay(dueOn)}${atClock(b['due_time'])}' : ''}' : naira(_int(b['amount_kobo']) ?? 0)}',
+                '${_str(b['supplier_name'])} · ${due > 0 ? '${naira(due)} to pay${by.isNotEmpty ? ' · $by' : dueOn != null ? ' · due ${toolDay(dueOn)}${atClock(b['due_time'])}' : ''}' : naira(_int(b['amount_kobo']) ?? 0)}',
             pill: status == 'paid'
                 ? (text: 'Paid', tone: CardTone.lime)
                 : b['disputed'] == true

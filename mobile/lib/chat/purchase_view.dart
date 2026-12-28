@@ -12,15 +12,17 @@ import '../kit/list.dart';
 import '../kit/look.dart' show TkBill, TkSteps;
 import '../kit/mobile.dart' show TkListRow;
 import '../kit/open.dart' show tkStandOut;
-import '../kit/open_money.dart' show TkSheetWords, TkWrong, tkOnLine;
+import '../kit/open_money.dart' show TkQuiet, TkSheetWords, TkWrong, tkOnLine;
 import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
+import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder, readPurchase;
+import 'order_pay_words.dart' show askCancelPaid, payByLine, payOf, toPay;
 import 'purchases_page.dart' show showNotAllCame;
 import 'tools.dart' show purchaseState;
 import 'treat_line.dart';
-import 'words.dart' show CardTone, naira, orderSteps;
+import 'words.dart' show CardTone, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
@@ -53,7 +55,9 @@ class PurchaseView extends StatefulWidget {
   const PurchaseView({super.key, required this.auth, required this.purchase, required this.onSaved, this.onReorder});
   final Auth auth;
   final Map<String, dynamic> purchase;
-  final void Function(String words) onSaved;
+
+  /// Something was done here, in words; null where it was said already.
+  final void Function(String? words) onSaved;
   final void Function(Map<String, dynamic> purchase)? onReorder;
 
   @override
@@ -161,6 +165,10 @@ class _PurchaseViewState extends State<PurchaseView> {
         ? change.fold<int>(0, (n, l) => n + _int(l['quantity']) * _int(l['cost_kobo'])) + fee
         : _int(_p['total_kobo']);
     final ordered = _maps(_p['lines']);
+    // Accepted, and to be paid now: Pay is what is left to do.
+    final pay = payOf(_p);
+    final unpaid = toPay(pay);
+    final paid = pay?.paidAt != null;
     final delivered = DateTime.tryParse(_p['delivered_at'] as String? ?? '')?.toLocal();
     // Under the one button, in words: the other things it may do.
     final Widget? main;
@@ -174,13 +182,15 @@ class _PurchaseViewState extends State<PurchaseView> {
       );
       others.add(TkGhostButton(label: 'Not now', onTap: _busy ? null : () => setState(() => (_mode = _Mode.none, _error = null))));
     } else {
-      final reorder = widget.onReorder != null && !delivery;
+      final reorder = widget.onReorder != null && !delivery && !unpaid;
       main = manage && steps.confirmProposed
           ? TkCta(label: 'Confirm their quote', onTap: _busy ? null : _confirmMode)
           : manage && steps.acceptChange
           ? TkCta(label: 'Accept the change', onTap: _busy ? null : () => _act('accept-change', 'Accepted the change to $_ref'))
           : receive && delivery
           ? TkCta(label: 'All came', onTap: _busy ? null : () => _act('all-came', 'All of $_ref came'))
+          : unpaid && can('invoice.manage')
+          ? TkCta(label: 'Pay ${naira(_int(_p['total_kobo']))}', onTap: _busy ? null : _pay)
           : reorder
           ? TkCta(label: 'Reorder', onTap: () => widget.onReorder!(_p))
           : null;
@@ -194,8 +204,9 @@ class _PurchaseViewState extends State<PurchaseView> {
             onTap: _busy
                 ? null
                 : () async {
-                    final yes = await askSure(context, title: 'Cancel $_ref?', body: '$_supplier is told.', ok: 'Cancel the order', danger: true, icon: 'b-box', cancel: 'Keep it');
-                    if (yes) await _act('cancel', 'Cancelled $_ref');
+                    final ask = paid ? askCancelPaid(_ref, _supplier, _int(_p['total_kobo'])) : (title: 'Cancel $_ref?', body: '$_supplier is told.', ok: 'Cancel the order');
+                    final yes = await askSure(context, title: ask.title, body: ask.body, ok: ask.ok, danger: true, icon: 'b-box', cancel: 'Keep it');
+                    if (yes) await _act('cancel', paid ? 'Asked $_supplier to cancel $_ref' : 'Cancelled $_ref');
                   },
           ),
         );
@@ -228,7 +239,7 @@ class _PurchaseViewState extends State<PurchaseView> {
                     style: tkText(size: 15, lineHeight: 1.4, color: t.muted),
                   ),
                 ),
-                if (st.step != null) tkOnLine(TkSteps(steps: [for (final (i, s) in orderSteps.indexed) (label: s, when: '', done: i <= st.step!)])),
+                if (st.step != null) tkOnLine(TkSteps(steps: [for (final (i, s) in st.steps.indexed) (label: s, when: '', done: i <= st.step!)])),
                 if (steps.acceptChange)
                   TkSheetWords('$_supplier changed it${(_p['counter'] as String? ?? '').isNotEmpty ? ': “${_p['counter']}”' : ''}. It comes to ${naira(total)} now, from ${naira(_int(_p['total_kobo']))}.'),
                 if (_mode == _Mode.none) ...[
@@ -265,6 +276,8 @@ class _PurchaseViewState extends State<PurchaseView> {
                     ],
                     total: naira(total),
                   ),
+                  if (OrderPayRows.has(_p, seller: false)) OrderPayRows(auth: widget.auth, order: _p, seller: false),
+                  if (unpaid) TkQuiet(payByLine(pay?.by, DateTime.now())),
                   if (pickupPlace.isNotEmpty) TkListRow(title: 'Pick up from $pickupPlace', titleLines: 3, icon: 'b-pin', chevron: false),
                   if (note.isNotEmpty) TkListRow(title: '“$note”', titleLines: 6, icon: 'b-chat', chevron: false),
                   if (delivered != null) TkSheetWords('Delivered ${delivered.day} ${_months[delivered.month - 1]}'),
@@ -309,6 +322,22 @@ class _PurchaseViewState extends State<PurchaseView> {
         ],
       ),
     );
+  }
+
+  /// The ways to pay for it, over this one; paid, or on its way, it closes
+  /// as any step done here does.
+  Future<void> _pay() async {
+    var landed = false;
+    final done = await payOrder(context, auth: widget.auth, order: orderToPay(_p), onPaid: (_, r) => landed = r.state != 'failed');
+    if (done && !landed) {
+      // By transfer: it may have come while its sheet was open.
+      try {
+        landed = !toPay(payOf(await readPurchase(widget.auth, _p['id'] as String)));
+      } on Object {
+        // It stays to be paid here till it is read again.
+      }
+    }
+    if (landed && mounted) widget.onSaved(null);
   }
 
   /// How many of each came, in a sheet over this one.

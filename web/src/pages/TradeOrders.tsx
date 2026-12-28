@@ -69,8 +69,8 @@ import { VoiceTextarea } from "../voiceType";
 // delivery. The buyer's side: its purchase order with the seller's
 // progress, Accept the change, Cancel, All came and Not all came.
 
-function TradePill({ status }: { status: TradeOrder["status"] }) {
-  const s = tradeStatus(status);
+function TradePill({ status, paid }: { status: TradeOrder["status"]; paid: boolean }) {
+  const s = tradeStatus(status, paid);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
@@ -120,11 +120,11 @@ function TradeRow({
     <Item
       to={`/trade-orders/${encodeURIComponent(o.id)}`}
       icon="orders"
-      tone={tradeStatus(o.status).tone}
+      tone={tradeStatus(o.status, !!o.pay?.paid_at).tone}
       title={o.buyer_name}
       side={naira(o.total_kobo)}
       sub={`${o.reference} · ${linesWords(o.lines, parents)}`}
-      sideSub={<TradePill status={o.status} />}
+      sideSub={<TradePill status={o.status} paid={!!o.pay?.paid_at} />}
       testid="trade-order"
     />
   );
@@ -259,7 +259,7 @@ export function TradeOrderPage() {
           >
             <div className="hero-top">
               <span className="hero-label">Order total</span>
-              <span className="hero-tag">{tradeStatus(o.status).label}</span>
+              <span className="hero-tag">{tradeStatus(o.status, !!o.pay?.paid_at).label}</span>
             </div>
             <div className="hero-amount">{naira(o.total_kobo)}</div>
             <p className="hero-sub">From {o.buyer_name}</p>

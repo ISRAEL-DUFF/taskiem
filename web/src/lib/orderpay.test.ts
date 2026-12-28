@@ -63,6 +63,12 @@ describe("an order paid once it is accepted, on its cards", () => {
   });
 });
 
+it("asks us to pay when we accept their change", () => {
+  expect(isDiary(card("purchase", "change_accepted", { by }), true)).toBe(false);
+  expect(isDiary(card("purchase", "change_accepted", { by, paid_at: at }), true)).toBe(true);
+  expect(isDiary({ ...card("purchase", "change_accepted"), pay: undefined }, true)).toBe(true);
+});
+
 describe("the choice and the wait", () => {
   it("says until when", () => {
     expect(byWords(by, now)).toBe("10:42 tomorrow");

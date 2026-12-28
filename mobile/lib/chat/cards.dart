@@ -23,6 +23,7 @@ import '../theme/theme.dart';
 import 'bill_pay_now.dart' show BillsLive;
 import 'deal.dart';
 import 'diary_mark.dart';
+import 'order_pay_words.dart';
 import 'words.dart';
 
 /// `.tk-chatcard`: the frame, inside its bubble.
@@ -273,7 +274,7 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.askAccept, this.said, this.bills, this.onTransfer, this.onWallet, this.now});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.askAccept, this.said, this.bills, this.onTransfer, this.onWallet, this.onPayOrder, this.onAgain, this.onAddMoney, this.onRefundSent, this.now});
 
   /// The chat's clock ("Today" on a confirm sheet); the phone's when none.
   final DateTime Function()? now;
@@ -288,6 +289,20 @@ class CardActs {
 
   /// Pay from wallet (or Ask to pay from wallet) on a bill's card.
   final void Function(LinkDocCard card)? onWallet;
+
+  /// Pay for our accepted order (order_pay.dart), by the way pressed:
+  /// wallet, transfer, or none, to choose.
+  final void Function(LinkDocCard card, String? way)? onPayOrder;
+
+  /// Order again: what an order not paid in time asked for, in a new one;
+  /// none where we may not order.
+  final void Function(LinkDocCard card)? Function()? onAgain;
+
+  /// A refund waiting for money in our wallet: its number, to add to.
+  final Future<void> Function()? onAddMoney;
+
+  /// A refund we send ourselves, said sent.
+  final Future<void> Function(LinkDocCard card)? onRefundSent;
 
   /// The bills paid in full, by their number, as the chat's receipts say.
   Set<String> paid = {};
@@ -305,7 +320,7 @@ class CardActs {
   final void Function(LinkDocCard card)? onPay;
 
   /// Asks first (the web's confirmation): true to go on.
-  final Future<bool> Function(String title, String ok)? ask;
+  final Future<bool> Function(String title, String ok, {String? body})? ask;
 
   /// Asks before an order is accepted from its card, as a receipt
   /// (askTradeOrderCard): [onRead] once the order is read, before it asks.
@@ -355,13 +370,15 @@ typedef CardAnswers = ({List<TkSlipAnswer> answers, bool apart});
 const CardAnswers noAnswers = (answers: [], apart: false);
 
 /// The card's own steps (Conversation.tsx CardActions): what the person may
-/// do next from the card, by its document and event and their permissions.
-CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed) {
+/// do next from the card, by its document and event and their permissions;
+/// [other], the business it is with.
+CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {String other = ''}) {
   final can = acts.auth.can;
+  final pay = card.pay;
   final id = Uri.encodeComponent(card.id ?? card.reference);
   final ref = card.reference;
   // Each says what it did, as the web's do; Decline asks first.
-  TkSlipAnswer step(String label, String path, String done, {bool quiet = false, Map<String, dynamic>? body, String? askFirst, bool accepts = false}) {
+  TkSlipAnswer step(String label, String path, String done, {bool quiet = false, Map<String, dynamic>? body, String? askFirst, String? askBody, bool accepts = false}) {
     Future<void> go() async {
       if (accepts && acts.askAccept != null) {
         acts.busy = true;
@@ -373,7 +390,7 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed) {
 
         if (!await acts.askAccept!(card, onRead: read)) return;
       }
-      if (askFirst != null && !(await acts.ask?.call(askFirst, label) ?? true)) return;
+      if (askFirst != null && !(await acts.ask?.call(askFirst, label, body: askBody) ?? true)) return;
       final f = acts.post(path, body, done);
       changed();
       await f;
@@ -410,6 +427,64 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed) {
           step('Decline', '/v1/trade-orders/$id/decline', '$ref declined', quiet: true, askFirst: 'Decline $ref?'),
           step('Accept', '/v1/trade-orders/$id/accept', '$ref accepted', accepts: true),
         ]);
+      }
+    // An order to be paid now (order_pay_words.dart): the buyer pays once
+    // it is accepted; the seller answers a cancel, and sees its refund
+    // through.
+    case 'purchase:accept' || 'purchase:auto_accepted' || 'purchase:change_accepted':
+      final go = acts.onPayOrder;
+      if (toPay(pay) && can('invoice.manage') && go != null) {
+        final bill = pay!.bill ?? '';
+        final b = bill.isEmpty ? null : acts.bills?.of(bill);
+        // Read first, so that what is pressed is what can be done.
+        if (b == null && bill.isNotEmpty && acts.bills != null && !acts.bills!.failed(bill)) return noAnswers;
+        // Paid, or a payment under way: the line under the slip says which.
+        if (b != null && (b.status == 'paid' || b.dueKobo <= 0 || b.pending != null || acts.bills!.paying(bill))) return noAnswers;
+        final ways = b?.waysToPay ?? const ['transfer', 'wallet_now'];
+        final transfer = ways.contains('transfer');
+        final wallet = ways.contains('wallet_now') || ways.contains('wallet_approval');
+        final tail = '${card.amountKobo == null ? '' : ', ${naira(card.amountKobo!)}'}, $ref';
+        if (!transfer && !wallet) return all([slipAnswer('Pay', acts.busy ? null : () => go(card, null), said: 'Pay$tail')]);
+        // Off while a number is open for it: its own slip holds it.
+        final open = const ['asking', 'open', 'part'].contains(b?.transfer?.state);
+        final from = ways.contains('wallet_now') ? 'Pay from wallet' : 'Ask to pay from wallet';
+        return all([
+          if (transfer) slipAnswer('Pay by transfer', acts.busy || open ? null : () => go(card, 'transfer'), said: 'Pay by transfer$tail'),
+          if (wallet) slipAnswer(from, acts.busy ? null : () => go(card, 'wallet'), said: '$from$tail'),
+        ], apart: true);
+      }
+    case 'purchase:unpaid':
+      final again = can('storefront.manage') ? acts.onAgain?.call() : null;
+      if (again != null) return all([slipAnswer('Order again', acts.busy ? null : () => again(card), said: 'Order again, $ref')]);
+    case 'order:cancel_asked':
+      if (pay?.paidAt != null && can('storefront.manage|order.handle')) {
+        final ask = cancelAndRefund(ref, other, card.amountKobo ?? 0);
+        return all([
+          step('Keep the order', '/v1/trade-orders/$id/keep', 'Kept, and they are told', quiet: true),
+          step('Cancel and refund', '/v1/trade-orders/$id/cancel', '$ref cancelled', askFirst: ask.title, askBody: ask.body),
+        ], apart: true);
+      }
+    case 'order:refund_short' || 'order:refund_to_send':
+      if (can('storefront.manage')) {
+        final short = card.event == 'refund_short';
+        final Future<void> Function()? go = short ? acts.onAddMoney : (acts.onRefundSent == null ? null : () => acts.onRefundSent!(card));
+        if (go != null) {
+          return all([
+            slipAnswer(
+              short ? 'Add money' : 'Mark it sent',
+              acts.busy
+                  ? null
+                  : () async {
+                      acts.busy = true;
+                      changed();
+                      await go();
+                      acts.busy = false;
+                      changed();
+                    },
+              said: '${short ? 'Add money' : 'Mark it sent'}, $ref',
+            ),
+          ]);
+        }
       }
     case 'purchase:change':
       if (card.wasKobo == null && can('storefront.manage')) return all([step('Accept the change', '/v1/stock/purchases/$id/accept-change', 'Change accepted')]);
@@ -466,7 +541,7 @@ TkSlipAnswer viewAnswer(LinkDocCard card, CardActs acts) {
   final label = isDelivery(card)
       ? 'View delivery'
       : card.doc == 'order' || card.doc == 'purchase'
-      ? 'View order'
+      ? (card.event == 'refunded' ? 'View refund' : 'View order')
       : 'View invoice';
   return slipAnswer(label, acts.onOpen == null ? null : () => acts.onOpen!(card), said: '$label ${card.reference}', quiet: true);
 }

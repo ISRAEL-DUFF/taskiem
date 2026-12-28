@@ -55,7 +55,11 @@ class DocSlip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final st = pill ?? cardStatus(current ?? card, now);
+    final at = current ?? card;
+    final st = pill ?? cardStatus(at, now);
+    // Where an order's money is belongs to the slip that tells of it: those
+    // before it say only that it is cancelled or refunded.
+    final road = at.pay?.refund == null || card.pay?.refund != null;
     final top = <Widget>[
       TkSlipTop(
         label: cardKicker(card),
@@ -67,7 +71,7 @@ class DocSlip extends StatelessWidget {
       ),
       SlipWords(card.amountKobo == null ? lines.sublist(1) : lines, was: (card.wasKobo ?? 0) > (card.amountKobo ?? 0) ? card.wasKobo : null, note: cardNote(card)),
       if (card.deal != null) DealLines(card: card, now: now, over: current != null && current!.deal == null),
-      if (st.step case final step?) Padding(padding: const EdgeInsets.only(top: 11), child: TkSlipSteps(steps: stepsFor(card), at: step, ahead: true)),
+      if (st.step case final step? when road) Padding(padding: const EdgeInsets.only(top: 11), child: TkSlipSteps(steps: stepsFor(at), at: step, ahead: true)),
     ];
     final side = dealSide(card);
     return Semantics(

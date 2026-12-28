@@ -114,8 +114,9 @@ export interface TradeOrder {
 
 type Tone = "ok" | "warn" | "info" | "muted" | "danger";
 
-/** An order's status in a word or two, with its tone, as either side says it. */
-export function tradeStatus(s: TradeStatus): { label: string; tone: Tone } {
+/** An order's status in a word or two, with its tone, as either side says it;
+ * paid: one the buyer pays for right after it is accepted, once paid. */
+export function tradeStatus(s: TradeStatus, paid = false): { label: string; tone: Tone } {
   switch (s) {
     case "proposed":
       return { label: "Waiting for them", tone: "info" };
@@ -124,7 +125,7 @@ export function tradeStatus(s: TradeStatus): { label: string; tone: Tone } {
     case "changed":
       return { label: "Change asked", tone: "info" };
     case "accepted":
-      return { label: "Accepted", tone: "info" };
+      return paid ? { label: "Paid", tone: "ok" } : { label: "Accepted", tone: "info" };
     case "awaiting_payment":
       return { label: "Waiting for payment", tone: "warn" };
     case "ready":

@@ -103,8 +103,8 @@ function useOrderBill(o: OrderToPay): { bill?: string; missing: boolean } {
     let live = true;
     const t = window.setTimeout(
       () =>
-        void get<Purchase>(`/v1/stock/purchases/${encodeURIComponent(o.id)}`).then(
-          (p) => live && (p.pay?.bill ? setBill(p.pay.bill) : setTries((n) => n + 1)),
+        void get<{ purchase: Purchase }>(`/v1/stock/purchases/${encodeURIComponent(o.id)}`).then(
+          ({ purchase: p }) => live && (p.pay?.bill ? setBill(p.pay.bill) : setTries((n) => n + 1)),
           () => live && setTries((n) => n + 1),
         ),
       tries === 0 ? 0 : 1500,
