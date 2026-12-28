@@ -60,7 +60,11 @@ func (s *Server) opsPeopleRoutes(r chi.Router) {
 // opsWhy is the reason an operator gives for opening something of a
 // person's: required, and recorded with the opening.
 func opsWhy(w http.ResponseWriter, r *http.Request) (string, bool) {
-	why := strings.TrimSpace(r.URL.Query().Get("why"))
+	return opsWhyOK(w, r.URL.Query().Get("why"))
+}
+
+func opsWhyOK(w http.ResponseWriter, why string) (string, bool) {
+	why = strings.TrimSpace(why)
 	if utf8.RuneCountInString(why) < 3 || utf8.RuneCountInString(why) > 500 {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "Say why you are opening this (why, 3 to 500 characters): it is recorded with your name.", "why": true})
 		return "", false

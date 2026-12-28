@@ -137,7 +137,7 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 | Connector reviewers | Who may review (read-only) | `taskiem catalogue reviewers` |
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
-| Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `GET /v1/ops/accounts/{id}?why=`) | — |
+| Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -178,13 +178,14 @@ Someone writes that they cannot sign in. **Find a person** takes the **whole** o
 **Opening the account asks why**, and shows:
 
 - **Contact**: phone, email and whether each is confirmed, and whether WhatsApp or Telegram is connected.
-- **Signing in**: the ways they can (phone code, password, passkey), the authenticator app and the chat PIN, and until when either is locked. Never a password, a PIN or a key.
-- **Signed in now**: up to 20 devices, by kind and time. Not the device's name or internet address.
-- **Codes and links sent**: the last of each kind, how it went, how often, wrong tries, and whether it was used, ran out or is locked. Never the code.
-- **Businesses**: each they are in, with their role; an owner's name on a business's page links here.
-- Whether a moderator suspended them from chats with people (the decision itself is for Moderators), whether they asked about their data, and the status of their own money space. Never what is in it, or their chats.
+- **Signing in**: the ways that work now, and what stops one they might expect to: they turned off codes, chose a passkey only, or their businesses ask for single sign-on. The authenticator app and the chat PIN, and until when either is locked. Never a password, a PIN or a key.
+- **Signed in now**: up to 20 devices, by kind and time, and sign-ins that wait for a second proof. Not the device's name or internet address.
+- **Codes and links asked for**: the last of each kind, by what way, wrong tries, and whether it was used, ran out, is locked or could not be sent. "Handed on" is that WhatsApp or the SMS company took it: whether it arrived, Taskiem does not know. Never the code. A code someone else asked for to this number is not shown.
+- **Businesses**: each they are in, with their role (a role a business made is not named); an owner's name on a business's page links here.
+- **To look at**: a moderator suspended them from chats with people (the decision itself is for Moderators); someone asked for the account to be deleted; or its number went to someone else and it waits [90 days for its owner](runbooks/reissued-numbers.md).
+- The status of their own money space. Never what is in it, or their chats.
 
-Staff can only look here. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+Staff can only look here. **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
 
 ## Plans, trials and limits
 

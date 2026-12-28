@@ -53,7 +53,7 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/limits/{raise}/end": ops.LimitRaise,
 
 	"POST /accounts/find": ops.PersonView,
-	"GET /accounts/{id}":  ops.PersonView,
+	"POST /accounts/{id}": ops.PersonView,
 
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,

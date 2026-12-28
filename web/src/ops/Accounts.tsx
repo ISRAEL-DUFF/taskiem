@@ -3,12 +3,12 @@
 // the address, and nothing but a masked number shows until the staff member
 // says why.
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
-import { codeName, codeState, foundPersonBy, maskedName, sessionWords, signsInWith, viaName } from "./account";
+import { codeName, codeState, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { useCan } from "./can";
-import { opsGet, opsPost, type PersonAccount, type PersonFound } from "./client";
+import { opsPost, type PersonAccount, type PersonFound } from "./client";
 
 export function FindPerson() {
   const [who, setWho] = useState("");
@@ -30,6 +30,9 @@ export function FindPerson() {
         </button>
       </form>
       <ErrorBox error={act.error} />
+      <div className="sr-only" role="status">
+        {found && (found.length ? `${found.length} found` : "Nobody found")}
+      </div>
       {found?.length === 0 && (
         <div className="empty">
           No account has this. They may be a business’s customer who never made one, or have written it differently: ask for the number or email they sign in with.
@@ -80,12 +83,27 @@ export function Account() {
 
 function OneAccount({ id }: { id: string }) {
   const [draft, setDraft] = useState("");
-  const [person, setPerson] = useState<PersonAccount | null>(null);
+  const [seen, setSeen] = useState<{ person: PersonAccount; at: string } | null>(null);
   const act = useAction();
-  if (person) return <Opened p={person} />;
+  const open = () => void act.run(async () => setSeen(await opsPost(`/accounts/${id}`, { why: draft.trim() })), false);
+  if (seen)
+    return (
+      <>
+        <Opened p={seen.person} />
+        <ErrorBox error={act.error} />
+        <p className="row">
+          <button type="button" onClick={open} disabled={act.busy}>
+            Look again
+          </button>
+          <span className="hint" role="status">
+            As it was at {new Date(seen.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}. Looking again is recorded too.
+          </span>
+        </p>
+      </>
+    );
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void act.run(async () => setPerson((await opsGet<{ person: PersonAccount }>(`/accounts/${id}?why=${encodeURIComponent(draft.trim())}`)).person), false);
+    open();
   };
   return (
     <>
@@ -131,16 +149,23 @@ function Rows({ rows }: { rows: [string, ReactNode][] }) {
 
 function Opened({ p }: { p: PersonAccount }) {
   const can = useCan();
+  const title = useRef<HTMLHeadingElement>(null);
+  // The form that had the focus is gone.
+  useEffect(() => title.current?.focus(), []);
+  const here = p.sessions.filter((s) => s.how !== "phone_held");
+  const held = p.sessions.filter((s) => s.how === "phone_held");
   const chat = (c: { last_at: string | null; since: string; dormant: boolean }) => `Connected ${fmtTime(c.since)}${c.last_at ? `, last wrote ${fmtTime(c.last_at)}` : ""}${c.dormant ? " (asleep: not used for long)" : ""}`;
   return (
     <>
-      <h1>{p.name || "No name"}</h1>
+      <h1 ref={title} tabIndex={-1}>
+        {p.name || "No name"}
+      </h1>
       <p>
         <Badge value={p.status} /> Joined {fmtTime(p.created_at)}
         {p.status !== "deleted" && <>, last here {fmtTime(p.last_used_at)}</>}
         {p.deleted_at && <>, deleted {fmtTime(p.deleted_at)}</>}
       </p>
-      {(p.chats_suspended || p.data_requests > 0) && (
+      {(p.chats_suspended || p.delete_asked || p.set_aside_at) && (
         <section className="card" aria-label="To look at">
           <h2>To look at</h2>
           {p.chats_suspended && (
@@ -149,7 +174,13 @@ function Opened({ p }: { p: PersonAccount }) {
               {can("trust") && <Link to={`/ops/people/persons/${p.id}`}>What was decided</Link>}
             </p>
           )}
-          {p.data_requests > 0 && <p>They asked Taskiem about their data, and it is not answered yet.</p>}
+          {p.set_aside_at && (
+            <p>
+              Someone who has their number now said this account is not theirs, {fmtTime(p.set_aside_at)}, so it has no phone or chat.
+              {p.set_aside_until && ` It is deleted on ${fmtTime(p.set_aside_until)} unless its owner takes it back from the link in their email.`}
+            </p>
+          )}
+          {p.delete_asked && <p>Someone asked Taskiem to delete this account, and that is not done yet. Its owner was told.</p>}
         </section>
       )}
       <div className="ops-cards">
@@ -168,6 +199,7 @@ function Opened({ p }: { p: PersonAccount }) {
           <Rows
             rows={[
               ["Signs in with", signsInWith(p)],
+              ["But", signInStops(p).length > 0 && signInStops(p).join(" ")],
               ["Last phone sign-in", p.phone?.last_signin_at && fmtTime(p.phone.last_signin_at)],
               ["Last passkey use", p.passkeys.last_used_at && fmtTime(p.passkeys.last_used_at)],
               ["Authenticator app", p.authenticator.on ? (p.authenticator.locked_until ? `On, locked until ${fmtTime(p.authenticator.locked_until)}` : "On") : "Off"],
@@ -176,11 +208,11 @@ function Opened({ p }: { p: PersonAccount }) {
           />
         </Card>
         <Card title="Signed in now">
-          {p.sessions.length === 0 ? (
+          {here.length === 0 ? (
             <p className="hint">Nowhere.</p>
           ) : (
             <ul className="ops-bills">
-              {p.sessions.map((s, i) => (
+              {here.map((s, i) => (
                 <li key={i}>
                   <span>{sessionWords(s)}</span>
                   <span className="hint">
@@ -191,9 +223,10 @@ function Opened({ p }: { p: PersonAccount }) {
               ))}
             </ul>
           )}
+          {held.length > 0 && <p>Started to sign in {held.length === 1 ? "once" : `${held.length} times`} and has not proved it is them yet, last {fmtTime(held[0]?.since ?? "")}.</p>}
         </Card>
-        <Card title="Codes and links sent">
-          <p className="hint">The last of each kind. The codes themselves are never shown.</p>
+        <Card title="Codes and links asked for">
+          <p className="hint">The last of each kind, never the code itself. “Handed on” means WhatsApp or the SMS company took it, not that it arrived.</p>
           {p.codes.length === 0 ? (
             <p className="hint">None lately.</p>
           ) : (
@@ -205,7 +238,8 @@ function Opened({ p }: { p: PersonAccount }) {
                   </span>
                   <span className="hint">
                     {fmtTime(c.at)}
-                    {c.sends > 1 ? `, sent ${c.sends} times` : ""}
+                    {c.went ? ", handed on" : ""}
+                    {c.sends > 1 ? `, asked for ${c.sends} times` : ""}
                     {c.failures ? `, ${c.failures} wrong ${c.failures === 1 ? "try" : "tries"}` : ""}
                     {c.locked_until && Date.parse(c.locked_until) > Date.now() ? `, until ${fmtTime(c.locked_until)}` : ""}
                   </span>
@@ -224,7 +258,7 @@ function Opened({ p }: { p: PersonAccount }) {
                   <span>
                     {can("business.view") ? <Link to={`/ops/tenants/${b.id}`}>{b.name}</Link> : b.name} {b.status !== "active" && <Badge value={b.status} />}
                   </span>
-                  <span className="hint">{b.roles.map((r) => r.charAt(0).toUpperCase() + r.slice(1).replaceAll("_", " ")).join(", ")}</span>
+                  <span className="hint">{b.roles.map((r) => (r ? r.charAt(0).toUpperCase() + r.slice(1).replaceAll("_", " ") : "A role of its own")).join(", ")}</span>
                 </li>
               ))}
             </ul>

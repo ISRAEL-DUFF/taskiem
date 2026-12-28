@@ -3,7 +3,6 @@ package api_test
 import (
 	"context"
 	"encoding/json"
-	"net/url"
 	"strings"
 	"testing"
 
@@ -84,11 +83,11 @@ func TestStaffFindAPerson(t *testing.T) {
 
 	// Opening one asks why.
 	path := "/v1/ops/accounts/" + ada
-	sup.must(400, "GET", path, nil)
-	sup.must(400, "GET", path+"?why=a", nil)
-	why := "?why=" + url.QueryEscape("No code comes")
-	sup.must(404, "GET", "/v1/ops/accounts/"+uuid.NewString()+why, nil)
-	p := sup.must(200, "GET", path+why, nil)["person"].(map[string]any)
+	sup.must(400, "POST", path, map[string]any{})
+	sup.must(400, "POST", path, map[string]any{"why": "a"})
+	why := map[string]any{"why": "No code comes"}
+	sup.must(404, "POST", "/v1/ops/accounts/"+uuid.NewString(), why)
+	p := sup.must(200, "POST", path, why)["person"].(map[string]any)
 	raw, _ := json.Marshal(p)
 	for _, s := range []string{"SECRETCODE", "hash", "token", `"ip"`} {
 		if strings.Contains(string(raw), s) {
@@ -105,7 +104,7 @@ func TestStaffFindAPerson(t *testing.T) {
 	if b := shops[0].(map[string]any); b["id"] != id || b["roles"].([]any)[0] != "owner" {
 		t.Errorf("the business: %v", b)
 	}
-	p = sup.must(200, "GET", "/v1/ops/accounts/"+bola.String()+why, nil)["person"].(map[string]any)
+	p = sup.must(200, "POST", "/v1/ops/accounts/"+bola.String(), why)["person"].(map[string]any)
 	raw, _ = json.Marshal(p)
 	if p["email"] != "" || p["money_space"] != "active" || len(p["businesses"].([]any)) != 0 || strings.Contains(string(raw), "Secret Space") || strings.Contains(string(raw), space.String()) {
 		t.Errorf("Bola: %s", raw)
@@ -132,5 +131,111 @@ func TestStaffFindAPerson(t *testing.T) {
 	// Not an Engineer's work.
 	eng, _ := enrolOperator(t, w, "eng@taskiem.test", ops.Engineer)
 	eng.must(403, "POST", "/v1/ops/accounts/find", map[string]any{"who": "0803 000 1001"})
-	eng.must(403, "GET", path+why, nil)
+	eng.must(403, "POST", path, why)
+}
+
+// What staff read about codes is what happened: as the checks themselves
+// leave each code, not as its row looks.
+func TestStaffSeeWhatBecameOfACode(t *testing.T) {
+	ctx := context.Background()
+	w := opsWorld(t)
+	acme := w.tenant(t, "Acme", "owner@acme.test")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	var ada string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM users WHERE email = 'owner@acme.test'`).Scan(&ada); err != nil {
+		t.Fatal(err)
+	}
+	sup, _ := enrolOperator(t, w, "sup@taskiem.test", ops.Support)
+	look := func() (map[string]any, map[string]map[string]any) {
+		t.Helper()
+		p := sup.must(200, "POST", "/v1/ops/accounts/"+ada, map[string]any{"why": "They wrote"})["person"].(map[string]any)
+		codes := map[string]map[string]any{}
+		for _, c := range p["codes"].([]any) {
+			c := c.(map[string]any)
+			codes[c["what"].(string)] = c
+		}
+		return p, codes
+	}
+	is := func(codes map[string]map[string]any, what string, used, stopped bool, failures float64) {
+		t.Helper()
+		if c := codes[what]; c == nil || c["used"] != used || c["stopped"] != stopped || c["failures"] != failures {
+			t.Errorf("%s: %v", what, c)
+		}
+	}
+
+	// She has no phone of her own on the account, only WhatsApp: codes to
+	// that number are hers.
+	exec(`INSERT INTO whatsapp_bindings (user_id, number) VALUES ($1, '+2348030001001')`, ada)
+	issue := func(number, purpose string, user any) {
+		t.Helper()
+		exec(`SELECT taskiem_auth_phone_code_issue($1, $2, $3, '111111', 'whatsapp', '10 minutes', 5)`, number, purpose, user)
+	}
+	issue("+2348030001001", "sign_in", nil)
+	exec(`SELECT taskiem_auth_phone_code_went('+2348030001001', 'sign_in', NULL)`)
+	exec(`INSERT INTO chat_signin_codes (user_id, number, channel, code_hash, expires_at) VALUES ($1::uuid, '+2348030001001', 'whatsapp', sha256(convert_to($1::text || ':+2348030001001:222222', 'UTF8')), now() + interval '10 minutes')`, ada)
+	exec(`SELECT * FROM taskiem_auth_chat_code_check('+2348030001001', '222222', 5)`)
+	exec(`INSERT INTO whatsapp_otps (user_id, number, code_hash, expires_at) VALUES ($1, '+2348030001001', sha256(convert_to('+2348030001001:333333', 'UTF8')), now() + interval '10 minutes')`, ada)
+	exec(`SELECT * FROM taskiem_wa_otp_verify($1, '333333', 5)`, ada)
+	p, codes := look()
+	is(codes, "sign_in", false, false, 0)
+	is(codes, "chat_sign_in", true, false, 0)
+	is(codes, "whatsapp_link", true, false, 0)
+	if codes["sign_in"]["went"] != false || p["phone_codes_to"] != "+2348030001001" || p["phone"] != nil {
+		t.Errorf("a code that was refused: %v, codes to %v", codes["sign_in"], p["phone_codes_to"])
+	}
+
+	// Sent again, by SMS; and five wrong tries stop the others.
+	issue("+2348030001001", "sign_in", nil)
+	if _, codes = look(); codes["sign_in"]["went"] != nil {
+		t.Errorf("a new code has the last one's fate: %v", codes["sign_in"])
+	}
+	exec(`SELECT taskiem_auth_phone_code_went('+2348030001001', 'sign_in', 'sms')`)
+	exec(`UPDATE chat_signin_codes SET expires_at = now() + interval '10 minutes', failures = 0`)
+	exec(`UPDATE whatsapp_otps SET created_at = now(), expires_at = now() + interval '10 minutes', failures = 0`)
+	for range 5 {
+		exec(`SELECT * FROM taskiem_auth_chat_code_check('+2348030001001', '000000', 5)`)
+		exec(`SELECT * FROM taskiem_wa_otp_verify($1, '000000', 5)`, ada)
+	}
+	_, codes = look()
+	is(codes, "chat_sign_in", false, true, 5)
+	is(codes, "whatsapp_link", false, true, 5)
+	if c := codes["sign_in"]; c["went"] != true || c["via"] != "sms" || codes["chat_sign_in"]["locked_until"] == nil {
+		t.Errorf("sent again: %v; %v", c, codes["chat_sign_in"])
+	}
+
+	// Someone else's code to her number is not hers.
+	bola := uuid.New()
+	exec(`INSERT INTO users (id, email, name, status) VALUES ($1, 'bola@x.test', 'Bola', 'active')`, bola)
+	issue("+2348030001001", "change_new", bola)
+	if _, codes = look(); codes["change_new"] != nil {
+		t.Errorf("another person's code: %v", codes["change_new"])
+	}
+
+	// What stops her signing in: codes off, single sign-on, a business
+	// suspended; and the name of a role a business made is not shown.
+	if p["password_works"] != true {
+		t.Errorf("her password: %v", p["password_works"])
+	}
+	id := tenantOf(t, acme)
+	exec(`UPDATE users SET chat_signin = false WHERE id = $1`, ada)
+	exec(`INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'secret_buyer', '{}', 'x')`, id)
+	exec(`INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, 'secret_buyer')`, id, ada)
+	exec(`INSERT INTO accounts_set_aside (user_id, set_aside_at, claim_hash) VALUES ($1, now(), sha256('x'))`, ada)
+	p, _ = look()
+	roles := p["businesses"].([]any)[0].(map[string]any)["roles"].([]any)
+	if p["code_signin"] != false || len(roles) != 2 || roles[0] != "owner" || roles[1] != "" || p["set_aside_until"] == nil {
+		t.Errorf("code sign-in %v, roles %v, set aside until %v", p["code_signin"], roles, p["set_aside_until"])
+	}
+	exec(`INSERT INTO sessions (token_hash, user_id, tenant_id, expires_at, auth_method) VALUES (sha256('s'), $1, $2, now() + interval '1 day', 'password')`, ada, id)
+	p, _ = look()
+	n := len(p["sessions"].([]any))
+	exec(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, id)
+	if p, _ = look(); n == 0 || len(p["sessions"].([]any)) >= n {
+		t.Errorf("signed in on %d devices, %d with the business suspended", n, len(p["sessions"].([]any)))
+	}
 }

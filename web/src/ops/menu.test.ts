@@ -14,6 +14,11 @@ test("every page needs a permission the server has", () => {
   expect(new Set(PAGES.map((p) => p.path)).size).toBe(PAGES.length);
 });
 
+test("every icon in the menu is drawn", () => {
+  const icons = readFileSync(new URL("../icons.tsx", import.meta.url), "utf8");
+  for (const p of PAGES) if (p.menu) expect(icons, p.menu.icon).toMatch(new RegExp(`^  ${p.menu.icon}: `, "m"));
+});
+
 test("a page opened from another needs no less than it", () => {
   for (const p of PAGES.filter((x) => x.path.endsWith("/:id"))) {
     const list = PAGES.find((x) => x.path === p.path.replace(/\/:id$/, ""));

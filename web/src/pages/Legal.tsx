@@ -12,7 +12,7 @@ import { get } from "../api";
 import { useLoad } from "../ui";
 
 /** When the words below last changed, as the pages say it. */
-export const LEGAL_UPDATED = "27 December 2026";
+export const LEGAL_UPDATED = "28 December 2026";
 
 /** Where people write to Taskiem (TASKIEM_SUPPORT_EMAIL), when it is set. */
 function useSupportEmail(): string | undefined {
@@ -132,9 +132,11 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
-            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. To help you sign in,
-            some of them can find your account by your whole phone number or email, and see your name, how you sign in, which codes were sent (never the
-            codes) and which businesses you are in, once they write down why. Each time they look is recorded.
+            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. Some of them can also
+            find your account by your whole phone number or email, to help you sign in. The search shows them part of your number or email and how many
+            businesses you are in. Once they write down why, they see your name, number and email, how and on what kind of device you sign in and when,
+            which codes you asked for (never the codes), whether you use WhatsApp or Telegram with us, which businesses you are in, whether your chats
+            were suspended or someone asked us to delete your account, and whether you have a money space (never what is in it). Each time they look is recorded.
           </li>
           <li>
             <b>Companies that run parts of Taskiem for us,</b> only for that work: our hosting and storage, Google's Firebase (to deliver

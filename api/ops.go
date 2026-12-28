@@ -144,7 +144,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
 		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
-		r.Get("/accounts/{id}", s.opsAccount)
+		r.Post("/accounts/{id}", s.opsAccount)
 		s.opsPeopleRoutes(r)        // people chats' safety and lawful requests (ops_people.go, lawful.go)
 		r.Get("/voice", s.opsVoice) // how voice commands do, in numbers (voice_measure.go)
 		r.Get("/audit", s.opsAudit)

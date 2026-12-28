@@ -638,3 +638,4 @@ taskiem_ops_end_raise(uuid,uuid,text,text)	@ISRAEL-DUFF (operator-console; to re
 taskiem_open_raises()	@ISRAEL-DUFF (operator-console; to review)	The ids of raises still open, for the scheduler that ends them in each tenant's own scope (01980)
 taskiem_ops_find_people(text,text,uuid)	@ISRAEL-DUFF (operator-console; to review)	Staff find a person by their whole phone, email or id; only in the platform chain's scope (01990)
 taskiem_ops_person(uuid)	@ISRAEL-DUFF (operator-console; to review)	A person's account for staff who said why: how they sign in, codes sent (never the code), businesses; only in the platform chain's scope (01990)
+taskiem_auth_phone_code_went(text,text,text)	@ISRAEL-DUFF (customer chats; to review)	Records that a phone code just made was handed on, and by which way, or could not be sent; staff read it to help (01990)

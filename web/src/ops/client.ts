@@ -326,7 +326,16 @@ export interface PersonAccount {
   deleted_at: string | null;
   last_used_at: string;
   phone: { number: string; confirmed_at: string; last_signin_at: string | null } | null;
+  /** The number a sign-in code finds them by, or empty. */
+  phone_codes_to: string;
+  /** Off: they refuse sign-in codes. */
+  code_signin: boolean;
+  /** Their number went to someone else who said it is new to them; deleted then unless they claim it. */
+  set_aside_at: string | null;
+  set_aside_until?: string;
   password: boolean;
+  /** Whether a business they are in lets it sign them in. */
+  password_works: boolean;
   passkey_only: boolean;
   passkeys: { count: number; last_used_at: string | null };
   authenticator: { on: boolean; locked_until: string | null };
@@ -334,12 +343,13 @@ export interface PersonAccount {
   whatsapp: { number: string; since: string; last_at: string | null; dormant: boolean } | null;
   telegram: { since: string; last_at: string | null; dormant: boolean } | null;
   sessions: { how: string; device: string | null; since: string; last_at: string | null }[];
-  codes: { what: string; via: string; at: string; expires_at: string; sends: number; failures: number; locked_until: string | null; used: boolean }[];
+  codes: { what: string; via: string; at: string; expires_at: string; sends: number; failures: number; locked_until: string | null; used: boolean; stopped: boolean; went: boolean | null }[];
+  /** An empty role is one the business made itself. */
   businesses: { id: string; name: string; status: string; roles: string[] }[];
   /** The status of their own money space, if they have one. */
   money_space: string | null;
-  /** How many of their requests about their data are open. */
-  data_requests: number;
+  /** Someone asked Taskiem to delete it, and that is open. */
+  delete_asked: boolean;
 }
 
 /** What the page needs to change a plan, a trial or a limit (api/ops_plans.go). */

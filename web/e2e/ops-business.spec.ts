@@ -200,7 +200,7 @@ test("Support finds a person by their number, and opens the account for a reason
   await support.getByLabel("Your reason").fill("No sign-in code comes");
   await support.getByRole("button", { name: "Open account" }).click();
   await expect(support.getByRole("heading", { name: "Tunde Balogun" })).toBeVisible();
-  await expect(support.getByRole("region", { name: "Codes and links sent" })).toContainText("Sign-in code, by SMS: locked, too many wrong tries");
+  await expect(support.getByRole("region", { name: "Codes and links asked for" })).toContainText("Sign-in code, by SMS: locked, too many wrong tries");
   await expect(support.getByRole("region", { name: "Businesses" }).getByRole("link", { name })).toBeVisible();
   await check(support, "person", 390);
 

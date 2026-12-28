@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -122,13 +123,21 @@ func realEmail(e string) string {
 	return e
 }
 
-// opsAccount is one person, for a staff member who says why (?why=).
+// opsAccount is one person, for a staff member who says why. It is a POST,
+// as the search is: a reason may hold a number too.
 func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	id, ok := opsID(w, r, "id", "person")
 	if !ok {
 		return
 	}
-	why, ok := opsWhy(w, r)
+	var req struct {
+		Why string `json:"why"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	why, ok := opsWhyOK(w, req.Why)
 	if !ok {
 		return
 	}
@@ -157,5 +166,39 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	if e, _ := p["email"].(string); realEmail(e) == "" {
 		p["email"], p["email_confirmed"] = "", false
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"person": p})
+	// A password signs nobody in where every business they are in asks for
+	// single sign-on, or in none.
+	p["password_works"] = false
+	if has, _ := p["password"].(bool); has {
+		ok, err := s.passwordUsable(r.Context(), id)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		p["password_works"] = ok
+	}
+	// The name of a role a business made is the business's own.
+	list, _ := p["businesses"].([]any)
+	for _, b := range list {
+		b, _ := b.(map[string]any)
+		names, _ := b["roles"].([]any)
+		shown, own := []string{}, false
+		for _, n := range names {
+			if n, _ := n.(string); access.Builtin(n) {
+				shown = append(shown, n)
+			} else {
+				own = true
+			}
+		}
+		if own {
+			shown = append(shown, "")
+		}
+		b["roles"] = shown
+	}
+	if at, _ := p["set_aside_at"].(string); at != "" {
+		if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
+			p["set_aside_until"] = t.Add(setAsideFor)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"person": p, "at": time.Now()})
 }

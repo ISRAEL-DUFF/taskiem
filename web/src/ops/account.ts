@@ -23,7 +23,7 @@ export const maskedName = (p: PersonFound) => p.phone || p.email || "No phone or
 
 const CODES: Record<string, string> = {
   sign_in: "Sign-in code",
-  pay_key: "Code for the payment PIN",
+  pay_key: "Code to turn on paying by fingerprint",
   pin: "Code for the chat PIN",
   change_new: "Code to a new number",
   change_old: "Code to change their number",
@@ -31,36 +31,51 @@ const CODES: Record<string, string> = {
   chat_sign_in: "Sign-in code asked for in chat",
   whatsapp_link: "Code to connect WhatsApp",
   password_reset: "Link to a new password",
+  chat_link: "Link to sign in from chat",
+  second_proof: "Link to prove it is them",
   email_confirm: "Link to confirm their email",
 };
 
 export const codeName = (what: string) => CODES[what] ?? what.replaceAll("_", " ");
 
-const VIA: Record<string, string> = { whatsapp: "WhatsApp", sms: "SMS", email: "email", chat: "chat", telegram: "Telegram" };
+const VIA: Record<string, string> = { whatsapp: "WhatsApp", sms: "SMS", email: "email", chat: "chat", telegram: "Telegram", slack: "Slack", web: "the web chat" };
 export const viaName = (via: string) => VIA[via] ?? via;
 
 /** What became of a code, at a time. */
 export function codeState(c: PersonAccount["codes"][number], now = Date.now()): string {
   if (c.locked_until && Date.parse(c.locked_until) > now) return "locked, too many wrong tries";
   if (c.used) return "used";
+  if (c.stopped) return "stopped, too many wrong tries: they ask for a new one";
+  if (c.went === false) return "could not be sent";
   if (Date.parse(c.expires_at) <= now) return c.failures ? "ran out, after wrong tries" : "ran out";
   return c.failures ? "waiting, tried wrong" : "waiting";
 }
 
-/** The ways this account can sign in. */
+/** The ways this account can sign in now. */
 export function signsInWith(p: PersonAccount): string {
+  if (p.status !== "active") return "Nothing: the account is off";
   const ways = [
-    p.phone && "a code to their phone",
-    p.password && !p.passkey_only && "a password",
+    p.phone_codes_to && p.code_signin && (p.phone ? "a code to their phone" : "a code to the number they chat from"),
+    p.password_works && !p.passkey_only && "a password",
     p.passkeys.count > 0 && (p.passkeys.count === 1 ? "a passkey" : `${p.passkeys.count} passkeys`),
-  ].filter((x): x is string => typeof x === "string");
-  if (ways.length === 0) return "Nothing here: a business's single sign-on, or a chat app only";
+  ].filter((x): x is string => typeof x === "string" && x !== "");
+  if (ways.length === 0) return "None of these: a business’s single sign-on, or a chat app only";
   const last = ways.pop() ?? "";
   const all = ways.length === 0 ? last : `${ways.join(", ")} or ${last}`;
   return all.charAt(0).toUpperCase() + all.slice(1);
 }
 
-const HOW: Record<string, string> = { password: "with a password", passkey: "with a passkey", sso: "with single sign-on", chat: "from a chat", phone: "with a phone code", phone_held: "with a phone code, not finished" };
+/** What stops a way of signing in they might expect to work. */
+export function signInStops(p: PersonAccount): string[] {
+  if (p.status !== "active") return [];
+  return [
+    p.phone_codes_to && !p.code_signin && "They turned off signing in with a code: even a right one is refused.",
+    p.password && p.passkey_only && "They have a password, and chose to sign in with a passkey only.",
+    p.password && !p.passkey_only && !p.password_works && "Their password signs them in nowhere: each business they are in asks for single sign-on, or they are in none.",
+  ].filter((x): x is string => typeof x === "string" && x !== "");
+}
+
+const HOW: Record<string, string> = { password: "with a password", passkey: "with a passkey", sso: "with single sign-on", chat: "from a chat", phone: "with a phone code", phone_held: "with a phone code" };
 
 /** A device they are signed in on. */
 export function sessionWords(s: PersonAccount["sessions"][number]): string {

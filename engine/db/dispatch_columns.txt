@@ -2216,5 +2216,6 @@ email_verifications.user_id
 member_mfa.totp_confirmed_at
 member_mfa.totp_locked_until
 member_mfa.user_id
-webauthn_credentials.created_at
+phone_codes.send_failed_at
+phone_codes.sent_at
 webauthn_credentials.last_used_at

@@ -146,6 +146,14 @@ func (s *Server) issuePhoneCodeFor(w http.ResponseWriter, r *http.Request, numbe
 	} else {
 		sent.Via, err = s.sendPhoneCode(ctx, number, via, code)
 	}
+	// What became of it, for whoever helps the person (ops_accounts.go).
+	var went *string
+	if err == nil {
+		went = &sent.Via
+	}
+	if _, werr := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_phone_code_went($1, $2, $3)`, number, purpose, went); werr != nil {
+		s.Logger.Warn("phone code: how it went was not kept", "err", werr)
+	}
 	if errors.Is(err, errSMSUnavailable) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "sms_unavailable": true})
 		return phoneSent{}
