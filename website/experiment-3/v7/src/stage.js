@@ -176,7 +176,7 @@ export function chats(canvas, { list, pick, tell, done, still }) {
       const d = ((i - k) % N + N * 1.5) % N - N / 2, a = Math.min(1, Math.abs(d)), sg = Math.sign(d) || 1, e = ss(0, 1, a);
       g.position.set(x0 + sg * Math.sin(a * Math.PI / 2) * out, Math.sin(t * 0.75 + i * 2.1) * 0.02 - e * 0.03, -e * 1.5);
       g.rotation.set(0.015 - my * 0.05, mix(0.2, sg * -0.3, e) + mx * 0.13, mix(-0.025, sg * -0.045, e)); g.scale.setScalar(s);
-      o.show(g, 1, mix(1, 0.62, e), mix(0.18, 0.3, e)); g.renderOrder = -e;
+      o.show(g, 1, mix(1, 0.5, e), mix(0.18, 0.2, e)); g.renderOrder = -e;
     });
     if (still) return;
     if (Math.abs(d0) < 0.35) films[now].tick(o.dt);
