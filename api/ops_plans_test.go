@@ -176,7 +176,7 @@ func TestStaffRaiseALimit(t *testing.T) {
 	raise(fin, fk, 403, was*10, until)
 	// On the record it is about the business, whichever limit.
 	var about string
-	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT target FROM audit_log WHERE action = 'ops.request.ask' ORDER BY seq DESC LIMIT 1`).Scan(&about); err != nil || about != id {
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT target FROM audit_log WHERE action = 'ops.request.ask' ORDER BY id DESC LIMIT 1`).Scan(&about); err != nil || about != id {
 		t.Errorf("the request is recorded about %q (%v)", about, err)
 	}
 	// Another limit does not wait for that one.
