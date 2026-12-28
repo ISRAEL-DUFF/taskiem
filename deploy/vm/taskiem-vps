@@ -388,11 +388,30 @@ check_release() { # REF ALLOW_DOWNGRADE
   refuse_release "$1" "$1 is release $NEW_RELEASE of the $channel channel, not newer than release $have running here: refusing it (to go back on purpose, a person runs taskiem-vps update --now --allow-downgrade)"
 }
 
+# The release the timer leaves alone until a newer one is published: one
+# that failed to upgrade, was refused, or was rolled back by hand. It is
+# kept in update-failed, which the taskiem-vps of older releases also
+# reads: a rollback brings that release's own copy of this tool back.
+hold_release() { # REF [by-hand]
+  printf '%s\n' "$1" >"$STATE/update-failed"
+  if [ -n "${2:-}" ]; then printf '%s\n' "$1" >"$STATE/rolled-back"; else rm -f "$STATE/rolled-back"; fi
+}
+
+held_release() { cat "$STATE/update-failed" 2>/dev/null || true; }
+
+why_held() {
+  if [ "$(cat "$STATE/rolled-back" 2>/dev/null || true)" = "$(held_release)" ]; then
+    echo "was rolled back by hand"
+  else
+    echo "failed to upgrade and was rolled back"
+  fi
+}
+
 # A refused release is remembered, so the timer does not check and alert
 # about it on every tick; the alert goes out once.
 refuse_release() { # REF MESSAGE
-  if [ "$1" != "$(cat "$STATE/update-failed" 2>/dev/null || true)" ]; then
-    printf '%s\n' "$1" >"$STATE/update-failed"
+  if [ "$1" != "$(held_release)" ]; then
+    hold_release "$1"
     notify "release refused" "$2. The $(conf CHANNEL) tag in the registry names an image this server will not install. If nobody meant that, someone may have moved the tag: check the registry."
   fi
   die "$2"
@@ -1045,10 +1064,11 @@ cmd_update() {
   current=$(cat "$STATE/current" 2>/dev/null || true)
   if test_mode; then target=$TASKIEM_VPS_IMAGE_OVERRIDE; else target="$IMAGE_REPO@$(channel_digest)"; fi
   if [ "$target" = "$current" ]; then [ -n "$auto" ] || log "already on the newest $(conf CHANNEL) release"; return 0; fi
-  # A release that failed and was rolled back waits for a newer one; only
-  # --now tries it again (the timer would otherwise retry it every tick).
-  if [ -z "$now" ] && [ "$target" = "$(cat "$STATE/update-failed" 2>/dev/null || true)" ]; then
-    [ -n "$auto" ] || log "$target failed to upgrade before and was rolled back: not trying it again (use --now to retry)"
+  # A release that was rolled back, by a failed upgrade or by hand, waits
+  # for a newer one; only --now tries it again (the timer would otherwise
+  # retry it every tick).
+  if [ -z "$now" ] && [ "$target" = "$(held_release)" ]; then
+    [ -n "$auto" ] || log "$target $(why_held): waiting for a newer release (use --now to install this one again)"
     return 0
   fi
   if [ -z "$now" ] && ! in_window; then
@@ -1065,7 +1085,7 @@ cmd_update() {
   set_image "$target"
   ! external_proxy || proxy_prepare
   if compose up -d --remove-orphans 2>"$STATE/last-update.log" && { ! external_proxy || proxy_publish || true; } && wait_healthy 240; then
-    rm -f "$STATE/update-failed"
+    rm -f "$STATE/update-failed" "$STATE/rolled-back"
     # The release numbers travel with current and previous.
     if [ -n "$NEW_RELEASE" ]; then
       cp "$STATE/current-release" "$STATE/previous-release" 2>/dev/null || rm -f "$STATE/previous-release"
@@ -1082,7 +1102,7 @@ cmd_update() {
   (sync_kit "$(image_revision "$current")") || log "could not restore the deployment kit of $current: keeping $target's"
   set_image "$current"
   compose up -d --remove-orphans >/dev/null 2>&1 || true
-  printf '%s\n' "$target" >"$STATE/update-failed"
+  hold_release "$target"
   if wait_healthy 240; then
     notify "upgrade failed, rolled back" "The release $target did not become healthy and was rolled back to $current. It will not be tried again until a newer release is published. Details: $STATE/last-update.log and taskiem-vps logs."
   else
@@ -1093,14 +1113,21 @@ cmd_update() {
 
 cmd_rollback() {
   need_root rollback
-  local previous
+  local previous current
   previous=$(cat "$STATE/previous" 2>/dev/null || true)
   [ -n "$previous" ] || die "no previous release recorded"
   exec 9>"$STATE/update.lock"
   flock -n 9 || die "an update or the backup is running: try again when it has finished"
+  # Read again under the lock: an update may have finished just before it.
+  previous=$(cat "$STATE/previous")
+  current=$(cat "$STATE/current")
   log "rolling back to $previous"
   sync_kit "$(image_revision "$previous")" # its own kit, before anything changes
-  printf '%s\n' "$(cat "$STATE/current")" >"$STATE/previous"
+  printf '%s\n' "$current" >"$STATE/previous"
+  # Still the newest on the channel: without this the timer installs it
+  # again. (They are the same after a failed upgrade, whose release stays
+  # the one held.)
+  [ "$current" = "$previous" ] || hold_release "$current" by-hand
   set_image "$previous"
   # The release numbers swap with the releases.
   local was
@@ -1112,6 +1139,7 @@ cmd_rollback() {
   ! external_proxy || proxy_publish || true
   wait_healthy 240 || die "not healthy after rollback: taskiem-vps logs"
   log "rolled back"
+  [ "$current" = "$previous" ] || log "$current will not be installed again by itself: the next release will be"
 }
 
 # docker run --env-file takes values literally, quotes included (Compose
@@ -1260,7 +1288,7 @@ run_checks() {
       echo "no successful backup yet"
     fi
   fi
-  [ ! -s "$STATE/update-failed" ] || echo "release $(cat "$STATE/update-failed") failed to upgrade and was rolled back"
+  [ ! -s "$STATE/update-failed" ] || echo "release $(held_release) $(why_held)"
   staging_behind
   ! ls /root/taskiem-recovery-*.txt >/dev/null 2>&1 || echo "the recovery sheet is still on the server (/root/taskiem-recovery-*.txt)"
   ! ls /root/taskiem-owner-password-*.txt >/dev/null 2>&1 || echo "the owner's first password is still on the server (/root/taskiem-owner-password-*.txt)"

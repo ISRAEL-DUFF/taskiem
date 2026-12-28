@@ -67,13 +67,24 @@ An upgrade checks the signature, fetches the matching deployment kit, runs the m
 
 An upgrade stops Taskiem for about 30 seconds while workers drain, so keep payroll-heavy hours outside the window. Webhooks sent in that gap are retried by their senders.
 
+### An urgent fix
+
+You don't have to wait for the window:
+
+1. **If the last release caused it,** go back first: `sudo taskiem-vps rollback`. The server stays there until a newer release is published.
+2. Merge the fix to main, then tag that commit straight away. The tag's run does every check again, so main's own run need not finish first.
+3. Approve the release on GitHub.
+4. Once the tag's run is green, run `sudo taskiem-vps update --now`. Not before: until then the newest release is still the one you left, and `--now` installs it again.
+
+A tag releases everything merged to main before it, not only the fix.
+
 ## Every day
 
 | Command | Does |
 | --- | --- |
 | `sudo taskiem-vps status` | Channel, release and commit, last upgrade and backup, services, problems |
 | `sudo taskiem-vps update --now` | Upgrade now, outside the window, even to a release that failed and was rolled back |
-| `sudo taskiem-vps rollback` | Back to the release before the current one, with its deployment kit |
+| `sudo taskiem-vps rollback` | Back to the release before the current one, with its deployment kit. The release you left is not installed again until a newer one is published (or you run `update --now`) |
 | `sudo taskiem-vps backup` | Back up now |
 | `sudo taskiem-vps check` | Run the health checks |
 | `sudo taskiem-vps logs [service]` | Follow logs (`taskiem`, `openbao`, `caddy`, `openbao-renew`; `taskiem-public`, `taskiem-mail` and `clamav` when on). Beside Xenibase there is no `caddy`: `sudo docker logs -f xenibase-caddy-1` |
@@ -91,7 +102,7 @@ The backup and updates never run at the same time. The backup stops OpenBao for 
 - a disk 85% full;
 - the certificate expiring within 14 days;
 - no successful backup for 36 hours;
-- a release that failed to upgrade and was rolled back;
+- a release that failed to upgrade and was rolled back, or that you rolled back by hand, until a newer one is installed;
 - on the staging channel, main ahead of the running release by a merge more than a day old (CI did not tag the release, or the server did not take it);
 - the recovery sheet still on the server;
 - the public host or the mail server unhealthy, when they are on.

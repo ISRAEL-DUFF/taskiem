@@ -706,6 +706,9 @@ jobs:
           sudo-vps taskiem-vps rollback
           test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           curl -fsk https://localhost/readyz
+          # The timer does not undo the rollback.
+          sudo-vps TASKIEM_VPS_IMAGE_OVERRIDE=taskiem:ci-next taskiem-vps update --auto
+          test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           sudo-vps taskiem-vps status
       - name: Disaster and restore from the backup and the recovery sheet
         run: |
