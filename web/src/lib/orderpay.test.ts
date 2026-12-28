@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { purchaseState } from "./buyer";
 import { cardStatus, isDiary } from "./cardframe";
 import { cardLine, cardSub, type DocCard } from "./linkchat";
-import { byWords, payLaterHint, payWords, refundLine, orderToBePaid, toPay, type OrderPay } from "./orderpay";
+import { billGone, byWords, isMissingNews, payLaterHint, payWords, refundLine, orderToBePaid, toPay, waitsWords, type OrderPay, type OrderWaits } from "./orderpay";
 import { billsDue, ordersDue, owedBySupplier, type Bill } from "./bills";
 import { sellerAsk, sellerLine, sellerSteps, type TradeOrder } from "./tradeorders";
 
@@ -123,4 +123,53 @@ it("knows an order cancelled before it was paid is not to be paid", () => {
   expect(orderToBePaid({ status: "cancelled", seller_status: "awaiting_payment", pay })).toBe(false);
   expect(orderToBePaid({ status: "sent", seller_status: "cancelled", pay })).toBe(false);
   expect(orderToBePaid({ status: "sent" })).toBe(false);
+});
+
+describe("why a new order waits, where orders are accepted by themselves", () => {
+  const few: OrderWaits = { why: "stock", item: "Ofada rice, 25kg", unit: "bag", left: 1 };
+  it("says it on the card and the order's page", () => {
+    expect(cardSub({ ...card("order", "ordered"), waits: few }, now.getTime(), R)).toBe("₦56,000 · they pay once you accept. It waits for you: you have only 1 bag left");
+    expect(cardSub({ ...card("order", "ordered"), waits: { why: "price" } }, now.getTime(), R)).toBe("₦56,000 · they pay once you accept. It waits for you: they suggested another price");
+    const o = { status: "received", buyer_name: R, waits: few } as TradeOrder;
+    expect(sellerAsk(o)).toBe("It waits for you: you have only 1 bag of Ofada rice, 25kg left. Accept it, change it, or decline it.");
+    expect(sellerAsk({ ...o, waits: undefined })).toBe("Accept it, change it, or decline it.");
+    expect(sellerAsk({ ...o, over_limit_at: at })).toBe("Accept it, change it, or decline it.");
+  });
+  it("in every case", () => {
+    expect(waitsWords({ ...few, left: 12 }, true)).toBe("you have only 12 bags of Ofada rice, 25kg left");
+    expect(waitsWords({ why: "stock", item: "Tissue", left: 0 }, true)).toBe("you have no Tissue left");
+    expect(waitsWords({ why: "stock", left: 0 })).toBe("you have none left");
+    expect(waitsWords({ why: "stock", item: "Tissue", left: 3 }, true)).toBe("you have only 3 Tissue left");
+    expect(waitsWords({ why: "no_price", item: "Tissue" })).toBe("Tissue has no price");
+    expect(waitsWords({ why: "later" })).toBe("it will be paid later");
+  });
+});
+
+describe("money back for what did not come of a paid order", () => {
+  const pay = (status: "due" | "short" | "by_hand" | "sent", more = {}): Partial<OrderPay> => ({ paid_at: at, paid_how: "wallet", refund: { status, amount_kobo: 560_000, missing: true, ...more } });
+  it("says so, and the order stands delivered", () => {
+    expect(said(card("purchase", "delivered", pay("due")), false, B)).toEqual([`${B} delivered order PO-0007`, "₦5,600 for what did not come is on its way to your wallet", "Delivered", "Delivered"]);
+    expect(said(card("order", "agree", pay("due")), true, R)).toEqual(["You agreed the count of order PO-0007", `₦5,600 goes back to ${R} for what did not come`, "Count agreed", "Delivered"]);
+    expect(said(card("purchase", "refunded", pay("sent", { sent_at: at })), false, B)).toEqual(["₦5,600 is back in your wallet", "For what did not come of order PO-0007 · today, 10:42", "Refunded", "Delivered"]);
+    expect(said(card("order", "refund_short", pay("short", { short_kobo: 440_000 })), true, R)).toEqual([
+      "Not all of order PO-0007 came",
+      "₦5,600 · your wallet has ₦1,200. Add ₦4,400 and the refund goes by itself",
+      "Refund waiting",
+      "Delivered",
+    ]);
+    expect(said(card("order", "refund_to_send", pay("by_hand", { by_hand: true })), true, R)).toEqual(["Not all of order PO-0007 came", `Send ₦5,600 back to ${R}, then mark it sent`, "Refund to send", "Delivered"]);
+  });
+  it("on the order's own page", () => {
+    const o = { status: "delivered", buyer_name: R, pay: { how: "now", ...pay("short", { short_kobo: 440_000 }) } } as TradeOrder;
+    expect(sellerAsk(o)).toBe(`Add ₦4,400 to your wallet and ₦5,600 for what did not come goes back to ${R} by itself.`);
+    expect(sellerAsk({ ...o, short_at: at })).toContain("Agree their count");
+    expect(purchaseState({ status: "confirmed", seller_status: "delivered", cancel_asked_at: undefined, pay: { how: "now", ...pay("sent") } })).toMatchObject({ word: "Delivered", step: 4 });
+    expect(billGone({ status: "confirmed", total_kobo: 5_600_000, pay: { how: "now", ...pay("sent") } })).toBe(false);
+    expect(billGone({ status: "confirmed", total_kobo: 560_000, pay: { how: "now", ...pay("sent") } })).toBe(true);
+  });
+  it("is news that leaves the delivery its answer", () => {
+    expect(isMissingNews(card("purchase", "refunded", pay("sent")))).toBe(true);
+    expect(isMissingNews(card("purchase", "delivered", pay("due")))).toBe(false);
+    expect(isMissingNews(card("purchase", "refunded", { refund: { status: "sent", amount_kobo: 1 } }))).toBe(false);
+  });
 });

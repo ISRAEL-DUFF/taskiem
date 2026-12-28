@@ -316,6 +316,58 @@ test("the seller's cards: new, waiting for payment, paid, not paid in time, canc
   await expect.poll(() => did).toContain("POST /v1/trade-orders/PO-0011/cancel");
 });
 
+test("why orders wait, and money back for what did not come; All came stays on the delivery", async ({ browser }) => {
+  const { page, link } = await linked(browser, "seller");
+  const did: string[] = [];
+  await page.route("**/v1/stock/purchases/*/all-came", (r) => (did.push(new URL(r.request().url()).pathname), r.fulfill(json({ purchase: purchase("PO-0014", {}, { status: "received", seller_status: "delivered" }) }))));
+  const paid = { paid_at: at(20), paid_how: "wallet" };
+  const back = (status: string, more = {}) => ({ ...paid, refund: { status, amount_kobo: 560_000, missing: true, ...more } });
+  const waits = (m: ReturnType<typeof card>, why: object) => ({ ...m, card: { ...(m.card as object), waits: why } });
+  await chat(page, link, [
+    waits(card(link, false, 5, "order", "ordered", "PO-0008", {}), { why: "stock", item: "Ofada rice, 25kg", unit: "bag", left: 1 }),
+    waits(card(link, false, 8, "order", "ordered", "PO-0009", {}), { why: "price" }),
+    card(link, true, 20, "order", "refund_short", "PO-0013", back("short", { short_kobo: 440_000 })),
+    card(link, false, 30, "purchase", "delivered", "PO-0014", back("due")),
+    card(link, false, 31, "purchase", "refunded", "PO-0014", back("sent", { sent_at: at(31) })),
+  ]);
+  const pane = page.getByTestId("chat-pane");
+  for (const w of [
+    "₦56,000 · they pay once you accept. It waits for you: you have only 1 bag left",
+    "It waits for you: they suggested another price",
+    "Not all of order PO-0013 came",
+    "₦5,600 · your wallet has ₦1,200. Add ₦4,400 and the refund goes by itself",
+    "₦5,600 is back in your wallet",
+    "For what did not come of order PO-0014",
+  ])
+    await expect(pane).toContainText(w);
+  await look(page, "waits-cards", '[data-testid="chat-pane"]');
+  if (SHOTS) {
+    await page.setViewportSize({ width: 1080, height: 1700 });
+    for (const s of ["light", "dark"] as const) {
+      await theme(page, s);
+      await pane.screenshot({ path: `${SHOTS}/waits-all-${s}.png` });
+    }
+    await theme(page, "light");
+    await page.setViewportSize({ width: 1080, height: 860 });
+  }
+  await pane.getByRole("button", { name: "All came PO-0014" }).click();
+  await expect.poll(() => did).toEqual(["/v1/stock/purchases/PO-0014/all-came"]);
+
+  // The order's own page: why it waits, and what is accepted by itself.
+  const order = {
+    id: "T8", order_reference: "P-7QX4KE", order_status: "received", link, buyer: "b1", buyer_name: RF, reference: "PO-0008", status: "received", total_kobo: T,
+    lines: [{ item: "Ofada rice, 25kg", unit: "bag", quantity: 2, price_kobo: 2_800_000, priced_by: "list" }],
+    invoice_at: "accepted", auto_accept: false, place_accepts: true, placed_by_seller: false, created_at: at(5), updated_at: at(5), pay: { how: "now" },
+    waits: { why: "stock", item: "Ofada rice, 25kg", unit: "bag", left: 1 },
+  };
+  await page.route("**/v1/trade-orders/T8", (r) => r.fulfill(json({ order })));
+  await page.goto("/trade-orders/T8");
+  await expect(page.getByTestId("trade-ask")).toHaveText("It waits for you: you have only 1 bag of Ofada rice, 25kg left. Accept it, change it, or decline it.");
+  await expect(page.getByText("Only what they pay for now. Orders paid later wait for you.")).toBeVisible();
+  await expect(page.getByRole("checkbox", { name: "Accept their orders by themselves" })).not.toBeChecked();
+  await look(page, "waits-page");
+});
+
 for (const width of [1080, 390])
   test(`How will you pay? on the review (${width})`, async ({ browser }) => {
     const { page, link } = await linked(browser, "buyer", width);

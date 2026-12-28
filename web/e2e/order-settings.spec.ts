@@ -120,7 +120,8 @@ test("one place: reached from the queue, auto-accept saved at once, a refusal pu
   await sw.check();
   await expect(page.getByTestId("os-notice")).toHaveText("Auto-accept on");
   expect(s.sent[0]).toEqual({ path: `/v1/order-places/${String(ONE[0]?.id)}`, body: { auto_accept: true } });
-  await expect(rows).toContainText("Every order is accepted the moment it comes in");
+  await expect(rows).toContainText("Customers and businesses");
+  await expect(page.getByTestId("os-auto")).toContainText("A business's order still waits for you when it will be paid later, suggests another price, has an item with no price, or asks for more than you have left.");
   await axeBoth(page, "Orders settings, auto-accept on", 1280, "settings-on");
 
   // Refused: put back, with the server's words.
@@ -129,7 +130,7 @@ test("one place: reached from the queue, auto-accept saved at once, a refusal pu
   await sw.click();
   await expect(page.getByTestId("os-auto").getByRole("alert")).toHaveText("Only an owner or a manager can change this.");
   await expect(sw).toBeChecked();
-  await expect(rows).toContainText("Every order is accepted the moment it comes in");
+  await expect(rows).toContainText("Customers and businesses");
   expect(s.sent[1]?.body).toEqual({ auto_accept: false });
   s.refuseWith(null);
   await sw.uncheck();
@@ -146,7 +147,7 @@ test("two places, the stages, their names and the day", async ({ page }) => {
   await expect(rows).toHaveCount(2);
   await expect(page.getByRole("switch", { name: "Yaba kitchen", exact: true })).toBeChecked();
   await expect(page.getByRole("switch", { name: "Lekki branch", exact: true })).not.toBeChecked();
-  await expect(rows.nth(0)).toContainText("Every order is accepted the moment it comes in");
+  await expect(rows.nth(0)).toContainText("Customers and businesses");
   await expect(rows.nth(1)).toContainText("Every order waits for someone");
   await page.getByRole("switch", { name: "Lekki branch", exact: true }).check();
   await expect(page.getByTestId("os-notice")).toHaveText("Auto-accept on for Lekki branch");

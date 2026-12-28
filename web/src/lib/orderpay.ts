@@ -5,6 +5,7 @@
 // words as the phone's chat/order_pay.dart.
 
 import { naira } from "./invoices";
+import { quantity } from "./stock";
 import { dayWords } from "./time";
 import type { DocCard } from "./linkchat";
 
@@ -19,7 +20,45 @@ export interface OrderRefund {
   sent_at?: string;
   /** Sent by the seller itself, not from wallet to wallet. */
   by_hand?: boolean;
+  /** For items that did not come: the order itself stands, delivered. */
+  missing?: boolean;
 }
+
+/** Why a new order waits for the seller, where it accepts orders by
+ * themselves; absent where it accepts none so, or nothing holds it. */
+export interface OrderWaits {
+  /** later: it will be paid later; price: the buyer suggested another;
+   * no_price: item has none; stock: it asks for more of item than is left. */
+  why: "later" | "price" | "no_price" | "stock";
+  item?: string;
+  unit?: string;
+  left?: number;
+}
+
+/** The reason in words: "you have only 1 bag left"; named, as the order's
+ * page says it, "you have only 1 bag of Ofada rice, 25kg left". */
+export function waitsWords(w: OrderWaits, named = false): string {
+  const item = w.item ?? "";
+  switch (w.why) {
+    case "stock": {
+      const left = w.left ?? 0;
+      if (left <= 0) return named && item ? `you have no ${item} left` : "you have none left";
+      const n = quantity(left, w.unit);
+      return named && item ? `you have only ${n} ${w.unit?.trim() ? "of " : ""}${item} left` : `you have only ${n} left`;
+    }
+    case "price":
+      return "they suggested another price";
+    case "no_price":
+      return `${item || "an item"} has no price`;
+    default:
+      return "it will be paid later";
+  }
+}
+
+/** News only of money going back to us for what did not come: the delivery's
+ * card before it keeps what can be done (All came). */
+export const isMissingNews = (c: Pick<DocCard, "doc" | "event" | "pay">): boolean =>
+  c.doc === "purchase" && !!c.pay?.refund?.missing && ["refunded", "refund_due", "refund_by_hand"].includes(c.event);
 
 /** How an order to be paid now stands; absent on an order paid later. */
 export interface OrderPay {
@@ -150,10 +189,21 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
   const over = !!current?.pay && (current.event !== card.event || current.pay.paid_at !== p.paid_at);
   const r = p.refund;
   const money = naira(r?.amount_kobo ?? card.amount_kobo ?? 0);
+  const hand = !!r?.by_hand || r?.status === "by_hand";
+  const toBuyer = hand ? `${other} sends ${money} back to you for what did not come` : `${money} for what did not come is on its way to your wallet`;
+  // Delivered, or the count agreed, with money to go back for the rest.
+  if (r?.missing && r.status !== "sent" && (card.event === "delivered" || card.event === "agree")) {
+    const who = seller ? "You" : other;
+    return {
+      title: card.event === "delivered" ? `${who} delivered order ${ref}` : `${who} agreed the count of order ${ref}`,
+      // Gone since: the card after it says so.
+      sub: current?.pay?.refund?.status === "sent" ? amount : seller ? `${money} goes back to ${other} for what did not come` : toBuyer,
+    };
+  }
   switch (card.event) {
     case "ordered":
       return seller
-        ? say(`${other} sent order ${ref}`, over ? "" : "they pay once you accept")
+        ? say(`${other} sent order ${ref}`, over ? "" : `they pay once you accept${card.waits ? `. It waits for you: ${waitsWords(card.waits)}` : ""}`)
         : say(`You sent order ${ref}`, over ? "" : "you pay once they accept");
     case "accept":
     case "auto_accepted":
@@ -190,23 +240,24 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
         : { title: `You asked to cancel ${ref}.`, sub: `If they agree, ${money} comes back to your wallet` };
     case "refund_short":
       return {
-        title: `You cancelled order ${ref}`,
+        title: r?.missing ? `Not all of order ${ref} came` : `You cancelled order ${ref}`,
         sub: over
           ? money
           : `${money} · your wallet has ${naira(Math.max(0, (r?.amount_kobo ?? 0) - (r?.short_kobo ?? 0)))}. Add ${naira(r?.short_kobo ?? 0)} and the refund goes by itself`,
       };
     case "refund_to_send":
-      return { title: `You cancelled order ${ref}`, sub: over ? money : `Send ${money} back to ${other}, then mark it sent` };
+      return { title: r?.missing ? `Not all of order ${ref} came` : `You cancelled order ${ref}`, sub: over ? money : `Send ${money} back to ${other}, then mark it sent` };
     case "refunded": {
       const when = r?.sent_at ? atWords(r.sent_at, now) : "";
+      const what = r?.missing ? `For what did not come of order ${ref}` : `For order ${ref}`;
       if (seller)
         return {
           title: r?.by_hand ? `You sent ${money} back to ${other}` : `${money} went back to ${other}`,
-          sub: [`For order ${ref}${r?.by_hand ? "" : ", from your wallet"}`, when].filter(Boolean).join(" · "),
+          sub: [`${what}${r?.by_hand ? "" : ", from your wallet"}`, when].filter(Boolean).join(" · "),
         };
       return {
         title: r?.by_hand ? `${other} sent ${money} back to you` : `${money} is back in your wallet`,
-        sub: [`For order ${ref}`, when].filter(Boolean).join(" · "),
+        sub: [what, when].filter(Boolean).join(" · "),
       };
     }
     case "refund_due":
@@ -215,6 +266,7 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
     case "cancel_agreed": {
       if (!r)
         return seller || p.paid_at ? undefined : say(`${other} cancelled order ${ref}`, "nobody owes anything");
+      if (r.missing) return { title: `Not all of order ${ref} came`, sub: seller ? `${money} goes back to ${other}` : toBuyer };
       if (seller) return { title: `You cancelled order ${ref}`, sub: `${money} goes back to ${other}` };
       const title =
         card.event === "refund_due" || card.event === "refund_by_hand"
@@ -232,6 +284,19 @@ export function payStatus(card: DocCard): Omit<PayCard, "title" | "sub"> | undef
   if (!p || !isOrder(card)) return undefined;
   const seller = card.doc === "order";
   const at = (word: string, tone: PayCard["tone"], step: number) => ({ word, tone, steps: PAY_STEPS, step });
+  // For what did not come: the order stands where it was, delivered.
+  if (p.refund?.missing)
+    switch (card.event) {
+      case "refund_short":
+        return at("Refund waiting", "warn", 4);
+      case "refund_to_send":
+        return at("Refund to send", "warn", 4);
+      case "refunded":
+        return at("Refunded", "lime", 4);
+      case "refund_due":
+      case "refund_by_hand":
+        return at("Not all came", "warn", 4);
+    }
   const back = (word: string, tone: PayCard["tone"], step: number) =>
     p.refund?.by_hand || p.refund?.status === "by_hand" ? { word, tone } : { word, tone, steps: refundSteps(seller), step };
   switch (card.event) {
@@ -277,17 +342,26 @@ export function payStatus(card: DocCard): Omit<PayCard, "title" | "sub"> | undef
   return undefined;
 }
 
-/** A cancelled order's money, in a line for the order's own page. */
+/** Money going back, of a cancelled order or for what did not come, in a
+ * line for the order's own page. */
 export function refundLine(r: OrderRefund, seller: boolean, other: string, now = new Date()): string {
   const m = naira(r.amount_kobo);
+  const what = r.missing ? " for what did not come" : "";
   switch (r.status) {
     case "sent":
-      return `${seller ? (r.by_hand ? `You sent ${m} back to ${other}` : `${m} went back to ${other}`) : r.by_hand ? `${other} sent ${m} back to you` : `${m} is back in your wallet`}${r.sent_at ? ` · ${atWords(r.sent_at, now)}` : ""}`;
+      return `${seller ? (r.by_hand ? `You sent ${m} back to ${other}${what}` : `${m}${what} went back to ${other}`) : r.by_hand ? `${other} sent ${m} back to you${what}` : `${m}${what} is back in your wallet`}${r.sent_at ? ` · ${atWords(r.sent_at, now)}` : ""}`;
     case "short":
-      return `Add ${naira(r.short_kobo ?? 0)} to your wallet and ${m} goes back to ${other} by itself`;
+      return `Add ${naira(r.short_kobo ?? 0)} to your wallet and ${m}${what} goes back to ${other} by itself`;
     case "by_hand":
-      return seller ? `Send ${m} back to ${other}, then mark it sent` : `${other} sends ${m} back to you`;
+      return seller ? `Send ${m} back to ${other}${what}, then mark it sent` : `${other} sends ${m} back to you${what}`;
     default:
-      return seller ? `${m} is on its way to ${other}` : `${m} is on its way to your wallet`;
+      return seller ? `${m}${what} is on its way to ${other}` : `${m}${what} is on its way to your wallet`;
   }
 }
+
+/** Whether an order's bill is cancelled: with it, or because nothing of it
+ * came and all its money goes back. */
+export const billGone = (o: { status?: string; total_kobo?: number; pay?: OrderPay }): boolean => {
+  const r = o.pay?.refund;
+  return !!(r && (!r.missing || r.amount_kobo >= (o.total_kobo ?? 0))) || !!o.pay?.unpaid || o.status === "cancelled";
+};

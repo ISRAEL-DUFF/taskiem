@@ -110,7 +110,7 @@ function AutoAccept({ places, setPlaces, onNotice }: Places) {
   return (
     <section className="card" aria-labelledby={`${base}-h`} data-testid="os-auto">
       <h2 id={`${base}-h`}>Auto-accept</h2>
-      <p className="hint">Accepted by itself: the customer is told and sent how to pay, as when you press Accept.</p>
+      <p className="hint">Accepted by itself: they are told and sent how to pay, as when you press Accept.</p>
       {places.length === 0 ? (
         <p className="hint">Your places show here once your shop takes orders.</p>
       ) : (
@@ -148,6 +148,13 @@ function AutoAccept({ places, setPlaces, onNotice }: Places) {
             );
           })}
         </Items>
+      )}
+      {places.some((p) => p.auto_accept) && (
+        <p className="hint" style={{ marginTop: 12 }}>
+          {
+            "A business's order still waits for you when it will be paid later, suggests another price, has an item with no price, or asks for more than you have left."
+          }
+        </p>
       )}
       <ErrorBox error={error} />
     </section>

@@ -10129,6 +10129,41 @@
       "reviewed": true,
       "context": "The seller sends the refund itself, then says so on the order"
     },
+    "order.link.refunded_missing": {
+      "text": "*{from}* sent back {amount} for what did not come of order {reference}. It is in your Taskiem wallet.",
+      "reviewed": true,
+      "context": "The linked seller's refund of what did not come of a paid order is in the buyer's wallet"
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* says they sent back {amount} for what did not come of order {reference}. Tell them if it has not come.",
+      "reviewed": true,
+      "context": "The linked seller says it sent back the money for what did not come of a paid order, itself"
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* will send back {amount} for what did not come of order {reference}. Give them an account to send it to.",
+      "reviewed": true,
+      "context": "The linked seller sends the money for what did not come of a paid order back itself"
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} for what did not come of order {reference} went back to *{from}* from your wallet.",
+      "reviewed": true,
+      "context": "The refund of what did not come of a paid order went from the seller's wallet to the linked buyer's"
+    },
+    "order.link.refund_short_missing": {
+      "text": "Not all of order {reference} came, and {amount} goes back to *{to}*. Add {short} to your wallet and the refund goes by itself.",
+      "reviewed": true,
+      "context": "The seller's wallet has too little for the refund of what did not come"
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Not all of order {reference} came, and *{to}* paid for it. Taskiem can't send {amount} from your wallet to theirs, so send it back yourself, then mark the order refunded.",
+      "reviewed": true,
+      "context": "The seller sends the refund of what did not come itself"
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} for what did not come is coming back to you.",
+      "reviewed": true,
+      "context": "Added to the buyer's message when a paid order was delivered with fewer, or its count agreed: that money is on its way back"
+    },
     "order.link.button_accept": {
       "text": "Accept",
       "reviewed": true,

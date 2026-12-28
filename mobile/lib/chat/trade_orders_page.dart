@@ -40,7 +40,7 @@ import '../theme/look.dart';
 import 'order_decide.dart' show askTradeOrder;
 import 'order_take.dart' show OrderTakeRow, orderTakeShows;
 import 'order_pay.dart' show OrderPayRows;
-import 'order_pay_words.dart' show byWords, cancelAndRefund, payOf, refundLine;
+import 'order_pay_words.dart' show byWords, cancelAndRefund, payOf, refundLine, waitsOf, waitsWords;
 import 'order_places.dart' show OrderPlaceRow;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -95,19 +95,26 @@ String sellerAsk(Map<String, dynamic> o, [DateTime? at]) {
   final buyer = _str(o['buyer_name']);
   final now = at ?? DateTime.now();
   final pay = payOf(o);
-  if (pay?.refund case final r?) return '${refundLine(r, seller: true, other: buyer, now: now)}.';
+  // Their count first, where money for what did not come went already.
+  final count = s == 'delivered' && _str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty;
+  if (pay?.refund case final r? when !count) return '${refundLine(r, seller: true, other: buyer, now: now)}.';
   if (pay?.unpaid == true) return '$buyer did not pay in time, so it cancelled itself. Nobody owes anything.';
   if (s == 'awaiting_payment') return 'Prepare it once $buyer pays.${pay?.by == null ? '' : ' They have until ${byWords(pay!.by!, now)}, or it cancels itself.'}';
-  if (s == 'received') return 'Accept it, change it, or decline it.';
+  if (s == 'received') return _whyItWaits(o) ?? 'Accept it, change it, or decline it.';
   if (_asksToCancel(o)) {
     return pay?.paidAt != null ? '$buyer asks to cancel it, and has paid. Cancel it and the money goes back to them, or keep it.' : '$buyer asks to cancel it. Cancel it, or keep it.';
   }
-  if (s == 'delivered' && _str(o['short_at']).isNotEmpty && _str(o['short_agreed_at']).isEmpty) {
-    return '$buyer says not all of it came. Agree their count, or talk to them.';
-  }
+  if (count) return '$buyer says not all of it came. Agree their count, or talk to them.';
   if (s == 'changed') return 'Waiting for $buyer to accept your change.';
   if (s == 'proposed') return 'You drafted it for $buyer: waiting for them to confirm it.';
   return '';
+}
+
+/// Why a new one still waits, where we accept orders by themselves; null
+/// where we accept none so, and past their limit (its own note says it).
+String? _whyItWaits(Map<String, dynamic> o) {
+  final w = _str(o['status']) == 'received' && _str(o['over_limit_at']).isEmpty ? waitsOf(o) : null;
+  return w == null ? null : 'It waits for you: ${waitsWords(w, named: true)}.';
 }
 
 /// purchases.ts sizeParents: each size's product.
@@ -731,7 +738,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             ),
           ],
           // What it waits on, where no note under it says it.
-          if (ask.isNotEmpty && status != 'received' && !asked && !can.agree) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
+          if (ask.isNotEmpty && (status != 'received' || _whyItWaits(o) != null) && !asked && !can.agree) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
           SizedBox(height: at >= 0 ? 12 : 4),
           TkQuiet('${linesWords(tradeLines(o))} · invoiced ${_str(o['invoice_id']).isNotEmpty ? 'already' : (pay != null || o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}'),
           if (asked || can.agree) ...[
@@ -1384,8 +1391,12 @@ class _TradeSettingsState extends State<_TradeSettings> {
             TkListRow(
               title: 'Accept their orders by themselves',
               titleLines: 3,
-              sub: 'When every item has a price',
-              subLines: 2,
+              sub: auto
+                  ? 'Paid now or later, when every item has a price'
+                  : o['place_accepts'] == true
+                  ? 'Only what they pay for now. Orders paid later wait for you'
+                  : 'Every order waits for you',
+              subLines: 4,
               icon: 'b-check-ring',
               trailing: TkSwitch(label: 'Accept their orders by themselves when every item has a price', on: auto, onChanged: _busy ? null : (v) => _save({'auto_accept': v})),
               alsoTaps: _busy ? null : () => _save({'auto_accept': !auto}),

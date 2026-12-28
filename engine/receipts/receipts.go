@@ -279,6 +279,14 @@ func VoidParts(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, parts []uuid.UU
 	return int(tag.RowsAffected()), err
 }
 
+// ToldTx has the receipt of a payment part, and its voiding, told already:
+// what it says was said another way.
+func ToldTx(ctx context.Context, tx pgx.Tx, tenant, part uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE customer_receipts SET told_at = COALESCE(told_at, now()), void_told_at = CASE WHEN voided_at IS NOT NULL THEN COALESCE(void_told_at, now()) END
+		WHERE tenant_id = $1 AND part_id = $2`, tenant, part)
+	return err
+}
+
 // VoidKey voids the receipt of one part key (an order's paid key).
 func VoidKey(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, key, reason string) (int, error) {
 	tag, err := tx.Exec(ctx, `UPDATE customer_receipts SET voided_at = now(), void_reason = $3 WHERE tenant_id = $1 AND part_key = $2 AND voided_at IS NULL`,

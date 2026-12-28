@@ -2111,6 +2111,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // A delivery whose newest step is ours, a line and no card: its last
     // card drawn keeps the next step (Picked up, once accepted).
     final carried = <String>{};
+    final behind = <String>{};
     for (final x in (items ?? const <ThreadMessage>[]).reversed) {
       final card = x.m.card;
       if (x.m.kind != 'card' || card == null) continue;
@@ -2121,9 +2122,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
       }
       if (card.event == 'transfer_paid' || card.event == 'transfer_part') paidLater[key] = card;
       if (card.event == 'transfer' && paidLater[key] != null) paidAfter[x.id] = paidLater[key]!;
+      // Money back for what did not come is news of its own: the delivery
+      // before it still asks whether all of it came.
+      if (behind.contains(key) && !isMissingNews(card)) {
+        behind.remove(key);
+        if (card.event == 'delivered') newest.add(x.id);
+      }
       if (current.containsKey(key)) continue;
       current[key] = card;
       newest.add(x.id);
+      if (isMissingNews(card)) behind.add(key);
       if (isDelivery(card) && diary(x.m)) carried.add(key);
     }
     // A bill's own card keeps its two buttons while a transfer card is

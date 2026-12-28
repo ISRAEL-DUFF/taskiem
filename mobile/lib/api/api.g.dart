@@ -4932,7 +4932,7 @@ class LinkMessageAttachment {
 }
 
 class LinkDocCard {
-  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.pay, this.receipt, required this.reference, this.wasKobo});
+  const LinkDocCard({this.amountKobo, this.claim, this.credit, this.deal, required this.doc, required this.event, this.id, this.note, this.pay, this.receipt, required this.reference, this.waits, this.wasKobo});
 
   final int? amountKobo;
   final ClaimCard? claim;
@@ -4955,6 +4955,7 @@ class LinkDocCard {
   final OrderPay? pay;
   final ReceiptCard? receipt;
   final String reference;
+  final OrderWaits? waits;
   /// A deal's prices are against this (the seller's own), when more than
   /// amount_kobo
   final int? wasKobo;
@@ -4971,6 +4972,7 @@ class LinkDocCard {
         pay: j['pay'] == null ? null : OrderPay.fromJson(j['pay'] as Map<String, dynamic>),
         receipt: j['receipt'] == null ? null : ReceiptCard.fromJson(j['receipt'] as Map<String, dynamic>),
         reference: j['reference'] as String,
+        waits: j['waits'] == null ? null : OrderWaits.fromJson(j['waits'] as Map<String, dynamic>),
         wasKobo: j['was_kobo'] == null ? null : (j['was_kobo'] as num).toInt(),
       );
 
@@ -4986,6 +4988,7 @@ class LinkDocCard {
         'pay': ?pay?.toJson(),
         'receipt': ?receipt?.toJson(),
         'reference': reference,
+        'waits': ?waits?.toJson(),
         'was_kobo': ?wasKobo,
       };
 }
@@ -5140,7 +5143,8 @@ class OrderPay {
   final String how;
   final DateTime? paidAt;
   final String? paidHow;
-  /// The order was cancelled after money came for it, and the money goes back
+  /// The order was cancelled after money came for it, and the money goes back;
+  /// or, missing, what did not come of it
   final OrderPayRefund? refund;
   /// It was not paid in time, so it cancelled itself; nobody owes anything
   final bool? unpaid;
@@ -5168,14 +5172,18 @@ class OrderPay {
       };
 }
 
-/// The order was cancelled after money came for it, and the money goes back
+/// The order was cancelled after money came for it, and the money goes back;
+/// or, missing, what did not come of it
 class OrderPayRefund {
-  const OrderPayRefund({required this.amountKobo, this.byHand, this.sentAt, this.shortKobo, required this.status});
+  const OrderPayRefund({required this.amountKobo, this.byHand, this.missing, this.sentAt, this.shortKobo, required this.status});
 
   final int amountKobo;
   /// The seller sends it, or sent it, itself; else it goes into the buyer's
   /// Taskiem wallet
   final bool? byHand;
+  /// For items that did not come, once the seller said or agreed so; the order
+  /// itself stands
+  final bool? missing;
   final DateTime? sentAt;
   final int? shortKobo;
   /// due, on its way; short, the seller's wallet has too little and it goes by
@@ -5186,6 +5194,7 @@ class OrderPayRefund {
   factory OrderPayRefund.fromJson(Map<String, dynamic> j) => OrderPayRefund(
         amountKobo: (j['amount_kobo'] as num).toInt(),
         byHand: j['by_hand'] == null ? null : j['by_hand'] as bool,
+        missing: j['missing'] == null ? null : j['missing'] as bool,
         sentAt: j['sent_at'] == null ? null : DateTime.parse(j['sent_at'] as String),
         shortKobo: j['short_kobo'] == null ? null : (j['short_kobo'] as num).toInt(),
         status: j['status'] as String,
@@ -5194,6 +5203,7 @@ class OrderPayRefund {
   Map<String, dynamic> toJson() => {
         'amount_kobo': amountKobo,
         'by_hand': ?byHand,
+        'missing': ?missing,
         'sent_at': ?sentAt?.toUtc().toIso8601String(),
         'short_kobo': ?shortKobo,
         'status': status,
@@ -5259,6 +5269,36 @@ class ReceiptCard {
         'void_reason': ?voidReason,
         'voided': voided,
         'voided_at': ?voidedAt?.toUtc().toIso8601String(),
+      };
+}
+
+/// Why a new order from a linked business waits for the seller, where it
+/// accepts orders by themselves (docs/spec/business-links.md, 16.11); absent
+/// when it accepts none so, or nothing holds it
+class OrderWaits {
+  const OrderWaits({this.item, this.left, this.unit, required this.why});
+
+  final String? item;
+  /// How many of item are left (stock)
+  final int? left;
+  final String? unit;
+  /// later, it will be paid later; price, the buyer suggested another price;
+  /// no_price, item has no price; stock, it asks for more of item than the
+  /// seller has left
+  final String why;
+
+  factory OrderWaits.fromJson(Map<String, dynamic> j) => OrderWaits(
+        item: j['item'] == null ? null : j['item'] as String,
+        left: j['left'] == null ? null : (j['left'] as num).toInt(),
+        unit: j['unit'] == null ? null : j['unit'] as String,
+        why: j['why'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'item': ?item,
+        'left': ?left,
+        'unit': ?unit,
+        'why': why,
       };
 }
 

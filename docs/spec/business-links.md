@@ -564,11 +564,22 @@ The first of five steps agreed on 28 December 2026: how a business buys decides,
 - **Paid whole, once.** The invoice of an order to be paid now takes no credit the buyer has with the seller, no amendment, and no void of its own; the buyer cannot also record the purchase as paid by hand.
 - **Never sold or owed until paid.** An order waiting to be paid is left out of both sides' sales, totals and what is owed, the day's summary, what sold, and the accountant's export; what the buyer owes lists it apart, with until when.
 - **Areas turned off.** Pay now is offered only to a buyer using Money; an order already placed is seen through whatever is turned off afterwards.
-- **Not everything came** on an order already paid: the count is agreed as on any order, and **nothing is given back by itself yet** (to be decided).
+- **Not everything came** on an order already paid: the money for the rest goes back by itself, below.
 - **On the screens.** The pay sheet comes up as the seller accepts, when the chat is open and nothing is being typed; else the card keeps its two ways to pay. Phone: `chat/order_pay.dart`, `chat/order_pay_words.dart` ([mobile-app-look.md](mobile-app-look.md), "Paying for an order now"). Website: `pages/OrderPay.tsx`, `lib/orderpay.ts`.
 - **Tests.** `api/link_pay_now_ends_test.go` (ended by any path, without the other side, said to be paid, sent back by hand once, charged after it is paid), `api/link_pay_now_test.go` (paid from the wallet, by transfer, not in time, approval withdrawn, paid as it is cancelled, refunded, short, by hand, late money), `mobile/test/order_pay_test.dart`, `web/e2e/order-pay-now.spec.ts`, `web/src/lib/orderpay.test.ts`.
 
-Still to come: one switch that accepts every order, pay-now ones included; Pay later as something a seller gives, business by business; ordering without linking first; the same by typing, by voice and on WhatsApp and Telegram.
+**The second step, 28 December 2026: accepted by itself, and money back for what did not come.**
+
+- **One switch.** *Accept every order by itself* (a place's `auto_accept`, [busy-day.md](busy-day.md)) takes a linked business's order too when it is to be paid now, at the seller's prices, for no more than is left. Any other waits for the seller and says why (`links.WaitsTx`: `later`, `price`, `no_price`, `stock` with how many are left): on its card, its page and the list (`waits`), to the seller alone. Turning the switch on, moving an order to such a place, or closing a place takes those waiting too (`AcceptWaitingTx`).
+- **Never more than is left**, whichever switch accepts it, the link's own included. Two orders at once are looked at one after the other (a lock per seller), and an order accepted whose stock is not lowered yet counts as taken. One that waits only for stock is looked at again every minute (`link_orders_due`, kind `accept`) and is taken once there is enough.
+- **The link's own switch** stays until the third step: it takes orders paid now or later, within the limit; off, only what the place's switch takes.
+- **Not everything came of a paid order.** Once the seller says it delivered fewer, or agrees the buyer's count, `MissingRefundsTx` puts the price of what is missing in `link_refunds` with the reason `missing`; a later count adds only the difference. The delivery fee goes back only when nothing came at all. It is sent as any refund is (`due`, `short`, `by_hand`), the order staying delivered. As it goes, the payment counts for that much less and the invoice is that much smaller, so it stays paid (`partBackTx`; `bills.back_kobo` for the buyer's side); nothing came, and it is void. A refund only recorded in cash is the seller's to send.
+- **A payment undone** before that money went: none goes, and it comes off the invoice instead.
+- **Not covered**: an order paid later whose bill was paid before the count was agreed. As before, what is agreed missing comes off its bill.
+- **On the screens.** The delivery's card and the agreed count's say the money is on its way; the refund's card leaves **All came** on the delivery's (`isMissingNews`).
+- **Tests.** `api/link_accept_test.go`, `api/link_missing_test.go`, `mobile/test/order_pay_test.dart`, `web/e2e/order-pay-now.spec.ts`, `web/src/lib/orderpay.test.ts`.
+
+Still to come: Pay later as something a seller gives, business by business; ordering without linking first; the same by typing, by voice and on WhatsApp and Telegram.
 
 ## 17. Risks and open questions
 

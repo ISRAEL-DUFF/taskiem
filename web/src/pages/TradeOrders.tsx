@@ -779,8 +779,15 @@ function TradeSettings({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
           disabled={act.busy}
           onChange={(e) => save({ auto_accept: e.target.checked })}
         />
-        Accept their orders by themselves when every item has a price
+        Accept their orders by themselves
       </label>
+      <p className="hint">
+        {o.auto_accept
+          ? "Paid now or later, when every item has a price."
+          : o.place_accepts
+            ? "Only what they pay for now. Orders paid later wait for you."
+            : "Every order waits for you."}
+      </p>
       <div className="price-fields" style={{ marginTop: 12 }}>
         <Field
           label="Days to pay"

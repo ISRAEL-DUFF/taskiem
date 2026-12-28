@@ -446,6 +446,10 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo); err != nil {
+			return err
+		}
 		// The way to pay: the account number issued to this buyer (the
 		// first, when there are several), and the invoice's page.
 		accounts, err := s.Invoices.AccountsOf(ctx, tx, seller, x.CustomerID())

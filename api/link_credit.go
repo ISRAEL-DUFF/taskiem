@@ -167,6 +167,11 @@ func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o lin
 			if cr.Over {
 				return errOverCredit
 			}
+			if w, err := links.ByItselfTx(ctx, tx, seller, o); err != nil {
+				return err
+			} else if w != nil {
+				return errWaits
+			}
 			return nil
 		})
 	if errors.Is(err, errOverCredit) {
@@ -248,10 +253,8 @@ func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
 	if o == nil || c.Over || !c.Changed {
 		return nil
 	}
-	if o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) && links.AsProposed(o.Lines) {
-		if err := s.acceptWithinCredit(ctx, seller, *o); err != nil {
-			s.Logger.Warn("links: accepting an order within the limit", "tenant", seller, "err", err)
-		}
+	if links.AsProposed(o.Lines) {
+		s.acceptByItself(ctx, seller, *o)
 	}
 	return nil
 }

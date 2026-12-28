@@ -8854,6 +8854,34 @@
       "text": "Order {reference} don cancel, and *{to}* pay {amount} for am. Taskiem no fit send am from your wallet to their own, so send am back yourself, then mark the order refunded.",
       "reviewed": false
     },
+    "order.link.refunded_missing": {
+      "text": "*{from}* don send back {amount} for wetin no come for order {reference}. E dey your Taskiem wallet.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* talk say dem don send back {amount} for wetin no come for order {reference}. Tell dem if e never enter.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* go send back {amount} for wetin no come for order {reference}. Give dem account wey dem go send am to.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} for wetin no come for order {reference} don go back to *{from}* from your wallet.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "No be all of order {reference} come, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "No be all of order {reference} come, and *{to}* don pay for am. Taskiem no fit send {amount} from your wallet to their own, so send am back yourself, then mark the order refunded.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} for wetin no come dey come back to you.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Accept",
       "reviewed": false,

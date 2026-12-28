@@ -1126,8 +1126,9 @@ three sections, each change saved at once:
   the switch goes back and the server's words are the toast. A one-place
   business has one row, "Accept every order by itself", never "Main" or a
   place's name; with several, each row is the place's name. The line:
-  "Every order is accepted the moment it comes in" or "Every order waits
-  for someone".
+  "Customers and businesses" or "Every order waits for someone"; under the
+  rows, when any is on, which orders of businesses still wait
+  (`businessWaitsWords`; a place's own page the same).
 - **Customers** (phase 6, 17 December 2026): a row per place the same way
   (one place: "Show how long orders usually take", no name), a grey eye, a
   switch saved at once with `PUT /v1/order-places/{id}` `{show_wait}`; its
@@ -3248,7 +3249,10 @@ As drawn (28 December 2026; docs/spec/business-links.md §16.11). An order from 
 - **View order** and the order's pages on both sides have the money as rows under the total: how it was paid and when, where a refund is, its bill. Paid, Cancel asks with what happens to the money.
 - **Bills**: orders to pay now come first under what needs you ("pay by 10:42 tomorrow"), and are said beside Left to pay, never in it. Invoices: Waiting for payment.
 
-Pictures: `order-pay-review`, `order-pay-sheet`, `order-pay-buyer`, `order-pay-seller`, `order-pay-paid`, `order-pay-seller-page`.
+- **Why one waits.** Where orders are accepted by themselves, a new order that is not says so on its slip's second line ("It waits for you: you have only 1 bag left") and over Accept on its page, with the item named. The link's own switch, off, says what is still taken: "Only what they pay for now. Orders paid later wait for you".
+- **Money back for what did not come.** The order stays Delivered, all five steps done. The delivery's slip, or the agreed count's, says how much is on its way, until it is back; then a slip of its own does ("₦5,600 is back in your wallet · For what did not come"). The seller short of it sees Refund waiting with Add money. All came stays on the delivery's slip.
+
+Pictures: `order-pay-review`, `order-pay-sheet`, `order-pay-buyer`, `order-pay-seller`, `order-pay-paid`, `order-pay-seller-page`, `order-pay-waits`, `order-pay-seller-waits`, `order-pay-seller-missing`, `orders-settings-on`.
 
 ## Debtors (18 December 2026)
 

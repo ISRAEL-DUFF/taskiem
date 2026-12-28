@@ -1287,6 +1287,9 @@ type PaymentIn struct {
 	// counts towards (a person splitting again): added to the first, a
 	// row of its own (moneylog.Counting.Add).
 	Add bool
+	// Again counts a payment undone a moment ago, for less: no news, so no
+	// workflow starts on it.
+	Again bool
 }
 
 // Counted is what counting a payment towards an invoice did. Pass the
@@ -1427,6 +1430,9 @@ func (s *Invoices) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	// Workflows that start on a payment counted, and on an invoice being
 	// paid: queued here, in the payment's transaction, so the payment and
 	// its runs commit together (StartPayments and StartPaid start them).
+	if p.Again {
+		return out, nil
+	}
 	if err := queuePaymentStarts(ctx, tx, tenant, x.ID, k.ID); err != nil {
 		return Counted{}, err
 	}

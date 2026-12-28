@@ -19,7 +19,7 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkOpen, TkPine;
-import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkNotLoaded, showTkPickChips;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField;
@@ -265,7 +265,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
               key: ValueKey('place ${_str(p['id'])}'),
               title: name,
               titleLines: 3,
-              sub: on ? 'Every order is accepted the moment it comes in' : 'Every order waits for someone',
+              sub: on ? 'Customers and businesses' : 'Every order waits for someone',
               subLines: 4,
               icon: 'b-bolt',
                 trailing: TkSwitch(
@@ -275,6 +275,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
               ),
             );
           }(),
+        if (_places.any((p) => p['auto_accept'] == true)) const Padding(padding: EdgeInsets.only(top: 14), child: TkQuiet(businessWaitsWords)),
       ],
     );
   }
@@ -425,12 +426,17 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   }
 }
 
+/// Under a switch that accepts every order by itself: which orders of
+/// businesses still wait (orderSettings.ts).
+const businessWaitsWords =
+    'A business’s order still waits for you when it will be paid later, suggests another price, has an item with no price, or asks for more than you have left.';
+
 /// Whether orders wait to be accepted or are at once, over all of the
 /// business's [places].
 String acceptingWords(List<Map<String, dynamic>> places) {
   final by = places.where((p) => p['auto_accept'] == true).length;
   if (by == 0) return 'Every order waits for someone to accept it.';
-  return by == places.length ? 'Every order is accepted the moment it comes in.' : 'Accepted by itself at $by of your ${places.length} places.';
+  return by == places.length ? 'Orders are accepted the moment they come in.' : 'Accepted by itself at $by of your ${places.length} places.';
 }
 
 /// On the green, the way an order goes here: each stage by the business's

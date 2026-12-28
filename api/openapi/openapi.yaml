@@ -21770,7 +21770,7 @@ paths:
       tags:
       - Storefront
       summary: Change a place's settings
-      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
+      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Of linked businesses'' orders, only those to be paid now, at the seller''s prices and for no more than is left; any other waits. Off: each waits to be accepted. Answers the business''s places.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -71309,7 +71309,7 @@ components:
           type: object
           additionalProperties: false
           required: [status, amount_kobo]
-          description: The order was cancelled after money came for it, and the money goes back
+          description: The order was cancelled after money came for it, and the money goes back; or, missing, what did not come of it
           properties:
             status:
               type: string
@@ -71325,6 +71325,26 @@ components:
             by_hand:
               type: boolean
               description: The seller sends it, or sent it, itself; else it goes into the buyer's Taskiem wallet
+            missing:
+              type: boolean
+              description: For items that did not come, once the seller said or agreed so; the order itself stands
+    OrderWaits:
+      type: object
+      additionalProperties: false
+      required: [why]
+      description: Why a new order from a linked business waits for the seller, where it accepts orders by themselves (docs/spec/business-links.md, 16.11); absent when it accepts none so, or nothing holds it
+      properties:
+        why:
+          type: string
+          enum: [later, price, no_price, stock]
+          description: 'later, it will be paid later; price, the buyer suggested another price; no_price, item has no price; stock, it asks for more of item than the seller has left'
+        item:
+          type: string
+        unit:
+          type: string
+        left:
+          type: integer
+          description: How many of item are left (stock)
     DealStep:
       type: object
       additionalProperties: false
@@ -72222,6 +72242,8 @@ components:
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
         pay:
           $ref: '#/components/schemas/OrderPay'
+        waits:
+          $ref: '#/components/schemas/OrderWaits'
         note:
           type: string
           description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
@@ -78099,6 +78121,11 @@ components:
           type: string
           format: date-time
           description: The order takes the buyer past the credit limit; it is not accepted by itself, and may still be accepted
+        place_accepts:
+          type: boolean
+          description: The place it is at accepts every order by itself; of linked businesses' orders, those to be paid now
+        waits:
+          $ref: '#/components/schemas/OrderWaits'
         deal_history:
           type: array
           description: A deal's offers and counters, newest last (chat tools phase 7)
@@ -81863,7 +81890,7 @@ components:
           type: boolean
         auto_accept:
           type: boolean
-          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted)
+          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted); of linked businesses' orders, those to be paid now, at the seller's prices and for no more than is left
         show_wait:
           type: boolean
           description: Its customers see how long its orders usually take to be ready (off unless turned on)

@@ -8604,6 +8604,34 @@
       "text": "Akagburu ọda {reference}, *{to}* kwụrụ {amount} maka ya. Taskiem enweghị ike iziga ya site na wallet gị gaa na nke ha, ya mere zighachi ya n'onwe gị, wee kaa akara na e zighachiela ya.",
       "reviewed": false
     },
+    "order.link.refunded_missing": {
+      "text": "*{from}* zighachiri {amount} maka ihe na-abịaghị n'ọda {reference}. Ọ dị n'akpa ego Taskiem gị.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* kwuru na ha zighachiri {amount} maka ihe na-abịaghị n'ọda {reference}. Gwa ha ma ọ bụrụ na ọ bịabeghị.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* ga-ezighachi {amount} maka ihe na-abịaghị n'ọda {reference}. Nye ha akaụntụ ha ga-eziga ya.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} maka ihe na-abịaghị n'ọda {reference} laghachiri *{from}* site n'akpa ego gị.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "Ọ bụghị ihe niile n'ọda {reference} bịara, {amount} ga-alaghachikwa *{to}*. Tinye {short} n'akpa ego gị, ego ahụ ga-alaghachi n'onwe ya.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Ọ bụghị ihe niile n'ọda {reference} bịara, *{to}* akwụọlakwa ụgwọ ya. Taskiem enweghị ike iziga {amount} site n'akpa ego gị gaa na nke ha, ya mere zighachi ya n'onwe gị, wee kaa ọda ahụ akara na ezighachila ego.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} maka ihe na-abịaghị na-alọghachikwute gị.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Nabata",
       "reviewed": false

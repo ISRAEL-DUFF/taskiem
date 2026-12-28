@@ -27,12 +27,13 @@ const (
 )
 
 // tradePaySQL is where the payment of a linked order to be paid now stands
-// (Order.TradePay), "" for any other order.
+// (Order.TradePay), "" for any other order. Money back for what did not
+// come leaves the order paid: its own page says it.
 const tradePaySQL = `CASE WHEN storefront_orders.kind = 'trade' THEN COALESCE((SELECT CASE
-	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'by_hand') THEN 'refund_by_hand'
-	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'short') THEN 'refund_short'
-	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'due') THEN 'refund_due'
-	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.status = 'sent') THEN 'refunded'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.reason <> 'missing' AND r.status = 'by_hand') THEN 'refund_by_hand'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.reason <> 'missing' AND r.status = 'short') THEN 'refund_short'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.reason <> 'missing' AND r.status = 'due') THEN 'refund_due'
+	  WHEN EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = lp.order_id AND r.reason <> 'missing' AND r.status = 'sent') THEN 'refunded'
 	  WHEN lp.paid_at IS NOT NULL THEN 'paid' ELSE 'to_pay' END
 	FROM link_orders lp WHERE lp.order_id = storefront_orders.id AND lp.pay = 'now'), '') ELSE '' END`
 
@@ -70,7 +71,7 @@ func TradeRefundsTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID) (bo
 		WHERE o.tenant_id = $1 AND o.order_id = $2 AND o.pay = 'now' AND p.undoes IS NULL
 		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)
 		GROUP BY o.tenant_id, o.order_id, o.link_id, o.buyer_tenant, p.entry_id
-		ON CONFLICT (order_id, entry_id) DO NOTHING RETURNING id`, tenant, order)
+		ON CONFLICT (order_id, entry_id) WHERE reason <> 'missing' DO NOTHING RETURNING id`, tenant, order)
 	if err != nil {
 		return false, err
 	}
@@ -106,4 +107,15 @@ func (o *Orders) tradeRefundedTx(ctx context.Context, tx pgx.Tx, tenant, order u
 	_, err := tx.Exec(ctx, `UPDATE link_refunds SET status = 'sent', short_kobo = NULL, sent_at = now(), updated_at = now()
 		WHERE order_id = $1 AND status IN ('short', 'by_hand')`, order)
 	return err
+}
+
+// missingWaitsTx is whether money for what did not come of a linked order
+// waits for the seller to send it back.
+func missingWaitsTx(ctx context.Context, tx pgx.Tx, ord Order) (bool, error) {
+	waits := false
+	if ord.Kind != "trade" {
+		return false, nil
+	}
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM link_refunds WHERE order_id = $1 AND reason = 'missing' AND status IN ('short', 'by_hand'))`, ord.ID).Scan(&waits)
+	return waits, err
 }

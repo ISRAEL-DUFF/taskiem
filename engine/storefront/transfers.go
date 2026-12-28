@@ -192,6 +192,24 @@ func (o *Orders) MarkRefunded(ctx context.Context, tenant uuid.UUID, reference, 
 		case "refunded":
 			return o.open(ctx, tx, tenant, &ord)
 		case "refund_due":
+		case "completed":
+			// A linked business's paid order, not all of which came: that
+			// part's money is sent, and the order stays delivered.
+			waits, err := missingWaitsTx(ctx, tx, ord)
+			if err != nil {
+				return err
+			}
+			if !waits {
+				return fmt.Errorf("%w: %s is not waiting for a refund", ErrDecision, reference)
+			}
+			if err := o.tradeRefundedTx(ctx, tx, tenant, ord.ID, actor); err != nil {
+				return err
+			}
+			marked = true
+			if err := audit(ctx, tx, tenant, "storefront.refunded", reference, map[string]any{"by": actor, "by_hand": true, "missing": true}); err != nil {
+				return err
+			}
+			return o.open(ctx, tx, tenant, &ord)
 		default:
 			return fmt.Errorf("%w: %s is not waiting for a refund (%s)", ErrDecision, reference, strings.ReplaceAll(ord.Status, "_", " "))
 		}

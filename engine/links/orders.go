@@ -311,6 +311,10 @@ type Order struct {
 	Delivery *Delivery `json:"delivery,omitempty"`
 	// Pay is how it is paid, when the buyer chose to pay now (paynow.go).
 	Pay *stock.Pay `json:"pay,omitempty"`
+	// PlaceAccepts: the place it is at accepts every order by itself; Waits
+	// is why this one still waits for the seller (WaitsTx, filled by the API).
+	PlaceAccepts bool   `json:"place_accepts,omitempty"`
+	Waits        *Waits `json:"waits,omitempty"`
 	// NeedsPhoto: a delivered said by voice waits for the photo the
 	// business asks for (NeedsPhotoCommand, its voice command), whatever
 	// the status (filled by the API: docs/spec/voice.md §33).
@@ -345,7 +349,8 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
 	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
 	COALESCE(s.zone, ''), COALESCE(s.delivery_kobo, 0),
-	o.pay = 'now', o.pay_by, o.paid_at, COALESCE(o.paid_how, ''), o.unpaid_at IS NOT NULL, ` + refundSQL
+	o.pay = 'now', o.pay_by, o.paid_at, COALESCE(o.paid_how, ''), o.unpaid_at IS NOT NULL, ` + refundSQL + `,
+	COALESCE((SELECT b.auto_accept FROM business_places b WHERE b.tenant_id = s.tenant_id AND b.id = s.place_id AND b.retired_at IS NULL), false)`
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -365,7 +370,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
 		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
 		&o.Zone, &o.DeliveryKobo,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund, &o.PlaceAccepts)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -405,6 +410,7 @@ func ListOrdersTx(ctx context.Context, tx pgx.Tx, open bool, limit int) ([]Order
 	rows, err := tx.Query(ctx, `SELECT `+orderCols+orderFrom+`
 		WHERE NOT $1 OR s.status IN ('proposed', 'received', 'changed', 'accepted', 'awaiting_payment', 'paid', 'dispatched', 'on_the_way', 'arrived')
 		   OR (s.status = 'refund_due' AND o.pay = 'now')
+		   OR (s.status = 'completed' AND EXISTS (SELECT 1 FROM link_refunds r WHERE r.order_id = o.order_id AND r.status IN ('short', 'by_hand')))
 		   OR (s.status = 'completed' AND o.short_at IS NOT NULL AND o.short_agreed_at IS NULL)
 		ORDER BY s.status IN ('completed', 'declined', 'cancelled', 'refund_due', 'refunded', 'expired'), s.created_at DESC LIMIT $2`, open, limit)
 	if err != nil {
@@ -1368,11 +1374,11 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		invoiced_at = CASE WHEN $12 THEN COALESCE(invoiced_at, now()) ELSE invoiced_at END,
 		deal_history = $13, deal_until = $14,
 		pay = CASE WHEN pay = 'now' AND NOT $16 THEN 'later' ELSE pay END, pay_by = $17, pay_paid_at = $18, pay_paid_how = $19,
-		refund_status = $20, refund_kobo = $21, refunded_at = $22, refund_by_hand = $23,
+		refund_status = $20, refund_kobo = $21, refunded_at = $22, refund_by_hand = $23, refund_missing = $24,
 		updated_at = now() WHERE id = $1`,
 		p.ID, now, o.SellerNote, change, accepted, total, status, now == OrderDelivered, keepAsk, o.ShortAgreedAt, counter, o.InvoiceID != nil,
 		dealJSON(o.DealHistory), o.DealUntil, o.DeliveryKobo,
-		o.Pay != nil, pay.By, pay.PaidAt, pay.PaidHow, pay.Status, pay.Kobo, pay.SentAt, pay.ByHand); err != nil {
+		o.Pay != nil, pay.By, pay.PaidAt, pay.PaidHow, pay.Status, pay.Kobo, pay.SentAt, pay.ByHand, pay.Missing); err != nil {
 		return nil, err
 	}
 	// The seller agreed the buyer's count of a short delivery: what the
@@ -1434,9 +1440,10 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 	case now == OrderToPay && p.PayBy == nil:
 		// The buyer took the seller's change: now it pays (AcceptChangeTx).
 		event = StepAccept
-	case now == OrderCancelled && pay.Status != nil && *pay.Status != p.RefundStatus:
+	case (now == OrderCancelled || now == OrderDelivered && (o.ShortAgreedAt == nil || p.ShortAgreedAt != nil)) && pay.Status != nil && *pay.Status != p.RefundStatus:
 		// Its money: it came after the cancel, or it is back, or the seller
-		// sends it itself.
+		// sends it itself. (Agreeing a count of what came is told as that, with
+		// the money that goes back for the rest.)
 		event = map[string]string{stock.RefundDue: "refund_due", stock.RefundByHand: "refund_by_hand", stock.RefundSent: "refunded"}[*pay.Status]
 	case p.CancelAskedAt != nil && !keepAsk && live(now):
 		event = StepKeep

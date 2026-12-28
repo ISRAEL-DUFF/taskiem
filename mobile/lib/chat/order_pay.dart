@@ -365,7 +365,9 @@ class _OrderPayRowsState extends State<OrderPayRows> {
     final r = p.refund;
     final how = paidHowWords(p, seller: seller);
     final may = widget.auth.can('storefront.manage');
-    final gone = r != null || p.unpaid == true || _str('status') == 'cancelled';
+    // What did not come goes back, and the rest of the bill stays paid;
+    // nothing came, and it is cancelled.
+    final gone = (r != null && (r.missing != true || r.amountKobo >= ((widget.order['total_kobo'] as num?)?.toInt() ?? 0))) || p.unpaid == true || _str('status') == 'cancelled';
     return TkPanel(
       inset: 56,
       children: [

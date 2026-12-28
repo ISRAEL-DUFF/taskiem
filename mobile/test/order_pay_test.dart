@@ -226,6 +226,44 @@ void main() {
       expect(payStatus(_doc('order', 'refund_short', _refund('short')))!.word, 'Refund waiting');
     });
 
+    test('why a new one waits, where orders are accepted by themselves', () {
+      const few = OrderWaits(why: 'stock', item: 'Ofada rice, 25kg', unit: 'bag', left: 1);
+      LinkDocCard ordered(Map<String, Object?> waits) => LinkDocCard.fromJson({..._doc('order', 'ordered').toJson(), 'waits': waits});
+      final c = ordered(few.toJson());
+      expect(paySlipLines(c, _rivers, now: now), ['They sent it. They pay once you accept', 'It waits for you: you have only 1 bag left']);
+      expect(cardSub(c, other: _rivers, now: now), '₦56,000 · they pay once you accept. It waits for you: you have only 1 bag left');
+      expect(paySlipLines(ordered({'why': 'price'}), _rivers, now: now)!.last, 'It waits for you: they suggested another price');
+      expect(paySlipLines(c, _rivers, current: _doc('order', 'paid', _paid()), now: now), ['They sent it'], reason: 'accepted since');
+      expect(waitsWords(few, named: true), 'you have only 1 bag of Ofada rice, 25kg left');
+      expect(waitsWords(const OrderWaits(why: 'stock', item: 'Tissue', left: 0), named: true), 'you have no Tissue left');
+      expect(waitsWords(const OrderWaits(why: 'stock', item: 'Tissue', left: 3), named: true), 'you have only 3 Tissue left');
+      expect(waitsWords(const OrderWaits(why: 'no_price', item: 'Tissue')), 'Tissue has no price');
+      expect(waitsWords(const OrderWaits(why: 'later')), 'it will be paid later');
+      final o = {..._trade({}, {'status': 'received'}), 'waits': few.toJson()};
+      expect(sellerAsk(o, now), 'It waits for you: you have only 1 bag of Ofada rice, 25kg left.');
+      expect(sellerAsk({...o, 'over_limit_at': 'x'}, now), 'Accept it, change it, or decline it.');
+    });
+
+    test('money back for what did not come: the order stands delivered', () {
+      Map<String, Object?> back(String status, [Map<String, Object?>? more]) => _refund(status, {'amount_kobo': 560000, 'missing': true, ...?more});
+      expect(lines('purchase', 'delivered', back('due'), _market), ['They delivered it', '₦5,600 for what did not come is on its way to your wallet']);
+      expect(lines('purchase', 'delivered', back('due'), _market, _doc('purchase', 'refunded', back('sent'))), ['They delivered it'], reason: 'it came since');
+      expect(lines('order', 'delivered', back('due'), _rivers), ['You delivered it', '₦5,600 goes back to them for what did not come']);
+      expect(lines('purchase', 'agree', back('by_hand', {'by_hand': true}), _market), ['They agreed your count', 'They send ₦5,600 back to you for what did not come']);
+      expect(lines('purchase', 'refunded', back('sent'), _market), ['₦5,600 is back in your wallet', 'For what did not come']);
+      expect(lines('order', 'refund_short', back('short', {'short_kobo': 440000}), _rivers), ['Not all of it came', 'Your wallet has ₦1,200. Add ₦4,400 and the refund goes by itself']);
+      expect(lines('order', 'refund_to_send', back('by_hand', {'by_hand': true}), _rivers), ['Not all of it came', 'Send ₦5,600 back to them, then mark it sent']);
+      final st = payStatus(_doc('purchase', 'refunded', back('sent')))!;
+      expect((st.word, st.step, st.steps), ('Refunded', 4, paySteps));
+      expect(payStatus(_doc('order', 'refund_short', back('short')))!.step, 4);
+      expect(isMissingNews(_doc('purchase', 'refunded', back('sent'))), isTrue);
+      expect(isMissingNews(_doc('purchase', 'refunded', _refund('sent'))), isFalse);
+      expect((purchaseState(_purchase(back('sent'), {'seller_status': 'delivered'})).step), 4);
+      final o = _trade(back('short', {'short_kobo': 440000}), {'status': 'delivered'});
+      expect(sellerAsk(o, now), 'Add ₦4,400 to your wallet and ₦5,600 for what did not come goes back to $_rivers by itself.');
+      expect(sellerAsk({...o, 'short_at': 'x'}, now), contains('Agree their count'));
+    });
+
     test('an order paid later reads as it did', () {
       final c = LinkDocCard.fromJson({'doc': 'purchase', 'event': 'accept', 'reference': 'PO-0007', 'amount_kobo': _kobo});
       expect(cardLine(c, false, _market), '$_market accepted order PO-0007');
@@ -437,6 +475,29 @@ void main() {
     await _drain(t);
   });
 
+  testWidgets('why orders wait, and money back for what did not come; All came stays on the delivery', (t) async {
+    _phone(t, 2600);
+    final calls = <http.Request>[];
+    Map<String, Object?> waits(Map<String, Object?> m, Map<String, Object?> why) => {...m, 'card': {...m['card']! as Map, 'waits': why}};
+    Map<String, Object?> back(String status, [Map<String, Object?>? more]) => _refund(status, {'amount_kobo': 560000, 'missing': true, ...?more});
+    await _chat(t, _rivers, calls: calls, [
+      waits(_card('order', 'ordered', 'PO-0008', {}, -60), {'why': 'stock', 'item': 'Ofada rice, 25kg', 'unit': 'bag', 'left': 1}),
+      waits(_card('order', 'ordered', 'PO-0009', {}, -55), {'why': 'price'}),
+      _card('order', 'refund_short', 'PO-0013', back('short', {'short_kobo': 440000}), -50, mine: true),
+      _card('purchase', 'delivered', 'PO-0014', back('due'), -40),
+      _card('purchase', 'refunded', 'PO-0014', back('sent', {'sent_at': _at(-39)}), -39),
+    ]);
+    for (final w in ['It waits for you: you have only 1 bag left', 'It waits for you: they suggested another price', 'Not all of it came', '₦5,600 is back in your wallet']) {
+      expect(find.text(w), findsOneWidget, reason: w);
+    }
+    expect(_label('All came'), findsOneWidget);
+    await looks(t, 'order-pay-waits');
+    await expectPressable(t);
+    await _press(t, 'All came');
+    expect(calls.where((r) => r.method == 'POST' && r.url.path.endsWith('/all-came')), hasLength(1));
+    await _drain(t);
+  });
+
   testWidgets('How will you pay? on the review: Pay now first, Pay later where they give it', (t) async {
     _phone(t, 1400);
     final bodies = <Map<String, dynamic>>[];
@@ -609,6 +670,24 @@ void main() {
     await _press(t, 'Mark it sent');
     await _press(t, 'Yes, it is sent');
     expect(again.where((r) => r.url.path == '/v1/storefront/orders/P-7QX4KD/refunded'), hasLength(1));
+    await _drain(t);
+  });
+
+  testWidgets('the seller\'s page: why it waits; then not all came, and that money going back', (t) async {
+    _phone(t, 1100);
+    var o = {..._trade({}, {'status': 'received'}), 'place_accepts': true, 'waits': {'why': 'stock', 'item': 'Ofada rice, 25kg', 'unit': 'bag', 'left': 1}};
+    Future<void> open() => page(t, (c) => TradeOrderPage(auth: c.auth, id: 'T7', follow: false), (r) => r.method == 'GET' && r.url.path == '/v1/trade-orders/T7' ? {'order': o} : const {});
+    await open();
+    expect(find.text('It waits for you: you have only 1 bag of Ofada rice, 25kg left.'), findsOneWidget);
+    expect(_label('Accept'), findsOneWidget);
+    await looks(t, 'order-pay-seller-waits');
+    await _drain(t);
+    o = _trade(_refund('short', {'amount_kobo': 560000, 'short_kobo': 440000, 'missing': true}), {'status': 'delivered', 'invoice_id': 'INV-0008'});
+    await open();
+    expect(find.text('Add ₦4,400 to your wallet and ₦5,600 for what did not come goes back to $_rivers by itself'), findsOneWidget);
+    expect(find.text('Add money'), findsOneWidget);
+    await looks(t, 'order-pay-seller-missing');
+    await expectPressable(t);
     await _drain(t);
   });
 

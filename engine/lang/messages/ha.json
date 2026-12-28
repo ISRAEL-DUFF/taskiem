@@ -8605,6 +8605,34 @@
       "text": "An soke odar {reference}, kuma *{to}* sun biya {amount}. Taskiem ba zai iya tura shi daga wallet ɗinku zuwa nasu ba, don haka ku mayar da shi da kanku, sannan ku nuna cewa kun mayar.",
       "reviewed": false
     },
+    "order.link.refunded_missing": {
+      "text": "*{from}* sun mayar da {amount} na abin da bai zo ba na oda {reference}. Yana cikin walat ɗinku na Taskiem.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* sun ce sun mayar da {amount} na abin da bai zo ba na oda {reference}. Ku sanar da su idan bai iso ba.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* za su mayar da {amount} na abin da bai zo ba na oda {reference}. Ku ba su asusun da za su tura.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} na abin da bai zo ba na oda {reference} ya koma ga *{from}* daga walat ɗinku.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "Ba duk oda {reference} ya zo ba, kuma {amount} zai koma ga *{to}*. Ku ƙara {short} a walat ɗinku, kuɗin zai koma da kansa.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Ba duk oda {reference} ya zo ba, kuma *{to}* sun riga sun biya. Taskiem ba zai iya tura {amount} daga walat ɗinku zuwa nasu ba, don haka ku mayar da kanku, sannan ku nuna an mayar da kuɗin.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} na abin da bai zo ba yana dawowa gare ku.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Karɓa",
       "reviewed": false

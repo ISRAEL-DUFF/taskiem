@@ -71,7 +71,7 @@ import {
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
-import { askCancelPaid, paidHowWords, payByLine, refundLine, orderToBePaid, type PayHow } from "../lib/orderpay";
+import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, orderToBePaid, type PayHow } from "../lib/orderpay";
 import { OrderPaySheet, PayHowPick } from "./OrderPay";
 import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
@@ -1422,7 +1422,7 @@ export function OrderPayRows({ p }: { p: Purchase }) {
           }
           sub={
             <span className="sub">
-              {pay.refund || pay.unpaid || p.status === "cancelled"
+              {billGone(p)
                 ? "Cancelled · kept in Bills"
                 : pay.paid_at
                   ? "Paid · kept in Bills"

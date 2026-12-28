@@ -987,6 +987,7 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 	var amount *int64
 	// How it is paid, when the buyer chose to pay now: as each side sees it.
 	var sellerPay, buyerPay *stock.Pay
+	var waits *links.Waits // why a new one waits for the seller
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(ctx, tx, buyer, t.Purchase, false)
 		if err != nil {
@@ -1032,6 +1033,9 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
 			o, err := links.GetOrderTx(ctx, tx, t.Order.String(), false)
 			sellerPay = o.Pay
+			if err == nil && t.Event == "ordered" {
+				waits, err = links.WaitsTx(ctx, tx, seller, o)
+			}
 			return err
 		})
 	}
@@ -1060,7 +1064,7 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 		seller = uuid.Nil // its own card asks it to send it (tellRefundWaits)
 	}
 	return s.postCards(ctx, t.Link,
-		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay}},
+		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay, Waits: waits}},
 		cardSide{tenant: buyer, mine: buyerMine, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal, Pay: buyerPay}})
 }
 

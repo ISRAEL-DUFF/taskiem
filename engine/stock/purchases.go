@@ -661,7 +661,8 @@ const (
 	RefundSent   = "sent"    // back in the buyer's wallet, or sent by hand
 )
 
-// PayRefund is what goes back to the buyer of a cancelled order it paid.
+// PayRefund is what goes back to the buyer of an order it paid: one then
+// cancelled, or what did not come of it (Missing).
 type PayRefund struct {
 	Status     string `json:"status"`
 	AmountKobo int64  `json:"amount_kobo"`
@@ -672,6 +673,8 @@ type PayRefund struct {
 	// ByHand: the seller sends it, or sent it, itself; else it goes into
 	// the buyer's Taskiem wallet.
 	ByHand bool `json:"by_hand,omitempty"`
+	// Missing: for items that did not come; the order itself stands.
+	Missing bool `json:"missing,omitempty"`
 }
 
 // Proposed reports whether a linked supplier drafted the order for us,
@@ -700,7 +703,7 @@ const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.
 	o.offer, o.deal_history, o.deal_until,
 	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place,
 	o.pay = 'now', o.pay_by, o.pay_paid_at, COALESCE(o.pay_paid_how, ''), o.pay_bill,
-	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand`
+	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand, o.refund_missing`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
@@ -712,7 +715,7 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
 		&x.Offer, &x.DealHistory, &x.DealUntil,
 		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}

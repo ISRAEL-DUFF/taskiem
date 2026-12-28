@@ -83,6 +83,9 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 		// One limited to places lists their places' orders (phase 7): an
 		// order to the business at another place is left out.
 		p := principalFrom(r.Context())
+		if err := links.FillWaitsTx(r.Context(), tx, p.TenantID, out.Orders); err != nil {
+			return err
+		}
 		mine, err := myPlacesTx(r.Context(), tx, p)
 		if err != nil || mine == nil || len(out.Orders) == 0 {
 			return err
@@ -124,6 +127,9 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if out.Order, err = links.GetOrderTx(r.Context(), tx, chi.URLParam(r, "id"), false); err != nil {
+			return err
+		}
+		if out.Order.Waits, err = links.WaitsTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order); err != nil {
 			return err
 		}
 		if out.Order.Delivery != nil && s.Store != nil {
@@ -326,8 +332,10 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 			}
 		}
 		// Agreeing a short count of an order invoiced already takes what
-		// was billed and did not come off the invoice.
-		if step == links.StepAgree && cur.InvoiceID != nil && cur.ShortAgreedAt == nil && cur.ShortAt != nil && cur.ShortKobo() > 0 && s.Invoices != nil {
+		// was billed and did not come off the invoice. (Of an order paid
+		// before it went, it goes back: MissingRefundsTx, below.)
+		paidNow := cur.Pay != nil && cur.Pay.PaidAt != nil
+		if step == links.StepAgree && !paidNow && cur.InvoiceID != nil && cur.ShortAgreedAt == nil && cur.ShortAt != nil && cur.ShortKobo() > 0 && s.Invoices != nil {
 			a, err := s.Invoices.Amend(ctx, tx, tenant, cur.InvoiceID.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
 				Description: "Not all came: " + cur.Reference, AmountKobo: cur.ShortKobo(), Reason: "Agreed with " + cur.BuyerName + "'s count of what came"}, actor)
 			if err != nil && !errors.Is(err, invoicing.ErrState) {
@@ -339,6 +347,9 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 			return err
 		}
 		if decide == "" {
+			if step == links.StepAgree {
+				return links.MissingRefundsTx(ctx, tx, tenant, o)
+			}
 			return nil
 		}
 		_, accepted, err := s.Orders.DecideTx(ctx, tx, tenant, o.OrderReference, decide, "", actor)
@@ -350,6 +361,13 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		}
 		if accepted != nil {
 			return links.DueStockTx(ctx, tx, tenant, o.ID)
+		}
+		if step == links.StepDelivered && paidNow {
+			// Fewer than it paid for were delivered: the rest goes back.
+			if o, err = links.GetOrderTx(ctx, tx, o.ID.String(), false); err != nil {
+				return err
+			}
+			return links.MissingRefundsTx(ctx, tx, tenant, o)
 		}
 		return nil
 	})
@@ -846,6 +864,8 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.closeUnpaid(ctx, d.Tenant, d.ID)
 		case "refund":
 			err = s.sendOrderRefund(ctx, d.Tenant, d.ID)
+		case "accept":
+			err = s.acceptWaiting(ctx, d.Tenant, d.ID)
 		}
 		if err != nil {
 			s.Logger.Warn("links: linked-order work", "kind", d.Kind, "tenant", d.Tenant, "id", d.ID, "err", err)
@@ -887,34 +907,26 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 			s.creditUnchecked(ctx, seller, *o)
 		}
 	}
-	// Accepted by itself only when the seller's side priced every line
-	// (its list, its catalogue), never a line priced by the buyer alone;
-	// at another price than the buyer proposed, it is the seller's change
-	// instead, for the buyer to accept.
-	if o != nil && checked && !credit.Over && o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) {
-		by := links.Actor{Type: "system", ID: "link-orders"}
-		if links.AsProposed(o.Lines) {
-			if err := s.acceptWithinCredit(ctx, seller, *o); err == nil {
-				told.Event = "auto_accepted"
-			} else {
-				s.Logger.Warn("links: accepting an order by itself", "tenant", seller, "err", err)
-			}
-		} else if _, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepChange, links.StepIn{Lines: o.Lines, Note: "Our prices"}, by,
-			"system:link-orders", nil); err == nil {
-			told.Event = "auto_changed"
-		} else {
-			s.Logger.Warn("links: changing an order to our prices by itself", "tenant", seller, "err", err)
+	if o != nil && checked && !credit.Over {
+		if event := s.acceptByItself(ctx, seller, *o); event != "" {
+			told.Event = event
 		}
 	}
 	note := ""
 	if o != nil {
-		note = linesWords(o.Lines, s.sizeParents(ctx, seller)) + ", " + storefront.FormatNaira(linesKobo(o.Lines))
+		note = s.orderNews(ctx, seller, *o)
 		if err := s.Orders.StartTrade(ctx, seller, o.OrderReference); err != nil {
 			s.Logger.Warn("links: starting the order workflow", "tenant", seller, "err", err)
 		}
 	}
 	s.tellOrder(ctx, told, links.StepIn{Note: note})
 	return nil
+}
+
+// orderNews is an order's items and what they come to, as the seller is
+// told of it.
+func (s *Server) orderNews(ctx context.Context, seller uuid.UUID, o links.Order) string {
+	return linesWords(o.Lines, s.sizeParents(ctx, seller)) + ", " + storefront.FormatNaira(linesKobo(o.Lines))
 }
 
 func linesKobo(lines []links.OrderLine) int64 {
@@ -1190,8 +1202,11 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 			if told.Event == "ordered" && pay != nil {
 				n = strings.TrimSpace(n + ". " + tr(l, "order.link.pays_now_note"))
 			}
-			return tr(l, pay.title(words), pay.args("from", told.From, "reference", told.Reference)...),
-				strings.TrimSpace(tr(l, words, pay.args("from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
+			body := strings.TrimSpace(tr(l, words, pay.args("from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
+			if pay.missingBack(told.Event) {
+				body += " " + tr(l, "order.link.missing_back_note", pay.args()...)
+			}
+			return tr(l, pay.title(words), pay.args("from", told.From, "reference", told.Reference)...), body
 		}, func(l lang.Tag) []whatsapp.Button { return orderButtons(l, told) }, sent)
 		s.tellPayNowOther(ctx, told, pay)
 	})

@@ -136,6 +136,9 @@ type Mirror struct {
 	Purchase *uuid.UUID
 	// PayBy: the invoice of an order to be paid now (paynow.go).
 	PayBy *time.Time
+	// BackKobo: what was given back of it, for what did not come of a paid
+	// order.
+	BackKobo int64
 }
 
 // MirrorBillTx writes a bill from its invoice into the business in scope
@@ -160,17 +163,17 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 	}
 	var inserted bool
 	err := tx.QueryRow(ctx, `INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, paid_kobo,
-			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time, pay_by)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time, $22)
+			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time, pay_by, back_kobo)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time, $22, $23)
 		ON CONFLICT (tenant_id, link_id, source_id) DO UPDATE SET supplier_name = EXCLUDED.supplier_name, reference = EXCLUDED.reference,
 			lines = EXCLUDED.lines, amount_kobo = EXCLUDED.amount_kobo, paid_kobo = EXCLUDED.paid_kobo, due_on = EXCLUDED.due_on, due_time = EXCLUDED.due_time,
 			voided = EXCLUDED.voided, allow_part_payments = EXCLUDED.allow_part_payments, pay_account_number = EXCLUDED.pay_account_number,
 			pay_bank_name = EXCLUDED.pay_bank_name, pay_link = EXCLUDED.pay_link, pay_by_transfer = COALESCE($17, bills.pay_by_transfer), transfer_longer = COALESCE($19, bills.transfer_longer),
 			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id),
-			pay_by = EXCLUDED.pay_by, mirrored_at = now()
+			pay_by = EXCLUDED.pay_by, back_kobo = EXCLUDED.back_kobo, mirrored_at = now()
 		RETURNING xmax = 0`,
 		uuid.Must(uuid.NewV7()), buyer, m.Link, m.Supplier, m.SupplierName, m.Source, m.Reference, m.Lines, m.AmountKobo, m.PaidKobo,
-		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime), m.PayBy).Scan(&inserted)
+		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime), m.PayBy, m.BackKobo).Scan(&inserted)
 	if err == nil && m.Purchase != nil {
 		// The order it pays for, when it is to be paid now: how it is paid.
 		_, err = tx.Exec(ctx, `UPDATE purchase_orders p SET pay_bill = b.id, updated_at = now() FROM bills b
@@ -199,8 +202,10 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 // uncountedSQL is a bill's UncountedKobo: the payments the bank
 // confirmed that the supplier's match has not paired, and, of those it
 // paired, what the supplier's figure (paid_kobo) does not show yet, as
-// the mirror brings it later. Read FROM bills, unaliased.
-const uncountedSQL = `(SELECT u + GREATEST(bills.sent_kobo - u - bills.paid_kobo, 0) FROM (SELECT COALESCE(sum(p.amount_kobo), 0)::bigint AS u
+// the mirror brings it later; what the supplier gave back for items that
+// did not come (back_kobo) is waited for no more. Read FROM bills,
+// unaliased.
+const uncountedSQL = `(SELECT u + GREATEST(bills.sent_kobo - bills.back_kobo - u - bills.paid_kobo, 0) FROM (SELECT COALESCE(sum(p.amount_kobo), 0)::bigint AS u
 	FROM bill_payments p WHERE p.bill_id = bills.id AND p.status = 'paid' AND p.paired_at IS NULL) x)`
 
 const billCols = `id, link_id, supplier_tenant, supplier_name, reference, lines, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),

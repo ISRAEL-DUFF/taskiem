@@ -5,7 +5,7 @@
 
 import { answersDelivery, type Purchase } from "./purchases";
 import type { SaidLine } from "./ridervoice";
-import { byWords, refundLine, orderToBePaid, type OrderPay } from "./orderpay";
+import { byWords, refundLine, orderToBePaid, waitsWords, type OrderPay, type OrderWaits } from "./orderpay";
 
 export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "awaiting_payment" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
@@ -95,6 +95,10 @@ export interface TradeOrder {
   invoice_at: "accepted" | "delivered";
   /** Paid right after we accept (absent: paid later, on our terms). */
   pay?: OrderPay;
+  /** The place it is at accepts every order by itself; and why this one
+   * still waits for us. */
+  place_accepts?: boolean;
+  waits?: OrderWaits;
   /** Its orders are accepted by themselves when they arrive priced. */
   auto_accept: boolean;
   /** We drafted it for the buyer: proposed until it confirms. */
@@ -162,8 +166,12 @@ export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "
 
 /** What still needs the seller, in words; empty when nothing does. */
 export function sellerAsk(o: TradeOrder): string {
-  if (o.status === "received") return "Accept it, change it, or decline it.";
-  if (o.pay?.refund) return `${refundLine(o.pay.refund, true, o.buyer_name)}.`;
+  if (o.status === "received")
+    // Past their limit: its own note says why it waits.
+    return `${o.waits && !o.over_limit_at ? `It waits for you: ${waitsWords(o.waits, true)}. ` : ""}Accept it, change it, or decline it.`;
+  // Their count first, where money for what did not come went already.
+  const count = o.status === "delivered" && !!o.short_at && !o.short_agreed_at;
+  if (o.pay?.refund && !count) return `${refundLine(o.pay.refund, true, o.buyer_name)}.`;
   if (o.pay?.unpaid) return `${o.buyer_name} did not pay in time, so it cancelled itself. Nobody owes anything.`;
   if (o.status === "awaiting_payment")
     return `Prepare it once ${o.buyer_name} pays.${o.pay?.by ? ` They have until ${byWords(o.pay.by)}, or it cancels itself.` : ""}`;
@@ -171,7 +179,7 @@ export function sellerAsk(o: TradeOrder): string {
     return o.pay?.paid_at
       ? `${o.buyer_name} asks to cancel it, and has paid. Cancel it and the money goes back to them, or keep it.`
       : `${o.buyer_name} asks to cancel it. Cancel it, or keep it.`;
-  if (o.status === "delivered" && o.short_at && !o.short_agreed_at) return `${o.buyer_name} says not all of it came. Agree their count, or talk to them.`;
+  if (count) return `${o.buyer_name} says not all of it came. Agree their count, or talk to them.`;
   if (o.status === "changed") return `Waiting for ${o.buyer_name} to accept your change.`;
   if (o.status === "proposed") return `You drafted it for ${o.buyer_name}: waiting for them to confirm it.`;
   return "";

@@ -149,7 +149,7 @@ function stateOf(
   step?: number;
   quote: boolean;
 } {
-  if (p.pay?.refund)
+  if (p.pay?.refund && !p.pay.refund.missing)
     return p.pay.refund.status === "sent"
       ? { word: "Refunded", tone: "lime", quote: false }
       : { word: "Cancelled", tone: "plain", quote: false };

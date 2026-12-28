@@ -25,6 +25,10 @@ import (
 // order, invoice and bill are cancelled and nobody owes anything. Money
 // that came for an order then cancelled goes back (link_refunds).
 
+// RefundMissing is money going back for what did not come of a paid order
+// (link_refunds.reason), the order itself standing.
+const RefundMissing = "missing"
+
 // OrderToPay is an accepted order waiting to be paid.
 const OrderToPay = "awaiting_payment"
 
@@ -40,6 +44,7 @@ const refundSQL = `(SELECT jsonb_build_object('amount_kobo', COALESCE(sum(r.amou
 		WHEN bool_or(r.status = 'due') THEN 'due' ELSE 'sent' END,
 	'short_kobo', COALESCE(max(r.short_kobo) FILTER (WHERE r.status = 'short'), 0),
 	'by_hand', bool_or(r.status = 'by_hand' OR r.status = 'sent' AND r.payout_ref IS NULL),
+	'missing', bool_and(r.reason = 'missing'),
 	'sent_at', CASE WHEN bool_and(r.status = 'sent') THEN max(r.sent_at) END)
 	FROM link_refunds r WHERE r.order_id = o.order_id AND r.status <> 'void' HAVING count(*) > 0)`
 
@@ -135,37 +140,44 @@ func PaidNowTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, how st
 // paid and still with the seller waits for its payment again, a new day;
 // one that went out already is owed as any order is. A refund of that
 // payment not sent yet goes nowhere; closed says none of a cancelled
-// order's money waits any more, so the caller voids its invoice.
-func UnpaidAgainTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, entry *uuid.UUID) (closed bool, err error) {
+// order's money waits any more, so the caller voids its invoice; missing is
+// what of the payment was still to go back for what did not come, for the
+// caller to take off the invoice instead.
+func UnpaidAgainTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, entry *uuid.UUID) (closed bool, missing int64, err error) {
 	id, ok, err := PayNowOf(ctx, tx, seller, invoice)
 	if err != nil || !ok {
-		return false, err
+		return false, 0, err
 	}
 	var status string
 	if err := tx.QueryRow(ctx, `SELECT status FROM storefront_orders WHERE id = $1 FOR UPDATE`, id).Scan(&status); err != nil {
-		return false, err
+		return false, 0, err
 	}
 	switch status {
 	case "paid":
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET paid_at = NULL, paid_how = NULL, ready_at = NULL WHERE order_id = $1`, id); err != nil {
-			return false, err
+			return false, 0, err
 		}
 		next, err := storefront.AcceptTradeTx(ctx, tx, seller, id)
 		if err != nil {
-			return false, err
+			return false, 0, err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $2, updated_at = now() WHERE id = $1`, id, next); err != nil {
-			return false, err
+			return false, 0, err
 		}
 		_, err = tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = (SELECT pay_by FROM link_orders WHERE order_id = $3), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 			seller, invoice, id)
-		return false, err
+		return false, 0, err
 	case "dispatched", "on_the_way", "arrived", "completed":
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET pay = 'later', pay_by = NULL, paid_at = NULL, paid_how = NULL, updated_at = now() WHERE order_id = $1`, id); err != nil {
-			return false, err
+			return false, 0, err
 		}
-		_, err := tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, seller, invoice)
-		return false, err
+		if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = NULL, updated_at = now() WHERE tenant_id = $1 AND id = $2`, seller, invoice); err != nil {
+			return false, 0, err
+		}
+		err := tx.QueryRow(ctx, `WITH gone AS (UPDATE link_refunds SET status = 'void', short_kobo = NULL, updated_at = now()
+			WHERE order_id = $1 AND reason = 'missing' AND entry_id IS NOT DISTINCT FROM $2 AND status IN ('due', 'short', 'by_hand') AND asked_at IS NULL RETURNING amount_kobo)
+			SELECT COALESCE(sum(amount_kobo), 0)::bigint FROM gone`, id, entry).Scan(&missing)
+		return false, missing, err
 	case "refund_due":
 		// (A payment only recorded, with no money of the log's: once none of
 		// those is counted any more.)
@@ -173,15 +185,15 @@ func UnpaidAgainTx(ctx context.Context, tx pgx.Tx, seller, invoice uuid.UUID, en
 			WHERE r.order_id = $1 AND r.entry_id IS NOT DISTINCT FROM $2 AND r.status IN ('due', 'short', 'by_hand') AND r.asked_at IS NULL
 			  AND ($2::uuid IS NOT NULL OR NOT EXISTS (SELECT 1 FROM customer_invoice_payments p WHERE p.invoice_id = $3 AND p.entry_id IS NULL AND p.undoes IS NULL
 			       AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id)))`, id, entry, invoice); err != nil {
-			return false, err
+			return false, 0, err
 		}
 		if err := refundsDoneTx(ctx, tx, seller, id); err != nil {
-			return false, err
+			return false, 0, err
 		}
 		err := tx.QueryRow(ctx, `SELECT status <> 'refund_due' FROM storefront_orders WHERE id = $1`, id).Scan(&closed)
-		return closed, err
+		return closed, 0, err
 	}
-	return false, nil
+	return false, 0, nil
 }
 
 // LateMoneyTx puts money that came for an order already cancelled on its
@@ -216,7 +228,7 @@ func LateMoneyTx(ctx context.Context, tx pgx.Tx, seller, invoice, entry uuid.UUI
 	var refund uuid.UUID
 	err = tx.QueryRow(ctx, `INSERT INTO link_refunds (id, tenant_id, order_id, link_id, buyer_tenant, entry_id, reason, amount_kobo)
 		SELECT $2, tenant_id, order_id, link_id, buyer_tenant, $3, 'late', $4 FROM link_orders WHERE order_id = $1
-		ON CONFLICT (order_id, entry_id) DO UPDATE SET status = 'due', reason = 'late', amount_kobo = EXCLUDED.amount_kobo, short_kobo = NULL,
+		ON CONFLICT (order_id, entry_id) WHERE reason <> 'missing' DO UPDATE SET status = 'due', reason = 'late', amount_kobo = EXCLUDED.amount_kobo, short_kobo = NULL,
 			asked_at = NULL, attempt = link_refunds.attempt + 1, updated_at = now() WHERE link_refunds.status = 'void'
 		RETURNING id`, id, uuid.Must(uuid.NewV7()), entry, left).Scan(&refund)
 	if err != nil {
@@ -520,6 +532,7 @@ type mirroredPay struct {
 	Kobo       *int64
 	SentAt     *time.Time
 	ByHand     bool
+	Missing    bool
 }
 
 func mirrorPay(p *stock.Pay) mirroredPay {
@@ -536,7 +549,7 @@ func mirrorPay(p *stock.Pay) mirroredPay {
 		if s == stock.RefundShort {
 			s = stock.RefundDue
 		}
-		m.Status, m.Kobo, m.SentAt, m.ByHand = &s, &r.AmountKobo, r.SentAt, r.ByHand
+		m.Status, m.Kobo, m.SentAt, m.ByHand, m.Missing = &s, &r.AmountKobo, r.SentAt, r.ByHand, r.Missing
 	}
 	return m
 }

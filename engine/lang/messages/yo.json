@@ -8606,6 +8606,34 @@
       "text": "A ti fagile ọja-ibere {reference}, *{to}* si ti san {amount} fun un. Taskiem ko le fi i ranṣẹ lati wallet yin si tiwọn, nitorina ẹ da a pada funra yin, ki ẹ si samisi pe ẹ ti da a pada.",
       "reviewed": false
     },
+    "order.link.refunded_missing": {
+      "text": "*{from}* ti da {amount} pada fun ohun ti ko de ninu ibere {reference}. O wa ninu wọleti Taskiem yin.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* sọ pe awọn ti da {amount} pada fun ohun ti ko de ninu ibere {reference}. Ẹ sọ fun wọn bi ko ba ti de.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* yoo da {amount} pada fun ohun ti ko de ninu ibere {reference}. Ẹ fun wọn ni akanti ti wọn yoo fi ranṣẹ si.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} fun ohun ti ko de ninu ibere {reference} ti pada si *{from}* lati inu wọleti yin.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "Kii ṣe gbogbo ibere {reference} lo de, {amount} yoo si pada si *{to}*. Ẹ fi {short} kun wọleti yin, owo naa yoo si pada funra rẹ.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "Kii ṣe gbogbo ibere {reference} lo de, *{to}* si ti sanwo rẹ. Taskiem ko le fi {amount} ranṣẹ lati wọleti yin si ti wọn, nitorina ẹ da a pada funra yin, lẹhinna ẹ samisi pe ẹ ti da owo pada.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} fun ohun ti ko de n pada bọ sọdọ yin.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Gba a",
       "reviewed": false

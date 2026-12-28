@@ -246,7 +246,7 @@ const _orderWord = {
 
 ({String word, CardTone tone, int? step, bool quote}) _purchaseState(Map<String, dynamic> p) {
   final pay = payOf(p);
-  if (pay?.refund case final r?) {
+  if (pay?.refund case final r? when r.missing != true) {
     return r.status == 'sent' ? (word: 'Refunded', tone: CardTone.lime, step: null, quote: false) : (word: 'Cancelled', tone: CardTone.plain, step: null, quote: false);
   }
   if (pay?.unpaid == true) return (word: 'Not paid in time', tone: CardTone.plain, step: null, quote: false);

@@ -8,7 +8,7 @@ import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
 import { BillCardPay } from "./BillPayNow";
 import { OrderPayButtons, OrderPaySheet, type OrderToPay } from "./OrderPay";
-import { cancelAndRefund, toPay } from "../lib/orderpay";
+import { cancelAndRefund, isMissingNews, toPay } from "../lib/orderpay";
 import { BillTransferLive } from "./PayByTransfer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
@@ -1322,7 +1322,7 @@ function CardFrame({
   // Where an order's money is belongs to the card that tells of it: the
   // cards before it say only that it is cancelled or refunded.
   const going =
-    st.step !== undefined && !(now && now.pay?.refund && !card.pay?.refund);
+    st.step !== undefined && !(now && now.pay?.refund && !now.pay.refund.missing && !card.pay?.refund);
   return (
     <article className="tk-chatcard" aria-label={cardKicker(card)}>
       <span className="tk-chatcard-top">
@@ -2241,6 +2241,7 @@ export function ConversationPane({
   // says it was paid into (in full or in part).
   const paidLater = new Map<string, DocCard>();
   const settled = new Map<string, DocCard>();
+  const behind = new Set<string>();
   for (const m of [...(messages ?? [])].reverse()) {
     if (m.kind !== "card" || !m.card) continue;
     const key = `${m.card.doc}:${m.card.reference}`;
@@ -2248,9 +2249,16 @@ export function ConversationPane({
       paidLater.set(key, m.card);
     const paid = paidLater.get(key);
     if (m.card.event === "transfer" && paid) settled.set(m.id, paid);
+    // Money back for what did not come is news of its own: the delivery
+    // before it still asks whether all of it came.
+    if (behind.has(key) && !isMissingNews(m.card)) {
+      behind.delete(key);
+      if (m.card.event === "delivered") newest.add(m.id);
+    }
     if (now.has(key)) continue;
     now.set(key, m.card);
     newest.add(m.id);
+    if (isMissingNews(m.card)) behind.add(key);
   }
   return (
     <PayFromMessages chat={{ kind: "link", id: conv.link, name: conv.name }}>

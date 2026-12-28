@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -90,7 +91,9 @@ func paidHowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, entry *uuid.UUI
 
 func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice, part uuid.UUID, by string) error {
 	return func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x invoicing.Invoice, part uuid.UUID, by string) error {
-		if x.Status == "paid" {
+		// (Money given back for what did not come: the rest is counted again
+		// in the same transaction, and the order stays paid.)
+		if x.Status == "paid" || ctx.Value(partBackKey{}) != nil {
 			return nil
 		}
 		id, ok, err := links.PayNowOf(ctx, tx, tenant, x.ID)
@@ -101,9 +104,16 @@ func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, 
 		if err := tx.QueryRow(ctx, `SELECT entry_id FROM customer_invoice_payments WHERE tenant_id = $1 AND id = $2`, tenant, part).Scan(&entry); err != nil {
 			return err
 		}
-		closed, err := links.UnpaidAgainTx(ctx, tx, tenant, x.ID, entry)
-		if err != nil || !closed {
+		closed, missing, err := links.UnpaidAgainTx(ctx, tx, tenant, x.ID, entry)
+		if err != nil {
 			return err
+		}
+		if missing > 0 {
+			// What did not come was to go back; now it is only never owed.
+			return lessMissingTx(ctx, tx, inv, tenant, x.ID, id, missing, by)
+		}
+		if !closed {
+			return nil
 		}
 		// Of a cancelled order: nothing is to be paid of it any more.
 		return voidToPayTx(ctx, tx, inv, tenant, id, by)
@@ -419,6 +429,10 @@ func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) erro
 		}
 		return nil
 	}
+	if r.Entry == nil {
+		// Only recorded (cash): no money of the log's to send back.
+		return hold(stock.RefundByHand, 0)
+	}
 	from, to, can, err := s.refundWalletsOf(ctx, seller, r.Buyer)
 	if err != nil {
 		return err
@@ -517,6 +531,9 @@ func (s *Server) refundedTx(ctx context.Context, tx pgx.Tx, r links.OrderRefund,
 	if err := links.RefundSentTx(ctx, tx, r, e.Reference); err != nil {
 		return err
 	}
+	if r.Reason == links.RefundMissing {
+		return partBackTx(ctx, tx, s.Invoices, s.matcher(), r, out)
+	}
 	if r.Entry != nil {
 		if err := s.matcher().TakeBackTx(ctx, tx, r.Seller, *r.Entry, out, r.AmountKobo, r.Invoice); err != nil {
 			return err
@@ -526,6 +543,105 @@ func (s *Server) refundedTx(ctx context.Context, tx pgx.Tx, r links.OrderRefund,
 		return nil
 	}
 	return closeRefundedTx(ctx, tx, s.Invoices, r)
+}
+
+// partBackKey marks a payment undone only to be counted again for less
+// (partBackTx).
+type partBackKey struct{}
+
+// partBackTx puts a paid order's books right as money for what did not
+// come goes back, in the seller's scope: the payment counts for that much
+// less, and the invoice is that much smaller, so it stays paid; of an order
+// nothing came of, void. out is the money out of a refund of an entry.
+func partBackTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, m *matching.Matcher, r links.OrderRefund, out uuid.UUID) error {
+	if r.Invoice == nil {
+		return nil
+	}
+	// The parts of the invoice it gives back of, as they are counted.
+	rows, err := tx.Query(ctx, `SELECT p.id, p.payment_id, COALESCE(p.connection, ''), p.amount_kobo FROM customer_invoice_payments p
+		WHERE p.tenant_id = $1 AND p.invoice_id = $2 AND p.entry_id IS NOT DISTINCT FROM $3 AND p.undoes IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) ORDER BY p.created_at, p.id`, r.Seller, *r.Invoice, r.Entry)
+	if err != nil {
+		return err
+	}
+	type part struct {
+		id            uuid.UUID
+		payment, conn string
+		kobo          int64
+	}
+	parts, err := pgx.CollectRows(rows, func(x pgx.CollectableRow) (part, error) {
+		var p part
+		return p, x.Scan(&p.id, &p.payment, &p.conn, &p.kobo)
+	})
+	if err != nil {
+		return err
+	}
+	var paid int64
+	for _, p := range parts {
+		paid += p.kobo
+	}
+	// It came, so its day to pay is over: what is undone here is an invoice
+	// that can be made less, not one waiting for its first payment.
+	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET pay_by = NULL WHERE tenant_id = $1 AND id = $2`, r.Seller, *r.Invoice); err != nil {
+		return err
+	}
+	again := context.WithValue(ctx, partBackKey{}, true)
+	if r.Entry != nil {
+		if err := m.TakeBackTx(again, tx, r.Seller, *r.Entry, out, r.AmountKobo, r.Invoice); err != nil {
+			return err
+		}
+	} else if err := undoRecordedTx(again, tx, inv, r.Seller, *r.Invoice); err != nil {
+		return err
+	}
+	if err := lessMissingTx(ctx, tx, inv, r.Seller, *r.Invoice, r.Order, r.AmountKobo, "system:link-orders"); err != nil {
+		return err
+	}
+	if left := paid - r.AmountKobo; left > 0 && len(parts) > 0 {
+		p := parts[0]
+		k, err := inv.CountPayment(ctx, tx, r.Seller, r.Invoice.String(), invoicing.PaymentIn{AmountKobo: left, PaymentID: p.payment, EntryID: r.Entry,
+			Connection: p.conn, How: "exact", By: "system:link-orders", Again: true})
+		if err != nil {
+			return err
+		}
+		if r.Entry != nil {
+			if err := matching.DecidedTx(ctx, tx, r.Seller, *r.Entry); err != nil {
+				return err
+			}
+		}
+		if err := receipts.ToldTx(ctx, tx, r.Seller, k.PaymentID); err != nil {
+			return err
+		}
+	}
+	// The refund's own words say it: nobody is told of a receipt voided, and
+	// of another in its place.
+	for _, p := range parts {
+		if err := receipts.ToldTx(ctx, tx, r.Seller, p.id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// lessMissingTx takes what did not come off an order's invoice, in the
+// seller's scope; the whole of it, and the invoice is void.
+func lessMissingTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, seller, invoice, order uuid.UUID, kobo int64, actor string) error {
+	var ref string
+	if err := tx.QueryRow(ctx, `SELECT purchase_reference FROM link_orders WHERE tenant_id = $1 AND order_id = $2`, seller, order).Scan(&ref); err != nil {
+		return err
+	}
+	x, err := inv.Get(ctx, tx, seller, invoice.String())
+	if err != nil || x.Status == "void" {
+		return err
+	}
+	if x.TotalKobo-kobo < 100 {
+		if _, err := inv.Void(ctx, tx, seller, invoice.String(), "Nothing of order "+ref+" came", actor); err != nil {
+			return err
+		}
+		return invoicing.CloseAccounts(ctx, tx, seller, &invoice, nil, "cancelled", "")
+	}
+	_, err = inv.Amend(ctx, tx, seller, invoice.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
+		Description: "Did not come: " + ref, AmountKobo: kobo, Reason: "Not all of order " + ref + " came"}, actor)
+	return err
 }
 
 // handRefundedTx records the money of a cancelled order the seller sent
@@ -556,7 +672,11 @@ func handRefundedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, cip
 		}
 		if r.Entry == nil {
 			// Only recorded, with no money of the log's: nothing to take out.
-			if r.Invoice != nil {
+			if r.Reason == links.RefundMissing {
+				if err := partBackTx(ctx, tx, inv, m, r, uuid.Nil); err != nil {
+					return err
+				}
+			} else if r.Invoice != nil {
 				if err := undoRecordedTx(ctx, tx, inv, seller, *r.Invoice); err != nil {
 					return err
 				}
@@ -573,11 +693,16 @@ func handRefundedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, cip
 		if err != nil {
 			return err
 		}
-		if err := m.TakeBackTx(ctx, tx, seller, *r.Entry, out, r.AmountKobo, r.Invoice); err != nil {
+		if r.Reason == links.RefundMissing {
+			err = partBackTx(ctx, tx, inv, m, r, out)
+		} else {
+			err = m.TakeBackTx(ctx, tx, seller, *r.Entry, out, r.AmountKobo, r.Invoice)
+		}
+		if err != nil {
 			return err
 		}
 	}
-	if r.Invoice == nil {
+	if r.Invoice == nil || r.Reason == links.RefundMissing {
 		return nil
 	}
 	return closeRefundedTx(ctx, tx, inv, r)
@@ -659,6 +784,10 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 	if status == stock.RefundByHand {
 		event = "refund_to_send"
 	}
+	words := "order.link." + event
+	if r.Reason == links.RefundMissing {
+		words += "_missing"
+	}
 	s.background(ctx, "linked order refund", func(ctx context.Context) {
 		var pay *stock.Pay
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{r.Seller}, func(tx pgx.Tx) error {
@@ -672,7 +801,7 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 		s.tellHoldersSent(ctx, r.Seller, []string{PermStorefrontManage}, "order:"+r.Reference+":"+event, "/trade-orders/"+r.Order.String(),
 			func(l lang.Tag) (string, string) {
 				args := []string{"to", whatsapp.SafeText(r.BuyerName), "reference", r.Reference, "amount", storefront.FormatNaira(amount), "short", storefront.FormatNaira(short)}
-				return tr(l, "order.link."+event+"_title", args...), tr(l, "order.link."+event, args...)
+				return tr(l, "order.link."+event+"_title", args...), tr(l, words, args...)
 			}, nil, s.keepSent(ctx, r.Seller, r.Link, card))
 	})
 }
@@ -725,6 +854,12 @@ func (x *payTold) words(event, words string) string {
 		return "order.link.cancel_agreed_paid"
 	case event == links.StepCancel && refund != nil:
 		return "order.link.cancel_paid"
+	case event == "refunded" && refund != nil && refund.Missing && refund.ByHand:
+		return "order.link.refunded_missing_by_hand"
+	case event == "refunded" && refund != nil && refund.Missing:
+		return "order.link.refunded_missing"
+	case event == "refund_by_hand" && refund != nil && refund.Missing:
+		return "order.link.refund_by_hand_missing"
 	case event == "refunded" && refund != nil && refund.ByHand:
 		return "order.link.refunded_by_hand"
 	}
@@ -739,8 +874,20 @@ func (x *payTold) title(words string) string {
 		return "order.link.cancel_agreed_title"
 	case "order.link.cancel_paid":
 		return "order.link.cancel_title"
+	case "order.link.refunded_missing_by_hand":
+		return "order.link.refunded_by_hand_title"
+	case "order.link.refunded_missing":
+		return "order.link.refunded_title"
+	case "order.link.refund_by_hand_missing":
+		return "order.link.refund_by_hand_title"
 	}
 	return words + "_title"
+}
+
+// missingBack is whether what an event tells the buyer goes with money
+// coming back for what did not come: fewer delivered, or its count agreed.
+func (x *payTold) missingBack(event string) bool {
+	return x != nil && (event == links.StepDelivered || event == links.StepAgree) && x.pay.Refund != nil && x.pay.Refund.Missing && x.pay.Refund.Status != stock.RefundSent
 }
 
 func (x *payTold) args(args ...string) []string {
@@ -767,8 +914,12 @@ func (s *Server) tellPayNowOther(ctx context.Context, t links.Told, x *payTold) 
 	if t.Event == "refunded" && x.pay.Refund != nil && x.pay.Refund.ByHand {
 		return // it sent it itself
 	}
+	title := words + "_title"
+	if t.Event == "refunded" && x.pay.Refund != nil && x.pay.Refund.Missing {
+		words = "order.link.refunded_missing_seller"
+	}
 	s.tellHolders(ctx, t.FromTenant, perms, "order:"+t.Reference+":"+t.Event, link, func(l lang.Tag) (string, string) {
-		return tr(l, words+"_title", x.args("from", name, "reference", t.Reference)...),
+		return tr(l, title, x.args("from", name, "reference", t.Reference)...),
 			tr(l, words, x.args("from", whatsapp.SafeText(name), "reference", t.Reference)...)
 	})
 }
