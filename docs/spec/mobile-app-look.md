@@ -3237,6 +3237,19 @@ As drawn ("Pay in the chat", 13 December 2026; docs/spec/invoices-and-money-log.
 - **Into the business's own bank account** (`ways_to_pay` has `bank`, with `bank_account`; docs/spec/invoice-bank-account.md): Pay by transfer asks for no number. It puts the account under the invoice's card in the thread (`BankDetailsCard`, `chat/pay_transfer.dart`): "Pay by bank transfer · INV-0042", Send and the amount due, the bank, the number and the name each with Copy, "Put INV-0042 in the transfer's description, so Ada Stores knows it is for this invoice." and that they mark it paid once they see it (from the wallet, at once). Pay by transfer is then off; Pay from wallet stays: a bank transfer into that account, confirmed as any payment, its confirm (the payment's `pays.own_bank`) saying "To Ada Stores Limited" over "GTBank ••6789 · their bank account" and, under the details, "A bank transfer: the invoice is marked paid and you get a receipt as soon as it goes through."
 - **From the wallet**, a person confirms as any payment (`payFromWallet`). A business's bill opens the PIN sheet: "Pay ₦1,400 to Kola Supplies", "For bill INV-0008 · From your Taskiem wallet", then "✓ Taskiem wallet to Taskiem wallet · Free · Arrives at once" in the accent, or the bank's words with the fee in a soft box; Wallet now and After paying; the amber warning when a transfer number is open; the dots and the pad, the fingerprint key where the phone has it, "Use passkey" and Forgot PIN? (one under the other with large text). Over the PIN's limit, one button for the passkey. A changed route shows the sheet again, saying so first.
 
+## Paying for an order now
+
+As drawn (28 December 2026; docs/spec/business-links.md §16.11). An order from a linked business's price list is paid as soon as they accept it, or later on their terms.
+
+- **How will you pay?** on the review, after the note: two rows with a round tick, Pay now first ("Once they accept, by wallet or transfer"), Pay later ("You have ₦320,000 left to use · 30 days to pay"). The words under them turn over softly with the choice (still when the phone asks for less motion). With Pay now alone there is no choice, only its words.
+- **The pay sheet** comes up by itself as they accept, once, if the chat is open and nothing is being typed: "Pay ₦56,000" over "Bayo Rice Mills accepted your order", the rows Pay from wallet (what is in it · Free) and Pay by transfer, and until when. Then the PIN sheet as for any bill. Closed, it stays on the slip.
+- **The slips** have five steps (Placed, Accepted, Paid, On the way, Delivered), and say what is next in their two lines. To pay: the stamp "To pay", Pay by transfer and Pay from wallet at the foot, View order on its own row. The seller's says Not paid yet, with no Accept or Ready before it is paid. Not paid in time: Cancelled, "Nobody owes anything", Order again. Cancelled once paid: three steps (Cancelled, On its way, In your wallet), Refund waiting with Add money (the seller alone), Refund to send with Mark it sent, then Refunded.
+- **No bill slip** of its own in the chat for such an order: its bill is a row in View order ("Bill INV-0008 · Paid · kept in Bills") and in Bills. An order paid later has its bill's slip as before.
+- **View order** and the order's pages on both sides have the money as rows under the total: how it was paid and when, where a refund is, its bill. Paid, Cancel asks with what happens to the money.
+- **Bills**: orders to pay now come first under what needs you ("pay by 10:42 tomorrow"), and are said beside Left to pay, never in it. Invoices: Waiting for payment.
+
+Pictures: `order-pay-review`, `order-pay-sheet`, `order-pay-buyer`, `order-pay-seller`, `order-pay-paid`, `order-pay-seller-page`.
+
 ## Debtors (18 December 2026)
 
 Called "Who owes you" until 27 December 2026: one short word everywhere it is

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -473,4 +474,107 @@ func TestOrderRefundByHandAndLateMoney(t *testing.T) {
 	w.check("late money goes back", refundOf(p)["status"] == "sent" && w.sv.Balance(w.buyerOwn) == had+5600000, p)
 	w.check("still cancelled", p["status"] == "cancelled" && w.sellers(ref)["status"] == "cancelled", p)
 	w.check("told once each", w.cards(w.buyer, "purchase")["refunded"] != nil, w.cards(w.buyer, "purchase"))
+}
+
+// By transfer: the order's bill gives a number for its exact amount until
+// it is to be paid; the money counted, both sides see it paid by transfer
+// and the seller goes on. Those who may not pay see who can approve it.
+func TestOrderPaidByTransfer(t *testing.T) {
+	ctx := context.Background()
+	w := newPayNowWorld(t, true)
+	rails := &chatRails{}
+	w.srv.Invoices.Rails, w.srv.Invoices.Answered, w.srv.Invoices.MoneyLog = rails, w.srv.InvoiceAnswered, w.env.Store.MoneyLog
+	op := addMember(t, w.world, w.buyer, "op", "operator")
+	id, ref := w.order("now")
+	w.accept(ref)
+	b := w.bill(id)
+	w.check("both ways to pay", strings.Contains(stringOf(b["ways_to_pay"]), "transfer") && strings.Contains(stringOf(b["ways_to_pay"]), "wallet_now"), b["ways_to_pay"])
+	asks := op.must(200, "GET", "/v1/bills/"+b["id"].(string), nil)
+	now, _ := asks["pay_now"].(map[string]any)
+	w.check("who can approve", strings.Contains(stringOf(asks["ways_to_pay"]), "wallet_approval") && now != nil && now["approvers"] != nil, asks)
+
+	ask := func(id string) {
+		t.Helper()
+		w.buyer.must(202, "POST", "/v1/bills/"+w.bill(id)["id"].(string)+"/transfer", map[string]any{})
+		if err := w.srv.Invoices.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+		w.srv.WaitBackground()
+		tr, _ := w.bill(id)["transfer"].(map[string]any)
+		w.check("the number", tr != nil && tr["state"] == "open" && tr["amount_kobo"] == float64(5600000) && tr["account_number"] != nil, tr)
+	}
+	comes := func(ref string) {
+		t.Helper()
+		invoice := w.sellers(ref)["invoice_id"].(string)
+		var pid string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT payment_id FROM customer_invoice_accounts WHERE invoice_id = $1 ORDER BY seq DESC LIMIT 1`, invoice).Scan(&pid); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.srv.Invoices.Received(ctx, uuid.MustParse(w.sellerID), uuid.MustParse(invoice), invoicing.Received{PaymentID: pid, AmountKobo: 5600000, Connection: "shop"}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.srv.LinkMirrorTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		drainLinked(t, w.world)
+	}
+	ask(id)
+	comes(ref)
+	o, p := w.sellers(ref), w.buyers(id)
+	w.check("paid by transfer, the seller's", o["status"] == "accepted" && payOf(o)["paid_how"] == "transfer", o)
+	w.check("paid by transfer, the buyer's", p["seller_status"] == "accepted" && payOf(p)["paid_how"] == "transfer", p)
+	w.check("the bill is paid", w.bill(id)["status"] == "paid", w.bill(id))
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/ready", nil)
+
+	// Sent too late, to the number of an order that cancelled itself: the
+	// buyer's wallet has it back.
+	id, ref = w.order("now")
+	w.accept(ref)
+	ask(id)
+	w.day(ref)
+	w.sv.SetBalance(w.sellerOwn, 5600000)
+	had := w.sv.Balance(w.buyerOwn)
+	comes(ref)
+	p = w.buyers(id)
+	w.check("late, given back", p["status"] == "cancelled" && refundOf(p)["status"] == "sent" && w.sv.Balance(w.buyerOwn) == had+5600000, p)
+}
+
+// Paying and cancelling at the same moment: one of them wins. Never a
+// cancelled order whose money is kept, nor a paid one that is cancelled.
+func TestOrderPaidAsItIsCancelled(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	for i := range 4 {
+		id, ref := w.order("now")
+		w.accept(ref)
+		bill := w.bill(id)["id"].(string)
+		had, sent := w.sv.Balance(w.buyerOwn), len(w.sv.Transfers())
+		var wg sync.WaitGroup
+		var paid, gone int
+		var out map[string]any
+		wg.Go(func() {
+			paid, out = w.buyer.do("POST", "/v1/bills/"+bill+"/pay-now", map[string]any{"pin": fpPin, "route": "wallet"}, "Idempotency-Key", uuid.NewString())
+		})
+		wg.Go(func() {
+			if i%2 == 0 {
+				gone, _ = w.buyer.do("POST", "/v1/stock/purchases/"+id+"/cancel", nil)
+			} else {
+				gone, _ = w.seller.do("POST", "/v1/trade-orders/"+ref+"/cancel", nil)
+			}
+		})
+		wg.Wait()
+		if paid == 202 {
+			w.settle(out["payment"].(map[string]any)["id"].(string))
+		}
+		drainLinked(t, w.world)
+		o, p := w.sellers(ref), w.buyers(id)
+		went := len(w.sv.Transfers()) - sent
+		switch {
+		case o["status"] == "cancelled" && went == 0: // cancelled before it was paid
+			w.check("cancelled, nothing taken", p["status"] == "cancelled" && w.sv.Balance(w.buyerOwn) == had, []any{paid, gone, o, p})
+		case o["status"] == "cancelled": // paid, then cancelled: it goes back
+			w.check("cancelled, given back", went == 2 && refundOf(p)["status"] == "sent" && w.sv.Balance(w.buyerOwn) == had, []any{paid, gone, o, p, went})
+		default:
+			w.check("paid, going on", went == 1 && o["status"] == "accepted" && payOf(p)["paid_at"] != nil && p["status"] != "cancelled", []any{paid, gone, o, p, went})
+		}
+	}
 }
