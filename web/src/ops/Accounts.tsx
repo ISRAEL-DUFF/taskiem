@@ -8,7 +8,7 @@ import { Link, useParams } from "react-router-dom";
 import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { useCan } from "./can";
-import { opsPost, type PersonAccount, type PersonFound } from "./client";
+import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
 
 export function FindPerson() {
   const [who, setWho] = useState("");
@@ -90,6 +90,7 @@ function OneAccount({ id }: { id: string }) {
     return (
       <>
         <Opened p={seen.person} />
+        {seen.person.number_asked && <KeepNumber id={id} onDone={open} />}
         <ErrorBox error={act.error} />
         <p className="row">
           <button type="button" onClick={open} disabled={act.busy}>
@@ -120,6 +121,40 @@ function OneAccount({ id }: { id: string }) {
         </button>
       </form>
     </>
+  );
+}
+
+/** Staff's word that a number unused for long is still theirs. */
+function KeepNumber({ id, onDone }: { id: string; onDone: () => void }) {
+  const can = useCan();
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  if (!can("data.requests")) return null;
+  return (
+    <form
+      className="card"
+      data-testid="ops-keep-number"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act.run(async () => {
+          await withStepUp("ops.person.keep_number", id, `/accounts/${id}/keep-number`, { reason: reason.trim() });
+          onDone();
+        }, "Done. A code to their number signs them in now: ask them to add an email or a passkey.");
+      }}
+    >
+      <h2>Is the number still theirs?</h2>
+      <p className="hint">
+        This account was not used for 180 days, so a code to its phone asks “Is this a new number for you?”. Say it is still theirs only when they told you what only its owner
+        would know, such as a business they ordered from. Having the number now proves nothing: a new holder has it too. If you are not sure, leave it.
+      </p>
+      <Field label="How you made sure it is them" hint="Kept with your name. Nothing private.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+      </Field>
+      <ErrorBox error={act.error} />
+      <button type="submit" disabled={act.busy || !reason.trim()}>
+        It is still theirs, with passkey
+      </button>
+    </form>
   );
 }
 
@@ -180,7 +215,11 @@ function Opened({ p }: { p: PersonAccount }) {
               {p.set_aside_until && ` It is deleted on ${fmtTime(p.set_aside_until)} unless its owner takes it back from the link in their email.`}
             </p>
           )}
-          {p.delete_asked && <p>Someone asked Taskiem to delete this account, and that is not done yet. Its owner was told.</p>}
+          {p.delete_asked && (
+            <p>
+              Someone asked Taskiem to delete this account, and that is not done yet. Its owner was told. {can("data.requests") && <Link to="/ops/data-requests">Data requests</Link>}
+            </p>
+          )}
         </section>
       )}
       <div className="ops-cards">

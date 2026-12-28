@@ -71,6 +71,13 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /accounts/find": ops.PersonView,
 	"POST /accounts/{id}": ops.PersonView,
 
+	"GET /data-requests":              ops.DataRequests,
+	"POST /data-requests":             ops.DataRequests,
+	"POST /data-requests/{id}/look":   ops.DataRequests,
+	"POST /data-requests/{id}/warn":   ops.DataRequests,
+	"POST /data-requests/{id}/close":  ops.DataRequests,
+	"POST /accounts/{id}/keep-number": ops.DataRequests,
+
 	"GET /storefront-reviews":                  ops.Trust,
 	"GET /storefront-reviews/{id}":             ops.Trust,
 	"GET /storefront-reviews/{id}/image":       ops.Trust,

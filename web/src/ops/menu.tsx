@@ -11,6 +11,7 @@ import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
+import { DataRequest, DataRequests } from "./DataRequests";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { MyAccount } from "./MyAccount";
@@ -32,6 +33,7 @@ export type Permission =
   | "business.view"
   | "connectors.manage"
   | "connectors.view"
+  | "data.requests"
   | "featured"
   | "home"
   | "health.view"
@@ -68,6 +70,13 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
   { path: "/ops/accounts/:id", needs: ["person.view"], element: () => <Account /> },
+  {
+    path: "/ops/data-requests",
+    needs: ["data.requests"],
+    element: () => <DataRequests />,
+    menu: { group: "Businesses and people", label: "Data requests", icon: "file" },
+  },
+  { path: "/ops/data-requests/:id", needs: ["data.requests"], element: () => <DataRequest /> },
 
   {
     path: "/ops/storefront-reviews",
@@ -111,7 +120,7 @@ export const PAGES: readonly OpsPage[] = [
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

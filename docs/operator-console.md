@@ -33,6 +33,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Home](#home): totals, and what waits for you | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Find and view a business | Yes | Yes | Yes | Yes | Yes | — | — |
 | [Find a person](#find-a-person) and open their account | Yes | Yes | Yes | Yes | — | — | — |
+| [Data requests](#data-requests): the log, writing to an account's owner, a number that is still theirs | Yes | Yes | — | — | — | — | — |
+| Delete an account for its person | Ask, and approve | Ask, and approve | — | — | — | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -67,6 +69,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
+| Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -76,7 +79,7 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 While there is one Owner, nobody could approve what they ask for, so they do it alone, with their passkey and a reason ([decision 0082](decisions/0082-one-owner-acts-alone.md)):
 
 - **What can be undone happens at once**: inviting someone, changing roles, raising a limit a lot.
-- **What cannot be undone waits 24 hours**, then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
+- **What cannot be undone waits 24 hours** (deleting an account), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
 - **They are emailed each time**, straight away: that it was done, or when it goes through. If someone else is using their passkey, this is how they find out.
 - If it cannot be done when its time comes, **Requests** says why, they are emailed once, and Taskiem tries again every ten minutes until the request lapses.
 
@@ -148,6 +151,10 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.reviewer.add`, `ops.reviewer.remove` | the reviewer's email, in lower case |
 | `ops.account.passkey.add`, `ops.account.codes`, `ops.account.sessions.end` | `self` |
 | `ops.account.passkey.remove` | the passkey's id on Your account |
+| `ops.data.add` | the kind of data request |
+| `ops.data.warn` | `<request number>/<person id>` |
+| `ops.data.close` | `<request number>/done` or `/refused` |
+| `ops.person.keep_number` | the person's id |
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
@@ -171,6 +178,7 @@ The menu groups the pages (Businesses and people, Trust and safety, Platform hea
 | Status page | Open an incident or schedule maintenance, post updates, resolve; the last 90 days with who posted each update (never shown on the public page) | `taskiem status` |
 | All businesses | [Find a business](#find-a-business), and [its page](#one-business) (`GET /v1/ops/tenants?q=&filter=&limit=&offset=`, `GET /v1/ops/tenants/{id}`). Suspend or resume it, with a reason, recorded in the platform chain and the business's (`POST /v1/ops/tenants/{id}/suspend` or `/resume`); a suspension made here holds against a sub-tenant's partner, which cannot resume it, and it can take over one the partner made. For Moderators and Owners: its verification (what was given, what was taken away and why, and taking the Verified badge away), and its public forms: stop one, or restore it ([trust and safety](moderation.md#suspension)). | `taskiem tenants limits`, `taskiem pools` |
 | Find a person | [Find someone by their number, email or id](#find-a-person), and their account (`POST /v1/ops/accounts/find`, `POST /v1/ops/accounts/{id}`) | — |
+| Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -202,7 +210,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner, Engineer | Money jobs that stopped, and open incidents or maintenance on the status page |
 | Owner, Content | Featured businesses that come off within a week, or are not showing |
 
-Money alarms, money jobs and data requests have no page here yet: Home says the command to run on the server.
+Money alarms and money jobs have no page here yet: Home says the command to run on the server.
 
 **How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. Above it is what there is now, against as many days ago, and below it one figure day by day, and businesses by plan, payment and part of Taskiem. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
 
@@ -243,7 +251,19 @@ Someone writes that they cannot sign in. **Find a person** takes the **whole** o
 - **To look at**: a moderator suspended them from chats with people (the decision itself is for Moderators); someone asked for the account to be deleted; or its number went to someone else and it waits [90 days for its owner](runbooks/reissued-numbers.md).
 - The status of their own money space. Never what is in it, or their chats.
 
-Staff can only look here. **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+Staff can only look here, but for one thing. When the account was not used for 180 days, a code to its phone asks "Is this a new number for you?"; Support, once sure of the person, says here that [the number is still theirs](runbooks/reissued-numbers.md), with how they made sure and their passkey (`person.keep_number`). **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+
+## Data requests
+
+People may ask to see, copy, correct or delete their data, and are answered within 30 days. **Data requests** is the log of them, the first due first; [the runbook](runbooks/data-requests.md) says how to answer each.
+
+- **Write one down** the day it comes: what they ask, where they wrote from, and the day it came.
+- **Find the account** it is about, by the whole of its number, email or id. It shows masked, with what stops it from being deleted: a business they are in, money in their wallet, an authority's request. It counts with the searches for people.
+- **Write to its owner** begins three days in which they can stop it by using the account.
+- **Delete** it after that, with how you made sure it is them. It takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day more. Everything is checked again when it is done: if its person came back meanwhile, or something else stops it, nothing is deleted and Requests says why. Then the request is closed, and Taskiem tells whoever asked, where they wrote from.
+- **Close** any other once they are answered: where they wrote from is hidden from then on.
+
+In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../api/data_requests.go).
 
 ## Plans, trials and limits
 

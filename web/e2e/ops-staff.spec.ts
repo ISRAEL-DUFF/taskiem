@@ -232,7 +232,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Status page", "Voice", "Requests", "Your account"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "All businesses", "Find a person", "Data requests", "Status page", "Voice", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();
@@ -442,4 +442,76 @@ test("an Owner replaces a lost passkey, and keeps the list of reviewers", async 
   await expect(owner.getByText(`A new link is on its way to ${email}.`)).toBeVisible();
   await femi.goto(`${base}/ops`);
   await expect(femi.getByRole("button", { name: "Sign in with your passkey" })).toBeVisible();
+});
+
+test("Support answers a data request: the owner is written to, and two people delete the account", async () => {
+  const email = `chi-${stamp}@people.test`;
+  const chi = sql(`INSERT INTO users (id, email, name, created_at, email_verified_at) VALUES (gen_random_uuid(), '${email}', 'Chi Eze', now() - interval '40 days', now() - interval '40 days') RETURNING id`);
+  await support.setViewportSize({ width: 390, height: 900 });
+  await support.goto(`${base}/ops/data-requests`);
+  await support.getByRole("button", { name: "Write one down" }).click();
+  await support.getByLabel(/^Where they wrote from/).fill(email);
+  await support.getByLabel(/^What they wrote/).fill("Wants the account gone. Lost the phone.");
+  await check(support, "data-add", 390);
+  await support.getByRole("button", { name: "Write it down with passkey" }).click();
+  await expect(support.getByText("Written down.")).toBeVisible();
+  const row = support.getByTestId("ops-data-request").filter({ hasText: email });
+  await expect(row).toContainText("To answer");
+  await check(support, "data-requests", 390);
+  await row.getByRole("link").click();
+
+  await support.getByRole("button", { name: "Find the account" }).click();
+  const account = support.getByTestId("ops-data-account");
+  await expect(account.getByRole("link", { name: "c•••@people.test" })).toBeVisible();
+  await check(support, "data-found", 390);
+  const before = inbox.length;
+  await account.getByRole("button", { name: "Write to its owner with passkey" }).click();
+  await expect(support.getByText(/^Written to c•••@people\.test\. If the account is not used/)).toBeVisible();
+  await expect.poll(() => inbox.slice(before).some((m) => m.includes(email))).toBe(true);
+  await check(support, "data-waiting", 390);
+  sql(`UPDATE data_requests SET warned_at = now() - interval '73 hours' WHERE person_id = '${chi}'`);
+
+  await support.reload();
+  await support.getByRole("button", { name: "Find the account" }).click();
+  await account.getByLabel(/^How you made sure/).fill("Wrote from the email, knew the shop");
+  await support.setViewportSize({ width: 1280, height: 900 });
+  await check(support, "data-delete", 1280);
+  await support.setViewportSize({ width: 390, height: 900 });
+  await check(support, "data-delete", 390);
+  support.once("dialog", (d) => void d.accept());
+  await account.getByRole("button", { name: "Ask to delete with passkey" }).click();
+  await expect(support.getByText(/^Asked\. Someone else in Support/)).toBeVisible();
+  await expect(support.getByText("Deleting it waits in Requests")).toBeVisible();
+
+  await owner.goto(`${base}/ops/requests`);
+  const q = owner.getByTestId("ops-request").filter({ hasText: "Delete an account" });
+  await expect(q.getByText("Wrote from the email, knew the shop")).toBeVisible();
+  await check(owner, "data-approve", 1280);
+  await q.getByRole("button", { name: "Approve with passkey" }).click();
+  await expect(owner.getByText("Approved and done.")).toBeVisible();
+  expect(sql(`SELECT deleted_at IS NOT NULL FROM users WHERE id = '${chi}'`)).toBe("t");
+  await expect.poll(() => inbox.some((m) => m.includes(email) && m.includes("is deleted"))).toBe(true);
+  await owner.goto(`${base}/ops/data-requests`);
+  await expect(owner.getByRole("button", { name: "Write one down" })).toBeVisible();
+  await check(owner, "data-requests", 1280);
+  await owner.getByRole("button", { name: "Closed", exact: true }).click();
+  await owner.getByTestId("ops-data-request").filter({ hasText: "c•••@people.test" }).getByRole("link").click();
+  await expect(owner.getByText("Wrote from the email, knew the shop")).toBeVisible();
+  await check(owner, "data-closed", 1280);
+});
+
+test("Support says a number unused for long is still its person's", async () => {
+  const id = sql(`INSERT INTO users (id, email, name, created_at) VALUES (gen_random_uuid(), 'ife-${stamp}@people.test', 'Ife Bello', now() - interval '400 days') RETURNING id`);
+  const number = `+23480${String(Date.now()).slice(-8)}`;
+  sql(`INSERT INTO user_phones (user_id, number, verified_at) VALUES ('${id}', '${number}', now() - interval '400 days')`);
+  await support.goto(`${base}/ops/accounts/${id}`);
+  await support.getByLabel("Your reason").fill("They wrote that they cannot sign in");
+  await support.getByRole("button", { name: "Open account" }).click();
+  const keep = support.getByTestId("ops-keep-number");
+  await keep.getByLabel(/^How you made sure/).fill("Knew the order of 3 March");
+  await check(support, "keep-number", 390);
+  await keep.getByRole("button", { name: "It is still theirs, with passkey" }).click();
+  await expect(support.getByText(/^Done\. A code to their number/)).toBeVisible();
+  await expect(keep).toHaveCount(0);
+  expect(sql(`SELECT count(*) FROM audit_log WHERE action = 'person.keep_number' AND target = '${id}'`)).toBe("1");
 });

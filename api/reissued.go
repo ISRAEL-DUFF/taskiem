@@ -357,8 +357,7 @@ func (s *Server) SweepSetAside(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// KeepNumber is an engineer's word, after support made sure of the person,
-// that a number is still its owner's: they are not asked about it for
+// KeepNumber is staff's word, after they made sure of the person, that a number is still its owner's: they are not asked about it for
 // another 180 days, and sign in with a code (taskiem people keep-number).
 func KeepNumber(ctx context.Context, pool *pgxpool.Pool, typed, note, by string) error {
 	number, err := phonenum.Normalise(typed)

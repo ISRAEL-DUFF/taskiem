@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -25,6 +26,21 @@ import (
 // in an hour: more than anyone answering people needs, and too few to try
 // numbers one after another.
 const opsFindsAnHour = 60
+
+const opsFindsBusyWords = "that is many people looked for in an hour: wait a while, or ask an Owner"
+
+// opsFindsBusyTx reports whether o has looked for as many people as they
+// may this hour. One search at a time for each of them, so that the count
+// holds.
+func opsFindsBusyTx(ctx context.Context, tx pgx.Tx, o *Operator) (bool, error) {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem_ops_find:' || $1, 0))`, o.Actor()); err != nil {
+		return false, err
+	}
+	var n int
+	err := tx.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND actor_id = $2 AND action = 'account.find' AND at > now() - interval '1 hour'`,
+		ops.PlatformChain, o.Actor()).Scan(&n)
+	return n >= opsFindsAnHour, err
+}
 
 // opsPersonFound is a person as a search shows them.
 type opsPersonFound struct {
@@ -64,18 +80,9 @@ func (s *Server) opsFindPerson(w http.ResponseWriter, r *http.Request) {
 	ctx, o := r.Context(), operatorFrom(r.Context())
 	found := []opsPersonFound{}
 	busy := false
-	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		// One search at a time for each of them, so that the count holds.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('taskiem_ops_find:' || $1, 0))`, o.Actor()); err != nil {
+	err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		if busy, err = opsFindsBusyTx(ctx, tx, o); err != nil || busy {
 			return err
-		}
-		var n int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND actor_id = $2 AND action = 'account.find' AND at > now() - interval '1 hour'`,
-			ops.PlatformChain, o.Actor()).Scan(&n); err != nil {
-			return err
-		}
-		if busy = n >= opsFindsAnHour; busy {
-			return nil
 		}
 		rows, err := tx.Query(ctx, `SELECT person_id, found, status, COALESCE(number, ''), email, created_at, businesses, owns FROM taskiem_ops_find_people($1, $2, $3)`, number, email, id)
 		if err != nil {
@@ -99,7 +106,7 @@ func (s *Server) opsFindPerson(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if busy {
-		writeErr(w, http.StatusTooManyRequests, "that is many people looked for in an hour: wait a while, or ask an Owner")
+		writeErr(w, http.StatusTooManyRequests, opsFindsBusyWords)
 		return
 	}
 	for i := range found {
@@ -199,6 +206,12 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 		if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
 			p["set_aside_until"] = t.Add(setAsideFor)
 		}
+	}
+	// Whether a code to their phone asks "Is this a new number for you?"
+	// (reissued.go), which staff may answer for them.
+	if p["number_asked"], err = s.asksNewNumber(r.Context(), id, nil); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"person": p, "at": time.Now()})
 }

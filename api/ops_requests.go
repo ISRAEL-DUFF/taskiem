@@ -47,6 +47,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"business.limit":   opsLimitRequest, // ops_plans.go
 	"staff.invite":     opsStaffInvite,  // ops_staff.go
 	"staff.roles":      opsStaffRoles,
+	"person.delete":    opsPersonDelete, // ops_data.go
 }
 
 // businessRequest suspends or resumes a business: what Moderators and

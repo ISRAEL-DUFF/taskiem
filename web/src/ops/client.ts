@@ -183,6 +183,8 @@ export interface OpsAsked {
   link?: string;
   /** The link itself, for an Owner who is alone when it was not emailed. */
   link_url?: string;
+  /** Where to tell someone their account is deleted, when Taskiem could not. */
+  tell?: string;
 }
 
 export interface QueueItem {
@@ -437,6 +439,44 @@ export interface PersonAccount {
   money_space: string | null;
   /** Someone asked Taskiem to delete it, and that is open. */
   delete_asked: boolean;
+  /** A code to their phone asks whether the number is new to them (api/reissued.go). */
+  number_asked: boolean;
+}
+
+/** What someone asked about their data (api/ops_data.go). */
+export interface OpsDataRequest {
+  id: number;
+  kind: "delete" | "copy" | "correct" | "object" | "other";
+  /** Where they wrote from; masked once closed. */
+  contact: string;
+  note: string;
+  received_on: string;
+  due_on: string;
+  late: boolean;
+  /** The account whose owner was written to, when, and when that wait ends. */
+  person: string | null;
+  warned_at: string | null;
+  delete_from: string | null;
+  closed_at: string | null;
+  closed_by: string | null;
+  outcome: "done" | "refused" | null;
+  closing_note: string | null;
+  /** Deleting the account was asked for, and waits in Requests. */
+  deleting: boolean;
+}
+
+/** The account a data request is about: masked, with what stops it from being deleted. */
+export interface DataAccount {
+  id: string;
+  status: string;
+  name: string;
+  phone: string;
+  email: string;
+  email_confirmed: boolean;
+  created_at: string;
+  last_used_at: string;
+  businesses: string[];
+  stops: string[];
 }
 
 /** What the page needs to change a plan, a trial or a limit (api/ops_plans.go). */

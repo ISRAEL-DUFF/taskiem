@@ -157,6 +157,12 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
 		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
 		r.Post("/accounts/{id}", s.opsAccount)
+		r.Post("/accounts/{id}/keep-number", s.opsKeepNumber)
+		r.Get("/data-requests", s.opsDataRequests) // what people asked about their data (ops_data.go)
+		r.Post("/data-requests", s.opsDataRequestAdd)
+		r.Post("/data-requests/{id}/look", s.opsDataRequestLook)
+		r.Post("/data-requests/{id}/warn", s.opsDataRequestWarn)
+		r.Post("/data-requests/{id}/close", s.opsDataRequestClose)
 		r.Get("/home/totals", s.opsHomeTotals)
 		r.Get("/home/needs", s.opsHomeNeeds)
 		s.opsPeopleRoutes(r)        // people chats' safety and lawful requests (ops_people.go, lawful.go)
@@ -646,6 +652,10 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	                         self
 //	ops.account.passkey.remove
 //	                         <the passkey's id on Your account>
+//	ops.data.add             <the kind of request>
+//	ops.data.warn            <request number>/<person id>
+//	ops.data.close           <request number>/<done|refused>
+//	ops.person.keep_number   <person id>
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
 //	                         <agent id>
@@ -663,6 +673,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
+	"ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 

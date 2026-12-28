@@ -40,6 +40,7 @@ export function timeLeft(expires: string, now = Date.now()): string {
 function Target({ q }: { q: OpsRequest }) {
   const can = useCan();
   const name = q.target_name || q.target;
+  if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
   return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -92,8 +93,8 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
   const act = useAction();
   const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
     void act.run(async () => {
-      const out = await withStepUp<{ link?: string; link_url?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
-      onDone(decision === "approve" ? linkNote(q.target, out.link, out.link_url) : "");
+      const out = await withStepUp<{ link?: string; link_url?: string; tell?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      onDone(decision === "approve" ? out.tell ? `The account is deleted, but Taskiem could not write to them. Tell them yourself: ${out.tell}` : linkNote(q.target, out.link, out.link_url) : "");
     }, done);
   const roles = q.kind.startsWith("staff.") && Array.isArray(q.detail.roles) ? (q.detail.roles as string[]) : null;
   const was = Array.isArray(q.detail.was) ? (q.detail.was as string[]) : [];
@@ -107,6 +108,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           {q.kind === "staff.invite" ? `${q.target}, as ` : was.length ? `From ${roleNames(was)} to ` : "To "}
           <strong>{roleNames(roles)}</strong>
+        </p>
+      )}
+      {q.kind === "person.delete" && (
+        <p>
+          For good, for data request {String(q.detail.data_request)}. How they made sure it is them:
+          {q.detail.though_used === true && " (someone else has used the account since its owner was written to)"}
         </p>
       )}
       {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}

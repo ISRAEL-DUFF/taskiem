@@ -124,7 +124,7 @@ const NEEDS: Record<string, Said> = {
   money_alarms: { one: "money alarm open", more: "money alarms open", hint: "On the server: taskiem alarms" },
   money_jobs: { one: "money job has stopped", more: "money jobs have stopped", hint: "On the server: taskiem alarms check" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
-  data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", hint: "On the server: taskiem people requests" },
+  data_requests: { one: "request about someone’s data due within a week", more: "requests about people’s data due within a week", to: "/ops/data-requests" },
   storefront_reviews: { one: "storefront to review", more: "storefronts to review", to: "/ops/storefront-reviews" },
   page_reports: { one: "report of a page or form", more: "reports of pages or forms", to: "/ops/reports" },
   people_reports: { one: "report of a person or group", more: "reports of people or groups", to: "/ops/people/reports" },

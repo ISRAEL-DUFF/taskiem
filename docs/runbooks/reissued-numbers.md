@@ -1,6 +1,6 @@
 # A number that was unused for a long time
 
-For support, and an engineer for the command at the end. Phone networks give unused numbers to new people, so a code to a number does not show whose the account on it is. When a personal account (its person is in no business) has not been used for 180 days and someone signs in to it with a code on a phone or browser never used with it, Taskiem asks "Is this a new number for you?" ([spec](../spec/taskiem-for-everyone.md) §5.4).
+For Support. Phone networks give unused numbers to new people, so a code to a number does not show whose the account on it is. When a personal account (its person is in no business) has not been used for 180 days and someone signs in to it with a code on a phone or browser never used with it, Taskiem asks "Is this a new number for you?" ([spec](../spec/taskiem-for-everyone.md) §5.4).
 
 | They answer | What happens |
 |---|---|
@@ -12,19 +12,19 @@ For support, and an engineer for the command at the end. Phone networks give unu
 
 1. **Ask for what only its owner would know**, and never tell them what is right: roughly when they started, a business they chatted with or ordered from, and what they ordered. A bill or a SIM registration in their name for the number helps. Having the number now proves nothing: its new holder has it too.
 2. **If you are not sure, refuse.** Letting a stranger in shows them someone's chats, orders and addresses. They can still answer "Yes, it's new to me" and start a new account.
-3. **If you are sure**, an engineer runs this where the server runs, with its environment:
+3. **If you are sure**, find them in the operator console (**Find a person**), open the account, and under **Is the number still theirs?** write how you made sure: "Ticket 12: knew the shop and the order of 3 March". On the server, the same is:
 
    `taskiem people keep-number 08031234567 --note "Ticket 12: knew the shop and the order of 3 March"`
 
-   They then sign in with a code, and are not asked again unless the account is unused for another 180 days. Ask them to add an email or a passkey in Settings at once. The command is recorded on the platform's audit chain (`person.keep_number`), with your note and the number masked: write a note someone else could check later, with nothing private in it.
+   They then sign in with a code, and are not asked again unless the account is unused for another 180 days. Ask them to add an email or a passkey in Settings at once. It is recorded on the platform's audit chain (`person.keep_number`), with your note and the number masked: write a note someone else could check later, with nothing private in it.
 
-It works only while the number is still on the account. Once someone has answered "it's new to me", the number is theirs, and the command would confirm their account, not the old one.
+It works only while the number is still on the account. Once someone has answered "it's new to me", the number is theirs, and this would confirm their account, not the old one.
 
 ## Someone writes that their account was set aside
 
 - **They had confirmed an email**: they were sent a link that gives the account back, good for the 90 days. Opened, it signs them in, and they add the number they use now.
 - **They have a passkey**: they choose **Sign in with email**, then the passkey. That takes it back too.
-- **Neither**: there is no way to give it back, and no command for it. Bring it to an engineer before the 90 days are over.
+- **Neither**: there is no way to give it back, and no way in the console. Bring it to an engineer before the 90 days are over.
 
 ## An account that is not deleted after 90 days
 

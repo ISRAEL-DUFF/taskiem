@@ -66,6 +66,15 @@ type DataRequest struct {
 	ClosingNote *string
 }
 
+// refusal is why something was not done, in words for whoever asked: the
+// console says it as it is, and says nothing of any other error.
+type refusal string
+
+func (e refusal) Error() string        { return string(e) }
+func (e refusal) Is(target error) bool { return target == errConflict }
+
+func refuse(format string, a ...any) error { return refusal(fmt.Sprintf(format, a...)) }
+
 func platformTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
 	return db.InTenantTx(ctx, pool, []uuid.UUID{ops.PlatformChain}, fn)
 }
@@ -73,7 +82,7 @@ func platformTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) 
 func aNote(s, what string) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" || utf8.RuneCountInString(s) > 1000 {
-		return "", fmt.Errorf("say %s, in at most 1000 characters", what)
+		return "", refuse("say %s, in at most 1000 characters", what)
 	}
 	return s, nil
 }
@@ -99,13 +108,13 @@ func maskFrom(c string) string {
 // AddDataRequest puts a request in the log, received on a day (zero: today).
 func AddDataRequest(ctx context.Context, pool *pgxpool.Pool, kind, contact, note string, received time.Time, by string) (id int64, due time.Time, err error) {
 	if DataRequestKinds[kind] == "" {
-		return 0, due, fmt.Errorf("%q is not a kind of request", kind)
+		return 0, due, refuse("%q is not a kind of request", kind)
 	}
 	contact = strings.TrimSpace(contact)
 	if n, err := phonenum.Normalise(contact); err == nil {
 		contact = n
 	} else if !strings.Contains(contact, "@") || len(contact) > 200 {
-		return 0, due, fmt.Errorf("%q is not a phone number or an email: say where they wrote from, to answer them", contact)
+		return 0, due, refuse("%q is not a phone number or an email: say where they wrote from, to answer them", contact)
 	}
 	if note, err = aNote(note, "what they ask"); err != nil {
 		return 0, due, err
@@ -115,7 +124,7 @@ func AddDataRequest(ctx context.Context, pool *pgxpool.Pool, kind, contact, note
 		received = today
 	}
 	if received.After(today) || received.Before(today.AddDate(-1, 0, 0)) {
-		return 0, due, errors.New("the day it was received is today or a day in the last year")
+		return 0, due, refuse("the day it was received is today or a day in the last year")
 	}
 	err = platformTx(ctx, pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT id, due_on FROM taskiem_ops_data_request_add($1, $2, $3, $4::date, $5)`, kind, contact, note, received, by).Scan(&id, &due); err != nil {
@@ -142,12 +151,12 @@ func DataRequests(ctx context.Context, pool *pgxpool.Pool, all bool) (out []Data
 }
 
 // ErrNoDataRequest is a request that is not in the log, or closed.
-var ErrNoDataRequest = errors.New("no open request with that number")
+var ErrNoDataRequest = refuse("no open request with that number")
 
 // CloseDataRequest records how a request was answered.
 func CloseDataRequest(ctx context.Context, pool *pgxpool.Pool, id int64, outcome, note, by string) error {
 	if outcome != "done" && outcome != "refused" {
-		return errors.New("a request is closed as done or refused")
+		return refuse("a request is closed as done or refused")
 	}
 	note, err := aNote(note, "how it was answered")
 	if err != nil {
@@ -206,7 +215,7 @@ func DataRequestProblems(ctx context.Context, pool *pgxpool.Pool) ([]string, err
 	if late > 0 {
 		line += fmt.Sprintf(" (%d LATE)", late)
 	}
-	return []string{line + ": run taskiem people requests"}, nil
+	return []string{line + ": open Data requests in the staff console"}, nil
 }
 
 // --- deleting an account for its person ---
@@ -252,7 +261,7 @@ func (s *Server) accountFor(ctx context.Context, who string) (*Account, error) {
 	} else if n, err := phonenum.Normalise(who); err == nil {
 		number = &n
 	} else {
-		return nil, fmt.Errorf("%q is not a phone number, an email or an account's id", who)
+		return nil, refuse("%q is not a phone number, an email or an account's id", who)
 	}
 	var a *Account
 	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
@@ -264,7 +273,7 @@ func (s *Server) accountFor(ctx context.Context, who string) (*Account, error) {
 		a, err = pgx.CollectExactlyOneRow(rows, pgx.RowToAddrOfStructByPos[Account])
 		return err
 	}); errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("%s is on no account", who)
+		return nil, refuse("%s is on no account", who)
 	} else if err != nil {
 		return nil, err
 	}
@@ -305,7 +314,7 @@ func (a *Account) stopped() error {
 	if len(a.Stops) == 0 {
 		return nil
 	}
-	return errors.New("the account cannot be deleted now. " + strings.Join(a.Stops, " "))
+	return refuse("the account cannot be deleted now. %s", strings.Join(a.Stops, " "))
 }
 
 // WarnDeletion writes to an account's own phone and email that it will be
@@ -317,7 +326,7 @@ func (s *Server) WarnDeletion(ctx context.Context, who string, request int64, by
 		return nil, from, err
 	}
 	if d.Kind != "delete" {
-		return nil, from, errors.New("that request is not to delete an account")
+		return nil, from, refuse("that request is not to delete an account")
 	}
 	a, err := s.accountFor(ctx, who)
 	if err != nil {
@@ -352,7 +361,7 @@ func (s *Server) WarnDeletion(ctx context.Context, who string, request int64, by
 		}
 	}
 	if len(sent) == 0 {
-		return nil, from, errors.Join(append([]error{errors.New("nobody could be written to on that account, so the wait has not begun")}, failed...)...)
+		return nil, from, errors.Join(append([]error{refuse("nobody could be written to on that account, so the wait has not begun")}, failed...)...)
 	}
 	s.tellYou(ctx, a.Person, "Your Taskiem account will be deleted", "We were asked to, and will after "+day+". Open Taskiem before then if it was not you, and it stays.", "/you/settings", "account-delete")
 	err = platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
@@ -371,7 +380,7 @@ func (s *Server) WarnDeletion(ctx context.Context, who string, request int64, by
 // deletionHolds are why an account waits (taskiem_ops_data_request_hold).
 var deletionHolds = map[string]string{
 	"closed":     "the request is closed, or not to delete an account",
-	"not_warned": "its owner was not written to for this request: run taskiem people warn first",
+	"not_warned": "its owner was not written to for this request: write to them first",
 	"waiting":    "its owner was written to less than three days ago",
 	"lawful":     "an authority's request about this account is open (docs/runbooks/lawful-requests.md): ask the founders and counsel",
 	"used":       "it was used since its owner was written to: they can delete it themselves, in Settings",
@@ -397,27 +406,42 @@ func (s *Server) DeleteAccountFor(ctx context.Context, who string, request int64
 	if err := a.stopped(); err != nil {
 		return err
 	}
-	return db.InPersonTx(ctx, s.Store.Pool, a.Person, func(tx pgx.Tx) error {
-		var status, hold string
-		if err := tx.QueryRow(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, a.Person).Scan(&status); err != nil {
-			return err
-		}
-		if status != "active" {
-			return errors.New("the account is not active")
-		}
-		if _, err := tx.Exec(ctx, `SELECT set_config('app.tenant_scope', $1, true)`, db.Scope(ops.PlatformChain)); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_data_request_hold($1, $2, $3::interval)`, request, a.Person, deleteWait.String()).Scan(&hold); err != nil {
-			return err
-		}
-		if hold != "" && (hold != "used" || !though) {
-			return errors.New("not deleted: " + deletionHolds[hold])
-		}
-		if _, err := s.deletePersonTx(ctx, tx, a.Person, "asked", ""); err != nil {
-			return err
-		}
-		// deletePersonTx leaves the platform's chain in scope.
-		return closeDataRequestTx(ctx, tx, d, "done", note, by)
+	return platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		return s.deleteAccountForTx(ctx, tx, a, d, note, by, though)
 	})
+}
+
+// deleteAccountForTx is DeleteAccountFor in a transaction of the platform's
+// chain, for an account that nothing stops. It leaves that chain in scope.
+func (s *Server) deleteAccountForTx(ctx context.Context, tx pgx.Tx, a *Account, d *DataRequest, note, by string, though bool) error {
+	if _, err := tx.Exec(ctx, `SELECT set_config('app.person_scope', $1, true)`, a.Person.String()); err != nil {
+		return err
+	}
+	var status string
+	if err := tx.QueryRow(ctx, `SELECT status FROM users WHERE id = $1 FOR UPDATE`, a.Person).Scan(&status); err != nil {
+		return err
+	}
+	if status != "active" {
+		return refuse("the account is not active")
+	}
+	if err := deletionHeldTx(ctx, tx, d.ID, a.Person, though); err != nil {
+		return err
+	}
+	if _, err := s.deletePersonTx(ctx, tx, a.Person, "asked", ""); err != nil {
+		return err
+	}
+	return closeDataRequestTx(ctx, tx, d, "done", note, by)
+}
+
+// deletionHeldTx refuses, saying why, to delete an account for a request
+// yet.
+func deletionHeldTx(ctx context.Context, tx pgx.Tx, request int64, person uuid.UUID, though bool) error {
+	var hold string
+	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_data_request_hold($1, $2, $3::interval)`, request, person, deleteWait.String()).Scan(&hold); err != nil {
+		return err
+	}
+	if hold != "" && (hold != "used" || !though) {
+		return refuse("not deleted: %s", deletionHolds[hold])
+	}
+	return nil
 }

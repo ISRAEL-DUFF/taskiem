@@ -61,8 +61,9 @@ const (
 	Revenue Permission = "revenue.view"
 	// PersonView is finding a person, and opening their account saying why.
 	PersonView Permission = "person.view"
-	// DataRequests is what people asked about their own data: seeing that
-	// some are due. They are answered from the command line.
+	// DataRequests is what people asked about their own data: answering it,
+	// deleting an account for its person (which takes two), and saying that
+	// a number unused for long is still theirs.
 	DataRequests Permission = "data.requests"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
