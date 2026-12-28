@@ -1,4 +1,6 @@
-// Builds version 7: ../index.html from page.html, and ../stage.js from stage.js.
+// Builds version 7: ../index.html from page.html and home.css, ../pricing.html from
+// pricing.html and pricing.css, and ../stage.js from stage.js. Both pages take
+// base.css, common.js, top.html and foot.html, so they stay the same.
 //   cd website/experiment-3/v7/src && npm install && node build.mjs
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -6,7 +8,12 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url)), brand = join(here, '../../../../docs/brand/relay');
-let page = readFileSync(join(here, 'page.html'), 'utf8');
-for (const [k, f] of [['WORDREV', 'wordmark-reversed.svg'], ['WORD', 'wordmark.svg']]) page = page.replaceAll(`{{${k}}}`, readFileSync(join(brand, f), 'utf8').trim());
-writeFileSync(join(here, '../index.html'), page);
+const read = f => readFileSync(join(here, f), 'utf8');
+const word = f => readFileSync(join(brand, f), 'utf8').trim();
+for (const [from, to, css, home] of [['page.html', 'index.html', 'home.css', ''], ['pricing.html', 'pricing.html', 'pricing.css', 'index.html']]) {
+  const put = { TOP: read('top.html'), FOOT: read('foot.html'), BASE: read('base.css'), CSS: read(css), COMMON: read('common.js'), HOME: home, WORDREV: word('wordmark-reversed.svg'), WORD: word('wordmark.svg') };
+  let page = read(from);
+  for (const [k, v] of Object.entries(put)) page = page.replaceAll(`{{${k}}}`, () => v);
+  writeFileSync(join(here, '..', to), page);
+}
 await build({ entryPoints: [join(here, 'stage.js')], bundle: true, minify: true, format: 'iife', globalName: 'TK', outfile: join(here, '../stage.js') });

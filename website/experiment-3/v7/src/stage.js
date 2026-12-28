@@ -1,5 +1,6 @@
 // The 3D parts of the page: the stage (an arc of phones at the opening, then one
-// for each chapter), the path a sale takes, the wall of phones, and the mark. Built into
+// for each chapter), the chats, the path a sale takes, the gate a payment waits
+// at, the wall of phones, and the mark. Built into
 // ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
@@ -60,7 +61,8 @@ function phoneKit(env) {
 
 // Several of the app's screens played on one phone, with the taps.
 // frames: [{src, tap: [x, y], how, hold}] in the app's own 390 by 844 points.
-function film(frames, ready) {
+// With end, it stops on the last one and calls it, in place of starting again.
+function film(frames, ready, end) {
   const c = document.createElement('canvas'); c.width = 780; c.height = 1688;
   const x = c.getContext('2d'), im = frames.map(f => { const i = new Image(); i.src = f.src; return i; });
   const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
@@ -69,11 +71,14 @@ function film(frames, ready) {
   const ease = p => 1 - Math.pow(1 - p, 3.2);
   return {
     reset() { n = 0; at = 0; drawn = -1; },
+    get on() { return n; },
+    last() { n = im.length - 1; at = 0; Promise.all(im.map(i => i.decode())).then(() => { x.drawImage(im[n], 0, 0, 780, 1688); t.needsUpdate = true; ready(t); }).catch(() => {}); },
     tick(dt) {
       if (!im[0].complete) return;
       at += dt;
       const f = frames[n], hold = f.hold || 1.1, tapping = f.tap ? at - hold : -1, go = f.tap ? hold + 0.62 : hold, len = f.how === 'fade' ? 0.28 : 0.6;
       if (at < hold && drawn === n) return;
+      if (end && n === im.length - 1 && drawn === n) { end(); return; }
       const p = clamp((at - go) / len), next = im[(n + 1) % im.length];
       if (p <= 0) {
         x.drawImage(im[n], 0, 0, 780, 1688);
@@ -132,8 +137,10 @@ function set(canvas, still, draw) {
 
 // The help site's stage: an arc of phones at the opening that turns with the
 // headline, then one phone for each chapter, travelling with the page.
-// at() is 0 at the opening and 1 to N at each chapter; spin() counts headlines.
-export function stage(canvas, { list, at, spin, still }) {
+// at() is 0 at the opening and 1 to N at each chapter; spin() counts headlines;
+// under() is how far down the opening's words end, in pixels, and the phones hang
+// from there on any screen; ready() is called once the first ones have a picture.
+export function stage(canvas, { list, at, spin, under, ready, still }) {
   const N = list.length, films = []; let pos = 0, sp = 0, was = false;
   const o = set(canvas, still, () => {
     const target = at(), sT = spin(), { mx, my, wide, t } = o;
@@ -141,7 +148,7 @@ export function stage(canvas, { list, at, spin, still }) {
     sp += (sT - sp) * (still ? 1 : o.ease(3.6));
     const e = ss(0, 1, pos), ch = Math.max(0, pos - 1); let q = ((sp % N) + N) % N; if (q > N / 2 && e > 0) q -= N; const k = e > 0 ? q * (1 - e) + ch : sp;
     o.view(wide ? mix(6.35, 5.55, e) : mix(8.3, 6.9, e)); const { vw, vh } = o;
-    const gx = wide ? mix(0, vw * 0.21, Math.min(1, e * 2.2)) : 0, gy = wide ? mix(-vh * 0.565, -vh * 0.015, e) : mix(-vh * 0.42, vh * 0.155, e), gs = wide ? 1 : mix(1, Math.min(1, vh * 0.475 / H), e);
+    const gx = wide ? mix(0, vw * 0.21, Math.min(1, e * 2.2)) : 0, top = Math.min(0.8, under() / o.h + (wide ? 0.055 : 0.045)), g0 = vh * (0.5 - top) - H / 2 * (wide ? 1.03 : 1), gy = mix(g0, wide ? -vh * 0.015 : vh * 0.155, e), gs = wide ? 1 : mix(1, Math.min(1, vh * 0.475 / H), e);
     phones.forEach((g, i) => {
       const d = ((i - k) % N + N * 1.5) % N - N / 2, a = Math.abs(d), sg = Math.sign(d) || 1;
       const hx = sg * (1 - Math.pow(1 - Math.min(a, 3) / 3, 1.35)) * 3.35, cy = -sg * Math.pow(Math.min(a, 1.3), 1.25) * vh * 1.14;
@@ -151,7 +158,33 @@ export function stage(canvas, { list, at, spin, still }) {
     });
     for (const [i, x] of films) { const on = pos > 0.6 && Math.abs(i - ch) < 0.5; if (on && !was) x.reset(); was = on; if (on && !still) x.tick(o.dt); }
   });
+  const put = o.put; let left = 2; o.put = (g, map) => { put(g, map); if (g.renderOrder >= -1.5 && !--left) ready(); };
   const make = phoneKit(o.scene.environment), phones = list.map((s, i) => { const g = make(); o.scene.add(g); setTimeout(() => s.frames ? films.push([i, film(s.frames, t => o.put(g, t))]) : o.load(g, s.src), i < 2 || i > N - 3 ? 0 : 350); return g; });
+  o.start(); return o;
+}
+
+// The chats: one phone for each chat app, and the picked one comes forward and
+// plays its conversation. pick() is the one in front; tell(i, n) says that phone
+// i has reached message n, and done() that the conversation in front has ended.
+export function chats(canvas, { list, pick, tell, done, still }) {
+  const N = list.length; let k = pick(), was = -1, told = '';
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t } = o, now = pick(); let d0 = ((now - k) % N + N * 1.5) % N - N / 2; k += d0 * (still ? 1 : o.ease(4.2));
+    o.view(wide ? 5.5 : 6); const { vw, vh } = o, x0 = wide ? -vw * 0.245 : 0, s = Math.min(1.06, vh * (wide ? 0.84 : 0.9) / H), out = wide ? Math.min(0.98, -0.47 * s - x0 - 0.01) : 0.8; // the words begin at the middle
+    if (now !== was) { was = now; if (!still) films[now].reset(); told = ''; }
+    phones.forEach((g, i) => {
+      const d = ((i - k) % N + N * 1.5) % N - N / 2, a = Math.min(1, Math.abs(d)), sg = Math.sign(d) || 1, e = ss(0, 1, a);
+      g.position.set(x0 + sg * Math.sin(a * Math.PI / 2) * out, Math.sin(t * 0.75 + i * 2.1) * 0.02 - e * 0.03, -e * 1.5);
+      g.rotation.set(0.015 - my * 0.05, mix(0.2, sg * -0.3, e) + mx * 0.13, mix(-0.025, sg * -0.045, e)); g.scale.setScalar(s);
+      o.show(g, 1, mix(1, 0.62, e), mix(0.18, 0.3, e)); g.renderOrder = -e;
+    });
+    if (still) return;
+    if (Math.abs(d0) < 0.35) films[now].tick(o.dt);
+    if (told !== now + ':' + films[now].on) { told = now + ':' + films[now].on; tell(now, films[now].on); }
+  });
+  const make = phoneKit(o.scene.environment), phones = list.map(() => { const g = make(); o.scene.add(g); return g; });
+  const films = list.map((fr, i) => film(fr, t => o.put(phones[i], t), () => { if (pick() === i) done(); }));
+  films.forEach((f, i) => { if (still || i !== k) f.last(); });
   o.start(); return o;
 }
 
@@ -197,6 +230,43 @@ export function path(canvas, { list, at, still }) {
   for (let i = 0; i < SEG; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); geo.setIndex(idx);
   const line = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: T.DoubleSide })); line.frustumCulled = false; o.scene.add(line);
   const spark = glow(soft([[0, '#fbffe9'], [0.1, '#d6f77f'], [0.26, '#4c651c'], [0.55, '#141c08'], [1, '#000']], 128, 128, 1), 1), pool = glow(soft([[0, '#7fae35'], [0.45, '#1c3a1c'], [1, '#000']], 128, 128, 1), 0.3); pool.rotation.x = -Math.PI / 2; o.scene.add(pool, spark);
+  o.start(); return o;
+}
+
+// The gate: a payment comes along a line of light and stops at the phone. It goes
+// on only when Approve is tapped, which is the frame numbered yes. words are the
+// two sides of the tag it carries: while it waits, and once it has gone.
+export function gate(canvas, { frames, yes, words, still }) {
+  const LIME = new T.Color(0xc8f169), WAIT = new T.Color(0xf2fff4), SEG = 120; let go = 0, come = still ? 1 : 0, f = null, was = 0;
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t, dt } = o; o.view(5.9); const { vw, vh } = o, s = vh * (wide ? 0.88 : 0.93) / H, half = W * s / 2;
+    if (!still && f) { f.tick(dt); const n = f.on; if (n < was) { go = 0; come = 0; } was = n; come = Math.min(1, come + dt / 1.5); if (n >= yes) go = Math.min(1, go + dt / 1.5); }
+    const y = 0.02 * vh, stop = -half - (wide ? 0.68 : 0.1), end = wide ? half + 0.78 : vw / 2 + 0.4, x = go > 0 ? mix(stop, end, ss(0, 1, go)) : mix(-vw / 2 - 0.7, stop, 1 - Math.pow(1 - come, 3));
+    phone.position.set(0, Math.sin(t * 0.7) * 0.012, 0); phone.rotation.set(-my * 0.05, Math.sin(t * 0.45) * 0.07 + mx * 0.16, 0); phone.scale.setScalar(s); o.show(phone, 1, 1, 0.16);
+    const p = line.geometry.attributes.position, c = line.geometry.attributes.color, w = 0.0065;
+    for (let i = 0; i <= SEG; i++) {
+      const px = mix(-vw / 2 - 0.1, vw / 2 + 0.1, i / SEG), behind = px <= x, near = Math.exp(-Math.pow((px - x) * 2.2, 2)), v = (behind ? mix(0.5, 1, go) : 0.13) + near * 0.6, q = WAIT.clone().lerp(LIME, go > 0 ? 1 : 0.35);
+      p.setXYZ(i * 2, px, y - w, -0.14); p.setXYZ(i * 2 + 1, px, y + w, -0.14); for (const j of [0, 1]) c.setXYZW(i * 2 + j, q.r, q.g, q.b, Math.min(1, v));
+    }
+    p.needsUpdate = c.needsUpdate = true;
+    halo.position.set(x, y, -0.13); halo.scale.setScalar((wide ? 0.95 : 0.7) + Math.sin(t * 3) * 0.04); halo.material.opacity = 0.85;
+    rim.position.set(0, 0, -0.5); rim.scale.set((wide ? 3.6 : 2) * s, (wide ? 2.3 : 2.1) * s, 1); rim.material.opacity = 0.34 + Math.sin(Math.min(1, go) * Math.PI) * 0.5;
+    tag.visible = wide; tag.position.set(x, y, -0.12); const open = go > 0.5 ? 1 : 0; if (tag.userData.map !== open) { tag.userData.map = open; tag.material.map = maps[open]; tag.material.needsUpdate = true; }
+  });
+  const dab = stops => { const c = document.createElement('canvas'); c.width = c.height = 128; const g2 = c.getContext('2d'), g = g2.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([a, b]) => g.addColorStop(a, b)); g2.fillStyle = g; g2.fillRect(0, 0, 128, 128); const m = new T.CanvasTexture(c); m.colorSpace = T.SRGBColorSpace; return m; };
+  const glow = map => new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  const label = (txt, lime) => {
+    const c = document.createElement('canvas'); c.width = 920; c.height = 176; const g = c.getContext('2d'), m = new T.CanvasTexture(c); m.colorSpace = T.SRGBColorSpace; m.anisotropy = 8;
+    const draw = () => { g.clearRect(0, 0, 920, 176); g.fillStyle = lime ? '#c8f169' : '#ffffff'; g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '500 50px Inter, sans-serif'; const w2 = g.measureText(txt[1]).width; g.font = '600 62px Inter, sans-serif'; const w = g.measureText(txt[0]).width, all = w + 26 + w2, x0 = (920 - all) / 2; g.beginPath(); g.roundRect(x0 - 54, 8, all + 108, 160, 80); g.fill(); g.fillStyle = '#0d3b2e'; g.fillText(txt[0], x0, 92); g.fillStyle = lime ? '#0d3b2e' : '#5b675f'; g.font = '500 50px Inter, sans-serif'; g.fillText(txt[1], x0 + w + 26, 94); m.needsUpdate = true; o.go(); };
+    draw(); document.fonts?.ready.then(draw); return m;
+  };
+  const geo = new T.BufferGeometry(), idx = []; geo.setAttribute('position', new T.BufferAttribute(new Float32Array((SEG + 1) * 6), 3)); geo.setAttribute('color', new T.BufferAttribute(new Float32Array((SEG + 1) * 8), 4));
+  for (let i = 0; i < SEG; i++) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3); geo.setIndex(idx);
+  const line = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false, side: T.DoubleSide })); line.frustumCulled = false;
+  const halo = glow(dab([[0, '#eaffb0'], [0.12, '#d2f580aa'], [0.4, '#c8f16938'], [1, '#c8f16900']])), rim = glow(dab([[0, '#a9e07a99'], [0.5, '#7ec26a3d'], [1, '#7ec26a00']]));
+  const maps = [label(words[0], 0), label(words[1], 1)], tag = new T.Mesh(new T.PlaneGeometry(1.05, 0.2009), new T.MeshBasicMaterial({ map: maps[0], transparent: true, toneMapped: false })); tag.userData.map = 0;
+  const phone = phoneKit(o.scene.environment)(); [rim, line, halo, tag, phone].forEach((m, i) => { m.renderOrder = i; o.scene.add(m); });
+  if (still) o.load(phone, frames[yes - 1].src); else f = film(frames, t => o.put(phone, t));
   o.start(); return o;
 }
 

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Taskiem pricing</title>
+<meta name="claude:search" content="The pricing page of the Taskiem website: three plans in naira, monthly or yearly, a table that compares them, and questions about price. Dark green, lime and white.">
+<meta name="description" content="Three plans, paid monthly or yearly, in naira. No charge for each task. Start with 14 days free.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+{{BASE}}{{CSS}}</style></head>
+<body>
+{{TOP}}<main>
+<section class="ph pine"><h1>One flat price, in naira</h1><p>However many times Taskiem does the work, the price stays the same. Try it on your own business for 14 days first.</p><div class="sw" role="group" aria-label="How you pay"><button aria-pressed="true" data-y="0">Monthly</button><button aria-pressed="false" data-y="1">Yearly, 2 months free</button></div></section>
+<div class="plans" id="plans"></div>
+<p class="under">VAT (7.5%) is shown separately, so you always see the price and the VAT as two lines.</p>
+<section class="cmp"><h2>What is in each plan</h2><div class="tb"><table id="tb"></table></div></section>
+<section class="ask"><h2>Questions about price</h2><div id="qa"></div></section>
+</main>
+{{FOOT}}<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+{{COMMON}}// the plans, as in deploy/plans.yaml
+const P=[['Starter Trader','For one trader or one shop.',15000,['10 workflows','500 WhatsApp messages a month','1,000 SMS a month','Your page, with up to 2,000 items','Paying your staff'],'Start free'],['Growing Business','For a business with staff, customers and more to chase. Your 14 free days are on this plan.',45000,['Unlimited workflows','2,000 WhatsApp messages a month','1,000 SMS a month','50 tables of records','Your page, with up to 2,000 items','Paying your staff'],'Start free'],['Enterprise & Regulated','For lenders, payroll companies and banks.',180000,['Unlimited workflows','100,000 WhatsApp messages a month','Single sign-on for your team','Taskiem inside your own product','Paying your staff'],'Talk to us']];
+const tick='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l5.500 5.500L20 7"/></svg>',N=n=>'₦'+Math.round(n).toLocaleString('en-NG'),mail='mailto:taskiemautomation@gmail.com';
+$('#plans').innerHTML=P.map((p,i)=>`<article class="plan${i===1?' best':''}"><h2>${p[0]}</h2><p>${p[1]}</p><strong data-n="${p[2]}">${N(p[2])}</strong><span>${i===2?'a month and up':'a month'}</span><a class="btn${i===1?'':' ghost'}" href="${i===2?mail:'#start'}">${p[4]}</a><ul>${p[3].map(x=>`<li>${tick}${x}</li>`).join('')}</ul></article>`).join('');
+const roll=(el,a,b,ms=700)=>{if(still){el.textContent=N(b);return}const t0=performance.now(),f=n=>{const k=Math.min(1,(n-t0)/ms);el.textContent=N(a+(b-a)*(1-(1-k)**4));if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
+$('.sw').onclick=e=>{const b=e.target.closest('button');if(!b||b.getAttribute('aria-pressed')==='true')return;$$('.sw button').forEach(x=>x.setAttribute('aria-pressed',x===b));const y=+b.dataset.y;$$('.plan strong').forEach((s,i)=>{const n=+s.dataset.n;roll(s,y?n:n*10,y?n*10:n);s.nextElementSibling.textContent=(y?'a year':'a month')+(i===2?' and up':'')})};
+// the table; "Ask us" where the plan file sets no figure
+const T=[['Workflows','10','Unlimited','Unlimited'],['Tables of records','10','50','Ask us'],['WhatsApp messages a month','500','2,000','100,000'],['SMS a month','1,000','1,000','Ask us'],['Describe a workflow in your own words','Yes','Yes','Yes'],['Items on your page','2,000','2,000','Ask us'],['Take payment when a customer orders','Yes','Yes','Yes'],['Run history kept','7 days','30 days','2,555 days'],['Single sign-on','No','No','Yes'],['Taskiem inside your own product','No','No','Yes']];
+$('#tb').innerHTML=`<thead><tr><th scope="col">What is included</th>${P.map((p,i)=>`<th scope="col"${i===1?' class="b"':''}>${p[0]}</th>`).join('')}</tr></thead><tbody>${T.map(r=>`<tr><th scope="row">${r[0]}</th>${r.slice(1).map((v,i)=>`<td data-l="${['Starter','Growing','Enterprise'][i]}" class="${i===1?'b ':''}${/No|Ask/.test(v)?'n':''}">${v}</td>`).join('')}</tr>`).join('')}</tbody>`;
+const F=[['Do you charge for each task Taskiem does?','No. You pay a flat price, however many times your jobs run.'],['Is VAT included?','VAT (7.5%) is shown separately, so you always see the price and the VAT as two lines.'],['What do I get in the 14 free days?','You can set up your jobs and try them on your own business for 14 days before you choose a plan.'],['How does yearly billing work?','A year costs ten months. You pay once for the year and get the other two months free.'],['Which plan do I need to pay my staff?','Every plan. Paying staff after you approve works on Starter Trader, Growing Business and Enterprise & Regulated alike.']];
+$('#qa').innerHTML=F.map((f,i)=>`<details name="q"${i?'':' open'}><summary>${f[0]}<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg></summary><p>${f[1]}</p></details>`).join('');
+}
+</script></body></html>
