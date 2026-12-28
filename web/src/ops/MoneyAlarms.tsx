@@ -1,6 +1,6 @@
 // What is wrong with money (docs/operator-console.md#money-alarms): alarms
-// someone puts right and closes, payments stuck on their way out of people's
-// own wallets, and the jobs that move or count money.
+// someone puts right and closes, payments whose end
+// nobody knows, and the jobs that move or count money.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -128,16 +128,24 @@ function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: () => void }) {
   );
 }
 
-const KINDS: Record<StuckPayment["kind"], string> = { withdrawal: "Withdrawal", payment: "Payment", purchase: "Purchase", other: "Something that is not a payment" };
+const KINDS: Record<StuckPayment["kind"], string> = {
+  withdrawal: "Withdrawal",
+  payment: "Payment",
+  purchase: "Purchase",
+  bill: "Supplier’s bill",
+  payout: "Payment by a workflow",
+  many: "Payments to several people",
+  other: "Something that is not a payment",
+};
 
 function Stuck() {
   const [told, setTold] = useState("");
   const { data, error, reload } = useLoad(() => opsGet<{ payments: StuckPayment[] }>("/money/stuck"), []);
   return (
     <section aria-labelledby="ops-stuck">
-      <h2 id="ops-stuck">Stuck on their way out of people’s wallets</h2>
+      <h2 id="ops-stuck">Stuck payments</h2>
       <p className="hint">
-        Withdrawals, payments and purchases whose end nobody knows: their person sees “being checked”. iswallet’s records decide how one ended. Nothing here sends money again.{" "}
+        Money that left a person or a business, or may have, and nobody knows how it ended. The payment company’s records decide. Nothing here sends money again.{" "}
         <a href={`${RUNBOOKS}/stuck-withdrawals.md`}>Step by step</a>
       </p>
       {told && (
@@ -154,11 +162,13 @@ function Stuck() {
 }
 
 function StuckOne({ p, onDone }: { p: StuckPayment; onDone: (msg: string) => void }) {
+  const can = useCan();
   const alone = useAlone();
   const [c, setC] = useState<StuckCheck | null>(null);
   const [said, setSaid] = useState<"" | "paid" | "not_paid">("");
   const [reason, setReason] = useState("");
   const act = useAction();
+  const company = c?.provider || (p.business ? "the payment company" : "iswallet");
   return (
     <article className="card" style={{ marginTop: 16 }} data-testid="ops-stuck">
       <h3 style={{ marginTop: 0 }}>
@@ -166,8 +176,12 @@ function StuckOne({ p, onDone }: { p: StuckPayment; onDone: (msg: string) => voi
         {p.amount_kobo > 0 && ` of ${naira(p.amount_kobo)}`}
         {p.to && ` to ${p.to}`}
       </h3>
+      <p>
+        {!p.business ? "From a person’s own wallet" : can("business.view") ? <Link to={`/ops/tenants/${p.business}`}>{p.business_name}</Link> : p.business_name}
+      </p>
       <p className="hint">
-        {fmtTime(p.at)}. {p.state === "parked" ? "It may or may not have left: iswallet’s answer never reached Taskiem." : "It left, and the bank never said how it ended."}
+        {fmtTime(p.at)}. {p.state === "parked" ? "It may or may not have left: the answer never reached Taskiem." : "It left, and the bank never said how it ended."}
+        {p.business && p.state === "parked" && " The business can settle it too, on its run’s page."}
       </p>
       {p.settling ? (
         <p>
@@ -177,13 +191,14 @@ function StuckOne({ p, onDone }: { p: StuckPayment; onDone: (msg: string) => voi
         <p>It cannot be settled here: ask an Engineer to look at its run, {p.run}.</p>
       ) : (
         <button type="button" disabled={act.busy} onClick={() => void act.run(async () => setC(await opsPost<StuckCheck>(`/money/stuck/${p.run}/check`)), false)}>
-          {c ? "Ask iswallet again" : "Ask iswallet"}
+          {c ? `Ask ${company} again` : `Ask ${company}`}
         </button>
       )}
       {c && !p.settling && (
         <p role="status" style={{ marginTop: 12 }}>
           <strong>{c.says}.</strong>
-          {c.verdict === "no_answer" && " Nothing can be settled yet: try later."}
+          {!c.settles && !c.needs_told && " Nothing can be settled yet"}
+          {!c.settles && !c.needs_told && (c.verdict === "on_its_way" ? ": it is the business’s own account there, so the business asks them." : ": try later.")}
           {c.verdict === "on_its_way" && c.settles && " Settling it sets Taskiem waiting for the bank’s word again."}
         </p>
       )}
@@ -207,10 +222,10 @@ function StuckOne({ p, onDone }: { p: StuckPayment; onDone: (msg: string) => voi
             </Field>
           )}
           <Field label="Why" hint="Kept with the payment. No account number or phone number.">
-            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Ticket 12: asked by the person" />
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="Ticket 12: they asked" />
           </Field>
           <p className="hint">
-            iswallet is asked again when it is settled, and the person is told how it ended.{" "}
+            {company} is asked again when it is settled, and {p.business ? "the business’s owners are" : "the person is"} told how it ended.{" "}
             {alone ? "You are alone, so it waits a day, and you can take it back until then." : "It takes two people: someone else approves it."}
           </p>
           <button className="primary" disabled={act.busy || !reason.trim() || (c.needs_told && !said)}>

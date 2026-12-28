@@ -161,11 +161,15 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				n.Oldest = &list[0].At
 			}
 			add(n)
-			var stuck int64
-			if err := s.Store.Pool.QueryRow(ctx, `SELECT count(*) FROM taskiem_ops_stuck_payments(NULL)`).Scan(&stuck); err != nil {
+			stuck, err := s.StuckPayments(ctx)
+			if err != nil {
 				return err
 			}
-			add(opsNeed{Key: "money_stuck", Count: stuck})
+			n = opsNeed{Key: "money_stuck", Count: int64(len(stuck))}
+			if len(stuck) > 0 {
+				n.Oldest = &stuck[0].At
+			}
+			add(n)
 			return nil
 		}},
 		{may(ops.StatusManage), func(ctx context.Context) error {

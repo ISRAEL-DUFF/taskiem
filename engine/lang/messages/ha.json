@@ -429,6 +429,22 @@
       "text": "Abokin cinikin",
       "reviewed": false
     },
+    "ops.settled.title": {
+      "text": "An warware biyan da ake dubawa",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "An biya {amount} zuwa {to}. Taskiem ya duba tare da {provider}.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "Ba a biya {amount} zuwa {to} ba: kuɗin yana wurin {provider}, ko ya dawo. Duba kafin ka sake biya.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "Wani biya",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Mayar wa abokan ciniki {paid} ɗinsu",
       "reviewed": false

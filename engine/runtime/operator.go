@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -101,15 +103,42 @@ func auditResolve(ctx context.Context, tx pgx.Tx, ref RunRef, step, resolution, 
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'run.resolve', $3, $4)`, ref.TenantID, by, ref.ID.String()+"/"+step, detail)
+	who := "user"
+	if strings.HasPrefix(by, "operator:") || strings.HasPrefix(by, "cli:") {
+		who = "system" // Taskiem's staff, as all they do is in a business's log
+	}
+	_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, $5, $2, 'run.resolve', $3, $4)`, ref.TenantID, by, ref.ID.String()+"/"+step, detail, who)
 	return err
 }
 
-// SentStep is a step of a run that sent a write, and whether it is parked
-// for a person.
+// SentStep is a payment step of a run that was sent, and whether it is
+// parked for a person.
 type SentStep struct {
 	Step   string
 	Parked bool
+	// Uses is its capability (pay_bank); Many that it paid a whole list at
+	// once, whose answers are the list's own and not one payout's.
+	Uses string
+	Many bool
+	// What it was to pay, where its input says: BankCode and the last four
+	// digits of the account.
+	AmountKobo int64
+	BankCode   string
+	Last4      string
+	// PayoutID and Status are what the provider last answered, if it did.
+	PayoutID string
+	Status   string
+}
+
+// PayoutCapabilities are the capabilities that send money out.
+func PayoutCapabilities() []string {
+	out := []string{"pay_many"}
+	for _, n := range capability.Names() {
+		if s, ok := capability.Get(n); ok && s.IsPayout() && n != "pay_many" {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // SentPayments are the payment steps (pay_bank, pay_wallet, pay_bill and
@@ -131,24 +160,57 @@ func (s *Store) SentPayments(ctx context.Context, ref RunRef) ([]SentStep, error
 		if err != nil {
 			return err
 		}
-		hist, err := History(ctx, tx, ref.ID)
+		raw, err := History(ctx, tx, ref.ID)
+		if err != nil {
+			return err
+		}
+		hist, _, err := s.openHistory(ctx, tx, ref.TenantID, raw)
 		if err != nil {
 			return err
 		}
 		_, parked := waitingForOperator(hist)
-		seen := map[string]bool{}
+		at := map[string]int{}
+		asked := map[string]history.CapabilityScheduled{}
 		for _, e := range hist {
-			if e.Type != history.EffectIntent || seen[e.StepID] {
-				continue
-			}
-			_, id := history.SplitInstance(e.StepID)
-			st := def.Step(id)
-			if st == nil || st.Capability == nil {
-				continue
-			}
-			if spec, ok := capability.Get(st.Capability.Uses); ok && spec.IsPayout() {
-				seen[e.StepID] = true
-				out = append(out, SentStep{Step: e.StepID, Parked: parked[e.StepID]})
+			switch e.Type {
+			case history.StepScheduled:
+				var p history.ScheduledPayload
+				if json.Unmarshal(e.Payload, &p) == nil && p.Capability != nil {
+					asked[e.StepID] = *p.Capability
+				}
+			case history.StepCompleted:
+				i, ok := at[e.StepID]
+				var p history.CompletedPayload
+				if !ok || json.Unmarshal(e.Payload, &p) != nil {
+					continue
+				}
+				done, _ := p.Output.(map[string]any)
+				out[i].PayoutID, _ = done["payout_id"].(string)
+				out[i].Status, _ = done["status"].(string)
+			case history.EffectIntent:
+				if _, ok := at[e.StepID]; ok {
+					continue
+				}
+				_, id := history.SplitInstance(e.StepID)
+				st := def.Step(id)
+				if st == nil || st.Capability == nil {
+					continue
+				}
+				if !slices.Contains(PayoutCapabilities(), st.Capability.Uses) {
+					continue
+				}
+				many := st.Capability.Uses == "pay_many"
+				x := SentStep{Step: e.StepID, Parked: parked[e.StepID], Uses: st.Capability.Uses, Many: many}
+				in, _ := asked[e.StepID].Input.(map[string]any)
+				if n, ok := in["amount_kobo"].(float64); ok {
+					x.AmountKobo = int64(n)
+				}
+				x.BankCode, _ = in["bank_code"].(string)
+				if n, _ := in["account_number"].(string); len(n) >= 4 {
+					x.Last4 = n[len(n)-4:]
+				}
+				at[e.StepID] = len(out)
+				out = append(out, x)
 			}
 		}
 		return nil

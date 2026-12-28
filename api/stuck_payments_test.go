@@ -211,7 +211,7 @@ func TestStuckWithdrawalTheBankNeverConfirmed(t *testing.T) {
 	if w.state(t, third) != "failed" || len(w.stuck(t)) != 0 {
 		t.Fatalf("told by iswallet: %s", w.state(t, third))
 	}
-	if n := w.count(t, `SELECT count(*) FROM audit_log WHERE action = 'payment.settle' AND actor_type = 'platform_admin' AND detail->>'told' = 'true' AND detail->>'iswallet' = 'on_its_way'`); n != 1 {
+	if n := w.count(t, `SELECT count(*) FROM audit_log WHERE action = 'payment.settle' AND actor_type = 'platform_admin' AND detail->>'told' = 'true' AND detail->>'records' = 'on_its_way'`); n != 1 {
 		t.Fatalf("what we were told is recorded %d times", n)
 	}
 }

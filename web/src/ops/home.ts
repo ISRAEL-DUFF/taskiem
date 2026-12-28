@@ -123,7 +123,7 @@ const NEEDS: Record<string, Said> = {
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
   money_alarms: { one: "money alarm open", more: "money alarms open", to: "/ops/money" },
   money_jobs: { one: "money job has stopped", more: "money jobs have stopped", to: "/ops/money" },
-  money_stuck: { one: "payment stuck on its way out of a person’s wallet", more: "payments stuck on their way out of people’s wallets", to: "/ops/money" },
+  money_stuck: { one: "stuck payment to settle", more: "stuck payments to settle", to: "/ops/money" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
   cases: { one: "person waiting for an answer from support", more: "people waiting for an answer from support", to: "/ops/cases" },
   refunds: { one: "refund a business has owed a customer for 3 days", more: "refunds businesses have owed customers for 3 days", to: "/ops/refunds" },

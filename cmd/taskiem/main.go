@@ -97,7 +97,7 @@ Usage:
   taskiem iswallet subscribe|status|unsubscribe [-mode live|test] [ID]
                                      Taskiem's own iswallet client's subscription: make it and print its secret, read its health, remove it (docs/runbooks/iswallet-platform.md)
   taskiem payments stuck|check RUN|settle RUN --note WHY [--iswallet-told-us paid|not-paid]
-                                     payments out of people's own wallets that nobody knows the end of: list them, ask iswallet, settle one (audited; docs/runbooks/stuck-withdrawals.md)
+                                     payments nobody knows the end of: list them, ask the payment company, settle one (audited; docs/runbooks/stuck-withdrawals.md)
   taskiem alarms [check | close ID --note HOW]
                                      money only a person can put right (a business charged twice, money with no owner, a closed account's money)
                                      and money jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)

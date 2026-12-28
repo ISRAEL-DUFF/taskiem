@@ -508,16 +508,24 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
   // No iswallet here (TestTwoPeopleSettleAStuckWithdrawal has one): its part is stood in.
   const run = "0190a000-0000-7000-8000-000000000001";
   const stuck = { run, kind: "withdrawal", state: "unknown", amount_kobo: 500000, to: "GTBank ••6789", at: new Date(Date.now() - 86_400_000).toISOString(), settling: false };
-  for (const p of [finance, owner]) await p.route("**/v1/ops/money/stuck", (r) => r.fulfill({ json: { payments: [stuck] } }));
+  const theirs = { ...stuck, run: "0190a000-0000-7000-8000-000000000002", kind: "payment", state: "parked", amount_kobo: 4500000, to: "Access Bank ••6780", business: shop, business_name: "Ada Obi Stores" };
+  for (const p of [finance, owner]) await p.route("**/v1/ops/money/stuck", (r) => r.fulfill({ json: { payments: [stuck, theirs] } }));
   await finance.route(`**/v1/ops/money/stuck/${run}/check`, (r) =>
-    r.fulfill({ json: { verdict: "on_its_way", says: "iswallet took it (po_81) and does not know how it ended yet", settles: false, needs_told: true } }),
+    r.fulfill({ json: { verdict: "on_its_way", says: "iswallet took it (po_81) and does not know how it ended yet", provider: "iswallet", settles: false, needs_told: true } }),
   );
   await finance.goto(`${base}/ops/home`);
   await finance.getByRole("link", { name: /money alarms? open/ }).click();
   const alarm = finance.getByTestId("ops-money-alarm").filter({ hasText: `ps_${stamp}` });
   await expect(alarm.getByText("₦15,000")).toBeVisible();
   await expect(finance.getByRole("heading", { name: "Jobs that move or count money" })).toHaveCount(0);
-  const one = finance.getByTestId("ops-stuck");
+  const two = finance.getByTestId("ops-stuck").filter({ hasText: "Ada Obi Stores" });
+  await expect(two.getByText("The business can settle it too")).toBeVisible();
+  await finance.route(`**/v1/ops/money/stuck/${theirs.run}/check`, (r) =>
+    r.fulfill({ json: { verdict: "paid", says: "Paystack paid it (TRF_9)", provider: "Paystack", settles: true, needs_told: false } }),
+  );
+  await two.getByRole("button", { name: "Ask the payment company" }).click();
+  await expect(two.getByText(/^Paystack is asked again when it is settled, and the business’s owners are told/)).toBeVisible();
+  const one = finance.getByTestId("ops-stuck").filter({ hasText: "From a person’s own wallet" });
   await one.getByRole("button", { name: "Ask iswallet" }).click();
   await expect(one.getByText(/^iswallet took it \(po_81\)/)).toBeVisible();
   await expect(one.getByRole("button", { name: "Ask to settle with passkey" })).toBeDisabled();
@@ -543,7 +551,7 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
   );
   await owner.goto(`${base}/ops/money`);
   await expect(owner.getByRole("row", { name: /Stopped/ })).toContainText("the payment company refused the key");
-  await expect(owner.getByTestId("ops-stuck")).toBeVisible();
+  await expect(owner.getByTestId("ops-stuck")).toHaveCount(2);
   await check(owner, "money", 1280);
 });
 

@@ -29,7 +29,7 @@ What a business keeps about a customer (orders, invoices, its side of a chat) is
    |---|---|
    | They own a business | They close it, or make someone else its owner |
    | They are part of a business | Its owner removes them |
-   | Their wallet holds money, or a withdrawal has not ended | They withdraw it; [stuck withdrawals](stuck-withdrawals.md) |
+   | Their wallet holds money, or a withdrawal has not ended | They withdraw it; [stuck payments](stuck-withdrawals.md) |
    | iswallet could not say | Try again later. Money is never deleted with an account |
    | An authority's request is open | Ask the founders and counsel. Do not tell the person why |
 

@@ -429,6 +429,22 @@
       "text": "Oníbàárà náà",
       "reviewed": false
     },
+    "ops.settled.title": {
+      "text": "A ti yanjú ìsanwó tí a ń yẹ̀wò",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "A ti san {amount} sí {to}. Taskiem bá {provider} yẹ̀ ẹ́ wò.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "A kò san {amount} sí {to}: owó náà wà lọ́wọ́ {provider}, tàbí ó ti padà. Yẹ̀ ẹ́ wò kí o tó tún san án.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "Ìsanwó kan",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Dá {paid} àwọn oníbàárà padà",
       "reviewed": false

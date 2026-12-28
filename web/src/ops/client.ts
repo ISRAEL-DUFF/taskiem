@@ -467,23 +467,27 @@ export interface MoneyJob {
   error: string;
 }
 
-/** A payment out of a person's own wallet whose end nobody knows. */
+/** A payment whose end nobody knows: a person's, or a business's (business). */
 export interface StuckPayment {
   run: string;
-  kind: "withdrawal" | "payment" | "purchase" | "other";
+  kind: "withdrawal" | "payment" | "purchase" | "bill" | "payout" | "many" | "other";
   state: "parked" | "unknown";
   amount_kobo: number;
   to: string;
   at: string;
+  business?: string;
+  business_name?: string;
   settling: boolean;
 }
 
-/** What iswallet says of one now. */
+/** What its payment company says of one now. */
 export interface StuckCheck {
   verdict: "paid" | "not_paid" | "on_its_way" | "no_answer";
   says: string;
+  /** The payment company: iswallet, Paystack. */
+  provider: string;
   settles: boolean;
-  /** Its records do not say: only what someone there tells us settles it. */
+  /** iswallet's records do not say: only what someone there tells us settles it. */
   needs_told: boolean;
 }
 

@@ -10,16 +10,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
 
 // What is wrong with money, in the console
 // (docs/operator-console.md#money-alarms): the alarms and jobs of
-// engine/moneywatch, and the payments stuck on their way out of people's
-// own wallets (stuck_payments.go). Settling one takes two people, and
-// iswallet's records decide how it ended, never they.
+// engine/moneywatch, and the stuck payments, people's and businesses'
+// (stuck_payments.go). Settling one takes two people, and the payment
+// company's records decide how it ended, never they.
 
 type opsMoneyAlarm struct {
 	ID         uuid.UUID         `json:"id"`
@@ -102,15 +101,18 @@ func (s *Server) opsMoneyJobs(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
 }
 
-// opsStuckPayment is a stuck payment as staff see it: what to match the
-// person's words to, and not whose it is.
+// opsStuckPayment is a stuck payment as staff see it: what to match what
+// someone wrote to. A person's says not whose it is; a business's names the
+// business, and never who was paid or what for.
 type opsStuckPayment struct {
-	Run        uuid.UUID `json:"run"`
-	Kind       string    `json:"kind"`
-	State      string    `json:"state"`
-	AmountKobo int64     `json:"amount_kobo"`
-	To         string    `json:"to"`
-	At         time.Time `json:"at"`
+	Run        uuid.UUID  `json:"run"`
+	Kind       string     `json:"kind"`
+	State      string     `json:"state"`
+	AmountKobo int64      `json:"amount_kobo"`
+	To         string     `json:"to"`
+	At         time.Time  `json:"at"`
+	Business   *uuid.UUID `json:"business,omitempty"`
+	Name       string     `json:"business_name,omitempty"`
 	// Settling is that someone asked to settle it, and that waits in Requests.
 	Settling bool `json:"settling"`
 }
@@ -134,12 +136,16 @@ func (s *Server) opsStuckPayments(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []opsStuckPayment{}
 	for _, x := range list {
-		out = append(out, opsStuckPayment{Run: x.Run, Kind: x.Kind, State: x.State, AmountKobo: x.AmountKobo, To: x.To, At: x.At, Settling: settling[x.Run.String()]})
+		p := opsStuckPayment{Run: x.Run, Kind: x.Kind, State: x.State, AmountKobo: x.AmountKobo, To: x.To, At: x.At, Name: x.Business, Settling: settling[x.Run.String()]}
+		if x.Business != "" {
+			p.Business = &x.Tenant
+		}
+		out = append(out, p)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"payments": out})
 }
 
-// opsStuckCheck asks iswallet what became of one. It changes nothing.
+// opsStuckCheck asks the payment company what became of one. It changes nothing.
 func (s *Server) opsStuckCheck(w http.ResponseWriter, r *http.Request) {
 	run, ok := opsID(w, r, "run", "stuck payment")
 	if !ok {
@@ -150,14 +156,14 @@ func (s *Server) opsStuckCheck(w http.ResponseWriter, r *http.Request) {
 		s.opsDataFail(w, r, stuckSaid(err))
 		return
 	}
-	if err := ops.Audit(r.Context(), s.Store.Pool, operatorFrom(r.Context()).Actor(), "payment.check", c.Tenant.String(), map[string]any{"run_id": run, "iswallet": c.Verdict}); err != nil {
+	if err := ops.Audit(r.Context(), s.Store.Pool, operatorFrom(r.Context()).Actor(), "payment.check", c.Tenant.String(), map[string]any{"run_id": run, "provider": c.Provider, "records": c.Verdict}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	// Whether it can be settled now, and whether that needs iswallet's word.
 	_, err = c.mayBeSettled("")
-	writeJSON(w, http.StatusOK, map[string]any{"verdict": c.Verdict, "says": c.Says, "settles": err == nil,
-		"needs_told": err != nil && c.Verdict == StuckOnItsWay})
+	writeJSON(w, http.StatusOK, map[string]any{"verdict": c.Verdict, "says": c.Says, "provider": c.Provider, "settles": err == nil,
+		"needs_told": err != nil && c.Verdict == StuckOnItsWay && c.wallet()})
 }
 
 // stuckSaid gives the refusals of stuck_payments.go as the console says
@@ -173,11 +179,14 @@ func stuckSaid(err error) error {
 type paymentSettle struct {
 	// Told is what someone at iswallet said, when its records do not say.
 	Told string `json:"told,omitempty"`
-	// Says is iswallet's answer when it was asked for, for whoever approves.
-	Says string `json:"says"`
+	// Says is the payment company's answer when it was asked for, for
+	// whoever approves.
+	Says     string `json:"says"`
+	Provider string `json:"provider,omitempty"`
+	Business string `json:"business,omitempty"`
 }
 
-// opsPaymentSettle settles a stuck payment with iswallet's answer at the
+// opsPaymentSettle settles a stuck payment with the company's answer at the
 // moment it is done, whatever it was before. The settlement has
 // transactions of its own, before the request's: were the request's to
 // fail, the payment is settled, recorded, and not found stuck again.
@@ -200,8 +209,8 @@ var opsPaymentSettle = opsRequestKind{title: "Settle a stuck payment", ask: ops.
 		if p.Told, err = c.mayBeSettled(p.Told); err != nil {
 			return "", "", nil, stuckSaid(err)
 		}
-		p.Says = c.Says
-		return run.String(), fmt.Sprintf("%s, %s to %s", c.Kind, invoicing.Naira(c.AmountKobo), c.To), p, nil
+		p.Says, p.Provider, p.Business = c.Says, c.Provider, c.Business
+		return run.String(), c.Name(), p, nil
 	},
 	do: func(s *Server, r *http.Request, _ pgx.Tx, _ func(uuid.UUID) error, q ops.Request) (func(map[string]any), error) {
 		run, err := uuid.Parse(q.Target)
@@ -216,5 +225,10 @@ var opsPaymentSettle = opsRequestKind{title: "Settle a stuck payment", ask: ops.
 		if err != nil {
 			return nil, stuckSaid(err)
 		}
-		return func(out map[string]any) { out["settled"] = c.Verdict }, nil
+		return func(out map[string]any) {
+			out["settled"] = c.Verdict
+			if c.Business != "" {
+				out["settled_for"] = c.Business
+			}
+		}, nil
 	}}

@@ -90,7 +90,12 @@ export function linkNote(email: string, link?: string, url?: string): string {
 }
 
 /** How a stuck payment was settled (api/stuck_payments.go). */
-export function settledWords(verdict: string): string {
+export function settledWords(verdict: string, business?: string): string {
+  if (business) {
+    if (verdict === "paid") return `Settled: it was paid. The owners of ${business} are told.`;
+    if (verdict === "not_paid") return `Settled: it was not paid. The owners of ${business} are told, and may pay again.`;
+    return "It goes on: Taskiem waits for the bank’s word again.";
+  }
   if (verdict === "paid") return "Settled: it was paid. The person is told.";
   if (verdict === "not_paid") return "Settled: the money is in their wallet. The person is told, and may try again.";
   return "It goes on: Taskiem waits for the bank’s word again, and the person is told when it comes.";
@@ -101,8 +106,8 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
   const act = useAction();
   const decide = (decision: "approve" | "refuse" | "withdraw", done: string) =>
     void act.run(async () => {
-      const out = await withStepUp<{ link?: string; link_url?: string; tell?: string; settled?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
-      if (out.settled) return onDone(settledWords(out.settled));
+      const out = await withStepUp<{ link?: string; link_url?: string; tell?: string; settled?: string; settled_for?: string }>(`ops.request.${decision}`, q.id, `/requests/${q.id}/${decision}`, { note: note.trim() });
+      if (out.settled) return onDone(settledWords(out.settled, out.settled_for));
       onDone(decision === "approve" ? out.tell ? `The account is deleted, but Taskiem could not write to them. Tell them yourself: ${out.tell}` : linkNote(q.target, out.link, out.link_url) : "");
     }, done);
   const roles = q.kind.startsWith("staff.") && Array.isArray(q.detail.roles) ? (q.detail.roles as string[]) : null;
@@ -128,7 +133,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "payment.settle" && (
         <p>
           {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}
-          When it was asked for: {String(q.detail.says)}. iswallet is asked again before it is settled.
+          When it was asked for: {String(q.detail.says)}. {String(q.detail.provider ?? "iswallet")} is asked again before it is settled.
         </p>
       )}
       {q.kind === "business.limit" && <p>{raiseWords(q.detail)}</p>}

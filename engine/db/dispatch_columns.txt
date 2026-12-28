@@ -2291,3 +2291,9 @@ signup_tries.outcome
 signup_tries.tries
 signup_tries.way
 signup_tries.who
+bill_payments.run_id
+receive_money.sweep_workflow_id
+receive_money.withdraw_workflow_id
+run_events.step_id
+run_events.type
+runs.workflow_id

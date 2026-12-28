@@ -55,7 +55,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Connector publishers | Yes | — | — | Yes | — | — | — |
 | Status page | Yes | View | View | View | Yes | — | — |
 | Voice figures | Yes | View | View | View | View | — | — |
-| [Money alarms](#money-alarms), and settling a payment stuck out of a person's wallet (two people) | Yes | — | Yes | — | — | — | — |
+| [Money alarms](#money-alarms), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
 | Money jobs | Yes | — | — | — | Yes | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
@@ -82,7 +82,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
-| Settle a payment stuck on its way out of a person's wallet ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
+| Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -215,7 +215,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
-| Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
+| Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
 | Voice | How voice commands do in real use, over 7, 30 or 90 days: how long from the end of speaking to the line on screen, in parts, and how many were recorded, asked about, not read, undone or put right, by area and by language. Counts and times only, never words or names ([voice §50](spec/voice.md#50-speed-and-how-it-does-in-real-use-as-built-vt11)). Read-only. | — |
 | Requests | What waits for a second person ([two people](#two-people)) | — |
 | Staff | Who works here and what they may do ([staff](#staff)) | `taskiem operators` |
@@ -242,7 +242,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | The reviewer list | Connectors to review |
 | Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
 | Owner, Support, Engineer | [Refunds](#find-an-order) businesses have owed customers for more than 3 days |
-| Owner, Finance | Open [money alarms](#money-alarms), and payments stuck on their way out of people's wallets |
+| Owner, Finance | Open [money alarms](#money-alarms), and stuck payments |
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
 | Owner, Support | Requests about people's data due within a week, and how many are late |
@@ -423,7 +423,7 @@ In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../ap
 What is wrong with money that only a person can put right. Three parts, each for who may deal with it:
 
 - **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money. Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money.
-- **Stuck on their way out of people's wallets** (Finance): withdrawals, payments and purchases whose end nobody knows. Each shows the amount, the bank with the account's last four digits, and when, to match to what the person wrote; never whose it is. **Ask iswallet** says what its records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. iswallet is asked again when it is done, so what it says then decides. Only when its records do not say may what someone there told us settle it ([the runbook](runbooks/stuck-withdrawals.md)).
+- **Stuck payments** (Finance): one queue of the payments whose end nobody knows, people's and businesses', the oldest first. A business's are its withdrawals and automatic sweeps to its own bank, payments to people, suppliers' bills, purchases, and what a workflow of its own paid. Each shows the amount, the bank with the account's last four digits, and when; a business's names the business, a person's not whose it is; never who was paid or what for. **Ask** says what the payment company's records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The company is asked again when it is done, so what it says then decides. Only for money out of a Taskiem wallet, when iswallet's records do not say, may what someone there told us settle it: a business asks its own payment company itself ([the runbook](runbooks/stuck-withdrawals.md)). It is in the business's log, and its owners are told.
 - **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
 
 In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../engine/moneywatch/moneywatch.go), [`api/stuck_payments.go`](../api/stuck_payments.go).

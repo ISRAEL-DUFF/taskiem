@@ -484,6 +484,26 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "ops.settled.title": {
+      "text": "A payment being checked is settled",
+      "reviewed": true,
+      "context": "Notice to a business's owners: Taskiem's staff found out how a payment of theirs that was stuck ended"
+    },
+    "ops.settled.paid": {
+      "text": "{amount} to {to} was paid. Taskiem checked with {provider}.",
+      "reviewed": true,
+      "context": "{amount} is a sum, or ops.settled.some; {to} a bank and its last digits; {provider} the payment company"
+    },
+    "ops.settled.not_paid": {
+      "text": "{amount} to {to} was not paid: {provider} has the money, or it came back. Check before you pay again.",
+      "reviewed": true,
+      "context": "As ops.settled.paid, when it was not paid"
+    },
+    "ops.settled.some": {
+      "text": "A payment",
+      "reviewed": true,
+      "context": "Stands for the amount in ops.settled.paid and ops.settled.not_paid when it is not known"
+    },
     "order.refund_remind.title": {
       "text": "Send customers their {paid} back",
       "reviewed": true,

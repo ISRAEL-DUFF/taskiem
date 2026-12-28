@@ -20,15 +20,15 @@ import (
 
 const paymentsUsage = `usage:
   taskiem payments stuck
-      list withdrawals, payments and purchases out of people's own wallets whose end nobody knows
+      list the withdrawals, payments and purchases, people's and businesses', whose end nobody knows
   taskiem payments check RUN
-      ask iswallet what became of one; changes nothing
+      ask the payment company what became of one; changes nothing
   taskiem payments settle RUN --note WHY [--iswallet-told-us paid|not-paid]
-      ask iswallet again and settle it with their answer; the person is told how it ended.
+      ask it again and settle it with its answer; the person, or the business's owners, are told.
       --iswallet-told-us is only for a payment iswallet took and whose own records do not say how
       it ended: what someone there told you, with who and when in the note
 Each settlement is recorded, with the note, in the person's and the platform's audit chains.
-A business settles its own payments, on the run's page. See docs/runbooks/stuck-withdrawals.md`
+A business can also settle one whose run still waits, on the run's page. See docs/runbooks/stuck-withdrawals.md`
 
 // stuckPayments is what the command needs of the server.
 type stuckPayments interface {
@@ -112,11 +112,11 @@ func parsePayments(args []string) (func(context.Context, stuckPayments, string, 
 		}
 		switch c.Verdict {
 		case api.StuckPaid:
-			fmt.Fprintln(w, "Settled: it was paid. The person is told.")
+			fmt.Fprintln(w, "Settled: it was paid. They are told.")
 		case api.StuckNotPaid:
-			fmt.Fprintln(w, "Settled: the money is in the wallet. The person is told, and may try again.")
+			fmt.Fprintln(w, "Settled: it was not paid, and the money is back. They are told, and may try again.")
 		default:
-			fmt.Fprintln(w, "It goes on: Taskiem waits for the bank's word again, and the person is told when it comes.")
+			fmt.Fprintln(w, "It goes on: Taskiem waits for the bank's word again, and they are told when it comes.")
 		}
 		return nil
 	}, nil
@@ -128,17 +128,21 @@ func listStuck(ctx context.Context, s stuckPayments, _ string, w io.Writer) erro
 		return fmt.Errorf("payments stuck: %w", err)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(w, "No payment from a person's own wallet is stuck.")
+		fmt.Fprintln(w, "No payment is stuck.")
 		return nil
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "RUN\tWHAT\tAMOUNT\tTO\tSINCE\tWHY")
+	fmt.Fprintln(tw, "RUN\tWHAT\tWHOSE\tAMOUNT\tTO\tSINCE\tWHY")
 	for _, x := range list {
 		amount := "-"
 		if x.AmountKobo > 0 {
 			amount = invoicing.Naira(x.AmountKobo)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", x.Run, x.Kind, amount, x.To, x.At.UTC().Format("2006-01-02 15:04"), stuckWhy(x.State))
+		whose := x.Business
+		if whose == "" {
+			whose = "a person"
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", x.Run, x.Kind, whose, amount, x.To, x.At.UTC().Format("2006-01-02 15:04"), stuckWhy(x.State))
 	}
 	return tw.Flush()
 }
@@ -151,5 +155,5 @@ func stuckWhy(state string) string {
 }
 
 func printStuck(w io.Writer, c *api.StuckCheck) {
-	fmt.Fprintf(w, "%s of %s to %s, %s (%s)\n%s.\n", c.Kind, invoicing.Naira(c.AmountKobo), c.To, c.At.UTC().Format(time.RFC1123), stuckWhy(c.State), c.Says)
+	fmt.Fprintf(w, "%s, %s (%s)\n%s.\n", c.Name(), c.At.UTC().Format(time.RFC1123), stuckWhy(c.State), c.Says)
 }

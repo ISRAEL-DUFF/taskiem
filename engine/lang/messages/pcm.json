@@ -454,6 +454,22 @@
       "reviewed": false,
       "same": true
     },
+    "ops.settled.title": {
+      "text": "Payment wey dem dey check don clear",
+      "reviewed": false
+    },
+    "ops.settled.paid": {
+      "text": "{amount} to {to} don pay. Taskiem check am with {provider}.",
+      "reviewed": false
+    },
+    "ops.settled.not_paid": {
+      "text": "{amount} to {to} no pay: di money dey with {provider}, or e don come back. Check before you pay again.",
+      "reviewed": false
+    },
+    "ops.settled.some": {
+      "text": "One payment",
+      "reviewed": false
+    },
     "order.refund_remind.title": {
       "text": "Return customers their {paid}",
       "reviewed": false

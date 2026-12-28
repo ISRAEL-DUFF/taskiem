@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/history"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
 
@@ -54,6 +56,10 @@ func (w *Worker) CheckReconcile(ctx context.Context, ref RunRef, step string) (*
 // ProviderAnswer is what the provider says now of a write a run sent.
 type ProviderAnswer struct {
 	ReconcileReport
+	// Provider is the provider's name: Paystack.
+	Provider string
+	// Channel is the connection it was sent on, as the money log names it.
+	Channel string
 	// RunStatus is the run's status when it was asked about.
 	RunStatus string
 	// Payout is the payment's output (payout_id, status and the rest), for
@@ -151,6 +157,7 @@ func (w *Worker) AskProvider(ctx context.Context, ref RunRef, step string) (*Pro
 	if spec.Idempotency != nil {
 		p.field = spec.Idempotency.Field
 	}
+	a.Provider, a.Channel = conn.Manifest.Name, conn.Manifest.ID+"/"+p.sched.Connection
 	rep := &a.ReconcileReport
 	*rep = ReconcileReport{Step: step, Connector: conn.Ref(), Action: p.sched.Action, Reconcile: spec.Reconcile}
 	creds, err := w.credentials(ctx, p)
@@ -227,7 +234,40 @@ func (w *Worker) RecordFoundPayoutTx(ctx context.Context, tx pgx.Tx, a *Provider
 	if a == nil || a.p == nil || !a.Found {
 		return nil
 	}
-	return w.recordPayout(ctx, tx, a.p, project(a.p, completedEvent(a.p.c, a.raw, true)))
+	ev := project(a.p, completedEvent(a.p.c, a.raw, true))
+	if err := w.recordPayout(ctx, tx, a.p, ev); err != nil {
+		return err
+	}
+	return w.keepWalletTransfer(ctx, tx, a.p, ev)
+}
+
+// RecordEndedPayoutTx writes the money log entry of a payout whose run
+// ended before anyone knew: that it was paid, or that it came back. It is
+// what the provider's own event would have written, so that event, if it
+// ever comes, is the same entry.
+func (w *Worker) RecordEndedPayoutTx(ctx context.Context, tx pgx.Tx, a *ProviderAnswer, paid bool) error {
+	if a == nil || a.p == nil || !a.Found || a.Payout == nil || a.p.sched.Capability == nil {
+		return errors.New("the provider has no record of the payout")
+	}
+	if w.Store.MoneyLog == nil {
+		return errors.New("no money log")
+	}
+	channel, err := w.Store.MoneyLog.Channel(ctx, tx, a.p.c.tenant, a.p.env, a.p.conn.Manifest.ID, a.p.sched.Connection)
+	if err != nil {
+		return err
+	}
+	in, _ := a.p.sched.Capability.Input.(map[string]any)
+	out := maps.Clone(a.Payout)
+	out["status"] = "settled"
+	e, ok := moneylog.FromPayout(channel, in, out)
+	if !ok {
+		return errors.New("the provider's record names no payout")
+	}
+	if !paid {
+		e.Status, e.Event, e.FeeKobo = "failed", "payout.failed", nil
+	}
+	_, _, err = w.Store.MoneyLog.RecordTx(ctx, tx, a.p.c.tenant, e)
+	return err
 }
 
 // MaskPersonal returns a copy of v with the personal values the detectors
