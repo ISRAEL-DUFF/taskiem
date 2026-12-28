@@ -3032,6 +3032,174 @@
       "text": "Yóò parí ní {time}.",
       "reviewed": false
     },
+    "button.send_order": {
+      "text": "Fi ọja-ibere ránṣẹ́",
+      "reviewed": false
+    },
+    "button.send_both": {
+      "text": "Fi méjèèjì ránṣẹ́",
+      "reviewed": false
+    },
+    "button.send_all": {
+      "text": "Fi gbogbo rẹ̀ ránṣẹ́",
+      "reviewed": false
+    },
+    "button.pay_now": {
+      "text": "San nísinsìnyí",
+      "reviewed": false
+    },
+    "button.pay_later": {
+      "text": "San nígbà mìíràn",
+      "reviewed": false
+    },
+    "button.pay_wallet": {
+      "text": "San láti wallet",
+      "reviewed": false
+    },
+    "button.open_taskiem": {
+      "text": "Ṣí Taskiem",
+      "reviewed": false
+    },
+    "wa.order.ask": {
+      "text": "Ọja-ibere {reference} láti ọ̀dọ̀ *{supplier}*: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_about": {
+      "text": "Ọja-ibere {reference} láti ọ̀dọ̀ *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_now": {
+      "text": "Ẹ ó san tí wọ́n bá ti gbà á. Ṣé kí a fi ránṣẹ́ sí wọn?",
+      "reviewed": false
+    },
+    "wa.order.ask_choice": {
+      "text": "*San nísinsìnyí*: tí wọ́n bá ti gbà á.\n*San nígbà mìíràn*: {terms}\n\nBáwo ni ẹ ṣe máa san?",
+      "reviewed": false
+    },
+    "wa.order.ask_later": {
+      "text": "Ẹ ó san nígbà mìíràn: {terms} Ṣé kí a fi ránṣẹ́ sí wọn?",
+      "reviewed": false
+    },
+    "wa.order.later_in": {
+      "text": "láàárín {days}.",
+      "reviewed": false
+    },
+    "wa.order.later_left": {
+      "text": "Ó ku {left} tí ẹ lè lò.",
+      "reviewed": false
+    },
+    "wa.order.later_bill": {
+      "text": "bíìlì náà ń bọ̀ pẹ̀lú ọja-ibere náà.",
+      "reviewed": false
+    },
+    "wa.order.later_over": {
+      "text": "{left} ló kù, ọja-ibere yìí sì ju ìyẹn lọ, nítorí náà yóò dúró de {supplier}.",
+      "reviewed": false
+    },
+    "wa.order.ask_new": {
+      "text": "Ẹ kò tíì so pọ̀, nítorí náà iye owó ṣọ́ọ̀bù ni, ẹ ó san tí wọ́n bá ti gbà á. Wọn yóò rí orúkọ iṣẹ́ yín àti ọja-ibere yìí. Ṣé kí a fi ránṣẹ́ sí wọn?",
+      "reviewed": false
+    },
+    "wa.order.sent_now": {
+      "text": "A ti fi {reference} ránṣẹ́ sí {supplier}. A ó sọ fún yín tí wọ́n bá gbà á.",
+      "reviewed": false
+    },
+    "wa.order.sent_later": {
+      "text": "A ti fi {reference} ránṣẹ́ sí {supplier}, {when}. A ó sọ fún yín tí wọ́n bá gbà á.",
+      "reviewed": false
+    },
+    "wa.order.when_days": {
+      "text": "láti san láàárín {days}",
+      "reviewed": false
+    },
+    "wa.order.when_later": {
+      "text": "láti san nígbà mìíràn",
+      "reviewed": false
+    },
+    "wa.order.which_shop": {
+      "text": "{name} wo?",
+      "reviewed": false
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* kò gba ọja-ibere lọ́wọ́lọ́wọ́.",
+      "reviewed": false
+    },
+    "wa.mention.list": {
+      "text": "Ọja-ibere {count}, ọ̀kan fún iṣẹ́ kọ̀ọ̀kan:\n{orders}",
+      "reviewed": false
+    },
+    "wa.mention.all_now": {
+      "text": "Ẹ ó san ọ̀kọ̀ọ̀kan tí wọ́n bá ti gbà á. Ṣé kí a fi wọ́n ránṣẹ́?",
+      "reviewed": false
+    },
+    "wa.mention.can_later": {
+      "text": "Ẹ lè san owó {name} nígbà mìíràn: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.is_now": {
+      "text": "A ó san owó {name} tí wọ́n bá ti gbà á.",
+      "reviewed": false
+    },
+    "wa.mention.is_later": {
+      "text": "A ó san owó {name} nígbà mìíràn: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.how_pay": {
+      "text": "Báwo ni ẹ ṣe máa san owó {names}?",
+      "reviewed": false
+    },
+    "wa.mention.send_them": {
+      "text": "Ṣé kí a fi wọ́n ránṣẹ́?",
+      "reviewed": false
+    },
+    "wa.order.choose_reminder": {
+      "text": "Fèsì *san nísinsìnyí*, *san nígbà mìíràn* tàbí *fagilé*.",
+      "reviewed": false
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} kò gbà kí ẹ san nígbà mìíràn.",
+      "reviewed": false
+    },
+    "wa.order.no_now": {
+      "text": "Ẹ tan Money nínú Taskiem láti san owó ọja-ibere nísinsìnyí.",
+      "reviewed": false
+    },
+    "wa.mention.is_new": {
+      "text": "Ẹ kò tíì so pọ̀ mọ́ {name}: iye owó ṣọ́ọ̀bù ni, ẹ ó san tí wọ́n bá ti gbà á. Wọn yóò rí orúkọ iṣẹ́ yín àti ọja-ibere yìí.",
+      "reviewed": false
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} sí *{supplier}*, {when}",
+      "reviewed": false
+    },
+    "wa.order.wallet": {
+      "text": "{amount} sí *{supplier}*, láti inú wallet yín. Ẹ ṣí Taskiem láti tẹ PIN yín. Ẹ má ṣe fi PIN yín ránṣẹ́ síbí láé.",
+      "reviewed": false
+    },
+    "wa.order.pay_asked": {
+      "text": "A ti sọ fún {names} láti san owó ọja-ibere yìí.",
+      "reviewed": false
+    },
+    "wa.order.pay_over": {
+      "text": "Ọja-ibere {reference} kò dúró de ìsanwó mọ́.",
+      "reviewed": false
+    },
+    "wa.order.pay_soon": {
+      "text": "Bíìlì {reference} ń bọ̀. Ẹ tún gbìyànjú ní ìṣẹ́jú kan.",
+      "reviewed": false
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* ti gba ọja-ibere yín {reference}. A ti sọ fún {names} láti san {amount}, kí ó tó di {by}.",
+      "reviewed": false
+    },
+    "bill.transfer.order": {
+      "text": "Fi *{amount}* ránṣẹ́ sí:\n\n*{number}*\n{bank}\n{name}\n\nFún ọja-ibere yìí nìkan ni.{good} A ó sọ fún yín tó bá dé.",
+      "reviewed": false
+    },
+    "bill.transfer.title": {
+      "text": "San {reference} nípa ìfowóránṣẹ́",
+      "reviewed": false
+    },
     "wa.pay.day": {
       "text": "ọjọ́ 1",
       "reviewed": false

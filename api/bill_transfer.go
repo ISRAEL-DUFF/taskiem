@@ -404,7 +404,7 @@ func (s *Server) billTransferAnswered(ctx context.Context, q invoicing.Request, 
 	}
 	if !ok {
 		if tell != uuid.Nil {
-			s.tellAbout(ctx, buyer, []uuid.UUID{tell}, "bill:"+bill.String(), "Pay "+ref+" by transfer", problem, nil, nil)
+			s.tellAboutIn(ctx, buyer, []uuid.UUID{tell}, "bill:"+bill.String(), "/bills/"+bill.String(), func(l lang.Tag) (string, string) { return tr(l, "bill.transfer.title", "reference", ref), problem }, nil, nil)
 		}
 		return nil
 	}
@@ -416,8 +416,15 @@ func (s *Server) billTransferAnswered(ctx context.Context, q invoicing.Request, 
 	}
 	s.billCards(ctx, link, q.Tenant, buyer, ref, "transfer", false, &amount, until)
 	if tell != uuid.Nil && a.AccountNumber != "" {
-		s.tellAbout(ctx, buyer, []uuid.UUID{tell}, "bill:"+bill.String(), "Pay "+ref+" by transfer",
-			transferWords(lang.EN, ref, a.AmountKobo, a.BankName, a.AccountNumber, a.AccountName, a.ExpiresAt), nil, nil)
+		var order bool // to be paid now
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT pay_by IS NOT NULL FROM bills WHERE tenant_id = $1 AND id = $2`, buyer, bill).Scan(&order)
+		}); err != nil {
+			return err
+		}
+		s.tellAboutIn(ctx, buyer, []uuid.UUID{tell}, "bill:"+bill.String(), "/bills/"+bill.String(), func(l lang.Tag) (string, string) {
+			return tr(l, "bill.transfer.title", "reference", ref), transferWordsOf(l, order, ref, a.AmountKobo, a.BankName, a.AccountNumber, a.AccountName, a.ExpiresAt)
+		}, nil, nil)
 	}
 	return nil
 }
@@ -432,12 +439,23 @@ func transferWords(l lang.Tag, ref string, amount int64, bank, number, name stri
 		to += ", " + name
 	}
 	good := ""
-	if until != nil {
-		if m := int(time.Until(*until).Round(time.Minute) / time.Minute); m > 0 {
-			good = " " + tr(l, "bill.transfer.good_for", "minutes", strconv.Itoa(m))
-		}
+	if m := goodFor(l, until); m != "" {
+		good = " " + m
 	}
 	return tr(l, "bill.transfer.send", "amount", invoicing.Naira(amount), "to", whatsapp.SafeText(to), "reference", ref) + good + " " + tr(l, "bill.transfer.next")
+}
+
+// goodFor says how long an account number lasts from now; "" when no time
+// is known.
+func goodFor(l lang.Tag, until *time.Time) string {
+	if until == nil {
+		return ""
+	}
+	m := int(time.Until(*until).Round(time.Minute) / time.Minute)
+	if m <= 0 {
+		return ""
+	}
+	return tr(l, "bill.transfer.good_for", "minutes", strconv.Itoa(m))
 }
 
 // waPayBill answers "pay INV-0042" in a chat: the bill's account number in
@@ -446,29 +464,35 @@ func (s *Server) waPayBill(ctx context.Context, c *chat, ref string) (bool, erro
 	if !c.p.Can(PermInvoiceManage) {
 		return true, c.say(ctx, s, c.t("bill.denied", "org", c.tenant.Name))
 	}
+	return true, s.sayBillTransfer(ctx, c, c.tenant.ID, c.p, ref)
+}
+
+// sayBillTransfer says the account number for a bill of tenant, asking for
+// one when none is open.
+func (s *Server) sayBillTransfer(ctx context.Context, c *chat, tenant uuid.UUID, p *Principal, ref string) error {
 	var out billWithWays
 	var asked bool
-	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		var err error
-		out, asked, err = s.askTransferTx(ctx, tx, c.p, ref, false, c.p.UserID)
+		out, asked, err = s.askTransferTx(ctx, tx, p, ref, false, p.UserID)
 		return err
 	})
 	var pr payRefused
 	var oo *links.OtherOffError
 	switch {
 	case errors.Is(err, links.ErrNotFound):
-		return true, c.say(ctx, s, c.t("bill.not_found", "reference", whatsapp.SafeText(ref)))
+		return c.say(ctx, s, c.t("bill.not_found", "reference", whatsapp.SafeText(ref)))
 	case errors.Is(err, links.ErrAmbiguous):
-		return true, c.say(ctx, s, whatsapp.SafeText(strings.TrimPrefix(err.Error(), links.ErrAmbiguous.Error()+": ")))
+		return c.say(ctx, s, whatsapp.SafeText(strings.TrimPrefix(err.Error(), links.ErrAmbiguous.Error()+": ")))
 	case errors.As(err, &pr):
-		return true, c.say(ctx, s, whatsapp.SafeText(pr.msg))
+		return c.say(ctx, s, whatsapp.SafeText(pr.msg))
 	case errors.As(err, &oo):
-		return true, c.say(ctx, s, c.t("bill.transfer.off"))
+		return c.say(ctx, s, c.t("bill.transfer.off"))
 	case err != nil:
-		return true, err
+		return err
 	}
 	if t := out.Transfer; !asked && t != nil && t.State == "open" {
-		return true, c.say(ctx, s, transferWords(c.lang.Tag, out.Reference, t.AmountKobo, t.BankName, t.AccountNumber, t.AccountName, t.ExpiresAt))
+		return c.say(ctx, s, transferWordsOf(c.lang.Tag, out.PayBy != nil, out.Reference, t.AmountKobo, t.BankName, t.AccountNumber, t.AccountName, t.ExpiresAt))
 	}
-	return true, c.say(ctx, s, c.t("bill.transfer.asking", "reference", out.Reference))
+	return c.say(ctx, s, c.t("bill.transfer.asking", "reference", out.Reference))
 }

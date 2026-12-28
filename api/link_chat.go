@@ -439,7 +439,7 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusTooManyRequests, "slow down: a moment between messages")
 				return
 			}
-			msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil)
+			msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil, uuid.Nil)
 			if err != nil {
 				s.fail(w, r, err)
 				return

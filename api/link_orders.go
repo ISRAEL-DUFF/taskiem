@@ -1190,6 +1190,10 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 				words, note = "order.link.seller_countered", deal
 			}
 		}
+		if words == "order.link.to_pay" {
+			s.tellToPay(ctx, told, pay, link, sent) // chat_order_pay.go
+			return
+		}
 		s.tellHoldersSent(ctx, told.Tenant, perms, "order:"+told.Reference+":"+told.Event, link, func(l lang.Tag) (string, string) {
 			n := whatsapp.SafeText(note)
 			if told.Event == "ordered" && pay != nil {
@@ -1235,16 +1239,18 @@ func orderButtons(l lang.Tag, t links.Told) []whatsapp.Button {
 func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error {
 	step, idText, _ := strings.Cut(strings.TrimPrefix(reply, orderPrefix), ":")
 	id, err := uuid.Parse(idText)
-	if err != nil || !slices.Contains([]string{links.StepAccept, links.StepDecline, "all_came", "accept_change"}, step) {
+	if err != nil || !slices.Contains([]string{links.StepAccept, links.StepDecline, "all_came", "accept_change", payByTransfer, payFromWallet}, step) {
 		return c.say(ctx, s, c.t("order.link.gone"))
 	}
 	tenants := append([]tenantRef{c.tenant}, slices.DeleteFunc(slices.Clone(c.tenants), func(t tenantRef) bool { return t.ID == c.tenant.ID })...)
 	for _, t := range tenants {
 		var ref string
+		var bought stock.Purchase
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) error {
-			if step == "all_came" || step == "accept_change" {
-				x, err := stock.PurchaseTx(ctx, tx, t.ID, id, false)
-				ref = x.Reference
+			if step != links.StepAccept && step != links.StepDecline {
+				var err error
+				bought, err = stock.PurchaseTx(ctx, tx, t.ID, id, false)
+				ref = bought.Reference
 				return err
 			}
 			o, err := links.GetOrderTx(ctx, tx, id.String(), false)
@@ -1254,6 +1260,9 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 			continue
 		} else if err != nil {
 			return err
+		}
+		if step == payByTransfer || step == payFromWallet {
+			return s.waOrderPayPress(ctx, c, t, step, bought) // chat_order_pay.go
 		}
 		perm := PermOrders
 		switch step {

@@ -3031,6 +3031,174 @@
       "text": "Ọ ga-agwụ {time}.",
       "reviewed": false
     },
+    "button.send_order": {
+      "text": "Zipu ọda",
+      "reviewed": false
+    },
+    "button.send_both": {
+      "text": "Zipu ha abụọ",
+      "reviewed": false
+    },
+    "button.send_all": {
+      "text": "Zipu ha niile",
+      "reviewed": false
+    },
+    "button.pay_now": {
+      "text": "Kwụọ ugbu a",
+      "reviewed": false
+    },
+    "button.pay_later": {
+      "text": "Kwụọ ma emechaa",
+      "reviewed": false
+    },
+    "button.pay_wallet": {
+      "text": "Were wallet kwụọ",
+      "reviewed": false
+    },
+    "button.open_taskiem": {
+      "text": "Mepee Taskiem",
+      "reviewed": false
+    },
+    "wa.order.ask": {
+      "text": "Ọda {reference} si *{supplier}*: {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_about": {
+      "text": "Ọda {reference} si *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": false
+    },
+    "wa.order.ask_now": {
+      "text": "Ị ga-akwụ mgbe ha nabatara. Zigara ha ya?",
+      "reviewed": false
+    },
+    "wa.order.ask_choice": {
+      "text": "*Kwụọ ugbu a*: mgbe ha nabatara.\n*Kwụọ ma emechaa*: {terms}\n\nKedu ka ị ga-esi kwụọ?",
+      "reviewed": false
+    },
+    "wa.order.ask_later": {
+      "text": "Ị ga-akwụ ma emechaa: {terms} Zigara ha ya?",
+      "reviewed": false
+    },
+    "wa.order.later_in": {
+      "text": "n’ime {days}.",
+      "reviewed": false
+    },
+    "wa.order.later_left": {
+      "text": "I ka nwere {left} ị ga-eji.",
+      "reviewed": false
+    },
+    "wa.order.later_bill": {
+      "text": "bill ahụ na-eso ọda ahụ.",
+      "reviewed": false
+    },
+    "wa.order.later_over": {
+      "text": "i nwere {left} fọdụrụ, ọda a karịrị ya, ya mere ọ ga-eche {supplier}.",
+      "reviewed": false
+    },
+    "wa.order.ask_new": {
+      "text": "Unu ejikọbeghị, ya mere ọ bụ ọnụahịa ụlọ ahịa, a ga-akwụ mgbe ha nabatara. Ha ga-ahụ aha azụmahịa gị na ọda a. Zigara ha ya?",
+      "reviewed": false
+    },
+    "wa.order.sent_now": {
+      "text": "Ezigala {reference} nye {supplier}. A ga-agwa gị mgbe ha nabatara.",
+      "reviewed": false
+    },
+    "wa.order.sent_later": {
+      "text": "Ezigala {reference} nye {supplier}, {when}. A ga-agwa gị mgbe ha nabatara.",
+      "reviewed": false
+    },
+    "wa.order.when_days": {
+      "text": "ị ga-akwụ n’ime {days}",
+      "reviewed": false
+    },
+    "wa.order.when_later": {
+      "text": "ị ga-akwụ ma emechaa",
+      "reviewed": false
+    },
+    "wa.order.which_shop": {
+      "text": "Kedu {name}?",
+      "reviewed": false
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* anaghị anabata ọda ugbu a.",
+      "reviewed": false
+    },
+    "wa.mention.list": {
+      "text": "Ọda {count}, otu maka azụmahịa ọ bụla:\n{orders}",
+      "reviewed": false
+    },
+    "wa.mention.all_now": {
+      "text": "Ị ga-akwụ nke ọ bụla mgbe ha nabatara. Zipu ha?",
+      "reviewed": false
+    },
+    "wa.mention.can_later": {
+      "text": "Ị nwere ike ịkwụ {name} ma emechaa: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.is_now": {
+      "text": "A ga-akwụ {name} mgbe ha nabatara.",
+      "reviewed": false
+    },
+    "wa.mention.is_later": {
+      "text": "A ga-akwụ {name} ma emechaa: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.how_pay": {
+      "text": "Kedu ka ị ga-esi kwụọ {names}?",
+      "reviewed": false
+    },
+    "wa.mention.send_them": {
+      "text": "Zipu ha?",
+      "reviewed": false
+    },
+    "wa.order.choose_reminder": {
+      "text": "Zaa *kwụọ ugbu a*, *kwụọ ma emechaa* maọbụ *kagbuo*.",
+      "reviewed": false
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} anaghị ekwe ka ị kwụọ ma emechaa.",
+      "reviewed": false
+    },
+    "wa.order.no_now": {
+      "text": "Gbanye Money na Taskiem ka ị kwụọ ụgwọ ọda ugbu a.",
+      "reviewed": false
+    },
+    "wa.mention.is_new": {
+      "text": "Gị na {name} ejikọbeghị: ọnụahịa ụlọ ahịa, a na-akwụ mgbe ha nabatara. Ha ga-ahụ aha azụmahịa gị na ọda a.",
+      "reviewed": false
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} nye *{supplier}*, {when}",
+      "reviewed": false
+    },
+    "wa.order.wallet": {
+      "text": "{amount} nye *{supplier}*, site na wallet gị. Mepee Taskiem tinye PIN gị. Ezigala PIN gị ebe a mgbe ọ bụla.",
+      "reviewed": false
+    },
+    "wa.order.pay_asked": {
+      "text": "A gwara {names} ka ọ kwụọ ụgwọ ọda a.",
+      "reviewed": false
+    },
+    "wa.order.pay_over": {
+      "text": "Ọda {reference} anaghị echezi ịkwụ ụgwọ.",
+      "reviewed": false
+    },
+    "wa.order.pay_soon": {
+      "text": "Bill nke {reference} na-abịa. Nwaa ọzọ n’otu nkeji.",
+      "reviewed": false
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* anabatala ọda gị {reference}. A gwara {names} ka ọ kwụọ {amount}, tupu {by}.",
+      "reviewed": false
+    },
+    "bill.transfer.order": {
+      "text": "Zipu *{amount}* na:\n\n*{number}*\n{bank}\n{name}\n\nỌ bụ maka ọda a naanị.{good} A ga-agwa gị mgbe ọ rutere.",
+      "reviewed": false
+    },
+    "bill.transfer.title": {
+      "text": "Kwụọ {reference} site na nnyefe ego",
+      "reviewed": false
+    },
     "wa.pay.day": {
       "text": "ụbọchị 1",
       "reviewed": false

@@ -17304,6 +17304,10 @@ paths:
                 reply:
                   type: string
                   maxLength: 2048
+                'on':
+                  type: string
+                  format: uuid
+                  description: 'With reply, the message whose slip it answers (TaskiemMessage''s purchase): the press is not kept as a message of the person''s, the answer starts with that message as it stands now, and only what the slip does not show is said'
       responses:
         '200':
           description: What was said, and Taskiem's answer
@@ -73756,6 +73760,8 @@ components:
           description: 'With order_ref, the step: accept, decline, ready, dispatched, delivered, cancel or offered (others may come)'
         approval:
           $ref: '#/components/schemas/TaskiemApproval'
+        purchase:
+          $ref: '#/components/schemas/TaskiemPurchase'
         voice:
           type: object
           additionalProperties: false
@@ -73796,6 +73802,77 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskiemPurchase:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: 'On a message about orders to other businesses, the slip it is drawn as in place of its words, as the orders stand when the chat is read'
+      properties:
+        kind:
+          type: string
+          enum: [confirm, pay, which]
+          description: 'What it asks: confirm, orders just written, to send; pay, one the seller accepted, to pay; which, which of several businesses of a name is meant'
+        answer:
+          type: string
+          description: 'While orders just written wait to be sent: sent as reply, with `on` the message''s id, it sends them as each is paid when nobody says (its default); with how they are paid after a colon (`…:now`, `…:later`, or one for each order in their order, `…:now,later`), so. `cancel` leaves them. None once answered'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskiemPurchaseOrder'
+        shops:
+          type: array
+          description: The businesses to pick from (which)
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              id:
+                type: string
+                description: 'Sent as reply, with the name as text, it picks this one; none once the question is answered'
+              name:
+                type: string
+              area:
+                type: string
+    TaskiemPurchaseOrder:
+      type: object
+      additionalProperties: false
+      required: [order, state, connected, may_pay]
+      properties:
+        order:
+          $ref: '#/components/schemas/PurchaseOrder'
+        state:
+          type: string
+          enum: [drafted, sent, to_pay, paid, declined, cancelled]
+          description: 'Where it stands: drafted (written, and not sent while no answer is waited for), sent, to_pay (accepted, to be paid now), paid (paid now), declined or cancelled'
+        business_link:
+          type: string
+          format: uuid
+          description: The link to the business on Taskiem it is to; none for a supplier not on Taskiem
+        connected:
+          type: boolean
+          description: Connected with that business; else it is ordered at shop prices, paid once accepted
+        category:
+          type: string
+        area:
+          type: string
+        deliver_to:
+          type: string
+          description: Where it is delivered, when the business said where
+        ordered_by:
+          type: string
+          description: Who else in the business wrote it, by first name
+        reorder:
+          type: boolean
+          description: A ready-made tool wrote it
+        may_pay:
+          type: boolean
+          description: The person may pay the business's bills
+        asked:
+          type: array
+          items:
+            type: string
+          description: When they may not, the first names of those who are asked to pay
     TaskiemApproval:
       type: object
       additionalProperties: false

@@ -3384,6 +3384,216 @@
       "reviewed": true,
       "context": "When the approval request ends; {time} is like: 08:00 tomorrow."
     },
+    "button.send_order": {
+      "text": "Send order",
+      "reviewed": true,
+      "context": "A button that sends an order to the business it is for. At most 20 characters."
+    },
+    "button.send_both": {
+      "text": "Send both",
+      "reviewed": true,
+      "context": "A button that sends two orders, one to each business. At most 20 characters."
+    },
+    "button.send_all": {
+      "text": "Send all",
+      "reviewed": true,
+      "context": "A button that sends several orders, one to each business. At most 20 characters."
+    },
+    "button.pay_now": {
+      "text": "Pay now",
+      "reviewed": true,
+      "context": "A button: pay for the order as soon as the seller accepts it. At most 20 characters."
+    },
+    "button.pay_later": {
+      "text": "Pay later",
+      "reviewed": true,
+      "context": "A button: pay for the order later, on credit the seller gives. At most 20 characters."
+    },
+    "button.pay_wallet": {
+      "text": "Pay from wallet",
+      "reviewed": true,
+      "context": "A button: pay from the Taskiem wallet. At most 20 characters."
+    },
+    "button.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": true,
+      "context": "A button that opens Taskiem. At most 20 characters."
+    },
+    "wa.order.ask": {
+      "text": "Order {reference} from *{supplier}*: {items}, {total}.",
+      "reviewed": true,
+      "context": "An order just written in chat, before it is sent; what follows says how it is paid."
+    },
+    "wa.order.ask_about": {
+      "text": "Order {reference} from *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": true,
+      "context": "The same, from a business not connected yet; {about} is what it sells and where: Food and drinks, Yaba, Lagos."
+    },
+    "wa.order.ask_now": {
+      "text": "You pay once they accept. Send it to them?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when it is paid as soon as the seller accepts it."
+    },
+    "wa.order.ask_choice": {
+      "text": "*Pay now*: once they accept.\n*Pay later*: {terms}\n\nHow will you pay?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when the seller lets the business pay later; {terms} is like: in 14 days. You have ₦620,000 left to use."
+    },
+    "wa.order.ask_later": {
+      "text": "You pay later: {terms} Send it to them?",
+      "reviewed": true,
+      "context": "Asked before an order is sent, when it can only be paid later; {terms} is like: in 14 days. You have ₦620,000 left to use."
+    },
+    "wa.order.later_in": {
+      "text": "in {days}.",
+      "reviewed": true,
+      "context": "How long the business has to pay; {days} is like: 14 days."
+    },
+    "wa.order.later_left": {
+      "text": "You have {left} left to use.",
+      "reviewed": true,
+      "context": "What is left of the credit the seller gives the business."
+    },
+    "wa.order.later_bill": {
+      "text": "the bill comes with the order.",
+      "reviewed": true,
+      "context": "Paying later, when the seller set no days and no limit."
+    },
+    "wa.order.later_over": {
+      "text": "you have {left} left and this order is over that, so it waits for {supplier}.",
+      "reviewed": true,
+      "context": "Paying later, when the order is more than what is left of the credit the seller gives."
+    },
+    "wa.order.ask_new": {
+      "text": "You are not connected yet, so it is at shop prices, paid once they accept. They see your business's name and this order. Send it to them?",
+      "reviewed": true,
+      "context": "Asked before the first order goes to a business on Taskiem this one is not connected with."
+    },
+    "wa.order.sent_now": {
+      "text": "Sent {reference} to {supplier}. You are told when they accept.",
+      "reviewed": true,
+      "context": "An order sent to a business on Taskiem."
+    },
+    "wa.order.sent_later": {
+      "text": "Sent {reference} to {supplier}, {when}. You are told when they accept.",
+      "reviewed": true,
+      "context": "An order sent to a business on Taskiem; {when} is like: to pay in 14 days."
+    },
+    "wa.order.when_days": {
+      "text": "to pay in {days}",
+      "reviewed": true,
+      "context": "Inside a sentence about an order sent; {days} is like: 14 days."
+    },
+    "wa.order.when_later": {
+      "text": "to pay later",
+      "reviewed": true,
+      "context": "Inside a sentence about an order sent on credit."
+    },
+    "wa.order.which_shop": {
+      "text": "Which {name}?",
+      "reviewed": true,
+      "context": "Several businesses on Taskiem have a name like the one typed; they are listed below."
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* is not taking orders right now.",
+      "reviewed": true,
+      "context": "A business found by name on Taskiem that takes no orders now."
+    },
+    "wa.mention.list": {
+      "text": "{count} orders, one for each business:\n{orders}",
+      "reviewed": true,
+      "context": "Several orders just written, before they are sent; what follows says how they are paid."
+    },
+    "wa.mention.all_now": {
+      "text": "You pay for each once they accept. Send them?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent, all paid as soon as each seller accepts."
+    },
+    "wa.mention.can_later": {
+      "text": "You can pay {name} later: {terms}.",
+      "reviewed": true,
+      "context": "Of several orders, one whose seller gives credit; {terms} is like: 14 days, ₦620,000 left."
+    },
+    "wa.mention.is_now": {
+      "text": "{name} is paid once they accept.",
+      "reviewed": true,
+      "context": "Of several orders, one paid as soon as its seller accepts."
+    },
+    "wa.mention.is_later": {
+      "text": "{name} is paid later: {terms}.",
+      "reviewed": true,
+      "context": "Of several orders, one that can only be paid later."
+    },
+    "wa.mention.how_pay": {
+      "text": "How will you pay {names}?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent; {names} are the sellers that give credit."
+    },
+    "wa.mention.send_them": {
+      "text": "Send them?",
+      "reviewed": true,
+      "context": "Asked before several orders are sent."
+    },
+    "wa.order.choose_reminder": {
+      "text": "Reply *pay now*, *pay later* or *cancel*.",
+      "reviewed": true,
+      "context": "Said when the answer to how an order is paid was not understood; keep the three words as a person may type them."
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} does not let you pay later.",
+      "reviewed": true,
+      "context": "Pay later typed for an order whose seller gives no credit."
+    },
+    "wa.order.no_now": {
+      "text": "Turn on Money in Taskiem to pay for an order now.",
+      "reviewed": true,
+      "context": "Pay now typed by a business that does not use the Money part of Taskiem."
+    },
+    "wa.mention.is_new": {
+      "text": "You are not connected with {name} yet: shop prices, paid once they accept. They see your business's name and this order.",
+      "reviewed": true,
+      "context": "Of several orders, one to a business this one is not connected with yet."
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} to *{supplier}*, {when}",
+      "reviewed": true,
+      "context": "One of several orders sent; {when} is like: to pay in 14 days."
+    },
+    "wa.order.wallet": {
+      "text": "{amount} to *{supplier}*, from your wallet. Open Taskiem to put in your PIN. Never send your PIN here.",
+      "reviewed": true,
+      "context": "Pay from wallet pressed on WhatsApp or Telegram: the PIN is only ever typed in Taskiem."
+    },
+    "wa.order.pay_asked": {
+      "text": "{names} is asked to pay for this order.",
+      "reviewed": true,
+      "context": "Said to someone who may not pay for the business; {names} are who can."
+    },
+    "wa.order.pay_over": {
+      "text": "Order {reference} is not waiting to be paid any more.",
+      "reviewed": true,
+      "context": "Pay pressed on an order paid already, or cancelled."
+    },
+    "wa.order.pay_soon": {
+      "text": "The bill for {reference} is on its way. Try again in a minute.",
+      "reviewed": true,
+      "context": "Pay pressed a moment before the bill of an accepted order arrives."
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* accepted your order {reference}. {names} is asked to pay {amount}, by {by}.",
+      "reviewed": true,
+      "context": "To someone who ordered but may not pay; {names} are who can."
+    },
+    "bill.transfer.order": {
+      "text": "Send *{amount}* to:\n\n*{number}*\n{bank}\n{name}\n\nIt is for this order only.{good} You are told when it lands.",
+      "reviewed": true,
+      "context": "An account number made for paying one order; {good} is empty, or a sentence starting with a space: It works for 30 minutes."
+    },
+    "bill.transfer.title": {
+      "text": "Pay {reference} by transfer",
+      "reviewed": true,
+      "context": "The title of the message with the account number to pay a bill or an order into."
+    },
     "wa.pay.day": {
       "text": "1 day",
       "reviewed": true,
@@ -10050,7 +10260,7 @@
       "context": "The buyer's payment for its order arrived; the seller prepares it"
     },
     "order.link.paid": {
-      "text": "*{from}* has your payment of {amount} for order {reference} and is preparing it.",
+      "text": "Paid. *{from}* has your {amount} and is preparing order {reference}.",
       "reviewed": true,
       "context": "The buyer's payment arrived and the seller prepares the order"
     },

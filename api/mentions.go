@@ -243,6 +243,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 		return true, err
 	}
 	mo := parseMentions(body, linked)
+	asks := func() bool { return strings.ContainsAny(body, "0123456789") && c.p.Can(PermStorefrontManage) }
 	if len(mo.Parts) == 0 && len(mo.Unknown) == 0 {
 		return false, nil
 	}
@@ -256,7 +257,8 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 		// A saved thing's name is not a business that is not linked: said
 		// for the names that are neither; when all are saved things, the
 		// words go on to what reads saved things (saved objects S2).
-		for _, u := range mo.Unknown {
+		for i := 0; i < len(mo.Unknown); i++ {
+			u := mo.Unknown[i]
 			if n, err := saved.Name(u); err == nil && c.p != nil {
 				got, err := s.savedFind(ctx, c, n)
 				if err != nil {
@@ -266,13 +268,30 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 					continue
 				}
 			}
+			if asks() {
+				// A business on Taskiem we are not connected with: its shop
+				// (chat_order_shop.go).
+				l, ok, said, err := s.shopMentioned(ctx, c, u, text)
+				if said || err != nil {
+					return true, err
+				}
+				if ok {
+					linked = append(linked, l)
+					if again := parseMentions(body, linked); len(again.Unknown) < len(mo.Unknown) {
+						mo, i = again, -1
+						continue
+					}
+				}
+			}
 			return true, c.say(ctx, s, c.t("wa.mention.unlinked", "name", whatsapp.SafeText(u)))
 		}
 		if len(mo.Parts) == 0 {
 			return false, nil
 		}
-		// An order naming a saved place anywhere but at its end: said how.
-		return true, c.say(ctx, s, c.t("wa.mention.deliver_how", "name", whatsapp.SafeText(mo.Unknown[0])))
+		if len(mo.Unknown) > 0 {
+			// An order naming a saved place anywhere but at its end: said how.
+			return true, c.say(ctx, s, c.t("wa.mention.deliver_how", "name", whatsapp.SafeText(mo.Unknown[0])))
+		}
 	}
 	for _, part := range mo.Parts {
 		// Two businesses the mention names: never one picked in silence.
@@ -301,6 +320,22 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 		return err
 	}); err != nil {
 		return true, err
+	}
+	for _, part := range mo.Parts {
+		if l := part.Links[0]; !l.Connected {
+			// Not connected: its shop's prices, as they are now.
+			p, _, closed, err := s.shopPrices(ctx, c, l.ID)
+			if err != nil {
+				return true, err
+			}
+			if closed {
+				return true, c.say(ctx, s, c.t("wa.order.shop_closed", "name", whatsapp.SafeText(l.Name)))
+			}
+			prices = slices.DeleteFunc(prices, func(x links.SupplierPrices) bool { return x.LinkID == l.ID })
+			if p != nil {
+				prices = append(prices, *p)
+			}
+		}
 	}
 	type draft struct {
 		link  links.Link
@@ -340,6 +375,11 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 			k = len(drafts) - 1
 		}
 		drafts[k].lines = append(drafts[k].lines, got...)
+	}
+	for _, d := range drafts {
+		if err := s.shopSupplier(ctx, c, d.link); err != nil {
+			return true, s.purchaseChatFail(ctx, c, err)
+		}
 	}
 	_, items, ok, err := s.stockChatItems(ctx, c)
 	if !ok || err != nil {
@@ -406,46 +446,7 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	for i, x := range made {
 		ids[i] = x.ID
 	}
-	return true, s.orderAsk(ctx, c, ids, deliver)
-}
-
-// sendDrafted sends each of the orders one yes answered: those above the
-// business's limit wait for a second person, and say so.
-func (s *Server) sendDrafted(ctx context.Context, c *chat, ids []uuid.UUID) (string, error) {
-	var sent, waiting []string
-	for _, id := range ids {
-		var x stock.Purchase
-		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-			var err error
-			if x, err = s.Purchases.SendTx(ctx, tx, c.tenant.ID, id, c.p.Actor()); err != nil {
-				return err
-			}
-			return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase.send", x.Reference, map[string]any{"purchase_id": x.ID})
-		})
-		if errIsAny(err, stock.ErrSecondApproval) {
-			_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
-				x, err = stock.PurchaseTx(ctx, tx, c.tenant.ID, id, false)
-				return err
-			})
-			waiting = append(waiting, x.Reference)
-			continue
-		}
-		if err != nil {
-			return "", err
-		}
-		sent = append(sent, c.t("wa.mention.sent_one", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
-	}
-	if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
-		s.Logger.Warn("stock: sending orders", "err", err)
-	}
-	msg := c.t("wa.mention.sent", "orders", strings.Join(sent, "\n"))
-	if len(sent) == 0 {
-		msg = ""
-	}
-	if len(waiting) > 0 {
-		msg = strings.TrimSpace(msg + "\n" + c.t("wa.mention.second", "references", strings.Join(waiting, ", ")))
-	}
-	return msg, nil
+	return true, s.orderAsk(ctx, c, ids, orderNote{Deliver: deliver})
 }
 
 func errAs(err error, target any) bool { return err != nil && errors.As(err, target) }

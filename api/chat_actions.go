@@ -1072,7 +1072,7 @@ func (s *Server) chatActionRun(w http.ResponseWriter, r *http.Request) {
 			msg.Text = title + ": " + strings.Join(shown, ", ")
 		}
 	}
-	said, err := s.taskiemRun(r.Context(), p, msg, nil)
+	said, err := s.taskiemRun(r.Context(), p, msg, nil, uuid.Nil)
 	if err != nil {
 		s.fail(w, r, err)
 		return
