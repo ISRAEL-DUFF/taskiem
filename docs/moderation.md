@@ -75,7 +75,9 @@ The [operator console](operator-console.md) lists what waits, oldest first, with
 | `appeal` | A suspended page is restored | It stays as it is |
 | `business` | The business is verified | Not verified, with the note |
 
-A decision can also reject single photos (`reject_photos`). Operators suspend and restore pages by hand too (`POST /v1/ops/storefronts/{tenant}/{suspend,restore}`), and dismiss or act on reports. At pilot scale one person in operations staffs the queue part-time, aiming at a decision within 4 working hours.
+Reported `ratings` come as a review too: approving shows them again except those named in `remove`, rejecting removes them all.
+
+A decision can also reject single photos (`reject_photos`), and every new photo is on [one page](operator-console.md#review-queues). Items can be taken by one of the staff and noted on. Operators suspend and restore pages by hand too (`POST /v1/ops/storefronts/{tenant}/{suspend,restore}`), and dismiss or act on reports. At pilot scale one person in operations staffs the queue part-time, aiming at a decision within 4 working hours.
 
 ## API
 
@@ -85,11 +87,13 @@ A decision can also reject single photos (`reject_photos`). Operators suspend an
 | `POST /v1/storefront/verification` | Ask Taskiem to verify the business |
 | `POST /v1/storefront/appeal` | Appeal a suspension or a turned-down page |
 | `GET /v1/ops/storefront-reviews`, `GET /v1/ops/storefront-reviews/{id}`, `GET /v1/ops/storefront-reviews/{id}/image?src=`, `POST /v1/ops/storefront-reviews/{id}/{approve,reject}` | The review queue (the image route shows the business's own stored photos to the console) |
+| `GET /v1/ops/photos`, `POST /v1/ops/photos/{id}/{reject,restore}`, `POST /v1/ops/photos/seen` | Photos: taken down, allowed again, or looked at |
+| `GET /v1/ops/review-work/{kind}/{id}`, `POST …/{take,leave,note}`, `POST /v1/ops/review-note/{id}/remove` | Who handles an item of a queue, and staff's notes |
 | `GET /v1/ops/reports`, `POST /v1/ops/reports/{id}/{dismiss,action,contact}` | Reports |
 | `POST /v1/ops/storefronts/{tenant}/{suspend,restore}` | Suspension by hand |
 | `GET /v1/ops/forms?q=`, `POST /v1/ops/forms/{id}/{suspend,restore}` | Hosted forms: found by address, id or business; stopped and restored |
 | `POST /v1/ops/tenants/{id}/verification/remove` | Take the Verified badge away |
-| `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back |
+| `POST /v1/ops/discover/{tenant}/{remove,restore}` | A listing in Discover taken out or put back; `GET /v1/ops/discover/{tenant}` says why it is not shown |
 
 ## Plans
 

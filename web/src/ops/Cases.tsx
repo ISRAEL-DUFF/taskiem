@@ -365,22 +365,42 @@ export function CasesAbout({ kind, id, name }: { kind: "tenant" | "person"; id: 
 /** What staff wrote for each other about one. */
 export function Notes({ kind, id }: { kind: "business" | "person"; id: string }) {
   const can = useCan();
-  const [text, setText] = useState("");
-  const act = useAction();
   const { data, error, reload } = useLoad(() => opsGet<{ notes: OpsNote[] }>(`/notes/${kind}/${id}`), [kind, id]);
+  const change = (fn: () => Promise<unknown>) => async () => {
+    await fn();
+    reload();
+  };
   return (
     <section className="card" aria-label="Staff notes" data-testid="ops-notes">
       <h2>Staff notes</h2>
       <ErrorBox error={error} />
-      {data?.notes.length === 0 && <p className="hint">None. What you write here, only staff see.</p>}
-      {data && data.notes.length > 0 && (
+      {data && (
+        <NoteList
+          notes={data.notes}
+          none="None. What you write here, only staff see."
+          onAdd={can("case.manage") ? (text) => change(() => withStepUp("ops.note.add", id, `/notes/${kind}/${id}`, { text }))() : undefined}
+          onRemove={can("case.manage") ? (n) => change(() => withStepUp("ops.note.remove", n, `/note/${n}/remove`, {}))() : undefined}
+        />
+      )}
+    </section>
+  );
+}
+
+/** Notes, with a form to write one and a way to take one's own away. */
+export function NoteList({ notes, none, onAdd, onRemove }: { notes: OpsNote[]; none: string; onAdd?: (text: string) => Promise<void>; onRemove?: (id: string) => Promise<void> }) {
+  const [text, setText] = useState("");
+  const act = useAction();
+  return (
+    <>
+      {notes.length === 0 && <p className="hint">{none}</p>}
+      {notes.length > 0 && (
         <ul className="ops-bills">
-          {data.notes.map((n) => (
+          {notes.map((n) => (
             <li key={n.id}>
               <span style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{n.text}</span>
               <span className="hint">
                 {actorLabel(n.by)}, {fmtTime(n.at)}{" "}
-                {n.mine && can("case.manage") && (
+                {n.mine && onRemove && (
                   <button
                     type="button"
                     className="link"
@@ -388,10 +408,7 @@ export function Notes({ kind, id }: { kind: "business" | "person"; id: string })
                     aria-label={`Take away the note: ${n.text.slice(0, 40)}`}
                     onClick={() => {
                       if (!confirm("Take this note away?")) return;
-                      void act.run(async () => {
-                        await withStepUp("ops.note.remove", n.id, `/note/${n.id}/remove`, {});
-                        reload();
-                      }, false);
+                      void act.run(() => onRemove(n.id), false);
                     }}
                   >
                     Take away
@@ -402,14 +419,13 @@ export function Notes({ kind, id }: { kind: "business" | "person"; id: string })
           ))}
         </ul>
       )}
-      {can("case.manage") && (
+      {onAdd && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
             void act.run(async () => {
-              await withStepUp("ops.note.add", id, `/notes/${kind}/${id}`, { text: text.trim() });
+              await onAdd(text.trim());
               setText("");
-              reload();
             }, false);
           }}
         >
@@ -420,6 +436,6 @@ export function Notes({ kind, id }: { kind: "business" | "person"; id: string })
         </form>
       )}
       <ErrorBox error={act.error} />
-    </section>
+    </>
   );
 }

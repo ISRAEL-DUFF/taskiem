@@ -993,6 +993,34 @@ export interface OpsCaseFull extends OpsCase {
   entries: { id: string; at: string; kind: "message" | "reply" | "note" | "event"; by: string; text: string; sent_to: string[] | null }[];
 }
 
+/** Who handles an item of a review queue, and that it waited too long. */
+export interface OpsHand {
+  taken_by: string | null;
+  taken_at: string | null;
+  late: boolean;
+}
+
+/** A business's photo (GET /v1/ops/photos). */
+export interface OpsPhoto {
+  id: string;
+  tenant_id: string;
+  business: string;
+  urls: Record<string, string>;
+  moderation: "unreviewed" | "approved" | "rejected";
+  reason: string | null;
+  created_at: string;
+}
+
+/** Whether customers find a business in Discover, and why not. */
+export interface OpsStanding {
+  shown: boolean;
+  why?: string;
+  removed_note?: string;
+  removed_by?: string;
+  removed_at?: string;
+  reporters: number;
+}
+
 export interface OpsNote {
   id: string;
   at: string;
@@ -1083,7 +1111,7 @@ export interface OpsAgentBusiness {
 // --- storefront trust and safety (api/trust.go, docs/moderation.md) ---
 
 /** A storefront review in the queue. */
-export interface OpsStorefrontReview {
+export interface OpsStorefrontReview extends OpsHand {
   id: string;
   tenant_id: string;
   business: string;
@@ -1120,7 +1148,7 @@ export interface OpsStorefrontReviewDetail {
 }
 
 /** A visitor's report of a page or form. */
-export interface OpsReport {
+export interface OpsReport extends OpsHand {
   id: string;
   tenant_id: string;
   business: string;
@@ -1140,6 +1168,8 @@ export interface OpsReport {
   form_title: string | null;
   form_public_id: string | null;
   site_status: string | null;
+  /** Open reports people made from their chats with the same business. */
+  chat_reports: number;
 }
 
 /** A hosted form as staff see it (GET /v1/ops/forms). */
@@ -1195,7 +1225,7 @@ export interface PeopleOverview {
   storage_words: string;
 }
 
-export interface OpsPeopleReportRow {
+export interface OpsPeopleReportRow extends OpsHand {
   id: string;
   reporter_id: string | null;
   detached: boolean;
@@ -1219,7 +1249,7 @@ export interface OpsPeopleReportRow {
   group_member: boolean;
 }
 
-export interface OpsCustomerReportRow {
+export interface OpsCustomerReportRow extends OpsHand {
   id: string;
   reporter_id: string | null;
   detached: boolean;
@@ -1232,6 +1262,8 @@ export interface OpsCustomerReportRow {
   created_at: string;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** Open public reports of the same business's page, forms and listing. */
+  page_reports: number;
 }
 
 /** One message a report keeps, opened. */
@@ -1293,7 +1325,7 @@ export interface OpsCustomerReport {
   };
 }
 
-export interface OpsHeldRow {
+export interface OpsHeldRow extends OpsHand {
   id: string;
   sender_id: string | null;
   sender_name: string;
@@ -1367,7 +1399,7 @@ export interface OpsPerson {
   closures_waiting: ClosureWait[];
 }
 
-export interface OpsAppeal {
+export interface OpsAppeal extends OpsHand {
   id: string;
   action_id: string;
   person_id: string;

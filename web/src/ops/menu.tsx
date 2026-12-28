@@ -31,6 +31,7 @@ import { Appeals, CustomerReport, GroupSafety, HeldMessage, HeldQueue, PeopleRep
 import { Requests } from "./Requests";
 import { Queue, Submission } from "./Review";
 import { Staff } from "./Staff";
+import { Photos } from "./Photos";
 import { Reports, StorefrontReview, StorefrontReviews } from "./Trust";
 import { Voice } from "./Voice";
 
@@ -132,6 +133,7 @@ export const PAGES: readonly OpsPage[] = [
   },
   { path: "/ops/storefront-reviews/:id", needs: ["trust"], element: () => <StorefrontReview /> },
   { path: "/ops/reports", needs: ["trust"], element: () => <Reports />, menu: { group: "Trust and safety", label: "Reports", icon: "inbox" } },
+  { path: "/ops/photos", needs: ["trust"], element: () => <Photos />, menu: { group: "Trust and safety", label: "Photos", icon: "eye" } },
   { path: "/ops/people", needs: ["trust"], element: () => <PeopleSafety />, menu: { group: "Trust and safety", label: "People safety", icon: "chat" } },
   { path: "/ops/people/reports", needs: ["trust"], element: () => <PeopleReports /> },
   { path: "/ops/people/reports/:id", needs: ["trust"], element: () => <PeopleReport /> },

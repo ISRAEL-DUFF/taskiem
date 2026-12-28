@@ -54,6 +54,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"staff.invite":     opsStaffInvite,    // ops_staff.go
 	"staff.roles":      opsStaffRoles,
 	"person.delete":    opsPersonDelete,  // ops_data.go
+	"person.close":     opsPersonClose,   // ops_people.go
 	"person.unlock":    opsAccountUnlock, // ops_locks.go
 	"person.recover":   opsRecover,       // ops_recovery.go
 	"number.release":   opsNumberRelease,
@@ -360,7 +361,7 @@ func opsFault(err error) string {
 	switch {
 	case errors.As(err, &pe) && slices.Contains([]string{"42501", "22023", "P0002", "55000"}, pe.Code):
 		return pe.Message
-	case errors.Is(err, errConflict), errors.Is(err, errBadRequest), errors.Is(err, errNotFoundTenant), errors.Is(err, ops.ErrNotFound), errors.Is(err, ops.ErrRolesChanged):
+	case errors.Is(err, errOpsNotFound), errors.Is(err, errConflict), errors.Is(err, errBadRequest), errors.Is(err, errNotFoundTenant), errors.Is(err, ops.ErrNotFound), errors.Is(err, ops.ErrRolesChanged):
 		return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "conflict: "), "bad request: ")
 	}
 	return "something went wrong on our side"
@@ -436,6 +437,8 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) opsRequestFail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
+	case errors.Is(err, errOpsNotFound):
+		writeErr(w, http.StatusNotFound, errOpsNotFound.Error())
 	case errors.Is(err, errNotFoundTenant):
 		writeErr(w, http.StatusNotFound, "no such organisation")
 	case errors.Is(err, ops.ErrNotFound):

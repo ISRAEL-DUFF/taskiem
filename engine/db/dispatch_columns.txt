@@ -2447,3 +2447,12 @@ tenant_closings.started_at
 tenant_closings.tenant_id
 tenant_closings.try_at
 tenant_closings.was_suspended
+# Who reviews what, and notes on it (02220): staff only.
+staff_notes.review_kind
+staff_notes.review_id
+review_work.kind
+review_work.item
+review_work.taken_by
+review_work.taken_at
+storefront_media.created_at
+storefront_media.moderation_reason

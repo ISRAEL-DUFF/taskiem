@@ -13,7 +13,7 @@ import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./
 import { ChangeCard, Raises } from "./Plans";
 import { StopCards } from "./Closing";
 import { OwnersCard } from "./Owners";
-import { FormsFound, VerificationCard } from "./Trust";
+import { DiscoverListing, FormsFound, VerificationCard } from "./Trust";
 
 type Page = { tenants: FoundRow[]; has_more: boolean };
 
@@ -187,6 +187,7 @@ function OneBusiness({ id }: { id: string }) {
       {!personal && can("trust") && data.verification && <VerificationCard tenant={t.id} business={t.name} v={data.verification} onDone={reload} />}
       {!personal && can("trust") && (
         <>
+          {t.status !== "deleted" && <DiscoverListing tenant={t.id} business={t.name} />}
           <h2>Public forms</h2>
           <p className="hint">Forms anyone can open. Stop one that harms people; the business’s own forms for its staff are not shown.</p>
           <FormsFound q={t.id} />

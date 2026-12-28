@@ -491,6 +491,29 @@ func (s *Server) putDiscoverSettings(w http.ResponseWriter, r *http.Request) {
 
 // --- the moderators ---
 
+// opsDiscoverStanding is GET /v1/ops/discover/{tenant}: whether customers
+// find the business in Discover and, when they do not, why.
+func (s *Server) opsDiscoverStanding(w http.ResponseWriter, r *http.Request) {
+	tenant, ok := opsID(w, r, "tenant", "business")
+	if !ok {
+		return
+	}
+	var out discover.Standing
+	err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		out, err = discover.StandingTx(r.Context(), tx, tenant, s.previewDomain())
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeErr(w, http.StatusNotFound, errNotFoundTenant.Error())
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // opsDiscoverAction is POST /v1/ops/discover/{tenant}/{remove,restore}: a
 // moderator takes a listing out of Discover (a reason is required; the
 // owners are told it) or puts it back. Open reports on it are acted on, or

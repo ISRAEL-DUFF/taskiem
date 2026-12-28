@@ -136,6 +136,14 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/storefront-reviews/{id}/image", s.opsReviewImage)
 		r.Post("/storefront-reviews/{id}/{decision}", s.opsDecideReview)
 		r.Get("/reports", s.opsReports)
+		r.Get("/review-work/{kind}/{id}", s.opsReviewWork) // who handles one, and notes on it (ops_queue.go)
+		r.Post("/review-work/{kind}/{id}/note", s.opsReviewNoteAdd)
+		r.Post("/review-work/{kind}/{id}/{action}", s.opsReviewTake)
+		r.Post("/review-note/{id}/remove", s.opsReviewNoteRemove)
+		r.Get("/photos", s.opsPhotos)
+		r.Post("/photos/seen", s.opsPhotosSeen)
+		r.Get("/photos/{id}/image", s.opsPhotoImage)
+		r.Post("/photos/{id}/{action}", s.opsPhotoDecide)
 		r.Post("/reports/{id}/{action}", s.opsReportAction)
 		r.Post("/storefronts/{tenant}/{action}", s.opsStorefrontAction)
 		r.Get("/forms", s.opsForms) // hosted forms, stopped and restored (trust_forms.go)
@@ -153,7 +161,8 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/tenants/{id}/plan/next", s.opsPlanNext)
 		r.Post("/tenants/{id}/limits", s.opsLimitRaise)
 		r.Post("/tenants/{id}/limits/{raise}/end", s.opsLimitEnd)
-		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
+		s.opsFeaturedRoutes(r) // Explore's Featured row (explore_ops.go)
+		r.Get("/discover/{tenant}", s.opsDiscoverStanding)
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
 		r.Post("/accounts/find", s.opsFindPerson)                  // a person who wrote to Taskiem (ops_accounts.go)
 		r.Post("/accounts/{id}", s.opsAccount)
@@ -722,6 +731,10 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.person.test_push     <person id>
 //	ops.note.add             <business or person id>
 //	ops.note.remove          <note id>
+//	ops.review.take          <kind>/<id>, also ops.review.leave and ops.review.note
+//	ops.review.note_remove   <note id>
+//	ops.photo.reject         <photo id>, also ops.photo.restore
+//	ops.photo.seen           <photo ids, with commas>
 //	ops.person.keep_number   <person id>
 //	ops.person.lock, ops.person.pay_ways,
 //	ops.person.recovery_stop, ops.person.recovery_resend
@@ -751,6 +764,8 @@ var opsStepUpOps = map[string]bool{
 	"ops.message.retry": true, "ops.inside.ask": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,
 	"ops.person.unlock_codes": true, "ops.person.email_link": true, "ops.person.test_push": true, "ops.person.lock": true, "ops.person.pay_ways": true, "ops.person.recovery_stop": true, "ops.person.recovery_resend": true,
 	"ops.note.add": true, "ops.note.remove": true,
+	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
+	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
 

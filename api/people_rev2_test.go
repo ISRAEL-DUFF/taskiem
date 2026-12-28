@@ -201,7 +201,7 @@ func TestPeopleClosureRetried(t *testing.T) {
 	mod := newModerator(t, w, "mod@taskiem.test")
 	adaChat, bolaChat := friends(t, ada, bola, bolaID)
 	target := bolaID.String()
-	cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Scams"})
+	cl := mod.close(w.world, target, "Scams")
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE people_moderation SET until = now() - interval '1 minute' WHERE id = $1`, cl["id"]); err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +257,7 @@ func TestPeopleClosureRaces(t *testing.T) {
 	w.older(t, bolaID)
 	mod := newModerator(t, w, "mod@taskiem.test")
 	target := bolaID.String()
-	cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Scams"})
+	cl := mod.close(w.world, target, "Scams")
 	clID := cl["id"].(string)
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE people_moderation SET until = now() - interval '1 minute' WHERE id = $1`, clID); err != nil {
 		t.Fatal(err)
@@ -571,7 +571,7 @@ func TestPeopleClosureOfSomeoneInABusiness(t *testing.T) {
 	if p := page(); p["in_business"] != "in_business" || len(p["closures_waiting"].([]any)) != 0 {
 		t.Fatalf("before a closure: %v", p)
 	}
-	cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Scams"})
+	cl := mod.close(w.world, target, "Scams")
 	exec(`UPDATE people_moderation SET until = now() - interval '1 minute' WHERE id = $1`, cl["id"])
 	tick := func(n int) {
 		t.Helper()

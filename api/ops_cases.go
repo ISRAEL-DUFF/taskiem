@@ -554,36 +554,50 @@ func (s *Server) opsNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, o := r.Context(), operatorFrom(r.Context())
-	type sealedNote struct {
-		opsNote
-		box    uuid.UUID
-		sealed []byte
-	}
 	var kept []sealedNote
-	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, at, written_by, $3 OR written_by = $4, box_id, sealed FROM taskiem_ops_notes($1, $2)`, tenant, person, slices.Contains(o.Roles, ops.Owner), o.Actor())
-		if err != nil {
-			return err
-		}
-		kept, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (k sealedNote, err error) {
-			return k, row.Scan(&k.ID, &k.At, &k.By, &k.Mine, &k.box, &k.sealed)
-		})
+	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) (err error) {
+		kept, err = sealedNotesTx(ctx, tx, `SELECT id, at, written_by, $3 OR written_by = $4, box_id, sealed FROM taskiem_ops_notes($1, $2)`, tenant, person, slices.Contains(o.Roles, ops.Owner), o.Actor())
 		return err
 	}); err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}
+	list, err := s.openNotes(ctx, kept)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"notes": list})
+}
+
+// sealedNote is a note as it is kept.
+type sealedNote struct {
+	opsNote
+	box    uuid.UUID
+	sealed []byte
+}
+
+func sealedNotesTx(ctx context.Context, tx pgx.Tx, sql string, args ...any) ([]sealedNote, error) {
+	rows, err := tx.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (k sealedNote, err error) {
+		return k, row.Scan(&k.ID, &k.At, &k.By, &k.Mine, &k.box, &k.sealed)
+	})
+}
+
+func (s *Server) openNotes(ctx context.Context, kept []sealedNote) ([]opsNote, error) {
 	list := []opsNote{}
 	for _, k := range kept {
 		text, err := s.openSupportText(ctx, k.box, k.ID, k.sealed)
 		if err != nil {
-			s.fail(w, r, err)
-			return
+			return nil, err
 		}
 		k.Text = text
 		list = append(list, k.opsNote)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"notes": list})
+	return list, nil
 }
 
 func (s *Server) opsNoteAdd(w http.ResponseWriter, r *http.Request) {

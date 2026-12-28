@@ -47,7 +47,7 @@ func TestClosedAccountHoldingMoneyRaisesAnAlarm(t *testing.T) {
 			t.Fatal(err)
 		}
 		target := id.String()
-		cl := mod.write(201, "ops.people.close", target, "/v1/ops/people/persons/"+target+"/actions", map[string]any{"action": "close", "reason": "Scams"})
+		cl := mod.close(w.world, target, "Scams")
 		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE people_moderation SET until = now() - interval '1 minute' WHERE id = $1`, cl["id"]); err != nil {
 			t.Fatal(err)
 		}

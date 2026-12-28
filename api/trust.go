@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -354,32 +355,34 @@ type opsReview struct {
 	Verified     bool            `json:"verified"`
 	AgentCode    *string         `json:"agent_code"`
 	OpenReports  int64           `json:"open_reports"`
+	opsHand
 }
 
 func (s *Server) opsReviews(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	if status == "" {
-		status = "pending"
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews($1)`, status)
-	if err != nil {
-		s.fail(w, r, err)
+	status := statusParam(r, "pending", "pending", "approved", "rejected", "all")
+	var out []opsReview
+	var more bool
+	if err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		out, more, err = opsQueueTx[opsReview](r, tx, "storefront", status)
+		return err
+	}); err != nil {
+		s.opsDBFail(w, r, err)
 		return
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[opsReview])
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	for i := range out {
+		out[i].wait(out[i].CreatedAt, out[i].Status == "pending")
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reviews": nonNil(out)})
+	writeJSON(w, http.StatusOK, map[string]any{"reviews": out, "more": more})
 }
 
 func (s *Server) opsReviewOf(r *http.Request, id uuid.UUID) (opsReview, error) {
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews('all') WHERE id = $1`, id)
+	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_storefront_reviews('all', NULL, $1, 1, 0)`, id)
 	if err != nil {
 		return opsReview{}, err
 	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[opsReview])
+	rev, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[opsReview])
+	rev.wait(rev.CreatedAt, rev.Status == "pending")
+	return rev, err
 }
 
 // opsStorefrontReview shows a review with what the reviewer needs: the page's
@@ -480,7 +483,10 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		Note string `json:"note"`
 		// RejectPhotos are photos not to show, whatever the decision.
 		RejectPhotos []uuid.UUID `json:"reject_photos"`
-		StepUp       *opsStepUp  `json:"step_up,omitempty"`
+		// Remove are the reported ratings to take away when the rest are
+		// kept (approve): each is decided on its own.
+		Remove []uuid.UUID `json:"remove"`
+		StepUp *opsStepUp  `json:"step_up,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -504,6 +510,10 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, "this review is decided already")
 		return
 	}
+	if ids := reviewRatingIDs(rev.Detail); len(req.Remove) > 0 && (rev.Kind != "ratings" || decision != "approve" || slices.ContainsFunc(req.Remove, func(x uuid.UUID) bool { return !slices.Contains(ids, x) })) {
+		writeErr(w, http.StatusUnprocessableEntity, "remove names ratings of this review, when the others are kept")
+		return
+	}
 	// Bound to the decision too, so a passkey given to reject cannot approve.
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.storefront.review", id.String()+"/"+decision) {
 		return
@@ -525,8 +535,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			return fmt.Errorf("%w: this review is decided already", errConflict)
 		}
 		if len(req.RejectPhotos) > 0 {
-			if _, err := tx.Exec(ctx, `UPDATE storefront_media SET moderation = 'rejected', moderation_reason = 'a reviewer' WHERE tenant_id = $1 AND id = ANY ($2)`,
-				rev.TenantID, req.RejectPhotos); err != nil {
+			if _, err := rejectPhotosTx(ctx, tx, rev.TenantID, req.RejectPhotos, "a reviewer", o.Actor()); err != nil {
 				return err
 			}
 		}
@@ -570,7 +579,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 			tell = [2]string{"Your business could not be verified", req.Note}
 		case rev.Kind == "ratings":
 			// Reported ratings (ratings.go): kept, shown again; or removed.
-			if tell, err = decideRatingsTx(ctx, tx, rev.TenantID, rev.Detail, approve, req.Note); err != nil {
+			if tell, err = decideRatingsTx(ctx, tx, rev.TenantID, rev.Detail, approve, req.Remove, req.Note); err != nil {
 				return err
 			}
 		case (rev.Kind == "edit" || rev.Kind == "catalogue") && !approve:
@@ -586,7 +595,7 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		detail := map[string]any{"kind": rev.Kind, "note": req.Note, "rejected_photos": len(req.RejectPhotos)}
+		detail := map[string]any{"kind": rev.Kind, "note": req.Note, "rejected_photos": len(req.RejectPhotos), "removed_ratings": len(req.Remove)}
 		if err := tenantAudit(r, tx, rev.TenantID, o.Actor(), "storefront.review_"+status, id.String(), detail); err != nil {
 			return err
 		}
@@ -599,6 +608,9 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		}
 		s.opsDBFail(w, r, err)
 		return
+	}
+	if len(req.RejectPhotos) > 0 {
+		s.photosChanged(r.Context(), rev.TenantID)
 	}
 	if tell[0] != "" {
 		s.tellOwners(r.Context(), rev.TenantID, tell[0], tell[1])
@@ -620,7 +632,16 @@ func (s *Server) opsReviewImage(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	data, ctype, err := s.Media.FetchPublic(r.Context(), rev.TenantID, r.URL.Query().Get("src"))
+	s.sendTenantImage(w, r, rev.TenantID, r.URL.Query().Get("src"))
+}
+
+// sendTenantImage serves one of a business's stored photos to the console.
+func (s *Server) sendTenantImage(w http.ResponseWriter, r *http.Request, tenant uuid.UUID, src string) {
+	if s.Media == nil {
+		writeErr(w, http.StatusNotFound, "no such photo")
+		return
+	}
+	data, ctype, err := s.Media.FetchPublic(r.Context(), tenant, src)
 	if errors.Is(err, media.ErrNotOurs) {
 		writeErr(w, http.StatusBadRequest, plainError(err))
 		return
@@ -634,44 +655,71 @@ func (s *Server) opsReviewImage(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data) //nolint:gosec // a JPEG or PNG by its bytes (FetchPublic), sent as that type with nosniff
 }
 
+type opsPageReport struct {
+	ID            uuid.UUID  `json:"id"`
+	TenantID      uuid.UUID  `json:"tenant_id"`
+	Business      string     `json:"business"`
+	Kind          string     `json:"kind"`
+	SiteID        uuid.UUID  `json:"site_id"`
+	Slug          *string    `json:"slug"`
+	Reason        string     `json:"reason"`
+	Message       string     `json:"message"`
+	HasContact    bool       `json:"has_contact"`
+	Status        string     `json:"status"`
+	CreatedAt     time.Time  `json:"created_at"`
+	HandledBy     *string    `json:"handled_by"`
+	HandledAt     *time.Time `json:"handled_at"`
+	ReportsOnSite int64      `json:"reporters_on_site"`
+	AgentCode     *string    `json:"agent_code"`
+	// The hosted form a report is about, and the page's or form's
+	// state now (null for a listing in Discover).
+	FormTitle    *string `json:"form_title"`
+	FormPublicID *string `json:"form_public_id"`
+	SiteStatus   *string `json:"site_status"`
+	opsHand
+	// ChatReports are open reports people made from their chats with the
+	// same business.
+	ChatReports int64 `json:"chat_reports" db:"-"`
+}
+
 func (s *Server) opsReports(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
-	if status == "" {
-		status = "open"
-	}
-	type report struct {
-		ID            uuid.UUID  `json:"id"`
-		TenantID      uuid.UUID  `json:"tenant_id"`
-		Business      string     `json:"business"`
-		Kind          string     `json:"kind"`
-		SiteID        uuid.UUID  `json:"site_id"`
-		Slug          *string    `json:"slug"`
-		Reason        string     `json:"reason"`
-		Message       string     `json:"message"`
-		HasContact    bool       `json:"has_contact"`
-		Status        string     `json:"status"`
-		CreatedAt     time.Time  `json:"created_at"`
-		HandledBy     *string    `json:"handled_by"`
-		HandledAt     *time.Time `json:"handled_at"`
-		ReportsOnSite int64      `json:"reporters_on_site"`
-		AgentCode     *string    `json:"agent_code"`
-		// The hosted form a report is about, and the page's or form's
-		// state now (null for a listing in Discover).
-		FormTitle    *string `json:"form_title"`
-		FormPublicID *string `json:"form_public_id"`
-		SiteStatus   *string `json:"site_status"`
-	}
-	rows, err := s.Store.Pool.Query(r.Context(), `SELECT * FROM taskiem_ops_page_reports($1)`, status)
-	if err != nil {
-		s.fail(w, r, err)
+	status := statusParam(r, "open", "open", "dismissed", "actioned", "all")
+	var out []opsPageReport
+	var more bool
+	if err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
+		if out, more, err = opsQueueTx[opsPageReport](r, tx, "page", status); err != nil {
+			return err
+		}
+		open, err := openReportsTx(r.Context(), tx, "taskiem_ops_customer_reports_open", out, func(x opsPageReport) uuid.UUID { return x.TenantID })
+		for i := range out {
+			out[i].ChatReports = open[out[i].TenantID]
+			out[i].wait(out[i].CreatedAt, out[i].Status == "open")
+		}
+		return err
+	}); err != nil {
+		s.opsDBFail(w, r, err)
 		return
 	}
-	out, err := pgx.CollectRows(rows, pgx.RowToStructByPos[report])
-	if err != nil {
-		s.fail(w, r, err)
-		return
+	writeJSON(w, http.StatusOK, map[string]any{"reports": out, "more": more})
+}
+
+// openReportsTx counts, with fn, the open reports of the other kind that
+// the businesses in list have.
+func openReportsTx[T any](ctx context.Context, tx pgx.Tx, fn string, list []T, of func(T) uuid.UUID) (map[uuid.UUID]int64, error) {
+	ids := make([]uuid.UUID, len(list))
+	for i, x := range list {
+		ids[i] = of(x)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reports": nonNil(out)})
+	type count struct {
+		Tenant uuid.UUID
+		Open   int64
+	}
+	rows, err := opsRows[count](ctx, tx, `SELECT tenant_id, open FROM `+fn+`($1)`, ids)
+	out := map[uuid.UUID]int64{}
+	for _, c := range rows {
+		out[c.Tenant] = c.Open
+	}
+	return out, err
 }
 
 // opsReportAction dismisses a report, marks it acted on, or reveals the
@@ -693,7 +741,7 @@ func (s *Server) opsReportAction(w http.ResponseWriter, r *http.Request) {
 	}
 	var tenant uuid.UUID
 	var kind string
-	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT tenant_id, kind FROM taskiem_ops_page_reports('all') WHERE id = $1`, id).Scan(&tenant, &kind); err != nil {
+	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT tenant_id, kind FROM taskiem_ops_page_reports('all', NULL, $1, 1, 0)`, id).Scan(&tenant, &kind); err != nil {
 		s.opsDBFail(w, r, err)
 		return
 	}

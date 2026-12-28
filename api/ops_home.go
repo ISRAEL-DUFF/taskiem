@@ -70,12 +70,13 @@ var opsNeedLists = []struct {
 	sql    string
 	byThem bool
 }{
-	{"storefront_reviews", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_storefront_reviews('pending')`, false},
-	{"page_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_page_reports('open')`, false},
-	{"people_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_reports('open')`, false},
-	{"customer_reports", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_customer_reports('open')`, false},
-	{"held", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_held('held')`, false},
-	{"appeals", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(created_at) FROM taskiem_ops_people_appeals('open') WHERE operator <> $1`, true},
+	{"storefront_reviews", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_storefront_reviews('pending', NULL, NULL, 1000, 0)`, false},
+	{"page_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_page_reports('open', NULL, NULL, 1000, 0)`, false},
+	{"people_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_reports('open', NULL, NULL, 1000, 0)`, false},
+	{"customer_reports", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_customer_reports('open', NULL, NULL, 1000, 0)`, false},
+	{"held", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_held('held', NULL, NULL, 1000, 0)`, false},
+	{"appeals", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_appeals('open', NULL, NULL, 1000, 0) WHERE operator <> $1`, true},
+	{"photos", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_photos('unreviewed', NULL, 1000, 0)`, false},
 	{"closures", []ops.Permission{ops.Trust}, 500, `SELECT count(*), min(since) FROM taskiem_ops_people_closure_waits(NULL)`, false},
 	{"lawful", []ops.Permission{ops.Lawful}, 500, `SELECT count(*), min(received_at) FROM taskiem_ops_lawful_requests(NULL) WHERE state = 'approved' OR state = 'recorded' AND recorded_by <> $1`, true},
 	{"accounts_locked", []ops.Permission{ops.AccountLock}, 500, `SELECT count(*), min(locked_at) FROM taskiem_ops_account_locks(NULL)`, false},
@@ -290,7 +291,7 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			if n.More = l.most > 0 && n.Count >= l.most; n.More {
-				n.Oldest = nil // of the newest only
+				n.Oldest = nil // some lists give the newest only
 			}
 			add(n)
 		}

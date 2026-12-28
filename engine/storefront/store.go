@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -608,6 +609,41 @@ func AddMedia(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, img media.Image,
 // a business's logo and cover photo (brand.Brand) are these images too.
 func MediaImage(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, id string) (Image, error) {
 	return mediaImage(ctx, tx, tenant, id)
+}
+
+// RejectPhotos refuses photos of a business, in its scope, and answers how
+// many were not refused before. A page that shows one as its logo is copied
+// without it, as its next version, and its draft loses it too. Items' photos
+// go with the next SyncCatalogue.
+func RejectPhotos(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ids []uuid.UUID, reason, actor string) (int64, error) {
+	tag, err := tx.Exec(ctx, `UPDATE storefront_media SET moderation = 'rejected', moderation_reason = $3 WHERE tenant_id = $1 AND id = ANY ($2) AND moderation <> 'rejected'`, tenant, ids, reason)
+	if err != nil {
+		return 0, err
+	}
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = id.String()
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefronts SET draft = draft - 'logo', updated_at = now() WHERE tenant_id = $1 AND draft->>'logo' = ANY ($2)`, tenant, names); err != nil {
+		return 0, err
+	}
+	m, err := PublishedModel(ctx, tx, tenant)
+	if errors.Is(err, ErrNotFound) || err == nil && !slices.Contains(names, m.Card.Logo) {
+		return tag.RowsAffected(), nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	var page uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT id FROM storefronts WHERE tenant_id = $1 FOR UPDATE`, tenant).Scan(&page); err != nil {
+		return 0, err
+	}
+	m.Card.Logo, m.Logo = "", nil
+	if m.Version, err = addSnapshot(ctx, tx, tenant, page, m, actor); err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, `UPDATE storefronts SET published_version = $2, updated_at = now() WHERE tenant_id = $1`, tenant, m.Version)
+	return tag.RowsAffected(), err
 }
 
 // mediaImage is a media record's URLs, refusing rejected or unknown ids.

@@ -91,6 +91,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
+| [Close a person's account](#review-queues) for what they did to others | Moderator, Owner | Another Moderator, or an Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
 | [Recover an account](#recover-an-account), release a phone number, disconnect a chat app | Support, Owner | An Owner |
@@ -172,6 +173,10 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.status.open` | `incident` or `maintenance` |
 | `ops.status.update` | `<incident id>/<new status>` |
 | `ops.storefront.review` | `<review id>/approve` or `/reject` |
+| `ops.review.take`, `ops.review.leave`, `ops.review.note` | `<queue>/<item id>`: `storefront`, `page`, `person`, `customer`, `held` or `appeal` |
+| `ops.review.note_remove` | the note's id |
+| `ops.photo.reject`, `ops.photo.restore` | the photo's id |
+| `ops.photo.seen` | the photos' ids, by `,` |
 | `ops.storefront.suspend`, `ops.storefront.restore` | the tenant id |
 | `ops.form.suspend`, `ops.form.restore` | the form id |
 | `ops.verification.remove` | the tenant id |
@@ -254,6 +259,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Platform audit | [The record](#the-record), searched; whether the chain verifies, and an export | — |
 | Storefront reviews | Pages waiting for a person: first publishes, flagged changes and catalogue items, pages suspended for reports, appeals, requests to verify a business. Each with the page, its catalogue and photos, what the checks found, its verification, agent and reports. Approve or reject (with a note the owner is told), rejecting single photos ([trust and safety](moderation.md#the-review-queue-operators)) | — |
 | Reports | Reports from pages' and hosted forms' footers, with how many people reported the same page and which form it is; dismiss, mark acted on, or reveal the reporter's contact (audited); suspend or restore the page, stop or restore the form, or find a form by its address | — |
+| Photos | [New photos of businesses](#review-queues), those passed and those taken down (`GET /v1/ops/photos`) | Take one down or allow it again, with a reason; mark a page of them as fine |
+| A business > Discover | Whether customers find it in Discover, and why not (`GET /v1/ops/discover/{tenant}`) | Take it out, or put it back, with a reason |
 | Field agents | Register checked agents, their businesses and reports; suspend, reactivate, retire ([field agents](agents.md)) | — |
 
 **The reviewer is who signed in.** In the console the reviewer is the signed-in operator's email, not an email typed in (`--as` in the CLI). The database still decides: the reviewer must be on the list, must not be the submitter or a member of the publisher's organisation, and needs a note; approving needs every checklist item confirmed, which the database now checks too (migration 00143), for the CLI as well. A revocation from the console alerts every installing organisation, as from the CLI.
@@ -270,7 +277,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | --- | --- |
 | Everyone | [Requests](#two-people) they may approve or refuse, never their own |
 | Owner | A second [passkey or recovery codes](#your-account) to make, when they have neither. Lawful requests to approve (not those they recorded) or to answer |
-| Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
+| Owner, Moderator | Storefronts to review, [photos](#review-queues) nobody looked at, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
 | Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
 | Owner, Support, Engineer | [Refunds](#find-an-order) businesses have owed customers for more than 3 days |
@@ -328,6 +335,21 @@ For a business that has ended ([decision 0090](decisions/0090-close-a-business.m
 - **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why.
 
 It is refused while its wallet holds money (more than the bank's fee to take it out) or does not say what it holds, while a payment or withdrawal has not ended, while there are businesses under it, and while a legal demand about someone in it is open. The money and the demand are looked at again on the day: its data waits as long as they stand, Owners get an email, and Home counts it. The job goes on every minute or so until a business is done (`ops.tenant.remove` in the platform audit chain). To find them, choose **Closed** in Businesses.
+
+## Review queues
+
+Shop page reviews, public reports, reports of people and of businesses, held messages and appeals are lists of what waits, the oldest first, 50 to a page. Moderators and Owners use them.
+
+- **Late.** Aim to decide within 4 working hours (Mon to Sat, 8am to 6pm in Lagos). What waited longer says **late**.
+- **Who handles it.** Take an item with your passkey and the others see it is with you; put it back, or take over someone else's, who is then told by email. Taking one stops nobody else from deciding it. **Mine** and **Nobody's yet** narrow the list.
+- **Notes** on an item are for staff only, sealed as [support notes](#support-cases) are. They go when the item goes. You can take your own away; an Owner can take anyone's.
+- **The same business reported both ways.** A public report says how many open reports from chats the business has, and the other way round.
+- **Ratings** a business reported come as one review. Tick those to remove and approve: the others show again. The business is told how many went and how many stayed.
+- **Closing a person's account** takes a second Moderator or an Owner ([two people](#two-people)). It starts 30 days in which they can appeal, so with [one Owner](#one-owner) it is done at once and can be lifted. To stop someone now, suspend them.
+
+**Photos** shows every photo businesses added that nobody has looked at. They are already up. **Take it down** needs a reason, which the owners are told: it leaves the shop page, the catalogue, the logo and cover, and Discover. **Allow it again** puts it back on the items that use it; a logo or cover is chosen again by the business. The file itself stays at its address until the business deletes it. What is not wrong is marked as fine a page at a time. A person's own photos are never here.
+
+In code: [`api/ops_queue.go`](../api/ops_queue.go), `web/src/ops/Queue.tsx`, `web/src/ops/Photos.tsx`.
 
 ## Look inside
 

@@ -861,9 +861,15 @@ fieldset.sf-day:last-child { border-bottom: none; }
 .ops-thread .ours { align-self: flex-end; background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
 .ops-thread .kept { align-self: flex-end; border-style: dashed; background: none; }
 .ops-thread .event { align-self: center; max-width: 100%; padding: 0; border: 0; background: none; text-align: center; }
+.tabs + .tabs.ops-whose { margin-left: 8px; }
+.ops-stack > button { display: block; width: 100%; white-space: nowrap; margin: 0 0 6px; }
 .ops-photos { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 12px; }
 .ops-photos li { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ops-photos img { width: 120px; height: 120px; object-fit: cover; border-radius: var(--radius-sm); background: var(--code-bg); }
+.ops-photos.wide li { width: 190px; }
+.ops-photos.wide img { width: 100%; height: 160px; }
+.ops-photos.wide .hint, .ops-photos.wide span { overflow-wrap: anywhere; }
+@media (max-width: 480px) { .tabs + .tabs.ops-whose { margin-left: 0; } .ops-photos.wide li { width: calc(50% - 6px); } .ops-photos.wide li:has(form) { width: 100%; } }
 /* The agent's consent screen: WhatsApp or Telegram. */
 .agent-channels { display: flex; gap: 8px; margin: 12px 0; }
 .sf-form { border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }

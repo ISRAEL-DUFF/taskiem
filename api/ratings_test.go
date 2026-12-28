@@ -285,6 +285,37 @@ func TestRatings(t *testing.T) {
 		}
 	}
 
+	// Two more reported: one removed, the other kept, in one decision.
+	var two []string
+	for _, x := range []struct{ key, words string }{{"r6", "Bad words here"}, {"r7", "It came cold"}} {
+		ref := w.order(t, bayo, bChat, x.key, "Jollof rice")
+		w.delivered(t, ref)
+		bayo.must(201, "POST", path(bChat, ref), rateBody(2, x.words, jollof, 2))
+		var id string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT r.id::text FROM order_ratings r JOIN storefront_orders o ON o.id = r.order_id WHERE o.reference = $1`, ref).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		w.owner.must(200, "POST", "/v1/ratings/"+id+"/report", map[string]any{"reason": "Abusive"})
+		two = append(two, id)
+	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM storefront_reviews WHERE tenant_id = $1 AND kind = 'ratings' AND status = 'pending'`, w.biz).Scan(&review); err != nil {
+		t.Fatal(err)
+	}
+	one := func(want int, decision string, remove ...string) {
+		t.Helper()
+		op.must(want, "POST", "/v1/ops/storefront-reviews/"+review+"/"+decision, map[string]any{"note": "Words", "remove": remove, "step_up": op.stepUp(a, "ops.storefront.review", review+"/"+decision)})
+	}
+	one(422, "approve", badID) // not of this review
+	one(422, "reject", two[0])
+	one(200, "approve", two[0])
+	left := map[string]any{}
+	for _, x := range w.owner.must(200, "GET", "/v1/ratings", nil)["ratings"].([]any) {
+		left[x.(map[string]any)["id"].(string)] = x.(map[string]any)["review"]
+	}
+	if left[two[0]] != "removed" || left[two[1]] != "kept" {
+		t.Fatalf("one removed, one kept: %v", left)
+	}
+
 	// After 30 days a rating cannot be changed.
 	w.sql(t, `UPDATE order_ratings SET created_at = now() - interval '31 days' WHERE order_id = (SELECT id FROM storefront_orders WHERE reference = $1)`, ref1)
 	if e := tolu.must(409, "POST", path(tChat, ref1), rateBody(1, "", jollof, 1)); !strings.Contains(e["error"].(string), "30 days") {

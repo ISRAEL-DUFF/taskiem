@@ -1444,6 +1444,9 @@ for (const scheme of ["light", "dark"] as const)
         })),
       );
 
+      await page.route(/\/v1\/ops\/review-work\//, (r) =>
+        r.fulfill(json({ waits: true, taken_by: "operator:mod@taskiem.test", taken_at: now, mine: false, notes: [{ id: "n1", text: "Asked for the receipt", by: "operator:mod@taskiem.test", at: now, mine: true }] })),
+      );
       for (const [path, testid] of [
         ["/ops/people", "ops-people-storage"],
         ["/ops/people/reports", "ops-people-report"],
