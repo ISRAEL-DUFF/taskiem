@@ -194,7 +194,8 @@ CREATE POLICY tenant_isolation ON link_refunds TO taskiem_app
   USING (tenant_id = ANY (taskiem_tenant_scope())) WITH CHECK (tenant_id = ANY (taskiem_tenant_scope()));
 GRANT SELECT, INSERT, UPDATE ON link_refunds TO taskiem_app;
 CREATE POLICY dispatch ON link_refunds FOR SELECT TO taskiem_dispatch USING (true);
-GRANT SELECT ON link_refunds TO taskiem_dispatch;
+-- Only what taskiem_money_entry_left reads, called from a definer.
+GRANT SELECT (entry_id, reason, amount_kobo, status) ON link_refunds TO taskiem_dispatch;
 CREATE INDEX link_refunds_entry ON link_refunds (entry_id);
 
 -- Money that came for an order already cancelled is nobody else's while it
