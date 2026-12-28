@@ -176,6 +176,7 @@ type Server struct {
 	lose       bool
 	pendingOut bool
 	credits    map[string][]map[string]any // wallet -> its transactions
+	moves      []move                      // what went out of wallets, and between them
 	noNumber   string
 	off        bool
 }
@@ -271,6 +272,48 @@ func (s *Server) Credit(wallet, reference, id string, kobo int64, at time.Time) 
 	s.credits[wallet] = append(s.credits[wallet], map[string]any{"txn_id": "txn_" + id, "type": "credit", "direction": "credit", "status": "confirmed", "amount": kobo,
 		"amount_credited": kobo, "currency": "NGN", "occurred_at": at.UTC().Format(time.RFC3339), "provider_reference": id,
 		"counterparty": map[string]any{"name": "EZE NGOZI"}, "virtual_account": map[string]any{"reference": reference}})
+}
+
+// move is a payment out of a wallet, or a transfer into one, in a listing.
+type move struct {
+	wallet, typ, id string
+	in              bool
+	kobo, fee       int64
+	at              time.Time
+	status          func() string
+}
+
+func (m move) json() map[string]any {
+	dir, st := "debit", "confirmed"
+	if m.in {
+		dir = "credit"
+	}
+	if m.status != nil {
+		st = m.status()
+	}
+	return map[string]any{"txn_id": "txn_" + m.id, "type": m.typ, "direction": dir, "status": st, "amount": m.kobo + m.fee, "fee": m.fee,
+		"currency": "NGN", "occurred_at": m.at.UTC().Format(time.RFC3339), "provider_reference": m.id}
+}
+
+func (s *Server) nowLocked() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+// Debit lists a payment out of a wallet that Taskiem did not ask for.
+func (s *Server) Debit(wallet, id string, kobo int64, at time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moves = append(s.moves, move{wallet: wallet, typ: "outflow", id: id, kobo: kobo, at: at})
+}
+
+// ForgetDebit takes one Debit listed back.
+func (s *Server) ForgetDebit(wallet, id string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.moves = slices.DeleteFunc(s.moves, func(m move) bool { return m.wallet == wallet && m.id == id })
 }
 
 // CreditFrom is Credit from a bank account, as iswallet names one, and adds
@@ -865,6 +908,12 @@ func (s *Server) pay(key string, body map[string]any, reply func(int, any), refu
 	p := &Payment{ID: fmt.Sprintf("bp_%04d", len(s.payments)+1), WalletID: wallet, BillerCode: b.Code, CustomerRef: str("customer_ref"),
 		PlanCode: plan.Code, Amount: amount, FeeKobo: b.FeeKobo, PaymentStatus: "success", FulfillmentStatus: "pending", Key: key, body: string(canon)}
 	s.payments[p.ID], s.byKey[key] = p, p
+	s.moves = append(s.moves, move{wallet: wallet, typ: "bill_payment", id: p.ID, kobo: amount, fee: p.FeeKobo, at: s.nowLocked(), status: func() string {
+		if p.FulfillmentStatus == "failed" {
+			return "failed"
+		}
+		return "confirmed"
+	}})
 	code := http.StatusAccepted
 	if s.outcome == Successful {
 		s.deliverLocked(p)
@@ -910,6 +959,11 @@ func (s *Server) serveWallets(r *http.Request, path string, seg []string, body m
 		for _, c := range s.credits[seg[2]] {
 			if at, _ := time.Parse(time.RFC3339, c["occurred_at"].(string)); !at.Before(from) {
 				list = append(list, c)
+			}
+		}
+		for _, m := range s.moves {
+			if m.wallet == seg[2] && !m.at.Before(from.Truncate(time.Second)) {
+				list = append(list, m.json())
 			}
 		}
 		reply(http.StatusOK, map[string]any{"transactions": list, "pagination": map[string]any{"has_more": false}})
@@ -1017,6 +1071,7 @@ func (s *Server) payout(key string, body map[string]any, reply func(int, any), r
 		o.Status = "pending"
 	}
 	s.outflows[o.ID] = o
+	s.moves = append(s.moves, move{wallet: wallet, typ: "outflow", id: o.ID, kobo: amount, fee: o.FeeKobo, at: s.nowLocked(), status: func() string { return o.Status }})
 	reply(http.StatusCreated, o)
 }
 
@@ -1046,5 +1101,7 @@ func (s *Server) transfer(key string, body map[string]any, reply func(int, any),
 	s.balances[to] = s.balanceLocked(to) + amount
 	t := &Transfer{ID: fmt.Sprintf("trf_%04d", len(s.transfers)+1), From: from, To: to, AmountKobo: amount, Status: "completed", key: key}
 	s.transfers[t.ID] = t
+	s.moves = append(s.moves, move{wallet: from, typ: "transfer", id: t.ID, kobo: amount, at: s.nowLocked()},
+		move{wallet: to, typ: "transfer", id: t.ID, in: true, kobo: amount, at: s.nowLocked()})
 	reply(http.StatusOK, t)
 }

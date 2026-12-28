@@ -203,6 +203,12 @@ var Alerts = []Alert{
 		Expr:        `max(taskiem_money_alarms_open{kind="closed_wallet"}) > 0`,
 	},
 	{
+		Name: "TaskiemRecordsDiffer", Severity: "ticket", For: "0m",
+		Summary:     "A day of Taskiem's money records does not agree with the payment company's",
+		Description: "The daily check found payments that iswallet or Paystack has and Taskiem does not, or the other way round, or could not look at all. Up until someone looks into it and says so (Records check and Money alarms in the staff console).",
+		Expr:        `max(taskiem_money_alarms_open{kind="records_differ"}) > 0`,
+	},
+	{
 		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
 		Summary:     "A background job that moves or counts money has stopped",
 		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Money alarms in the staff console lists the jobs, and why one cannot finish.",

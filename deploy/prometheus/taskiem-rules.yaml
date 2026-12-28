@@ -787,6 +787,18 @@ groups:
     for: 0m
     labels:
       severity: ticket
+  - alert: TaskiemRecordsDiffer
+    annotations:
+      description: The daily check found payments that iswallet or Paystack has and
+        Taskiem does not, or the other way round, or could not look at all. Up until
+        someone looks into it and says so (Records check and Money alarms in the staff
+        console).
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemrecordsdiffer
+      summary: A day of Taskiem's money records does not agree with the payment company's
+    expr: max(taskiem_money_alarms_open{kind="records_differ"}) > 0
+    for: 0m
+    labels:
+      severity: ticket
   - alert: TaskiemMoneyJobStopped
     annotations:
       description: 'A background job that moves or counts money has not finished a

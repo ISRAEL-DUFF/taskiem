@@ -119,6 +119,8 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /notes/{kind}/{id}": ops.CaseManage,
 	"POST /note/{id}/remove":  ops.CaseManage,
 
+	"GET /records":                   ops.MoneyAlarms,
+	"POST /records/check":            ops.MoneyAlarms,
 	"GET /money/alarms":              ops.MoneyAlarms,
 	"POST /money/alarms/{id}/close":  ops.MoneyAlarms,
 	"POST /money/alarms/{id}/look":   ops.MoneyAlarms, // sending it back is asked for (opsRequestKinds)

@@ -538,10 +538,55 @@ export interface MoneyHealth {
   late: Record<string, number>;
 }
 
+/** One day of the records check, for all wallets or Paystack (api/ops_records.go). */
+export interface OpsRecordsDay {
+  day: string;
+  source: "iswallet" | "paystack";
+  looked: number;
+  agree: number;
+  differ: number;
+  failed: number;
+  waiting: number;
+  kobo: number;
+  their_in: number;
+  their_in_kobo: number;
+  our_in: number;
+  our_in_kobo: number;
+  their_out: number;
+  their_out_kobo: number;
+  our_out: number;
+  our_out_kobo: number;
+}
+
+export interface OpsRecordsDifference {
+  what: "not_here" | "not_there" | "amount";
+  in: boolean;
+  kobo: number;
+  ours?: number;
+  at: string;
+  ref?: string;
+  tenant?: string;
+}
+
+/** A wallet's day, or Paystack's, that does not agree or could not be looked at. */
+export interface OpsRecordsWrong {
+  day: string;
+  source: OpsRecordsDay["source"];
+  tenant_id: string | null;
+  tenant_name: string | null;
+  person: string | null;
+  state: string;
+  found: OpsRecordsDifference[];
+  kobo: number;
+  fault: "down" | "key" | "many" | "other" | null;
+  checked_at: string | null;
+  again: boolean;
+}
+
 /** Something wrong with money that a person puts right (api/ops_money.go). */
 export interface MoneyAlarm {
   id: string;
-  kind: "charged_twice" | "no_owner" | "closed_wallet";
+  kind: "charged_twice" | "no_owner" | "closed_wallet" | "records_differ";
   ref: string;
   business: string | null;
   business_name: string;

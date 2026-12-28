@@ -2,11 +2,13 @@ package billing
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/connector"
 )
@@ -38,13 +40,15 @@ func (p *Paystack) auth() map[string]string {
 }
 
 type paystackTxn struct {
-	ID            int64  `json:"id"`
-	Status        string `json:"status"`
-	Reference     string `json:"reference"`
-	Amount        int64  `json:"amount"`
-	Currency      string `json:"currency"`
-	Channel       string `json:"channel"`
-	GatewayMsg    string `json:"gateway_response"`
+	ID            int64      `json:"id"`
+	Status        string     `json:"status"`
+	Reference     string     `json:"reference"`
+	Amount        int64      `json:"amount"`
+	Currency      string     `json:"currency"`
+	Channel       string     `json:"channel"`
+	GatewayMsg    string     `json:"gateway_response"`
+	PaidAt        *time.Time `json:"paid_at"`
+	CreatedAt     *time.Time `json:"created_at"`
 	Authorization *struct {
 		Code     string `json:"authorization_code"`
 		Brand    string `json:"brand"`
@@ -60,6 +64,11 @@ type paystackTxn struct {
 func (t paystackTxn) transaction() Transaction {
 	out := Transaction{Reference: t.Reference, AmountKobo: t.Amount, Currency: t.Currency, Channel: t.Channel,
 		ProviderID: strconv.FormatInt(t.ID, 10), Message: t.GatewayMsg}
+	if t.PaidAt != nil {
+		out.At = *t.PaidAt
+	} else if t.CreatedAt != nil {
+		out.At = *t.CreatedAt
+	}
 	switch t.Status {
 	case "success":
 		out.Status = TxSuccess
@@ -164,4 +173,38 @@ func (p *Paystack) ParseWebhook(h http.Header, body []byte) (WebhookEvent, error
 	}
 	return WebhookEvent{Type: ev.Event, Reference: ev.Data.Reference, Payment: ev.Event == "charge.success",
 		DedupKey: ev.Event + ":" + ev.Data.Reference}, nil
+}
+
+// maxListPages bounds one listing: 10,000 payments of plans in three days.
+const maxListPages = 100
+
+// List is every payment that went through between two times (GET
+// /transaction), a hundred a page.
+func (p *Paystack) List(ctx context.Context, from, to time.Time) ([]Transaction, error) {
+	out := []Transaction{}
+	q := url.Values{"status": {"success"}, "from": {from.UTC().Format(time.RFC3339)}, "to": {to.UTC().Format(time.RFC3339)}, "perPage": {"100"}}
+	for page := 1; page <= maxListPages; page++ {
+		q.Set("page", strconv.Itoa(page))
+		var env struct {
+			Status  bool          `json:"status"`
+			Message string        `json:"message"`
+			Data    []paystackTxn `json:"data"`
+			Meta    struct {
+				PageCount int `json:"pageCount"`
+			} `json:"meta"`
+		}
+		if _, err := callJSON(ctx, http.MethodGet, p.base()+"/transaction?"+q.Encode(), p.auth(), nil, &env); err != nil {
+			return nil, fmt.Errorf("paystack: %w", err)
+		}
+		if !env.Status {
+			return nil, fmt.Errorf("paystack: listing payments: %s", env.Message)
+		}
+		for _, t := range env.Data {
+			out = append(out, t.transaction())
+		}
+		if len(env.Data) == 0 || env.Meta.PageCount > 0 && page >= env.Meta.PageCount || env.Meta.PageCount == 0 && len(env.Data) < 100 {
+			return out, nil
+		}
+	}
+	return nil, errors.New("paystack: more payments than can be listed at once")
 }

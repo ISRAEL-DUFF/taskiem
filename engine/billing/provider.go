@@ -72,7 +72,14 @@ type Transaction struct {
 	Channel       string
 	ProviderID    string
 	Message       string
+	At            time.Time      // when it was paid, or begun; zero when not said
 	Authorization *Authorization // a reusable card, when the payment was by card
+}
+
+// Lister is a Provider that lists what it took, for the daily check of
+// Taskiem's records (engine/moneycheck).
+type Lister interface {
+	List(ctx context.Context, from, to time.Time) ([]Transaction, error)
 }
 
 // Authorization is a saved card.

@@ -589,6 +589,9 @@ tests:
   - alertname: TaskiemClosedAccountMoney
     eval_time: 20m
     exp_alerts: []
+  - alertname: TaskiemRecordsDiffer
+    eval_time: 20m
+    exp_alerts: []
   - alertname: TaskiemBusinessChargedTwice
     eval_time: 40m
     exp_alerts: []
@@ -600,6 +603,8 @@ tests:
   - series: taskiem_money_alarms_open{kind="no_owner",instance="a"}
     values: "0x50"
   - series: taskiem_money_alarms_open{kind="closed_wallet",instance="a"}
+    values: "0x50"
+  - series: taskiem_money_alarms_open{kind="records_differ",instance="a"}
     values: "0x50"
   interval: 1m
   name: a business is charged twice, until someone deals with it; the other money

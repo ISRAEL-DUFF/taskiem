@@ -10,6 +10,7 @@ import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
 import { Bills, Purchase, RiderPay } from "./Bills";
+import { Records } from "./Records";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
 import { Case, Cases, NewCase } from "./Cases";
@@ -161,6 +162,7 @@ export const PAGES: readonly OpsPage[] = [
     element: () => <MoneyAlarms />,
     menu: { group: "Platform health", label: "Money alarms", icon: "money" },
   },
+  { path: "/ops/records", needs: ["money.alarms"], element: () => <Records />, menu: { group: "Platform health", label: "Records check", icon: "check" } },
   { path: "/ops/wallets", needs: ["health.view"], element: () => <Wallets />, menu: { group: "Platform health", label: "Wallets", icon: "money" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 

@@ -7,7 +7,7 @@ For Finance, and an engineer for the jobs: something is wrong with money that on
 ## Who is told
 
 - **On a single server**, the server's own check, every 5 minutes, sends an email or a webhook message to the alert address given at setup (`ALERT_EMAIL`, `ALERT_WEBHOOK`; [the single server](../vm.md)), once, when something new comes up. With neither set, nobody is told: run `taskiem-vps setup` and give one.
-- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney` (tickets) and `TaskiemMoneyJobStopped` (a page) ([alerts](../reliability.md#alerts)).
+- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer` (tickets) and `TaskiemMoneyJobStopped` (a page) ([alerts](../reliability.md#alerts)).
 
 The messages say what happened and how many, never who or how much.
 
@@ -45,6 +45,18 @@ Moderators closed a person's account and its wallet was not empty. `why` says wh
 3. Ask the person for a bank account in their own name, make sure it is them, and ask to **send it** there. Someone else approves.
 4. The bank gives another name, or Taskiem no longer knows the wallet's: iswallet pays it out. Write to them, and close the alarm with what they did.
 
+### A day of records that does not agree
+
+The [records check](../operator-console.md#records-check) compared a day with iswallet or Paystack, looked twice, and something still differs. **Records check** in the console lists each payment with the company's id for it.
+
+- **In, and Taskiem does not have it**: **Look again**, which reads the wallet's missed payments back first. If it still differs, ask iswallet about the reference.
+- **Out, and Taskiem does not have it**: look in the stuck payments first. If it is not there, Taskiem did not ask for it: ask iswallet at once who did, and [stop payouts](../operator-console.md#payouts-on-hold) of that wallet until they answer.
+- **Taskiem has it and the company does not**: ask the company about the reference. The business's list says something that may not have happened.
+- **Two amounts**: a fee Taskiem was not told of, or a plan paid with the wrong amount. For a plan, refund it on Paystack and tell the owner.
+- **Could not be looked at**: Look again. If it fails, an engineer reads the server's log for `checking records`.
+
+Close the alarm once every payment is explained, saying how.
+
 ### A money job that stopped
 
 It has not finished a round for 15 minutes to an hour, by the job. The alarm goes by itself when a round finishes: there is nothing to close.
@@ -61,5 +73,5 @@ One business's work failing does not raise this: the job goes on for the others,
 ## What is not covered
 
 - A job that goes round while every business's work in it fails, such as when a payment company refuses all of Taskiem's calls, raises nothing here: the job has not stopped. The server's log has each failure.
-- A payment to Taskiem of the wrong amount (`mismatch`) raises no alarm yet: [billing](../billing.md).
+- A payment to Taskiem of the wrong amount (`mismatch`) raises no alarm at once: the [records check](../operator-console.md#records-check) finds it the next morning, on Paystack only ([billing](../billing.md)).
 - Deposits to a wallet nobody holds from before these alarms were counted by the day only: `SELECT * FROM app_event_drops WHERE connector IN ('iswallet@1', 'iswallet')`.

@@ -2354,3 +2354,17 @@ rider_payouts.tenant_id
 rider_remittances.amount_kobo
 rider_remittances.paid_kobo
 rider_remittances.rider_id
+# The daily check of the records (02150).
+money_checks.day
+money_checks.source
+money_checks.tenant_id
+money_checks.wallet_id
+money_checks.mode
+money_checks.state
+money_checks.looks
+money_checks.next_at
+money_checks.sums
+money_checks.found
+money_checks.kobo
+money_checks.fault
+money_checks.checked_at

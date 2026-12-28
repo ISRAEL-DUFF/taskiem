@@ -30,6 +30,11 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
     todo: "Look up what the wallet holds now. What is left is the person’s: ask them for a bank account in their own name, and send it there.",
     at: "a-closed-account-holding-money",
   },
+  records_differ: {
+    title: "A day of records does not agree",
+    todo: "See which payments differ in Records check, and put each right there. Then close this.",
+    at: "a-day-of-records-that-does-not-agree",
+  },
 };
 
 /** How long ago a job last finished a round. */
@@ -77,7 +82,7 @@ function Alarms() {
   );
 }
 
-const DETAIL: Record<string, string> = { why: "Why", paid_reference: "The payment that counted", invoice: "Invoice", wallet: "Wallet at iswallet", from_tenant: "Sent from the wallet of" };
+const DETAIL: Record<string, string> = { why: "Why", paid_reference: "The payment that counted", invoice: "Invoice", wallet: "Wallet at iswallet", from_tenant: "Sent from the wallet of", differ: "Do not agree", not_checked: "Could not be looked at" };
 
 function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void }) {
   const can = useCan();
@@ -116,8 +121,14 @@ function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void })
       </dl>
       <p>
         {k.todo} <a href={`${RUNBOOKS}/money-alarms.md#${k.at}`}>Step by step</a>
+        {a.kind === "records_differ" && (
+          <>
+            {" "}
+            <Link to="/ops/records">Open Records check</Link>
+          </>
+        )}
       </p>
-      {a.kind !== "charged_twice" && <SendBack a={a} onDone={onDone} />}
+      {(a.kind === "no_owner" || a.kind === "closed_wallet") && <SendBack a={a} onDone={onDone} />}
       {!going && (
         <form
           style={{ marginTop: 16 }}

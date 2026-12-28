@@ -55,7 +55,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Connector publishers | Yes | — | — | Yes | — | — | — |
 | Status page | Yes | View | View | View | Yes | — | — |
 | Voice figures | Yes | View | View | View | View | — | — |
-| [Money alarms](#money-alarms), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
+| [Money alarms](#money-alarms), the [records check](#records-check), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
 | Money jobs | Yes | — | — | — | Yes | — | — |
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
@@ -196,6 +196,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.wallet.number` | the tenant id |
 | `ops.wallet.read_back` | `<tenant id>/<days>` |
+| `ops.records.check` | the day, `iswallet` or `paystack`, and the wallet's tenant, by `/` |
 | `ops.purchase.look`, `ops.purchase.token` | the purchase's id |
 | `ops.rider_pay.remind` | the business's id |
 | `ops.payouts.hold` | `<tenant id>/<wallets or all>`, or `everyone/<wallets or all>` |
@@ -229,6 +230,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
+| Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
 | A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
@@ -441,7 +443,7 @@ In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../ap
 
 What is wrong with money that only a person can put right. Three parts, each for who may deal with it:
 
-- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money. Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money. The last two can be [recorded or sent back](#money-to-send-back) from here.
+- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money, a day whose [records do not agree](#records-check). Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money. The second and third can be [recorded or sent back](#money-to-send-back) from here.
 - **Stuck payments** (Finance): one queue of the payments whose end nobody knows, people's and businesses', the oldest first. A business's are its withdrawals and automatic sweeps to its own bank, payments to people, suppliers' bills, purchases, and what a workflow of its own paid. Each shows the amount, the bank with the account's last four digits, and when; a business's names the business, a person's not whose it is; never who was paid or what for. **Ask** says what the payment company's records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The company is asked again when it is done, so what it says then decides. Only for money out of a Taskiem wallet, when iswallet's records do not say, may what someone there told us settle it: a business asks its own payment company itself ([the runbook](runbooks/stuck-withdrawals.md)). It is in the business's log, and its owners are told.
 - **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
 
@@ -458,6 +460,21 @@ In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../eng
 Sending takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The bank's fee comes out of it. Each can go only once: after a lost answer, iswallet is asked what became of it first. The alarm says how it stands, cannot be closed while the money is on its way, and closes by itself when it arrives. If the bank refuses it, look it up and ask again. [Holds on payments out](#payouts-on-hold) stop it too. The account number is sealed until then, and forgotten after ([decision 0086](decisions/0086-money-sent-back.md)).
 
 In code: [`api/ops_returns.go`](../api/ops_returns.go).
+
+## Records check
+
+Every morning Taskiem compares yesterday with what the payment companies have, for Finance:
+
+- **Every Taskiem wallet, against iswallet.** Each payment in and out that iswallet lists, against the wallet's own money log.
+- **What businesses paid Taskiem, against Paystack.** Each payment that went through, by its reference. A payment on the same Paystack account whose reference is not Taskiem's is left out. Off while billing is.
+
+It starts at 4 in the morning, Lagos time. Payments are paired by the company's own id, else by amount, the nearest in time; for Paystack only by reference. Both sides are read a day further each way, so a payment on either side of midnight is no difference. One that is still on its way is not either.
+
+What came into a wallet and is not here is read back from iswallet first. What still differs is looked at once more two hours later. Then the day raises one [money alarm](#money-alarms), however many wallets differ. A wallet that could not be looked at is tried every hour for a day, and counts in the alarm if it never could.
+
+**The page** has the last 14 days, each with what both sides have, and what to look into from the last 30: how much, which way, when, the company's id for it, and the business. A person's wallet is said to be a person's, not whose. **Look again** (a passkey; `money.records.check` in the record) checks one at once. Nothing here changes a record or moves money.
+
+In code: [`api/ops_records.go`](../api/ops_records.go), [`engine/moneycheck`](../engine/moneycheck/moneycheck.go), [migration 02150](../engine/db/migrations/02150_records_check.sql), [decision 0087](decisions/0087-records-checked-every-day.md).
 
 ## Wallets
 

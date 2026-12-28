@@ -38,6 +38,9 @@ const (
 	// ClosedWallet: moderators closed an account whose wallet held money, or
 	// could not say that it was empty.
 	ClosedWallet = "closed_wallet"
+	// RecordsDiffer: a day of Taskiem's records does not agree with
+	// iswallet's or Paystack's, looked at twice.
+	RecordsDiffer = "records_differ"
 )
 
 // Kinds are the kinds, each with what it is in words, one and many.
@@ -45,6 +48,7 @@ var Kinds = []struct{ Kind, One, Many string }{
 	{ChargedTwice, "a business was charged twice", "businesses were charged twice"},
 	{NoOwner, "money came in for a wallet with no owner", "payments came in for wallets with no owner"},
 	{ClosedWallet, "a closed account may still hold money", "closed accounts may still hold money"},
+	{RecordsDiffer, "a day of records does not agree with the payment company's", "days of records do not agree with the payment company's"},
 }
 
 // Alarm is one thing for a person to deal with.
@@ -131,6 +135,7 @@ const (
 	JobPayouts         = "payouts"
 	JobPoller          = "poller"
 	JobSchedules       = "schedules"
+	JobRecords         = "records"
 )
 
 // Job is a background job that moves or counts money.
@@ -159,6 +164,7 @@ var Jobs = []Job{
 	{JobPayouts, "reading what payment companies paid out", time.Hour},
 	{JobPoller, "asking payment companies for new payments", time.Hour},
 	{JobSchedules, "starting scheduled workflows, such as sending money to a bank", 15 * time.Minute},
+	{JobRecords, "checking Taskiem's records against iswallet and Paystack", time.Hour},
 }
 
 // JobState is a job and how it goes.
