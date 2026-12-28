@@ -1,5 +1,5 @@
-// The 3D parts of the page: the phones (a drifting wall in the hero, then one
-// phone at a time through the day) and the mark at the close. Built into
+// The 3D parts of the page: the stage (an arc of phones at the opening, then one
+// for each chapter), the path a sale takes, the wall of phones, and the mark. Built into
 // ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
@@ -35,7 +35,9 @@ function studio(r) {
   return new T.PMREMGenerator(r).fromScene(s, 0.03).texture;
 }
 
-function phoneKit() {
+// A material takes its own envMapIntensity only when the light is set on it,
+// not when it comes from the scene.
+function phoneKit(env) {
   const body = new T.ExtrudeGeometry(rounded(W - 0.03, H - 0.03, R - 0.015), { depth: 0.07, bevelEnabled: true, bevelThickness: 0.017, bevelSize: 0.015, bevelSegments: 5, curveSegments: 22 });
   body.translate(0, 0, -0.052);
   const glass = new T.ShapeGeometry(rounded(W - 0.024, H - 0.024, R - 0.012), 22);
@@ -50,7 +52,7 @@ function phoneKit() {
     const add = (geo, m, z) => { const x = new T.Mesh(geo, m); x.position.z = z; g.add(x); return m; };
     add(glass, M(new T.MeshBasicMaterial({ color: 0x020403, toneMapped: false })), 0.0372);
     const face = add(screen, M(new T.MeshBasicMaterial({ color: 0x0d3b2e, toneMapped: false })), 0.0384);
-    const sheen = add(glass, new T.MeshStandardMaterial({ color: 0, roughness: 0.12, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMapIntensity: 0.16 }), 0.0396);
+    const sheen = add(glass, new T.MeshStandardMaterial({ color: 0, roughness: 0.12, transparent: true, blending: T.AdditiveBlending, depthWrite: false, envMap: env, envMapIntensity: 0.16 }), 0.0396);
     g.userData = { mats, metal, face, sheen, on: 0 };
     return g;
   };
@@ -92,66 +94,137 @@ function film(frames, ready) {
   };
 }
 
-// day: the phones of the day in order, each {src} or {frames}; more: the
-// other screens on the hero's wall. at() says where the reader is: 0 at the
-// hero, 1 to day.length at each moment.
-export function phones(canvas, { day, more, at, still }) {
-  const r = makeRenderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 60);
+// What every canvas of phones shares: the renderer, the light, the camera, a
+// loader that keeps pictures small on small screens, and a loop that runs only
+// while the canvas is on the screen.
+function set(canvas, still, draw) {
+  const r = makeRenderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, 0.1, 60), ld = new T.ImageLoader(), small = innerWidth <= 900;
   scene.environment = studio(r);
-  const make = phoneKit(), ld = new T.TextureLoader(), all = [...day, ...more], films = [];
-  const list = all.map((s, i) => {
-    const g = make(), u = g.userData, put = t => { u.face.map = t; u.on = 1; u.face.needsUpdate = true; dirty = 1; go(); };
-    u.src = () => s.frames ? films.push([i, film(s.frames, put)]) : ld.load(s.src, t => { t.colorSpace = T.SRGBColorSpace; t.anisotropy = r.capabilities.getMaxAnisotropy(); put(t); });
-    scene.add(g); return g;
+  const o = { r, scene, cam, w: 0, h: 0, t: 0, mx: 0, my: 0, dt: 0, wide: true, vw: 1, vh: 1 };
+  let tx = 0, ty = 0, seen = false, raf = 0, last = 0, again = 0;
+  o.ease = k => 1 - Math.exp(-o.dt * k);
+  o.view = z => { cam.position.set(0, 0, z); cam.lookAt(0, 0, 0); o.vh = 2 * Math.tan(cam.fov * Math.PI / 360) * z; o.vw = o.vh * cam.aspect; };
+  o.go = () => { again = 1; if (!raf && seen) raf = requestAnimationFrame(frame); };
+  o.put = (g, map) => { const u = g.userData; u.face.map = map; u.on = 1; u.face.needsUpdate = true; o.go(); };
+  o.load = (g, src) => ld.load(src, im => {
+    let from = im; if (small) { from = document.createElement('canvas'); from.width = 640; from.height = 1385; from.getContext('2d').drawImage(im, 0, 0, 640, 1385); }
+    const x = new T.CanvasTexture(from); x.colorSpace = T.SRGBColorSpace; x.anisotropy = r.capabilities.getMaxAnisotropy(); o.put(g, x);
   });
-  // The wall: four columns; the day's phones sit where they are seen first.
-  const COLS = 4, ROWS = Math.ceil(all.length / COLS), PX = 1.2, PY = 2.32, SPAN = ROWS * PY;
-  const wall = new T.Object3D(), slot = new T.Object3D(); wall.add(slot); scene.add(wall);
-  const order = [1, 6, 4, 2, 9, 0, 3, 5, 7, 8, 10, 11, 12, 13, 14, 15];
-  let w = 0, h = 0, pos = 0, mx = 0, my = 0, tx = 0, ty = 0, seen = true, raf = 0, last = 0, t = 0, dirty = 1, wasFilm = false;
-  const size = () => { const b = canvas.getBoundingClientRect(); if (!b.width) return; w = b.width; h = b.height; r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = 1; go(); };
-  const wp = new T.Vector3(), wq = new T.Quaternion(), dp = new T.Vector3(), dq = new T.Quaternion(), eu = new T.Euler();
+  o.show = (g, alpha, dim, shine) => {
+    const u = g.userData; g.visible = alpha > 0.004; for (const m of u.mats) m.opacity = alpha;
+    u.sheen.opacity = alpha; u.sheen.envMapIntensity = shine; u.face.color.setScalar(u.on ? dim : 0.1); u.metal.color.setHex(0xc3ccc6).multiplyScalar(dim);
+  };
+  const size = () => { const b = canvas.getBoundingClientRect(); if (!b.width) return; o.w = b.width; o.h = b.height; o.wide = o.w > 900 && o.w / o.h > 1.05; r.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); r.setSize(o.w, o.h, false); cam.aspect = o.w / o.h; cam.updateProjectionMatrix(); o.go(); };
   function frame(now) {
-    raf = 0; if (!seen || !w) return;
-    const dt = Math.min(0.1, (now - (last || now - 16)) / 1000); last = now; if (!still) t += dt;
-    const f = k => 1 - Math.exp(-dt * k), target = at();
-    pos = still ? Math.round(target) : pos + (target - pos) * f(8); if (Math.abs(target - pos) < 0.0004) pos = target;
-    mx += (tx - mx) * f(3); my += (ty - my) * f(3);
-    const wide = w > 900 && w / h > 1.05, e = ss(0, 1, pos), ch = Math.max(0, pos - 1);
-    cam.position.set(0, 0, wide ? 5.6 : 6.9); cam.lookAt(0, 0, 0);
-    const vh = 2 * Math.tan(cam.fov * Math.PI / 360) * cam.position.z, vw = vh * cam.aspect;
-    const k = wide ? 0.66 : 0.5;
-    wall.position.set(wide ? vw * 0.285 : vw * 0.12, wide ? -0.02 : -vh * 0.34, -0.5 - e * 1.2);
-    wall.rotation.set(-0.72 - my * 0.03, 0.3 + mx * 0.05, 0.42); wall.scale.setScalar(k);
-    list.forEach((g, i) => {
-      const u = g.userData, o = order[i] ?? i, col = o % COLS, row = Math.floor(o / COLS), dir = col % 2 ? -1 : 1;
-      let y = (row - (ROWS - 1) / 2) * PY + (col % 2) * PY * 0.42 + dir * t * 0.085;
-      y = ((y + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
-      slot.position.set((col - (COLS - 1) / 2) * PX, y, 0); slot.updateWorldMatrix(true, false);
-      slot.getWorldPosition(wp); slot.getWorldQuaternion(wq);
-      let edge = 1 - ss(SPAN / 2 - 0.75, SPAN / 2 - 0.05, Math.abs(y)), alpha, dim = mix(0.74, 1, edge), sc = k, shine = 0.03;
-      if (i < day.length) {
-        const d = i - ch, a = Math.abs(d), sg = Math.sign(d), s1 = wide ? 1 : Math.min(1, vh * 0.475 / H), lift = ss(0.05, 0.95, e);
-        dp.set(wide ? vw * 0.2 : 0, (wide ? -vh * 0.012 : vh * 0.155) - sg * Math.pow(Math.min(a, 1.3), 1.25) * vh * 1.16 + Math.sin(t * 0.7 + i) * 0.016, -Math.min(a, 1) * 0.6);
-        dq.setFromEuler(eu.set(0.03 - my * 0.05, (wide ? -0.34 : -0.2) + d * 1.1 + mx * 0.12, wide ? 0.035 : 0.014));
-        wp.lerp(dp, lift); wq.slerp(dq, lift); sc = mix(k, s1, lift);
-        const day1 = 1 - ss(0.92, 1.05, a); shine = mix(0.03, 0.16, lift); alpha = i === 0 ? mix(edge, day1, lift) : pos < 1 ? mix(edge * (1 - ss(0.1, 0.55, e)), day1, ss(0.8, 1, e)) : day1; dim = mix(dim, 1, lift);
-      } else { alpha = edge * (1 - ss(0.1, 0.6, e)); wp.z -= e * 0.8; }
-      g.position.copy(wp); g.quaternion.copy(wq); g.scale.setScalar(sc);
-      g.visible = alpha > 0.004; for (const m of u.mats) m.opacity = alpha; u.sheen.opacity = alpha; u.sheen.envMapIntensity = shine;
-      u.face.color.setScalar(u.on ? dim : 0.1); u.metal.color.setHex(0xc3ccc6).multiplyScalar(dim);
-      g.renderOrder = i < day.length ? 100 - Math.abs(i - ch) : o;
-    });
-    for (const [i, x] of films) { const on = pos > 0.6 && Math.abs(i - ch) < 0.5; if (on && !wasFilm) x.reset(); wasFilm = on; if (on && !still) x.tick(dt); }
-    r.render(scene, cam); if (!still || dirty) { dirty = 0; go(); }
+    raf = 0; if (!seen || !o.w) return; again = 0;
+    o.dt = Math.min(0.1, (now - (last || now - 16)) / 1000); last = now; if (!still) o.t += o.dt;
+    o.mx += (tx - o.mx) * o.ease(3); o.my += (ty - o.my) * o.ease(3);
+    draw(o); r.render(scene, cam); if (!still || again) o.go();
   }
-  const go = () => { if (!raf && seen) raf = requestAnimationFrame(frame); };
-  new ResizeObserver(size).observe(canvas); size();
-  list.forEach((g, i) => setTimeout(g.userData.src, i * 40));
-  new IntersectionObserver(x => { seen = x[0].isIntersecting; last = 0; go(); }).observe(canvas);
-  addEventListener('scroll', go, { passive: true });
-  if (!still && matchMedia('(hover:hover)').matches) addEventListener('pointermove', v => { tx = v.clientX / innerWidth * 2 - 1; ty = v.clientY / innerHeight * 2 - 1; }, { passive: true });
-  return { go };
+  o.start = () => {
+    new ResizeObserver(size).observe(canvas); size();
+    new IntersectionObserver(x => { seen = x[0].isIntersecting; last = 0; o.go(); }).observe(canvas);
+    addEventListener('scroll', o.go, { passive: true });
+    if (!still && matchMedia('(hover:hover)').matches) addEventListener('pointermove', v => { tx = v.clientX / innerWidth * 2 - 1; ty = v.clientY / innerHeight * 2 - 1; }, { passive: true });
+  };
+  return o;
+}
+
+// The help site's stage: an arc of phones at the opening that turns with the
+// headline, then one phone for each chapter, travelling with the page.
+// at() is 0 at the opening and 1 to N at each chapter; spin() counts headlines.
+export function stage(canvas, { list, at, spin, still }) {
+  const N = list.length, films = []; let pos = 0, sp = 0, was = false;
+  const o = set(canvas, still, () => {
+    const target = at(), sT = spin(), { mx, my, wide, t } = o;
+    pos = still ? Math.round(target) : pos + (target - pos) * o.ease(9); if (Math.abs(target - pos) < 0.0004) pos = target;
+    sp += (sT - sp) * (still ? 1 : o.ease(3.6));
+    const e = ss(0, 1, pos), ch = Math.max(0, pos - 1); let q = ((sp % N) + N) % N; if (q > N / 2 && e > 0) q -= N; const k = e > 0 ? q * (1 - e) + ch : sp;
+    o.view(wide ? mix(6.35, 5.55, e) : mix(8.3, 6.9, e)); const { vw, vh } = o;
+    const gx = wide ? mix(0, vw * 0.21, Math.min(1, e * 2.2)) : 0, gy = wide ? mix(-vh * 0.565, -vh * 0.015, e) : mix(-vh * 0.42, vh * 0.155, e), gs = wide ? 1 : mix(1, Math.min(1, vh * 0.475 / H), e);
+    phones.forEach((g, i) => {
+      const d = ((i - k) % N + N * 1.5) % N - N / 2, a = Math.abs(d), sg = Math.sign(d) || 1;
+      const hx = sg * (1 - Math.pow(1 - Math.min(a, 3) / 3, 1.35)) * 3.35, cy = -sg * Math.pow(Math.min(a, 1.3), 1.25) * vh * 1.14;
+      g.position.set(gx + hx * (1 - e) * (1 + e * 1.5), gy + mix(-a * 0.02, cy, e) + Math.sin(t * 0.7 + i * 1.9) * 0.018, mix(-a * 0.8, -Math.min(a, 1) * 0.7, e));
+      g.rotation.set(mix(-0.1, 0.03, e) - my * 0.05, mix(-d * 0.24, -0.34 + d * 1.15, e) + mx * 0.11, mix(-d * 0.012, 0.035 * (wide ? 1 : 0.4), e)); g.scale.setScalar(gs);
+      o.show(g, mix(1 - ss(2.3, 2.95, a), 1 - ss(0.9, 1.05, a), Math.min(1, e * 2.2)), mix(1 - Math.min(a, 3) * 0.23, 1, e), mix(0.4, 0.16, e)); g.renderOrder = -a;
+    });
+    for (const [i, x] of films) { const on = pos > 0.6 && Math.abs(i - ch) < 0.5; if (on && !was) x.reset(); was = on; if (on && !still) x.tick(o.dt); }
+  });
+  const make = phoneKit(o.scene.environment), phones = list.map((s, i) => { const g = make(); o.scene.add(g); setTimeout(() => s.frames ? films.push([i, film(s.frames, t => o.put(g, t))]) : o.load(g, s.src), i < 2 || i > N - 3 ? 0 : 350); return g; });
+  o.start(); return o;
+}
+
+// The path: the app's screens as sheets of glass standing on a dark floor, one
+// behind the other, and a line of light that runs from each to the next. The
+// reader walks along it. at() is 0 at the first sheet and N - 1 at the last.
+export function path(canvas, { list, at, still }) {
+  const N = list.length, SH = 844 / 390, SEG = 90, GAP = 0.075; let k = 0;
+  const x = (d, w) => w ? (d > 0 ? -0.62 * d + 0.05 * d * d : -d * 1.5) : (d > 0 ? 0.5 * d : -d * -0.9), z = d => d > 0 ? -1.75 * d : -d * 2.3;
+  const soft = (stops, w, h, round) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g2 = c.getContext('2d'), g = round ? g2.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2) : g2.createLinearGradient(0, 0, 0, h); stops.forEach(([a, b]) => g.addColorStop(a, b)); g2.fillStyle = g; g2.fillRect(0, 0, w, h); return new T.CanvasTexture(c); };
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, cam } = o, to = at(); k = still ? Math.round(to) : k + (to - k) * o.ease(7);
+    o.view(wide ? 5.7 : 7.6); const { vw, vh } = o, x0 = wide ? vw * 0.215 : 0, size = wide ? Math.min(1, vh * 0.7 / SH) : Math.min(1, vh * 0.41 / SH), floor = wide ? -vh * 0.345 : -vh * 0.135;
+    cam.position.set(mx * 0.14, 0.3 - my * 0.06, cam.position.z); cam.lookAt(0, 0.02, 0);
+    // The light runs ahead: it reaches the next sheet before the reader does.
+    const near = Math.min(N - 1, Math.floor(k) + ss(0.05, 0.55, k - Math.floor(k))), lit = near - k;
+    sheets.forEach((g, i) => {
+      const d = i - k, u = g.userData, on = 1 - clamp(Math.abs(i - near) * 2.2), a = (1 - ss(2.6, 4.6, d)) * (1 - ss(0.18, 0.62, -d)), dim = mix(1, 0.3, ss(0, 1.6, d));
+      g.position.set(x0 + x(d, wide), floor + GAP + size * SH / 2, z(d)); g.rotation.set(0, (wide ? -0.27 : -0.16) + (d > 0 ? Math.min(d, 2) * 0.2 : d * 0.5) + mx * 0.08, 0); g.scale.setScalar(size);
+      g.visible = a > 0.004; u.edge.opacity = u.face.opacity = a; u.face.color.setScalar(u.on ? dim : 0.08); u.edge.color.setHex(0xb9c6be).lerp(LIME, on * 0.9).multiplyScalar(mix(dim, 1, on)); u.edge.emissive.copy(LIME).multiplyScalar(on * 0.55);
+      u.back.opacity = a * 0.3; u.back.color.copy(u.face.color); g.renderOrder = -d;
+    });
+    const p = line.geometry.attributes.position, c = line.geometry.attributes.color, from = Math.max(-0.7, -k), till = N - 1 - k;
+    for (let i = 0; i <= SEG; i++) {
+      const d = mix(from, Math.min(till, 5.5), i / SEG), w = 0.011 + 0.004 * Math.max(0, d), far = (1 - ss(2.2, 5, d)) * ss(-0.7, -0.3, d), hot = d <= lit ? 1 : 0.13, v = far * hot;
+      p.setXYZ(i * 2, x0 + x(d, wide) - w, floor, z(d) + 0.1); p.setXYZ(i * 2 + 1, x0 + x(d, wide) + w, floor, z(d) + 0.1);
+      for (const j of [0, 1]) c.setXYZ(i * 2 + j, LIME.r * v, LIME.g * v, LIME.b * v);
+    }
+    p.needsUpdate = c.needsUpdate = true;
+    spark.position.set(x0 + x(lit, wide), floor + 0.01, z(lit) + 0.12); spark.scale.setScalar(0.2 + Math.sin(o.t * 2.2) * 0.012);
+    pool.position.set(x0 + x(lit, wide), floor - 0.004, z(lit)); pool.scale.set(4.4, 2.6, 1); pool.material.opacity = 0.3;
+  });
+  const LIME = new T.Color(0xc8f169), slab = new T.ExtrudeGeometry(rounded(0.99, SH - 0.01, 0.125), { depth: 0.03, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 3, curveSegments: 20 }); slab.translate(0, 0, -0.038);
+  const face = new T.ShapeGeometry(rounded(1, SH, 0.13), 20), fp = face.attributes.position, fu = face.attributes.uv; for (let i = 0; i < fp.count; i++) fu.setXY(i, fp.getX(i) + 0.5, fp.getY(i) / SH + 0.5);
+  const fade = soft([[0, '#000'], [0.62, '#000'], [1, '#fff']], 4, 128), glow = (map, op) => new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, opacity: op, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false }));
+  const sheets = list.map((src, i) => {
+    const g = new T.Group(), edge = new T.MeshStandardMaterial({ metalness: 0.9, roughness: 0.28, transparent: true, emissive: 0 }), front = new T.MeshBasicMaterial({ transparent: true, toneMapped: false }), back = new T.MeshBasicMaterial({ transparent: true, toneMapped: false, alphaMap: fade, depthWrite: false, side: T.DoubleSide });
+    const m = new T.Mesh(face, front), b = new T.Mesh(face, back); m.position.z = 0.0025; b.scale.y = -1; b.position.y = -SH - GAP * 2; g.add(new T.Mesh(slab, edge), m, b);
+    g.userData = { edge, face: front, back, on: 0 }; o.scene.add(g); setTimeout(() => { o.load(g, src); }, i * 60); return g;
+  });
+  const put = o.put; o.put = (g, map) => { g.userData.back.map = map; g.userData.back.needsUpdate = true; put(g, map); };
+  const geo = new T.BufferGeometry(), idx = []; geo.setAttribute('position', new T.BufferAttribute(new Float32Array((SEG + 1) * 6), 3)); geo.setAttribute('color', new T.BufferAttribute(new Float32Array((SEG + 1) * 6), 3));
+  for (let i = 0; i < SEG; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); geo.setIndex(idx);
+  const line = new T.Mesh(geo, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, side: T.DoubleSide })); line.frustumCulled = false; o.scene.add(line);
+  const spark = glow(soft([[0, '#fbffe9'], [0.1, '#d6f77f'], [0.26, '#4c651c'], [0.55, '#141c08'], [1, '#000']], 128, 128, 1), 1), pool = glow(soft([[0, '#7fae35'], [0.45, '#1c3a1c'], [1, '#000']], 128, 128, 1), 0.3); pool.rotation.x = -Math.PI / 2; o.scene.add(pool, spark);
+  o.start(); return o;
+}
+
+// The wall: phones lying side by side in drifting columns, and the one that is
+// picked rises out of it to face the reader. pick() is the index to raise, and
+// at() is 0 as the wall comes into view and 1 as it leaves.
+export function wall(canvas, { list, pick, at, still }) {
+  const COLS = 4, ROWS = Math.ceil(list.length / COLS), PX = 1.17, PY = 2.27, SPAN = ROWS * PY;
+  const board = new T.Object3D(), slot = new T.Object3D(); board.add(slot);
+  const wp = new T.Vector3(), wq = new T.Quaternion(), dp = new T.Vector3(), dq = new T.Quaternion(), eu = new T.Euler(); let p = 0;
+  // Where each phone lies: the ones that can rise are kept to the middle columns.
+  const seat = list.map((_, i) => [5, 10, 2, 9, 14, 6, 1, 13, 0, 3, 4, 7, 8, 11, 12, 15][i] ?? i);
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t } = o, now = pick(); p = still ? 0.5 : p + (at() - p) * o.ease(5);
+    o.view(wide ? 6 : 6.6); const { vw, vh } = o, k = wide ? 0.78 : 0.66;
+    board.position.set(wide ? vw * 0.2 : 0, mix(-0.3, 0.3, p), -1.1); board.rotation.set(mix(-0.98, -0.56, p) - my * 0.04, 0.26 + mx * 0.06, 0.44); board.scale.setScalar(k); board.updateMatrixWorld();
+    phones.forEach((g, i) => {
+      const u = g.userData, c = seat[i] % COLS, dir = c % 2 ? -1 : 1; u.up += ((i === now ? 1 : 0) - u.up) * (still ? 1 : o.ease(i === now ? 3.2 : 4.2));
+      let y = (Math.floor(seat[i] / COLS) - (ROWS - 1) / 2) * PY + (c % 2) * PY * 0.46 + dir * t * 0.07; y = ((y + SPAN / 2) % SPAN + SPAN) % SPAN - SPAN / 2;
+      slot.position.set((c - (COLS - 1) / 2) * PX, y, 0); slot.updateWorldMatrix(true, false); slot.getWorldPosition(wp); slot.getWorldQuaternion(wq);
+      const l = ss(0, 1, u.up), edge = 1 - ss(SPAN / 2 - 0.8, SPAN / 2 - 0.05, Math.abs(y)), s1 = wide ? Math.min(0.96, vh * 0.8 / H) : vh * 0.84 / H;
+      dp.set(wide ? vw * 0.215 : 0, Math.sin(t * 0.8) * 0.02 - 0.01, 0.75); dq.setFromEuler(eu.set(0.02 - my * 0.06, -0.3 + mx * 0.16, 0.03));
+      wp.lerp(dp, l); wp.z += Math.sin(l * Math.PI) * 0.35; wq.slerp(dq, l); g.position.copy(wp); g.quaternion.copy(wq); g.scale.setScalar(mix(k, s1 * (wide ? 0.87 : 0.88), l));
+      o.show(g, mix(edge, 1, l), mix(0.42 * edge, 1, l), mix(0.1, 0.22, l)); g.renderOrder = l * 100 + wp.z;
+    });
+  });
+  const make = phoneKit(o.scene.environment), phones = list.map((src, i) => { const g = make(); g.userData.up = 0; o.scene.add(g); setTimeout(() => o.load(g, src), i * 50); return g; });
+  o.start(); return o;
 }
 
 // A line of width q along points, as a shape with round ends.
