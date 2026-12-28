@@ -48162,6 +48162,155 @@ paths:
                     description: The payments connection the list is from ("iswallet/taskiem"), to send back as `code_from`; empty for the list by name alone.
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/data-copy/start:
+    post:
+      operationId: dataCopyStart
+      tags:
+      - You
+      summary: Ask for a code to get a copy of your data
+      description: 'A six-digit code to the account''s phone (by WhatsApp, else SMS; `via: "sms"` asks for SMS), good
+        only for asking for a copy (POST /v1/me/data-copy). 409 `no_phone` for an account with no phone; 429 as other
+        codes are limited. A personal session reaches it.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                via:
+                  type: string
+                  enum: [whatsapp, sms]
+      responses:
+        '202':
+          description: Sent
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sent_via, expires_in]
+                properties:
+                  sent_via:
+                    type: string
+                    enum: [whatsapp, sms, taskiem_chat, test]
+                  test_code:
+                    type: string
+                    description: 'Staging''s test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code itself, where no Taskiem chat would show it (`sent_via: test`). Never present otherwise.'
+                  expires_in:
+                    type: integer
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy/passkey/options:
+    post:
+      operationId: dataCopyPasskeyOptions
+      tags:
+      - You
+      summary: A passkey challenge for getting a copy of your data
+      description: WebAuthn assertion options (`publicKey`) for the person's own passkeys, good only for asking
+        for a copy (POST /v1/me/data-copy with `credential`). 409 `no_passkey` without one.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicKey]
+                properties:
+                  publicKey:
+                    type: object
+                    additionalProperties: true
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy:
+    post:
+      operationId: askDataCopy
+      tags:
+      - You
+      summary: Ask for a copy of your data
+      description: 'With a fresh proof: `code` (from POST /v1/me/data-copy/start), `credential` (a passkey assertion for a
+        challenge from POST /v1/me/data-copy/passkey/options) or `password`. Answers the address that downloads the copy, for this
+        person signed in, for half an hour. A session made by a code on a device with no second proof, of a person who
+        could give one, proves it first (401 `second_proof_required` with `ways`). Three a day. The person is told on
+        their devices and by email. Audited in the platform''s chain as `account.copy`. 401 `code_wrong`,
+        `password_wrong` or `passkey_wrong`; 403 `reauth` without a proof.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                password:
+                  type: string
+                credential:
+                  $ref: '#/components/schemas/PasskeyCredential'
+      responses:
+        '201':
+          description: Ready to download
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [url, expires_in]
+                properties:
+                  url:
+                    type: string
+                    description: A path of this server.
+                  expires_in:
+                    type: integer
+                    description: Seconds.
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/data-copy/{token}:
+    get:
+      operationId: dataCopy
+      tags:
+      - You
+      summary: Download a copy of your data
+      description: 'A zip, made as it is downloaded and never kept: `index.html` and `pages` to read, `data` with the same as
+        JSON, `files` with the photo and the files in chats, and `README.txt`, which says what could not be read. It holds what the
+        person''s own pages show them. 404 for another person''s link or one that expired.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The copy
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/delete/start:
     post:
       operationId: deleteAccountStart
@@ -48252,8 +48401,8 @@ paths:
         and for their app orders, which are never claimable by the number''s next holder. Every session ends (the cookie
         is cleared); the phone, devices, second proofs, codes, passkeys, chat bindings, chats, files, saved addresses,
         devices for pushes, photo and settings go; the account row is emptied and kept so businesses'' records keep
-        their keys. Audited in the platform''s chain as `account.delete`. 401 `code_wrong` or `password_wrong`; 403
-        `reauth` without a proof; 400 without `confirm`.'
+        their keys. Audited in the platform''s chain as `account.delete`. 401 `code_wrong`, `password_wrong` or
+        `passkey_wrong`; 403 `reauth` without a proof; 400 without `confirm`.'
       security:
       - sessionCookie: []
         csrfHeader: []

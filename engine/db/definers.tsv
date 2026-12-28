@@ -736,3 +736,4 @@ taskiem_recovery_finish(uuid,interval)	@ISRAEL-DUFF (operator-console; to review
 taskiem_recovery_pay(uuid)	@ISRAEL-DUFF (operator-console; to review)	Ends the hold on payments out of a recovered account after its wait (02170)
 taskiem_ops_number_release(uuid,bytea)	@ISRAEL-DUFF (operator-console; to review)	Takes a phone number its person no longer has off their account, with a second person's yes (02170)
 taskiem_ops_chat_unlink(uuid,text)	@ISRAEL-DUFF (operator-console; to review)	Parts an account from a chat app its person lost, with a second person's yes (02170)
+taskiem_person_signing_in()	@ISRAEL-DUFF (admin platform; to review)	How the person in scope signs in, for the copy of their own data (02180)

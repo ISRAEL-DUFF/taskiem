@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { createServer as createHttp, type Server as HttpServer } from "node:http";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
@@ -401,6 +402,27 @@ test("You's settings on the real server: a photo, notifications, privacy, and de
   await expect(held.getByRole("link", { name: `Ask in the chat with ${name}` })).toHaveAttribute("href", `/you/chats/${chat.id}`);
   await expect(page.getByTestId("privacy-erase")).toBeVisible();
   await check(page, "/you/settings/privacy", 390);
+
+  // A copy of their data: a code, then one file.
+  await page.goto("/you/settings");
+  await page.getByTestId("you-copy-open").click();
+  await expect(page.getByRole("heading", { name: "Get a copy of your data", level: 1 })).toBeVisible();
+  await check(page, "/you/settings/copy", 390);
+  const copies = sent.length;
+  await page.getByTestId("copy-send-code").click();
+  const copyCode = await codeTo(me.user.phone, copies);
+  await page.getByLabel("Code to get a copy of your data").fill(copyCode === "000000" ? "111111" : "000000");
+  await page.getByTestId("copy-ask").click();
+  await expect(page.getByRole("alert")).toContainText("That code is not right");
+  await page.getByLabel("Code to get a copy of your data").fill(copyCode);
+  await page.getByTestId("copy-ask").click();
+  await expect(page.getByTestId("copy-ready")).toBeVisible();
+  await check(page, "/you/settings/copy ready", 390);
+  const coming = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download your copy" }).click();
+  const file = await coming;
+  expect(file.suggestedFilename()).toMatch(/^taskiem-data-\d{4}-\d\d-\d\d\.zip$/);
+  expect(readFileSync(await file.path()).subarray(0, 2).toString()).toBe("PK");
 
   // Deleting the account: what happens, a code to the phone, for good.
   await page.goto("/you/settings");

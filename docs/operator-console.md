@@ -180,6 +180,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.money.record` | the alarm's id |
 | `ops.data.add` | the kind of data request |
 | `ops.data.warn` | `<request number>/<person id>` |
+| `ops.data.answer` | the request number |
 | `ops.data.close` | `<request number>/done` or `/refused` |
 | `ops.case.open` | `new` |
 | `ops.case.reply`, `ops.case.note`, `ops.case.close`, `ops.case.reopen` | the case's number |
@@ -233,7 +234,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | A business > School | [A school's set-up and payments](#a-school) (`GET /v1/ops/tenants/{id}/school`) | — |
 | A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
-| Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
+| Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/answer`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
@@ -490,11 +491,12 @@ People may ask to see, copy, correct or delete their data, and are answered with
 
 - **Write one down** the day it comes: what they ask, where they wrote from, and the day it came.
 - **Find the account** it is about, by the whole of its number, email or id. It shows masked, with what stops it from being deleted: a business they are in, money in their wallet, an authority's request. It counts with the searches for people.
+- **Answer them**, for a copy or a correction: Taskiem writes to them how to do it themselves, in Settings, and closes the request. Staff never make or see a copy. If the message does not go, the request stays open.
 - **Write to its owner** begins three days in which they can stop it by using the account.
 - **Delete** it after that, with how you made sure it is them. It takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day more. Everything is checked again when it is done: if its person came back meanwhile, or something else stops it, nothing is deleted and Requests says why. Then the request is closed, and Taskiem tells whoever asked, where they wrote from.
 - **Close** any other once they are answered: where they wrote from is hidden from then on.
 
-In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../api/data_requests.go).
+In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../api/data_requests.go), and the copy itself in [`api/data_copy.go`](../api/data_copy.go).
 
 ## Money alarms
 

@@ -328,6 +328,8 @@ type Server struct {
 	ReachKeys *forms.Keys
 	ReachHost string
 	Messages  *sender.Queue
+	// handler is this server's own, once Handler made it.
+	handler http.Handler
 	// CodeSMS texts a person their own sign-in code (phone_signin.go), with
 	// no tenant and no outbox; nil when no SMS provider is configured, and
 	// codes then go by WhatsApp only.
@@ -1127,6 +1129,7 @@ func (s *Server) Handler() http.Handler {
 		// A person's link's page (people.go).
 		r.Get("/p/{code}", s.personLinkHTML)
 	}
+	s.handler = r // a copy of someone's data asks their own pages (data_copy.go)
 	return r
 }
 

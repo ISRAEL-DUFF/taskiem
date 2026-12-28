@@ -16,7 +16,9 @@ Anyone can write "delete my account", and an email's sender is easily faked.
 
 - **They can still sign in**: they do it themselves, so nothing needs proving. Their name, photo, phone, email and saved addresses are theirs to see and correct on You, which businesses have their number is on the privacy page in Settings, and deleting is at the bottom of Settings. Answer with where to look, and close the request.
 - **They cannot**: they write from the email or phone on the account. **Find the account**, on the request, shows it masked, whether its email was ever confirmed, when it was last used, and what stops it from being deleted. It never shows what is in it, and each look is recorded. Reply to that address and have them answer. Then ask what only its owner would know, as for [a number that was unused](reissued-numbers.md#someone-writes-that-the-number-is-still-theirs): a business they chatted with, what they ordered. Never tell them what is right.
-- **They want a copy as a file, or something the app does not show**: there is no way to make one yet. Make sure who they are first, then bring it to an engineer and the founders, well before the day it is due.
+- **They want a copy, or a correction**: on the request, **Send it**. Taskiem writes to them how to do it and closes the request. That message says nothing of any account, so it needs no proof of who they are. A copy is made as they download it, in Settings, **Get a copy of your data**, after they prove it is them; it is one ZIP file with everything they can see in Taskiem. Nobody here can make one for them or see it.
+- **They want a copy or a correction, and cannot sign in**: [get their account back](../operator-console.md#recover-an-account) first. Then they do it themselves.
+- **They want what the app does not show**, such as the notes Support keeps: bring it to the founders, well before the day it is due.
 - **Not sure**: refuse, say why, and that they may complain to the Nigeria Data Protection Commission.
 
 What a business keeps about a customer (orders, invoices, its side of a chat) is that business's to answer for. Tell the person to ask it.

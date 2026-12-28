@@ -47,6 +47,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/people"
+	"github.com/israel-duff/taskiem/engine/webauthn"
 )
 
 // customerLeftWords is what a business's thread says once its customer
@@ -61,6 +62,10 @@ func (s *Server) personAccountRoutes(r chi.Router) {
 	r.Post("/me/delete/start", s.deleteAccountStart)
 	r.Post("/me/delete/passkey/options", s.deleteAccountPasskeyOptions)
 	r.Post("/me/delete", s.deleteAccount)
+	r.Post("/me/data-copy/start", s.dataCopyStart) // a copy of their data (data_copy.go)
+	r.Post("/me/data-copy/passkey/options", s.dataCopyPasskeyOptions)
+	r.Post("/me/data-copy", s.askDataCopy)
+	r.Get("/me/data-copy/{token}", s.dataCopy)
 	r.Get("/me/photo", s.myPhoto)
 	r.Put("/me/photo", s.putMyPhoto)
 	r.Delete("/me/photo", s.deleteMyPhoto)
@@ -205,13 +210,19 @@ func (s *Server) deleteAccountStart(w http.ResponseWriter, r *http.Request) {
 	if s.deleteBlockers(w, r, person) {
 		return
 	}
+	s.proofCode(w, r, person, "delete", req.Via)
+}
+
+// proofCode sends a code to the person's own phone, good only for purpose
+// (an account to delete, a copy of its data): 409 {no_phone} without one.
+func (s *Server) proofCode(w http.ResponseWriter, r *http.Request, person uuid.UUID, purpose, via string) {
 	number, _ := s.phoneOf(r.Context(), person).(string)
 	if number == "" {
 		writeJSON(w, http.StatusConflict, map[string]any{"no_phone": true,
 			"error": "Your account has no phone to send a code to. Confirm it is you with your passkey or your password."})
 		return
 	}
-	sent := s.issuePhoneCode(w, r, number, "delete", &person, req.Via)
+	sent := s.issuePhoneCode(w, r, number, purpose, &person, via)
 	if !sent.ok() {
 		return
 	}
@@ -224,6 +235,12 @@ func (s *Server) deleteAccountStart(w http.ResponseWriter, r *http.Request) {
 // challenge for one of the person's passkeys, good only for deleting the
 // account.
 func (s *Server) deleteAccountPasskeyOptions(w http.ResponseWriter, r *http.Request) {
+	s.proofPasskeyOptions(w, r, deleteScope)
+}
+
+// proofPasskeyOptions challenges one of the person's own passkeys, for
+// scope only.
+func (s *Server) proofPasskeyOptions(w http.ResponseWriter, r *http.Request, scope string) {
 	if !s.passkeysOn(w) {
 		return
 	}
@@ -246,7 +263,7 @@ func (s *Server) deleteAccountPasskeyOptions(w http.ResponseWriter, r *http.Requ
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "You have no passkey: use a code to your phone, or your password.", "no_passkey": true})
 		return
 	}
-	ch, err := s.issueChallenge(ctx, "step_up", &person, deleteScope)
+	ch, err := s.issueChallenge(ctx, "step_up", &person, scope)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -276,10 +293,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Confirm    bool            `json:"confirm"`
-		Code       string          `json:"code"`
-		Password   string          `json:"password"`
-		Credential *credentialJSON `json:"credential"`
+		Confirm bool `json:"confirm"`
+		freshProof
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -296,47 +311,8 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "Too many tries. Wait a moment and try again.")
 		return
 	}
-	how := ""
-	switch {
-	case req.Code != "":
-		number, _ := s.phoneOf(ctx, person).(string)
-		if number == "" {
-			codeWrongOut(w)
-			return
-		}
-		if !s.checkPhoneCode(w, r, number, "delete", &person, req.Code, nil) {
-			return
-		}
-		how = "phone_code"
-	case req.Credential != nil:
-		if !s.passkeysOn(w) {
-			return
-		}
-		if _, err := s.verifyPasskey(ctx, *req.Credential, "step_up", &person, deleteScope); err != nil {
-			s.passkeyFail(w, r, err)
-			return
-		}
-		how = "passkey"
-	case req.Password != "":
-		if !s.loginLimiter("reauth:" + person.String()).Allow() {
-			writeErr(w, http.StatusTooManyRequests, "too many attempts")
-			return
-		}
-		var hash *string
-		if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, person).Scan(&hash)
-		}); err != nil {
-			s.fail(w, r, err)
-			return
-		}
-		if hash == nil || !checkPassword(*hash, req.Password) {
-			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "That password is not right.", "password_wrong": true})
-			return
-		}
-		how = "password"
-	default:
-		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Confirm it is you first: a code to your phone, your passkey or your password.",
-			"reauth": []string{"phone_code", "passkey", "password"}})
+	how, ok := s.provedNow(w, r, person, req.freshProof, "delete", deleteScope)
+	if !ok {
 		return
 	}
 	told, err := s.deletePerson(ctx, person, how, clientIP(r))
@@ -352,6 +328,67 @@ func (s *Server) deleteAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: s.SecureCookies, SameSite: http.SameSiteStrictMode}) //nolint:gosec // as in logout
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "businesses_told": told})
+}
+
+// freshProof is how a signed-in person shows it is them now: one of a code
+// to their phone, a passkey or their password.
+type freshProof struct {
+	Code       string          `json:"code"`
+	Password   string          `json:"password"`
+	Credential *credentialJSON `json:"credential"`
+}
+
+// provedNow checks a fresh proof, and answers when it is none.
+func (s *Server) provedNow(w http.ResponseWriter, r *http.Request, person uuid.UUID, p freshProof, purpose, scope string) (how string, ok bool) {
+	ctx := r.Context()
+	switch {
+	case p.Code != "":
+		number, _ := s.phoneOf(ctx, person).(string)
+		if number == "" {
+			codeWrongOut(w)
+			return "", false
+		}
+		if !s.checkPhoneCode(w, r, number, purpose, &person, p.Code, nil) {
+			return "", false
+		}
+		return "phone_code", true
+	case p.Credential != nil:
+		if !s.passkeysOn(w) {
+			return "", false
+		}
+		if _, err := s.verifyPasskey(ctx, *p.Credential, "step_up", &person, scope); err != nil {
+			if errors.Is(err, errPasskey) || errors.Is(err, webauthn.ErrInvalid) {
+				// The proof refused, not the session: passkey_wrong keeps an
+				// app from signing them out.
+				writeJSON(w, http.StatusUnauthorized, map[string]any{"error": errPasskey.Error(), "passkey_wrong": true})
+				return "", false
+			}
+			s.passkeyFail(w, r, err)
+			return "", false
+		}
+		return "passkey", true
+	case p.Password != "":
+		if !s.loginLimiter("reauth:" + person.String()).Allow() {
+			writeErr(w, http.StatusTooManyRequests, "too many attempts")
+			return "", false
+		}
+		var hash *string
+		if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1`, person).Scan(&hash)
+		}); err != nil {
+			s.fail(w, r, err)
+			return "", false
+		}
+		if hash == nil || !checkPassword(*hash, p.Password) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "That password is not right.", "password_wrong": true})
+			return "", false
+		}
+		return "password", true
+	default:
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "Confirm it is you first: a code to your phone, your passkey or your password.",
+			"reauth": []string{"phone_code", "passkey", "password"}})
+		return "", false
+	}
 }
 
 // deletedEmail is the emptied account's sign-in name: it receives no mail
@@ -537,6 +574,7 @@ func (s *Server) deletePersonTx(ctx context.Context, tx pgx.Tx, person uuid.UUID
 			`DELETE FROM saved_kinds WHERE person_id = $1`,
 			`DELETE FROM person_photos WHERE person_id = $1`,
 			`DELETE FROM person_notify WHERE person_id = $1`,
+			`DELETE FROM person_data_copies WHERE person_id = $1`,
 			`DELETE FROM push_outbox WHERE tenant_id IS NULL AND user_id = $1`,
 			`DELETE FROM push_subscriptions WHERE tenant_id IS NULL AND user_id = $1`,
 		} {

@@ -500,6 +500,27 @@ test("Support answers a data request: the owner is written to, and two people de
   await check(owner, "data-closed", 1280);
 });
 
+test("Support answers someone who asks for a copy of their data", async () => {
+  const email = `ngozi-${stamp}@people.test`;
+  await support.goto(`${base}/ops/data-requests`);
+  await support.getByRole("button", { name: "Write one down" }).click();
+  await support.getByLabel(/^What they ask for/).selectOption("copy");
+  await support.getByLabel(/^Where they wrote from/).fill(email);
+  await support.getByLabel(/^What they wrote/).fill("Wants a copy of everything.");
+  await support.getByRole("button", { name: "Write it down with passkey" }).click();
+  await support.getByTestId("ops-data-request").filter({ hasText: email }).getByRole("link").click();
+  const answer = support.getByRole("region", { name: "Answer them" });
+  await expect(answer).toContainText("Nobody at Taskiem sees it");
+  await check(support, "data-answer", 390);
+  await support.setViewportSize({ width: 1280, height: 900 });
+  await check(support, "data-answer", 1280);
+  await support.setViewportSize({ width: 390, height: 900 });
+  await answer.getByRole("button", { name: "Send it with passkey" }).click();
+  await expect(support.getByText("Sent, and closed.")).toBeVisible();
+  await expect.poll(() => inbox.some((m) => m.includes(email) && m.includes("/you/settings/copy"))).toBe(true);
+  await expect(support.getByText("Taskiem wrote to them how to download their copy.")).toBeVisible();
+});
+
 test("Finance closes a money alarm, and two people settle a stuck withdrawal", async ({ browser }) => {
   sql(
     `INSERT INTO money_alarms (id, kind, ref, tenant_id, amount_kobo, detail) VALUES (gen_random_uuid(), 'charged_twice', 'ps_${stamp}', '${shop}', 1500000, '{"why": "already_paid", "invoice": "TSK-0042", "paid_reference": "ps_first"}')`,

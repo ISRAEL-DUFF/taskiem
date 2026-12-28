@@ -1158,6 +1158,24 @@ class TaskiemApi {
     await _t.send('DELETE', '/v1/me/addresses/${Uri.encodeComponent(id)}');
   }
 
+  /// Ask for a code to get a copy of your data (`POST /v1/me/data-copy/start`)
+  Future<DataCopyStartResponse> dataCopyStart({required DataCopyStartRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/data-copy/start', body: body.toJson());
+    return DataCopyStartResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// A passkey challenge for getting a copy of your data (`POST /v1/me/data-copy/passkey/options`)
+  Future<DataCopyPasskeyOptionsResponse> dataCopyPasskeyOptions() async {
+    final j = await _t.send('POST', '/v1/me/data-copy/passkey/options');
+    return DataCopyPasskeyOptionsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Ask for a copy of your data (`POST /v1/me/data-copy`)
+  Future<AskDataCopyResponse> askDataCopy({required AskDataCopyRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/data-copy', body: body.toJson());
+    return AskDataCopyResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Ask for a code to delete your account (`POST /v1/me/delete/start`)
   Future<DeleteAccountStartResponse> deleteAccountStart({required DeleteAccountStartRequest body}) async {
     final j = await _t.send('POST', '/v1/me/delete/start', body: body.toJson());
@@ -16042,6 +16060,96 @@ class SavedAddressIn {
         'landmark': ?landmark,
         'line': ?line,
         'phone': ?phone,
+      };
+}
+
+class DataCopyStartRequest {
+  const DataCopyStartRequest({this.via});
+
+  final String? via;
+
+  factory DataCopyStartRequest.fromJson(Map<String, dynamic> j) => DataCopyStartRequest(
+        via: j['via'] == null ? null : j['via'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'via': ?via,
+      };
+}
+
+class DataCopyStartResponse {
+  const DataCopyStartResponse({required this.expiresIn, required this.sentVia, this.testCode});
+
+  final int expiresIn;
+  final String sentVia;
+  /// Staging's test mode only (TASKIEM_PHONE_CODES_TO_CHAT=staging): the code
+  /// itself, where no Taskiem chat would show it (`sent_via: test`). Never
+  /// present otherwise.
+  final String? testCode;
+
+  factory DataCopyStartResponse.fromJson(Map<String, dynamic> j) => DataCopyStartResponse(
+        expiresIn: (j['expires_in'] as num).toInt(),
+        sentVia: j['sent_via'] as String,
+        testCode: j['test_code'] == null ? null : j['test_code'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expires_in': expiresIn,
+        'sent_via': sentVia,
+        'test_code': ?testCode,
+      };
+}
+
+class DataCopyPasskeyOptionsResponse {
+  const DataCopyPasskeyOptionsResponse({required this.publicKey});
+
+  final Map<String, dynamic> publicKey;
+
+  factory DataCopyPasskeyOptionsResponse.fromJson(Map<String, dynamic> j) => DataCopyPasskeyOptionsResponse(
+        publicKey: j['publicKey'] as Map<String, dynamic>,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'publicKey': publicKey,
+      };
+}
+
+class AskDataCopyRequest {
+  const AskDataCopyRequest({this.code, this.credential, this.password});
+
+  final String? code;
+  final PasskeyCredential? credential;
+  final String? password;
+
+  factory AskDataCopyRequest.fromJson(Map<String, dynamic> j) => AskDataCopyRequest(
+        code: j['code'] == null ? null : j['code'] as String,
+        credential: j['credential'] == null ? null : PasskeyCredential.fromJson(j['credential'] as Map<String, dynamic>),
+        password: j['password'] == null ? null : j['password'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'code': ?code,
+        'credential': ?credential?.toJson(),
+        'password': ?password,
+      };
+}
+
+class AskDataCopyResponse {
+  const AskDataCopyResponse({required this.expiresIn, required this.url});
+
+  /// Seconds.
+  final int expiresIn;
+  /// A path of this server.
+  final String url;
+
+  factory AskDataCopyResponse.fromJson(Map<String, dynamic> j) => AskDataCopyResponse(
+        expiresIn: (j['expires_in'] as num).toInt(),
+        url: j['url'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'expires_in': expiresIn,
+        'url': url,
       };
 }
 

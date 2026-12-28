@@ -193,6 +193,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/data-requests", s.opsDataRequestAdd)
 		r.Post("/data-requests/{id}/look", s.opsDataRequestLook)
 		r.Post("/data-requests/{id}/warn", s.opsDataRequestWarn)
+		r.Post("/data-requests/{id}/answer", s.opsDataRequestAnswer)
 		r.Post("/data-requests/{id}/close", s.opsDataRequestClose)
 		r.Get("/home/totals", s.opsHomeTotals)
 		r.Get("/home/needs", s.opsHomeNeeds)
@@ -694,6 +695,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.money.record         <alarm id>
 //	ops.data.add             <the kind of request>
 //	ops.data.warn            <request number>/<person id>
+//	ops.data.answer          <request number>
 //	ops.data.close           <request number>/<done|refused>
 //	ops.case.open            new
 //	ops.case.reply           <case number>
@@ -738,7 +740,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.request.ask": true, "ops.request.approve": true, "ops.request.refuse": true, "ops.request.withdraw": true,
 	"ops.staff.off": true, "ops.staff.link": true, "ops.staff.reset": true, "ops.reviewer.add": true, "ops.reviewer.remove": true,
 	"ops.account.passkey.add": true, "ops.account.passkey.remove": true, "ops.account.codes": true, "ops.account.sessions.end": true,
-	"ops.money.alarm.close": true, "ops.money.record": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
+	"ops.money.alarm.close": true, "ops.money.record": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.answer": true, "ops.data.close": true, "ops.person.keep_number": true,
 	"ops.case.open": true, "ops.case.reply": true, "ops.case.note": true, "ops.case.assign": true, "ops.case.close": true, "ops.case.reopen": true,
 	"ops.refunds.remind": true, "ops.approval.remind": true, "ops.connection.remind": true,
 	"ops.message.retry": true, "ops.inside.ask": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,

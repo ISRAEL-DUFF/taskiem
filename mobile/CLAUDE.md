@@ -67,7 +67,7 @@ with all their sheets (saving from a chat too; `SavedCardView` and
 one place, Staff by place, moving an order) and Money's settings (Labels, Money
 not for an invoice, Your accountant), and the pages behind You's Settings
 (Notifications, Privacy, Privacy with people, Blocked people, Your standing, Your
-contacts, Your link, Delete your account), Archived, New chat, someone's link,
+contacts, Your link, A copy of your data, Delete your account), Archived, New chat, someone's link,
 joining a group, From your contacts, Message requests, and Orders from linked
 businesses with their sheets and terms, and the Chats side's own pages (New
 group, a group's info with its sheets, its link and its media, searching

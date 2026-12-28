@@ -184,6 +184,7 @@ export function DataRequest() {
           </section>
           {!q.closed_at && (
             <>
+              {(q.kind === "copy" || q.kind === "correct") && <Answer q={q} onDone={done} />}
               <TheAccount key={`${q.id}`} q={q} onDone={done} />
               <Close q={q} onDone={done} />
             </>
@@ -321,6 +322,37 @@ function Delete({ q, a, onDone }: { q: OpsDataRequest; a: DataAccount; onDone: (
         </p>
       )}
     </>
+  );
+}
+
+/** Where they do it themselves, sent to where they wrote from. It says
+ * nothing of any account, so it needs no proof of who they are. */
+function Answer({ q, onDone }: { q: OpsDataRequest; onDone: (msg: string) => void }) {
+  const act = useAction();
+  return (
+    <section className="card" aria-label="Answer them">
+      <h2 style={{ marginTop: 0 }}>Answer them</h2>
+      <p>
+        {q.kind === "copy"
+          ? "They download it themselves, in Settings. Nobody at Taskiem sees it or can make it for them."
+          : "They change their name, phone, email, photo and addresses themselves, in Settings. Nobody at Taskiem changes them."}
+      </p>
+      <p className="hint">Taskiem writes to {q.contact} how to do it, and closes this request. If they cannot sign in, get their account back first: find it below, and use Recover on its page.</p>
+      <ErrorBox error={act.error} />
+      <button
+        type="button"
+        className="primary"
+        disabled={act.busy}
+        onClick={() =>
+          void act.run(async () => {
+            await withStepUp("ops.data.answer", `${q.id}`, `/data-requests/${q.id}/answer`, {});
+            onDone("Sent, and closed.");
+          }, false)
+        }
+      >
+        Send it with passkey
+      </button>
+    </section>
   );
 }
 

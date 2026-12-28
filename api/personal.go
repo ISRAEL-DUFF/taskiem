@@ -48,7 +48,7 @@ var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/
 	// The person's own saved things (saved.go, saved objects S0).
 	`(GET|POST) /v1/me/saved|GET /v1/me/saved/resolve|POST /v1/me/saved/step-up/options|(GET|PUT|DELETE) /v1/me/saved/[^/]+|POST /v1/me/saved/[^/]+/reveal|GET /v1/me/banks|POST /v1/me/saved/read|POST /v1/me/saved/uploads|GET /v1/me/saved/[^/]+/file|(GET|POST) /v1/me/saved-kinds|(PUT|DELETE) /v1/me/saved-kinds/[^/]+|` +
 	// The person's account: deleting it, their photo, pushes, privacy (person_account.go).
-	`POST /v1/me/delete(/start|/passkey/options)?|(GET|PUT|DELETE) /v1/me/photo|(GET|PUT) /v1/me/notifications|GET /v1/me/privacy|` +
+	`POST /v1/me/delete(/start|/passkey/options)?|POST /v1/me/data-copy(/start|/passkey/options)?|GET /v1/me/data-copy/[^/]+|(GET|PUT|DELETE) /v1/me/photo|(GET|PUT) /v1/me/notifications|GET /v1/me/privacy|` +
 	// Finding people: privacy towards people, contacts, the person's link,
 	// presence (people.go, stage 5a).
 	`(GET|PUT) /v1/me/privacy/people|(GET|POST) /v1/me/contacts|(PUT|DELETE) /v1/me/contacts/[^/]+|GET /v1/me/contacts/key|POST /v1/me/contacts/match|` +

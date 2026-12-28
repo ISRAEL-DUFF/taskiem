@@ -238,6 +238,79 @@ func (s *Server) opsDataRequestWarn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"sent_to": sent, "delete_from": from})
 }
 
+// dataAnswers is what Taskiem writes to someone who asked for a copy of
+// their data, or to correct it: where they do it themselves, signed in. It
+// says nothing of any account, or that there is one, so it can go to
+// whoever wrote, before anyone knows who they are.
+var dataAnswers = map[string]struct{ subject, body, sms, note string }{
+	"copy": {"A copy of your Taskiem data",
+		"You asked us for a copy of your data. You can download it yourself: sign in to Taskiem and open Settings, Privacy, Get a copy of your data.\n\n%s\n\n" +
+			"It has your account, chats, orders, payments and what you saved. What a business keeps about you is that business's: ask them for it.",
+		"Taskiem: download a copy of your data yourself. Sign in and open Settings, Privacy, Get a copy of your data: %s", "Taskiem wrote to them how to download their copy."},
+	"correct": {"Correcting your Taskiem details",
+		"You asked us to correct your details. You can change your name, phone, email, photo and addresses yourself: sign in to Taskiem and open Settings.\n\n%s\n\n" +
+			"What a business has wrong about you is that business's: ask them to correct it.",
+		"Taskiem: change your name, phone, email and addresses yourself. Sign in and open Settings: %s", "Taskiem wrote to them how to correct their details."},
+}
+
+var dataAnswerPages = map[string]string{"copy": "/you/settings/copy", "correct": "/you/settings"}
+
+// opsDataRequestAnswer writes to who asked for a copy or a correction where
+// they do it, and closes the request. It is closed only once the message
+// went.
+func (s *Server) opsDataRequestAnswer(w http.ResponseWriter, r *http.Request) {
+	id, ok := opsDataRequestID(w, r)
+	if !ok {
+		return
+	}
+	var req struct {
+		StepUp *opsStepUp `json:"step_up,omitempty"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.data.answer", strconv.FormatInt(id, 10)) {
+		return
+	}
+	ctx := r.Context()
+	d, err := openDataRequest(ctx, s.Store.Pool, id)
+	if err != nil {
+		s.opsDataFail(w, r, err)
+		return
+	}
+	a, ok := dataAnswers[d.Kind]
+	if !ok {
+		s.opsDataFail(w, r, refuse("only a copy or a correction is answered this way: write to them yourself"))
+		return
+	}
+	link := strings.TrimRight(s.PublicURL, "/") + dataAnswerPages[d.Kind]
+	number, numErr := phonenum.Normalise(d.Contact)
+	switch {
+	case strings.Contains(d.Contact, "@") && s.mailOn():
+		body := fmt.Sprintf(a.body, link) + "\n\nIf you cannot sign in, or cannot find something there, write to us again" + s.writeTo() + "."
+		err = s.sendMail(ctx, d.Contact, a.subject, body)
+	case !strings.Contains(d.Contact, "@") && numErr == nil && s.CodeSMS != nil:
+		err = s.CodeSMS.SendCode(ctx, number, fmt.Sprintf(a.sms, link))
+	default:
+		err = refuse("Taskiem cannot send to where they wrote from: write to them yourself, then close it")
+	}
+	if err != nil {
+		var said refusal
+		if !errors.As(err, &said) {
+			s.Logger.Error("a data request's answer did not go", "err", err)
+			err = refuse("it could not be sent, so it is still open: try again, or write to them yourself")
+		}
+		s.opsDataFail(w, r, err)
+		return
+	}
+	if err := CloseDataRequest(ctx, s.Store.Pool, id, "done", a.note, operatorFrom(ctx).Actor()); err != nil {
+		s.opsDataFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "outcome": "done"})
+}
+
 func (s *Server) opsDataRequestClose(w http.ResponseWriter, r *http.Request) {
 	id, ok := opsDataRequestID(w, r)
 	if !ok {

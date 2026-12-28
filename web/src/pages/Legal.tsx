@@ -194,7 +194,9 @@ export function PrivacyPage() {
       <Section title="Your choices and rights">
         <p>Under Nigeria's Data Protection Act 2023 and similar laws, you can:</p>
         <ul>
-          <li>see the data we keep about you, and have a copy;</li>
+          <li>
+            see the data we keep about you, and have a copy (<Link to="/you/settings/copy">You › Settings › Get a copy of your data</Link>);
+          </li>
           <li>have it corrected;</li>
           <li>
             have it deleted: delete your account at any time (<Link to="/delete-account">how to delete your account</Link>);

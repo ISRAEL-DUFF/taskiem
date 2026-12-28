@@ -74,6 +74,7 @@ import 'start_something.dart';
 import 'you_links.dart';
 import 'you_fingerprint.dart' show FingerprintScreen;
 import 'you_pin.dart' show PinScreen;
+import 'data_copy.dart';
 import 'you_account.dart';
 import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
@@ -1078,6 +1079,7 @@ class YouSettingsScreen extends StatelessWidget {
               inset: 56,
               children: [
                 TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', square: look.teal, onTap: () => tkPush<void>(context, HelpScreen(auth: auth, now: now))),
+                TkListRow(title: 'Get a copy of your data', icon: 'b-file', square: look.blue, onTap: () => tkPush<void>(context, DataCopyScreen(auth: auth))),
                 TkListRow(title: 'Sign out', icon: 'b-out', square: look.red, danger: true, chevron: false, onTap: () => signOutAsking(context, auth)),
                 TkListRow(title: 'Delete your account', icon: 'b-x-ring', square: look.red, danger: true, chevron: false, onTap: () => tkPush<void>(context, DeleteAccountScreen(auth: auth))),
               ],

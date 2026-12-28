@@ -110,6 +110,7 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /data-requests":             ops.DataRequests,
 	"POST /data-requests/{id}/look":   ops.DataRequests,
 	"POST /data-requests/{id}/warn":   ops.DataRequests,
+	"POST /data-requests/{id}/answer": ops.DataRequests,
 	"POST /data-requests/{id}/close":  ops.DataRequests,
 	"POST /accounts/{id}/keep-number": ops.DataRequests,
 

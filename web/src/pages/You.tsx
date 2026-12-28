@@ -22,7 +22,7 @@ import { TermsBanner } from "./Signup";
 import { StartSomething } from "./StartSomething";
 import { ProofStep, SwitchList, Switcher, SwitchStep as SwitchStepHere, useSwitch } from "./Switch";
 import { StandingNotice, YouStandingPage } from "./YouStanding";
-import { DeleteAccountPage, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
+import { DataCopyPage, DeleteAccountPage, YouNotificationsCard, YouPhoto, YouPrivacyLinks, YouPrivacyPage } from "./YouAccount";
 import { SavedAddresses, YouOrder, YouOrders } from "./YouOrders";
 import { SavedCard } from "./Saved";
 import { SignInWayCallout } from "./SignInWay";
@@ -93,6 +93,7 @@ export function YouApp() {
           <Route path="/you/discover/:business" element={<DiscoverBusiness />} />
           <Route path="/you/settings" element={<YouSettings />} />
           <Route path="/you/settings/privacy" element={<YouPrivacyPage />} />
+          <Route path="/you/settings/copy" element={<DataCopyPage />} />
           <Route path="/you/settings/delete" element={<DeleteAccountPage />} />
           <Route path="/you/settings/standing" element={<YouStandingPage />} />
           <Route path="/you/help" element={<HelpPage />} />

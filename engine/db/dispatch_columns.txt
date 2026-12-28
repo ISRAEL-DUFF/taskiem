@@ -2403,3 +2403,6 @@ account_recoveries.stopped_why
 account_recoveries.user_id
 account_recoveries.yes_hash
 api_keys.created_at
+# a copy of someone's own data (02180)
+webauthn_credentials.created_at
+webauthn_credentials.name
