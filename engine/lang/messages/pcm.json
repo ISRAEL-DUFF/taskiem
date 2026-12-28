@@ -7406,6 +7406,10 @@
       "text": "This number don make {count} business today, na the most for one day. Try again tomorrow.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "You no fit open new account like this for now. Abeg try again later, or sign up for the website.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "We dey busy dey sign people up now. Abeg try again after one hour.",
       "reviewed": false
@@ -8424,6 +8428,10 @@
     },
     "link.denied": {
       "text": "Na only owner or admin of {org} fit link with other businesses.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "You no fit ask new business to link for now, because plenty don talk no. The ones wey you don link with still dey. To talk about am, write Taskiem support.",
       "reviewed": false
     },
     "link.too_many": {

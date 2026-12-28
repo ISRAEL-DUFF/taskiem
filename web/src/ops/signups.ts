@@ -14,6 +14,7 @@ const WAYS: Record<string, string> = {
   slack: "Slack",
   agent: "A field agent",
 };
+export const SIGNUP_WAYS = Object.keys(WAYS);
 export const signupWay = (way: string) => WAYS[way] ?? way;
 
 const OUTCOMES: Record<string, string> = {
@@ -26,7 +27,8 @@ const OUTCOMES: Record<string, string> = {
   bad_password: "A password that is too short, or their email",
   no_terms: "Did not agree to the terms",
   invalid: "Something filled in wrongly",
-  blocked_domain: "A throwaway email",
+  blocked_domain: "A throwaway email, or a domain staff blocked",
+  paused: "Staff paused this way in",
   honeypot: "Looked like a robot",
   rate_limited: "Too many tries in a day or an hour",
   busy: "Too many people signing up that hour",

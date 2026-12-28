@@ -391,7 +391,7 @@ func (s *Server) opsPhotoDecide(w http.ResponseWriter, r *http.Request) {
 	if action == "reject" {
 		s.tellOwners(r.Context(), photo.TenantID, "A photo of yours was taken down", "Taskiem took down one of your photos, and it no longer shows to customers. Please use another one. Why: "+reason)
 	} else {
-		s.tellOwners(r.Context(), photo.TenantID, "A photo of yours is allowed again", "Taskiem looked again at a photo it had taken down. It shows with your items again. If it was your logo or cover photo, please choose it again.")
+		s.tellOwnersGood(r.Context(), photo.TenantID, "A photo of yours is allowed again", "Taskiem looked again at a photo it had taken down. It shows with your items again. If it was your logo or cover photo, please choose it again.", "/storefront")
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

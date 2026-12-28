@@ -51,6 +51,7 @@ getLinkSettings
 # A conversation (M3)
 linkMessages
 sendLinkMessage
+reportLinkChat
 readLinkChat
 linkTyping
 # A link typed in any chat's box: its card (chat-previews-and-editing.md §2)

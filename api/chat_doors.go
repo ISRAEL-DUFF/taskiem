@@ -493,8 +493,15 @@ func (s *Server) addEmail(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, "this deployment cannot send email; ask your operator")
 		return
 	}
-	email, _, ok := signupEmail(req.Email)
+	email, domain, ok := signupEmail(req.Email)
 	if !ok {
+		s.fail(w, r, fmt.Errorf("%w: that is not an email address Taskiem can use", errBadRequest))
+		return
+	}
+	if blocked, err := s.emailBlocked(r.Context(), domain); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if blocked {
 		s.fail(w, r, fmt.Errorf("%w: that is not an email address Taskiem can use", errBadRequest))
 		return
 	}
@@ -617,7 +624,14 @@ func (s *Server) waEmail(ctx context.Context, c *chat, arg string) error {
 	if !s.mailOn() {
 		return c.say(ctx, s, c.t("door.email_off"))
 	}
-	email, _, ok := signupEmail(arg)
+	email, domain, ok := signupEmail(arg)
+	if ok {
+		blocked, err := s.emailBlocked(ctx, domain)
+		if err != nil {
+			return err
+		}
+		ok = !blocked
+	}
 	if !ok {
 		return c.say(ctx, s, c.t("door.email_bad"))
 	}

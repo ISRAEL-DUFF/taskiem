@@ -421,10 +421,17 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var number string
 	var aside setAside
+	var paused bool
 	tried := func(outcome string) { s.signupTried(ctx, "phone", outcome, number) }
 	err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_ticket_use($1)`, hashToken(strings.TrimSpace(req.Ticket))).Scan(&number); err != nil {
 			return errTicket
+		}
+		if err := tx.QueryRow(ctx, `SELECT taskiem_signup_paused('phone')`).Scan(&paused); err != nil {
+			return err
+		}
+		if paused { // their ticket stays good
+			return errSignupPaused
 		}
 		if req.NewToMe {
 			var err error
@@ -462,6 +469,10 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		tried("expired")
 		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": "This sign-up has expired. Ask for a new code.", "ticket_expired": true})
 		return
+	case errors.Is(err, errSignupPaused):
+		tried("paused")
+		writeErr(w, http.StatusForbidden, signupPausedWords)
+		return
 	case errors.Is(err, errNumberTaken):
 		tried("exists")
 		writeErr(w, http.StatusConflict, "This number belongs to an account now: sign in with it.")
@@ -477,8 +488,9 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 var (
-	errTicket      = errors.New("no such ticket")
-	errNumberTaken = errors.New("that number belongs to another account")
+	errTicket       = errors.New("no such ticket")
+	errNumberTaken  = errors.New("that number belongs to another account")
+	errSignupPaused = errors.New("staff paused signing up by phone")
 )
 
 // --- changing one's phone (§5.5) ---

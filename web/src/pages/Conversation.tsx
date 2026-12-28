@@ -1,5 +1,6 @@
 import type { ToolKey } from "../lib/tools";
 import { SalesMenuLink, useMaySeeSales, useSalesNote } from "./Sales";
+import { ReportSheet } from "./ReportSheet";
 import { useSavedPicks } from "./SavedPicks";
 import { shareQuestion } from "../lib/saved";
 import { SavedCardView } from "./SavedCard";
@@ -1319,6 +1320,7 @@ export function ConversationPane({
 }) {
   const { can } = useAuth();
   const write = can("chat.trade") && conv.state === "active";
+  const [reporting, setReporting] = useState(false);
   // The ⋯ menu's Sales and its note ("2 sales · 3 purchases" both ways).
   const salesOn = useMaySeeSales("link");
   const salesNote = useSalesNote({ kind: "link", id: conv.link }, link?.role === "both", salesOn && !!link);
@@ -1956,6 +1958,20 @@ export function ConversationPane({
     done: string,
   ) => void act.run(async () => (await put(path, body), onChanged()), done);
   const { confirm, node: confirmNode } = useConfirm();
+  const endLink =
+    link && link.state === "active" && onEndLink
+      ? async () => {
+          if (
+            await confirm({
+              title: `End the link with ${link.name}?`,
+              body: "What passed between you stays on both sides.",
+              ok: "End link",
+              danger: true,
+            })
+          )
+            onEndLink(link);
+        }
+      : undefined;
   // Save as… on a message (saved objects S1, part 4): the business's for
   // whoever may manage them, else one's own.
   const saveAs = useSaveAs({ business: true, onSaved: () => savedTexts.reload() });
@@ -2332,6 +2348,24 @@ export function ConversationPane({
           onDate={jumpToDay}
         />
       )}
+      {reporting && (
+        <ReportSheet
+          path={`/v1/link-chats/${encodeURIComponent(conv.link)}/report`}
+          business={conv.name}
+          onClose={() => setReporting(false)}
+          next={
+            endLink && can("link.manage")
+              ? {
+                  words: `End link with ${conv.name}`,
+                  go: () => {
+                    setReporting(false);
+                    void endLink();
+                  },
+                }
+              : undefined
+          }
+        />
+      )}
       {infoOpen && (
         <ContactInfo
           conv={conv}
@@ -2343,18 +2377,12 @@ export function ConversationPane({
           media={<MediaAndFiles messages={messages ?? []} other={conv.name} />}
           onClose={() => setInfoOpen(false)}
           onSetting={settings}
-          onEndLink={
-            link && link.state === "active" && onEndLink
-              ? async () => {
-                  if (
-                    await confirm({
-                      title: `End the link with ${link.name}?`,
-                      body: "What passed between you stays on both sides.",
-                      ok: "End link",
-                      danger: true,
-                    })
-                  )
-                    onEndLink(link);
+          onEndLink={endLink}
+          onReport={
+            can("chat.trade")
+              ? () => {
+                  setInfoOpen(false);
+                  setReporting(true);
                 }
               : undefined
           }

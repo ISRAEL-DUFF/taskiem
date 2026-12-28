@@ -35,6 +35,9 @@ var (
 	ErrNotFound = errors.New("links: not found")
 	ErrState    = errors.New("links: not possible in the link's state")
 	ErrTooMany  = errors.New("links: too many requests today")
+	// ErrStopped refuses a request from a business that may ask none for now:
+	// too many said no, or Taskiem stopped it (business_stops, 02230).
+	ErrStopped = errors.New("links: this business may not ask others for now")
 	// ErrLimit refuses a message beyond the plan's messages per day.
 	ErrLimit = errors.New("links: over the plan's limit")
 	// ErrStorage says the other side's copy of a file could not be kept.
@@ -152,6 +155,8 @@ func pgErr(err error) error {
 		return fmt.Errorf("%w: %s", ErrInvalid, pe.Message)
 	case "53400":
 		return ErrTooMany
+	case "55006":
+		return ErrStopped
 	}
 	return err
 }
@@ -357,6 +362,14 @@ func Mask(kind, addr string) string {
 		local = "0" + addr[4:]
 	}
 	return local[:4] + "…" + local[len(local)-4:]
+}
+
+// UnwantedTx counts, after the business in scope declined or blocked a
+// request, how many said no to the business that asked, and stops it from
+// asking more when they are too many: true when it did.
+func UnwantedTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (stopped bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT taskiem_links_unwanted($1)`, id).Scan(&stopped)
+	return stopped, err
 }
 
 // AnswerTx accepts, declines, blocks, unblocks, cancels or ends a link, as

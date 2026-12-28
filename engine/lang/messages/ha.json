@@ -7218,6 +7218,10 @@
       "text": "Wannan lambar ta yi kasuwanci {count} a yau, mafi yawa na rana ɗaya. Sake gwadawa gobe.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "Ba za a iya buɗe sabon asusu ta wannan hanyar ba a yanzu. Don Allah sake gwadawa daga baya, ko ka yi rajista a shafin yanar gizo.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "Muna cikin aiki da yin rajistar mutane yanzu. Don Allah sake gwadawa bayan awa ɗaya.",
       "reviewed": false
@@ -8187,6 +8191,10 @@
     },
     "link.denied": {
       "text": "Mai {org} ko mai gudanarwa ne kawai zai iya haɗawa da wasu kasuwanci.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "Ba za ka iya neman haɗawa da sababbin kasuwanci ba a yanzu, saboda da yawa sun ce a'a. Waɗanda kuke haɗe da su suna nan. Don yin magana a kai, rubuta wa tallafin Taskiem.",
       "reviewed": false
     },
     "link.too_many": {

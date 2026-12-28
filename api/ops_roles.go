@@ -94,11 +94,18 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/limits":             ops.LimitRaise, // a large raise is asked for (opsRequestKinds)
 	"POST /tenants/{id}/limits/{raise}/end": ops.LimitRaise,
 
-	"POST /accounts/find":      ops.PersonView,
-	"GET /signups":             ops.PersonView,
-	"POST /signups/find":       ops.PersonView,
-	"GET /tenants/{id}/school": ops.WorkView,
-	"POST /accounts/{id}":      ops.PersonView,
+	"POST /accounts/find":                        ops.PersonView,
+	"GET /signups":                               ops.PersonView,
+	"POST /signups/find":                         ops.PersonView,
+	"GET /signups/stops":                         ops.PersonView,
+	"POST /signups/{action}":                     ops.Trust,
+	"GET /contact-stops":                         ops.Trust,
+	"GET /tenants/{id}/contact":                  ops.BusinessView,
+	"POST /tenants/{id}/contact/{what}/{action}": ops.Trust,
+	"POST /keys/find":                            ops.Keys,
+	"POST /keys/{id}/revoke":                     ops.Keys,
+	"GET /tenants/{id}/school":                   ops.WorkView,
+	"POST /accounts/{id}":                        ops.PersonView,
 
 	"GET /accounts/locked":                ops.AccountLock,
 	"POST /accounts/{id}/lock":            ops.AccountLock, // unlocking is asked for (opsRequestKinds)
@@ -180,6 +187,8 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /agents":                              ops.Trust,
 	"POST /agents":                             ops.Trust,
 	"GET /agents/{id}/businesses":              ops.Trust,
+	"GET /agents/{id}/visits":                  ops.Trust,
+	"POST /agents/{id}/undo":                   ops.Trust,
 	"POST /agents/{id}/{action}":               ops.Trust,
 
 	"GET /people/overview":                     ops.Trust,

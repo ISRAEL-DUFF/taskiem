@@ -568,7 +568,7 @@ func (s *Server) opsDiscoverAction(w http.ResponseWriter, r *http.Request) {
 	} else if out.WasRemoved {
 		// Restoring a listing that was not taken out only dismisses its
 		// reports: the owners have nothing to hear.
-		s.tellOwnersAt(r.Context(), tenant, "Your listing is back in Discover", "Taskiem put your listing back in Discover.", discover.SettingsPath)
+		s.tellOwnersGood(r.Context(), tenant, "Your listing is back in Discover", "Taskiem put your listing back in Discover.", discover.SettingsPath)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "shown": out.Shown, "hidden": out.Hidden})
 }

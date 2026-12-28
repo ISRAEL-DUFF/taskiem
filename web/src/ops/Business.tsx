@@ -13,6 +13,7 @@ import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./
 import { ChangeCard, Raises } from "./Plans";
 import { StopCards } from "./Closing";
 import { OwnersCard } from "./Owners";
+import { ContactCard } from "./Contact";
 import { DiscoverListing, FormsFound, VerificationCard } from "./Trust";
 
 type Page = { tenants: FoundRow[]; has_more: boolean };
@@ -185,6 +186,7 @@ function OneBusiness({ id }: { id: string }) {
       {data.limits && <Limits view={data} onDone={reload} />}
       {data.plans && t.status !== "deleted" && <ChangeCard tenant={t.id} name={t.name} side={data.plans} onDone={reload} />}
       {!personal && can("trust") && data.verification && <VerificationCard tenant={t.id} business={t.name} v={data.verification} onDone={reload} />}
+      {!personal && t.status !== "deleted" && <ContactCard tenant={t.id} />}
       {!personal && can("trust") && (
         <>
           {t.status !== "deleted" && <DiscoverListing tenant={t.id} business={t.name} />}

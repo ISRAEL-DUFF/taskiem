@@ -152,6 +152,8 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/agents", s.opsAgents) // field agents (agents.go)
 		r.Post("/agents", s.opsAddAgent)
 		r.Get("/agents/{id}/businesses", s.opsAgentBusinesses)
+		r.Get("/agents/{id}/visits", s.opsAgentVisits)
+		r.Post("/agents/{id}/undo", s.opsAgentUndo)
 		r.Post("/agents/{id}/{action}", s.opsAgentAction)
 		r.Get("/tenants", s.opsTenants)
 		r.Get("/tenants/{id}", s.opsTenant)
@@ -175,6 +177,13 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsWorkRoutes(r)              // a business's automation (ops_work.go)
 		r.Get("/signups", s.opsSignups) // how many sign up, and why one could not (ops_signups.go)
 		r.Post("/signups/find", s.opsFindSignup)
+		r.Get("/signups/stops", s.opsSignupStops) // what may not sign up (ops_signup_stops.go)
+		r.Post("/signups/{action}", s.opsSignupStop)
+		r.Get("/contact-stops", s.opsStops) // offers and requests to connect, stopped (ops_contact.go)
+		r.Get("/tenants/{id}/contact", s.opsContact)
+		r.Post("/tenants/{id}/contact/{what}/{action}", s.opsContactStop)
+		r.Post("/keys/find", s.opsFindKey) // a leaked API key (ops_keys.go)
+		r.Post("/keys/{id}/revoke", s.opsRevokeKey)
 		r.Get("/tenants/{id}/school", s.opsSchool) // a school's set-up and money (ops_school.go)
 		s.opsInsideRoutes(r)                       // one part of it, when its owner says yes (ops_inside.go)
 		s.opsLockRoutes(r)                         // locking an account (ops_locks.go)
@@ -742,6 +751,10 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.agent.add            <email, lower case>
 //	ops.agent.suspend, ops.agent.reactivate, ops.agent.retire
 //	                         <agent id>
+//	ops.agent.undo           <agent id>/<visit ids, with commas>
+//	ops.contact.stop         <tenant id>/<offers|links>, also ops.contact.allow
+//	ops.signup.stop          <way|domain>/<name>, also ops.signup.allow
+//	ops.key.revoke           <key id>
 var opsStepUpOps = map[string]bool{
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
@@ -765,6 +778,8 @@ var opsStepUpOps = map[string]bool{
 	"ops.person.unlock_codes": true, "ops.person.email_link": true, "ops.person.test_push": true, "ops.person.lock": true, "ops.person.pay_ways": true, "ops.person.recovery_stop": true, "ops.person.recovery_resend": true,
 	"ops.note.add": true, "ops.note.remove": true,
 	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
+	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
+	"ops.agent.undo": true, "ops.key.revoke": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

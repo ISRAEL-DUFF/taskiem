@@ -8449,6 +8449,11 @@
       "reviewed": true,
       "context": "Daily limit of businesses per number; {count} is the limit"
     },
+    "signup.paused": {
+      "text": "New accounts can't be made this way for now. Please try again later, or sign up on the website.",
+      "reviewed": true,
+      "context": "Staff paused making accounts by this chat app"
+    },
     "signup.busy": {
       "text": "We are busy signing people up right now. Please try again in an hour.",
       "reviewed": true,
@@ -9608,6 +9613,11 @@
       "text": "Only an owner or admin of {org} can link with other businesses.",
       "reviewed": true,
       "context": "The person may not ask or answer for links"
+    },
+    "link.stopped": {
+      "text": "You can't ask new businesses to link for now, because many said no. The ones you are linked to stay. To talk about it, write to Taskiem's support.",
+      "reviewed": true,
+      "context": "Asking another business to link, when many said no to this one's requests, or Taskiem's staff stopped them"
     },
     "link.too_many": {
       "text": "That is enough link requests for today. Try again tomorrow.",

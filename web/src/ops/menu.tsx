@@ -10,6 +10,8 @@ import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
 import { Audit } from "./Audit";
 import { Bills, Purchase, RiderPay } from "./Bills";
+import { ContactStops } from "./Contact";
+import { Keys } from "./Keys";
 import { Records } from "./Records";
 import { Business, Businesses } from "./Business";
 import type { OpsMe } from "./client";
@@ -52,6 +54,7 @@ export type Permission =
   | "data.requests"
   | "featured"
   | "home"
+  | "keys"
   | "health.view"
   | "lawful"
   | "money.alarms"
@@ -134,6 +137,12 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/storefront-reviews/:id", needs: ["trust"], element: () => <StorefrontReview /> },
   { path: "/ops/reports", needs: ["trust"], element: () => <Reports />, menu: { group: "Trust and safety", label: "Reports", icon: "inbox" } },
   { path: "/ops/photos", needs: ["trust"], element: () => <Photos />, menu: { group: "Trust and safety", label: "Photos", icon: "eye" } },
+  {
+    path: "/ops/contact-stops",
+    needs: ["trust"],
+    element: () => <ContactStops />,
+    menu: { group: "Trust and safety", label: "Unwanted contact", icon: "mute" },
+  },
   { path: "/ops/people", needs: ["trust"], element: () => <PeopleSafety />, menu: { group: "Trust and safety", label: "People safety", icon: "chat" } },
   { path: "/ops/people/reports", needs: ["trust"], element: () => <PeopleReports /> },
   { path: "/ops/people/reports/:id", needs: ["trust"], element: () => <PeopleReport /> },
@@ -170,6 +179,7 @@ export const PAGES: readonly OpsPage[] = [
   },
   { path: "/ops/records", needs: ["money.alarms"], element: () => <Records />, menu: { group: "Platform health", label: "Records check", icon: "check" } },
   { path: "/ops/wallets", needs: ["health.view"], element: () => <Wallets />, menu: { group: "Platform health", label: "Wallets", icon: "money" } },
+  { path: "/ops/keys", needs: ["keys"], element: () => <Keys />, menu: { group: "Platform health", label: "Leaked API keys", icon: "fingerprint" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },

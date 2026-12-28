@@ -48,7 +48,7 @@ Three such reports, on a business's page or its forms together, also take it out
 
 ## Suspension
 
-A suspended page answers "This page is unavailable" on every address, and its forms take nothing. The owner is told on WhatsApp or Telegram, and **appeals** by replying `APPEAL` and their message (or `POST /v1/storefront/appeal`). A suspended page cannot be published, closed or reopened until it is restored.
+A suspended page answers "This page is unavailable" on every address, and its forms take nothing. The owner is told in the app, and on the WhatsApp or Telegram they linked, and **appeals** by replying `APPEAL` and their message (or `POST /v1/storefront/appeal`). A suspended page cannot be published, closed or reopened until it is restored.
 
 Restored by hand, a page's open reports are dismissed, and a review still waiting on the suspension (reports or an appeal) is approved with it, so the automatic check does not suspend it again for the same reports.
 

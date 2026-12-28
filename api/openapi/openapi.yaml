@@ -19481,6 +19481,63 @@ paths:
                 $ref: '#/components/schemas/ChatCard'
         default:
           $ref: '#/components/responses/Error'
+  /v1/link-chats/{link}/report:
+    post:
+      operationId: reportLinkChat
+      tags:
+      - Links
+      summary: Report the other business to Taskiem
+      description: 'Sends the last 20 messages of this side''s copy to Taskiem''s moderators, only with `consent: true` (400 without). A person of the business makes it, not a key (403). A few a day (429). The other business is not told.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: chat.trade
+      x-taskiem-all-environments: true
+      parameters:
+      - name: link
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason, consent]
+              properties:
+                reason:
+                  type: string
+                  enum: [spam, scam, abuse, other]
+                note:
+                  type: string
+                  maxLength: 1000
+                consent:
+                  type: boolean
+      responses:
+        '201':
+          description: Reported
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, messages_sent, said]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  messages_sent:
+                    type: boolean
+                  said:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/link-chats/{link}/typing:
     post:
       operationId: linkTyping

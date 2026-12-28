@@ -218,8 +218,18 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	who = email
-	if s.blockedDomain(domain) {
+	if blocked, err := s.emailBlocked(r.Context(), domain); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if blocked {
 		refuse("blocked_domain", http.StatusBadRequest, "use a work or personal email address you keep: throwaway mailboxes cannot sign up")
+		return
+	}
+	if paused, err := s.signupPaused(r.Context(), "signup", who); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if paused {
+		writeErr(w, http.StatusForbidden, signupPausedWords)
 		return
 	}
 	tenantName, ok := plainName(req.Tenant, 2, 80)

@@ -8,6 +8,7 @@ import { ErrorBox, useAction, useLoad } from "../ui";
 import { viaName } from "./account";
 import { many } from "./business";
 import { opsGet, opsPost, type OpsSchool, type OpsSignupCode, type OpsSignupCount, type OpsSignupTry } from "./client";
+import { SignupStops } from "./SignupStops";
 import { accountFault, closeWords, schoolSteps, signupCodeWords, signupOutcome, signupWay, signupWays } from "./signups";
 import { when } from "./work";
 
@@ -117,6 +118,7 @@ export function Signups() {
         </table>
       )}
       <p className="hint">Tries, not people: one person who tries twice counts twice.</p>
+      <SignupStops />
     </>
   );
 }

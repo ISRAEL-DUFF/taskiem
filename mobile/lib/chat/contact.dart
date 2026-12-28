@@ -17,6 +17,7 @@ import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
 import 'conversation.dart' show ConversationData;
+import 'my_chat.dart' show showReportSheet;
 import 'search.dart' show sideRoute;
 import 'words.dart';
 
@@ -67,6 +68,13 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     setState(() => _busy = false);
     showTkToast(context, why ?? done, error: why != null);
   }
+
+  Future<void> _report(BusinessLink? link) => showReportSheet(
+    context,
+    name: d.current.name,
+    send: (reason, note) async => (await d.api.reportLinkChat(link: d.current.link, body: ReportLinkChatRequest(reason: reason, note: note, consent: true))).said,
+    next: link != null && link.state == 'active' && d.chats.manage ? (label: 'End link with ${link.name}', go: () => _end(link)) : null,
+  );
 
   Future<void> _end(BusinessLink link) async {
     final yes = await askSure(
@@ -318,11 +326,18 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               ),
             ),
           ],
-          if (manage && link != null && link.state == 'active' && d.chats.manage) ...[
+          if (manage) ...[
             line,
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              child: _Row(icon: 'unlink', label: 'End link with ${link.name}', danger: true, onTap: _busy ? null : () => _end(link)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Row(icon: 'warn', label: 'Report ${c.name}', danger: true, onTap: _busy ? null : () => _report(link)),
+                  if (link != null && link.state == 'active' && d.chats.manage)
+                    _Row(icon: 'unlink', label: 'End link with ${link.name}', danger: true, onTap: _busy ? null : () => _end(link)),
+                ],
+              ),
             ),
           ],
         ],

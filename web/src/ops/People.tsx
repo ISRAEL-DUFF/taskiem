@@ -248,7 +248,8 @@ export function PeopleReports() {
                   title={`${r.business}: ${reportReasonLabel(r.reason)}`}
                   side={fmtTime(r.created_at)}
                   sub={[
-                    `${r.messages} messages`,
+                    r.from_business ? `from ${r.from_business}` : "",
+                    many(r.messages, "message"),
                     r.page_reports ? `${many(r.page_reports, "open public report", "open public reports")} too` : "",
                     r.detached ? "the reporter deleted their account" : "",
                     handWords(r, r.status === "open"),
@@ -548,6 +549,7 @@ function CustomerReportOpened({ id, why, again }: { id: string; why: string; aga
         <p>{r.note ? <>The reporter wrote: “{r.note}”</> : "No note from the reporter."}</p>
         <p className="hint">
           Reported {fmtTime(r.created_at)}
+          {r.from_business && ` for ${r.from_business}, which is linked to it`}
           {r.reporter_id ? "" : ". The reporter has since deleted their account"}. To act on the business, open it under{" "}
           <Link to={`/ops/tenants/${r.tenant_id}`}>Businesses</Link>.
         </p>

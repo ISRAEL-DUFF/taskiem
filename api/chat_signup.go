@@ -334,6 +334,13 @@ func (s *Server) signupOpen(ctx context.Context, sc *signupChat, number string) 
 			return sc.t("signup.country"), nil
 		}
 	}
+	if sc.user == uuid.Nil {
+		if paused, err := s.signupPaused(ctx, sc.ch.Name(), number); err != nil {
+			return "", err
+		} else if paused {
+			return sc.t("signup.paused"), nil
+		}
+	}
 	id := number
 	if id == "" {
 		id = sc.addr
@@ -732,6 +739,17 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 			nb.OwnerEmail = telegramPlaceholderEmail(sc.tg.FromID)
 		case "slack":
 			// Slack's email, unconfirmed, unless it is someone's account.
+			if _, domain, ok := strings.Cut(sc.slack.email, "@"); ok {
+				if blocked, err := s.emailBlocked(ctx, domain); err != nil {
+					return err
+				} else if blocked {
+					s.signupTried(ctx, channel, "blocked_domain", number)
+					if err := s.signupDrop(ctx, sc.addr); err != nil {
+						return err
+					}
+					return s.suSay(ctx, sc, sc.t("signup.paused"))
+				}
+			}
 			email, err := s.slackOwnerEmail(ctx, sc.slack)
 			if err != nil {
 				return err

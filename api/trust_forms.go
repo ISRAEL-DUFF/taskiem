@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -155,7 +156,7 @@ func (s *Server) opsFormAction(w http.ResponseWriter, r *http.Request) {
 	if action == "suspend" {
 		s.tellOwnersAt(ctx, tenant, "Your form is stopped", "Taskiem stopped your form “"+title+"”: "+reason+s.writeToSupport(), "/forms")
 	} else {
-		s.tellOwnersAt(ctx, tenant, "Your form is back", "Taskiem restored your form “"+title+"”."+
+		s.tellOwnersGood(ctx, tenant, "Your form is back", "Taskiem restored your form “"+title+"”."+
 			map[bool]string{true: " It is " + status + " now."}[status != "live"], "/forms")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "tenant_id": tenant, "status": status})
@@ -220,12 +221,17 @@ func (s *Server) opsUnverify(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
+	s.tellUnverified(ctx, tenant, reason, payStopped)
+	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "pay_on_order_stopped": payStopped})
+}
+
+// tellUnverified tells a business's owners that its badge is gone.
+func (s *Server) tellUnverified(ctx context.Context, tenant uuid.UUID, reason string, payStopped bool) {
 	words := "Taskiem took away your Verified badge: " + reason
 	if payStopped {
 		words += " Customers now pay after you accept, not when they order, and ticket and class forms are off."
 	}
 	s.tellOwners(ctx, tenant, "Your business is no longer verified", words+" You can ask to be checked again."+s.writeToSupport())
-	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "pay_on_order_stopped": payStopped})
 }
 
 // opsVerification is a business's verification on its page in the

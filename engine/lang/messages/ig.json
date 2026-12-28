@@ -7217,6 +7217,10 @@
       "text": "Nọmba a emeela azụmahịa {count} taa, nke kachasị maka otu ụbọchị. Nwaa ọzọ echi.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "Enweghị ike imepe akaụntụ ọhụrụ n'ụzọ a ugbu a. Biko nwaa ọzọ ma emechaa, ma ọ bụ debanye aha na webụsaịtị.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "Anyị nọ n'ọrụ ịdebanye ndị mmadụ aha ugbu a. Biko nwaa ọzọ n'otu awa.",
       "reviewed": false
@@ -8186,6 +8190,10 @@
     },
     "link.denied": {
       "text": "Naanị onye nwe {org} ma ọ bụ onye nchịkwa nwere ike ijikọ na azụmahịa ndị ọzọ.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "Ị nweghị ike ịrịọ azụmahịa ọhụrụ ka gị na ha jikọọ ugbu a, n'ihi na ọtụtụ jụrụ. Ndị gị na ha jikọrọ ka dị. Ka anyị kwurịta ya, degara ndị nkwado Taskiem.",
       "reviewed": false
     },
     "link.too_many": {

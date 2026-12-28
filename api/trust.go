@@ -17,6 +17,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/media"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -171,8 +172,8 @@ func (s *Server) appeal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, messag
 
 // --- telling the owner ---
 
-// tellOwners sends the owners and admins of a business a short notice on
-// WhatsApp and Telegram (inside the conversation window as text, outside
+// tellOwners gives the owners and admins of a business a short notice in the
+// app, and on the WhatsApp and Telegram they linked (inside the conversation window as text, outside
 // as the alert template), linking to the storefront page in the app.
 func (s *Server) tellOwners(ctx context.Context, tenant uuid.UUID, title, body string) {
 	s.tellOwnersAt(ctx, tenant, title, body, "/storefront")
@@ -180,6 +181,15 @@ func (s *Server) tellOwners(ctx context.Context, tenant uuid.UUID, title, body s
 
 // tellOwnersAt is tellOwners linking to another page of the app (path).
 func (s *Server) tellOwnersAt(ctx context.Context, tenant uuid.UUID, title, body, path string) {
+	s.tellOwnersLevel(ctx, tenant, notices.Warning, title, body, path)
+}
+
+// tellOwnersGood is tellOwnersAt for good news: something is back.
+func (s *Server) tellOwnersGood(ctx context.Context, tenant uuid.UUID, title, body, path string) {
+	s.tellOwnersLevel(ctx, tenant, notices.Success, title, body, path)
+}
+
+func (s *Server) tellOwnersLevel(ctx context.Context, tenant uuid.UUID, level, title, body, path string) {
 	var name string
 	var users []uuid.UUID
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -190,8 +200,10 @@ func (s *Server) tellOwnersAt(ctx context.Context, tenant uuid.UUID, title, body
 		if err != nil {
 			return err
 		}
-		users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-		return err
+		if users, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+			return err
+		}
+		return notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Level: level, Title: title, Body: body, Link: path})
 	})
 	if err != nil {
 		s.Logger.Warn("trust: telling the owners", "tenant", tenant, "err", err)
@@ -613,7 +625,11 @@ func (s *Server) opsDecideReview(w http.ResponseWriter, r *http.Request) {
 		s.photosChanged(r.Context(), rev.TenantID)
 	}
 	if tell[0] != "" {
-		s.tellOwners(r.Context(), rev.TenantID, tell[0], tell[1])
+		if decision == "approve" {
+			s.tellOwnersGood(r.Context(), rev.TenantID, tell[0], tell[1], "/storefront")
+		} else {
+			s.tellOwners(r.Context(), rev.TenantID, tell[0], tell[1])
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": map[string]string{"approve": "approved", "reject": "rejected"}[decision]})
 }
@@ -880,7 +896,7 @@ func (s *Server) opsStorefrontAction(w http.ResponseWriter, r *http.Request) {
 	if action == "suspend" {
 		s.tellOwners(r.Context(), tenant, "Your page is suspended", req.Reason+" To explain, reply APPEAL and your message.")
 	} else {
-		s.tellOwners(r.Context(), tenant, "Your page is back", "Taskiem restored your page.")
+		s.tellOwnersGood(r.Context(), tenant, "Your page is back", "Taskiem restored your page.", "/storefront")
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": tenant, "status": sf.Status})
 }

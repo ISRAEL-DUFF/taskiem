@@ -111,6 +111,8 @@ const (
 	PayoutsHold Permission = "payouts.hold"
 	// AccountFreeze is freezing a bank account, so nothing is paid to it.
 	AccountFreeze Permission = "account.freeze"
+	// Keys is finding whose a leaked API key is, and turning it off.
+	Keys Permission = "keys"
 	// Trust is reviews, reports, forms, badges, people's safety and field
 	// agents.
 	Trust       Permission = "trust"
@@ -157,6 +159,7 @@ var grants = map[Permission][]Role{
 	WalletHelp:         {Support, Finance},
 	PayoutsHold:        {Finance},
 	AccountFreeze:      {Support, Finance},
+	Keys:               {Engineer},
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},

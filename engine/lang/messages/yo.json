@@ -7219,6 +7219,10 @@
       "text": "Nọ́mbà yìí ti ṣe okòwò {count} lónìí, èyí tí ó pọ̀ jù fún ọjọ́ kan. Gbìyànjú lọ́la.",
       "reviewed": false
     },
+    "signup.paused": {
+      "text": "A kò lè ṣí àkáǹtì tuntun ní ọ̀nà yìí báyìí. Jọ̀wọ́ gbìyànjú nígbà míì, tàbí kí o forúkọ sílẹ̀ lórí ìkànnì.",
+      "reviewed": false
+    },
     "signup.busy": {
       "text": "Ọwọ́ wa dí láti forúkọ àwọn ènìyàn sílẹ̀ báyìí. Jọ̀wọ́ gbìyànjú lẹ́yìn wákàtí kan.",
       "reviewed": false
@@ -8188,6 +8192,10 @@
     },
     "link.denied": {
       "text": "Ẹni tó ni {org} tàbí alábòójútó nìkan ló lè so mọ́ àwọn ilé-iṣẹ́ míràn.",
+      "reviewed": false
+    },
+    "link.stopped": {
+      "text": "O kò lè béèrè ìsopọ̀ lọ́wọ́ àwọn iṣẹ́ òwò tuntun báyìí, nítorí ọ̀pọ̀ ti kọ̀. Àwọn tí ẹ ti sopọ̀ ṣì wà. Láti sọ̀rọ̀ nípa rẹ̀, kọ̀wé sí ìrànlọ́wọ́ Taskiem.",
       "reviewed": false
     },
     "link.too_many": {

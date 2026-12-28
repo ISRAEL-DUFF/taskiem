@@ -1000,6 +1000,62 @@ export interface OpsHand {
   late: boolean;
 }
 
+/** What a business may not send for now (GET /v1/ops/contact-stops). */
+export interface OpsContactStop {
+  tenant_id: string;
+  business: string;
+  what: "offers" | "links";
+  stopped_at: string;
+  /** "system" when it stopped by itself. */
+  stopped_by: string;
+  reason: string;
+}
+
+/** How a business's chats and links go, in counts (GET /v1/ops/tenants/{id}/contact). */
+export interface OpsContact {
+  links: { active: number; asked: number; refused: number };
+  chats: { customers: number; offers_yes: number; offers: number; offered_to: number; blocked_after: number; blocked: number; blocked_by_it: number };
+  stops: OpsContactStop[];
+}
+
+/** An API key, never the key itself (POST /v1/ops/keys/find). */
+export interface OpsKey {
+  id: string;
+  tenant_id: string;
+  business: string;
+  name: string;
+  prefix: string;
+  permissions: string[];
+  environment: string | null;
+  created_at: string;
+  last_used_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+}
+
+/** An email domain, or a way in, that may not sign up (GET /v1/ops/signups/stops). */
+export interface OpsSignupStop {
+  what: "way" | "domain";
+  name: string;
+  reason: string;
+  by: string;
+  at: string;
+}
+
+/** A visit a field agent recorded (GET /v1/ops/agents/{id}/visits). */
+export interface OpsAgentVisit {
+  id: string;
+  tenant_id: string;
+  business: string;
+  at: string;
+  note: string | null;
+  lat: number | null;
+  lng: number | null;
+  removed_at: string | null;
+  removed_by: string | null;
+  reason: string | null;
+}
+
 /** A business's photo (GET /v1/ops/photos). */
 export interface OpsPhoto {
   id: string;
@@ -1262,6 +1318,8 @@ export interface OpsCustomerReportRow extends OpsHand {
   created_at: string;
   reviewed_by: string | null;
   reviewed_at: string | null;
+  /** The business it was made for, of one it is linked to. */
+  from_business: string | null;
   /** Open public reports of the same business's page, forms and listing. */
   page_reports: number;
 }
@@ -1322,6 +1380,8 @@ export interface OpsCustomerReport {
     reviewed_by: string | null;
     reviewed_at: string | null;
     review_note: string | null;
+    /** The business it was made for, of one it is linked to. */
+    from_business: string | null;
   };
 }
 

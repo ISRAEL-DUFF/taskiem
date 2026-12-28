@@ -238,6 +238,12 @@ class TaskiemApi {
     return SendLinkMessageResponse.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Report the other business to Taskiem (`POST /v1/link-chats/{link}/report`)
+  Future<ReportLinkChatResponse> reportLinkChat({required ReportLinkChatRequest body, required String link}) async {
+    final j = await _t.send('POST', '/v1/link-chats/${Uri.encodeComponent(link)}/report', body: body.toJson());
+    return ReportLinkChatResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Read a conversation (`POST /v1/link-chats/{link}/read`)
   Future<ReadLinkChatResponse> readLinkChat({required String link}) async {
     final j = await _t.send('POST', '/v1/link-chats/${Uri.encodeComponent(link)}/read');
@@ -6460,6 +6466,46 @@ class SendLinkMessageResponse {
 
   Map<String, dynamic> toJson() => {
         'message': message.toJson(),
+      };
+}
+
+class ReportLinkChatRequest {
+  const ReportLinkChatRequest({required this.consent, this.note, required this.reason});
+
+  final bool consent;
+  final String? note;
+  final String reason;
+
+  factory ReportLinkChatRequest.fromJson(Map<String, dynamic> j) => ReportLinkChatRequest(
+        consent: j['consent'] as bool,
+        note: j['note'] == null ? null : j['note'] as String,
+        reason: j['reason'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'consent': consent,
+        'note': ?note,
+        'reason': reason,
+      };
+}
+
+class ReportLinkChatResponse {
+  const ReportLinkChatResponse({required this.id, required this.messagesSent, required this.said});
+
+  final String id;
+  final bool messagesSent;
+  final String said;
+
+  factory ReportLinkChatResponse.fromJson(Map<String, dynamic> j) => ReportLinkChatResponse(
+        id: j['id'] as String,
+        messagesSent: j['messages_sent'] as bool,
+        said: j['said'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'messages_sent': messagesSent,
+        'said': said,
       };
 }
 

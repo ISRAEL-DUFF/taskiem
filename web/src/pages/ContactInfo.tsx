@@ -114,6 +114,7 @@ export function ContactInfo({
   onClose,
   onSetting,
   onEndLink,
+  onReport,
   onSearch,
 }: {
   conv: Conversation;
@@ -131,6 +132,7 @@ export function ContactInfo({
   ) => void;
   /** Asks to end the link (the page confirms first). */
   onEndLink?: () => void;
+  onReport?: () => void;
   onSearch: () => void;
 }) {
   const [view, setView] = useState<"info" | "starred">("info");
@@ -307,6 +309,11 @@ export function ContactInfo({
           </section>
         )}
 
+        {onReport && (
+          <section className="info-section flush">
+            <InfoRow icon="warn" label={`Report ${conv.name}`} danger onClick={onReport} testid="info-report" />
+          </section>
+        )}
         {canManage && link && link.state === "active" && onEndLink && (
           <section className="info-section flush">
             <InfoRow

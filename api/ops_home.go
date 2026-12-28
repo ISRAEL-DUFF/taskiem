@@ -77,6 +77,9 @@ var opsNeedLists = []struct {
 	{"held", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_held('held', NULL, NULL, 1000, 0)`, false},
 	{"appeals", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_people_appeals('open', NULL, NULL, 1000, 0) WHERE operator <> $1`, true},
 	{"photos", []ops.Permission{ops.Trust}, 1000, `SELECT count(*), min(created_at) FROM taskiem_ops_photos('unreviewed', NULL, 1000, 0)`, false},
+	// Those that stopped by themselves in the last week: staff look whether it
+	// is right.
+	{"contact_stops", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(stopped_at) FROM taskiem_ops_stops(NULL) WHERE stopped_by = 'system' AND stopped_at > now() - interval '7 days'`, false},
 	{"closures", []ops.Permission{ops.Trust}, 500, `SELECT count(*), min(since) FROM taskiem_ops_people_closure_waits(NULL)`, false},
 	{"lawful", []ops.Permission{ops.Lawful}, 500, `SELECT count(*), min(received_at) FROM taskiem_ops_lawful_requests(NULL) WHERE state = 'approved' OR state = 'recorded' AND recorded_by <> $1`, true},
 	{"accounts_locked", []ops.Permission{ops.AccountLock}, 500, `SELECT count(*), min(locked_at) FROM taskiem_ops_account_locks(NULL)`, false},

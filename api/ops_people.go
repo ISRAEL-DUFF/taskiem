@@ -383,6 +383,8 @@ type opsCustomerReportRow struct {
 	ReviewedBy *string    `json:"reviewed_by"`
 	ReviewedAt *time.Time `json:"reviewed_at"`
 	opsHand
+	// FromBusiness is the business it was made for, of one it is linked to.
+	FromBusiness *string `json:"from_business"`
 	// PageReports are open public reports of the same business's page,
 	// forms and listing.
 	PageReports int64 `json:"page_reports" db:"-"`
@@ -438,6 +440,8 @@ func (s *Server) opsCustomerReport(w http.ResponseWriter, r *http.Request) {
 		ReviewedBy *string         `json:"reviewed_by"`
 		ReviewedAt *time.Time      `json:"reviewed_at"`
 		ReviewNote *string         `json:"review_note"`
+		// FromBusiness is the business it was made for, of one it is linked to.
+		FromBusiness *string `json:"from_business"`
 	}
 	var sealed []byte
 	var boxKey, kmsKey *string
@@ -448,6 +452,9 @@ func (s *Server) opsCustomerReport(w http.ResponseWriter, r *http.Request) {
 			return errOpsNotFound
 		}
 		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT from_business FROM taskiem_ops_customer_reports('all', NULL, $1, 1, 0)`, id).Scan(&rep.FromBusiness); err != nil {
 			return err
 		}
 		return ops.AuditTx(ctx, tx, o.Actor(), "ops.customer.report.open", id.String(), map[string]any{"why": why, "business": rep.TenantID})

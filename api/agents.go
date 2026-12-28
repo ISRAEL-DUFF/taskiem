@@ -310,6 +310,13 @@ func (s *Server) agentNewBusiness(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusTooManyRequests, "too many businesses signed up at once; wait a while")
 		return
 	}
+	if paused, err := s.signupPaused(ctx, "agent", number); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if paused {
+		writeErr(w, http.StatusForbidden, "Taskiem has paused signing businesses up through agents for now. Try again later.")
+		return
+	}
 	owner := uuid.Nil
 	if s.WhatsApp != nil {
 		if owner, err = s.WhatsApp.UserOf(ctx, number); err != nil {
@@ -1077,4 +1084,125 @@ func (s *Server) opsAgentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": status})
+}
+
+type opsAgentVisit struct {
+	ID        uuid.UUID  `json:"id"`
+	TenantID  uuid.UUID  `json:"tenant_id"`
+	Business  string     `json:"business"`
+	At        time.Time  `json:"at"`
+	Note      *string    `json:"note"`
+	Lat       *float64   `json:"lat"`
+	Lng       *float64   `json:"lng"`
+	RemovedAt *time.Time `json:"removed_at"`
+	RemovedBy *string    `json:"removed_by"`
+	Reason    *string    `json:"reason"`
+}
+
+// opsAgentVisits is GET /v1/ops/agents/{id}/visits: each visit an agent
+// recorded, which made the business Verified, and those taken back.
+func (s *Server) opsAgentVisits(w http.ResponseWriter, r *http.Request) {
+	id, ok := opsID(w, r, "id", "agent")
+	if !ok {
+		return
+	}
+	var out []opsAgentVisit
+	if err := platformTx(r.Context(), s.Store.Pool, func(tx pgx.Tx) (err error) {
+		out, err = agentVisitsTx(r.Context(), tx, id)
+		return err
+	}); err != nil {
+		s.opsDBFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"visits": out})
+}
+
+func agentVisitsTx(ctx context.Context, tx pgx.Tx, agent uuid.UUID) ([]opsAgentVisit, error) {
+	return opsRows[opsAgentVisit](ctx, tx, `SELECT id, tenant_id, business, at, note, lat, lng, removed_at, removed_by, reason FROM taskiem_ops_agent_visits($1)`, agent)
+}
+
+// maxVisitsUndone is how many visits one passkey takes back.
+const maxVisitsUndone = 500
+
+// opsAgentUndo is POST /v1/ops/agents/{id}/undo {visits, reason}: visits
+// that were not true are taken back, all or none. A business that nothing
+// else verifies loses its badge, and what the badge allowed, as when staff
+// take it away by hand (opsUnverify); its owners are told.
+func (s *Server) opsAgentUndo(w http.ResponseWriter, r *http.Request) {
+	id, ok := opsID(w, r, "id", "agent")
+	if !ok {
+		return
+	}
+	var req struct {
+		Visits []uuid.UUID `json:"visits"`
+		Reason string      `json:"reason"`
+		StepUp *opsStepUp  `json:"step_up,omitempty"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if len(req.Visits) == 0 || len(req.Visits) > maxVisitsUndone {
+		writeErr(w, http.StatusUnprocessableEntity, "name the visits to take back")
+		return
+	}
+	names := make([]string, len(req.Visits))
+	for i, v := range req.Visits {
+		names[i] = v.String()
+	}
+	reason, ok := opsReason(w, req.Reason)
+	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.agent.undo", id.String()+"/"+strings.Join(names, ",")) {
+		return
+	}
+	ctx, o := r.Context(), operatorFrom(r.Context())
+	lost := map[uuid.UUID]bool{} // which had a stop of paying when ordering with it
+	err := s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
+		all, err := agentVisitsTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		// In the list's own order, whatever the caller's: two who undo at
+		// once wait for each other.
+		n := 0
+		for _, v := range all {
+			if v.RemovedAt != nil || !slices.Contains(req.Visits, v.ID) {
+				continue
+			}
+			n++
+			if err := widen(v.TenantID); err != nil {
+				return err
+			}
+			var still *bool
+			if err := tx.QueryRow(ctx, `SELECT taskiem_ops_unverify_visit($1, $2, $3, $4, $5)`, id, v.TenantID, v.ID, reason, o.Actor()).Scan(&still); err != nil {
+				return err
+			}
+			if still == nil {
+				return refuse("one of these visits was taken back already: look at the list again")
+			}
+			detail := map[string]any{"reason": reason, "visit": v.ID, "verified_still": *still}
+			if !*still {
+				stopped, err := storefront.StopPayOnOrder(ctx, tx, v.TenantID, o.Actor())
+				if err != nil {
+					return err
+				}
+				lost[v.TenantID] = stopped
+				detail["pay_on_order_stopped"] = stopped
+			}
+			if err := tenantAudit(r, tx, v.TenantID, o.Actor(), "tenant.unverified", v.TenantID.String(), detail); err != nil {
+				return err
+			}
+		}
+		if n != len(req.Visits) {
+			return refuse("one of these visits was taken back already: look at the list again")
+		}
+		return ops.AuditTx(ctx, tx, o.Actor(), "ops.agent.undo", id.String(), map[string]any{"visits": names, "reason": reason})
+	})
+	if err != nil {
+		s.opsDataFail(w, r, err)
+		return
+	}
+	for tenant, stopped := range lost {
+		s.tellUnverified(ctx, tenant, reason, stopped)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"undone": len(names), "unverified": len(lost)})
 }

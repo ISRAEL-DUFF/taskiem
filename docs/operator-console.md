@@ -56,6 +56,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Suspend or resume a business | Yes | Ask | Ask | Yes | — | — | — |
 | [Close a business](#close-a-business), or open it again | Yes | Ask | Ask | — | — | — | — |
 | Storefront reviews, reports, forms, badges, people's safety, field agents | Yes | — | — | Yes | — | — | — |
+| [Stop unwanted contact](#stop-unwanted-contact), [block sign-ups](#block-sign-ups), [undo an agent's check](#undo-an-agents-check) | Yes | — | — | Yes | — | — | — |
+| How a business's chats and links go, in counts | Yes | Yes | Yes | Yes | Yes | — | — |
+| Turn off a [leaked API key](#a-leaked-api-key) | Yes | — | — | — | Yes | — | — |
 | Lawful requests | Yes | — | — | — | — | — | — |
 | Connector publishers | Yes | — | — | Yes | — | — | — |
 | Status page | Yes | View | View | View | Yes | — | — |
@@ -208,6 +211,10 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.person.keep_number` | the person's id |
 | `ops.agent.add` | the agent's email, in lower case |
 | `ops.agent.suspend`, `ops.agent.reactivate`, `ops.agent.retire` | the agent id |
+| `ops.agent.undo` | `<agent id>/<visit ids>`, the ids by `,` |
+| `ops.contact.stop`, `ops.contact.allow` | `<tenant id>/offers` or `/links` |
+| `ops.signup.stop`, `ops.signup.allow` | `domain/<domain>` or `way/<way in>` |
+| `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.tenant.owner_stop` | the tenant id |
 | `ops.wallet.number` | the tenant id |
@@ -241,7 +248,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Find an order | [An order by its number](#find-an-order): what holds it (`GET /v1/ops/orders/{number}`) | — |
 | Find a run | [A run by its id](#automation-of-a-business), and a business's workflows, runs, approvals and connections (`GET /v1/ops/runs/{run}`, `GET /v1/ops/tenants/{id}/work`) | Remind who may approve, or ask for a service to be connected again, with a reason (`POST …/approvals/{run}/remind`, `POST …/connections/{connection}/remind`) |
 | Find a form | [Whose form an address is](#messages-and-addresses), and a business's messages, addresses and forms (`GET /v1/ops/forms/{form}`, `GET /v1/ops/tenants/{id}/reach`, `GET …/domains/{domain}/check`) | With a reason: send a message again, turn a domain on or release it, release a page's address, lift a guard (`POST …/messages/{message}/retry`, `…/domains/{domain}/verify`, `…/release`, `…/page-address/release`, `…/forms/{form}/lift-guard`) |
-| Sign-ups | [How many by each way in, and why one failed](#sign-ups) (`GET /v1/ops/signups`, `POST /v1/ops/signups/find`) | — |
+| Sign-ups | [How many by each way in, and why one failed](#sign-ups) (`GET /v1/ops/signups`, `POST /v1/ops/signups/find`), and [what is blocked](#block-sign-ups) (`GET /v1/ops/signups/stops`) | Block an email domain or pause a way in, or allow it again (`POST …/signups/stop`, `…/allow`) |
 | A business > School | [A school's set-up and payments](#a-school) (`GET /v1/ops/tenants/{id}/school`) | — |
 | A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
@@ -261,7 +268,10 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Reports | Reports from pages' and hosted forms' footers, with how many people reported the same page and which form it is; dismiss, mark acted on, or reveal the reporter's contact (audited); suspend or restore the page, stop or restore the form, or find a form by its address | — |
 | Photos | [New photos of businesses](#review-queues), those passed and those taken down (`GET /v1/ops/photos`) | Take one down or allow it again, with a reason; mark a page of them as fine |
 | A business > Discover | Whether customers find it in Discover, and why not (`GET /v1/ops/discover/{tenant}`) | Take it out, or put it back, with a reason |
-| Field agents | Register checked agents, their businesses and reports; suspend, reactivate, retire ([field agents](agents.md)) | — |
+| Field agents | Register checked agents, their businesses and reports; suspend, reactivate, retire ([field agents](agents.md)). The visits each recorded, and [taking one back](#undo-an-agents-check) | — |
+| Unwanted contact | [Businesses stopped](#stop-unwanted-contact) from sending offers or asking others to connect (`GET /v1/ops/contact-stops`) | Let one go on (`POST /v1/ops/tenants/{id}/contact/{offers or links}/allow`) |
+| A business > Customer chats and links | How they go, in counts (`GET /v1/ops/tenants/{id}/contact`) | Stop its offers or its requests to connect, with a reason (`POST …/contact/{offers or links}/stop`) |
+| Leaked API keys | [Whose a key is](#a-leaked-api-key) (`POST /v1/ops/keys/find`) | Turn it off, with a reason (`POST /v1/ops/keys/{id}/revoke`) |
 
 **The reviewer is who signed in.** In the console the reviewer is the signed-in operator's email, not an email typed in (`--as` in the CLI). The database still decides: the reviewer must be on the list, must not be the submitter or a member of the publisher's organisation, and needs a note; approving needs every checklist item confirmed, which the database now checks too (migration 00143), for the CLI as well. A revocation from the console alerts every installing organisation, as from the CLI.
 
@@ -277,7 +287,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | --- | --- |
 | Everyone | [Requests](#two-people) they may approve or refuse, never their own |
 | Owner | A second [passkey or recovery codes](#your-account) to make, when they have neither. Lawful requests to approve (not those they recorded) or to answer |
-| Owner, Moderator | Storefronts to review, [photos](#review-queues) nobody looked at, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
+| Owner, Moderator | Storefronts to review, [photos](#review-queues) nobody looked at, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait, businesses [stopped by themselves](#stop-unwanted-contact) from contacting people |
 | The reviewer list | Connectors to review |
 | Owner, Support, Finance | People waiting for an answer from [support](#support-cases), and how many are late |
 | Owner, Support, Engineer | [Refunds](#find-an-order) businesses have owed customers for more than 3 days |
@@ -350,6 +360,19 @@ Shop page reviews, public reports, reports of people and of businesses, held mes
 **Photos** shows every photo businesses added that nobody has looked at. They are already up. **Take it down** needs a reason, which the owners are told: it leaves the shop page, the catalogue, the logo and cover, and Discover. **Allow it again** puts it back on the items that use it; a logo or cover is chosen again by the business. The file itself stays at its address until the business deletes it. What is not wrong is marked as fine a page at a time. A person's own photos are never here.
 
 In code: [`api/ops_queue.go`](../api/ops_queue.go), `web/src/ops/Queue.tsx`, `web/src/ops/Photos.tsx`.
+
+## Stop unwanted contact
+
+A business that people keep turning away is stopped by itself, and staff may stop one or let it go on again.
+
+- **Offers to customers** stop when at least 5 people, and at least 1 in 20 of those who got one, blocked the business within a week of an offer, in 30 days. Messages about orders and bookings still go.
+- **Asking businesses to connect** stops when at least 5, and at least half of those it asked in 30 days, declined or blocked it. The businesses it is connected to stay, and others can still ask it. It is told that many said no, never who.
+
+The owners are told in the app and on the chats they linked, with where to write, and it is in the business's own log. **Unwanted contact** lists every business that is stopped, and [Home](#home) counts those that stopped by themselves. Letting one go on needs a reason; only what happens from then on counts again. On a business's page, **Customer chats and links** says how both go, in counts only, and stops either.
+
+A business can report another it is connected to from their conversation, as customers do from theirs. The last 20 messages go with the report, only when the person agrees, sealed. Staff read them under Reports of businesses, which says for whom the report was made; the other business is not told.
+
+In code: [`api/ops_contact.go`](../api/ops_contact.go), [`api/link_report.go`](../api/link_report.go), migration 02230, `web/src/ops/Contact.tsx`.
 
 ## Look inside
 
@@ -523,7 +546,26 @@ Taskiem keeps only a digest of the number or email with what came of it, for 30 
 
 **Terms agreed to**, on a person's account, lists each version of the terms and the privacy notice they were asked to agree to, when, and where.
 
-In code: [`api/ops_signups.go`](../api/ops_signups.go).
+### Block sign-ups
+
+Moderators and Owners block an email domain (those under it too), or pause one way in, each with a reason. Whoever has an account keeps it and signs in as before.
+
+- **A domain** can no longer be used to sign up, or be added to an account. Gmail and the other big services, and endings such as com.ng, cannot be blocked.
+- **A way in** that is paused tells people to try again later or another way. Someone with an account is not stopped by it.
+
+Both show among why sign-ups failed.
+
+In code: [`api/ops_signups.go`](../api/ops_signups.go), [`api/ops_signup_stops.go`](../api/ops_signup_stops.go), `web/src/ops/SignupStops.tsx`.
+
+## Undo an agent's check
+
+A [field agent](agents.md)'s visit makes a business Verified. Suspending or retiring an agent takes back none of them. Under **Businesses and visits**, a Moderator or an Owner sees each visit an agent recorded, with the note and where it was, ticks those that were not true, and takes them back with a reason. A business that nothing else verifies stops being Verified; its owners are told, in the same words, and can ask to be verified again. The visit stays on the list as taken back.
+
+## A leaked API key
+
+When a business's key is seen in code online, a chat or an email, an Engineer or an Owner pastes it, or its first 14 characters, under **Leaked API keys**. The console says whose it is, its name, what it may do and when it was last used, and turns it off at once, with a reason the owners are told. What was pasted is not kept, shown or written in any record. Only the business can make a new key.
+
+In code: [`api/ops_keys.go`](../api/ops_keys.go), `web/src/ops/Keys.tsx`.
 
 ## A school
 

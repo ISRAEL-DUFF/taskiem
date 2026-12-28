@@ -549,6 +549,11 @@ func offerAllowedTx(ctx context.Context, tx pgx.Tx, tenant, person, thread uuid.
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM customer_conversations WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, thread); err != nil {
 		return err
 	}
+	if stopped, err := offersStoppedTx(ctx, tx, tenant); err != nil {
+		return err
+	} else if stopped {
+		return errOffersStopped
+	}
 	var yes bool
 	err := tx.QueryRow(ctx, `SELECT answer FROM customer_offer_consents WHERE tenant_id = $1 AND person_id = $2`, tenant, person).Scan(&yes)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -1218,6 +1223,11 @@ func (s *Server) broadcastOffer(w http.ResponseWriter, r *http.Request) {
 	}
 	var threads []uuid.UUID
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if stopped, err := offersStoppedTx(ctx, tx, p.TenantID); err != nil {
+			return err
+		} else if stopped {
+			return errOffersStopped
+		}
 		rows, err := tx.Query(ctx, `SELECT c.id FROM customer_conversations c JOIN customer_offer_consents o ON o.tenant_id = c.tenant_id AND o.person_id = c.person_id AND o.answer
 			WHERE c.tenant_id = $1 AND c.line = 'app' AND c.blocked_at IS NULL AND c.person_blocked_at IS NULL ORDER BY c.last_message_at DESC LIMIT 5000`, p.TenantID)
 		if err != nil {
@@ -1226,7 +1236,7 @@ func (s *Server) broadcastOffer(w http.ResponseWriter, r *http.Request) {
 		threads, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 		return err
 	}); err != nil {
-		s.fail(w, r, err)
+		s.customerSendFail(w, r, err)
 		return
 	}
 	sender := s.memberFirstName(ctx, p)

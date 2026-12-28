@@ -59,10 +59,10 @@ func TestRolesPermissions(t *testing.T) {
 		ops.Support:   "account.freeze account.lock business.inside business.suspend.ask business.view case.manage case.view data.requests health.view home limit.raise person.help person.view revenue.view signed status.view trial.extend wallet.help wallet.view work.help work.view",
 		ops.Finance:   "account.freeze audit.money business.suspend.ask business.view case.manage case.view health.view home money.alarms payouts.hold person.view plan.change revenue.view signed status.view trial.extend wallet.help wallet.view work.view",
 		ops.Moderator: "account.lock business.suspend business.view case.view connectors.manage connectors.view health.view home person.view signed status.view trust work.view",
-		ops.Engineer:  "business.inside business.view case.view health.view home limit.approve limit.raise signed status.manage status.view work.help work.view",
+		ops.Engineer:  "business.inside business.view case.view health.view home keys limit.approve limit.raise signed status.manage status.view work.help work.view",
 		ops.Content:   "featured home signed",
 		ops.ReadOnly:  "home signed",
-		ops.Owner:     "account.freeze account.lock account.recover audit audit.money business.close business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view data.requests featured health.view home lawful limit.approve limit.raise money.alarms payouts.hold person.help person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
+		ops.Owner:     "account.freeze account.lock account.recover audit audit.money business.close business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view data.requests featured health.view home keys lawful limit.approve limit.raise money.alarms payouts.hold person.help person.view plan.change revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
 	}
 	for _, r := range ops.Roles {
 		var got []string
@@ -85,7 +85,7 @@ func TestRolesHoldOnEveryRoute(t *testing.T) {
 	routes := opsRoutes(t, w)
 	perms := api.OpsPermissions()
 	path := strings.NewReplacer("{id}", "11111111-1111-4111-8111-111111111111", "{tenant}", "11111111-1111-4111-8111-111111111111",
-		"{message}", "11111111-1111-4111-8111-111111111111", "{run}", "11111111-1111-4111-8111-111111111111", "{kind}", "business", "{slug}", "acme", "{reference}", "AK-7QX4KD", "{connection}", "11111111-1111-4111-8111-111111111111", "{domain}", "11111111-1111-4111-8111-111111111111", "{form}", "11111111-1111-4111-8111-111111111111", "{access}", "11111111-1111-4111-8111-111111111111", "{part}", "orders", "{item}", "AK-7QX4KD", "{action}", "suspend", "{decision}", "approve")
+		"{message}", "11111111-1111-4111-8111-111111111111", "{run}", "11111111-1111-4111-8111-111111111111", "{kind}", "business", "{slug}", "acme", "{reference}", "AK-7QX4KD", "{connection}", "11111111-1111-4111-8111-111111111111", "{domain}", "11111111-1111-4111-8111-111111111111", "{form}", "11111111-1111-4111-8111-111111111111", "{access}", "11111111-1111-4111-8111-111111111111", "{part}", "orders", "{what}", "links", "{item}", "AK-7QX4KD", "{action}", "suspend", "{decision}", "approve")
 	owner, _ := enrolOperator(t, w, "owner@taskiem.test")
 	for _, role := range ops.Roles[1:] {
 		c, _ := enrolOperator(t, w, string(role)+"@taskiem.test", role)
