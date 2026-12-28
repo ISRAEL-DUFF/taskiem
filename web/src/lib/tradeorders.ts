@@ -169,6 +169,9 @@ export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "
 
 /** What still needs the seller, in words; empty when nothing does. */
 export function sellerAsk(o: TradeOrder): string {
+  // To be paid later by a business we do not let: what accepting it means.
+  if (o.status === "received" && o.later?.not_given)
+    return "You have not let them pay later. Accept it and they get the goods first, then pay you. Or change it, or decline it.";
   if (o.status === "received")
     // Past their limit: its own note says why it waits.
     return `${o.waits && !o.over_limit_at ? `It waits for you: ${waitsWords(o.waits, true)}. ` : ""}Accept it, change it, or decline it.`;

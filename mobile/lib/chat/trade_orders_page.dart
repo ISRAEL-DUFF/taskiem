@@ -113,7 +113,12 @@ String sellerAsk(Map<String, dynamic> o, [DateTime? at]) {
 
 /// Why a new one still waits, where we accept orders by themselves; null
 /// where we accept none so, and past their limit (its own note says it).
+/// One to be paid later by a business we do not let says what accepting it
+/// means, wherever orders are accepted.
 String? _whyItWaits(Map<String, dynamic> o) {
+  if (_str(o['status']) == 'received' && laterOf(o)?.notGiven == true) {
+    return 'You have not let them pay later. Accept it and they get the goods first, then pay you.';
+  }
   final w = _str(o['status']) == 'received' && _str(o['over_limit_at']).isEmpty ? waitsOf(o) : null;
   return w == null ? null : 'It waits for you: ${waitsWords(w, named: true)}.';
 }

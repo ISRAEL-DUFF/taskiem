@@ -141,7 +141,7 @@ describe("why a new order waits, where orders are accepted by themselves", () =>
     expect(waitsWords({ why: "stock", left: 0 })).toBe("you have none left");
     expect(waitsWords({ why: "stock", item: "Tissue", left: 3 }, true)).toBe("you have only 3 Tissue left");
     expect(waitsWords({ why: "no_price", item: "Tissue" })).toBe("Tissue has no price");
-    expect(waitsWords({ why: "later" })).toBe("it will be paid later");
+    expect(waitsWords({ why: "later" })).toBe("you have not let them pay later");
   });
 });
 

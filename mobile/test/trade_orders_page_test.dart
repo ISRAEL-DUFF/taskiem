@@ -52,6 +52,10 @@ void main() {
     final s = sellerSteps(_order('accepted', more: {'cancel_asked_at': 'x'}));
     expect([s.accept, s.ready, s.dispatched, s.delivered, s.cancel, s.keep], [false, true, true, true, true, true]);
     expect(sellerAsk(_order('received')), 'Accept it, change it, or decline it.');
+    expect(
+      sellerAsk(_order('received', more: {'later': {'not_given': true}, 'waits': {'why': 'later'}})),
+      'You have not let them pay later. Accept it and they get the goods first, then pay you.',
+    );
     expect(sellerAsk(_order('accepted', more: {'cancel_asked_at': 'x'})), 'Rivers Foods asks to cancel it. Cancel it, or keep it.');
     expect(sellerAsk(_order('delivered', more: {'short_at': 'x'})), 'Rivers Foods says not all of it came. Agree their count, or talk to them.');
     expect(sellerAsk(_order('cancelled', more: {'cancel_asked_at': 'x'})), '', reason: 'cancelled: nothing left to answer');

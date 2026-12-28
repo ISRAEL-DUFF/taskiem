@@ -339,6 +339,8 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		// delivered or agrees the buyer's count: of an order paid before it
 		// went it goes back; of any other it comes off what is still owed,
 		// and what was paid already goes back.
+		// Once: a count agreed already was counted then, or its invoice was
+		// raised for it.
 		paidNow := cur.Pay != nil && cur.Pay.PaidAt != nil
 		missing := func() error {
 			var err error
@@ -355,7 +357,7 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 			return err
 		}
 		if decide == "" {
-			if step == links.StepAgree {
+			if step == links.StepAgree && cur.ShortAgreedAt == nil {
 				return missing()
 			}
 			return nil
@@ -1026,7 +1028,7 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 			return err
 		}
 		invoice = &x.ID
-		return links.NoteInvoiceTx(ctx, tx, o.ID, x.ID)
+		return links.NoteInvoiceTx(ctx, tx, o, x.ID)
 	})
 	if err != nil || invoice == nil {
 		return err
@@ -1034,9 +1036,31 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 	if _, err := s.Invoices.Send(ctx, seller, invoice.String(), "system:link-orders", "link-order:"+id.String()); err != nil && !errors.Is(err, invoicing.ErrState) {
 		return err
 	}
-	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
-		return links.SetInvoiceTx(ctx, tx, seller, id, *invoice)
-	})
+	// Fewer came than it charged, said before it was sent: that comes off now.
+	var less invoicing.Invoice
+	became := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		if err := links.SetInvoiceTx(ctx, tx, seller, id, *invoice); err != nil {
+			return err
+		}
+		if err := links.LockPayInvoiceTx(ctx, tx, seller, id.String()); err != nil {
+			return err
+		}
+		o, err := links.GetOrderTx(ctx, tx, id.String(), true)
+		if err != nil || o.Pay != nil {
+			return err
+		}
+		less, became, err = s.missingLaterTx(ctx, tx, seller, o, "system:link-orders")
+		return err
+	}); err != nil {
+		return err
+	}
+	if became {
+		if err := s.Invoices.Paid(ctx, seller, less); err != nil {
+			s.Logger.Warn("links: an invoice paid as what did not come was taken off it", "err", err)
+		}
+	}
+	return nil
 }
 
 // alertOrderInvoice is the alert when a linked order's invoice could not

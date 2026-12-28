@@ -96,9 +96,9 @@ func (o *Orders) tradeRefundedTx(ctx context.Context, tx pgx.Tx, tenant, order u
 		return fmt.Errorf("%w: the money is on its way back from your wallet already", ErrDecision)
 	}
 	if o.HandRefunded != nil {
-		if err := o.HandRefunded(ctx, tx, tenant, order, actor); err != nil {
-			return err
-		}
+		// (Of money for what did not come, only what does not go from the
+		// seller's wallet by itself.)
+		return o.HandRefunded(ctx, tx, tenant, order, actor)
 	}
 	if _, err := tx.Exec(ctx, `DELETE FROM link_orders_due d USING link_refunds r WHERE d.tenant_id = $1 AND d.kind = 'refund' AND d.object_id = r.id
 		AND r.order_id = $2 AND r.status IN ('short', 'by_hand')`, tenant, order); err != nil {

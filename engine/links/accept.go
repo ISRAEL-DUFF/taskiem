@@ -240,7 +240,7 @@ func (o Order) MissingKobo() int64 {
 	var t int64
 	some := false
 	for i, l := range o.Lines {
-		billed := o.billed(l)
+		billed := o.billed(i)
 		came := billed
 		if l.Delivered != nil {
 			came = min(*l.Delivered, billed)

@@ -316,6 +316,8 @@ type Order struct {
 	// is paid now, or the seller has not let the business pay later
 	// (FillLaterTx fills what is left of its limit, on a new one over it).
 	Later *stock.Later `json:"later,omitempty"`
+	// Billed is how many of each line its invoice charged (billed).
+	Billed []int64 `json:"-"`
 	// PlaceAccepts: the place it is at accepts every order by itself; Waits
 	// is why this one still waits for the seller (WaitsTx, filled by the API).
 	PlaceAccepts bool   `json:"place_accepts,omitempty"`
@@ -357,7 +359,8 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	o.pay = 'now', o.pay_by, o.paid_at, COALESCE(o.paid_how, ''), o.unpaid_at IS NOT NULL, ` + refundSQL + `,
 	COALESCE((SELECT b.auto_accept FROM business_places b WHERE b.tenant_id = s.tenant_id AND b.id = s.place_id AND b.retired_at IS NULL), false),
 	(SELECT jsonb_build_object('terms_days', t.terms_days, 'limit_kobo', t.credit_limit_kobo, 'needs_limit', t.credit_limit_kobo IS NULL AND NOT t.no_limit)
-		FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later)`
+		FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later),
+	o.billed`
 
 // ownSwitch is whether a business's own switch still accepts its orders by
 // themselves (trade_settings, t): until its day, when the one switch in
@@ -369,7 +372,7 @@ const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.orde
 func scanOrder(r pgx.Row) (Order, error) {
 	var o Order
 	var ready bool
-	var lines, change, short, deal []byte
+	var lines, change, short, deal, billed []byte
 	var deliveryID *uuid.UUID
 	var dl Delivery
 	var now *bool
@@ -382,7 +385,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
 		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
 		&o.Zone, &o.DeliveryKobo,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund, &o.PlaceAccepts, &later)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund, &o.PlaceAccepts, &later, &billed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
@@ -406,7 +409,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 	for _, f := range []struct {
 		raw []byte
 		to  any
-	}{{lines, &o.Lines}, {change, &o.Change}, {short, &o.Short}, {deal, &o.DealHistory}} {
+	}{{lines, &o.Lines}, {change, &o.Change}, {short, &o.Short}, {deal, &o.DealHistory}, {billed, &o.Billed}} {
 		if f.raw != nil {
 			if err := json.Unmarshal(f.raw, f.to); err != nil {
 				return o, err
@@ -1931,6 +1934,17 @@ func ReceiptTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, r Receipt, b
 // agreed.
 func (o Order) InvoiceLines() []OrderLine {
 	var out []OrderLine
+	for i, n := range o.toBill() {
+		if l := o.Lines[i]; n > 0 {
+			out = append(out, OrderLine{Item: l.Item, Unit: l.Unit, Quantity: n, PriceKobo: l.PriceKobo})
+		}
+	}
+	return out
+}
+
+// toBill is how many of each line an invoice raised now charges.
+func (o Order) toBill() []int64 {
+	out := make([]int64, len(o.Lines))
 	for i, l := range o.Lines {
 		n := l.Quantity
 		if !o.billedAtAccept() {
@@ -1941,17 +1955,19 @@ func (o Order) InvoiceLines() []OrderLine {
 				n = o.Short[i]
 			}
 		}
-		n = min(n, l.Quantity)
-		if n > 0 {
-			out = append(out, OrderLine{Item: l.Item, Unit: l.Unit, Quantity: n, PriceKobo: l.PriceKobo})
-		}
+		out[i] = min(n, l.Quantity)
 	}
 	return out
 }
 
-// billed is what the order's invoice charged of a line: what was agreed
-// when raised at acceptance, else what the seller delivered.
-func (o Order) billed(l OrderLine) int64 {
+// billed is how many of its line i the order's invoice charged, as it was
+// raised (link_orders.billed). One invoiced before that was kept: what was
+// agreed when raised at acceptance, else what the seller delivered.
+func (o Order) billed(i int) int64 {
+	if i < len(o.Billed) {
+		return o.Billed[i]
+	}
+	l := o.Lines[i]
 	n := l.Quantity
 	if !o.billedAtAccept() && l.Delivered != nil {
 		n = *l.Delivered
@@ -1969,9 +1985,13 @@ func SetInvoiceTx(ctx context.Context, tx pgx.Tx, seller, order, invoice uuid.UU
 }
 
 // NoteInvoiceTx keeps an invoice raised for an order before it is sent,
-// so a retry sends the same one.
-func NoteInvoiceTx(ctx context.Context, tx pgx.Tx, order, invoice uuid.UUID) error {
-	_, err := tx.Exec(ctx, `UPDATE link_orders SET invoice_id = $2, updated_at = now() WHERE order_id = $1 AND invoice_id IS NULL`, order, invoice)
+// so a retry sends the same one, and how many of each line it charges.
+func NoteInvoiceTx(ctx context.Context, tx pgx.Tx, o Order, invoice uuid.UUID) error {
+	billed, err := json.Marshal(o.toBill())
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE link_orders SET invoice_id = $2, billed = $3, updated_at = now() WHERE order_id = $1 AND invoice_id IS NULL`, o.ID, invoice, billed)
 	return err
 }
 

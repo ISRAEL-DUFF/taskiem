@@ -121,7 +121,7 @@ test("one place: reached from the queue, auto-accept saved at once, a refusal pu
   await expect(page.getByTestId("os-notice")).toHaveText("Auto-accept on");
   expect(s.sent[0]).toEqual({ path: `/v1/order-places/${String(ONE[0]?.id)}`, body: { auto_accept: true } });
   await expect(rows).toContainText("Customers and businesses");
-  await expect(page.getByTestId("os-auto")).toContainText("A business's order still waits for you when it will be paid later, suggests another price, has an item with no price, or asks for more than you have left.");
+  await expect(page.getByTestId("os-auto")).toContainText("A business's order still waits for you when it goes over its limit, suggests another price, has an item with no price, or asks for more than you have left.");
   await axeBoth(page, "Orders settings, auto-accept on", 1280, "settings-on");
 
   // Refused: put back, with the server's words.

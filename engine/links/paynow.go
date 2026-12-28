@@ -39,7 +39,10 @@ var ErrPaying = errors.New("links: a payment of the order is on its way")
 // refundSQL is what goes back of an order's money, as one figure
 // (stock.PayRefund's JSON), null when nothing does: what is still to go
 // back while any is, else all that went.
-const refundSQL = `(SELECT jsonb_build_object('amount_kobo', COALESCE(sum(r.amount_kobo) FILTER (WHERE r.status <> 'sent'), sum(r.amount_kobo)),
+// Of money for what did not come, some for the seller to send itself and
+// some going from its wallet: what it sends itself, first.
+const refundSQL = `(SELECT jsonb_build_object('amount_kobo', COALESCE(sum(r.amount_kobo) FILTER (WHERE r.status = 'by_hand' AND r.reason = 'missing'),
+	sum(r.amount_kobo) FILTER (WHERE r.status <> 'sent'), sum(r.amount_kobo)),
 	'status', CASE WHEN bool_or(r.status = 'by_hand') THEN 'by_hand' WHEN bool_or(r.status = 'short') THEN 'short'
 		WHEN bool_or(r.status = 'due') THEN 'due' ELSE 'sent' END,
 	'short_kobo', COALESCE(max(r.short_kobo) FILTER (WHERE r.status = 'short'), 0),
@@ -60,10 +63,12 @@ func SetPurchasePayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, how s
 		return fmt.Errorf("%w: pay is now or later", ErrInvalid)
 	}
 	if how == stock.PayLater {
-		// Only a business the seller lets pay later (its terms, mirrored).
+		// Only a business the seller lets pay later (its terms, mirrored);
+		// one sent so already, asked again, is as it was.
 		var given bool
 		var name string
 		err := tx.QueryRow(ctx, `SELECT s.name, EXISTS (SELECT 1 FROM supplier_terms t WHERE t.tenant_id = p.tenant_id AND t.link_id = COALESCE(p.link_id, s.link_id))
+			OR p.status <> 'drafted' AND p.pay = 'later'
 			FROM purchase_orders p JOIN suppliers s ON s.tenant_id = p.tenant_id AND s.id = p.supplier_id WHERE p.tenant_id = $1 AND p.id = $2`, buyer, id).Scan(&name, &given)
 		if err != nil {
 			return err
@@ -537,9 +542,10 @@ func payOf(now *bool, p stock.Pay, refund []byte) (*stock.Pay, error) {
 }
 
 // laterOf reads on whose terms an order is paid later: nil when it is paid
-// now, or nothing is to be said of it.
+// now, or nothing is to be said of it. A new one of a buyer the seller does
+// not let pay later says so (NotGiven): accepting it, the seller lets it.
 func laterOf(o Order, terms, refund []byte) (*stock.Later, error) {
-	if o.Pay != nil || o.Delivery != nil || terms == nil && refund == nil {
+	if o.Pay != nil || o.Delivery != nil || terms == nil && refund == nil && (o.OrderStatus != OrderReceived || o.PlacedBySeller) {
 		return nil, nil
 	}
 	l := &stock.Later{NotGiven: terms == nil}

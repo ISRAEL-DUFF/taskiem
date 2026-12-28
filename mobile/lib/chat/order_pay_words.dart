@@ -116,7 +116,7 @@ String waitsWords(OrderWaits w, {bool named = false}) {
     case 'no_price':
       return '${item.isEmpty ? 'an item' : item} has no price';
     default:
-      return 'it will be paid later';
+      return 'you have not let them pay later';
   }
 }
 

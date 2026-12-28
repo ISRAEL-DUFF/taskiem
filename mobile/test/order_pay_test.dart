@@ -238,7 +238,7 @@ void main() {
       expect(waitsWords(const OrderWaits(why: 'stock', item: 'Tissue', left: 0), named: true), 'you have no Tissue left');
       expect(waitsWords(const OrderWaits(why: 'stock', item: 'Tissue', left: 3), named: true), 'you have only 3 Tissue left');
       expect(waitsWords(const OrderWaits(why: 'no_price', item: 'Tissue')), 'Tissue has no price');
-      expect(waitsWords(const OrderWaits(why: 'later')), 'it will be paid later');
+      expect(waitsWords(const OrderWaits(why: 'later')), 'you have not let them pay later');
       final o = {..._trade({}, {'status': 'received'}), 'waits': few.toJson()};
       expect(sellerAsk(o, now), 'It waits for you: you have only 1 bag of Ofada rice, 25kg left.');
       expect(sellerAsk({...o, 'over_limit_at': 'x'}, now), 'Accept it, change it, or decline it.');

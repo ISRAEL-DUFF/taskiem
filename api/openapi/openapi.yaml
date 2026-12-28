@@ -71403,7 +71403,7 @@ components:
           description: By how much the order goes over the limit (the seller's side only)
         not_given:
           type: boolean
-          description: The seller lets the buyer pay later no more; here for refund
+          description: The seller does not let the buyer pay later; here on a new order, which accepting lets it, or for refund
         refund:
           type: object
           additionalProperties: false

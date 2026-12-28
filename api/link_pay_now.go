@@ -122,8 +122,10 @@ func payNowUndone(inv *invoicing.Invoices) func(ctx context.Context, tx pgx.Tx, 
 		}
 		if missing > 0 {
 			// What did not come was to go back; now it is only never owed.
-			_, _, err := lessMissingTx(ctx, tx, inv, tenant, x.ID, id, missing, by)
-			return err
+			if _, _, err := lessMissingTx(ctx, tx, inv, tenant, x.ID, id, missing, by); err != nil {
+				return err
+			}
+			return links.MissingOffTx(ctx, tx, id, missing)
 		}
 		if !closed {
 			return nil
@@ -661,9 +663,12 @@ func lessMissingTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, sell
 // handRefundedTx records the money of a cancelled order the seller sent
 // back itself, in its scope, what of it had not gone by itself: out of its
 // money (it left its bank, or its till), the payment it gave back counting
-// for that much less and off the invoice, the invoice void.
+// for that much less and off the invoice, the invoice void. Of money for
+// what did not come, what goes from its wallet by itself still does, when
+// some of it cannot.
 func handRefundedTx(ctx context.Context, tx pgx.Tx, inv *invoicing.Invoices, cipher pii.Cipher, seller, order uuid.UUID, actor string) error {
-	rows, err := tx.Query(ctx, `SELECT id FROM link_refunds WHERE order_id = $1 AND status IN ('short', 'by_hand') ORDER BY created_at, id`, order)
+	rows, err := tx.Query(ctx, `SELECT id FROM link_refunds WHERE order_id = $1 AND (status = 'by_hand' OR status = 'short'
+		AND (reason <> 'missing' OR NOT EXISTS (SELECT 1 FROM link_refunds h WHERE h.order_id = $1 AND h.status = 'by_hand'))) ORDER BY created_at, id`, order)
 	if err != nil {
 		return err
 	}

@@ -54,7 +54,7 @@ export function waitsWords(w: OrderWaits, named = false): string {
     case "no_price":
       return `${item || "an item"} has no price`;
     default:
-      return "it will be paid later";
+      return "you have not let them pay later";
   }
 }
 

@@ -151,7 +151,7 @@ func TestPayLaterStoppedWhileOneWaits(t *testing.T) {
 	w.check("over", w.sellers(ref)["over_limit_at"] != nil && laterOf(w.sellers(ref))["over_kobo"] == float64(4600000), w.sellers(ref))
 	w.give(200, map[string]any{"pay_later": false})
 	o := w.sellers(ref)
-	w.check("only waits", o["status"] == "received" && o["over_limit_at"] == nil && o["later"] == nil && waitsOf(o)["why"] == "later", o)
+	w.check("only waits", o["status"] == "received" && o["over_limit_at"] == nil && laterOf(o)["not_given"] == true && waitsOf(o)["why"] == "later", o)
 	w.srv.WaitBackground()
 	w.check("no word of a limit", w.count(`SELECT count(*) FROM notifications WHERE title LIKE '%within your credit limit%'`) == 0, nil)
 	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil)
@@ -348,4 +348,121 @@ func TestMissingItemsOfAPaidLaterBillWait(t *testing.T) {
 	drainLinked(t, w.world)
 	b = w.theBill(number)
 	w.check("sent", backOf(w.buyers(id))["status"] == "sent" && backOf(w.buyers(id))["by_hand"] == true && b["status"] == "paid" && b["back_kobo"] == float64(560000) && b["back_by_hand"] == true, b)
+}
+
+// What did not come is counted from what the invoice charged, once, whatever
+// is said again or set since.
+func TestMissingItemsCountedOnce(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	agree := func(ref string) {
+		t.Helper()
+		w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/agree", nil)
+		drainLinked(t, w.world)
+	}
+	total := func(ref string, want float64) {
+		t.Helper()
+		inv, _ := w.invoice(ref)
+		x := w.seller.must(200, "GET", "/v1/invoices/"+inv, nil)["invoice"].(map[string]any)
+		w.check("the invoice of "+ref, x["total_kobo"] == want, x)
+	}
+
+	// Invoiced once the count is agreed, for what came: agreeing it again
+	// takes nothing more off.
+	w.give(200, map[string]any{"pay_later": true, "no_limit": true, "invoice_at": "delivered"})
+	id, ref := w.order("later")
+	w.accept(ref)
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/dispatched", nil)
+	w.deliver(ref, 20)
+	w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/not-all-came", map[string]any{"counts": []int{18}})
+	agree(ref)
+	total(ref, 5040000)
+	agree(ref)
+	total(ref, 5040000)
+	w.give(200, map[string]any{"invoice_at": "accepted"})
+	agree(ref)
+	total(ref, 5040000)
+
+	// Invoiced whole as it was accepted, invoices since raised on delivery:
+	// what did not come still comes off.
+	id, ref, _ = w.paidLater(0)
+	w.give(200, map[string]any{"invoice_at": "delivered"})
+	w.deliver(ref, 18)
+	total(ref, 5040000)
+	w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/not-all-came", map[string]any{"counts": []int{17}})
+	agree(ref)
+	total(ref, 4760000)
+
+	// Delivered before its invoice was sent: off as it is.
+	w.give(200, map[string]any{"invoice_at": "accepted"})
+	_, ref = w.order("later")
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", nil)
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/dispatched", nil)
+	w.deliver(ref, 18)
+	total(ref, 5040000)
+}
+
+// An order paid as it was accepted, its payment undone with money for what
+// did not come still to go: that came off, and a later count takes only the
+// rest.
+func TestMissingItemsAfterAPaymentUndone(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	id, ref := w.paidAndSent()
+	w.sv.SetBalance(w.sellerOwn, 0)
+	w.deliver(ref, 18)
+	inv, _ := w.invoice(ref)
+	paid := w.seller.must(200, "GET", "/v1/invoices/"+inv, nil)["invoice"].(map[string]any)["payments"].([]any)[0].(map[string]any)["id"].(string)
+	w.seller.must(200, "POST", "/v1/invoices/"+inv+"/payments/"+paid+"/undo", nil)
+	drainLinked(t, w.world)
+	w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/not-all-came", map[string]any{"counts": []int{17}})
+	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/agree", nil)
+	drainLinked(t, w.world)
+	b := w.theBill(w.seller.must(200, "GET", "/v1/invoices/"+inv, nil)["invoice"].(map[string]any)["number"].(string))
+	w.check("17 of 20", b["amount_kobo"] == float64(4760000) && b["off_kobo"] == float64(840000), b)
+
+	// Undone before it was delivered: owed for what came, though invoices
+	// are raised on delivery.
+	_, ref = w.paidAndSent()
+	inv, _ = w.invoice(ref)
+	paid = w.seller.must(200, "GET", "/v1/invoices/"+inv, nil)["invoice"].(map[string]any)["payments"].([]any)[0].(map[string]any)["id"].(string)
+	w.seller.must(200, "POST", "/v1/invoices/"+inv+"/payments/"+paid+"/undo", nil)
+	w.deliver(ref, 18)
+	x := w.seller.must(200, "GET", "/v1/invoices/"+inv, nil)["invoice"].(map[string]any)
+	w.check("what came is owed", x["total_kobo"] == float64(5040000) && x["due_kobo"] == float64(5040000), x)
+}
+
+// Part of a bill paid in cash and part from the wallet: the seller sends
+// back only what was cash, and the rest goes by itself.
+func TestMissingItemsPaidTwoWays(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	id, ref, number := w.paidLater(5400000)
+	inv, _ := w.invoice(ref)
+	w.as(w.sellerID, func(ctx context.Context, tx pgx.Tx, seller uuid.UUID) error {
+		_, err := w.srv.Invoices.CountPayment(ctx, tx, seller, inv, invoicing.PaymentIn{AmountKobo: 200000, PaymentID: "cash-2", How: "exact", By: "system:test"})
+		return err
+	})
+	w.sv.SetBalance(w.sellerOwn, 0)
+	had := w.sv.Balance(w.buyerOwn)
+	w.deliver(ref, 18)
+	r := backOf(w.sellers(ref))
+	w.check("only the cash", r["status"] == "by_hand" && r["amount_kobo"] == float64(200000), r)
+	w.seller.must(200, "POST", "/v1/storefront/orders/"+w.sellers(ref)["order_reference"].(string)+"/refunded", map[string]any{})
+	drainLinked(t, w.world)
+	r = backOf(w.sellers(ref))
+	w.check("then the rest waits", r["status"] == "short" && r["amount_kobo"] == float64(360000), r)
+	w.sv.SetBalance(w.sellerOwn, 100_000_000)
+	w.exec(`UPDATE link_orders_due SET due_at = now() - interval '1 second' WHERE kind = 'refund'`)
+	drainLinked(t, w.world)
+	b := w.theBill(number)
+	w.check("all back once", w.sv.Balance(w.buyerOwn) == had+360000 && b["back_kobo"] == float64(560000) && b["amount_kobo"] == float64(5040000) && b["status"] == "paid", b)
+	w.check("the order", backOf(w.buyers(id))["status"] == "sent", w.buyers(id))
+}
+
+// An order to pay later from a business not let: its seller is told so
+// before it accepts.
+func TestPayLaterNotGivenIsSaid(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	_, ref := w.order("")
+	w.check("said", laterOf(w.sellers(ref))["not_given"] == true, w.sellers(ref))
+	w.accept(ref)
+	w.check("not once accepted", w.sellers(ref)["later"] == nil, w.sellers(ref))
 }
