@@ -174,6 +174,11 @@ func TestStaffRaiseALimit(t *testing.T) {
 	detail := map[string]any{"key": key, "value": was * 10, "until": inDays(60)}
 	q := sup.askTo(sk, 201, "business.limit", id+"/"+key, "They asked", detail)
 	raise(fin, fk, 403, was*10, until)
+	// On the record it is about the business, whichever limit.
+	var about string
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT target FROM audit_log WHERE action = 'ops.request.ask' ORDER BY seq DESC LIMIT 1`).Scan(&about); err != nil || about != id {
+		t.Errorf("the request is recorded about %q (%v)", about, err)
+	}
 	// Another limit does not wait for that one.
 	sup.askTo(sk, 201, "business.limit", id+"/max_steps_per_run", "They asked", map[string]any{"key": "max_steps_per_run", "value": 9_000_000, "until": inDays(5)})
 	fin.decide(fk, 403, q, "approve", "")

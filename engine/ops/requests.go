@@ -3,6 +3,7 @@ package ops
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -68,7 +69,7 @@ func AskTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Request
 	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_request_add($1, $2, $3, $4, $5, $6)`, q.Kind, q.Target, q.TargetName, q.Detail, q.Reason, by).Scan(&id); err != nil {
 		return id, err
 	}
-	return id, AuditTx(ctx, tx, actor, "ops.request.ask", q.Target, map[string]any{"request": id, "kind": q.Kind, "detail": q.Detail, "reason": q.Reason})
+	return id, AuditTx(ctx, tx, actor, "ops.request.ask", q.about(), map[string]any{"request": id, "kind": q.Kind, "detail": q.Detail, "reason": q.Reason})
 }
 
 // DecideTx marks a request approved, refused or withdrawn, does what do
@@ -83,5 +84,15 @@ func DecideTx(ctx context.Context, tx pgx.Tx, by uuid.UUID, actor string, q Requ
 			return err
 		}
 	}
-	return AuditTx(ctx, tx, actor, "ops.request."+state, q.Target, map[string]any{"request": q.ID, "kind": q.Kind, "asked_by": q.AskedBy, "note": note})
+	return AuditTx(ctx, tx, actor, "ops.request."+state, q.about(), map[string]any{"request": q.ID, "kind": q.Kind, "asked_by": q.AskedBy, "note": note})
+}
+
+// about is what the record names as the request's subject: the business
+// itself when the target says which part of it too (<business>/<limit>).
+func (q Request) about() string {
+	if strings.HasPrefix(q.Kind, "business.") {
+		id, _, _ := strings.Cut(q.Target, "/")
+		return id
+	}
+	return q.Target
 }
