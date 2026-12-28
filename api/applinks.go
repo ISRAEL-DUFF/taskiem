@@ -86,7 +86,8 @@ func (a AppLinks) PasskeyOrigins() []string {
 // (people-chatting §5.2), opens the app as a business's chat link does.
 // One of the business's pages (/pages/{name}, with its filters: the link a
 // Tell me message's page button answers with, pages H5) opens in the app.
-var appPaths = []string{"/chat", "/chat/*", "/m/*", "/p/*", "/you", "/you/chats/*", "/you/orders", "/you/orders/*", "/you/discover", "/you/discover/*", "/you/people/*", "/g/*", "/you/groups", "/you/groups/*", "/you/help", "/you/help/*", "/second-proof", "/invoices/*", "/trade-orders/*", "/storefront/orders/*", "/bills/*", "/purchases/*", "/approvals", "/approvals/*", "/payments", "/payments/*", "/payroll", "/payroll/*", "/pages/*", "/reset-password"}
+// Someone at Taskiem asking to look inside (support_access.go).
+var appPaths = []string{"/chat", "/chat/*", "/m/*", "/p/*", "/you", "/you/chats/*", "/you/orders", "/you/orders/*", "/you/discover", "/you/discover/*", "/you/people/*", "/g/*", "/you/groups", "/you/groups/*", "/you/help", "/you/help/*", "/support-access", "/second-proof", "/invoices/*", "/trade-orders/*", "/storefront/orders/*", "/bills/*", "/purchases/*", "/approvals", "/approvals/*", "/payments", "/payments/*", "/payroll", "/payroll/*", "/pages/*", "/reset-password"}
 
 // appExcluded are under appPaths but stay on the web: a page's editor and
 // anything else past a page's name (/pages/{name}/edit).

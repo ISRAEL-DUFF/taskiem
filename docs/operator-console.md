@@ -45,6 +45,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Help someone sign in: unlock codes, email a link, test notifications | Yes | Yes | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
+| [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
 | Raise a limit until a date | Yes | A little; ask for more | — | — | A little; ask for more, and approve | — | — |
@@ -178,6 +179,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.address.release` | the business's id |
 | `ops.form.lift_guard` | the form's id |
 | `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push` | the person's id |
+| `ops.inside.ask` | `<tenant id>/<part>` |
 | `ops.note.add` | the business's or person's id |
 | `ops.note.remove` | the note's id |
 | `ops.person.keep_number` | the person's id |
@@ -210,6 +212,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Find a form | [Whose form an address is](#messages-and-addresses), and a business's messages, addresses and forms (`GET /v1/ops/forms/{form}`, `GET /v1/ops/tenants/{id}/reach`, `GET …/domains/{domain}/check`) | With a reason: send a message again, turn a domain on or release it, release a page's address, lift a guard (`POST …/messages/{message}/retry`, `…/domains/{domain}/verify`, `…/release`, `…/page-address/release`, `…/forms/{form}/lift-guard`) |
 | Sign-ups | [How many by each way in, and why one failed](#sign-ups) (`GET /v1/ops/signups`, `POST /v1/ops/signups/find`) | — |
 | A business > School | [A school's set-up and payments](#a-school) (`GET /v1/ops/tenants/{id}/school`) | — |
+| A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/close`) | `taskiem people` |
 | Money alarms | [What is wrong with money](#money-alarms), stuck withdrawals, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | `taskiem alarms`, `taskiem payments` |
@@ -270,6 +273,21 @@ First, what is wrong or waiting, in a sentence each: its plan is unpaid, its pag
 Figures are the last 30 days, today included, against the 30 before, by the same code as [Totals](#totals) and the business's own pages. Under the cards are the limits it reached in 30 days, and every limit with what it has used.
 
 **What the console shows about a business** is states, dates, counts, sums, kinds of error, its public addresses and its owners' names ([decision 0079](decisions/0079-what-staff-see-of-a-business.md)). Never what is in a message, an order, an invoice to a customer, a run or a workflow; never a customer's, a member's or a pupil's name; never a secret, a card or an account number. For trust and safety it adds verification records and public forms' titles, addresses and state. A person's own money space shows its status alone. Opening a business's page is recorded in the platform audit chain.
+
+## Look inside
+
+Staff see states, times, counts and kinds of error, never contents. When that is not enough to answer someone, they ask the owner to let them look ([decision 0084](decisions/0084-staff-look-inside-when-the-owner-says-yes.md)): **Look inside, if the owner says yes** on a business's page, for Support, Engineers and Owners.
+
+- **One part at a time**: orders, customer messages, invoices and payments, or workflow runs. Each is asked for by itself, with a reason the owner reads as it is written, and a passkey.
+- **The owner is asked** in the bell and on their phone, and in the WhatsApp and Telegram chats they linked with Taskiem, where they press Yes or No. Any owner may answer; nobody else can, and never an API key or an agent. On the web it is **Settings › Taskiem support** (`/support-access`), and the same in the phone app. Whoever asked gets an email with the answer.
+- **It is for 24 hours, and for the one who asked.** Another member of staff asks for themselves. The owner ends it early whenever they like, and staff press **I'm done**. The next page is refused at once: every page is checked against the owner's yes as it is opened.
+- **It is for looking.** Nothing in it can be changed, sent or answered from the console.
+- **The owner sees each thing that was opened**, with its time and a link to it. It is in the business's own audit log as `staff.inside.look`, and in the platform's. If it cannot be written down, it is not shown.
+- **Hidden all the same**: passwords, PINs, codes and keys, and all but the last four digits of account and card numbers. Photos, files and voice notes are said to be there and not opened. Personal details a workflow keeps sealed stay sealed.
+- **A school is never looked into**, even when its owner would say yes: its children's names are in its messages, its invoices and its workflows. That holds for a business that has the Schools area on, or has any pupil kept.
+- A business is asked **5 times a day** at most, by all of us together. A request nobody answers lapses after **3 days**. There is no exception for an urgent case: ring the owner and ask them to press Yes.
+
+In code: [`api/ops_inside.go`](../api/ops_inside.go) is the staff's side, [`api/support_access.go`](../api/support_access.go) the owner's, and migration 02090 holds the rules in the database: only an owner opens one, for 24 hours at most, and a look can only be written against one that is open.
 
 ## Find a person
 

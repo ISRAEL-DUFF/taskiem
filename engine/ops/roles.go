@@ -78,6 +78,9 @@ const (
 	// domains and forms.
 	WorkView Permission = "work.view"
 	WorkHelp Permission = "work.help"
+	// BusinessInside is asking a business's owner to look inside one part of
+	// it, and looking once they said yes (decision 0084).
+	BusinessInside Permission = "business.inside"
 	// TrialExtend is giving a trial more days, PlanChange giving a plan free
 	// or changing the one a business is on.
 	TrialExtend Permission = "trial.extend"
@@ -122,6 +125,7 @@ var grants = map[Permission][]Role{
 	CaseManage:         {Support, Finance},
 	WorkView:           {Support, Finance, Moderator, Engineer},
 	WorkHelp:           {Support, Engineer},
+	BusinessInside:     {Support, Engineer},
 	TrialExtend:        {Support, Finance},
 	PlanChange:         {Finance},
 	LimitRaise:         {Support, Engineer},

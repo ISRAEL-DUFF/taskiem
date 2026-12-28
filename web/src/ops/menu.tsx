@@ -20,6 +20,7 @@ import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { MyAccount } from "./MyAccount";
+import { InsideAsk, InsideItem, InsideList } from "./Inside";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
 import { MoneyAlarms } from "./MoneyAlarms";
 import { Publishers, Reviewers, Status } from "./Pages";
@@ -34,6 +35,7 @@ import { Voice } from "./Voice";
 export type Permission =
   | "audit"
   | "audit.money"
+  | "business.inside"
   | "business.suspend"
   | "business.suspend.ask"
   | "business.view"
@@ -94,6 +96,9 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/tenants/:id/work", needs: ["work.view"], element: () => <Work /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
   { path: "/ops/signups", needs: ["person.view"], element: () => <Signups />, menu: { group: "Businesses and people", label: "Sign-ups", icon: "plus" } },
+  { path: "/ops/tenants/:id/inside", needs: ["business.inside"], element: () => <InsideAsk /> },
+  { path: "/ops/tenants/:id/inside/:part", needs: ["business.inside"], element: () => <InsideList /> },
+  { path: "/ops/tenants/:id/inside/:part/:item", needs: ["business.inside"], element: () => <InsideItem /> },
   { path: "/ops/tenants/:id/school", needs: ["work.view"], element: () => <School /> },
   { path: "/ops/accounts/:id", needs: ["person.view"], element: () => <Account /> },
   {

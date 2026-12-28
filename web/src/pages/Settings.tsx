@@ -188,6 +188,15 @@ export function Settings() {
           Open voice
         </Link>
       </div>
+      {me?.roles?.includes("owner") && (
+        <div className="card" data-testid="settings-support-access">
+          <h2 style={{ marginTop: 0 }}>Taskiem support</h2>
+          <p className="hint">When someone at Taskiem asks to look inside your business to help you: say yes or no, see what they opened, and end it.</p>
+          <Link className="button" to="/support-access">
+            Open requests to look
+          </Link>
+        </div>
+      )}
       {can("member.manage") && <AdvancedSwitch />}
       {can("member.manage") && <ChatToolsSwitch />}
       <AIPhotoReadingSwitch />

@@ -162,6 +162,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/signups", s.opsSignups) // how many sign up, and why one could not (ops_signups.go)
 		r.Post("/signups/find", s.opsFindSignup)
 		r.Get("/tenants/{id}/school", s.opsSchool) // a school's set-up and money (ops_school.go)
+		s.opsInsideRoutes(r)                       // one part of it, when its owner says yes (ops_inside.go)
 		s.opsReachRoutes(r)                        // its messages, domains and forms, and one person's codes (ops_reach.go)
 		s.opsOrderRoutes(r)                        // finding an order, and refunds owed (ops_orders.go)
 		r.Get("/cases", s.opsCases)                // who asked for help (ops_cases.go)
@@ -688,6 +689,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.approval.remind      <run id>
 //	ops.connection.remind    <connection id>
 //	ops.message.retry        <message id>
+//	ops.inside.ask           <organisation id>/<part>
 //	ops.domain.verify        <domain id>
 //	ops.domain.release       <domain id>
 //	ops.address.release      <tenant id>
@@ -718,7 +720,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.money.alarm.close": true, "ops.data.add": true, "ops.data.warn": true, "ops.data.close": true, "ops.person.keep_number": true,
 	"ops.case.open": true, "ops.case.reply": true, "ops.case.note": true, "ops.case.assign": true, "ops.case.close": true, "ops.case.reopen": true,
 	"ops.refunds.remind": true, "ops.approval.remind": true, "ops.connection.remind": true,
-	"ops.message.retry": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,
+	"ops.message.retry": true, "ops.inside.ask": true, "ops.domain.verify": true, "ops.domain.release": true, "ops.address.release": true, "ops.form.lift_guard": true,
 	"ops.person.unlock_codes": true, "ops.person.email_link": true, "ops.person.test_push": true,
 	"ops.note.add": true, "ops.note.remove": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,

@@ -103,6 +103,8 @@ The decision is then recorded, and Taskiem confirms it in the chat.
 
 *talk to a person* asks what happened, and the next message opens [a support case](operator-console.md#talk-to-a-person). Taskiem's staff answer in the chat; **Answer** under theirs writes back.
 
+When one of the staff asks to [look inside the business](operator-console.md#look-inside), its owners are asked here too, with **Allow for 24 hours** and **No** under the question.
+
 ## Matching payments
 
 When money comes in that Taskiem cannot match to an invoice by itself (a transfer with no reference Taskiem gave, a POS sale, a statement line), it suggests up to three open invoices it may be for ([the spec](spec/invoices-and-money-log.md#82-suggested)). Unless the business has automatic matching on and the best suggestion is strong and clear, every member who holds `invoice.manage` and has linked WhatsApp or Telegram gets one message about the payment:

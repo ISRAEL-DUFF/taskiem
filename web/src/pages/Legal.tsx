@@ -132,7 +132,10 @@ export function PrivacyPage() {
           </li>
           <li>
             <b>Our own staff,</b> to help a business that writes to us and to keep Taskiem safe: they see how a business is doing (its plan, its
-            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. Some of them can also
+            totals and counts, what failed and when) and its owners' names, not its messages, its orders or its customers' names. If that is not enough to help, one of
+            them can ask the business's owner to let them look at one part of it: its orders, its messages with customers, its invoices or its workflows, with the
+            names, numbers and addresses in them. They can look only if the owner says yes, for 24 hours at most, and change nothing. The owner sees what they
+            opened. Schools are never opened in this way. Some of them can also
             find your account by your whole phone number or email, to help you sign in. The search shows them part of your number or email and how many
             businesses you are in. Once they write down why, they see your name, number and email, how and on what kind of device you sign in and when,
             which codes you asked for (never the codes), whether you use WhatsApp or Telegram with us, which businesses you are in, whether your chats

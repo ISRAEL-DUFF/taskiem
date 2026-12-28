@@ -38,6 +38,12 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /tenants/{id}/connections/{connection}/remind": ops.WorkHelp,
 	"POST /tenants/{id}/refunds/remind":                  ops.WorkHelp,
 
+	"GET /tenants/{id}/access":               ops.BusinessInside,
+	"POST /tenants/{id}/access":              ops.BusinessInside,
+	"POST /tenants/{id}/access/{access}/end": ops.BusinessInside,
+	"GET /tenants/{id}/inside/{part}":        ops.BusinessInside,
+	"GET /tenants/{id}/inside/{part}/{item}": ops.BusinessInside,
+
 	"GET /tenants/{id}/reach":                     ops.WorkView,
 	"GET /tenants/{id}/domains/{domain}/check":    ops.WorkView,
 	"GET /forms/{form}":                           ops.WorkView,

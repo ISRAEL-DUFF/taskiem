@@ -72,6 +72,9 @@ func supportButton(c *chat) whatsapp.Button {
 // message waited for. It comes before anything else reads the message, so
 // that "my order for 5k was not sent" is not taken for a command.
 func (s *Server) waSupport(ctx context.Context, c *chat) (bool, error) {
+	if done, err := s.waAccess(ctx, c); done || err != nil { // an owner's yes or no to staff looking inside
+		return true, err
+	}
 	id, pressed := strings.CutPrefix(c.in.Reply, supportPrefix)
 	asked := !pressed && c.in.Reply == "" && c.state == stateIdle && asksPerson(c.in.Text, c.lang.Match())
 	if (pressed || asked) && !supportHere(c) {

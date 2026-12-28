@@ -22,8 +22,9 @@ test("how an answer went, or what to do", () => {
 });
 
 test("what a case is about and where it came from are the database's", () => {
-  const sql = readFileSync(new URL("../../../engine/db/migrations/02030_support_cases.sql", import.meta.url), "utf8");
-  const list = (col: string) => [...(sql.match(new RegExp(`CHECK \\(${col} IN \\(([^)]*)\\)`))?.[1] ?? "").matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
+  // Where one comes from was widened by a later migration.
+  const file = { about: "02030_support_cases", source: "02080_support_chat" };
+  const list = (col: "about" | "source") => [...(readFileSync(new URL(`../../../engine/db/migrations/${file[col]}.sql`, import.meta.url), "utf8").match(new RegExp(`CHECK \\(${col} IN \\(([^)]*)\\)`))?.[1] ?? "").matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
   expect(Object.keys(ABOUT).sort()).toEqual(list("about"));
   expect(Object.keys(SOURCE).sort()).toEqual(list("source"));
   expect(TOPICS.map(([k]) => k).sort()).toEqual(list("about"));

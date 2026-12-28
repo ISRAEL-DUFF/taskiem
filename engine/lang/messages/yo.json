@@ -13875,6 +13875,50 @@
     "support.words_only": {
       "text": "Jọ̀wọ́ tẹ ohun tó ṣẹlẹ̀, ní ọ̀rọ̀. Láti dúró, sọ *cancel*.",
       "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Gbà fún wákàtí 24",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support fẹ́ wo inú {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} ní Taskiem support fẹ́ wo {part}, láti ràn yín lọ́wọ́. Ìdí: {reason}\n\nWọ́n lè wò ó nìkan, fún wákàtí 24. Wọn ò ní yí ohunkóhun padà, wọn ò sì ní rí ọ̀rọ̀ aṣínà, PIN tàbí nọ́mbà àkántì ní kíkún. Ẹ lè rí ohun tí wọ́n ṣí, kí ẹ sì dá a dúró nígbàkígbà.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "àwọn ọjà tí wọ́n béèrè, pẹ̀lú orúkọ àti àdírẹ́sì àwọn oníbàárà yín",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "ìfọ̀rọ̀wérọ̀ yín pẹ̀lú àwọn oníbàárà yín",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "àwọn ìwé owó yín àti ohun tí wọ́n ti san",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "àwọn workflow yín tó ṣiṣẹ́ àti ohun tó wà nínú wọn",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "Ó ti parí. {name} lè wò ó títí di {until}. Wo ohun tí wọ́n ṣí, tàbí dá a dúró: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "Ó dára, wọn ò lè wò ó. A ti sọ fún Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "Wọ́n ti dáhùn èyí tẹ́lẹ̀, tàbí àkókò rẹ̀ ti kọjá.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Ẹ jọ̀ọ́ dáhùn èyí nínú Taskiem: {link}",
+      "reviewed": false
     }
   }
 }

@@ -47,6 +47,7 @@ import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
 import { HelpCase, HelpPage } from "./pages/Help";
+import { SupportAccess } from "./pages/SupportAccess";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
@@ -995,6 +996,7 @@ function SignedIn() {
                     <Route path="/you/pay" element={<MoneyOnYou />} />
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/support-access" element={<SupportAccess />} />
                     <Route path="/you/help" element={<HelpPage />} />
                     <Route path="/you/help/:id" element={<HelpCase />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />

@@ -3448,6 +3448,30 @@ class TaskiemApi {
     final j = await _t.send('POST', '/v1/debtors/merges/${Uri.encodeComponent(id)}/undo');
     return CustomerMerge.fromJson(j as Map<String, dynamic>);
   }
+
+  /// Taskiem's staff looking inside (`GET /v1/support-access`)
+  Future<ListSupportAccessResponse> listSupportAccess() async {
+    final j = await _t.send('GET', '/v1/support-access');
+    return ListSupportAccessResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Let staff look for 24 hours (`POST /v1/support-access/{id}/allow`)
+  Future<SupportAccess> allowSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/allow', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Refuse a request to look (`POST /v1/support-access/{id}/refuse`)
+  Future<SupportAccess> refuseSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/refuse', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Stop staff looking (`POST /v1/support-access/{id}/end`)
+  Future<SupportAccess> endSupportAccess({required String id, String? from}) async {
+    final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/end', query: {'from': ?from});
+    return SupportAccess.fromJson(j as Map<String, dynamic>);
+  }
 }
 
 class AppConfig {
@@ -33834,5 +33858,96 @@ class CustomerMerge {
         'invoices': invoices,
         'merged_at': mergedAt.toUtc().toIso8601String(),
         'undone_at': ?undoneAt?.toUtc().toIso8601String(),
+      };
+}
+
+class ListSupportAccessResponse {
+  const ListSupportAccessResponse({required this.access});
+
+  final List<SupportAccess> access;
+
+  factory ListSupportAccessResponse.fromJson(Map<String, dynamic> j) => ListSupportAccessResponse(
+        access: (j['access'] as List).map((e) => SupportAccess.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'access': access.map((e) => e.toJson()).toList(),
+      };
+}
+
+/// One of Taskiem's staff asking to look at one part of a business.
+class SupportAccess {
+  const SupportAccess({required this.askedAt, required this.by, this.decidedAt, this.endedAt, this.endedBy, this.endsAt, required this.id, required this.lapsesAt, required this.looks, required this.looksCount, required this.mine, required this.part, required this.reason, required this.state});
+
+  final DateTime askedAt;
+  /// The name of who asked
+  final String by;
+  final Object? decidedAt;
+  final Object? endedAt;
+  final Object? endedBy;
+  final Object? endsAt;
+  final String id;
+  /// When it can no longer be answered
+  final DateTime lapsesAt;
+  /// What they opened, the last first (100)
+  final List<SupportAccessLooksItem> looks;
+  final int looksCount;
+  /// Always false here
+  final bool mine;
+  final String part;
+  final String reason;
+  final String state;
+
+  factory SupportAccess.fromJson(Map<String, dynamic> j) => SupportAccess(
+        askedAt: DateTime.parse(j['asked_at'] as String),
+        by: j['by'] as String,
+        decidedAt: j['decided_at'],
+        endedAt: j['ended_at'],
+        endedBy: j['ended_by'],
+        endsAt: j['ends_at'],
+        id: j['id'] as String,
+        lapsesAt: DateTime.parse(j['lapses_at'] as String),
+        looks: (j['looks'] as List).map((e) => SupportAccessLooksItem.fromJson(e as Map<String, dynamic>)).toList(),
+        looksCount: (j['looks_count'] as num).toInt(),
+        mine: j['mine'] as bool,
+        part: j['part'] as String,
+        reason: j['reason'] as String,
+        state: j['state'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'asked_at': askedAt.toUtc().toIso8601String(),
+        'by': by,
+        'decided_at': ?decidedAt,
+        'ended_at': ?endedAt,
+        'ended_by': ?endedBy,
+        'ends_at': ?endsAt,
+        'id': id,
+        'lapses_at': lapsesAt.toUtc().toIso8601String(),
+        'looks': looks.map((e) => e.toJson()).toList(),
+        'looks_count': looksCount,
+        'mine': mine,
+        'part': part,
+        'reason': reason,
+        'state': state,
+      };
+}
+
+class SupportAccessLooksItem {
+  const SupportAccessLooksItem({required this.at, required this.item});
+
+  final DateTime at;
+  /// An order's or an invoice's number, a conversation's or a run's id; empty
+  /// for the list
+  final String item;
+
+  factory SupportAccessLooksItem.fromJson(Map<String, dynamic> j) => SupportAccessLooksItem(
+        at: DateTime.parse(j['at'] as String),
+        item: j['item'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'at': at.toUtc().toIso8601String(),
+        'item': item,
       };
 }

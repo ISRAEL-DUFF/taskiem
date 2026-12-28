@@ -62302,6 +62302,140 @@ paths:
                     $ref: '#/components/schemas/AgentSession'
         default:
           $ref: '#/components/responses/Error'
+  /v1/support-access:
+    get:
+      operationId: listSupportAccess
+      tags:
+      - Members
+      summary: Taskiem's staff looking inside
+      description: Each time one of Taskiem's staff asked to look at one part of the business, the latest first (50), with what they opened.
+        Owners only, signed in as themselves.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [access]
+                properties:
+                  access:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/allow:
+    post:
+      operationId: allowSupportAccess
+      tags:
+      - Members
+      summary: Let staff look for 24 hours
+      description: The one who asked may look at that part, and only look, for 24 hours. 409 when it was answered already or asked too long ago.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/refuse:
+    post:
+      operationId: refuseSupportAccess
+      tags:
+      - Members
+      summary: Refuse a request to look
+      description: They cannot look. 409 when it was answered already.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/support-access/{id}/end:
+    post:
+      operationId: endSupportAccess
+      tags:
+      - Members
+      summary: Stop staff looking
+      description: They cannot open anything more from now. 409 when it is over already.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: '`app` from the phone app.'
+        schema:
+          type: string
+          enum: [app]
+      responses:
+        '200':
+          description: The request, as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportAccess'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/agent-visits:
     get:
       operationId: listAgentVisits
@@ -62470,6 +62604,64 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    SupportAccess:
+      type: object
+      additionalProperties: false
+      description: One of Taskiem's staff asking to look at one part of a business.
+      required: [id, by, part, reason, state, asked_at, lapses_at, decided_at, ends_at, ended_at, ended_by, mine, looks, looks_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        by:
+          type: string
+          description: The name of who asked
+        part:
+          type: string
+          enum: [orders, messages, money, workflows]
+        reason:
+          type: string
+        state:
+          type: string
+          enum: [asked, open, refused, ended, withdrawn, lapsed]
+        asked_at:
+          type: string
+          format: date-time
+        lapses_at:
+          type: string
+          format: date-time
+          description: When it can no longer be answered
+        decided_at:
+          type: [string, 'null']
+          format: date-time
+        ends_at:
+          type: [string, 'null']
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+        ended_by:
+          type: [string, 'null']
+          enum: [owner, staff, null]
+        mine:
+          type: boolean
+          description: Always false here
+        looks:
+          type: array
+          description: What they opened, the last first (100)
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, item]
+            properties:
+              at:
+                type: string
+                format: date-time
+              item:
+                type: string
+                description: An order's or an invoice's number, a conversation's or a run's id; empty for the list
+        looks_count:
+          type: integer
     DeskProfitFigures:
       type: object
       required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]

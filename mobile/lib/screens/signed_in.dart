@@ -3,6 +3,7 @@
 // on; then it moves behind the chat's menu.
 
 import '../chat/help.dart' show HelpScreen;
+import '../chat/support_access.dart' show SupportAccessScreen, answersSupportAccess;
 import '../chat/ratings_page.dart' show RatingsPage;
 import '../chat/chat_link_page.dart' show ChatLinkPage;
 import '../chat/discover_settings.dart' show DiscoverSettingsPage;
@@ -365,6 +366,9 @@ class _SignedInScreenState extends State<SignedInScreen> {
         TkSection(
           inset: 56,
           children: [
+            // Someone at Taskiem asking to look inside: an owner answers.
+            if (answersSupportAccess(widget.auth))
+              TkListRow(title: 'Taskiem support', sub: 'Who asked to look inside, and what they saw', icon: 'b-shield', trailing: const TkGoes(), onTap: () => _open(SupportAccessScreen(auth: widget.auth))),
             TkListRow(title: 'Help', sub: 'Ask a person at Taskiem', icon: 'b-chat', trailing: const TkGoes(), onTap: () => _open(HelpScreen(auth: widget.auth))),
             TkListRow(title: 'Sign out of this phone', icon: 'b-out', danger: true, onTap: () => signOutAsking(context, widget.auth)),
           ],

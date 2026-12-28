@@ -123,6 +123,7 @@ Kit notes that explain most tags:
 | Your standing | `chat/people_standing.dart` `YourStandingScreen` | You › Settings, a push, a refused send | State, decisions, appeals | [done 18 Nov] where you stand on a top card; each decision a row with its state, its story and Appeal in a sheet; [open look 24 Dec] |
 | Help | `chat/help.dart` `HelpScreen` | You › Settings, a business's Settings, a push, a chat's link | What you asked and how each stands; Ask a person | [open look 28 Dec] |
 | A question | `chat/help.dart` `HelpCaseScreen` | Help, a push, a chat's link | What was said, by whom and when; write again | [open look 28 Dec] |
+| Taskiem support | `chat/support_access.dart` `SupportAccessScreen`, `_RequestScreen` | A business's Settings (owners), a push, a chat's link | Who at Taskiem asked to look inside; one request: why, what they would see, Allow or No, what was opened, End it now | [open look 28 Dec] |
 | Appeal | `chat/people_standing.dart` `_AppealSheet` | Your standing | Your words | [done 18 Nov] TkFormSheet; [open look 24 Dec] |
 | Standing notice | `chat/people_standing.dart` `StandingNotice` | Top of You when unseen | A short notice | [done 18 Nov] a red TkCallout with Read |
 | Live updates and presence | `chat/people_live.dart`, `app/presence.dart` | Behind You | No screen | n/a |

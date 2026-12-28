@@ -13874,6 +13874,50 @@
     "support.words_only": {
       "text": "Biko dee ihe mere, n’okwu. Iji kwụsị, sị *cancel*.",
       "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Kwe maka awa 24",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support na-arịọ ka ha lelee ime {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} nọ na Taskiem support chọrọ ilele {part}, iji nyere gị aka. Ihe kpatara ya: {reason}\n\nHa ga-elele naanị, ruo awa 24. Ha agaghị agbanwe ihe ọ bụla, ha agaghịkwa ahụ okwuntughe, PIN ma ọ bụ nọmba akaụntụ zuru ezu. Ị nwere ike ịhụ ihe ha meghere, kwụsịkwa ya mgbe ọ bụla.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "ihe ndị ahịa gị nyere n’ọda, na aha na adreesị ha",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "mkparịta ụka gị na ndị ahịa gị",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "akwụkwọ ọnụ ahịa gị na ihe akwụrụ na ha",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "ọrụ workflow gị na ihe dị n’ime ha",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "Emechaala. {name} nwere ike ilele ruo {until}. Hụ ihe ha meghere, ma ọ bụ kwụsị ya: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "Ọ dị mma, ha enweghị ike ilele. Agwala Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "Azaala nke a, ma ọ bụ oge ya agafeela.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Biko zaa nke a n’ime Taskiem: {link}",
+      "reviewed": false
     }
   }
 }

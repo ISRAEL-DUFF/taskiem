@@ -739,3 +739,9 @@ undoDebtPayment
 remindDebtors
 mergeDebtors
 undoDebtorMerge
+
+# Taskiem's staff asking to look inside the business
+listSupportAccess
+allowSupportAccess
+refuseSupportAccess
+endSupportAccess

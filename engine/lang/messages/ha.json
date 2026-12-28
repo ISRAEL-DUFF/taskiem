@@ -13874,6 +13874,50 @@
     "support.words_only": {
       "text": "Don Allah rubuta abin da ya faru, da kalmomi. Don tsayawa, ce *cancel*.",
       "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Yarda na awa 24",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support na neman duba cikin {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} a Taskiem support na son duba {part}, don taimaka muku. Dalili: {reason}\n\nZa su duba ne kawai, na awa 24. Ba za su canza komai ba, kuma ba za su taɓa ganin kalmar sirri, PIN ko cikakkiyar lambar asusu ba. Kuna iya ganin abin da suka buɗe, ku kuma dakatar da shi a kowane lokaci.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "odar ku, tare da sunaye da adireshin kwastomominku",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "hirarku da kwastomominku",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "takardun kuɗinku da abin da aka biya",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "ayyukan workflow ɗinku da abin da ke cikinsu",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "An gama. {name} na iya dubawa har {until}. Ku ga abin da suka buɗe, ko ku dakatar da shi: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "To, ba za su iya dubawa ba. An sanar da Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "An riga an amsa wannan, ko lokacinsa ya wuce.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Don Allah ku amsa wannan a cikin Taskiem: {link}",
+      "reviewed": false
     }
   }
 }

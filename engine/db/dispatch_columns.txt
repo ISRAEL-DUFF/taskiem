@@ -1394,6 +1394,8 @@ suppliers.phone
 suppliers.phone_hash
 suppliers.retired_at
 suppliers.tenant_id
+support_access.id
+support_access.tenant_id
 tasks.attempt
 tasks.available_at
 tasks.id

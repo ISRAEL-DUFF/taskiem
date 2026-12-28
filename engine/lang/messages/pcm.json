@@ -14146,6 +14146,50 @@
     "support.words_only": {
       "text": "Abeg type wetin happen, with words. To stop, talk *cancel*.",
       "reviewed": false
+    },
+    "button.access_yes": {
+      "text": "Allow for 24 hours o",
+      "reviewed": false
+    },
+    "access.title": {
+      "text": "Taskiem support dey ask to look inside {business}",
+      "reviewed": false
+    },
+    "access.ask": {
+      "text": "{name} for Taskiem support wan look {part}, to help you. Why: {reason}\n\nDem fit only look, for 24 hours. Dem no go change anything, and dem no go ever see password, PIN or full account number. You fit see wetin dem open, and stop am anytime.",
+      "reviewed": false
+    },
+    "access.part.orders": {
+      "text": "your orders, with your customers name and address",
+      "reviewed": false
+    },
+    "access.part.messages": {
+      "text": "your chats with your customers dem",
+      "reviewed": false
+    },
+    "access.part.money": {
+      "text": "your invoices and wetin people pay on top dem",
+      "reviewed": false
+    },
+    "access.part.workflows": {
+      "text": "your workflows run and wetin dey inside",
+      "reviewed": false
+    },
+    "access.allowed": {
+      "text": "E don set. {name} fit look till {until}. See wetin dem open, or stop am: {link}",
+      "reviewed": false
+    },
+    "access.refused": {
+      "text": "OK, dem no fit look. We don tell Taskiem support.",
+      "reviewed": false
+    },
+    "access.over": {
+      "text": "Person don answer this one already, or the time don pass.",
+      "reviewed": false
+    },
+    "access.on_web": {
+      "text": "Abeg answer this one inside Taskiem: {link}",
+      "reviewed": false
     }
   }
 }

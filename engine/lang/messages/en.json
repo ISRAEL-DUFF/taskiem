@@ -15828,6 +15828,61 @@
       "text": "Please type what happened, in words. To stop, say *cancel*.",
       "reviewed": true,
       "context": "A photo, file or voice note came while waiting for a question to Taskiem's staff. Keep *cancel* in English"
+    },
+    "button.access_yes": {
+      "text": "Allow for 24 hours",
+      "reviewed": true,
+      "context": "Button, at most 20 characters: an owner lets Taskiem staff look at one part of their business for 24 hours"
+    },
+    "access.title": {
+      "text": "Taskiem support asks to look inside {business}",
+      "reviewed": true,
+      "context": "Heading of a message to a business owner"
+    },
+    "access.ask": {
+      "text": "{name} at Taskiem support would like to look at {part}, to help you. Why: {reason}\n\nThey can only look, for 24 hours. They change nothing, and never see passwords, PINs or full account numbers. You can see what they opened, and stop it at any time.",
+      "reviewed": true,
+      "context": "{part} is one of the access.part texts, {reason} what staff wrote"
+    },
+    "access.part.orders": {
+      "text": "your orders, with your customers’ names and addresses",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.messages": {
+      "text": "your chats with your customers",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.money": {
+      "text": "your invoices and what was paid on them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.part.workflows": {
+      "text": "your workflows’ runs and what was in them",
+      "reviewed": true,
+      "context": "Goes into access.ask as {part}"
+    },
+    "access.allowed": {
+      "text": "Done. {name} can look until {until}. See what they open, or stop it: {link}",
+      "reviewed": true,
+      "context": "The owner said yes"
+    },
+    "access.refused": {
+      "text": "OK, they cannot look. Taskiem support has been told.",
+      "reviewed": true,
+      "context": "The owner said no"
+    },
+    "access.over": {
+      "text": "This was answered already, or its time has passed.",
+      "reviewed": true,
+      "context": "The owner pressed a button that no longer works"
+    },
+    "access.on_web": {
+      "text": "Please answer this in Taskiem: {link}",
+      "reviewed": true,
+      "context": "Pressed where an answer cannot be taken"
     }
   }
 }

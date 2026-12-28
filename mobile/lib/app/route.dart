@@ -3,7 +3,7 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
 enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
@@ -140,6 +140,8 @@ AppRoute routeOf(String path) {
     if (with_.startsWith('c-')) return (tab: tabChats, screen: RouteScreen.customer, id: with_.substring(2));
     return (tab: tabChats, screen: RouteScreen.conversation, id: with_);
   }
+  // Someone at Taskiem asks to look inside the business.
+  if (p == '/support-access') return (tab: tabToday, screen: RouteScreen.supportAccess, id: '');
   if (p == '/approvals' || p.startsWith('/approvals/')) return (tab: tabChats, screen: RouteScreen.taskiem, id: '');
   // A batch to check and pay (the link Taskiem sends in the chat for a
   // list pasted there): Payments over Money, the batch over it.

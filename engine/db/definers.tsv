@@ -687,3 +687,4 @@ taskiem_ops_signups()	@ISRAEL-DUFF (operator-console; to review)	How many sign-u
 taskiem_ops_signup_tries(bytea)	@ISRAEL-DUFF (operator-console; to review)	What came of one number's or email's sign-ups, for staff who typed it whole (02070)
 taskiem_ops_signup_code(text)	@ISRAEL-DUFF (operator-console; to review)	How the last sign-in code to a number went, for staff who typed it whole: never the code (02070)
 taskiem_ops_terms(uuid)	@ISRAEL-DUFF (operator-console; to review)	The terms a person agreed to, for staff (02070)
+taskiem_support_access_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	The business a request to look inside is about, for one of its owners answering it in a chat (02090)

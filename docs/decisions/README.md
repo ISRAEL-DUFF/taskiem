@@ -86,3 +86,4 @@ Names: the index uses today's names. Xenibase was called PGDock until October 20
 | [0081](0081-finding-a-person.md) | Staff find a person by the whole of their phone number, email or id, 60 times an hour; what is found is masked until they say why; how someone signs in is shown, never a code, a key or their money | Accepted |
 | [0082](0082-one-owner-acts-alone.md) | One Owner acts alone: at once for what can be undone, after a day for what cannot | Accepted; amends 0078 and 0069 |
 | [0083](0083-staff-keep-their-own-ways-in.md) | Staff keep their own passkeys and recovery codes, and the console locks after 30 minutes without use | Accepted; amends 0027 |
+| [0084](0084-staff-look-inside-when-the-owner-says-yes.md) | Staff look inside one part of a business only when its owner says yes: 24 hours, read only, each look in the business's own log; a school never | Accepted; amends 0079 |
