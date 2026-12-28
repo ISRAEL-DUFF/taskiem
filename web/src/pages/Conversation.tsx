@@ -2215,6 +2215,15 @@ export function ConversationPane({
       onAct={mayLink ? (a) => void onMeet(a) : undefined}
     />
   );
+  // An ask that comes under the newest message is brought into view, for a
+  // reader who is there.
+  const under = slips.end.join();
+  const { away, toBottom } = thread;
+  const wasUnder = useRef(under);
+  useEffect(() => {
+    if (under && under !== wasUnder.current && conv.connect !== stood && !away) toBottom();
+    wasUnder.current = under;
+  }, [under, conv.connect, stood, away, toBottom]);
   const shown = threadItems;
   // What arrives while the conversation is open lands with its motion;
   // what was there already, or loads from further back, just shows.

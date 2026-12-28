@@ -3259,6 +3259,19 @@ As drawn (28 December 2026; docs/spec/business-links.md §16.11). An order from 
 
 Pictures: `pay-later-settings`, `pay-later`, `pay-later-which`, `pay-later-choose`, `pay-later-terms`, `pay-later-stop`, `pay-later-off`, `pay-later-notice`, `pay-later-none`, `pay-later-note`, `order-later-chat`, `order-later-over`, `bill-money-back`, `order-pay-review`, `order-pay-sheet`, `order-pay-buyer`, `order-pay-seller`, `order-pay-paid`, `order-pay-seller-page`, `order-pay-waits`, `order-pay-seller-waits`, `order-pay-seller-missing`, `orders-settings-on`.
 
+## Buying without connecting first
+
+As drawn (28 December 2026; docs/spec/business-links.md §16.12). A business orders from any shop in Find a business, at the shop's prices, and pays once the order is accepted. Connect is still there, quieter.
+
+- **A product's page** (Find a business): "Order from Bayo Rice Mills" at the foot, where "Connect to order" was; under the price, "Shop price. You pay once they accept" ("Your price from them" when linked). **Connect** is a row under Sold by ("For special prices, offers and paying later"); asked, "You asked to connect" with Withdraw. Closed: "They are not taking orders right now", the button off.
+- **A business's page**: Order is the filled button, Connect a round one beside Share, and "Visit their page" a row. With no shop, Connect stays the filled button.
+- **The shop** says "Shop prices", with "Connect for special prices" under its name. **The review** has no Make an offer and no Ask for a quote; a quiet line says what they see of us and that a chat opens.
+- **The chat** says "Not connected" under the name, on both sides and in the list. A paper slip begins it: the seller's "First order from them" (kind and area, since when on Taskiem) with Block and Connect; the buyer's "You are not connected yet" with Connect. An ask is a slip where it was made, with Withdraw, or Not now and Accept. It comes in softly (still when the phone asks for less motion). Accepted: the line "You are connected with Rivers Foods".
+- **The tools tray** has no Make an offer and no Statement until connected. **Contact info**: "Not connected · first ordered today", then Connect with and Block in the place of End link.
+- **Block** asks first and says what becomes of the orders: "Order PO-0001 is declined", or "is cancelled and ₦56,000 goes back to them".
+
+Pictures: `meet-seller`, `meet-buyer`, `meet-asks`, `meet-seller-asked`, `meet-tools`, `meet-contact`, `meet-shop`, `meet-review`, `meet-connect-sheet`, `meet-block-sheet`.
+
 ## Debtors (18 December 2026)
 
 Called "Who owes you" until 27 December 2026: one short word everywhere it is

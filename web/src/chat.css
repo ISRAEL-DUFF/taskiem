@@ -1085,6 +1085,7 @@ button.tk-ref-top:active, .tk-ref-row:active { transform: none; }
 .tk-meet-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 2px; }
 .shop-connect, .shop-connect:hover:not(:disabled) { min-height: 24px; padding: 0; border: 0; background: none; box-shadow: none; font: inherit; font-weight: 600; color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .shop-over { position: relative; z-index: 62; }
+body:has(.shop-bag-bar) .toasts { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .shop-under { display: none; margin: 0 2px 10px; font-size: 14px; color: var(--muted); }
 @media (max-width: 640px) {
   .shop-wide { display: none; }

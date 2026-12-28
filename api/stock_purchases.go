@@ -108,6 +108,9 @@ func (s *Server) listSuppliers(w http.ResponseWriter, r *http.Request) {
 		if out.Suppliers, err = s.Purchases.SuppliersTx(r.Context(), tx, p.TenantID, r.URL.Query().Get("retired") == "true"); err != nil {
 			return err
 		}
+		if err := unconnectedTx(r.Context(), tx, out.Suppliers); err != nil {
+			return err
+		}
 		out.Settings, err = stock.SettingsTx(r.Context(), tx, p.TenantID)
 		return err
 	})
@@ -120,6 +123,25 @@ func (s *Server) listSuppliers(w http.ResponseWriter, r *http.Request) {
 		out.Suppliers = slices.DeleteFunc(out.Suppliers, func(x stock.Supplier) bool { return x.LinkID == nil })
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// unconnectedTx marks the suppliers we buy from without being connected.
+func unconnectedTx(ctx context.Context, tx pgx.Tx, list []stock.Supplier) error {
+	if !slices.ContainsFunc(list, func(x stock.Supplier) bool { return x.LinkID != nil }) {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM taskiem_links_of() WHERE NOT connected`)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		list[i].Unconnected = list[i].LinkID != nil && slices.Contains(ids, *list[i].LinkID)
+	}
+	return nil
 }
 
 // addSupplier is POST /v1/stock/suppliers: a name and phone, and the

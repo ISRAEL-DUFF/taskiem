@@ -1788,7 +1788,7 @@ class _SupplierSheet extends StatelessWidget {
               children: [
                 row('items', 'What you buy from them', 'b-box', 'How each of their items is treated'),
                 if (linked) row('prices', 'Prices', 'b-tag'),
-                if (linked) row('statement', 'Statement', 'b-receipt'),
+                if (linked && s['unconnected'] != true) row('statement', 'Statement', 'b-receipt'),
                 row('link', 'On Taskiem', 'b-store', linked ? 'Which business they are' : 'Say which business they are'),
                 if (s['reached'] == 'sms') row('invite', 'Send the link again', 'b-send', 'By SMS; one tap, and orders reach them on WhatsApp'),
               ],

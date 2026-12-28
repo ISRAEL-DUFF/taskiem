@@ -18,6 +18,8 @@ export interface Supplier {
   reached: "whatsapp" | "telegram" | "sms" | "link";
   /** The link with the supplier's business, when it is one. */
   link_id?: string | null;
+  /** We buy from it without being connected: no statement between us. */
+  unconnected?: boolean;
   owed_kobo: number;
   /** Their orders not yet received or cancelled. */
   open: number;

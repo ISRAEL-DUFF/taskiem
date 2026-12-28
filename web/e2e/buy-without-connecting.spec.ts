@@ -7,7 +7,8 @@ import { axe, describe } from "./a11y";
 // server: Order on a card in Find a business, the shop's own prices, what is
 // said before it is sent, the chat it opens on both sides, connecting from
 // there, and blocking. Axe in both themes, wide and on a phone.
-// (api/link_shop_test.go checks the money of it.)
+// (api/link_shop_test.go checks the money of it: this server has no tables,
+// so the seller's own price of a line is not read here.)
 test.use({ bypassCSP: true });
 test.setTimeout(150_000);
 
@@ -65,6 +66,9 @@ async function meet(browser: Browser, width: number) {
     `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) SELECT id, '', 'tissue', tenant_id, 0, ` +
       `'{"id":"tissue","name":"Rose Plus Tissue","unit":"pack","price_kobo":280000,"available":true,"description":"Soft, 10 rolls."}'::jsonb FROM storefronts WHERE tenant_id = '${seller.id}'`,
   );
+  // A buyer that keeps its stock (this test server has no store for the
+  // tables stock is started in); the order itself is the server's.
+  await buyer.page.route("**/v1/stock", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ keeps_stock: true, catalogue: "products", items: [] }) }));
   return { seller, buyer };
 }
 
@@ -101,5 +105,109 @@ for (const width of [1280, 390])
     await look(p, "shop", width);
     await shop.getByRole("button", { name: /Add/ }).first().click();
     await look(p, "added", width);
-    if (process.env.STOP) return;
+
+    // The review: paid once they accept, and what they will see of us.
+    await shop.getByTestId("shop-bag-bar").click();
+    await shop.getByRole("button", { name: /Review|Place|Check out|Next/ }).last().click();
+    const review = p.getByRole("dialog", { name: "Review your order" });
+    await expect(review.getByTestId("order-shares")).toHaveText(`${seller.name} sees your business’s name and this order. A chat with them opens.`);
+    await expect(review).toContainText("You pay once they accept");
+    await expect(review.getByRole("button", { name: "Make an offer" })).toHaveCount(0);
+    await expect(review.getByRole("button", { name: "Ask for a quote" })).toHaveCount(0);
+    await review.getByTestId("order-shares").scrollIntoViewIfNeeded();
+    await look(p, "review", width);
+    await review.getByRole("button", { name: "Place order" }).click();
+
+    // Its chat opens, with their first slip, and the tools a connection has
+    // are not offered.
+    await expect(p).toHaveURL(/\/chat\?with=/);
+    const mine = p.getByTestId("meet-buying");
+    await expect(mine).toContainText("You are not connected yet");
+    await expect(p.getByTestId("chat-pane").locator(".chat-head")).toContainText("Not connected");
+    await look(p, "buyers-chat", width);
+
+    // The seller's: who they are, at the start; Not connected in the list.
+    const s = seller.page;
+    await s.goto("/chat");
+    const row = s.getByRole("link", { name: new RegExp(buyer.name) }).or(s.getByRole("button", { name: new RegExp(buyer.name) })).first();
+    await expect(row).toBeVisible();
+    await look(s, "sellers-list", width);
+    await row.click();
+    const first = s.getByTestId("meet-first");
+    await expect(first).toContainText("First order from them");
+    await expect(first).toContainText(/On Taskiem since \w+ \d{4}/);
+    await look(s, "sellers-chat", width);
+
+    // We ask; they are asked in the chat; Not now is not told; asked again
+    // by them, we accept, and are connected.
+    await mine.getByRole("button", { name: /^Connect/ }).click();
+    await p.getByRole("dialog").getByRole("button", { name: "Ask to connect" }).click();
+    await expect(p.getByTestId("meet-asked")).toContainText("Waiting for their answer. Orders carry on as they are");
+    await expect(mine).toHaveCount(0);
+    const asks = s.getByTestId("meet-asks");
+    await expect(asks).toContainText("Then you can give them special prices and let them pay later", { timeout: 20_000 });
+    await expect(asks.getByRole("button", { name: /^Accept/ })).toBeInViewport({ ratio: 1 });
+    await look(p, "asked", width);
+    await look(s, "asks", width);
+    await asks.getByRole("button", { name: /^Accept/ }).click();
+    await expect(s.getByTestId("chat-pane")).toContainText(`You are connected with ${buyer.name}`);
+    await expect(asks).toHaveCount(0);
+    await expect(p.getByTestId("chat-pane")).toContainText(`You are connected with ${seller.name}`, { timeout: 20_000 });
+    await expect(p.getByTestId("meet-asked")).toHaveCount(0);
+    await expect(p.getByTestId("chat-pane").locator(".chat-head")).not.toContainText("Not connected");
+    await look(s, "connected", width);
+  });
+
+for (const width of [1280, 390])
+  test(`the seller blocks a business it does not know (${width})`, async ({ browser }) => {
+    const { seller, buyer } = await meet(browser, width);
+    const p = buyer.page, s = seller.page;
+    const shop = await (await p.request.post(`/v1/explore/${seller.id}/shop`, { headers: H })).json();
+    expect(shop.connected).toBe(false);
+    const send = async () => {
+      const drafted = await p.request.post(`/v1/supplier-prices/${shop.link}/order`, {
+        headers: { ...H, "Idempotency-Key": uid() },
+        data: { lines: [{ seller_item_id: "tissue", quantity: 20, treatment: "record" }] },
+      });
+      expect(drafted.status(), await drafted.text()).toBe(201);
+      const id = (await drafted.json()).purchase.id as string;
+      const sent = await p.request.post(`/v1/stock/purchases/${id}/send`, { headers: { ...H, "Idempotency-Key": uid() } });
+      expect(sent.ok(), await sent.text()).toBe(true);
+      return (await sent.json()).purchase.reference as string;
+    };
+    expect((await p.request.post("/v1/stock/suppliers", { headers: H, data: { name: seller.name, link_id: shop.link } })).status()).toBe(201);
+    const ref = await send();
+
+    // The order's page: who it is, with Connect and Block, in the place of
+    // how they may pay.
+    await expect.poll(async () => (await (await s.request.get("/v1/trade-orders", { headers: H })).json()).orders?.length).toBe(1);
+    const order = (await (await s.request.get("/v1/trade-orders", { headers: H })).json()).orders[0].id as string;
+    await s.goto(`/trade-orders/${order}`);
+    const card = s.getByTestId("order-first");
+    await expect(card).toContainText(`First order from ${buyer.name}`);
+    await expect(card).toContainText("Blocked, they can’t order from you or message you, and they are not told.");
+    await expect(s.getByTestId("buyer-terms")).toHaveCount(0);
+    await expect(s.getByRole("link", { name: "Their statement" })).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await look(s, "order", width);
+
+    // Contact info says the same, and the block says what becomes of the order.
+    await s.goto(`/chat?with=${shop.link}`);
+    await s.getByTestId("chat-pane").getByRole("button", { name: new RegExp(buyer.name) }).first().click();
+    const info = s.getByTestId("chat-info");
+    await expect(info).toContainText("Not connected · first ordered today");
+    await look(s, "info", width);
+    await info.getByTestId("info-block").click();
+    const sure = s.getByRole("dialog", { name: `Block ${buyer.name}?` });
+    await expect(sure).toContainText(`They can’t order from you or message you, and they are not told. Order ${ref} is declined.`);
+    await look(s, "block", width);
+    await sure.getByRole("button", { name: "Block" }).click();
+    await expect(s.getByTestId("chat-pane").getByText(buyer.name)).toHaveCount(0);
+
+    // To the buyer they are only closed.
+    await p.goto(`/chat?with=${shop.link}`);
+    await expect(p.getByTestId("chat-pane")).toContainText("They are not taking orders right now", { timeout: 20_000 });
+    await expect(p.getByTestId("chat-pane")).not.toContainText(/block/i);
+    await look(p, "closed", width);
+    expect((await p.request.post(`/v1/explore/${seller.id}/shop`, { headers: H })).status()).toBe(409);
   });

@@ -118,6 +118,7 @@ void main() {
     List<Map<String, dynamic>>? list,
     bool keeps = true,
     bool linksFail = false,
+    bool unconnected = false,
     bool billsFail = false,
     Map<String, List<Map<String, dynamic>>> saved = const {},
     bool savedFails = false,
@@ -175,7 +176,7 @@ void main() {
               }),
               '/v1/stock/suppliers' => ok({
                 'suppliers': [
-                  {'id': 'S1', 'name': 'Bayo Rice Mills', 'phone': '0803', 'reached': 'link', 'link_id': 'L1', 'open': 1, 'owed_kobo': 0},
+                  {'id': 'S1', 'name': 'Bayo Rice Mills', 'phone': '0803', 'reached': 'link', 'link_id': 'L1', 'unconnected': ?(unconnected ? true : null), 'open': 1, 'owed_kobo': 0},
                   {'id': 'S2', 'name': 'Dangote Depot', 'phone': '0805', 'reached': 'sms', 'open': 0, 'owed_kobo': 300000},
                 ],
                 'settings': {'purchase_limit_kobo': 50000000},
@@ -433,6 +434,14 @@ void main() {
     await open(t, (c) => SuppliersPage(auth: c.auth), billsFail: true);
     expect(find.textContaining('Bills on Taskiem could not be read'), findsOneWidget);
     expect(find.text('Nothing owed to your suppliers'), findsNothing);
+  });
+
+  testWidgets('suppliers: no statement with a business we are not connected to', (t) async {
+    await open(t, (c) => SuppliersPage(auth: c.auth), unconnected: true);
+    await t.tap(find.text('Bayo Rice Mills').first);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Prices'), findsOneWidget);
+    expect(find.bySemanticsLabel('Statement'), findsNothing);
   });
 
   testWidgets('suppliers: owed, linked, retired; the limit', (t) async {

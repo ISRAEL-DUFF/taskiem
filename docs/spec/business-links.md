@@ -591,7 +591,21 @@ The first of five steps agreed on 28 December 2026: how a business buys decides,
 
 - **Not covered yet**: an order the seller drafts for a buyer it does not let pay later is owed once the buyer confirms it, as before (the fifth step). A seller's change stands as it offered it, even if it stops Pay later before the buyer accepts.
 
-Still to come: ordering without linking first; the same by typing, by voice and on WhatsApp and Telegram.
+The fourth step, ordering without connecting first, is §16.12. Still to come: the same by typing, by voice and on WhatsApp and Telegram.
+
+### 16.12 As built (buying without connecting first)
+
+The fourth step, 28 December 2026. A business finds a shop, orders and pays without waiting for a yes, as a customer does. Connecting stays for what needs it: special prices, offers and quotes, paying later, the statement. Migration 01890, `engine/links/shop.go`, `api/link_shop.go`.
+
+- **One link, connected or not.** Two that trade without connecting have a link like any other (`business_links`, status `active`), marked `connected = false`: the conversation, the orders, the bills and their mirrors are the same ones, so connecting later moves nothing. `/v1/links` leaves such a pair out while neither asked to connect; `/v1/link-chats` has it, with `connected` and `connect`.
+- **Opening a shop.** `POST /v1/explore/{business}/shop` (who may order: `table.edit`) answers the link its orders go through, made the first time; the seller is shown nothing until an order comes (`begun_at`). Then `GET /v1/supplier-prices?link=` is the shop, always with `connected`, and `closed` when it takes no orders of ours. A card in Find a business has `takes_orders`: its page is published, not paused, with at least one item on its own list a business can order (`taskiem_link_takes_orders`).
+- **What is ordered** is at the shop's prices and paid as soon as it is accepted (§16.11). Paying later, an offer, a quote, a price of their own: refused until connected (409). Everything else is an order's, the one switch that accepts orders by itself included.
+- **What each side is told.** Before it is sent: "Dangote Stores sees your business's name and this order. A chat with them opens." The seller's chat begins with who they are (`GET /v1/links/{id}/about`: kind, area, since when on Taskiem, the first order, what blocking does to the orders open), never a phone or an address.
+- **Connecting afterwards.** Either asks (`POST /v1/links`, as ever), kept beside the link (`connect_by`, `connect_until`…), while orders carry on. A decline is never told: who asked reads `requested` until it expires. Accepted, both have the line "You are connected with …" and are linked as any two are.
+- **Blocking** (`POST /v1/links/{id}/block`) in one step: an order not accepted yet is declined; one accepted and not sent is cancelled, and what was paid goes back to the buyer's wallet as any refund does; one on its way carries on to its end (`closing`). What we ordered from it and it has not sent is called off the same way. The other side is not told: it reads the same words as a shop that is closed, "They are not taking orders right now", and an ask to connect reads as one not answered yet. Unblocked, they may trade again.
+- **On the screens.** Phone: `chat/meet.dart` ([mobile-app-look.md](mobile-app-look.md), "Buying without connecting first"). Website: `lib/meet.ts`, `pages/Meet.tsx`; Order on a card in Find a business opens the shop over it, and the order opens the chat. A business with no shop keeps Connect as its button.
+- **Tests.** `api/link_shop_test.go`, `web/e2e/buy-without-connecting.spec.ts` (two businesses against the real server), `web/src/lib/meet.test.ts`, `mobile/test/meet_test.dart`.
+- **Left as they are.** The seller may change an order of a business not connected, and may invoice it by hand. Ordering still asks a business that keeps no stock on Taskiem to start first, as an order to a linked one does (the server does not need it).
 
 ## 17. Risks and open questions
 

@@ -136,6 +136,9 @@ type Supplier struct {
 	Reached string `json:"reached"`
 	// LinkID is the link with the supplier's business, when it is one.
 	LinkID *uuid.UUID `json:"link_id"`
+	// Unconnected: we buy from that business without being connected to it
+	// (business-links §16.12), so there is no statement between us.
+	Unconnected bool `json:"unconnected,omitempty"`
 	// OwedKobo is what was received from them and not yet paid.
 	OwedKobo int64 `json:"owed_kobo"`
 	// Open is how many of their orders are not yet received or cancelled.

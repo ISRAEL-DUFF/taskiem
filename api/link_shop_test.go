@@ -55,6 +55,12 @@ func (w *meetWorld) open() {
 	}
 }
 
+// supplier is the seller among the buyer's suppliers.
+func (w *meetWorld) supplier() map[string]any {
+	w.t.Helper()
+	return w.buyer.must(200, "GET", "/v1/stock/suppliers", nil)["suppliers"].([]any)[0].(map[string]any)
+}
+
 func (w *meetWorld) links(c *client) []any {
 	w.t.Helper()
 	return c.must(200, "GET", "/v1/links", nil)["links"].([]any)
@@ -132,6 +138,8 @@ func TestBuyWithoutConnecting(t *testing.T) {
 	}
 	o := w.sellers(ref)
 	w.check("to be paid now", o["status"] == "received" && o["pay"] != nil && o["later"] == nil, o)
+	w.check("at the shop's price before it is accepted", o["total_kobo"] == float64(5600000) && o["lines"].([]any)[0].(map[string]any)["price_kobo"] == float64(280000), o)
+	w.check("a supplier not connected", w.supplier()["unconnected"] == true, w.supplier())
 	f := w.about(w.seller)
 	first, _ := f["first"].(map[string]any)
 	block := f["block"].(map[string]any)
@@ -175,6 +183,7 @@ func TestBuyWithoutConnecting(t *testing.T) {
 	for _, c := range []*client{w.buyer, w.seller} {
 		w.check("connected", w.chat(c)["connected"] == true && w.chat(c)["connect"] == nil && strings.Contains(w.said(c), "You are connected with "), w.said(c))
 	}
+	w.check("a supplier connected", w.supplier()["unconnected"] == nil, w.supplier())
 	w.check("linked as ever", w.linkWith(w.seller, w.buyerID)["state"] == "active" && w.linkWith(w.seller, w.buyerID)["role"] == "customer", w.links(w.seller))
 	w.seller.must(200, "PUT", "/v1/links/"+w.link+"/trade", map[string]any{"pay_later": true, "no_limit": true})
 	w.check("connected prices", w.buyer.must(200, "GET", "/v1/supplier-prices?link="+w.link, nil)["connected"] == true, nil)
