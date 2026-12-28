@@ -43,6 +43,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Sign-ups](#sign-ups): how many, and why one failed | Yes | Yes | Yes | Yes | — | — | — |
 | Send a message again, turn a domain on, release an address, lift a form's guard | Yes | Yes | — | — | Yes | — | — |
 | Help someone sign in: unlock codes, email a link, test notifications | Yes | Yes | — | — | — | — | — |
+| [Lock an account](#lock-an-account), ask to unlock it, remove a payment PIN | Yes | Yes | — | Yes | — | — | — |
+| Agree to unlock an account | Yes | — | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
@@ -87,6 +89,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
+| Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
@@ -186,7 +189,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.domain.verify`, `ops.domain.release` | the domain's id |
 | `ops.address.release` | the business's id |
 | `ops.form.lift_guard` | the form's id |
-| `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push` | the person's id |
+| `ops.person.unlock_codes`, `ops.person.email_link`, `ops.person.test_push`, `ops.person.lock`, `ops.person.pay_ways` | the person's id |
 | `ops.inside.ask` | `<tenant id>/<part>` |
 | `ops.note.add` | the business's or person's id |
 | `ops.note.remove` | the note's id |
@@ -324,7 +327,27 @@ Someone writes that they cannot sign in. **Find a person** takes the **whole** o
 - **To look at**: a moderator suspended them from chats with people (the decision itself is for Moderators); someone asked for the account to be deleted; or its number went to someone else and it waits [90 days for its owner](runbooks/reissued-numbers.md).
 - The status of their own money space. Never what is in it, or their chats.
 
-Staff can only look here, but for one thing. When the account was not used for 180 days, a code to its phone asks "Is this a new number for you?"; Support, once sure of the person, says here that [the number is still theirs](runbooks/reissued-numbers.md), with how they made sure and their passkey (`person.keep_number`). **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+Staff can [lock the account](#lock-an-account) here. When the account was not used for 180 days, a code to its phone asks "Is this a new number for you?"; Support, once sure of the person, says here that [the number is still theirs](runbooks/reissued-numbers.md), with how they made sure and their passkey (`person.keep_number`). **Look again** reads it afresh while the person tries. Search and opening are recorded as `account.find` and `account.open`, the second with the reason ([decision 0081](decisions/0081-finding-a-person.md)).
+
+## Lock an account
+
+When an account may be in someone else's hands, or a phone was stolen, Support, a Moderator or an Owner locks it from the person's account page, **at once and alone**, with a reason and a passkey ([decision 0088](decisions/0088-lock-an-account.md)). Lock first and ask questions after.
+
+While it is locked:
+
+- Every phone and browser is signed out (a page left open stops within 30 seconds, and none gets notifications), and **nobody can sign in**: not with a password, passkey, code, chat link or single sign-on. Links already sent for a new password stop working. Whoever proves who they are is told that the account is locked and to write to `TASKIEM_SUPPORT_EMAIL`; whoever does not learns nothing.
+- WhatsApp, Telegram and Slack answer that it is locked, and do nothing else. On a business's own number they can still order as a customer.
+- API keys they made do not work.
+- Payments out of their own wallet are [on hold](#payouts-on-hold). Tick the businesses they own to stop those too: it stops everyone there from paying out, and its owners are told.
+- Money still comes in, and the businesses they are in go on working for everyone else.
+
+They are told on WhatsApp, Telegram and their confirmed email. Each business they are in has it in its audit log (`member.lock`), without the reason. **Find a person** lists the accounts locked now, and Home counts them.
+
+**Unlocking takes two people**, the second an Owner. It is only for an account that was in its owner's hands all along: the same phone, email, passkeys and PIN work again, so if someone else had it, unlocking lets them back in. The holds that came with the lock end with it; one that Finance put on stays.
+
+**Remove their payment PIN** takes away the PIN and every phone they pay with by fingerprint, locked or not, at most 3 times a day. They choose a new PIN in the app. Staff can never set or see one.
+
+In the audit chain: `account.lock`, `account.unlock`, `account.pay_ways`. In code: [`api/ops_locks.go`](../api/ops_locks.go), [migration 02160](../engine/db/migrations/02160_account_locks.sql), whose triggers and functions do the refusing.
 
 ## Support cases
 

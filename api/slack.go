@@ -623,7 +623,7 @@ func (s *Server) slackReplace(ctx context.Context, pl slackPayload, note string)
 // tenant tx is scoped to.
 func slackAddrsTx(ctx context.Context, tx pgx.Tx, users []uuid.UUID) (map[uuid.UUID]string, error) {
 	rows, err := tx.Query(ctx, `SELECT b.user_id, 'sl:' || b.team_id || ':' || b.slack_user_id FROM slack_bindings b
-		WHERE b.verified_at IS NOT NULL AND b.user_id = ANY ($1)
+		WHERE b.verified_at IS NOT NULL AND b.user_id = ANY ($1) AND NOT taskiem_account_locked(b.user_id)
 		  AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = b.user_id AND m.tenant_id = b.tenant_id)`, users)
 	if err != nil {
 		return nil, err

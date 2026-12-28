@@ -284,6 +284,13 @@ func (s *Server) accountFor(ctx context.Context, who string) (*Account, error) {
 		a.Stops = append(a.Stops, "The account is "+a.Status+".")
 		return a, nil
 	}
+	var locked bool
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_account_locked($1)`, a.Person).Scan(&locked); err != nil {
+		return nil, err
+	}
+	if locked {
+		a.Stops = append(a.Stops, "The account is locked, as it may be in someone else's hands: unlock or recover it first.")
+	}
 	if len(a.Businesses) > 0 {
 		words := "They are part of a business (" + strings.Join(a.Businesses, ", ") + "): its owner removes them first."
 		if a.Owns {

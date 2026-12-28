@@ -42,6 +42,7 @@ function Target({ q }: { q: OpsRequest }) {
   const can = useCan();
   const name = q.target_name || q.target;
   if (q.kind === "person.delete" && can("data.requests")) return <Link to={`/ops/data-requests/${String(q.detail.data_request)}`}>{name}</Link>;
+  if (q.kind === "person.unlock" && can("person.view")) return <Link to={`/ops/accounts/${q.target}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "payouts.lift" && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
@@ -131,6 +132,11 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           For good, for data request {String(q.detail.data_request)}. How they made sure it is them:
           {q.detail.though_used === true && " (someone else has used the account since its owner was written to)"}
+        </p>
+      )}
+      {q.kind === "person.unlock" && (
+        <p>
+          It was locked by {String(q.detail.locked_by).replace(/^operator:/, "")}: “{String(q.detail.locked_for)}” Whoever signed in before can sign in again. Unlock it because:
         </p>
       )}
       {q.kind === "payment.settle" && (

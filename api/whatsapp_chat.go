@@ -488,12 +488,19 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 			return err
 		}
 	}
-	// An owner agreeing to a field agent, or ending their sessions (agents.go).
-	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
-		return err
-	}
 	user, err := s.WhatsApp.UserOf(ctx, number)
 	if err != nil {
+		return err
+	}
+	// Someone else may hold this phone (ops_locks.go). On a business's own
+	// number they may be its customer: converse asks there.
+	if !wa.Own() {
+		if locked, err := s.lockedChat(ctx, wa, number, user); locked || err != nil {
+			return err
+		}
+	}
+	// An owner agreeing to a field agent, or ending their sessions (agents.go).
+	if done, err := s.waAgentMessage(ctx, wa, number, in); done || err != nil {
 		return err
 	}
 	if user == uuid.Nil {
@@ -521,6 +528,9 @@ func (s *Server) waHandle(ctx context.Context, wa *whatsapp.Platform, in whatsap
 func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	var err error
 	ch, number, in := c.ch, c.addr, c.in
+	if locked, err := s.lockedChat(ctx, ch, number, user); locked || err != nil {
+		return err
+	}
 	c.lang = s.chooseLang(ctx, ch.OwnTenant(), number, "")
 	if c.tenants, err = s.tenantsOf(ctx, user); err != nil {
 		return err

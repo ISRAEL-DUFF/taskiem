@@ -91,6 +91,8 @@ func (s *Server) opsDataFail(w http.ResponseWriter, r *http.Request, err error) 
 	switch {
 	case errors.Is(err, ErrNoDataRequest):
 		writeErr(w, http.StatusNotFound, ErrNoDataRequest.Error())
+	case errors.Is(err, errOpsNotFound):
+		writeErr(w, http.StatusNotFound, errOpsNotFound.Error())
 	case errors.As(err, &said):
 		if err.Error() != said.Error() {
 			s.Logger.Warn("data requests", "err", err)

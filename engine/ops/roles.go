@@ -64,6 +64,11 @@ const (
 	// PersonHelp is unlocking someone's sign-in codes, sending the links they
 	// may ask for themselves to their own email, and testing notifications.
 	PersonHelp Permission = "person.help"
+	// AccountLock is locking someone's account at once, asking for it to be
+	// unlocked, and removing their payment PIN. AccountRecover is agreeing to
+	// that (decision 0088).
+	AccountLock    Permission = "account.lock"
+	AccountRecover Permission = "account.recover"
 	// DataRequests is what people asked about their own data: answering it,
 	// deleting an account for its person (which takes two), and saying that
 	// a number unused for long is still theirs.
@@ -129,6 +134,8 @@ var grants = map[Permission][]Role{
 	Revenue:            {Support, Finance},
 	PersonView:         {Support, Finance, Moderator},
 	PersonHelp:         {Support},
+	AccountLock:        {Support, Moderator},
+	AccountRecover:     {},
 	CaseView:           {Support, Finance, Moderator, Engineer},
 	CaseManage:         {Support, Finance},
 	WorkView:           {Support, Finance, Moderator, Engineer},

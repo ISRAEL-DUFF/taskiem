@@ -48,6 +48,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"staff.invite":     opsStaffInvite,  // ops_staff.go
 	"staff.roles":      opsStaffRoles,
 	"person.delete":    opsPersonDelete,  // ops_data.go
+	"person.unlock":    opsAccountUnlock, // ops_locks.go
 	"payment.settle":   opsPaymentSettle, // ops_money.go
 	"payouts.lift":     opsHoldLift,      // ops_holds.go
 	"money.return":     opsMoneyReturn,   // ops_returns.go

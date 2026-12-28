@@ -9,6 +9,7 @@ import { Badge, ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { codeName, codeState, codesStuck, foundPersonBy, maskedName, sessionWords, signInStops, signsInWith, viaName } from "./account";
 import { Purchases } from "./Bills";
 import { Holds } from "./Holds";
+import { AccountSafety, LockedAccounts } from "./Locks";
 import { useCan } from "./can";
 import { CasesAbout, Notes } from "./Cases";
 import { opsPost, withStepUp, type PersonAccount, type PersonFound } from "./client";
@@ -18,6 +19,7 @@ import { termsWords } from "./signups";
 import { numberWords } from "./wallet";
 
 export function FindPerson() {
+  const can = useCan();
   const [who, setWho] = useState("");
   const [found, setFound] = useState<PersonFound[] | null>(null);
   const act = useAction();
@@ -72,6 +74,7 @@ export function FindPerson() {
           </tbody>
         </table>
       )}
+      {can("account.lock") && <LockedAccounts />}
     </>
   );
 }
@@ -230,6 +233,7 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
           )}
         </section>
       )}
+      <AccountSafety p={p} onDone={onDone} />
       <div className="ops-cards">
         <Card title="Contact">
           <Rows
@@ -295,7 +299,7 @@ function Opened({ p, onDone }: { p: PersonAccount; onDone: () => void }) {
             </ul>
           )}
         </Card>
-        {p.status === "active" && can("person.help") && (
+        {p.status === "active" && !p.locks.some((l) => !l.ended_at) && can("person.help") && (
           <Card title="Help them in">
             <p className="hint">Each at most 3 times a day. First make sure it is them: ask what only they would know, never for a code or a password.</p>
             {codesStuck(p.codes) && (

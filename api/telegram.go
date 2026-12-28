@@ -227,6 +227,9 @@ func (s *Server) tgHandle(ctx context.Context, u telegram.Update) error {
 	if err != nil {
 		return err
 	}
+	if locked, err := s.lockedChat(ctx, tg, addr, user); locked || err != nil {
+		return err
+	}
 	// Updates from a business for someone outside it (reach.go): its
 	// link's code, then the phone the bot asked for.
 	if code, ok := reachStartCode(in.Text); ok && u.Kind == "message" {

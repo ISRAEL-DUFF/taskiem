@@ -151,6 +151,7 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	var devices []opsDevice
 	var terms []opsTerms
+	var locks []opsAccountLock
 	var wallet map[string]any // Finance's
 	money := ops.Can(operatorFrom(r.Context()).Roles, ops.MoneyAlarms)
 	var bought []*opsPurchaseView // Support's and Finance's
@@ -166,6 +167,9 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if terms, err = s.opsTermsTx(r.Context(), tx, id); err != nil {
+			return err
+		}
+		if locks, err = opsLocksTx(r.Context(), tx, &id); err != nil {
 			return err
 		}
 		if money {
@@ -195,7 +199,11 @@ func (s *Server) opsAccount(w http.ResponseWriter, r *http.Request) {
 	if e, _ := p["email"].(string); realEmail(e) == "" {
 		p["email"], p["email_confirmed"] = "", false
 	}
-	p["devices"], p["terms"] = devices, terms
+	if err := s.opsLocksAsked(r.Context(), locks); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p["devices"], p["terms"], p["locks"] = devices, terms, nonNil(locks)
 	if money {
 		p["wallet"] = wallet
 	}

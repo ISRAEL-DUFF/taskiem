@@ -484,6 +484,16 @@
       "reviewed": true,
       "context": "Stands for the customer in order.refund_due.body when the order has no name"
     },
+    "account.locked": {
+      "text": "Your Taskiem account is locked to keep it safe: someone may be using it who should not. Nobody can sign in, and payments out are paused. Money still comes in.",
+      "reviewed": true,
+      "context": "Answer to someone whose account Taskiem's staff locked, when they sign in or write in a chat"
+    },
+    "account.locked.write": {
+      "text": "To get it back, write to {email}.",
+      "reviewed": true,
+      "context": "After account.locked: {email} is Taskiem's support address"
+    },
     "ops.payouts.held.title": {
       "text": "Payments out are paused",
       "reviewed": true,

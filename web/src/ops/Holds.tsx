@@ -70,7 +70,7 @@ const by = (actor: string) => actor.replace(/^operator:/, "");
 
 function Whose({ h }: { h: PayoutHold }) {
   if (!h.tenant) return <strong>Everyone</strong>;
-  if (h.person) return <Link to={`/ops/people/${h.person}`}>A person’s own wallet</Link>;
+  if (h.person) return <Link to={`/ops/accounts/${h.person}`}>A person’s own wallet</Link>;
   return <Link to={`/ops/tenants/${h.tenant}/wallet`}>{h.name ?? "A closed account"}</Link>;
 }
 

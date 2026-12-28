@@ -429,6 +429,14 @@
       "text": "Oníbàárà náà",
       "reviewed": false
     },
+    "account.locked": {
+      "text": "A ti ti àkáǹtì Taskiem rẹ pa kí ó lè wà láìléwu: ẹnìkan tí kò yẹ lè máa lò ó. Kò sí ẹni tó lè wọlé, a sì ti dá ìsanwó jáde dúró. Owó ṣì ń wọlé.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "Láti gbà á padà, kọ̀wé sí {email}.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "A ti dá ìsanwó jáde dúró",
       "reviewed": false

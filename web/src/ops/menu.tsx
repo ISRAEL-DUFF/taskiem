@@ -36,6 +36,8 @@ import { Voice } from "./Voice";
 
 /** The permissions a page can need (engine/ops/roles.go). */
 export type Permission =
+  | "account.lock"
+  | "account.recover"
   | "audit"
   | "audit.money"
   | "business.inside"

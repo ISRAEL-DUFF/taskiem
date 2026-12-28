@@ -90,3 +90,4 @@ Names: the index uses today's names. Xenibase was called PGDock until October 20
 | [0085](0085-payments-out-on-hold.md) | Payments out can be stopped at once for one or for everyone while money in is still recorded; two people turn them back on, and what was stopped is not sent later | Accepted; amends 0027 |
 | [0086](0086-money-sent-back.md) | Two of the staff can send back money in a wallet nobody holds: to who paid it, or to the person whose closed account it was | Accepted; amends 0027 |
 | [0087](0087-records-checked-every-day.md) | Every day's records are checked against iswallet and Paystack, payment by payment; nothing is corrected by itself, and a day that differs twice raises one alarm | Accepted; amends 0027 |
+| [0088](0088-lock-an-account.md) | One of the staff can lock someone's account at once, and nothing signs in to it; two people unlock it, and nothing in it is lost | Accepted; amends 0027 |

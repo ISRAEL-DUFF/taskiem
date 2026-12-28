@@ -2368,3 +2368,13 @@ money_checks.found
 money_checks.kobo
 money_checks.fault
 money_checks.checked_at
+# Accounts staff locked (02160)
+account_locks.ended_at
+account_locks.ended_by
+account_locks.ended_why
+account_locks.id
+account_locks.locked_at
+account_locks.locked_by
+account_locks.reason
+account_locks.user_id
+payout_holds.lock_id

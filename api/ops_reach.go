@@ -541,6 +541,15 @@ func (s *Server) opsPersonChange(w http.ResponseWriter, r *http.Request, id uuid
 		if err != nil {
 			return err
 		}
+		if op != "ops.person.pay_ways" { // the rest help someone in
+			var locked bool
+			if err := tx.QueryRow(ctx, `SELECT taskiem_account_locked($1)`, id).Scan(&locked); err != nil {
+				return err
+			}
+			if locked {
+				return refuse("the account is locked: nobody signs in to it until it is unlocked")
+			}
+		}
 		if err := do(tx, p, detail); err != nil {
 			return err
 		}

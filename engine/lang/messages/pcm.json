@@ -454,6 +454,14 @@
       "reviewed": false,
       "same": true
     },
+    "account.locked": {
+      "text": "We don lock your Taskiem account make e safe: person wey no suppose use am fit dey use am. Nobody fit sign in, and money no fit comot. Money still dey enter.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "To collect am back, write to {email}.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "Dem don pause payments wey dey go out",
       "reviewed": false

@@ -429,6 +429,14 @@
       "text": "Onye ahịa ahụ",
       "reviewed": false
     },
+    "account.locked": {
+      "text": "Akpọchiela akaụntụ Taskiem gị ka ọ dị nchebe: onye na-ekwesịghị iji ya nwere ike ịna-eji ya. Ọ dịghị onye nwere ike ịbanye, a kwụsịtụkwala ịkwụ ụgwọ na-apụ apụ. Ego ka na-abata.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "Iji nwetaghachi ya, degara {email} akwụkwọ.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "A kwụsịtụla ịkwụ ụgwọ na-apụ apụ",
       "reviewed": false

@@ -447,8 +447,29 @@ export interface PersonAccount {
   delete_asked: boolean;
   /** A code to their phone asks whether the number is new to them (api/reissued.go). */
   number_asked: boolean;
+  /** The lock that stands on it first, then the last that ended. */
+  locks: AccountLock[];
   /** Their own wallet's state, null without one: only for Finance. */
   wallet?: PersonWallet | null;
+}
+
+/** Someone's account locked by staff (api/ops_locks.go). */
+export interface AccountLock {
+  id: string;
+  person: string;
+  /** Masked. */
+  number: string | null;
+  email: string;
+  reason: string;
+  locked_by: string;
+  locked_at: string;
+  ended_by: string | null;
+  ended_why: string | null;
+  ended_at: string | null;
+  /** Theirs, whose payments out are on hold with it. */
+  businesses: { id: string; name: string }[];
+  /** Unlocking it waits for a second person. */
+  asked: boolean;
 }
 
 /** How a person's own wallet is; never what is in it (api/ops_wallet.go). */

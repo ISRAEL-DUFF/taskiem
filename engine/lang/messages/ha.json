@@ -429,6 +429,14 @@
       "text": "Abokin cinikin",
       "reviewed": false
     },
+    "account.locked": {
+      "text": "An kulle asusun Taskiem ɗinka don kare shi: wani da bai kamata ba yana iya amfani da shi. Babu wanda zai iya shiga, kuma an dakatar da biyan kuɗi zuwa waje. Kuɗi na ci gaba da shigowa.",
+      "reviewed": false
+    },
+    "account.locked.write": {
+      "text": "Don karɓo shi, rubuta wa {email}.",
+      "reviewed": false
+    },
     "ops.payouts.held.title": {
       "text": "An dakatar da biyan kuɗi zuwa waje",
       "reviewed": false
