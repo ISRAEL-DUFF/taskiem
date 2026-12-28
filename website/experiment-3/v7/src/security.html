@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Security · Taskiem</title>
+<meta name="description" content="What Taskiem does about a lost phone, a swapped SIM, a wrong tap and a changed account number, and how it keeps your money and your customers’ details safe.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+{{BASE}}{{CSS}}</style></head>
+<body>
+{{TOP}}<main>
+<div class="stage pine" id="stage"><div class="wrap"><div class="sky" aria-hidden="true"><canvas id="gl"></canvas></div></div>
+<section class="hero"><h1 aria-label="Taskiem is ready for a lost phone, a swapped SIM, a wrong tap, a changed account and a new cashier">Taskiem is ready for<span id="ask" aria-hidden="true"></span></h1>
+<p>Things go wrong in every business. Payments wait for your approval, staff pay within limits you set, and every action is on a record you can check.</p>
+<div class="cta" id="go"><a class="btn" href="#start">Start free</a><a class="link" href="#work">See what it does <span aria-hidden="true">↓</span></a></div>
+<div class="fan" aria-hidden="true"><img src="img/ka1.webp" alt=""><img src="img/kb1.webp" alt=""><img src="img/kc1.webp" alt=""><img src="img/kd2.webp" alt=""><img src="img/ke0.webp" alt=""></div></section>
+<div id="work"></div></div>
+
+<section class="vault" id="vault"><canvas id="vt" aria-hidden="true"></canvas><img class="flat3" src="img/g1.webp" alt=""><div class="in"><h2>A big payment needs more than one yes</h2><p>You say what counts as big, who approves it and how many must agree.</p><ol id="vs"></ol></div></section>
+
+<section class="link3" id="record"><div class="in"><h2>If anyone changes the record, it shows</h2><div><p>Who asked, who approved, what was paid, who looked. Each entry carries a code made from the one before it, so changing one breaks every link after it.</p><div class="try"><button class="btn dark" id="cb" aria-pressed="false">Change one</button><p id="cs" role="status"></p></div></div></div><canvas id="cc" aria-hidden="true"></canvas><ul class="rows" id="cr"></ul></section>
+
+<section class="seal" id="private"><div class="in"><h2>Customers’ details are sealed</h2><p>In the record of its work, Taskiem finds phone numbers, emails, BVNs, NINs and card numbers by itself and seals them, each person’s under a key of their own. They are masked in any text the AI reads.</p><ul><li>Only people you allow can open one</li><li>Each time one is opened, that goes on the record</li><li>Forget a customer, and their key is destroyed</li></ul></div>
+<div class="case" id="case"><header><b aria-hidden="true">AO</b><span>Amaka Obi<small>Customer</small></span></header><dl id="dl"></dl><p id="sw" role="status"></p><div class="cta"><button class="btn dark" id="sb">Show the details</button><button class="plain" id="fb">Forget this customer</button></div></div></section>
+
+<section class="chat five" id="five"><canvas id="ct" aria-hidden="true"></canvas><img class="flat3" id="cf" src="img/kf0.webp" alt=""><div class="in"><h2>Five minutes to keep your business safer</h2><p>Do these on the day you start.</p><ol id="fl"></ol></div></section>
+
+<section class="ask"><h2>What people ask about safety</h2><div id="qa"></div></section>
+</main>
+{{FOOT}}<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches,I='img/',o=n=>I+n+'.webp';
+{{COMMON}}{{PARTS}}// what can go wrong, and what the app does: picture, headline, title, words, what is in it, the film
+opening([['ka0','a lost phone','A lost phone stays locked','Turn on app lock, and Taskiem opens only with your fingerprint, your face or your phone’s own lock. Then sign the lost phone out from your new one.',['Lock it at once, or after a minute','Sign out any phone you no longer have','Stop a phone paying by fingerprint','Move your account to a new number'],[{src:o('ka0'),how:'fade',hold:2.2},{src:o('ka1'),tap:[339,222],how:'fade',hold:1.9},{src:o('ka2'),how:'fade',hold:2}]],
+['kb1','a swapped SIM','Your number alone opens nothing','If your SIM ends up with someone else, a code sent to it won’t open your business. A new phone has to prove it’s you another way first.',['By a link to your email','By your password','By your passkey','Never by your PIN'],[{src:o('kb0'),tap:[163,619],how:'fade',hold:2},{src:o('kb1'),how:'fade',hold:3.2}]],
+['kc1','a wrong tap','Nothing is paid by accident','You see who is paid, how much, and what will be left. Then you confirm it with your PIN, your fingerprint or a passkey.',['A PIN pays up to ₦100,000 at a time','A fingerprint pays up to ₦500,000','Anything bigger takes your passkey','Five wrong PINs lock it for 15 minutes'],[{src:o('kc0'),tap:[250,530],how:'up',hold:1.5},{src:o('kc1'),tap:[195,605],how:'fade',hold:1.8},{src:o('kc2'),how:'fade',hold:2.4}]],
+['kd1','a changed account','A new salary account is checked twice','When a salary is to go to a different account, someone other than the person who asked has to approve it.',['The bank’s own name for the account','Who asked for the change','A code to the approver’s phone','Reject it, and say why'],[{src:o('kd0'),tap:[344,326],how:'up',hold:1.7},{src:o('kd1'),tap:[195,709],how:'fade',hold:1.7,lime:1},{src:o('kd2'),tap:[195,716],how:'fade',hold:1.6,lime:1},{src:o('kd3'),how:'fade',hold:2}]],
+['ke0','a new cashier','Staff pay up to the limit you set','Each role has a limit for one payment and for the day. Anything over it waits for your approval, and tells you when it is the first to that account.',['Staff pay only accounts you saved','Each person has their own login','The gate and the till see only their part','Take someone off, and their access ends'],[{src:o('ke0'),tap:[195,707],how:'fade',hold:2,lime:1},{src:o('g1'),tap:[195,710],how:'fade',hold:2.4,lime:1},{src:o('g2'),how:'fade',hold:1.6}]]]);
+// the vault
+$('#vs').innerHTML=[['Funmi asks to pay ₦514,000','It is over the limit, so it waits.'],['Tunde approves','The first yes. The door stays shut.'],['Ada approves, with a passkey','The second yes. Nobody approves their own request.'],['It is sent, once','If the network drops, Taskiem finds out what happened before it tries again.']].map(x=>`<li><i></i><div><h3>${x[0]}</h3><p>${x[1]}</p></div></li>`).join('');
+const vs=n=>$$('#vs li').forEach((e,i)=>e.className=i===n?'on':i<n?'past':'');vs(3);
+near($('#vault'),()=>{if(gl.contains('nogl'))return;try{TK.vault($('#vt'),{tell:vs,still})}catch(e){lost();vs(3)}},'700px');
+// the record: time, who, what, its code; then what it was changed to
+const rec=[['10:20','Tunde',['Approved','₦514,000'],'4f0a 77e2'],['10:22','Ada',['Approved','₦514,000'],'9c1e b30d'],['10:23','Taskiem',['Sent ₦514,000','once'],'b72d 51c8',['Sent ₦814,000','once'],'does not match'],['10:42','Funmi',['Opened a','phone number'],'e85c 0a96'],['11:05','Ada',['Set a limit','for cashiers'],'27bb f41a']],HIT=2;
+let bad=0,mine=0,cn=null;const cb=$('#cb'),turn=v=>{bad=v;$('#record').classList.toggle('bad',!!v);cb.textContent=v?'Put it back':'Change one';cb.setAttribute('aria-pressed',!!v);$('#cs').innerHTML=v?'The check stops at <b>10:23</b>.':'Checked. Nothing was changed.';$('#cr').innerHTML=rec.map((r,i)=>`<li class="${v&&i===HIT?'hit':v&&i>HIT?'off':''}"><span>${r[0]}</span><span>${r[1]}: ${(v&&i===HIT?r[4]:r[2]).join(' ').toLowerCase()}</span><code>${v&&i===HIT?r[5]:r[3]}</code></li>`).join('');cn&&cn.go()};turn(0);
+cb.onclick=()=>{mine=1;turn(bad?0:1)};
+near($('#record'),()=>{if(gl.contains('nogl'))return;try{cn=TK.chain($('#cc'),{rows:rec,at:HIT,bad:()=>bad,still})}catch(e){lost()}},'700px');
+if(!still){let on=0,n=0;new IntersectionObserver(x=>on=x[0].isIntersecting,{threshold:.6}).observe($('#cc'));setInterval(()=>{if(on&&!mine&&!document.hidden&&++n%4===0)turn(bad?0:1)},1100)}
+// the sealed details: a tile for each letter, face down until somebody opens them
+const who=[['Phone','0803 555 0142'],['BVN','22100045678'],['Email','amaka@example.com']],box=$('#case'),sw=$('#sw'),sb=$('#sb'),fb=$('#fb');let tm=0;
+$('#dl').innerHTML=who.map(([k,v])=>`<div><dt>${k}</dt><dd><span class="hid" data-v="${v}">Sealed</span><span class="tiles" aria-hidden="true">${[...v].map((c,i)=>c===' '?'<s></s>':`<i style="--i:${i};--x:${(i*37%11-5)*13}px;--y:${-60-(i*53%9)*16}px;--r:${(i*71%13-6)*24}deg"><u></u><b>${c}</b></i>`).join('')}</span></dd></div>`).join('');
+const say=(c,w,b)=>{clearTimeout(tm);box.className='case '+c;sw.textContent=w;sb.textContent=b;$$('.hid').forEach(e=>e.textContent=c==='open'?e.dataset.v:c==='gone'?'Gone':'Sealed');fb.hidden=c==='gone'},shut=()=>say('','Sealed. Nobody has opened it today.','Show the details');shut();
+sb.onclick=()=>{if(box.classList.contains('gone')||box.classList.contains('open')){shut();return}say('open','Opened by Ada, 10:42. It is on the record.','Hide them');tm=setTimeout(()=>say('','Sealed again. Last opened by Ada, 10:42.','Show the details'),6500)};
+fb.onclick=()=>say('gone','The key is destroyed. Nobody can read these again, and neither can we.','Start again');
+// five things to do
+const five=[['kf0','Set your PIN','In Settings. Taskiem never asks for it in a message.'],['kf1','Turn on app lock','So a phone left on the counter stays shut.'],['kf2','Add a passkey','It signs you in without a password, and approves the bigger payments.'],['kf3','Give each person their own login','Then the record says who did what, and nobody shares yours.'],['ke0','Set what each role may pay','One payment, and one day’s total.']];let pick=0,hands=0,cs=null;
+$('#fl').innerHTML=five.map((x,i)=>`<li><button data-i="${i}"><b>${x[1]}</b><span><span>${x[2]}</span></span></button></li>`).join('');
+const show=i=>{pick=i;$('#five').dataset.c=1;$$('#fl li').forEach((e,k)=>{e.className=k===i?'on':'';e.firstChild.setAttribute('aria-expanded',k===i)});$('#cf').src=o(five[i][0]);cs&&cs.go()};show(0);
+$('#fl').onclick=e=>{const b=e.target.closest('button');if(b){hands=1;show(+b.dataset.i)}};
+near($('#five'),()=>{if(gl.contains('nogl'))return;try{cs=TK.chats($('#ct'),{list:five.map(x=>[{src:o(x[0])}]),pick:()=>pick,tell(){},done(){},still});if(!still){let on=0,n=0;new IntersectionObserver(x=>on=x[0].isIntersecting,{threshold:.5}).observe($('#five'));setInterval(()=>{if(on&&!hands&&!document.hidden&&++n%4===0)show((pick+1)%five.length)},1000)}}catch(e){lost()}},'700px');
+// the questions
+$('#qa').innerHTML=[['What if the network drops in the middle of a payment?','Taskiem asks the bank what happened before it does anything else. If the bank can’t say, a person decides, and it never sends the money a second time by guessing.'],['I work alone. Who approves my payments?','You do, and the record says you approved your own. Once a second person can approve, Taskiem asks for them again.'],['What does the AI see?','Your words, so it can do what you ask. Phone numbers, emails, BVNs, NINs and card numbers are masked in text before it is sent. A delivery address a customer writes is not masked, because the order can’t be read without it. Nor is anything in a photo.'],['Can another business see my records?','No. Each business’s records are kept apart. A business you link with sees only what you share with it, such as orders and invoices.'],['Can I take my records with me?','Yes. Download your tables as a spreadsheet, and export the record for your auditor.'],['Are you certified, and where is my data kept?','We will list certifications, and where the data is kept, here once they are final. Until then we would rather say so than put up a badge.'],['I think I have found a problem. Who do I tell?','Write to <a href="mailto:taskiemautomation@gmail.com?subject=Security">taskiemautomation@gmail.com</a>. Say what you saw and how to see it again.']].map(q=>`<details><summary>${q[0]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>${q[1]}</p></details>`).join('');
+}
+</script></body></html>

@@ -1,7 +1,7 @@
 // The 3D parts of the page: the stage (an arc of phones at the opening, then one
 // for each chapter), the chats, the path a sale takes, the gate a payment waits
-// at, the school's gate, the report card, the wall of phones, and the mark. Built into
-// ../stage.js by `node build.mjs`.
+// at, the school's gate, the report card, the wall of phones, the vault, the record
+// that breaks when it is changed, and the mark. Built into ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
 const W = 1, H = 2.105, R = 0.163;
@@ -383,6 +383,96 @@ function square(a, q) {
 }
 
 // The brand's own mark (docs/brand/relay), as a solid tile.
+// Two materials' worth of help for the parts that are not phones: a soft light,
+// and words drawn on a plate.
+const glowing = map => new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+const softly = stops => { const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([a, b]) => g.addColorStop(a, b)); x.fillStyle = g; x.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); };
+
+// The vault: a payment that needs two people. The door's bolts draw back in two
+// halves, one for each yes, then the wheel turns and it swings open.
+// tell(n) says how far it has got: 0 asked, 1 one yes, 2 both, 3 sent.
+export function vault(canvas, { tell, still }) {
+  const DARK = new T.Color(0x24352c), LIME = new T.Color(0xc8f169), LONG = [2.6, 2.6, 2.4, 5.2], N = 12; let n = still ? 3 : 0, at = 0, was = -1, a = 0, b = 0, turn = 0, open = 0;
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t, dt } = o; o.view(6.6); const { vw, vh } = o;
+    if (!still) { at += dt; if (at > LONG[n]) { at = 0; n = (n + 1) % 4; } } if (n !== was) { was = n; tell(n); }
+    const go = (v, to, k) => v + (to - v) * (still ? 1 : o.ease(k)); a = go(a, n > 0 ? 1 : 0, 4); b = go(b, n > 1 ? 1 : 0, 4); turn = go(turn, n > 2 ? 1 : 0, 2.2); open = go(open, n > 2 && (still || at > 0.55) ? 1 : 0, n > 2 ? 1.7 : 4);
+    const s = wide ? Math.min(1, vh * 0.42 / 1.62, vw * 0.235 / 1.62) : Math.min(vw * 0.47, vh * 0.43) / 1.62;
+    all.position.set(wide ? vw * 0.225 : 0, Math.sin(t * 0.6) * 0.012, 0); all.scale.setScalar(s); all.rotation.set(-0.02 - my * 0.06, (wide ? -0.3 : -0.16) + Math.sin(t * 0.35) * 0.05 + mx * 0.14, 0);
+    hinge.rotation.y = -open * 1.32; wheel.rotation.z = -(a * 0.5 + b * 0.5 + turn * 2.4);
+    bolts.forEach((m, i) => { const q = i % 2 ? b : a; m.position.x = mix(1.27, 1.03, q); });
+    lamps.forEach((m, i) => { const q = i % 2 ? b : a; m.material.emissive.copy(DARK).lerp(LIME, q); m.material.emissiveIntensity = mix(0.25, 1, q); });
+    inside.material.opacity = 0.25 + open * 0.75; beam.material.opacity = open * 0.75; beam.scale.setScalar(2.4 + open * 2.6);
+    out.color.copy(LIME); out.intensity = open * 26; halo.material.opacity = 0.26 + (a + b) * 0.12 + open * 0.3; halo.position.copy(all.position).setZ(-1.6); halo.scale.setScalar(s * (5.4 + open * 1.4));
+  });
+  const all = new T.Group(), std = (color, metalness, roughness, k = 1) => new T.MeshStandardMaterial({ color, metalness, roughness, envMap: o.scene.environment, envMapIntensity: k });
+  const steel = std(0xaab8af, 1, 0.3, 0.85), dark = std(0x173c2f, 0.55, 0.42, 0.7), satin = std(0x7f9187, 1, 0.42, 0.8);
+  const turned = (pts, m) => { const g = new T.LatheGeometry(pts.map(p => new T.Vector2(p[0], p[1])), 128); g.rotateX(Math.PI / 2); m.side = T.DoubleSide; return new T.Mesh(g, m); };
+  // the frame in the wall, its lamps, and what is behind the door
+  all.add(turned([[1.24, -0.34], [1.24, 0.02], [1.3, 0.09], [1.56, 0.09], [1.62, 0.03], [1.62, -0.34]], dark), turned([[1.245, 0.05], [1.27, 0.095], [1.3, 0.1]], satin));
+  const lamps = Array.from({ length: N }, (_, i) => { const m = new T.Mesh(new T.CapsuleGeometry(0.018, 0.2, 6, 12), new T.MeshStandardMaterial({ color: 0x101a15, roughness: 0.4, toneMapped: false })), q = (i + 0.5) / N * Math.PI * 2; m.position.set(Math.cos(q) * 1.45, Math.sin(q) * 1.45, 0.105); m.rotation.z = q; all.add(m); return m; });
+  const inside = new T.Mesh(new T.CircleGeometry(1.24, 96), new T.MeshBasicMaterial({ map: softly([[0, '#fdfff2'], [0.6, '#f1fbc9'], [0.86, '#d3ee8d'], [1, '#8fc25a']]), transparent: true, toneMapped: false })); inside.position.z = -0.3; all.add(inside);
+  const beam = glowing(softly([[0, '#f3ffd0'], [0.25, '#d8f58d88'], [0.6, '#c8f1692a'], [1, '#c8f16900']])), halo = glowing(softly([[0, '#7fc46d'], [0.4, '#4f9a5a80'], [1, '#2f7a4a00']])); beam.position.z = 0.02; beam.renderOrder = -1; halo.renderOrder = -9; all.add(beam);
+  const out = new T.PointLight(0xc8f169, 0, 0, 1.6); out.position.set(0.2, 0, 0.5); all.add(out);
+  // the door: turned steel, hung on the left
+  const hinge = new T.Group(), door = new T.Group(); hinge.position.set(-1.3, 0, 0.02); door.position.x = 1.3; hinge.add(door); all.add(hinge);
+  door.add(turned([[0, -0.24], [1.14, -0.24], [1.2, -0.16], [1.2, 0.05], [1.17, 0.09], [1.0, 0.09], [0.985, 0.075], [0.97, 0.075], [0.955, 0.09]], steel), turned([[0.955, 0.09], [0.93, 0.05], [0.66, 0.05], [0.64, 0.085]], dark), turned([[0.64, 0.085], [0.62, 0.12], [0.5, 0.13], [0.48, 0.115], [0.3, 0.115], [0.28, 0.14], [0, 0.14]], satin));
+  const bolts = Array.from({ length: N }, (_, i) => { const g = new T.Group(); g.rotation.z = (i + 0.5) / N * Math.PI * 2; const m = new T.Mesh(new T.CylinderGeometry(0.052, 0.052, 0.4, 24).rotateZ(Math.PI / 2), steel), c = new T.Mesh(new T.BoxGeometry(0.16, 0.19, 0.09), satin); m.position.set(1.27, 0, 0.1); c.position.set(1.02, 0, 0.1); g.add(m, c); door.add(g); return m; });
+  for (let i = 0; i < N * 2; i++) { const q = i / N / 2 * Math.PI * 2, m = new T.Mesh(new T.SphereGeometry(0.018, 12, 8), steel); m.position.set(Math.cos(q) * 0.795, Math.sin(q) * 0.795, 0.052); door.add(m); }
+  const wheel = new T.Group(); wheel.position.z = 0.26; door.add(wheel); wheel.add(new T.Mesh(new T.TorusGeometry(0.4, 0.034, 20, 96), steel), new T.Mesh(new T.CylinderGeometry(0.12, 0.15, 0.2, 48).rotateX(Math.PI / 2), steel));
+  for (let i = 0; i < 5; i++) { const g = new T.Group(); g.rotation.z = i / 5 * Math.PI * 2; const m = new T.Mesh(new T.CylinderGeometry(0.024, 0.03, 0.44, 18), steel), e = new T.Mesh(new T.SphereGeometry(0.052, 24, 16), steel); m.position.y = 0.3; e.position.y = 0.53; g.add(m, e); wheel.add(g); }
+  const cap = new T.Mesh(new T.CircleGeometry(0.085, 48), new T.MeshBasicMaterial({ color: 0xc8f169, toneMapped: false })); cap.position.z = 0.102; wheel.add(cap);
+  for (const y of [-0.5, 0.5]) { const m = new T.Mesh(new T.CylinderGeometry(0.075, 0.075, 0.42, 28), satin); m.position.set(-1.32, y, 0.09); all.add(m); const arm = new T.Mesh(new T.BoxGeometry(0.42, 0.13, 0.07), satin); arm.position.set(0.2, y, 0.1); hinge.add(arm); }
+  const sun = new T.DirectionalLight(0xffffff, 1.5); sun.position.set(-3, 3, 5); o.scene.add(halo, all, sun);
+  o.start(); return o;
+}
+
+// The record: plates joined by links. When one is changed (bad() is true), the
+// links after it part, and every plate after it goes dark.
+export function chain(canvas, { rows, at: hit, bad, still }) {
+  const N = rows.length, PW = 1.3, PH = 0.98, GAP = 0.4; let cut = 0;
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t } = o; o.view(7); const { vw, vh } = o; cut += ((bad() ? 1 : 0) - cut) * (still ? 1 : o.ease(bad() ? 5 : 3.4));
+    const step = (wide ? PW : PH) + GAP, long = (N - 1) * step + (wide ? PW : PH), s = wide ? Math.min(1.12, vw * 0.955 / long) : Math.min(vw * 0.7 / PW, vh * 0.95 / long);
+    all.scale.setScalar(s); all.rotation.set(wide ? 0.1 - my * 0.05 : 0, (wide ? 0 : -0.2) + mx * 0.09, wide ? 0.012 : 0); all.position.y = wide ? 0.05 : 0;
+    plates.forEach((g, i) => {
+      const c = i - (N - 1) / 2, after = i > hit ? cut : 0, wave = Math.sin(t * 0.8 + i * 0.9) * 0.035;
+      if (wide) { g.position.set(c * step + after * 0.16, wave - after * 0.1 * (i - hit), -c * c * 0.05); g.rotation.set(Math.sin(t * 0.6 + i) * 0.03, -c * 0.07 + Math.sin(t * 0.5 + i * 1.3) * 0.05, after * -0.05); }
+      else { g.position.set(wave, -c * step - after * 0.12, 0); g.rotation.set(0, Math.sin(t * 0.5 + i * 1.3) * 0.09, after * 0.05); }
+      const u = g.userData, off = i === hit ? cut : 0; u.good.opacity = 1 - off; u.changed.opacity = off; u.good.color.setScalar(1 - after * 0.62); u.body.color.setHex(0x14503c).lerp(AMBER, off).multiplyScalar(1 - after * 0.6);
+    });
+    links.forEach(([p, q], i) => {
+      const A = plates[i].position, B = plates[i + 1].position, loose = i === hit ? cut : 0, dim = 1 - (i > hit ? cut * 0.55 : 0);
+      [p, q].forEach((m, j) => {
+        const k = j ? 0.68 : 0.32, e = (wide ? PW : PH) / 2, x = wide ? mix(A.x + e, B.x - e, k) : mix(A.x, B.x, k), y = wide ? mix(A.y, B.y, k) : mix(A.y - e, B.y + e, k);
+        m.position.set(x + (j ? 0.06 : -0.02) * loose, y - loose * (j ? 0.34 : 0.03) * (wide ? 1 : 0.3), mix(A.z, B.z, k)); m.rotation.set(j ? Math.PI / 2 : 0.12, 0, (wide ? 0 : Math.PI / 2) - loose * (j ? 1.1 : 0.32), 'ZYX'); m.material.color.setHex(0xc9d3cd).lerp(AMBER, loose * 0.8).multiplyScalar(dim);
+      });
+    });
+    warm.position.set(all.position.x + plates[hit].position.x * s, plates[hit].position.y * s, -0.7); warm.scale.set(3.6 * s, 2.8 * s, 1); warm.material.opacity = cut * 0.55;
+  });
+  const AMBER = new T.Color(0xf0913c), all = new T.Group();
+  const words = (row, alert) => {
+    const c = document.createElement('canvas'); c.width = 1040; c.height = 784; const g = c.getContext('2d'), m = new T.CanvasTexture(c); m.colorSpace = T.SRGBColorSpace; m.anisotropy = 8;
+    const draw = () => {
+      g.clearRect(0, 0, 1040, 784); g.beginPath(); g.roundRect(0, 0, 1040, 784, 92); const f = g.createLinearGradient(0, 0, 700, 784); f.addColorStop(0, alert ? '#ffb15e' : '#1c6b50'); f.addColorStop(1, alert ? '#e98a30' : '#0d3b2e'); g.fillStyle = f; g.fill();
+      const ink = alert ? '#2a1503' : '#ffffff', soft = alert ? '#5a3208' : '#b5d0c2'; g.textBaseline = 'alphabetic'; g.fillStyle = soft; g.font = '500 62px Inter, sans-serif'; g.fillText(row[0], 112, 156); g.textAlign = 'right'; g.fillText(row[1], 940, 156); g.textAlign = 'left';
+      g.fillStyle = ink; g.font = '500 106px Geologica, sans-serif'; row[2].forEach((l, i) => g.fillText(l, 112, 350 + i * 126));
+      g.fillStyle = alert ? '#2a1503' : '#c8f169'; g.font = '500 60px ui-monospace, Menlo, monospace'; g.fillText(row[3], 112, 686); m.needsUpdate = true; o.go();
+    };
+    draw(); document.fonts?.ready.then(draw); return m;
+  };
+  const slab = new T.ExtrudeGeometry(rounded(PW, PH, 0.115), { depth: 0.07, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelOffset: -0.012, bevelSegments: 4, curveSegments: 20 }); slab.translate(0, 0, -0.085);
+  const face = new T.PlaneGeometry(PW - 0.02, PH - 0.02), oval = new T.TorusGeometry(0.105, 0.03, 18, 56); oval.scale(1.3, 1, 1);
+  const plates = rows.map((r, i) => {
+    const g = new T.Group(), body = new T.MeshStandardMaterial({ color: 0x14503c, metalness: 0.55, roughness: 0.32, envMap: o.scene.environment, envMapIntensity: 0.9 }); g.add(new T.Mesh(slab, body));
+    const lay = (map, z) => { const m = new T.MeshBasicMaterial({ map, transparent: true, toneMapped: false }), x = new T.Mesh(face, m); x.position.z = z; g.add(x); return m; };
+    g.userData = { body, good: lay(words(r), 0.0005), changed: i === hit ? lay(words([...r.slice(0, 2), r[4], r[5]], 1), 0.001) : { opacity: 0 } }; all.add(g); return g;
+  });
+  const links = rows.slice(1).map(() => [0, 1].map(() => { const m = new T.Mesh(oval, new T.MeshStandardMaterial({ color: 0xc9d3cd, metalness: 1, roughness: 0.24, envMap: o.scene.environment, envMapIntensity: 0.9 })); all.add(m); return m; }));
+  const warm = glowing(softly([[0, '#f0913c'], [0.4, '#f0913c55'], [1, '#f0913c00']])); warm.renderOrder = -5; o.scene.add(warm, all);
+  o.start(); return o;
+}
+
 export function mark(canvas, { still }) {
   const r = makeRenderer(canvas), scene = new T.Scene(), cam = new T.PerspectiveCamera(24, 1, 0.1, 40); scene.environment = studio(r); cam.position.z = 6.2;
   const g = new T.Group(), v = (x, y) => new T.Vector2((x - 50) / 50, (50 - y) / 50), ext = (s, d, b) => new T.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelOffset: -b, bevelSegments: 6, curveSegments: 40 });
