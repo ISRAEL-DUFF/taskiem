@@ -2340,7 +2340,13 @@ func PlaceOrderTx(ctx context.Context, tx pgx.Tx, v Vault, seller, link uuid.UUI
 // order is accepted on both sides, as the supplier proposed it, with where
 // we have orders delivered. The seller's stock is lowered once it commits
 // (the caller's).
-func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID, choices []*stock.LineChoice, approver string, by Actor) (*Told, error) {
+//
+// how is how it is paid (now, later, or "" as any order nobody said it of:
+// stock.SettlePayTx). To be paid now, it waits for its payment as an accepted
+// order does; later, it is accepted where the seller lets us and the limit
+// takes it. One that is neither goes to the seller as an order we placed
+// ourselves (Told "ordered"): the seller answers it.
+func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID, choices []*stock.LineChoice, how, approver string, by Actor) (*Told, error) {
 	p, err := purchaseTx(ctx, tx, id)
 	if err != nil {
 		return nil, err
@@ -2358,8 +2364,23 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'confirmed', approved_by = $2, sent_at = now(), confirmed_at = now(),
-		confirmed_how = 'supplier', seller_status = 'accepted', updated_at = now() WHERE id = $1`, id, approver); err != nil {
+	if err := SetPurchasePayTx(ctx, tx, buyer, id, how); err != nil {
+		return nil, err
+	}
+	how, within, err := stock.SettlePayTx(ctx, tx, buyer, id, *p.Link, p.Total)
+	if err != nil {
+		return nil, err
+	}
+	accepted := how == stock.PayNow || within
+	status, sellers := "confirmed", OrderAccepted
+	switch {
+	case !accepted:
+		status, sellers = "sent", OrderReceived
+	case how == stock.PayNow:
+		sellers = OrderToPay
+	}
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = $3, approved_by = $2, sent_at = now(), confirmed_at = CASE WHEN $5 THEN now() END,
+		confirmed_how = CASE WHEN $5 THEN 'supplier' END, seller_status = $4, updated_at = now() WHERE id = $1`, id, approver, status, sellers, accepted); err != nil {
 		return nil, err
 	}
 	if err := stockAuditTx(ctx, tx, buyer, "purchase.confirmed", p.Reference, id, by); err != nil {
@@ -2392,12 +2413,28 @@ func ConfirmProposedTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.U
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', customer = $2, subject_id = $3, fulfilment = $4, decided_at = now(), updated_at = now()
-		WHERE id = $1`, o.ID, customer, subject, fulfilment(deliver)); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE link_orders SET pay = NULLIF($2, ''), updated_at = now() WHERE order_id = $1`, o.ID, how); err != nil {
 		return nil, err
 	}
-	if err := DueStockTx(ctx, tx, seller, o.ID); err != nil {
+	next, event := OrderReceived, "ordered"
+	if accepted {
+		event = "confirmed"
+		if next, err = storefront.AcceptTradeTx(ctx, tx, seller, o.ID); err != nil {
+			return nil, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $5, customer = $2, subject_id = $3, fulfilment = $4,
+		decided_at = CASE WHEN $6 THEN now() END, decided_by = CASE WHEN $6 THEN decided_by END, updated_at = now()
+		WHERE id = $1`, o.ID, customer, subject, fulfilment(deliver), next, accepted); err != nil {
 		return nil, err
 	}
-	return &Told{Tenant: seller, Event: "confirmed", Reference: p.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: *p.Link, FromTenant: buyer}, nil
+	if accepted {
+		if err := DueStockTx(ctx, tx, seller, o.ID); err != nil {
+			return nil, err
+		}
+	} else if err := QueueEventTx(ctx, tx, seller, EventOrderReceived, o.ID.String(), map[string]any{"link": *p.Link, "business": name,
+		"reference": p.Reference, "total_kobo": o.TotalKobo, "lines": o.Lines, "note": p.Note}); err != nil {
+		return nil, err
+	}
+	return &Told{Tenant: seller, Event: event, Reference: p.Reference, From: name, Order: o.ID, Purchase: p.ID, Link: *p.Link, FromTenant: buyer}, nil
 }

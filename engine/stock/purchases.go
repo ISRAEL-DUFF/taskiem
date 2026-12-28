@@ -678,6 +678,8 @@ type Purchase struct {
 	// Later is on whose terms it is paid later, when a linked supplier lets
 	// us pay later; nil when it is paid now, or does not.
 	Later *Later `json:"later,omitempty"`
+	// Ways is how an order not sent yet can be paid (WaysTx).
+	Ways *PayWays `json:"pay_ways,omitempty"`
 }
 
 // How an order between linked businesses is paid: right after the seller
@@ -1246,6 +1248,12 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 		}
 		if !reachable {
 			return x, fmt.Errorf("%w: your link with %s has ended and Taskiem has no number for them; add one to send %s", ErrPurchase, x.Supplier, x.Reference)
+		}
+	}
+	if link != nil {
+		// How it is paid, when nobody said (pay_how.go).
+		if _, _, err := SettlePayTx(ctx, tx, tenant, id, *link, x.TotalKobo); err != nil {
+			return x, err
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'sent', approved_by = $3, sent_at = now(), link_id = $4, updated_at = now()

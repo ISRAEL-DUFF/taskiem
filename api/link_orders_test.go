@@ -76,6 +76,7 @@ func TestLinkedOrders(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const sellerOn, buyerOn = "+2348010000361", "+2348010000362"
 	w.bind(t, seller, sellerOn)
 	w.bind(t, buyer, buyerOn)
@@ -367,6 +368,7 @@ func TestLinkedOrderIsolation(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	log := &scopeLog{scope: map[*pgx.Conn]string{}}
 	cfg := w.env.Store.Pool.Config()
 	cfg.ConnConfig.Tracer = log
@@ -421,6 +423,7 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const sellerOn, buyerOn = "+2348010000371", "+2348010000372"
 	w.bind(t, seller, sellerOn)
 	w.bind(t, buyer, buyerOn)
@@ -623,6 +626,7 @@ func TestLinkedOrderLikeAnyOrder(t *testing.T) {
 	w.srv.Dispatch = &dispatch.Dispatch{Pool: w.env.DB.App, Vault: w.env.Vault, Riders: w.srv.Riders, Orders: w.srv.Orders, Chat: []string{"whatsapp"},
 		MoneyLog: &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}, Delivered: dispatch.TellRun(w.env.Store), StatusLink: w.srv.Orders.StatusLink}
 	seller, buyer, sellerID, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const buyerOn = "+2348010000382"
 	w.bind(t, buyer, buyerOn)
 	w.say(t, buyerOn, "links")

@@ -3004,6 +3004,50 @@
       "text": "Ìbéèrè yìí yóò parí ní {time}.",
       "reviewed": false
     },
+    "time.today": {
+      "text": "{time} lónìí",
+      "reviewed": false
+    },
+    "time.tomorrow": {
+      "text": "{time} lọ́la",
+      "reviewed": false
+    },
+    "wa.reorder.title": {
+      "text": "*Ṣé kí a fọwọ́ sí àwọn ọja-ibere wọ̀nyí?* {total}",
+      "reviewed": false
+    },
+    "wa.reorder.later": {
+      "text": "Ẹ san nígbà mìíràn: {terms}",
+      "reviewed": false
+    },
+    "wa.reorder.now": {
+      "text": "Ẹ ó san tí wọ́n bá ti gbà á",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "Kò sí olùpèsè fún {items}.",
+      "reviewed": false
+    },
+    "wa.reorder.expires": {
+      "text": "Yóò parí ní {time}.",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "ọjọ́ 1",
+      "reviewed": false
+    },
+    "wa.pay.days": {
+      "text": "ọjọ́ {days}",
+      "reviewed": false
+    },
+    "wa.pay.left": {
+      "text": "{left} ló kù",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "kò sí ààlà",
+      "reviewed": false
+    },
     "wa.approval.level": {
       "text": "{env}, ìpele {level} nínú {levels}",
       "reviewed": false
@@ -8692,6 +8736,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* fọwọsi ọja-ibere {reference} ti ẹ ṣe silẹ fun wọn. A ti gba a.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} ti jẹ́rìí {reference}: wọn yoo sanwo bayi",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* ti jẹ́rìí ọja-ibere {reference}, tí ẹ kọ fún wọn. Ẹ pese rẹ ti wọn ba ti sanwo. Wọn ni titi di {by}.",
       "reviewed": false
     },
     "order.link.message_title": {

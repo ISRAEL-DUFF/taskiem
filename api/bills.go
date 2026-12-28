@@ -815,7 +815,7 @@ var billNumberRe = regexp.MustCompile(`^[A-Za-z]{1,6}-?[0-9]{1,12}$`)
 
 func billDue(l lang.Tag, b links.Bill) string {
 	if b.PayBy != nil && b.DueKobo > 0 && b.Status != "void" {
-		return " " + tr(l, "bill.pay_by", "by", b.PayBy.In(lagosTZ).Format("2 Jan, 15:04"))
+		return " " + tr(l, "bill.pay_by", "by", soonWords(l, *b.PayBy))
 	}
 	if b.DueOn == "" {
 		return ""

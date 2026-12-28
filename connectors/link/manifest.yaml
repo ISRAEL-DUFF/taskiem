@@ -176,6 +176,11 @@ actions:
               business:   { type: string }
               link:       { type: string }
               total_kobo: { type: integer }
+              total:      { type: string, description: "The same in words, like: ₦413,000" }
+              pay:        { type: string, enum: ["", later, now], description: "How it is paid: later where the supplier lets the business and its limit takes it, else now, once the supplier accepts" }
+              paid:       { type: string, description: "The same in words, like: to pay in 14 days" }
+              terms_days: { type: integer, description: Paid later, in how many days }
+              left_kobo:  { type: integer, description: "Paid later, what is left of the limit before this order" }
               items:
                 type: array
                 items:
@@ -191,7 +196,7 @@ actions:
         not_listed: { type: array, items: { type: string } }
   place_order:
     title: Order from a linked supplier
-    description: A purchase order to a linked supplier at the prices on its list, sent at once (it reaches the supplier as an order). An order above the business's own limit is drafted and left for a person to send. Items are the supplier's items (item_id from price_of or low_orders), or names on its list.
+    description: A purchase order to a linked supplier at the prices on its list, sent at once (it reaches the supplier as an order), paid later where the supplier lets the business, else once the supplier accepts. An order above the business's own limit is drafted and left for a person to send. Items are the supplier's items (item_id from price_of or low_orders), or names on its list.
     class: idempotent_write
     idempotency:
       field: idempotency_key
@@ -222,6 +227,9 @@ actions:
         business:   { type: string }
         status:     { type: string, enum: [sent, drafted] }
         total_kobo: { type: integer }
+        total:      { type: string, description: "The same in words, like: ₦413,000" }
+        pay:        { type: string, enum: ["", later, now], description: How a sent order is paid }
+        paid:       { type: string, description: "The same in words, like: to pay once they accept" }
         reason:     { type: string, description: Why a drafted order was not sent }
   reply:
     title: Write to a linked business

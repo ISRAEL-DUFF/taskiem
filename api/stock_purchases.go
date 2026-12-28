@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
@@ -375,6 +376,13 @@ func (s *Server) listPurchases(w http.ResponseWriter, r *http.Request) {
 		if len(list) > page {
 			list, next = list[:page], f.Offset+page
 		}
+		drafts := make([]*stock.Purchase, len(list))
+		for i := range list {
+			drafts[i] = &list[i]
+		}
+		if err := stock.WaysTx(r.Context(), tx, p.TenantID, drafts...); err != nil {
+			return err
+		}
 		if !linkedBuyingOnly(r.Context()) {
 			return nil
 		}
@@ -508,7 +516,10 @@ func (s *Server) draftPurchase(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		x, err = stock.DraftTx(r.Context(), tx, p.TenantID, stock.DraftIn{Supplier: in.SupplierID, Lines: lines, Note: in.Note, Actor: p.Actor(), Key: "api-" + key})
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, p.TenantID, &x)
 	}); err != nil {
 		if errors.Is(err, errNoItem) {
 			s.stockFail(w, r, err)
@@ -571,7 +582,10 @@ func (s *Server) getPurchase(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		x, err = stock.PurchaseTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id, false)
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x)
 	}); err != nil {
 		s.purchaseFail(w, r, err)
 		return
@@ -610,8 +624,19 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 	return true
 }
 
-// sendPurchase is POST /v1/stock/purchases/{id}/send: approved and sent.
+// sendPurchase is POST /v1/stock/purchases/{id}/send {pay?}: approved and
+// sent; pay is how an order to a business on Taskiem is paid, now or later
+// (unsaid, as stock.SettlePayTx has it).
 func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Pay string `json:"pay"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &in); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	// Sent now, not before (a send again answers the same): a diary line.
 	var drafted bool
 	var x stock.Purchase
@@ -621,6 +646,9 @@ func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
 			return was, err
 		}
 		drafted = was.Status == stock.Drafted
+		if err := links.SetPurchasePayTx(ctx, tx, tenant, id, in.Pay); err != nil {
+			return was, orderErr(err)
+		}
 		x, err = s.Purchases.SendTx(ctx, tx, tenant, id, actor)
 		return x, err
 	})

@@ -63,7 +63,7 @@ func TestPayNowOrderAcceptedByItself(t *testing.T) {
 	w := newPayNowWorld(t, true)
 	// The switch off: it waits, with nothing to say of it. On, it is taken.
 	id, ref := w.order("now")
-	_, later := w.order("")
+	_, later := w.notGiven(map[string]any{"pay_later": false})
 	w.check("waits", w.sellers(ref)["status"] == "received" && w.sellers(ref)["waits"] == nil, w.sellers(ref))
 	w.byItself(true)
 	drainLinked(t, w.world)

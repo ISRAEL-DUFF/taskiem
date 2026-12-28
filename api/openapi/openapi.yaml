@@ -27131,7 +27131,7 @@ paths:
       tags:
       - Stock
       summary: Approve and send a purchase order
-      description: Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business's limit, the person who drafted it may not send it (409).
+      description: Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business's limit, the person who drafted it may not send it (409). An order to a business on Taskiem is paid as pay says; unsaid, later where the business lets us and what is left of its limit takes it, else now, once it accepts.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -27146,6 +27146,17 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: How an order to a business on Taskiem is paid; later only where it lets us (400).
       responses:
         '200':
           description: The order
@@ -27844,7 +27855,7 @@ paths:
       tags:
       - Stock
       summary: Confirm an order a linked supplier drafted for us
-      description: 'How each line is treated: lines, in order, each a treatment (null: as remembered or suggested), or items, in order, each one of our items whose stock the line adds to; neither, every line as it is. A line we had no memory of is remembered as confirmed. The order is then accepted on both sides. 409 when it is not waiting for our Confirm.'
+      description: 'How each line is treated: lines, in order, each a treatment (null: as remembered or suggested), or items, in order, each one of our items whose stock the line adds to; neither, every line as it is. A line we had no memory of is remembered as confirmed. To be paid now the order then waits for its payment, a day at most; paid later, where the supplier lets us and the limit takes it, it is accepted on both sides; neither, the supplier answers it. 409 when it is not waiting for our Confirm.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -27867,6 +27878,10 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: How it is paid; unsaid, as an order sent with nobody saying.
                 items:
                   type: array
                   items:
@@ -71276,6 +71291,29 @@ components:
       type: object
       required: [id, reference, supplier_id, supplier, lines, total_kobo, status, drafted_by, received_kobo, paid_kobo, owed_kobo, created_at]
       properties:
+        pay_ways:
+          type: object
+          description: How an order not sent yet to a business on Taskiem can be paid.
+          required: [now]
+          properties:
+            now:
+              type: boolean
+              description: Once the business accepts, by wallet or transfer.
+            later:
+              type: object
+              description: On the terms the business gives us; absent when it does not let us pay later.
+              properties:
+                terms_days:
+                  type: integer
+                limit_kobo:
+                  type: integer
+                left_kobo:
+                  type: integer
+                  description: What is left of the limit now; absent when there is none.
+            default:
+              type: string
+              enum: [now, later]
+              description: How it is paid when nobody says otherwise.
         id:
           type: string
           format: uuid
@@ -73825,6 +73863,65 @@ components:
               format: int64
             paid:
               type: boolean
+        reorder:
+          type: object
+          additionalProperties: false
+          required: [orders, items, total_kobo]
+          description: The orders it sends to suppliers on Taskiem, on the approval of a workflow that puts them together (reorder-from-linked-suppliers)
+          properties:
+            when:
+              type: string
+              description: How often the workflow runs, like Every morning
+            items:
+              type: integer
+              description: How many lines the orders have together
+            total_kobo:
+              type: integer
+              format: int64
+            not_listed:
+              type: string
+              description: What is low that no supplier sells to the business, by name
+            orders:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [business, lines, total_kobo]
+                properties:
+                  business:
+                    type: string
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, quantity]
+                      properties:
+                        name:
+                          type: string
+                        unit:
+                          type: string
+                        quantity:
+                          type: integer
+                          format: int64
+                  total_kobo:
+                    type: integer
+                    format: int64
+                  pay:
+                    type: string
+                    enum: [later, now]
+                    description: 'How it is paid: later (terms_days to pay, left_kobo of the limit left before it; none, no limit), or now, once the supplier accepts'
+                  terms_days:
+                    type: integer
+                  left_kobo:
+                    type: integer
+                    format: int64
+                  reference:
+                    type: string
+                    description: The order made for it, once approved
+                  status:
+                    type: string
+                    description: 'That order as it stands: drafted (it waits for a second person), sent, confirmed or a later one'
     TaskiemChat:
       type: object
       additionalProperties: false

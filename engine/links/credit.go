@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // openInvoiceStatuses are an invoice's statuses while something is owed.
@@ -239,47 +240,9 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 }
 
 // OwedBalanceTx is what the business in scope owes a linked supplier, as
-// the supplier's OpenBalanceTx counts it: its open bills' dues, and its
-// orders the supplier accepted and has not yet invoiced.
+// the supplier's OpenBalanceTx counts it (stock.OwedLinkTx).
 func OwedBalanceTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (int64, error) {
-	var bills, orders int64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint FROM bills
-		WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL`, buyer, link).Scan(&bills); err != nil {
-		return 0, err
-	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_kobo), 0)::bigint FROM purchase_orders
-		WHERE tenant_id = $1 AND link_id = $2 AND invoiced_at IS NULL AND pay IS DISTINCT FROM 'now' AND status <> 'cancelled' AND seller_status = ANY ($3)`,
-		buyer, link, []string{OrderAccepted, OrderReady, OrderDispatched, OrderDelivered}).Scan(&orders); err != nil {
-		return 0, err
-	}
-	return bills + orders, nil
-}
-
-// PayLater is what the business in scope may still take on a linked
-// supplier's terms: the days it has to pay, and what is left of its limit
-// (nil, none set).
-type PayLater struct {
-	TermsDays *int   `json:"terms_days,omitempty"`
-	LimitKobo *int64 `json:"limit_kobo,omitempty"`
-	LeftKobo  *int64 `json:"left_kobo,omitempty"`
-}
-
-// PayLaterTx reads the terms the supplier on link gives the business in
-// scope, as it mirrors them, and what is left of them now; nil when it does
-// not let it pay later.
-func PayLaterTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (*PayLater, error) {
-	var p PayLater
-	err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM supplier_terms WHERE tenant_id = $1 AND link_id = $2`, buyer, link).Scan(&p.TermsDays, &p.LimitKobo)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil || p.LimitKobo == nil {
-		return &p, err
-	}
-	owed, err := OwedBalanceTx(ctx, tx, buyer, link)
-	left := max(*p.LimitKobo-owed, 0)
-	p.LeftKobo = &left
-	return &p, err
+	return stock.OwedLinkTx(ctx, tx, buyer, link)
 }
 
 var lagos = func() *time.Location {

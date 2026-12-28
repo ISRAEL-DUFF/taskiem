@@ -830,7 +830,7 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 // other order.
 type payTold struct {
 	amount string
-	by     string
+	by     *time.Time
 	pay    *stock.Pay
 	buyer  string // its name, for the seller's side
 }
@@ -856,9 +856,7 @@ func (s *Server) payNowTold(ctx context.Context, t links.Told) *payTold {
 	if r := o.Refund(); r != nil {
 		x.amount = storefront.FormatNaira(r.AmountKobo)
 	}
-	if x.pay.By != nil {
-		x.by = x.pay.By.In(storefront.Lagos).Format("2 Jan, 15:04")
-	}
+	x.by = x.pay.By
 	return x
 }
 
@@ -873,6 +871,8 @@ func (x *payTold) words(event, words string) string {
 		return "order.link.to_pay"
 	case event == "auto_accepted":
 		return "order.link.auto_accepted_to_pay"
+	case event == "confirmed" && x.pay.How == stock.PayNow && x.pay.PaidAt == nil:
+		return "order.link.confirmed_to_pay"
 	case event == "cancel_agreed" && refund != nil:
 		return "order.link.cancel_agreed_paid"
 	case event == links.StepCancel && refund != nil:
@@ -913,11 +913,15 @@ func (x *payTold) missingBack(event string) bool {
 	return x != nil && (event == links.StepDelivered || event == links.StepAgree) && x.pay.Refund != nil && x.pay.Refund.Missing && x.pay.Refund.Status != stock.RefundSent
 }
 
-func (x *payTold) args(args ...string) []string {
+func (x *payTold) args(l lang.Tag, args ...string) []string {
 	if x == nil {
 		return args
 	}
-	return append(args, "amount", x.amount, "by", x.by)
+	by := ""
+	if x.by != nil {
+		by = soonWords(l, *x.by)
+	}
+	return append(args, "amount", x.amount, "by", by)
 }
 
 // tellPayNowOther tells the side that did not act of what is news to both:
@@ -942,7 +946,7 @@ func (s *Server) tellPayNowOther(ctx context.Context, t links.Told, x *payTold) 
 		words = "order.link.refunded_missing_seller"
 	}
 	s.tellHolders(ctx, t.FromTenant, perms, "order:"+t.Reference+":"+t.Event, link, func(l lang.Tag) (string, string) {
-		return tr(l, title, x.args("from", name, "reference", t.Reference)...),
-			tr(l, words, x.args("from", whatsapp.SafeText(name), "reference", t.Reference)...)
+		return tr(l, title, x.args(l, "from", name, "reference", t.Reference)...),
+			tr(l, words, x.args(l, "from", whatsapp.SafeText(name), "reference", t.Reference)...)
 	})
 }

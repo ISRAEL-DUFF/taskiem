@@ -3111,6 +3111,58 @@
       "text": "This request go expire {time}.",
       "reviewed": false
     },
+    "time.today": {
+      "text": "{time} today",
+      "reviewed": false,
+      "same": true
+    },
+    "time.tomorrow": {
+      "text": "{time} tomorrow",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.title": {
+      "text": "*Approve these orders?* {total}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.later": {
+      "text": "Pay later: {terms}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.now": {
+      "text": "You go pay once dem accept",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "No supplier for {items}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.expires": {
+      "text": "E go expire {time}.",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "1 day",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.pay.days": {
+      "text": "{days} days",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.pay.left": {
+      "text": "{left} remain",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "no limit",
+      "reviewed": false,
+      "same": true
+    },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
       "reviewed": false,
@@ -8942,6 +8994,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* confirm order {reference} wey you draft for dem. E don accept.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} don confirm {reference}: dem go pay next",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* don confirm order {reference}, wey you draft for dem. Prepare am once dem pay. Dem get till {by}.",
       "reviewed": false
     },
     "order.link.message_title": {

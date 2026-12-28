@@ -52,8 +52,8 @@ const refundSQL = `(SELECT jsonb_build_object('amount_kobo', COALESCE(sum(r.amou
 	FROM link_refunds r WHERE r.order_id = o.order_id AND r.status <> 'void' HAVING count(*) > 0)`
 
 // SetPurchasePayTx keeps how the buyer in scope pays a purchase it has not
-// sent yet: now, or later on the seller's terms ("" leaves it unsaid,
-// read as later: apps from before the choice).
+// sent yet: now, or later on the seller's terms ("" leaves it unsaid, and
+// sending it settles it: stock.SettlePayTx).
 func SetPurchasePayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, how string) error {
 	switch how {
 	case "":
@@ -61,6 +61,14 @@ func SetPurchasePayTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, how s
 	case stock.PayNow, stock.PayLater:
 	default:
 		return fmt.Errorf("%w: pay is now or later", ErrInvalid)
+	}
+	var linked bool
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(p.link_id, s.link_id) IS NOT NULL FROM purchase_orders p JOIN suppliers s ON s.tenant_id = p.tenant_id AND s.id = p.supplier_id
+		WHERE p.tenant_id = $1 AND p.id = $2`, buyer, id).Scan(&linked); err != nil {
+		return err
+	}
+	if !linked {
+		return fmt.Errorf("%w: how an order is paid is said of a business on Taskiem", ErrInvalid)
 	}
 	if how == stock.PayLater {
 		// Only a business the seller lets pay later (its terms, mirrored);
@@ -546,7 +554,7 @@ func payOf(now *bool, p stock.Pay, refund []byte) (*stock.Pay, error) {
 // now, or nothing is to be said of it. A new one of a buyer the seller does
 // not let pay later says so (NotGiven): accepting it, the seller lets it.
 func laterOf(o Order, terms, refund []byte) (*stock.Later, error) {
-	if o.Pay != nil || o.Delivery != nil || terms == nil && refund == nil && (o.OrderStatus != OrderReceived || o.PlacedBySeller) {
+	if o.Pay != nil || o.Delivery != nil || terms == nil && refund == nil && o.OrderStatus != OrderReceived {
 		return nil, nil
 	}
 	l := &stock.Later{NotGiven: terms == nil}

@@ -571,7 +571,10 @@ func (s *Server) purchaseAfter(w http.ResponseWriter, r *http.Request, id uuid.U
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		x, err = stock.PurchaseTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id, false)
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x)
 	}); err != nil {
 		s.purchaseFail(w, r, err)
 		return
@@ -839,8 +842,30 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 	// In the seller's own scope: its lines matched to its items (and its
 	// prices); accepted by itself where it set that for the link; and its
 	// order workflow started, as for any order.
+	s.orderArrived(ctx, told, s.matchTradeItems(ctx, told.Tenant, told.Order))
+	return nil
+}
+
+// readTradeOrder is a seller's order, in its scope; nil when it cannot be
+// read.
+func (s *Server) readTradeOrder(ctx context.Context, seller, id uuid.UUID) *links.Order {
+	var o links.Order
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		var err error
+		o, err = links.GetOrderTx(ctx, tx, id.String(), false)
+		return err
+	}); err != nil {
+		s.Logger.Warn("links: reading an order", "tenant", seller, "err", err)
+		return nil
+	}
+	return &o
+}
+
+// orderArrived is what a new order at the seller comes to: weighed against
+// the buyer's limit, accepted by itself where that is set, its workflow
+// started, and the seller's people told. o is nil when it could not be read.
+func (s *Server) orderArrived(ctx context.Context, told *links.Told, o *links.Order) {
 	seller := told.Tenant
-	o := s.matchTradeItems(ctx, seller, told.Order)
 	// Over the buyer's credit limit (L5), it waits: flagged, not accepted
 	// by itself. A check that could not be made is not a pass: the order
 	// waits for a person, and says so.
@@ -867,7 +892,6 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 		}
 	}
 	s.tellOrder(ctx, told, links.StepIn{Note: note})
-	return nil
 }
 
 // orderNews is an order's items and what they come to, as the seller is
@@ -1171,11 +1195,11 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 			if told.Event == "ordered" && pay != nil {
 				n = strings.TrimSpace(n + ". " + tr(l, "order.link.pays_now_note"))
 			}
-			body := strings.TrimSpace(tr(l, words, pay.args("from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
+			body := strings.TrimSpace(tr(l, words, pay.args(l, "from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
 			if pay.missingBack(told.Event) {
-				body += " " + tr(l, "order.link.missing_back_note", pay.args()...)
+				body += " " + tr(l, "order.link.missing_back_note", pay.args(l)...)
 			}
-			return tr(l, pay.title(words), pay.args("from", told.From, "reference", told.Reference)...), body
+			return tr(l, pay.title(words), pay.args(l, "from", told.From, "reference", told.Reference)...), body
 		}, func(l lang.Tag) []whatsapp.Button { return orderButtons(l, told) }, sent)
 		s.tellPayNowOther(ctx, told, pay)
 	})
@@ -1643,8 +1667,9 @@ func (s *Server) placeTradeOrder(w http.ResponseWriter, r *http.Request) {
 // treated (what a business buys §6): lines, in order, each a treatment
 // (null: as remembered or suggested), or items, in order, each one of our
 // items whose stock the line adds to; neither: every line as it is. A
-// line we had no memory of is remembered as confirmed. It is then
-// accepted on both sides.
+// line we had no memory of is remembered as confirmed. pay is how it is
+// paid, now or later: confirmed to be paid now it waits for its payment,
+// later it is accepted on both sides (links.ConfirmProposedTx).
 func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 	if !s.purchasesReady(w) {
 		return
@@ -1657,6 +1682,8 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Items []string            `json:"items"`
 		Lines []*stock.LineChoice `json:"lines"`
+		// Pay is now or later; unsaid, as any order nobody said it of.
+		Pay string `json:"pay"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -1702,14 +1729,20 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 				choices[i] = &stock.LineChoice{Treatment: l.Treatment, StockItemID: l.StockItemID, Uses: l.Uses, LabelID: x.Lines[i].LabelID}
 			}
 		}
-		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, choices, p.Actor(), actorOf(p))
+		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, choices, in.Pay, p.Actor(), actorOf(p))
 		return err
 	}); err != nil {
 		s.purchaseOrOrderFail(w, r, err)
 		return
 	}
-	s.acceptedByBuyer(r.Context(), told)
-	s.tellOrder(r.Context(), told, links.StepIn{})
+	if told.Event == "ordered" {
+		// Neither paid now nor within a limit: the seller answers it, as an
+		// order we placed ourselves.
+		s.orderArrived(r.Context(), told, s.readTradeOrder(r.Context(), told.Tenant, told.Order))
+	} else {
+		s.acceptedByBuyer(r.Context(), told)
+		s.tellOrder(r.Context(), told, links.StepIn{})
+	}
 	s.diaryChange(r.Context(), p, buyerStepWords("confirm", x.Reference, x.Supplier, x.TotalKobo))
 	s.purchaseAfter(w, r, id, nil)
 }

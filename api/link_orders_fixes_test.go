@@ -31,6 +31,7 @@ func TestLinkedOrderFixes(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const buyerOn = "+2348010000381"
 	w.bind(t, buyer, buyerOn)
 	w.say(t, buyerOn, "links")

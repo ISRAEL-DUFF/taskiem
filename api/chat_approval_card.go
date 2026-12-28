@@ -45,6 +45,9 @@ type TaskiemApproval struct {
 	// Order is the order it accepts or declines, on the shop's own order
 	// workflow, for a person who works the orders.
 	Order *TaskiemApprovalOrder `json:"order,omitempty"`
+	// Reorder is the orders it sends to suppliers, on an approval that
+	// carries them (chat_approval_reorder.go).
+	Reorder *TaskiemApprovalReorder `json:"reorder,omitempty"`
 }
 
 // TaskiemApprovalOrder is the order on an approval card.
@@ -173,6 +176,9 @@ func (s *Server) attachApprovalCards(ctx context.Context, tx pgx.Tx, p *Principa
 			}
 			if err == nil {
 				c.Subject = maskSubjectAccounts(opened)
+				if c.Reorder, err = reorderTx(ctx, tx, p, k.run, opened); err != nil {
+					return err
+				}
 			}
 		}
 		if shop && ref != "" && p.Can(PermOrders) && s.Orders != nil {

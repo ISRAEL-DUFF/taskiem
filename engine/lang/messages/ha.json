@@ -3004,6 +3004,50 @@
       "text": "Wannan buƙatar za ta ƙare {time}.",
       "reviewed": false
     },
+    "time.today": {
+      "text": "{time} yau",
+      "reviewed": false
+    },
+    "time.tomorrow": {
+      "text": "{time} gobe",
+      "reviewed": false
+    },
+    "wa.reorder.title": {
+      "text": "*A amince da waɗannan odoji?* {total}",
+      "reviewed": false
+    },
+    "wa.reorder.later": {
+      "text": "Biya daga baya: {terms}",
+      "reviewed": false
+    },
+    "wa.reorder.now": {
+      "text": "Za ku biya da zarar sun karɓa",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "Babu mai kawo {items}.",
+      "reviewed": false
+    },
+    "wa.reorder.expires": {
+      "text": "Zai ƙare {time}.",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "kwana 1",
+      "reviewed": false
+    },
+    "wa.pay.days": {
+      "text": "kwanaki {days}",
+      "reviewed": false
+    },
+    "wa.pay.left": {
+      "text": "saura {left}",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "babu iyaka",
+      "reviewed": false
+    },
     "wa.approval.level": {
       "text": "{env}, mataki {level} cikin {levels}",
       "reviewed": false
@@ -8691,6 +8735,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* ya tabbatar da oda {reference} da kuka tsara musu. An karɓe ta.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} sun tabbatar da {reference}: za su biya yanzu",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* sun tabbatar da odar {reference}, wadda kuka rubuta musu. Ku shirya ta idan sun biya. Suna da lokaci har {by}.",
       "reviewed": false
     },
     "order.link.message_title": {

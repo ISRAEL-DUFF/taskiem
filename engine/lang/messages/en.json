@@ -3349,6 +3349,61 @@
       "reviewed": true,
       "context": "An approval request's last line; {time} is Lagos time (12 Dec 19:59)"
     },
+    "time.today": {
+      "text": "{time} today",
+      "reviewed": true,
+      "context": "A clock time later today, inside a sentence: Pay by 13:24 today."
+    },
+    "time.tomorrow": {
+      "text": "{time} tomorrow",
+      "reviewed": true,
+      "context": "A clock time tomorrow, inside a sentence: Pay by 13:24 tomorrow."
+    },
+    "wa.reorder.title": {
+      "text": "*Approve these orders?* {total}",
+      "reviewed": true,
+      "context": "An approval request on WhatsApp or Telegram for orders a workflow is about to send to suppliers; {total} is what they come to."
+    },
+    "wa.reorder.later": {
+      "text": "Pay later: {terms}",
+      "reviewed": true,
+      "context": "How one of the orders is paid: on credit. {terms} is like: 14 days, ₦620,000 left."
+    },
+    "wa.reorder.now": {
+      "text": "You pay once they accept",
+      "reviewed": true,
+      "context": "How one of the orders is paid: as soon as the supplier accepts it."
+    },
+    "wa.reorder.none": {
+      "text": "No supplier for {items}.",
+      "reviewed": true,
+      "context": "Things that are low which no supplier on Taskiem sells to the business."
+    },
+    "wa.reorder.expires": {
+      "text": "Expires {time}.",
+      "reviewed": true,
+      "context": "When the approval request ends; {time} is like: 08:00 tomorrow."
+    },
+    "wa.pay.day": {
+      "text": "1 day",
+      "reviewed": true,
+      "context": "How long the business has to pay: one day."
+    },
+    "wa.pay.days": {
+      "text": "{days} days",
+      "reviewed": true,
+      "context": "How long the business has to pay."
+    },
+    "wa.pay.left": {
+      "text": "{left} left",
+      "reviewed": true,
+      "context": "What is left of the credit limit a supplier gives the business."
+    },
+    "wa.pay.no_limit": {
+      "text": "no limit",
+      "reviewed": true,
+      "context": "The supplier set no credit limit for the business."
+    },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
       "reviewed": true,
@@ -10238,6 +10293,16 @@
       "text": "*{from}* confirmed order {reference}, which you drafted for them. It is accepted.",
       "reviewed": true,
       "context": "A linked buyer confirmed an order the seller drafted for it"
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} confirmed {reference}: they pay next",
+      "reviewed": true,
+      "context": "Notification title: a linked buyer confirmed an order the seller drafted for it, and pays for it now"
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* confirmed order {reference}, which you drafted for them. Prepare it once they pay. They have until {by}.",
+      "reviewed": true,
+      "context": "A linked buyer confirmed an order the seller drafted for it; the seller prepares it only once it is paid"
     },
     "order.link.message_title": {
       "text": "{from} about {reference}",

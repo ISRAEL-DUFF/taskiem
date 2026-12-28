@@ -112,7 +112,7 @@ func TestLinkCredit(t *testing.T) {
 		t.Helper()
 		id := buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": sup, "lines": []any{map[string]any{"item_id": rice, "quantity": n}}},
 			"Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
-		ref := buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+		ref := buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", map[string]any{"pay": "later"})["purchase"].(map[string]any)["reference"].(string)
 		drainLinked(t, w.world)
 		return ref
 	}
@@ -338,7 +338,7 @@ func (c *creditWorld) send(t *testing.T, key string, n int) string {
 	t.Helper()
 	id := c.buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": c.sup, "lines": []any{map[string]any{"item_id": c.rice, "quantity": n}}},
 		"Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
-	return c.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	return c.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", map[string]any{"pay": "later"})["purchase"].(map[string]any)["reference"].(string)
 }
 
 func (c *creditWorld) trade(t *testing.T, ref string) map[string]any {

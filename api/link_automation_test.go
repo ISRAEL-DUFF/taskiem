@@ -56,6 +56,7 @@ func TestLinkAutomation(t *testing.T) {
 		return []map[string]any{{"name": "Wema Bank Plc", "code": "035"}}, nil
 	}
 	seller, buyer, sellerID, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	other := w.tenant(t, "Bystander Ltd", "b@bills.test")
 	otherID := tenantOf(t, other)
 
@@ -291,10 +292,12 @@ func TestLinkAutomation(t *testing.T) {
 	}
 
 	// An order over the customer's credit limit is not accepted by a run:
-	// the seller's workflow fails plainly, and a person accepts it.
-	seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"credit_limit_kobo": 100})
+	// the seller's workflow fails plainly, and a person accepts it. (The
+	// limit came after it was sent to be paid later; one over it when it is
+	// sent is paid now instead.)
 	buyer.must(201, "POST", "/v1/workflows/"+buyerWF+"/runs", map[string]any{"input": map[string]any{}})
 	w.env.Drain(t)
+	seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"credit_limit_kobo": 100})
 	drainLinked(t, w.world)
 	w.env.Drain(t)
 	drainLinked(t, w.world)
@@ -323,6 +326,7 @@ func TestLinkPlaceOrderRetry(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	buyer.must(200, "POST", "/v1/stock/setup", nil)
 	buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice", "quantity": 3, "unit": "bag", "cost_kobo": 4000000}, "Idempotency-Key", "r")
 	seller.must(200, "POST", "/v1/stock/setup", nil)

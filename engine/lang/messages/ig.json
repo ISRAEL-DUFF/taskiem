@@ -3003,6 +3003,50 @@
       "text": "Arịrịọ a ga-agwụ {time}.",
       "reviewed": false
     },
+    "time.today": {
+      "text": "{time} taa",
+      "reviewed": false
+    },
+    "time.tomorrow": {
+      "text": "{time} echi",
+      "reviewed": false
+    },
+    "wa.reorder.title": {
+      "text": "*Kwado ọda ndị a?* {total}",
+      "reviewed": false
+    },
+    "wa.reorder.later": {
+      "text": "Kwụọ ma emechaa: {terms}",
+      "reviewed": false
+    },
+    "wa.reorder.now": {
+      "text": "Ị ga-akwụ mgbe ha nabatara",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "Enweghị onye na-eweta {items}.",
+      "reviewed": false
+    },
+    "wa.reorder.expires": {
+      "text": "Ọ ga-agwụ {time}.",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "ụbọchị 1",
+      "reviewed": false
+    },
+    "wa.pay.days": {
+      "text": "ụbọchị {days}",
+      "reviewed": false
+    },
+    "wa.pay.left": {
+      "text": "{left} fọdụrụ",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "enweghị oke",
+      "reviewed": false
+    },
     "wa.approval.level": {
       "text": "{env}, ọkwa {level} n'ime {levels}",
       "reviewed": false
@@ -8690,6 +8734,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* kwenyere iwu {reference} unu deere ha. A nabatala ya.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} kwadoro {reference}: ha ga-akwụ ụgwọ ugbu a",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* kwadoro ọda {reference}, nke ị deere ha. Kwadebe ya mgbe ha kwụrụ ụgwọ. Ha nwere ruo {by}.",
       "reviewed": false
     },
     "order.link.message_title": {

@@ -33,6 +33,17 @@ func (w *payNowWorld) offered() map[string]any {
 	return w.buyer.must(200, "GET", "/v1/supplier-prices/"+w.link+"/checkout", nil)["pay"].(map[string]any)
 }
 
+// notGiven places an order to be paid later and then stops the buyer paying
+// later: one the seller has not agreed to pay later any more. The switch is
+// off while it goes.
+func (w *payNowWorld) notGiven(back map[string]any) (id, ref string) {
+	w.t.Helper()
+	w.give(200, map[string]any{"pay_later": true, "no_limit": true})
+	id, ref = w.order("later")
+	w.give(200, back)
+	return id, ref
+}
+
 func laterOf(x map[string]any) map[string]any {
 	m, _ := x["later"].(map[string]any)
 	if m == nil {
@@ -115,8 +126,8 @@ func TestPayLaterGiven(t *testing.T) {
 	w.srv.WaitBackground()
 	w.check("taken by itself", w.sellers(overRef)["status"] == "accepted" && w.buyers(over)["seller_status"] == "accepted", w.sellers(overRef))
 
-	// Stopped: what is owed stays as agreed, a new order pays now, and one
-	// not saying (an app from before) waits for the seller.
+	// Stopped: what is owed stays as agreed, a new order pays now, also one
+	// not saying (an app from before); one sent before waits for the seller.
 	w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/dispatched", nil)
 	w.deliver(ref, 20)
 	w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/all-came", nil)
@@ -132,13 +143,20 @@ func TestPayLaterGiven(t *testing.T) {
 	w.mirrored()
 	st := w.buyer.must(200, "GET", "/v1/links/"+w.link+"/statement", nil)["we_owe"].(map[string]any)
 	w.check("no limit on the statement", st["credit_limit_kobo"] == nil && st["terms_days"] == nil && st["owed_kobo"] == float64(5600000), st)
-	_, old := w.order("")
-	w.check("an older app's waits", w.sellers(old)["status"] == "received" && waitsOf(w.sellers(old))["why"] == "later", w.sellers(old))
+	_, older := w.order("")
+	w.check("an older app's is paid once accepted", w.sellers(older)["status"] == "awaiting_payment", w.sellers(older))
+	w.byItself(false)
+	w.give(200, map[string]any{"pay_later": true})
+	_, old := w.order("later")
+	w.give(200, map[string]any{"pay_later": false})
+	w.byItself(true)
+	drainLinked(t, w.world)
+	w.check("one sent before it was stopped waits", w.sellers(old)["status"] == "received" && waitsOf(w.sellers(old))["why"] == "later", w.sellers(old))
 
 	// Given again: only what it was, unless said.
 	tr = w.give(200, map[string]any{"pay_later": true})
 	w.check("again", tr["pay_later"] == true && tr["credit_limit_kobo"] == float64(20000000), tr)
-	w.check("the older app's is taken", w.sellers(old)["status"] == "accepted", w.sellers(old))
+	w.check("the one that waited is taken", w.sellers(old)["status"] == "accepted", w.sellers(old))
 }
 
 // A limit taken away while an order waits over it: it only waits for the
@@ -461,7 +479,7 @@ func TestMissingItemsPaidTwoWays(t *testing.T) {
 // before it accepts.
 func TestPayLaterNotGivenIsSaid(t *testing.T) {
 	w := newPayNowWorld(t, true)
-	_, ref := w.order("")
+	_, ref := w.notGiven(map[string]any{"pay_later": false})
 	w.check("said", laterOf(w.sellers(ref))["not_given"] == true, w.sellers(ref))
 	w.accept(ref)
 	w.check("not once accepted", w.sellers(ref)["later"] == nil, w.sellers(ref))

@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -50,18 +49,15 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var c links.Checkout
 	var d links.DeliverTo
-	var later *links.PayLater
-	now := false
+	var pay stock.PayWays
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if c, err = links.SellerCheckoutTx(r.Context(), tx, p.TenantID, link); err != nil {
 			return err
 		}
-		if later, err = links.PayLaterTx(r.Context(), tx, p.TenantID, link); err != nil {
-			return err
-		}
-		// Paid now through its bill, which only a business using Money gets.
-		if now, err = areas.Enabled(r.Context(), tx, p.TenantID, areas.Money); err != nil {
+		// Right after it is accepted, or on the seller's terms, where it
+		// lets the business pay later.
+		if pay, err = stock.PayWaysTx(r.Context(), tx, p.TenantID, link); err != nil {
 			return err
 		}
 		d, err = links.DeliverToTx(r.Context(), tx, s.Vault, p.TenantID)
@@ -107,12 +103,6 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 		if len(c.Places) > 1 {
 			out[i].From = from[strings.ToLower(z.Name)]
 		}
-	}
-	// How it can be paid: right after it is accepted, or on the seller's
-	// terms, where it lets the business pay later.
-	pay := map[string]any{"now": now}
-	if later != nil {
-		pay["later"] = later
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"pickup": c.Pickup, "delivery": c.Delivery, "zones": out, "pickup_places": places,
 		"deliver_to": map[string]any{"address": d.Address, "phone": d.Phone},
