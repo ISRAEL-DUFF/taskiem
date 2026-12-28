@@ -476,7 +476,8 @@ test("V2: several things in one, a question answered, the names", async ({ page 
   );
   await expect(page.getByRole("list", { name: "The recording" })).toContainText("A sound file of all 2 things said in it");
   await page.getByRole("button", { name: "Save the recording" }).click();
-  await expect(page.locator("div.error", { hasText: "The recording is no longer kept." })).toBeVisible();
+  // Beside the button, and in a toast too when that is off the screen.
+  await expect(page.getByText("The recording is no longer kept.").first()).toBeVisible();
   fails = false;
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save the recording" }).click();

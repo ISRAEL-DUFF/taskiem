@@ -232,7 +232,7 @@ Work through these in order. Each is a few minutes.
 | --- | --- |
 | `sudo taskiem-vps status` | Release, last upgrade and backup, services, problems |
 | `sudo taskiem-vps update --now` | Upgrade to the newest staging release now |
-| `sudo taskiem-vps rollback` | Back to the release before |
+| `sudo taskiem-vps rollback` | Back to the release before, until a newer one is published |
 | `sudo taskiem-vps logs [taskiem\|taskiem-public\|taskiem-mail\|caddy\|openbao\|clamav]` | Follow logs |
 | `sudo taskiem-vps owner-reset` | Email the owner a new set-your-password link |
 | `sudo taskiem-vps backup` | Back up now |

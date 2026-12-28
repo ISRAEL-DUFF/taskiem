@@ -614,7 +614,11 @@ jobs:
         run: |
           docker tag taskiem:ci taskiem:ci-next
           printf 'FROM taskiem:ci\nENTRYPOINT ["/taskiem", "no-such-command"]\n' | docker build -t taskiem:broken -
-          PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres taskiem_ci
+          # Owned by a login with CREATEROLE and nothing more, as a Xenibase
+          # project's database is: never a superuser, who may do anything.
+          export PGPASSWORD=postgres
+          psql -h 127.0.0.1 -U postgres -qc "CREATE ROLE taskiem_ci_owner LOGIN CREATEROLE PASSWORD 'owner'"
+          createdb -h 127.0.0.1 -U postgres -O taskiem_ci_owner taskiem_ci
       - name: A sudo that keeps this job's settings
         # The runner's sudo (sudo-rs) refuses -E, so the TASKIEM_VPS_*
         # settings are handed over by name; arguments such as
@@ -640,7 +644,7 @@ jobs:
       - name: Install
         run: |
           # The runner's own address: Taskiem's containers reach Postgres as a server reaches its database host.
-          export TASKIEM_VPS_DATABASE_URL="postgres://postgres:postgres@$(hostname -I | awk '{print $1}'):5432/taskiem_ci?sslmode=disable"
+          export TASKIEM_VPS_DATABASE_URL="postgres://taskiem_ci_owner:owner@$(hostname -I | awk '{print $1}'):5432/taskiem_ci?sslmode=disable"
           sudo-vps bash deploy/vm/install.sh 2>&1 | tee install.log
       - name: Installed, healthy, owner created
         run: |
@@ -713,6 +717,9 @@ jobs:
           sudo-vps taskiem-vps rollback
           test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           curl -fsk https://localhost/readyz
+          # The timer does not undo the rollback.
+          sudo-vps TASKIEM_VPS_IMAGE_OVERRIDE=taskiem:ci-next taskiem-vps update --auto
+          test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           sudo-vps taskiem-vps status
       - name: Disaster and restore from the backup and the recovery sheet
         run: |
