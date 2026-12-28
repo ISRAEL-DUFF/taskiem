@@ -98,7 +98,7 @@ func (s *Server) listInvoices(w http.ResponseWriter, r *http.Request) {
 	offset, _ := strconv.Atoi(r.URL.Query().Get("offset"))
 	status, kind := r.URL.Query().Get("status"), r.URL.Query().Get("kind")
 	switch status {
-	case "", "draft", "recorded", "sent", "part_paid", "paid", "overdue", "void":
+	case "", "draft", "recorded", "sent", "awaiting_payment", "part_paid", "paid", "overdue", "void":
 	default:
 		s.fail(w, r, fmt.Errorf("%w: unknown status %q", errBadRequest, status))
 		return

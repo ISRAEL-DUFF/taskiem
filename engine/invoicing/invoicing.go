@@ -122,6 +122,9 @@ type Draft struct {
 	// Order is the order the invoice is made from ("Invoice this order",
 	// api/sales.go): set by the caller, never from a request's body.
 	Order *uuid.UUID `json:"-"`
+	// PayBy makes it the invoice of an order to be paid now (business
+	// links, paynow.go): awaiting its payment until then, never a debt.
+	PayBy *time.Time `json:"-"`
 }
 
 // Invoice is an invoice as the business sees it, the customer opened.
@@ -151,10 +154,14 @@ type Invoice struct {
 	VoidReason string     `json:"void_reason,omitempty"`
 	// Disputed: a linked buyer queried it (its bill); oldest-first
 	// matching passes over it (docs/spec/business-links.md §8).
-	Disputed  bool      `json:"disputed,omitempty"`
-	CreatedBy string    `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	Payments  []Payment `json:"payments,omitempty"`
+	Disputed bool `json:"disputed,omitempty"`
+	// PayBy: the invoice of a linked business's order to be paid now
+	// (awaiting_payment until it is paid): not paid by then, it and the
+	// order are cancelled. It is never counted owed, and never reminded.
+	PayBy     *time.Time `json:"pay_by,omitempty"`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	Payments  []Payment  `json:"payments,omitempty"`
 	// Amendments are the changes made to it after it was sent, each also
 	// a line (amendments.go).
 	Amendments []Amendment `json:"amendments,omitempty"`
@@ -311,6 +318,11 @@ type Invoices struct {
 	// went back: the receipt is voided. Nil: nothing.
 	Counted func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k Counted, p PaymentIn) error
 	Undone  func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, part uuid.UUID, by string) error
+	// Late, when set, is told in the transaction of money that came for a
+	// void invoice, not counted: the order of a linked business it paid,
+	// cancelled meanwhile, gives it back (engine/links, LateMoneyTx). It
+	// reports whether it did; else the money is left for a person.
+	Late func(ctx context.Context, tx pgx.Tx, tenant, invoice, entry uuid.UUID) (bool, error)
 	// FamilyLink, when set, mints a school family's page link for an
 	// invoice (docs/schools.md#the-family-page), "" for an invoice that is
 	// not a school's: a school's invoice is sent with that link in place
@@ -419,14 +431,14 @@ func nextNumber(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, Setti
 
 const cols = `id, number, status, customer, subject_id, lines, total_kobo, paid_kobo, currency, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),
 	COALESCE(note, ''), connection, fee_paid_by, allow_part_payments, sent_at, paid_at, voided_at, COALESCE(void_reason, ''), created_by, created_at, page_token, customer_id,
-	kind, recorded_at, disputed, COALESCE(to_char(due_time, 'HH24:MI'), '')`
+	kind, recorded_at, disputed, COALESCE(to_char(due_time, 'HH24:MI'), ''), pay_by`
 
 func scan(r pgx.Row) (Invoice, error) {
 	var x Invoice
 	var cust, lines, token []byte
 	err := r.Scan(&x.ID, &x.Number, &x.Status, &cust, &x.subject, &lines, &x.TotalKobo, &x.PaidKobo, &x.Currency, &x.DueOn,
 		&x.Note, &x.Connection, &x.FeePaidBy, &x.AllowPartPayments, &x.SentAt, &x.PaidAt, &x.VoidedAt, &x.VoidReason, &x.CreatedBy, &x.CreatedAt, &token, &x.customerID,
-		&x.Kind, &x.RecordedAt, &x.Disputed, &x.DueTime)
+		&x.Kind, &x.RecordedAt, &x.Disputed, &x.DueTime, &x.PayBy)
 	if err != nil {
 		return x, err
 	}
@@ -723,7 +735,7 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return Invoice{}, err
 	}
-	if d.DueOn == "" && d.Customer.Key != "" && s.DueFor != nil {
+	if d.DueOn == "" && d.PayBy == nil && d.Customer.Key != "" && s.DueFor != nil {
 		if d.DueOn, err = s.DueFor(ctx, tx, tenant, d.Customer.Key); err != nil {
 			return Invoice{}, err
 		}
@@ -755,9 +767,9 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	linesRaw, _ := json.Marshal(lines)
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id, due_time)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17::time)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order, nullable(d.DueTime)); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id, due_time, pay_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17::time, $18)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order, nullable(d.DueTime), d.PayBy); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -829,6 +841,18 @@ func (s *Invoices) Void(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNu
 		return cur, nil
 	case "paid":
 		return Invoice{}, fmt.Errorf("%w: invoice %s is paid; refund the customer instead", ErrState, cur.Number)
+	case "awaiting_payment":
+		// A linked business's order still to be paid is cancelled itself,
+		// its invoice with it: the invoice alone gone, it could never be paid.
+		var order string
+		err := tx.QueryRow(ctx, `SELECT o.purchase_reference FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND s.status = 'awaiting_payment'`, tenant, cur.ID).Scan(&order)
+		if err == nil {
+			return Invoice{}, fmt.Errorf("%w: invoice %s is for order %s, not paid yet; cancel the order instead", ErrState, cur.Number, order)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return Invoice{}, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET voided_at = now(), void_reason = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 		tenant, cur.ID, reason); err != nil {

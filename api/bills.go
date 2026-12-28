@@ -434,7 +434,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			return err
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
-			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, PayBy: x.PayBy, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
 		// The buyer's purchase order it was raised for, when it was (sales).
 		var purchase uuid.UUID
 		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
@@ -531,7 +531,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			s.billCards(ctx, link, seller, buyer, bill.Reference, transferTold, false, &paid, "")
 		})
 	}
-	if created {
+	if created && bill.PayBy == nil {
 		s.background(ctx, "bill arrived", func(ctx context.Context) {
 			amount := bill.AmountKobo
 			card := s.billCards(ctx, link, seller, buyer, bill.Reference, "bill", true, &amount, "")

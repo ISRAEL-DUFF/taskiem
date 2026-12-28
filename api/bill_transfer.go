@@ -210,7 +210,7 @@ func (s *Server) billView(ctx context.Context, tx pgx.Tx, p *Principal, b links.
 	if out.Transfer != nil && out.Transfer.State == "paid" {
 		// The same seller's next bill to pay: "Pay the next one".
 		var next uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT id FROM bills WHERE supplier_tenant = $1 AND id <> $2 AND NOT voided AND NOT disputed AND paid_kobo < amount_kobo
+		err := tx.QueryRow(ctx, `SELECT id FROM bills WHERE supplier_tenant = $1 AND id <> $2 AND NOT voided AND NOT disputed AND paid_kobo < amount_kobo AND pay_by IS NULL
 			ORDER BY due_on NULLS LAST, created_at LIMIT 1`, b.Supplier, b.ID).Scan(&next)
 		if err == nil {
 			out.Transfer.Next = next.String()

@@ -8464,6 +8464,138 @@
       "text": "*{from}* kwenyere ọnụ ọgụgụ unu nke ihe rutere n'iwu {reference}.",
       "reviewed": false
     },
+    "order.link.to_pay_title": {
+      "text": "{from} nabatara {reference}: kwụọ ụgwọ ya ugbu a",
+      "reviewed": false
+    },
+    "order.link.to_pay": {
+      "text": "*{from}* nabatara ọda gị {reference}. Kwụọ {amount} tupu {by}, ma ọ bụghị ya ọda ahụ ga-akagbu onwe ya.",
+      "reviewed": false
+    },
+    "order.link.pays_now_note": {
+      "text": "Ha ga-akwụ ụgwọ ozugbo ị nabatara.",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay_title": {
+      "text": "Anabatala {reference} sitere na {from}: ha ga-akwụ ụgwọ ugbu a",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay": {
+      "text": "Anabatala ọda {reference} sitere na *{from}* n'onwe ya: {note}. Kwadebe ya mgbe ha kwụrụ ụgwọ. Ha nwere ruo {by}.",
+      "reviewed": false
+    },
+    "order.link.paid_title": {
+      "text": "{from} na-akwadebe {reference}",
+      "reviewed": false
+    },
+    "order.link.paid": {
+      "text": "*{from}* enwetala {amount} gị maka ọda {reference} ma na-akwadebe ya.",
+      "reviewed": false
+    },
+    "order.link.paid_seller_title": {
+      "text": "{from} akwụọla ụgwọ {reference}",
+      "reviewed": false
+    },
+    "order.link.paid_seller": {
+      "text": "*{from}* akwụọla {amount} maka ọda {reference}. Ị nwere ike ịkwadebe ya ugbu a.",
+      "reviewed": false
+    },
+    "order.link.unpaid_title": {
+      "text": "{from} akwụghị ụgwọ {reference} n'oge",
+      "reviewed": false
+    },
+    "order.link.unpaid": {
+      "text": "*{from}* akwụghị ụgwọ ọda {reference} n'oge, ya mere akagburu ya. Ihe i debere maka ya alaghachila na ngwahịa gị.",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer_title": {
+      "text": "Akwụghị ụgwọ {reference} n'oge",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer": {
+      "text": "Akwụghị ụgwọ ọda gị {reference} nye *{from}* n'oge, ya mere akagburu ya. Onweghị onye ji ụgwọ.",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay_title": {
+      "text": "{from} kagburu {reference}",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay": {
+      "text": "*{from}* kagburu ọda {reference} tupu ha akwụọ ụgwọ. Ihe i debere maka ya alaghachila na ngwahịa gị.",
+      "reviewed": false
+    },
+    "order.link.cancel_agreed_paid": {
+      "text": "*{from}* kwetara ịkagbu ọda gị {reference}. {amount} na-alọghachikwute gị.",
+      "reviewed": false
+    },
+    "order.link.cancel_paid": {
+      "text": "*{from}* kagburu ọda gị {reference}. {amount} na-alọghachikwute gị. {note}",
+      "reviewed": false
+    },
+    "order.link.refund_due_title": {
+      "text": "Ego gị maka {reference} na-alọghachi",
+      "reviewed": false
+    },
+    "order.link.refund_due": {
+      "text": "Ị kwụrụ *{from}* {amount} maka ọda {reference} mgbe akagburu ya. Ego ahụ na-alọghachikwute gị.",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller_title": {
+      "text": "{from} kwụrụ ụgwọ {reference} mgbe akagburu ya",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller": {
+      "text": "*{from}* kwụrụ {amount} maka ọda {reference} mgbe akagburu ya. Ego ahụ na-alaghachikwuru ha.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_title": {
+      "text": "{from} ga-ezighachi gị ego {reference}",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand": {
+      "text": "*{from}* ga-ezighachi {amount} ị kwụrụ maka ọda {reference}. Nye ha akaụntụ ha ga-eziga ya.",
+      "reviewed": false
+    },
+    "order.link.refunded_title": {
+      "text": "{amount} alọghachila na wallet gị",
+      "reviewed": false
+    },
+    "order.link.refunded": {
+      "text": "*{from}* kagburu ọda {reference}, {amount} ị kwụrụ alọghachila na wallet Taskiem gị.",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand_title": {
+      "text": "{from} ezighachila ego gị maka {reference}",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand": {
+      "text": "*{from}* sị na ha ezighachila {amount} ị kwụrụ maka ọda {reference}. Gwa ha ma ọ bụrụ na o ruteghị.",
+      "reviewed": false
+    },
+    "order.link.refunded_seller_title": {
+      "text": "{amount} alaghachikwurula {from}",
+      "reviewed": false
+    },
+    "order.link.refunded_seller": {
+      "text": "{amount} *{from}* kwụrụ maka ọda {reference} esila na wallet gị laghachikwuru ha.",
+      "reviewed": false
+    },
+    "order.link.refund_short_title": {
+      "text": "Tinye {short} ka e nyeghachi {to} ego ha",
+      "reviewed": false
+    },
+    "order.link.refund_short": {
+      "text": "Ị kagburu ọda {reference}, {amount} ga-alaghachikwuru *{to}*. Tinye {short} na wallet gị, nkwụghachi ahụ ga-aga n'onwe ya.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_title": {
+      "text": "Zighachi {to} {amount}",
+      "reviewed": false
+    },
+    "order.link.refund_to_send": {
+      "text": "Ị kagburu ọda {reference}, *{to}* kwụrụ {amount} maka ya. Taskiem enweghị ike iziga ya site na wallet gị gaa na nke ha, ya mere zighachi ya n'onwe gị, wee kaa akara na e zighachiela ya.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Nabata",
       "reviewed": false

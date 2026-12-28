@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // The conversation (L3, docs/spec/business-links.md §5.5, §8): what two
@@ -51,6 +52,9 @@ type DocCard struct {
 	// WasKobo is what a deal's prices are against: the lines at the
 	// seller's own prices (chat tools phase 7), when more than Amount.
 	WasKobo *int64 `json:"was_kobo,omitempty"`
+	// Pay is how an order's card is paid, when the buyer chose to pay now,
+	// as this side saw it then (paynow.go).
+	Pay *stock.Pay `json:"pay,omitempty"`
 	// Deal is the deal as it stood when the card was posted (phase 7):
 	// its steps, newest last, and when it lapses.
 	Deal *DealCard `json:"deal,omitempty"`

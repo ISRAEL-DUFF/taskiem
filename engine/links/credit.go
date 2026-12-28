@@ -35,7 +35,7 @@ func OpenBalanceTx(ctx context.Context, tx pgx.Tx, seller, buyer, link uuid.UUID
 		return 0, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.total_kobo), 0)::bigint FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
-		WHERE o.tenant_id = $1 AND o.link_id = $2 AND o.invoice_id IS NULL AND s.status = ANY ($3)`, seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
+		WHERE o.tenant_id = $1 AND o.link_id = $2 AND o.invoice_id IS NULL AND o.pay IS DISTINCT FROM 'now' AND s.status = ANY ($3)`, seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
 		return 0, err
 	}
 	return invoices + orders, nil
@@ -82,7 +82,7 @@ func CreditCheckTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref string)
 		return o, Credit{}, err
 	}
 	c := Credit{}
-	if o.Status == OrderReceived && limit != nil {
+	if o.Status == OrderReceived && limit != nil && o.Pay == nil { // paid now, it is never owed
 		c.LimitKobo = *limit
 		if c.BalanceKobo, err = OpenBalanceTx(ctx, tx, seller, o.Buyer, o.LinkID); err != nil {
 			return o, c, err
@@ -205,7 +205,7 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 
 	// What we owe them: their open bills to us, and the terms they give us.
 	rows, err = tx.Query(ctx, `SELECT id, reference, status, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), disputed, created_at
-		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided ORDER BY due_on NULLS LAST, due_time NULLS LAST, reference`, tenant, link)
+		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL ORDER BY due_on NULLS LAST, due_time NULLS LAST, reference`, tenant, link)
 	if err != nil {
 		return st, err
 	}
@@ -240,15 +240,41 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 func OwedBalanceTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (int64, error) {
 	var bills, orders int64
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint FROM bills
-		WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided`, buyer, link).Scan(&bills); err != nil {
+		WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL`, buyer, link).Scan(&bills); err != nil {
 		return 0, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_kobo), 0)::bigint FROM purchase_orders
-		WHERE tenant_id = $1 AND link_id = $2 AND invoiced_at IS NULL AND status <> 'cancelled' AND seller_status = ANY ($3)`,
+		WHERE tenant_id = $1 AND link_id = $2 AND invoiced_at IS NULL AND pay IS DISTINCT FROM 'now' AND status <> 'cancelled' AND seller_status = ANY ($3)`,
 		buyer, link, []string{OrderAccepted, OrderReady, OrderDispatched, OrderDelivered}).Scan(&orders); err != nil {
 		return 0, err
 	}
 	return bills + orders, nil
+}
+
+// PayLater is what the business in scope may still take on a linked
+// supplier's terms: the days it has to pay, and what is left of its limit
+// (nil, none set).
+type PayLater struct {
+	TermsDays *int   `json:"terms_days,omitempty"`
+	LimitKobo *int64 `json:"limit_kobo,omitempty"`
+	LeftKobo  *int64 `json:"left_kobo,omitempty"`
+}
+
+// PayLaterTx reads the terms the supplier on link gives the business in
+// scope, as it mirrors them, and what is left of them now.
+func PayLaterTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (PayLater, error) {
+	var p PayLater
+	err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM supplier_terms WHERE tenant_id = $1 AND link_id = $2`, buyer, link).Scan(&p.TermsDays, &p.LimitKobo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PayLater{}, nil
+	}
+	if err != nil || p.LimitKobo == nil {
+		return p, err
+	}
+	owed, err := OwedBalanceTx(ctx, tx, buyer, link)
+	left := max(*p.LimitKobo-owed, 0)
+	p.LeftKobo = &left
+	return p, err
 }
 
 var lagos = func() *time.Location {

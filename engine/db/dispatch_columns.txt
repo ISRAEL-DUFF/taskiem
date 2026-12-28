@@ -367,6 +367,7 @@ customer_invoices.note
 customer_invoices.number
 customer_invoices.page_token
 customer_invoices.page_token_hash
+customer_invoices.pay_by
 customer_invoices.paid_at
 customer_invoices.paid_kobo
 customer_invoices.recorded_at

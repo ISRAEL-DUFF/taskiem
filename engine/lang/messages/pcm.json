@@ -8714,6 +8714,138 @@
       "text": "*{from}* agree with your count of wetin land for order {reference}.",
       "reviewed": false
     },
+    "order.link.to_pay_title": {
+      "text": "{from} accept {reference}: pay for am now",
+      "reviewed": false
+    },
+    "order.link.to_pay": {
+      "text": "*{from}* accept your order {reference}. Pay {amount} before {by}, or the order go cancel by itself.",
+      "reviewed": false
+    },
+    "order.link.pays_now_note": {
+      "text": "Dem go pay once you accept.",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay_title": {
+      "text": "We don accept {reference} from {from}: dem go pay next",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay": {
+      "text": "Order {reference} from *{from}* don accept by itself: {note}. Prepare am once dem pay. Dem get till {by}.",
+      "reviewed": false
+    },
+    "order.link.paid_title": {
+      "text": "{from} dey prepare {reference}",
+      "reviewed": false
+    },
+    "order.link.paid": {
+      "text": "*{from}* don get your {amount} for order {reference} and dem dey prepare am.",
+      "reviewed": false
+    },
+    "order.link.paid_seller_title": {
+      "text": "{from} don pay for {reference}",
+      "reviewed": false
+    },
+    "order.link.paid_seller": {
+      "text": "*{from}* don pay {amount} for order {reference}. You fit prepare am now.",
+      "reviewed": false
+    },
+    "order.link.unpaid_title": {
+      "text": "{from} no pay for {reference} on time",
+      "reviewed": false
+    },
+    "order.link.unpaid": {
+      "text": "*{from}* no pay for order {reference} on time, so e don cancel. Wetin you keep for am don return to your stock.",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer_title": {
+      "text": "You no pay for {reference} on time",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer": {
+      "text": "Your order {reference} to *{from}* no get payment on time, so e don cancel. Nobody owe anything.",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay_title": {
+      "text": "{from} cancel {reference}",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay": {
+      "text": "*{from}* cancel order {reference} before dem pay. Wetin you keep for am don return to your stock.",
+      "reviewed": false
+    },
+    "order.link.cancel_agreed_paid": {
+      "text": "*{from}* agree to cancel your order {reference}. {amount} dey come back to you.",
+      "reviewed": false
+    },
+    "order.link.cancel_paid": {
+      "text": "*{from}* cancel your order {reference}. {amount} dey come back to you. {note}",
+      "reviewed": false
+    },
+    "order.link.refund_due_title": {
+      "text": "Your money for {reference} dey come back",
+      "reviewed": false
+    },
+    "order.link.refund_due": {
+      "text": "You pay *{from}* {amount} for order {reference} after e don cancel. The money dey come back to you.",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller_title": {
+      "text": "{from} pay for {reference} after e don cancel",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller": {
+      "text": "*{from}* pay {amount} for order {reference} after e don cancel. The money dey go back to them.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_title": {
+      "text": "{from} go send your money for {reference} back",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand": {
+      "text": "*{from}* go send back the {amount} wey you pay for order {reference}. Give dem account wey dem go send am to.",
+      "reviewed": false
+    },
+    "order.link.refunded_title": {
+      "text": "{amount} don enter your wallet back",
+      "reviewed": false
+    },
+    "order.link.refunded": {
+      "text": "*{from}* cancel order {reference}, and the {amount} wey you pay don return to your Taskiem wallet.",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand_title": {
+      "text": "{from} don send your money for {reference} back",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand": {
+      "text": "*{from}* say dem don send back the {amount} wey you pay for order {reference}. Tell dem if e never come.",
+      "reviewed": false
+    },
+    "order.link.refunded_seller_title": {
+      "text": "{amount} don go back to {from}",
+      "reviewed": false
+    },
+    "order.link.refunded_seller": {
+      "text": "The {amount} wey *{from}* pay for order {reference} don go back to them from your wallet.",
+      "reviewed": false
+    },
+    "order.link.refund_short_title": {
+      "text": "Add {short} make {to} get their refund",
+      "reviewed": false
+    },
+    "order.link.refund_short": {
+      "text": "You cancel order {reference}, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_title": {
+      "text": "Abeg send {amount} back to {to}",
+      "reviewed": false
+    },
+    "order.link.refund_to_send": {
+      "text": "You cancel order {reference}, and *{to}* pay {amount} for am. Taskiem no fit send am from your wallet to their own, so send am back yourself, then mark the order refunded.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Accept",
       "reviewed": false,

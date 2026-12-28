@@ -398,7 +398,7 @@ func (m *Matcher) suggest(ctx context.Context, tenant uuid.UUID, e *entry) error
 		}
 		sort.Strings(payers)
 		payers = payers[:min(len(payers), 50)]
-		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
+		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND status IN ('recorded', 'sent', 'part_paid', 'overdue', 'awaiting_payment')
 			ORDER BY COALESCE(sent_at, recorded_at) DESC LIMIT 500`, tenant)
 		if err != nil {
 			return err

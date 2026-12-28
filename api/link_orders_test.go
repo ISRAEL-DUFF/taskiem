@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -38,6 +39,7 @@ func withLinkedOrders(w *world) {
 	}
 	w.srv.Orders.TradeNotify = w.srv.TradeNotify
 	w.srv.Invoices.DueFor, w.srv.Invoices.Reminded = w.srv.InvoiceDueFor, w.srv.InvoiceReminded
+	api.WirePayNow(w.srv.Invoices)
 }
 
 // drainLinked does the linked-order work due (orders written, mirrors,

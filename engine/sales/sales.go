@@ -680,7 +680,7 @@ func Buyer(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Book, error)
 	rows, err := tx.Query(ctx, `SELECT p.id, p.reference, p.status, COALESCE(p.seller_status, ''), p.total_kobo, p.created_at, p.updated_at,
 			p.sent_at, p.confirmed_at, p.delivered_at, p.received_at, p.cancelled_at, p.invoiced_at
 		FROM purchase_orders p WHERE p.tenant_id = $1 AND p.link_id = $2 AND p.status <> 'drafted'
-		  AND (p.confirmed_at IS NOT NULL OR p.seller_status IN ('accepted', 'ready', 'dispatched', 'delivered') OR p.status IN ('part_received', 'received'))
+		  AND (p.confirmed_at IS NOT NULL OR p.seller_status IN ('awaiting_payment', 'accepted', 'ready', 'dispatched', 'delivered') OR p.status IN ('part_received', 'received'))
 		ORDER BY p.created_at DESC LIMIT `+strconv.Itoa(most), tenant, link)
 	if err != nil {
 		return Book{}, err

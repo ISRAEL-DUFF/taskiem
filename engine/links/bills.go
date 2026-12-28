@@ -40,21 +40,26 @@ func BuyerOf(key string) (uuid.UUID, bool) {
 
 // Bill is a bill as the buyer sees it.
 type Bill struct {
-	ID               uuid.UUID       `json:"id"`
-	LinkID           uuid.UUID       `json:"link"`
-	Supplier         uuid.UUID       `json:"supplier"`
-	SupplierName     string          `json:"supplier_name"`
-	Reference        string          `json:"reference"`
-	Lines            json.RawMessage `json:"lines"`
-	AmountKobo       int64           `json:"amount_kobo"`
-	PaidKobo         int64           `json:"paid_kobo"`
-	DueKobo          int64           `json:"due_kobo"`
-	DueOn            string          `json:"due_on,omitempty"`
-	DueTime          string          `json:"due_time,omitempty"`
-	Status           string          `json:"status"`
-	AllowParts       bool            `json:"allow_part_payments"`
-	Disputed         bool            `json:"disputed"`
-	DeclaredPaidKobo int64           `json:"declared_paid_kobo"`
+	ID           uuid.UUID       `json:"id"`
+	LinkID       uuid.UUID       `json:"link"`
+	Supplier     uuid.UUID       `json:"supplier"`
+	SupplierName string          `json:"supplier_name"`
+	Reference    string          `json:"reference"`
+	Lines        json.RawMessage `json:"lines"`
+	AmountKobo   int64           `json:"amount_kobo"`
+	PaidKobo     int64           `json:"paid_kobo"`
+	DueKobo      int64           `json:"due_kobo"`
+	DueOn        string          `json:"due_on,omitempty"`
+	DueTime      string          `json:"due_time,omitempty"`
+	// PayBy: the bill of an order to be paid now (paynow.go): until when it
+	// can be paid, after which it and its order are cancelled. It is never
+	// counted owed. Order is that order, ours.
+	PayBy            *time.Time `json:"pay_by,omitempty"`
+	Order            *uuid.UUID `json:"order,omitempty"`
+	Status           string     `json:"status"`
+	AllowParts       bool       `json:"allow_part_payments"`
+	Disputed         bool       `json:"disputed"`
+	DeclaredPaidKobo int64      `json:"declared_paid_kobo"`
 	// PayingKobo is a payment from Taskiem under way; SentKobo what the
 	// bank confirmed the business sent from Taskiem (its own record).
 	PayingKobo int64 `json:"paying_kobo"`
@@ -129,6 +134,8 @@ type Mirror struct {
 	// Purchase is the buyer's purchase order the invoice was raised for
 	// (the seller's link_orders.source_id), when it was (nil: none known).
 	Purchase *uuid.UUID
+	// PayBy: the invoice of an order to be paid now (paynow.go).
+	PayBy *time.Time
 }
 
 // MirrorBillTx writes a bill from its invoice into the business in scope
@@ -153,16 +160,23 @@ func MirrorBillTx(ctx context.Context, tx pgx.Tx, buyer uuid.UUID, m Mirror) (bo
 	}
 	var inserted bool
 	err := tx.QueryRow(ctx, `INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, paid_kobo,
-			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time)
+			due_on, voided, allow_part_payments, pay_account_number, pay_bank_name, pay_link, pay_by_transfer, transfer, transfer_longer, purchase_id, due_time, pay_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::date, $12, $13, $14, $15, $16, COALESCE($17, false), $18, COALESCE($19, false), $20, $21::time, $22)
 		ON CONFLICT (tenant_id, link_id, source_id) DO UPDATE SET supplier_name = EXCLUDED.supplier_name, reference = EXCLUDED.reference,
 			lines = EXCLUDED.lines, amount_kobo = EXCLUDED.amount_kobo, paid_kobo = EXCLUDED.paid_kobo, due_on = EXCLUDED.due_on, due_time = EXCLUDED.due_time,
 			voided = EXCLUDED.voided, allow_part_payments = EXCLUDED.allow_part_payments, pay_account_number = EXCLUDED.pay_account_number,
 			pay_bank_name = EXCLUDED.pay_bank_name, pay_link = EXCLUDED.pay_link, pay_by_transfer = COALESCE($17, bills.pay_by_transfer), transfer_longer = COALESCE($19, bills.transfer_longer),
-			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id), mirrored_at = now()
+			transfer = COALESCE(EXCLUDED.transfer, bills.transfer), purchase_id = COALESCE(EXCLUDED.purchase_id, bills.purchase_id),
+			pay_by = EXCLUDED.pay_by, mirrored_at = now()
 		RETURNING xmax = 0`,
 		uuid.Must(uuid.NewV7()), buyer, m.Link, m.Supplier, m.SupplierName, m.Source, m.Reference, m.Lines, m.AmountKobo, m.PaidKobo,
-		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime)).Scan(&inserted)
+		due, m.Voided, m.AllowParts, null(m.PayAccountNumber), null(m.PayBankName), null(m.PayLink), m.PayByTransfer, m.Transfer, m.TransferLonger, m.Purchase, null(m.DueTime), m.PayBy).Scan(&inserted)
+	if err == nil && m.Purchase != nil {
+		// The order it pays for, when it is to be paid now: how it is paid.
+		_, err = tx.Exec(ctx, `UPDATE purchase_orders p SET pay_bill = b.id, updated_at = now() FROM bills b
+			WHERE p.tenant_id = $1 AND p.id = $2 AND p.pay = 'now' AND p.pay_bill IS NULL AND b.tenant_id = $1 AND b.link_id = $3 AND b.source_id = $4`,
+			buyer, m.Purchase, m.Link, m.Source)
+	}
 	if err != nil || m.Voided {
 		return inserted, err
 	}
@@ -192,13 +206,13 @@ const uncountedSQL = `(SELECT u + GREATEST(bills.sent_kobo - u - bills.paid_kobo
 const billCols = `id, link_id, supplier_tenant, supplier_name, reference, lines, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),
 	status, allow_part_payments, disputed, declared_paid_kobo, paying_kobo, sent_kobo, ` + uncountedSQL + `, COALESCE(pay_account_number, ''), COALESCE(pay_bank_name, ''), COALESCE(pay_link, ''),
 	pay_by_transfer, transfer_longer, transfer, transfer_asked_at, COALESCE(transfer_problem, ''), mirrored_at, created_at,
-	COALESCE(to_char(due_time, 'HH24:MI'), '')`
+	COALESCE(to_char(due_time, 'HH24:MI'), ''), pay_by, CASE WHEN pay_by IS NOT NULL THEN purchase_id END`
 
 func scanBill(r pgx.Row) (Bill, error) {
 	var b Bill
 	err := r.Scan(&b.ID, &b.LinkID, &b.Supplier, &b.SupplierName, &b.Reference, &b.Lines, &b.AmountKobo, &b.PaidKobo, &b.DueOn,
 		&b.Status, &b.AllowParts, &b.Disputed, &b.DeclaredPaidKobo, &b.PayingKobo, &b.SentKobo, &b.UncountedKobo, &b.PayAccountNumber, &b.PayBankName, &b.PayLink,
-		&b.PayByTransfer, &b.TransferLonger, &b.Transfer, &b.TransferAskedAt, &b.TransferProblem, &b.MirroredAt, &b.CreatedAt, &b.DueTime)
+		&b.PayByTransfer, &b.TransferLonger, &b.Transfer, &b.TransferAskedAt, &b.TransferProblem, &b.MirroredAt, &b.CreatedAt, &b.DueTime, &b.PayBy, &b.Order)
 	// What was sent and is not counted yet is not due again.
 	if b.Status != "void" && b.AmountKobo > b.PaidKobo+b.UncountedKobo {
 		b.DueKobo = b.AmountKobo - b.PaidKobo - b.UncountedKobo
@@ -235,7 +249,7 @@ func ListBillsPageTx(ctx context.Context, tx pgx.Tx, status string, limit, offse
 		where = `status = 'void'`
 	}
 	rows, err := tx.Query(ctx, `SELECT `+billCols+` FROM bills WHERE `+where+`
-		ORDER BY status IN ('paid', 'void'), due_on NULLS LAST, due_time NULLS LAST, created_at DESC, id LIMIT $1 OFFSET $2`, limit, offset)
+		ORDER BY status IN ('paid', 'void'), pay_by NULLS LAST, due_on NULLS LAST, due_time NULLS LAST, created_at DESC, id LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}

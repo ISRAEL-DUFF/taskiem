@@ -2053,7 +2053,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
       - name: kind
         in: query
         schema:
@@ -8234,7 +8234,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
       - name: reveal
         in: query
         schema:
@@ -16781,6 +16781,10 @@ paths:
                 save_deliver_to:
                   type: boolean
                   description: Keep deliver_to as your address for next time
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: 'When it is paid. now: right after the seller accepts, from the wallet or by transfer; not paid within a day it cancels itself and nobody owes anything. later: on the seller''s terms. Left out is later.'
       responses:
         '201':
           description: Done
@@ -66428,7 +66432,7 @@ components:
           type: string
         status:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
         term_id:
           type: string
           format: uuid
@@ -71212,7 +71216,7 @@ components:
           description: Sent to a linked supplier, through this link (business links L2)
         seller_status:
           type: string
-          enum: [proposed, received, changed, accepted, ready, dispatched, delivered, declined, cancelled]
+          enum: [proposed, received, changed, awaiting_payment, accepted, ready, dispatched, delivered, declined, cancelled]
           description: The linked supplier's side, mirrored from its order; proposed, drafted by the supplier for us, waiting for our Confirm
         seller_note:
           type: string
@@ -71242,6 +71246,8 @@ components:
           type: string
           format: date-time
           description: The linked supplier agreed our count of what came
+        pay:
+          $ref: '#/components/schemas/OrderPay'
         cancel_asked_at:
           type: string
           format: date-time
@@ -71271,6 +71277,54 @@ components:
           type: string
           format: date-time
           description: When the latest offer or counter lapses
+    OrderPay:
+      type: object
+      additionalProperties: false
+      required: [how]
+      description: How an order between linked businesses is paid, when the buyer chose to pay now (docs/spec/business-links.md, "Paying for an order now"); absent on any other order
+      properties:
+        how:
+          type: string
+          enum: [now, later]
+        by:
+          type: string
+          format: date-time
+          description: Accepted, until when it can be paid; not paid by then it cancels itself
+        paid_at:
+          type: string
+          format: date-time
+        paid_how:
+          type: string
+          enum: [wallet, transfer, other]
+        unpaid:
+          type: boolean
+          description: It was not paid in time, so it cancelled itself; nobody owes anything
+        bill:
+          type: string
+          format: uuid
+          description: The buyer's own bill it is paid through (the buyer's side only)
+        bill_number:
+          type: string
+        refund:
+          type: object
+          additionalProperties: false
+          required: [status, amount_kobo]
+          description: The order was cancelled after money came for it, and the money goes back
+          properties:
+            status:
+              type: string
+              enum: [due, short, by_hand, sent]
+              description: 'due, on its way; short, the seller''s wallet has too little and it goes by itself once short_kobo is added (the seller''s side only; the buyer reads due); by_hand, the seller sends it itself; sent'
+            amount_kobo:
+              type: integer
+            short_kobo:
+              type: integer
+            sent_at:
+              type: string
+              format: date-time
+            by_hand:
+              type: boolean
+              description: The seller sends it, or sent it, itself; else it goes into the buyer's Taskiem wallet
     DealStep:
       type: object
       additionalProperties: false
@@ -72166,6 +72220,8 @@ components:
         was_kobo:
           type: integer
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
+        pay:
+          $ref: '#/components/schemas/OrderPay'
         note:
           type: string
           description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
@@ -74733,6 +74789,28 @@ components:
       additionalProperties: false
       required: [pickup, delivery, zones, pickup_places, deliver_to]
       properties:
+        pay:
+          type: object
+          additionalProperties: false
+          required: [now]
+          description: How an order can be paid
+          properties:
+            now:
+              type: boolean
+              description: Right after the seller accepts, from the wallet or by transfer
+            later:
+              type: object
+              additionalProperties: false
+              description: On the seller's terms; absent when it gives none
+              properties:
+                terms_days:
+                  type: integer
+                  description: The days there are to pay
+                limit_kobo:
+                  type: integer
+                left_kobo:
+                  type: integer
+                  description: What is left of the limit; an order over it waits for the seller
         pickup:
           type: boolean
         delivery:
@@ -77971,7 +78049,7 @@ components:
           type: string
         status:
           type: string
-          enum: [proposed, received, changed, accepted, ready, dispatched, arrived, delivered, declined, cancelled]
+          enum: [proposed, received, changed, awaiting_payment, accepted, ready, dispatched, arrived, delivered, declined, cancelled]
           description: proposed, drafted by us for the buyer and waiting for its Confirm; arrived, a delivery at the door
         delivery:
           $ref: '#/components/schemas/TradeDelivery'
@@ -77988,6 +78066,8 @@ components:
             $ref: '#/components/schemas/TradeOrderLine'
         seller_note:
           type: string
+        pay:
+          $ref: '#/components/schemas/OrderPay'
         cancel_asked_at:
           type: string
           format: date-time
@@ -78938,7 +79018,7 @@ components:
           type: string
         status:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
         customer:
           $ref: '#/components/schemas/InvoiceCustomer'
         lines:
@@ -78960,6 +79040,10 @@ components:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
+        pay_by:
+          type: string
+          format: date-time
+          description: 'An order to be paid now: until when it can be paid. Not a debt; not paid by then, it is void'
         note:
           type: string
         connection:
@@ -80958,7 +81042,7 @@ components:
               description: 'closed: the bill was paid another way (from the wallet) while the number was open: not to be sent to (`closed_by`)'
             closed_by:
               type: string
-              enum: [wallet, paid]
+              enum: [wallet, paid, cancelled]
             bank_name: {type: string}
             account_number: {type: string}
             account_name: {type: string}
@@ -81070,6 +81154,14 @@ components:
         due_on:
           type: string
           format: date
+        order:
+          type: string
+          format: uuid
+          description: Our purchase order it is for, when it is an order to be paid now
+        pay_by:
+          type: string
+          format: date-time
+          description: 'An order to be paid now: until when it can be paid. Not a debt; not paid by then, it is void'
         due_time:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'

@@ -66,7 +66,7 @@ func TradeStatus(status string, ready bool) string {
 	case "cancelled", "refund_due", "refunded", "expired", "no_show":
 		return OrderCancelled
 	}
-	return status // proposed, received, changed
+	return status // proposed, received, changed, awaiting_payment (paynow.go)
 }
 
 // live reports whether an order is accepted and not yet delivered.
@@ -309,6 +309,8 @@ type Order struct {
 	// Delivery: the order is a delivery for the linked business, by a
 	// rider that is a business on Taskiem (docs/spec/chat-riders.md).
 	Delivery *Delivery `json:"delivery,omitempty"`
+	// Pay is how it is paid, when the buyer chose to pay now (paynow.go).
+	Pay *stock.Pay `json:"pay,omitempty"`
 	// NeedsPhoto: a delivered said by voice waits for the photo the
 	// business asks for (NeedsPhotoCommand, its voice command), whatever
 	// the status (filled by the API: docs/spec/voice.md §33).
@@ -338,11 +340,12 @@ const orderCols = `s.id, s.reference, o.source_id, o.link_id, o.buyer_tenant, o.
 	o.short_agreed_at, o.invoice_id,
 	COALESCE((SELECT t.invoice_at FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id), 'delivered'),
 	COALESCE((SELECT t.auto_accept FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id), false), o.placed_by_seller,
-	COALESCE(s.decided_by, ''), CASE WHEN s.status IN ('accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed') THEN s.decided_at END,
+	COALESCE(s.decided_by, ''), CASE WHEN s.status IN ('accepted', 'awaiting_payment', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed') THEN s.decided_at END,
 	o.ready_at, o.delivered_at, s.created_at, GREATEST(o.updated_at, s.updated_at), o.over_limit_at,
 	o.deal_history, o.deal_until, o.deal_owner_at, COALESCE(o.deal_owner_by, ''),
 	o.delivery_id, COALESCE(o.pickup, ''), COALESCE(o.pickup_link, ''), COALESCE(o.drop_area, ''), o.proof_required, o.door_payment, o.expires_at, o.picked_up_at, o.arrived_at,
-	COALESCE(s.zone, ''), COALESCE(s.delivery_kobo, 0)`
+	COALESCE(s.zone, ''), COALESCE(s.delivery_kobo, 0),
+	o.pay = 'now', o.pay_by, o.paid_at, COALESCE(o.paid_how, ''), o.unpaid_at IS NOT NULL, ` + refundSQL
 
 const orderFrom = ` FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id`
 
@@ -352,17 +355,24 @@ func scanOrder(r pgx.Row) (Order, error) {
 	var lines, change, short, deal []byte
 	var deliveryID *uuid.UUID
 	var dl Delivery
+	var now *bool
+	var pay stock.Pay
+	var refund []byte
 	err := r.Scan(&o.ID, &o.OrderReference, &o.Purchase, &o.LinkID, &o.Buyer, &o.BuyerName, &o.Reference, &lines, &o.TotalKobo, &o.Note,
 		&o.OrderStatus, &ready, &o.Fulfilment, &change, &o.SellerNote, &o.CancelAskedAt, &short, &o.ShortAt, &o.ReceiptAt,
 		&o.ShortAgreedAt, &o.InvoiceID, &o.InvoiceAt, &o.AutoAccept, &o.PlacedBySeller,
 		&o.DecidedBy, &o.AcceptedAt, &o.ReadyAt, &o.DeliveredAt, &o.CreatedAt, &o.UpdatedAt, &o.OverLimitAt,
 		&deal, &o.DealUntil, &o.DealOwnerAt, &o.DealOwnerBy,
 		&deliveryID, &dl.Pickup, &dl.PickupLink, &dl.DropArea, &dl.ProofRequired, &dl.DoorPayment, &dl.ExpiresAt, &dl.PickedUpAt, &dl.ArrivedAt,
-		&o.Zone, &o.DeliveryKobo)
+		&o.Zone, &o.DeliveryKobo,
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Unpaid, &refund)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return o, fmt.Errorf("%w: no such order", ErrNotFound)
 	}
 	if err != nil {
+		return o, err
+	}
+	if o.Pay, err = payOf(now, pay, refund); err != nil {
 		return o, err
 	}
 	o.Status = TradeStatus(o.OrderStatus, ready)
@@ -393,7 +403,8 @@ func ListOrdersTx(ctx context.Context, tx pgx.Tx, open bool, limit int) ([]Order
 		limit = 50
 	}
 	rows, err := tx.Query(ctx, `SELECT `+orderCols+orderFrom+`
-		WHERE NOT $1 OR s.status IN ('proposed', 'received', 'changed', 'accepted', 'paid', 'dispatched', 'on_the_way', 'arrived')
+		WHERE NOT $1 OR s.status IN ('proposed', 'received', 'changed', 'accepted', 'awaiting_payment', 'paid', 'dispatched', 'on_the_way', 'arrived')
+		   OR (s.status = 'refund_due' AND o.pay = 'now')
 		   OR (s.status = 'completed' AND o.short_at IS NOT NULL AND o.short_agreed_at IS NULL)
 		ORDER BY s.status IN ('completed', 'declined', 'cancelled', 'refund_due', 'refunded', 'expired'), s.created_at DESC LIMIT $2`, open, limit)
 	if err != nil {
@@ -663,14 +674,18 @@ type purchase struct {
 	InvoicedAt *time.Time
 	// Offer: sent at the buyer's own prices, a deal (phase 7).
 	Offer bool
+	// To be paid now (paynow.go): until when, and what the buyer was last
+	// told of its money going back.
+	PayBy        *time.Time
+	RefundStatus string
 }
 
 func purchaseTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (purchase, error) {
 	var p purchase
 	var change, short []byte
 	err := tx.QueryRow(ctx, `SELECT id, reference, link_id, total_kobo, note, status, COALESCE(seller_status, ''), change, delivered_at, cancel_asked_at,
-		short_at, short_agreed_at, short, invoiced_at, offer FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
-		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer)
+		short_at, short_agreed_at, short, invoiced_at, offer, pay_by, COALESCE(refund_status, '') FROM purchase_orders WHERE id = $1 FOR UPDATE`, id).Scan(&p.ID, &p.Reference, &p.Link, &p.Total, &p.Note, &p.Status,
+		&p.SellerStatus, &change, &p.DeliveredAt, &p.CancelAskedAt, &p.ShortAt, &p.ShortAgreedAt, &short, &p.InvoicedAt, &p.Offer, &p.PayBy, &p.RefundStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return p, fmt.Errorf("%w: no such purchase order", ErrNotFound)
 	}
@@ -796,6 +811,7 @@ type orderIn struct {
 	zone       string
 	fee        int64
 	pickup     *uuid.UUID
+	pay        string // how the buyer pays: now, later, or "" unsaid (paynow.go)
 }
 
 // insertOrder writes a linked order into the seller's business (in its
@@ -864,8 +880,8 @@ func insertOrder(ctx context.Context, tx pgx.Tx, v Vault, in orderIn) (uuid.UUID
 		ref = in.reference + "-" + newReference()[2:4]
 	}
 	raw, _ := json.Marshal(in.lines)
-	_, err = tx.Exec(ctx, `INSERT INTO link_orders (order_id, tenant_id, link_id, buyer_tenant, buyer_name, source_id, purchase_reference, lines, note, placed_by_seller)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`, id, in.seller, in.link, in.buyer, in.buyerName, in.source, in.reference, raw, in.note, in.placed)
+	_, err = tx.Exec(ctx, `INSERT INTO link_orders (order_id, tenant_id, link_id, buyer_tenant, buyer_name, source_id, purchase_reference, lines, note, placed_by_seller, pay)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NULLIF($11, ''))`, id, in.seller, in.link, in.buyer, in.buyerName, in.source, in.reference, raw, in.note, in.placed, in.pay)
 	return id, err
 }
 
@@ -904,9 +920,9 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	if err != nil {
 		return nil, err
 	}
-	var how, zone string
+	var how, zone, pay string
 	var pickup *uuid.UUID
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(fulfilment, ''), COALESCE(zone, ''), pickup_place_id FROM purchase_orders WHERE id = $1`, id).Scan(&how, &zone, &pickup); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(fulfilment, ''), COALESCE(zone, ''), pickup_place_id, COALESCE(pay, '') FROM purchase_orders WHERE id = $1`, id).Scan(&how, &zone, &pickup, &pay); err != nil {
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = 'received', updated_at = now() WHERE id = $1`, id); err != nil {
@@ -971,7 +987,7 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 		}
 	}
 	order, err := insertOrder(ctx, tx, v, orderIn{seller: seller, link: *p.Link, buyer: buyer, source: p.ID, buyerName: name, reference: p.Reference,
-		note: p.Note, status: "received", lines: lines, deliver: deliver, fulfilment: how, zone: zone, fee: fee, pickup: pickup})
+		note: p.Note, status: "received", lines: lines, deliver: deliver, fulfilment: how, zone: zone, fee: fee, pickup: pickup, pay: pay})
 	if err != nil {
 		return nil, err
 	}
@@ -1051,7 +1067,7 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 	switch step {
 	case StepAccept:
 		switch {
-		case live(o.Status) || o.Status == OrderDelivered:
+		case live(o.Status) || o.Status == OrderDelivered || o.Status == OrderToPay:
 			return o, "", nil
 		case o.Status != OrderReceived:
 			return refuse()
@@ -1124,6 +1140,8 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		switch {
 		case o.Status == OrderReady || o.Status == OrderDispatched || o.Status == OrderDelivered:
 			return o, "", nil
+		case o.Status == OrderToPay:
+			return o, "", NotPaidYet(o)
 		case o.Status != OrderAccepted:
 			return refuse()
 		}
@@ -1135,6 +1153,8 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		switch {
 		case o.Status == OrderDispatched || o.Status == OrderDelivered:
 			return o, "", nil
+		case o.Status == OrderToPay:
+			return o, "", NotPaidYet(o)
 		case o.Status != OrderAccepted && o.Status != OrderReady:
 			return refuse()
 		}
@@ -1148,6 +1168,8 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		switch {
 		case o.Status == OrderDelivered:
 			return o, "", nil
+		case o.Status == OrderToPay:
+			return o, "", NotPaidYet(o)
 		case !live(o.Status):
 			return refuse()
 		}
@@ -1187,7 +1209,7 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 		switch {
 		case o.Status == OrderCancelled:
 			return o, "", nil
-		case !live(o.Status) && o.Status != OrderProposed:
+		case !live(o.Status) && o.Status != OrderProposed && o.Status != OrderToPay:
 			return refuse()
 		}
 		if err := note(); err != nil {
@@ -1213,7 +1235,7 @@ func DecideTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref, step string
 			WHERE order_id = $1`, o.ID); err != nil {
 			return o, "", err
 		}
-		if o.InvoiceAt == InvoiceAtDelivered && o.InvoiceID == nil {
+		if !o.billedAtAccept() && o.InvoiceID == nil {
 			if err := dueTx(ctx, tx, seller, "invoice", o.ID, 0); err != nil {
 				return o, "", err
 			}
@@ -1259,7 +1281,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		// sides in step itself (deliveries.go).
 		return nil, nil
 	}
-	if (live(o.Status) || o.Status == OrderDelivered) && o.InvoiceAt == InvoiceAtAccepted && o.InvoiceID == nil {
+	if (live(o.Status) || o.Status == OrderDelivered || o.Status == OrderToPay) && o.billedAtAccept() && o.InvoiceID == nil {
 		if err := dueTx(ctx, tx, seller, "invoice", o.ID, 0); err != nil {
 			return nil, err
 		}
@@ -1288,7 +1310,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 	now := o.Status
 	// The lines: the agreed prices once accepted, and what came once
 	// delivered (all of each, when a rider delivered it).
-	accepted := live(now) || now == OrderDelivered
+	accepted := live(now) || now == OrderDelivered || now == OrderToPay
 	var total int64
 	for i := range p.Lines {
 		if i >= len(o.Lines) {
@@ -1333,6 +1355,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		status = "cancelled"
 	}
 	keepAsk := o.CancelAskedAt != nil && live(now)
+	pay := mirrorPay(o.Pay)
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_status = $2, seller_note = NULLIF($3, ''), change = $4,
 		total_kobo = CASE WHEN $5 THEN $6 ELSE total_kobo END, delivery_kobo = CASE WHEN $5 THEN $15 ELSE delivery_kobo END, status = $7,
 		confirmed_at = CASE WHEN $7 = 'confirmed' THEN COALESCE(confirmed_at, now()) ELSE confirmed_at END,
@@ -1344,9 +1367,12 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		counter = CASE WHEN $11 <> '' THEN $11 ELSE counter END, counter_at = CASE WHEN $11 <> '' THEN now() ELSE counter_at END,
 		invoiced_at = CASE WHEN $12 THEN COALESCE(invoiced_at, now()) ELSE invoiced_at END,
 		deal_history = $13, deal_until = $14,
+		pay = CASE WHEN pay = 'now' AND NOT $16 THEN 'later' ELSE pay END, pay_by = $17, pay_paid_at = $18, pay_paid_how = $19,
+		refund_status = $20, refund_kobo = $21, refunded_at = $22, refund_by_hand = $23,
 		updated_at = now() WHERE id = $1`,
 		p.ID, now, o.SellerNote, change, accepted, total, status, now == OrderDelivered, keepAsk, o.ShortAgreedAt, counter, o.InvoiceID != nil,
-		dealJSON(o.DealHistory), o.DealUntil, o.DeliveryKobo); err != nil {
+		dealJSON(o.DealHistory), o.DealUntil, o.DeliveryKobo,
+		o.Pay != nil, pay.By, pay.PaidAt, pay.PaidHow, pay.Status, pay.Kobo, pay.SentAt, pay.ByHand); err != nil {
 		return nil, err
 	}
 	// The seller agreed the buyer's count of a short delivery: what the
@@ -1379,8 +1405,13 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 		switch now {
 		case OrderChanged:
 			event = StepChange
+		case OrderToPay:
+			event = StepAccept
 		case OrderAccepted:
-			if was != OrderChanged && was != OrderProposed {
+			switch {
+			case o.Pay != nil:
+				event = "paid"
+			case was != OrderChanged && was != OrderProposed:
 				event = StepAccept
 			}
 		case OrderReady:
@@ -1400,6 +1431,13 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 				event = StepCancel
 			}
 		}
+	case now == OrderToPay && p.PayBy == nil:
+		// The buyer took the seller's change: now it pays (AcceptChangeTx).
+		event = StepAccept
+	case now == OrderCancelled && pay.Status != nil && *pay.Status != p.RefundStatus:
+		// Its money: it came after the cancel, or it is back, or the seller
+		// sends it itself.
+		event = map[string]string{stock.RefundDue: "refund_due", stock.RefundByHand: "refund_by_hand", stock.RefundSent: "refunded"}[*pay.Status]
 	case p.CancelAskedAt != nil && !keepAsk && live(now):
 		event = StepKeep
 	case o.ShortAgreedAt != nil && p.ShortAgreedAt == nil:
@@ -1570,6 +1608,10 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 		if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET cancel_asked_at = now(), updated_at = now() WHERE id = $1`, id); err != nil {
 			return "", nil, err
 		}
+	case OrderToPay:
+		// Cancelled at once on both sides, with its bill and invoice
+		// (CloseToPayTx, the caller's).
+		return "", nil, fmt.Errorf("%w: %s is waiting to be paid", ErrState, p.Reference)
 	default:
 		return "", nil, fmt.Errorf("%w: %s was delivered", ErrState, p.Reference)
 	}
@@ -1650,7 +1692,7 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 		return nil, err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $2 + delivery_kobo, status = 'confirmed', confirmed_at = now(), confirmed_how = 'supplier',
-		seller_status = 'accepted', change = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
+		seller_status = CASE WHEN pay = 'now' THEN 'awaiting_payment' ELSE 'accepted' END, change = NULL, updated_at = now() WHERE id = $1`, id, total); err != nil {
 		return nil, err
 	}
 	if err := stockAuditTx(ctx, tx, buyer, "purchase.change_accepted", p.Reference, id, by); err != nil {
@@ -1691,8 +1733,12 @@ func AcceptChangeTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Acto
 	if _, err := tx.Exec(ctx, `UPDATE link_orders SET change = NULL, updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'accepted', decided_by = $2, decided_at = now(), updated_at = now() WHERE id = $1`,
-		o.ID, "link:"+name); err != nil {
+	next, err := storefront.AcceptTradeTx(ctx, tx, seller, o.ID)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $3, decided_by = $2, decided_at = now(), updated_at = now() WHERE id = $1`,
+		o.ID, "link:"+name, next); err != nil {
 		return nil, err
 	}
 	if err := DueStockTx(ctx, tx, seller, o.ID); err != nil {
@@ -1816,7 +1862,7 @@ func ReceiptTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, r Receipt, b
 		if _, err := tx.Exec(ctx, `UPDATE link_orders SET receipt_at = now(), updated_at = now() WHERE order_id = $1`, o.ID); err != nil {
 			return nil, err
 		}
-		if o.InvoiceAt == InvoiceAtDelivered && o.InvoiceID == nil {
+		if !o.billedAtAccept() && o.InvoiceID == nil {
 			if err := dueTx(ctx, tx, seller, "invoice", o.ID, 0); err != nil {
 				return nil, err
 			}
@@ -1833,7 +1879,7 @@ func (o Order) InvoiceLines() []OrderLine {
 	var out []OrderLine
 	for i, l := range o.Lines {
 		n := l.Quantity
-		if o.InvoiceAt == InvoiceAtDelivered {
+		if !o.billedAtAccept() {
 			if l.Delivered != nil {
 				n = *l.Delivered
 			}
@@ -1853,7 +1899,7 @@ func (o Order) InvoiceLines() []OrderLine {
 // when raised at acceptance, else what the seller delivered.
 func (o Order) billed(l OrderLine) int64 {
 	n := l.Quantity
-	if o.InvoiceAt == InvoiceAtDelivered && l.Delivered != nil {
+	if !o.billedAtAccept() && l.Delivered != nil {
 		n = *l.Delivered
 	}
 	return min(n, l.Quantity)

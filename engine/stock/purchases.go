@@ -623,6 +623,55 @@ type Purchase struct {
 	Offer       bool            `json:"offer"`
 	DealHistory json.RawMessage `json:"deal_history,omitempty"`
 	DealUntil   *time.Time      `json:"deal_until,omitempty"`
+	// Pay is how the order is paid, when the buyer chose to pay now
+	// (business-links.md, "Paying for an order now"): nil for an order on
+	// the seller's terms.
+	Pay *Pay `json:"pay,omitempty"`
+}
+
+// How an order between linked businesses is paid: right after the seller
+// accepts, or later, on the seller's terms.
+const (
+	PayNow   = "now"
+	PayLater = "later"
+)
+
+// Pay is where the payment of an order to be paid now stands, as either
+// side sees it.
+type Pay struct {
+	How string `json:"how"`
+	// By is until when an accepted order can be paid: not paid by then, it
+	// is cancelled by itself (Unpaid) and nobody owes anything.
+	By     *time.Time `json:"by,omitempty"`
+	PaidAt *time.Time `json:"paid_at,omitempty"`
+	// PaidHow is wallet, transfer or other (recorded by hand).
+	PaidHow string `json:"paid_how,omitempty"`
+	Unpaid  bool   `json:"unpaid,omitempty"`
+	// Bill is the buyer's own bill it is paid through, and its number.
+	Bill       *uuid.UUID `json:"bill,omitempty"`
+	BillNumber string     `json:"bill_number,omitempty"`
+	Refund     *PayRefund `json:"refund,omitempty"`
+}
+
+// Refund statuses, of a cancelled order's money.
+const (
+	RefundDue    = "due"     // on its way
+	RefundShort  = "short"   // the seller's wallet has too little (the seller's side only)
+	RefundByHand = "by_hand" // the seller sends it back itself
+	RefundSent   = "sent"    // back in the buyer's wallet, or sent by hand
+)
+
+// PayRefund is what goes back to the buyer of a cancelled order it paid.
+type PayRefund struct {
+	Status     string `json:"status"`
+	AmountKobo int64  `json:"amount_kobo"`
+	// ShortKobo is what the seller must add to its wallet first; only the
+	// seller sees it.
+	ShortKobo int64      `json:"short_kobo,omitempty"`
+	SentAt    *time.Time `json:"sent_at,omitempty"`
+	// ByHand: the seller sends it, or sent it, itself; else it goes into
+	// the buyer's Taskiem wallet.
+	ByHand bool `json:"by_hand,omitempty"`
 }
 
 // Proposed reports whether a linked supplier drafted the order for us,
@@ -649,16 +698,21 @@ const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.
 	o.confirmed_at, o.confirmed_how, o.counter, o.counter_at, o.received_at, o.cancelled_at, o.received_kobo, o.paid_kobo, o.created_at,
 	o.link_id, o.seller_status, o.seller_note, o.change, o.delivered_at, o.cancel_asked_at, o.short_at, o.short, o.invoiced_at,
 	o.offer, o.deal_history, o.deal_until,
-	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place`
+	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place,
+	o.pay = 'now', o.pay_by, o.pay_paid_at, COALESCE(o.pay_paid_how, ''), o.pay_bill,
+	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
 	var change, short []byte
+	var now *bool
+	pay, back := Pay{How: PayNow}, PayRefund{}
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
 		&x.ConfirmedAt, &x.ConfirmedHow, &x.Counter, &x.CounterAt, &x.ReceivedAt, &x.CancelledAt, &x.ReceivedKobo, &x.PaidKobo, &x.CreatedAt,
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
 		&x.Offer, &x.DealHistory, &x.DealUntil,
-		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace)
+		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace,
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}
@@ -666,6 +720,14 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 		return x, err
 	}
 	x.OwedKobo = max(0, x.ReceivedKobo-x.PaidKobo)
+	if now != nil && *now {
+		x.Pay = &pay
+		x.OwedKobo = 0 // paid before it was prepared, never owed
+		if back.Status != "" {
+			pay.Refund = &back
+		}
+		pay.Unpaid = x.Status == Cancelled && pay.PaidAt == nil && pay.Refund == nil && pay.By != nil && x.CancelledAt != nil && !x.CancelledAt.Before(*pay.By)
+	}
 	if change != nil {
 		if err := json.Unmarshal(change, &x.Change); err != nil {
 			return x, err
@@ -762,10 +824,10 @@ type PurchaseTotals struct {
 func PurchaseTotalsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, linkedOnly bool) (PurchaseTotals, error) {
 	var x PurchaseTotals
 	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE open), COALESCE(sum(total_kobo) FILTER (WHERE open), 0)::bigint,
-		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled'), 0)::bigint,
+		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled' AND pay IS DISTINCT FROM 'now'), 0)::bigint,
 		count(*) FILTER (WHERE open AND NOT coming AND status = 'drafted'), count(*) FILTER (WHERE open AND NOT coming AND status = 'sent'),
 		count(*) FILTER (WHERE open AND NOT coming AND status = 'confirmed'), count(*) FILTER (WHERE open AND coming)
-		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
+		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.pay, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
 			(o.status = 'part_received' OR COALESCE(o.seller_status, '') IN ('dispatched', 'delivered')) AS coming
 			FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
 			WHERE o.tenant_id = $1 AND (NOT $2 OR o.link_id IS NOT NULL OR s.link_id IS NOT NULL)) x`, tenant, linkedOnly).

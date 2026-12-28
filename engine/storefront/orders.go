@@ -1480,7 +1480,7 @@ func (o *Orders) checkTenant(ctx context.Context, tenant uuid.UUID) error {
 				CASE WHEN o.pay_to_kobo IS NOT NULL THEN o.pay_step_kobo ELSE COALESCE(o.commitment_kobo, o.deposit_kobo, o.total_kobo) END,
 				CASE WHEN o.pay_to_kobo IS NULL THEN o.expires_at END, o.status, o.kind, o.run_id
 			FROM storefront_orders o LEFT JOIN storefront_actions a ON a.id = o.action_id
-			WHERE o.tenant_id = $1 AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
+			WHERE o.tenant_id = $1 AND o.kind <> 'trade' AND (o.status = 'awaiting_payment' AND o.pay_to_kobo IS NULL OR o.pay_to_kobo IS NOT NULL AND o.payment_ref IS NOT NULL)
 			ORDER BY o.created_at LIMIT 100`, tenant)
 		if err != nil {
 			return err
@@ -1754,6 +1754,16 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				if ord.PaidAt != nil || ord.PaidKobo > 0 {
 					next = "refund_due"
 				}
+			case "paid":
+				// A linked business's order, paid now and called off: its
+				// money goes back below.
+				if ord.Kind == "trade" {
+					next = "cancelled"
+				}
+			case "refund_due", "refunded":
+				if ord.Kind == "trade" {
+					next = ord.Status
+				}
 			}
 		default:
 			return fmt.Errorf("%w: decision %q is accept, decline, complete, cancel or no_show", ErrDecision, decision)
@@ -1773,6 +1783,21 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			if unpriced {
 				return fmt.Errorf("%w: %s has an item with no price; change the order to give it yours", ErrDecision, reference)
 			}
+			// To be paid now, it waits for its payment first (trade_pay.go).
+			if next, err = AcceptTradeTx(ctx, tx, tenant, ord.ID); err != nil {
+				return err
+			}
+		}
+		refunds := false
+		if ord.Kind == "trade" && next != ord.Status && (next == "declined" || next == "cancelled" || next == "refund_due") {
+			// The money a linked business paid for it goes back
+			// (trade_pay.go).
+			if refunds, err = TradeRefundsTx(ctx, tx, tenant, ord.ID); err != nil {
+				return err
+			}
+			if refunds {
+				next = "refund_due"
+			}
 		}
 		if next != ord.Status {
 			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = $3, note = COALESCE(NULLIF($4, ''), note), decided_by = COALESCE(decided_by, $5),
@@ -1784,7 +1809,7 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			}
 			// Part paid only (shares of an order placed together, a part
 			// matched to it): the business is told what to send back.
-			if next == "refund_due" && ord.PaidAt == nil {
+			if next == "refund_due" && ord.PaidAt == nil && !refunds {
 				if err := o.refundDueTx(ctx, tx, tenant, ord.ID, reference, decision); err != nil {
 					return err
 				}

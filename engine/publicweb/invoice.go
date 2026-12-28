@@ -83,7 +83,7 @@ var invoiceTokenRe = regexp.MustCompile(`^[A-Za-z0-9_-]{32}$`)
 
 // invoiceWords are the statuses a customer sees; a draft is never shown.
 var invoiceWords = map[string]string{
-	"sent": "Awaiting payment", "part_paid": "Part-paid", "paid": "Paid", "overdue": "Overdue", "void": "Void",
+	"sent": "Awaiting payment", "awaiting_payment": "Awaiting payment", "part_paid": "Part-paid", "paid": "Paid", "overdue": "Overdue", "void": "Void",
 }
 
 // invoiceData is the invoice template's input.
