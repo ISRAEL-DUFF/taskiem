@@ -345,6 +345,16 @@ export function OrderSheet({
       memory: memoryOf(l.item.item_id),
     })),
   );
+  // Only what is added to stock needs stock kept first: a line said so, or
+  // a product in sizes, whose sizes are counted.
+  const needsStock =
+    stockOff &&
+    bag.lines.some(
+      (l) =>
+        sizedLine(l.item) ||
+        (treat.choices[l.item.item_id] ?? memoryOf(l.item.item_id))
+          ?.treatment === "stock",
+    );
   // Which product's sizes are open to choose (the one Order was tapped on).
   const [grid, setGrid] = useState<string | undefined>(start?.itemId);
   // Their categories as chips; the list under their headings.
@@ -511,8 +521,8 @@ export function OrderSheet({
     checkout.data !== undefined;
   const stops = !loaded
     ? undefined
-    : stockOff
-      ? "Start keeping your stock on Taskiem to place the order."
+    : needsStock
+      ? "Start keeping your stock on Taskiem to add to it."
       : wayMissing || undefined;
   return (
     <Sheet
@@ -613,7 +623,7 @@ export function OrderSheet({
                 disabled={
                   busy ||
                   !loaded ||
-                  stockOff ||
+                  needsStock ||
                   !!offerProblem ||
                   !answered ||
                   !!wayMissing
@@ -634,7 +644,7 @@ export function OrderSheet({
       }
     >
       {done && <SavedTick words={done} />}
-      {stockOff && list && (
+      {needsStock && step === "review" && list && (
         <section
           className="tk-order-stock"
           aria-labelledby="order-stock-off"
@@ -642,9 +652,8 @@ export function OrderSheet({
         >
           <h3 id="order-stock-off">First, keep your stock on Taskiem</h3>
           <p>
-            What you order from {business} is added to your stock when it
-            comes, and they become one of your suppliers. Taskiem keeps your
-            stock in your products table.
+            What you add to stock from {business} is counted in when it
+            comes. Taskiem keeps your stock in your products table.
           </p>
           <button
             type="button"

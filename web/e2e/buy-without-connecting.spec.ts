@@ -66,9 +66,7 @@ async function meet(browser: Browser, width: number) {
     `INSERT INTO storefront_catalogue (storefront_id, table_name, row_id, tenant_id, position, item) SELECT id, '', 'tissue', tenant_id, 0, ` +
       `'{"id":"tissue","name":"Rose Plus Tissue","unit":"pack","price_kobo":280000,"available":true,"description":"Soft, 10 rolls."}'::jsonb FROM storefronts WHERE tenant_id = '${seller.id}'`,
   );
-  // A buyer that keeps its stock (this test server has no store for the
-  // tables stock is started in); the order itself is the server's.
-  await buyer.page.route("**/v1/stock", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ keeps_stock: true, catalogue: "products", items: [] }) }));
+  // The buyer keeps no stock on Taskiem: it orders all the same.
   return { seller, buyer };
 }
 

@@ -605,7 +605,7 @@ The fourth step, 28 December 2026. A business finds a shop, orders and pays with
 - **Blocking** (`POST /v1/links/{id}/block`) in one step: an order not accepted yet is declined; one accepted and not sent is cancelled, and what was paid goes back to the buyer's wallet as any refund does; one on its way carries on to its end (`closing`). What we ordered from it and it has not sent is called off the same way. The other side is not told: it reads the same words as a shop that is closed, "They are not taking orders right now", and an ask to connect reads as one not answered yet. Unblocked, they may trade again.
 - **On the screens.** Phone: `chat/meet.dart` ([mobile-app-look.md](mobile-app-look.md), "Buying without connecting first"). Website: `lib/meet.ts`, `pages/Meet.tsx`; Order on a card in Find a business opens the shop over it, and the order opens the chat. A business with no shop keeps Connect as its button.
 - **Tests.** `api/link_shop_test.go`, `web/e2e/buy-without-connecting.spec.ts` (two businesses against the real server), `web/src/lib/meet.test.ts`, `mobile/test/meet_test.dart`.
-- **Left as they are.** The seller may change an order of a business not connected, and may invoice it by hand. Ordering still asks a business that keeps no stock on Taskiem to start first, as an order to a linked one does (the server does not need it).
+- **Left as they are.** The seller may change an order of a business not connected, and may invoice it by hand. A business that keeps no stock on Taskiem orders all the same; only what it adds to stock asks it to start first.
 
 ## 17. Risks and open questions
 
