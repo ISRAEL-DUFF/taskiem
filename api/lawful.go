@@ -126,7 +126,10 @@ func lawfulAloneTx(ctx context.Context, tx pgx.Tx) (map[uuid.UUID]lawfulAlone, e
 // still theirs to do.
 func (s *Server) lawfulGoes(ctx context.Context) error {
 	went := map[uuid.UUID]string{}
+	var errs []error
 	err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		clear(went)
+		errs = nil
 		alone, err := lawfulAloneTx(ctx, tx)
 		if err != nil {
 			return err
@@ -136,11 +139,15 @@ func (s *Server) lawfulGoes(ctx context.Context) error {
 				continue
 			}
 			by := "operator:" + a.email
-			if _, err := tx.Exec(ctx, `SELECT taskiem_ops_lawful_step($1, 'approve', $2, NULL, NULL, NULL)`, id, by); err != nil {
-				return err
-			}
-			if err := ops.AuditTx(ctx, tx, by, "ops.lawful.approve", id.String(), map[string]any{"alone": true}); err != nil {
-				return err
+			// Each apart: one that cannot go leaves the others to.
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				if _, err := tx.Exec(ctx, `SELECT taskiem_ops_lawful_step($1, 'approve', $2, NULL, NULL, NULL)`, id, by); err != nil {
+					return err
+				}
+				return ops.AuditTx(ctx, tx, by, "ops.lawful.approve", id.String(), map[string]any{"alone": true})
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("lawful request %s: %w", id, err))
+				continue
 			}
 			went[id] = a.email
 		}
@@ -153,7 +160,7 @@ func (s *Server) lawfulGoes(ctx context.Context) error {
 		s.mailStaff(ctx, []string{email}, "Taskiem staff: a lawful request is approved",
 			fmt.Sprintf("Its 24 hours have passed and nobody refused it.\n\nOpen it: %s/ops/lawful/%s\n", strings.TrimRight(s.PublicURL, "/"), id))
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (s *Server) opsLawfulRequests(w http.ResponseWriter, r *http.Request) {

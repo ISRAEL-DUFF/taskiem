@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -50,10 +51,13 @@ func (s *Server) RunWhatsApp(ctx context.Context) error {
 	if len(s.chatChannelsOn()) == 0 {
 		return nil
 	}
+	s.jobBegan(ctx, jobwatch.Chats)
 	for {
-		if err := s.WhatsAppTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.WhatsAppTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("whatsapp notifier", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Chats, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -336,10 +340,13 @@ const approvalBellEvery = 15 * time.Second
 func (s *Server) RunApprovalBell(ctx context.Context) {
 	tick := time.NewTicker(approvalBellEvery)
 	defer tick.Stop()
+	s.jobBegan(ctx, jobwatch.Bell)
 	for {
-		if err := s.ApprovalBellTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.ApprovalBellTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Warn("approvals: the bell", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Bell, err)
 		select {
 		case <-ctx.Done():
 			return

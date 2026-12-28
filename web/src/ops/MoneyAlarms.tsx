@@ -1,13 +1,12 @@
 // What is wrong with money (docs/operator-console.md#money-alarms): alarms
-// someone puts right and closes, payments whose end
-// nobody knows, and the jobs that move or count money.
+// someone puts right and closes, and payments whose end nobody knows.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { naira } from "../lib/invoices";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { useAlone, useCan } from "./can";
-import { opsGet, opsPost, withStepUp, type MoneyAlarm, type MoneyJob, type StuckCheck, type StuckPayment } from "./client";
+import { opsGet, opsPost, withStepUp, type MoneyAlarm, type StuckCheck, type StuckPayment } from "./client";
 import { ask, askedWords } from "./Requests";
 import { SendBack } from "./SendBack";
 
@@ -37,27 +36,15 @@ export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; a
   },
 };
 
-/** How long ago a job last finished a round. */
-export function ago(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  if (m < 1) return "less than a minute ago";
-  if (m < 120) return m === 1 ? "a minute ago" : `${m} minutes ago`;
-  const h = Math.floor(m / 60);
-  return h < 48 ? `${h} hours ago` : `${Math.floor(h / 24)} days ago`;
-}
-
 export function MoneyAlarms() {
-  const can = useCan();
   return (
     <>
       <h1>Money alarms</h1>
-      {can("money.alarms") && (
-        <>
-          <Alarms />
-          <Stuck />
-        </>
-      )}
-      {can("status.manage") && <Jobs />}
+      <Alarms />
+      <Stuck />
+      <p className="hint">
+        A job that moves or counts money and has stopped is in <Link to="/ops/jobs">Background jobs</Link>.
+      </p>
     </>
   );
 }
@@ -258,50 +245,5 @@ function StuckOne({ p, onDone }: { p: StuckPayment; onDone: (msg: string) => voi
       )}
       <ErrorBox error={act.error} />
     </article>
-  );
-}
-
-function Jobs() {
-  const { data, error } = useLoad(() => opsGet<{ jobs: MoneyJob[] }>("/money/jobs"), []);
-  const jobs = [...(data?.jobs ?? [])].sort((a, b) => Number(b.stopped) - Number(a.stopped));
-  return (
-    <section aria-labelledby="ops-jobs">
-      <h2 id="ops-jobs">Jobs that move or count money</h2>
-      <p className="hint">
-        One that stopped starts again by itself once what stops it is put right: there is nothing to close. <a href={`${RUNBOOKS}/money-alarms.md#a-money-job-that-stopped`}>What to do</a>
-      </p>
-      <ErrorBox error={error} />
-      {!data && !error && <div className="empty">Loading…</div>}
-      {data?.jobs.length === 0 && <div className="empty">None has run here yet.</div>}
-      {jobs.length > 0 && (
-        <table className="cards" aria-label="Money jobs">
-          <thead>
-            <tr>
-              <th>Job</th>
-              <th>Now</th>
-              <th>Last finished a round</th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.map((j) => (
-              <tr key={j.job}>
-                <td className="primary">
-                  {j.what.charAt(0).toUpperCase() + j.what.slice(1)}
-                  {j.error && (
-                    <div className="hint" style={{ overflowWrap: "anywhere" }}>
-                      {j.error}
-                    </div>
-                  )}
-                </td>
-                <td data-label="Now">
-                  <span className={`badge sf-status ${j.stopped ? "danger" : "ok"}`}>{j.stopped ? "Stopped" : "Running"}</span>
-                </td>
-                <td data-label="Last finished a round">{ago(j.idle_seconds)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </section>
   );
 }

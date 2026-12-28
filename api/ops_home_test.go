@@ -173,8 +173,8 @@ func TestHomeNeeds(t *testing.T) {
 		}
 	}
 
-	exec(`INSERT INTO money_jobs (job, last_ok_at) VALUES ('payouts', now() - interval '5 hours')`)
-	is("an Engineer, a job stopped", needs(engineer), "money_jobs 1")
+	exec(`INSERT INTO background_jobs (job, last_ok_at) VALUES ('payouts', now() - interval '5 hours')`)
+	is("an Engineer, a job stopped", needs(engineer), "jobs 1")
 
 	// Work of their own that another must decide is not theirs to do; nor
 	// is a connector, for one not on the reviewer list.
@@ -187,7 +187,7 @@ func TestHomeNeeds(t *testing.T) {
 		INSERT INTO people_appeals (id, action_id, person_id, text) SELECT gen_random_uuid(), id, person_id, 'It was not me' FROM m`)
 	exec(`INSERT INTO explore_featured (id, business, until, created_by) VALUES (gen_random_uuid(), $1, now() + interval '3 days', 'x')`, id["Busy"])
 	is("Support, data requests", needs(support), "data_requests 2", "trials_ending 1", "trials_stuck 1", "unpaid 1")
-	is("the Owner who recorded the lawful request", needs(owner), "appeals 1", "data_requests 2", "featured_ending 1", "featured_hidden 1", "money_alarms 1", "money_jobs 1", "no_spare 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
+	is("the Owner who recorded the lawful request", needs(owner), "appeals 1", "data_requests 2", "featured_ending 1", "featured_hidden 1", "jobs 1", "money_alarms 1", "no_spare 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
 	if n := needs(owner2); n["lawful"] != 1 || n["appeals"] != 1 {
 		t.Errorf("the other Owner: %v", n)
 	}

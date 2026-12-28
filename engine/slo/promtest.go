@@ -331,15 +331,18 @@ func RulesTestYAML() ([]byte, error) {
 				},
 			},
 			{
-				Name:     "one money job stops: it pages, by its name, and the others do not",
+				Name:     "a money job stops and it pages, by its name; another job is a ticket, and one that runs is neither",
 				Interval: "1m",
 				InputSeries: []promSeries{
-					{Series: `taskiem_money_job_stopped{money_job="matching",instance="a"}`, Values: "0x10 1x30"},
-					{Series: `taskiem_money_job_stopped{money_job="billing",instance="a"}`, Values: "0x40"},
+					{Series: `taskiem_job_stopped{background_job="matching",money="yes",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_job_stopped{background_job="billing",money="yes",instance="a"}`, Values: "0x40"},
+					{Series: `taskiem_job_stopped{background_job="push",money="no",instance="a"}`, Values: "0x10 1x30"},
 				},
 				AlertRuleTests: []promAlertTest{
 					{EvalTime: "9m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{}},
-					{EvalTime: "20m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{expect("TaskiemMoneyJobStopped", map[string]string{"severity": "page", "money_job": "matching"})}},
+					{EvalTime: "20m", Alertname: "TaskiemMoneyJobStopped", ExpAlerts: []promAlert{expect("TaskiemMoneyJobStopped", map[string]string{"severity": "page", "background_job": "matching"})}},
+					{EvalTime: "9m", Alertname: "TaskiemJobStopped", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemJobStopped", ExpAlerts: []promAlert{expect("TaskiemJobStopped", map[string]string{"severity": "ticket", "background_job": "push"})}},
 				},
 			},
 			{

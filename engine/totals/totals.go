@@ -29,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/canary"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/sales"
 )
@@ -132,10 +133,13 @@ func (c *Counter) log() *slog.Logger {
 func (c *Counter) Run(ctx context.Context) error {
 	tick := time.NewTicker(Every)
 	defer tick.Stop()
+	jobwatch.Began(ctx, c.Pool, c.log(), jobwatch.Totals)
 	for {
-		if err := c.Count(ctx); err != nil && ctx.Err() == nil {
+		err := c.Count(ctx)
+		if err != nil && ctx.Err() == nil {
 			c.log().Error("platform totals", "err", err)
 		}
+		jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.Totals, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -249,9 +253,12 @@ func (c *Counter) count(ctx context.Context) error {
 		}
 	}
 	if err := c.people(ctx, from, byDay, levels); err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("people: %w", errors.Join(append(errs, err)...)) // nothing is counted, whoever's work failed
 	}
-	return errors.Join(append(errs, c.write(ctx, today.Format(dayFormat), byDay, levels, counted, missed))...)
+	if err := c.write(ctx, today.Format(dayFormat), byDay, levels, counted, missed); err != nil {
+		return fmt.Errorf("writing the totals: %w", errors.Join(append(errs, err)...))
+	}
+	return errors.Join(errs...)
 }
 
 // busy reports whether the business did anything: its plan being paid for,

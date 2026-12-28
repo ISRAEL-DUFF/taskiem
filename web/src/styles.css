@@ -402,6 +402,9 @@ html.no-scroll { overflow: hidden; }
 .timeline .step.waiting, .timeline .step.retrying { border-color: var(--warn); }
 .timeline .step.running, .timeline .step.scheduled { border-color: var(--info); }
 details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
+/* Background jobs' groups (/ops/jobs): each heading is a whole line to tap. */
+.ops-jobs-group > summary { padding: 10px 0; color: var(--text); font-size: 15px; }
+.ops-jobs-group + .ops-jobs-group { border-top: 1px solid var(--border); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; word-break: break-word; }

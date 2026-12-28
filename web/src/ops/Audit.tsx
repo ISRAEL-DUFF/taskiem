@@ -39,6 +39,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Field agents", action: "ops.agent." },
   { label: "Offers and requests to connect, stopped or allowed", action: "ops.contact." },
   { label: "Sign-ups blocked or allowed", action: "ops.signup." },
+  { label: "Jobs marked as switched off", action: "ops.job." },
   { label: "Leaked API keys", action: "ops.key." },
   { label: "Connectors", action: "catalogue." },
   { label: "Status page", action: "status." },

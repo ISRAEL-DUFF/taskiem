@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -58,10 +59,13 @@ func (w *Watch) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = WatchInterval
 	}
+	jobwatch.Began(ctx, w.Pool, w.log(), jobwatch.StockWatch)
 	for {
-		if err := w.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := w.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			w.log().Error("stock: watch", "err", err)
 		}
+		jobwatch.Beat(ctx, w.Pool, w.log(), jobwatch.StockWatch, err)
 		select {
 		case <-ctx.Done():
 			return nil

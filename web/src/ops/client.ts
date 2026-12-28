@@ -674,12 +674,41 @@ export interface MoneyFound {
   says: string;
 }
 
-export interface MoneyJob {
+/** A background job, and how it goes (engine/jobwatch). */
+export interface OpsJob {
   job: string;
+  group: string;
   what: string;
-  stopped: boolean;
+  money: boolean;
+  state: "running" | "stopped" | "off";
+  last_ok_at: string;
   idle_seconds: number;
-  error: string;
+  late_seconds: number;
+  /** For how many businesses it failed in the last round in which it did. */
+  some_failed: number;
+  some_at: string | null;
+  off_at: string | null;
+  error?: string;
+  some_error?: string;
+  off_by?: string | null;
+  off_why?: string | null;
+}
+
+export interface OpsQueue {
+  pool: string;
+  queue: string;
+  workers: number;
+  waiting: number;
+  working: number;
+  oldest_seconds: number;
+  state: "ok" | "behind" | "nobody";
+}
+
+export interface OpsJobs {
+  jobs: OpsJob[];
+  queues: OpsQueue[];
+  clean_up: { on: boolean; runs: number; failing: number; oldest_seconds: number; behind: boolean };
+  grafana_url: string;
 }
 
 /** A payment whose end nobody knows: a person's, or a business's (business). */

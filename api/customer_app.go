@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
@@ -1614,10 +1615,13 @@ func (s *Server) customerWaitingAlerts(ctx context.Context, p *Principal) ([]cha
 
 // RunCustomerChats tells owners of customers waiting until ctx ends.
 func (s *Server) RunCustomerChats(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.CustomerChats)
 	for {
-		if err := s.CustomerChatsTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.CustomerChatsTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("customer chats", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.CustomerChats, err)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 )
@@ -44,13 +44,13 @@ func (c *Cron) Run(ctx context.Context) error {
 	}
 	t := time.NewTicker(c.Interval)
 	defer t.Stop()
-	moneywatch.Began(ctx, c.Store.Pool, c.Logger, moneywatch.JobSchedules)
+	jobwatch.Began(ctx, c.Store.Pool, c.Logger, jobwatch.Schedules)
 	for {
 		_, err := c.Tick(ctx)
 		if err != nil && ctx.Err() == nil {
 			c.Logger.Error("schedule tick failed", "err", err)
 		}
-		moneywatch.Beat(ctx, c.Store.Pool, c.Logger, moneywatch.JobSchedules, err)
+		jobwatch.Beat(ctx, c.Store.Pool, c.Logger, jobwatch.Schedules, err)
 		select {
 		case <-ctx.Done():
 			return nil

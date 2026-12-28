@@ -298,10 +298,12 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	var errs []error // one shop's must not leave the others as they are
 	for _, p := range list {
 		lim, err := s.Store.LimitsFor(ctx, p.Tenant)
 		if err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("tenant %s: %w", p.Tenant, err))
+			continue
 		}
 		var why string
 		var changed bool
@@ -332,7 +334,8 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 			return err
 		})
 		if err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("tenant %s: %w", p.Tenant, err))
+			continue
 		}
 		if changed && why == storefront.PausedUnpaid {
 			s.tellOwners(ctx, p.Tenant, "Your shop has stopped taking orders",
@@ -342,7 +345,7 @@ func (s *Server) pauseOrders(ctx context.Context) error {
 				"Your page has taken "+why+", so its order and booking forms are paused. Change plan, or ask Taskiem to verify your business, to take more.")
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // --- operators ---

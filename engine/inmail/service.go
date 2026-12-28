@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/forms"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/telemetry"
@@ -124,10 +125,13 @@ func (s *Service) Drain(ctx context.Context) error {
 func (s *Service) Run(ctx context.Context, every time.Duration) {
 	t := time.NewTicker(every)
 	defer t.Stop()
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.EmailIn)
 	for {
-		if err := s.Drain(ctx); err != nil && ctx.Err() == nil {
+		err := s.Drain(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.log().Error("email: draining the inbox", "err", err)
 		}
+		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.EmailIn, err)
 		select {
 		case <-ctx.Done():
 			return

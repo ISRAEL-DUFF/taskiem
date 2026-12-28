@@ -5,18 +5,19 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
-// moneyJobBegan and moneyJobBeat write down that a job that moves or
+// jobBegan and jobBeat write down that a job that moves or
 // counts money started, and how each round of it went: one that stops
 // raises an alarm (docs/runbooks/money-alarms.md).
-func (s *Server) moneyJobBegan(ctx context.Context, job string) {
-	moneywatch.Began(ctx, s.Store.Pool, s.Logger, job)
+func (s *Server) jobBegan(ctx context.Context, job string) {
+	jobwatch.Began(ctx, s.Store.Pool, s.Logger, job)
 }
 
-func (s *Server) moneyJobBeat(ctx context.Context, job string, errs ...error) {
-	moneywatch.Beat(ctx, s.Store.Pool, s.Logger, job, errs...)
+func (s *Server) jobBeat(ctx context.Context, job string, errs ...error) {
+	jobwatch.Beat(ctx, s.Store.Pool, s.Logger, job, errs...)
 }
 
 // closedWallet is the alarm to raise on closing a person's account, nil

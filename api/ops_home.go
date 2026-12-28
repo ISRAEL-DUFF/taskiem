@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/status"
@@ -227,18 +228,44 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				return nil
 			})
 		}},
-		{may(ops.StatusManage), func(ctx context.Context) error {
-			jobs, err := moneywatch.States(ctx, s.Store.Pool)
+		{may(ops.HealthManage), func(ctx context.Context) error {
+			jobs, err := jobwatch.States(ctx, s.Store.Pool)
 			if err != nil {
 				return err
 			}
-			var stopped int64
+			n := opsNeed{Key: "jobs"}
 			for _, j := range jobs {
 				if j.Stopped {
-					stopped++
+					if n.Count++; n.Oldest == nil || j.LastOK.Before(*n.Oldest) {
+						n.Oldest = &j.LastOK
+					}
 				}
 			}
-			add(opsNeed{Key: "money_jobs", Count: stopped})
+			add(n)
+			queues, err := jobwatch.Queues(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			q := opsNeed{Key: "queues"}
+			for _, x := range queues {
+				if x.Behind() {
+					q.Count++
+				}
+			}
+			add(q)
+			// People's details are kept past their time.
+			if slices.ContainsFunc(jobs, func(j jobwatch.State) bool { return j.Name == jobwatch.RunCleanUp && j.Off == nil }) {
+				old, err := jobwatch.OldRuns(ctx, s.Store.Pool)
+				if err != nil {
+					return err
+				}
+				if old.Behind() {
+					add(opsNeed{Key: "old_runs", Count: old.Runs})
+				}
+			}
+			return nil
+		}},
+		{may(ops.StatusManage), func(ctx context.Context) error {
 			list, err := status.Incidents(ctx, s.Store.Pool, time.Now().AddDate(0, 0, -90), true)
 			if err != nil {
 				return err

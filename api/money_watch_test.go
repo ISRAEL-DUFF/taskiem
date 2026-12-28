@@ -7,6 +7,7 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
@@ -84,16 +85,16 @@ func TestMoneyJobsWriteTheirRounds(t *testing.T) {
 	w.srv.AccountRails = &linkRails{}
 	ctx, stop := context.WithCancel(context.Background())
 	// Long ago: starting again finishes nothing, a round does.
-	round := []string{moneywatch.JobMatching, moneywatch.JobInvoiceRuns, moneywatch.JobWallets}
-	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO money_jobs (job, last_ok_at) SELECT unnest($1::text[]), now() - interval '2 hours'`, round); err != nil {
+	round := []string{jobwatch.Matching, jobwatch.InvoiceRuns, jobwatch.Wallets}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO background_jobs (job, last_ok_at) SELECT unnest($1::text[]), now() - interval '2 hours'`, round); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
 	go func() { defer close(done); _ = w.srv.RunInvoices(ctx) }()
 	defer func() { stop(); <-done }()
-	want := append(round, moneywatch.JobInvoicePayments, moneywatch.JobBillPayments, moneywatch.JobLookBack, moneywatch.JobPayouts)
+	want := append(round, jobwatch.InvoicePayments, jobwatch.BillPayments, jobwatch.LookBack, jobwatch.Payouts)
 	for end := time.Now().Add(40 * time.Second); ; time.Sleep(100 * time.Millisecond) {
-		n := adminCountOf(t, w, `SELECT count(*) FROM money_jobs WHERE job = ANY ($1) AND last_ok_at > now() - interval '1 hour'`, want)
+		n := adminCountOf(t, w, `SELECT count(*) FROM background_jobs WHERE job = ANY ($1) AND last_ok_at > now() - interval '1 hour'`, want)
 		if n == len(want) {
 			break
 		}

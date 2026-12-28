@@ -101,6 +101,7 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemClosedAccountMoney` | ticket | An account was closed with money in its wallet, until it is dealt with | [runbook](#runbook-taskiemclosedaccountmoney) |
 | `TaskiemRecordsDiffer` | ticket | A day of money records does not agree with iswallet's or Paystack's, until it is dealt with | [runbook](#runbook-taskiemrecordsdiffer) |
 | `TaskiemMoneyJobStopped` | page | A job that moves or counts money has finished no round for 15 minutes to an hour | [runbook](#runbook-taskiemmoneyjobstopped) |
+| `TaskiemJobStopped` | ticket | Any other background job, or the backup, has finished no round for its time | [runbook](#runbook-taskiemjobstopped) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
 Every alert carries `severity` and a `runbook_url` to its section below. Route `severity="page"` to the paging tool and `severity="ticket"` to the team's tracker or channel in Alertmanager:
@@ -421,7 +422,11 @@ People chats are kept until the people delete them or their account ([decision 0
 
 ### Runbook: TaskiemMoneyJobStopped
 
-**Money alarms** in the [operator console](operator-console.md#money-alarms) says which job, and why it cannot finish a round if it said. The alert goes by itself once a round finishes ([money alarms](runbooks/money-alarms.md#a-money-job-that-stopped)).
+**Background jobs** in the [operator console](operator-console.md#background-jobs) says which job, and why it cannot finish a round if it said. Payments wait, or are not seen, until it runs. The alert goes by itself once a round finishes ([background jobs](runbooks/background-jobs.md#a-job-that-stopped)).
+
+### Runbook: TaskiemJobStopped
+
+As [TaskiemMoneyJobStopped](#runbook-taskiemmoneyjobstopped), for a job that moves no money. A job someone switched off is said so on the page, and the alert goes ([background jobs](runbooks/background-jobs.md#a-job-switched-off-on-purpose)).
 
 ### Runbook: TaskiemTargetDown
 

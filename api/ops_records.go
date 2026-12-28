@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/effects"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lookback"
 	"github.com/israel-duff/taskiem/engine/moneycheck"
 	"github.com/israel-duff/taskiem/engine/moneylog"
@@ -50,13 +51,13 @@ func (s *Server) runRecords(ctx context.Context) {
 	if s.receiveMode() == "" && s.planLister() == nil {
 		return
 	}
-	s.moneyJobBegan(ctx, moneywatch.JobRecords)
+	s.jobBegan(ctx, jobwatch.Records)
 	every(ctx, recordsEvery, func() {
 		err := s.CheckRecords(ctx, time.Now())
 		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("ops: checking records", "err", err)
 		}
-		s.moneyJobBeat(ctx, moneywatch.JobRecords, err)
+		s.jobBeat(ctx, jobwatch.Records, err)
 	})
 }
 

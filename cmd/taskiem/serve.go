@@ -58,6 +58,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/inmail"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/moneydigest"
@@ -1574,9 +1575,15 @@ func serve(ctx context.Context, args []string) error {
 			// The synthetic end-to-end probe (docs/reliability.md).
 			p := cfg.Canary.prober(log)
 			p.Record = func(ctx context.Context, r canary.Result) error {
-				return status.RecordProbe(ctx, e.pool, r.OK, r.Accept, r.Complete, r.Code())
+				// Whether the try went well is the status page's: here, that it runs.
+				err := status.RecordProbe(ctx, e.pool, r.OK, r.Accept, r.Complete, r.Code())
+				jobwatch.Beat(ctx, e.pool, log, jobwatch.Canary, err)
+				return err
 			}
-			tasks = append(tasks, func(ctx context.Context) error { return p.Run(ctx, cfg.Canary.Interval) })
+			tasks = append(tasks, func(ctx context.Context) error {
+				jobwatch.Began(ctx, e.pool, log, jobwatch.Canary)
+				return p.Run(ctx, cfg.Canary.Interval)
+			})
 			log.Info("canary on", "interval", cfg.Canary.Interval.String())
 		}
 		if signer, _ := cfg.anchorSigner(); signer != nil && cfg.AnchorDir != "" {
@@ -1643,8 +1650,16 @@ func serve(ctx context.Context, args []string) error {
 	_ = prometheus.Register(telemetry.QueueCollector{Pool: e.pool}) // already registered when serve runs twice in one process (tests)
 	_ = prometheus.Register(telemetry.PoolCollector{Pool: e.pool})
 	_ = prometheus.Register(telemetry.PeopleStorageCollector{Pool: e.pool})
-	_ = prometheus.Register(telemetry.MoneyCollector{Read: func(ctx context.Context) (map[string]int, map[string]bool, error) {
-		return moneywatch.Read(ctx, e.pool)
+	_ = prometheus.Register(telemetry.MoneyCollector{Read: func(ctx context.Context) (map[string]int, error) { return moneywatch.Read(ctx, e.pool) }})
+	_ = prometheus.Register(telemetry.JobCollector{Read: func(ctx context.Context) ([]telemetry.JobStopped, error) {
+		states, err := jobwatch.States(ctx, e.pool)
+		out := make([]telemetry.JobStopped, 0, len(states))
+		for _, j := range states {
+			if j.Off == nil {
+				out = append(out, telemetry.JobStopped{Name: j.Name, Money: j.Money, Stopped: j.Stopped})
+			}
+		}
+		return out, err
 	}})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.

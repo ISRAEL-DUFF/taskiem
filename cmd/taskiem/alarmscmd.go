@@ -16,18 +16,19 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
 const alarmsUsage = `usage:
   taskiem alarms
-      the money alarms nobody has dealt with, and the money jobs that stopped
+      the money alarms nobody has dealt with, the background jobs, and the queues behind
   taskiem alarms close ID --note HOW
       one was dealt with: say how (audited), and its alarm goes
   taskiem alarms check
-      a line for each kind of alarm up now, and one for data requests due within a week;
-      nothing when there is none (the server's own check)
-What to do about each: docs/runbooks/money-alarms.md`
+      a line for each kind of money alarm, job that stopped, queue behind, and one for
+      data requests due within a week; nothing when there is none (the server's own check)
+What to do about each: docs/runbooks/money-alarms.md, docs/runbooks/background-jobs.md`
 
 // alarmsCmd is an engineer's view of the money alarms (engine/moneywatch).
 func alarmsCmd(ctx context.Context, args []string, stdout io.Writer) error {
@@ -61,13 +62,17 @@ func parseAlarms(args []string) (func(context.Context, *pgxpool.Pool, io.Writer)
 			for _, l := range lines {
 				fmt.Fprintln(w, l)
 			}
-			// Not money, but the same check tells a person: what people
-			// asked about their data has a day too.
-			due, err2 := api.DataRequestProblems(ctx, pool)
-			for _, l := range due {
+			// Not money, but the same check tells a person: jobs that
+			// stopped, queues behind, and what people asked about their data,
+			// which has a day too.
+			jobs, err2 := jobwatch.States(ctx, pool)
+			queues, err3 := jobwatch.Queues(ctx, pool)
+			old, err4 := oldRunProblems(ctx, pool, jobs)
+			due, err5 := api.DataRequestProblems(ctx, pool)
+			for _, l := range slices.Concat(jobwatch.Problems(jobs), jobwatch.QueueProblems(queues), old, due) {
 				fmt.Fprintln(w, l)
 			}
-			return errors.Join(err, err2)
+			return errors.Join(err, err2, err3, err4, err5)
 		}, nil
 	case len(args) < 2 || args[0] != "close":
 		return nil, usage
@@ -96,7 +101,11 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	jobs, err := moneywatch.States(ctx, pool)
+	jobs, err := jobwatch.States(ctx, pool)
+	if err != nil {
+		return err
+	}
+	queues, err := jobwatch.Queues(ctx, pool)
 	if err != nil {
 		return err
 	}
@@ -129,15 +138,20 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 	}
 	fmt.Fprintln(w)
 	if len(jobs) == 0 {
-		fmt.Fprintln(w, "No money job has run here yet.")
+		fmt.Fprintln(w, "No background job has run here yet.")
 		return nil
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "MONEY JOB\tNOW\tLAST ROUND\tWHAT IT DOES")
+	fmt.Fprintln(tw, "JOB\tNOW\tLAST ROUND\tWHAT IT DOES")
 	for _, j := range jobs {
 		now := "runs"
-		if j.Stopped {
+		switch {
+		case j.Stopped:
 			now = "STOPPED"
+		case j.Off != nil:
+			now = "switched off"
+		case j.Some > 0:
+			now = fmt.Sprintf("runs, %d failed", j.Some)
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s ago\t%s\n", j.Name, now, j.Idle.Round(1e9), j.What)
 	}
@@ -149,5 +163,65 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			fmt.Fprintf(w, "%s could not finish: %s\n", j.Name, j.Error)
 		}
 	}
+	for _, l := range jobwatch.QueueProblems(queues) {
+		fmt.Fprintln(w, l)
+	}
 	return nil
+}
+
+// oldRunProblems says that old runs are not deleted in time, where they are
+// deleted at all: people's details are kept past their time.
+func oldRunProblems(ctx context.Context, pool *pgxpool.Pool, jobs []jobwatch.State) ([]string, error) {
+	if !slices.ContainsFunc(jobs, func(j jobwatch.State) bool { return j.Name == jobwatch.RunCleanUp && j.Off == nil }) {
+		return nil, nil
+	}
+	old, err := jobwatch.OldRuns(ctx, pool)
+	if err != nil || !old.Behind() {
+		return nil, err
+	}
+	return []string{"clean-up: old runs have waited over 6 hours to be deleted: open Background jobs in the staff console"}, nil
+}
+
+const ranUsage = `usage:
+  taskiem ran backup|server_check [--failed WHY]
+      the server says that its own job finished, or that it could not
+      (deploy/vm/taskiem-vps runs this; docs/runbooks/background-jobs.md)`
+
+func ranCmd(ctx context.Context, args []string) error {
+	name, failed, err := parseRan(args)
+	if err != nil {
+		return err
+	}
+	cfg, err := loadConfig()
+	if err != nil {
+		return fmt.Errorf("ran: %w", err)
+	}
+	pool, err := openPool(ctx, cfg)
+	if err != nil {
+		return fmt.Errorf("ran: %w", err)
+	}
+	defer pool.Close()
+	if err := jobwatch.Ran(ctx, pool, name, failed); err != nil {
+		return fmt.Errorf("ran: %w", err)
+	}
+	return nil
+}
+
+func parseRan(args []string) (name string, failed, err error) {
+	if len(args) == 0 {
+		return "", nil, errors.New(ranUsage)
+	}
+	if j, ok := jobwatch.Find(args[0]); !ok || !j.Outside {
+		return "", nil, fmt.Errorf("ran: %q: %w\n%s", args[0], jobwatch.ErrUnknown, ranUsage)
+	}
+	fs := flag.NewFlagSet("ran", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	why := fs.String("failed", "", "why it could not finish")
+	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
+		return "", nil, errors.New(ranUsage)
+	}
+	if w := strings.TrimSpace(*why); w != "" {
+		failed = errors.New(w)
+	}
+	return args[0], failed, nil
 }

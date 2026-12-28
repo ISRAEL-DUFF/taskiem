@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
@@ -748,7 +749,9 @@ func (s *Server) sealOldReports(ctx context.Context) error {
 // sealReports seals one kind's plain reports, 100 a tick: list names the
 // definer answering them, seal the one keeping each sealed.
 func (s *Server) sealReports(ctx context.Context, list, seal string, purpose func(uuid.UUID) string) error {
-	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+	var errs []error
+	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
+		errs = nil
 		rows, err := tx.Query(ctx, `SELECT id, messages FROM `+list+`(100)`)
 		if err != nil {
 			return err
@@ -765,28 +768,36 @@ func (s *Server) sealReports(ctx context.Context, list, seal string, purpose fun
 			return err
 		}
 		for _, p := range list {
-			box, err := peoplesafety.NewBox(ctx, s.Vault, purpose(p.id), p.id)
-			if err != nil {
+			// Each apart: one that cannot be sealed leaves the others sealed.
+			if err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+				box, err := peoplesafety.NewBox(ctx, s.Vault, purpose(p.id), p.id)
+				if err != nil {
+					return err
+				}
+				sealed, err := box.Seal(peoplesafety.MessagesRow, p.raw)
+				if err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, `SELECT `+seal+`($1, $2, $3, $4)`, p.id, sealed, box.Sealed, box.KMSKey)
 				return err
-			}
-			sealed, err := box.Seal(peoplesafety.MessagesRow, p.raw)
-			if err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `SELECT `+seal+`($1, $2, $3, $4)`, p.id, sealed, box.Sealed, box.KMSKey); err != nil {
-				return err
+			}); err != nil {
+				errs = append(errs, fmt.Errorf("report %s: %w", p.id, err))
 			}
 		}
 		return nil
 	})
+	return errors.Join(append(errs, err)...)
 }
 
 // RunSafety runs SafetyTick every ten minutes until ctx ends.
 func (s *Server) RunSafety(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.PeopleSafety)
 	for {
-		if err := s.SafetyTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.SafetyTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("people safety", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.PeopleSafety, err)
 		select {
 		case <-ctx.Done():
 			return nil

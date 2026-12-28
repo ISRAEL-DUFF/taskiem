@@ -46,7 +46,7 @@ func TestAlarmsStayUntilDealtWith(t *testing.T) {
 	if err := moneywatch.Raise(ctx, d.App, a); err != nil {
 		t.Fatal(err)
 	}
-	alarms, _, err := moneywatch.Read(ctx, d.App)
+	alarms, err := moneywatch.Read(ctx, d.App)
 	if err != nil || alarms[moneywatch.NoOwner] != 1 || alarms[moneywatch.ChargedTwice] != 0 {
 		t.Fatalf("figures: %v %v", alarms, err)
 	}
@@ -61,67 +61,5 @@ func TestAlarmsStayUntilDealtWith(t *testing.T) {
 	// The application reads and writes them only so.
 	if _, err := d.App.Exec(ctx, `UPDATE money_alarms SET note = 'x'`); err == nil {
 		t.Fatal("the application writes the alarms itself")
-	}
-}
-
-// A money job is stopped once it has finished no round for its time,
-// whether it is stuck or fails every round; a round in which only some
-// businesses' work failed is a finished one.
-func TestMoneyJobsThatStop(t *testing.T) {
-	ctx := context.Background()
-	d := dbtest.New(t)
-	idle := func(job string) {
-		t.Helper()
-		if _, err := d.Admin.Exec(ctx, `UPDATE money_jobs SET last_ok_at = now() - interval '2 hours' WHERE job = $1`, job); err != nil {
-			t.Fatal(err)
-		}
-	}
-	state := func(job string) moneywatch.JobState {
-		t.Helper()
-		all, err := moneywatch.States(ctx, d.App)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, s := range all {
-			if s.Name == job {
-				return s
-			}
-		}
-		t.Fatalf("%s is not known", job)
-		return moneywatch.JobState{}
-	}
-	if all, err := moneywatch.States(ctx, d.App); err != nil || len(all) != 0 {
-		t.Fatalf("jobs that never ran: %v %v", all, err)
-	}
-	// Stuck in its first round ever.
-	moneywatch.Began(ctx, d.App, nil, moneywatch.JobMatching)
-	if state(moneywatch.JobMatching).Stopped {
-		t.Fatal("stopped as it began")
-	}
-	idle(moneywatch.JobMatching)
-	// Starting again finishes nothing, and nor does a round that fails.
-	moneywatch.Began(ctx, d.App, nil, moneywatch.JobMatching)
-	moneywatch.Beat(ctx, d.App, nil, moneywatch.JobMatching, nil, errors.New("the database said no"))
-	if s := state(moneywatch.JobMatching); !s.Stopped || s.Error != "the database said no" {
-		t.Fatalf("a job that finishes nothing: %+v", s)
-	}
-	if p, err := moneywatch.Problems(ctx, d.App); err != nil || len(p) != 1 || !strings.Contains(p[0], "counting money towards invoices (matching)") {
-		t.Fatalf("problems: %q %v", p, err)
-	}
-	if _, stopped, err := moneywatch.Read(ctx, d.App); err != nil || !stopped[moneywatch.JobMatching] {
-		t.Fatalf("figures: %v %v", stopped, err)
-	}
-	// One business's failure is not the job's.
-	moneywatch.Beat(ctx, d.App, nil, moneywatch.JobMatching, errors.Join(nil, errors.New("one business's connection")))
-	if s := state(moneywatch.JobMatching); s.Stopped || s.Error != "" {
-		t.Fatalf("a job that goes on: %+v", s)
-	}
-	// A round cut short by stopping says nothing.
-	idle(moneywatch.JobMatching)
-	over, cancel := context.WithCancel(ctx)
-	cancel()
-	moneywatch.Beat(over, d.App, nil, moneywatch.JobMatching)
-	if !state(moneywatch.JobMatching).Stopped {
-		t.Fatal("a round cut short counts as finished")
 	}
 }

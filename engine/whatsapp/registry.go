@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // The template registry (docs/whatsapp.md#templates): per WhatsApp
@@ -440,11 +441,11 @@ func (p *Platform) PollTemplates(ctx context.Context) error {
 	}
 	rows, err := p.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_wa_own_numbers()`)
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have numbers of their own: %w", errors.Join(append(errs, err)...)) // the round's own failure, not a tenant's
 	}
 	tenants, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	if err != nil {
-		return errors.Join(append(errs, err)...)
+		return fmt.Errorf("which businesses have numbers of their own: %w", errors.Join(append(errs, err)...))
 	}
 	for _, t := range tenants {
 		q, err := p.ForTenant(ctx, t)
@@ -465,10 +466,13 @@ func (p *Platform) PollTemplates(ctx context.Context) error {
 // RunTemplatePolls polls at start and then every interval until ctx ends
 // (the api role).
 func (p *Platform) RunTemplatePolls(ctx context.Context, interval time.Duration) {
+	jobwatch.Began(ctx, p.Pool, p.Logger, jobwatch.Templates)
 	for {
-		if err := p.PollTemplates(ctx); err != nil && ctx.Err() == nil && p.Logger != nil {
+		err := p.PollTemplates(ctx)
+		if err != nil && ctx.Err() == nil && p.Logger != nil {
 			p.Logger.Warn("whatsapp: checking template statuses", "err", err)
 		}
+		jobwatch.Beat(ctx, p.Pool, p.Logger, jobwatch.Templates, err)
 		select {
 		case <-ctx.Done():
 			return

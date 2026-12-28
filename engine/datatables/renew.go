@@ -11,6 +11,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -35,10 +36,13 @@ func (s *Service) RunRenewals(ctx context.Context) error {
 		<-ctx.Done()
 		return nil
 	}
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.TableKeys)
 	for {
-		if err := s.RenewTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.RenewTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.log().Error("data tables: token renewal", "err", pii.Redact(err.Error()))
 		}
+		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.TableKeys, err)
 		select {
 		case <-ctx.Done():
 			return nil

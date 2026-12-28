@@ -2190,10 +2190,10 @@ money_alarms.note
 money_alarms.raised_at
 money_alarms.ref
 money_alarms.tenant_id
-money_jobs.error_at
-money_jobs.job
-money_jobs.last_error
-money_jobs.last_ok_at
+background_jobs.error_at
+background_jobs.job
+background_jobs.last_error
+background_jobs.last_ok_at
 form_endpoints.suspended_at
 form_endpoints.suspended_reason
 form_endpoints.suspended_by
@@ -2485,3 +2485,10 @@ tenant_verifications_removed.reason
 tenant_verifications_removed.removed_at
 tenant_verifications_removed.removed_by
 tenant_verifications_removed.tenant_id
+# Jobs: which failed for some businesses, and which were switched off (02240)
+background_jobs.off_at
+background_jobs.off_by
+background_jobs.off_why
+background_jobs.some_at
+background_jobs.some_error
+background_jobs.some_failed

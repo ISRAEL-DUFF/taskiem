@@ -10,7 +10,7 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/invoicing"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
 
@@ -238,13 +238,16 @@ func TestAskIswallet(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "503") {
 		t.Fatalf("it is down: %v", err)
 	}
-	moneywatch.Began(ctx, w.env.DB.App, nil, moneywatch.JobIswallet)
-	moneywatch.Beat(ctx, w.env.DB.App, nil, moneywatch.JobIswallet, err)
-	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE money_jobs SET last_ok_at = now() - interval '21 minutes' WHERE job = $1`, moneywatch.JobIswallet); err != nil {
+	jobwatch.Began(ctx, w.env.DB.App, nil, jobwatch.Iswallet)
+	jobwatch.Beat(ctx, w.env.DB.App, nil, jobwatch.Iswallet, err)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE background_jobs SET last_ok_at = now() - interval '21 minutes' WHERE job = $1`, jobwatch.Iswallet); err != nil {
 		t.Fatal(err)
 	}
-	lines, err := moneywatch.Problems(ctx, w.env.DB.App)
-	if err != nil || len(lines) != 1 || !strings.Contains(lines[0], "asking iswallet whether it answers") {
+	jobs, err := jobwatch.States(ctx, w.env.DB.App)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lines := jobwatch.Problems(jobs); len(lines) != 1 || !strings.Contains(lines[0], "asking iswallet whether it answers") {
 		t.Errorf("the alarm: %v %v", lines, err)
 	}
 }

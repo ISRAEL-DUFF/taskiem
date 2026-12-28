@@ -13,8 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneylog"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/settlements"
 )
 
@@ -35,13 +35,13 @@ func (s *Server) runSettlements(ctx context.Context) {
 	if reader.Log == nil {
 		reader.Log = &moneylog.Log{Pool: s.Store.Pool, PII: s.Store.PII}
 	}
-	s.moneyJobBegan(ctx, moneywatch.JobPayouts)
+	s.jobBegan(ctx, jobwatch.Payouts)
 	every(ctx, time.Minute, func() {
 		err := reader.Tick(ctx)
 		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("money: payouts", "err", err)
 		}
-		s.moneyJobBeat(ctx, moneywatch.JobPayouts, err)
+		s.jobBeat(ctx, jobwatch.Payouts, err)
 	})
 }
 

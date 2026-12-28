@@ -115,19 +115,6 @@ func (s *Server) opsMoneyAlarmClose(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"id": id})
 }
 
-func (s *Server) opsMoneyJobs(w http.ResponseWriter, r *http.Request) {
-	list, err := moneywatch.States(r.Context(), s.Store.Pool)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	out := []map[string]any{}
-	for _, j := range list {
-		out = append(out, map[string]any{"job": j.Name, "what": j.What, "stopped": j.Stopped, "idle_seconds": int64(j.Idle.Seconds()), "error": j.Error})
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"jobs": out})
-}
-
 // opsStuckPayment is a stuck payment as staff see it: what to match what
 // someone wrote to. A person's says not whose it is; a business's names the
 // business, and never who was paid or what for.

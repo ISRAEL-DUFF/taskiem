@@ -18,9 +18,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
@@ -187,7 +187,9 @@ func (s *Server) runLinkMirrors(ctx context.Context) {
 	defer tick.Stop()
 	defer payments.Stop()
 	defer hourly.Stop()
-	s.moneyJobBegan(ctx, moneywatch.JobBillPayments)
+	for _, job := range []string{jobwatch.BillPayments, jobwatch.LinkedBills, jobwatch.LinkedBillsHourly} {
+		s.jobBegan(ctx, job)
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -197,22 +199,28 @@ func (s *Server) runLinkMirrors(ctx context.Context) {
 			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: settling bill payments", "err", err)
 			}
-			s.moneyJobBeat(ctx, moneywatch.JobBillPayments, err)
+			s.jobBeat(ctx, jobwatch.BillPayments, err)
 		case <-tick.C:
-			if _, err := s.LinkMirrorTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: mirroring bills", "err", err)
+			_, bills := s.LinkMirrorTick(ctx)
+			if bills != nil && ctx.Err() == nil {
+				s.Logger.Error("links: mirroring bills", "err", bills)
 			}
-			if _, err := s.LinkOrdersTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: linked orders", "err", err)
+			_, orders := s.LinkOrdersTick(ctx)
+			if orders != nil && ctx.Err() == nil {
+				s.Logger.Error("links: linked orders", "err", orders)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBills, bills, orders)
 		case <-hourly.C:
-			if _, err := s.LinkReconcile(ctx); err != nil && ctx.Err() == nil {
+			_, err := s.LinkReconcile(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("links: reconciling bills", "err", err)
 			}
 			// The link trigger's starts past their retention (link_connector.go).
-			if err := s.purgeLinkStarts(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("links: purging queued starts", "err", err)
+			purged := s.purgeLinkStarts(ctx)
+			if purged != nil && ctx.Err() == nil {
+				s.Logger.Error("links: purging queued starts", "err", purged)
 			}
+			s.jobBeat(ctx, jobwatch.LinkedBillsHourly, err, purged)
 		}
 	}
 }

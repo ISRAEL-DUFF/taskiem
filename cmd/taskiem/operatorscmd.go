@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strings"
 	"text/tabwriter"
@@ -151,6 +152,12 @@ func opsSettings() (*api.OpsSettings, error) {
 		return nil, err
 	}
 	s := &api.OpsSettings{}
+	if v := os.Getenv("TASKIEM_GRAFANA_URL"); v != "" {
+		if u, err := url.Parse(v); err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil {
+			return nil, errors.New("TASKIEM_GRAFANA_URL must be the https address of the dashboards, without a password in it")
+		}
+		s.GrafanaURL = v
+	}
 	if v := os.Getenv("TASKIEM_OPS_SESSION_TTL"); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil || d < 5*time.Minute || d > 8*time.Hour {

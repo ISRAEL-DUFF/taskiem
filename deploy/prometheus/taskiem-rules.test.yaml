@@ -619,20 +619,39 @@ tests:
     - exp_annotations:
         description: 'A background job that moves or counts money has not finished
           a round for 15 minutes to an hour, by the job: payments wait, or are not
-          seen. Money alarms in the staff console lists the jobs, and why one cannot
+          seen. Background jobs in the staff console lists the jobs, and why one cannot
           finish.'
         runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
         summary: A background job that moves or counts money has stopped
       exp_labels:
-        money_job: matching
+        background_job: matching
         severity: page
+  - alertname: TaskiemJobStopped
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemJobStopped
+    eval_time: 20m
+    exp_alerts:
+    - exp_annotations:
+        description: 'A background job that does not move money has not finished a
+          round for 15 minutes to a day and a half, by the job: messages, orders,
+          forms, copies or the backup wait. Background jobs in the staff console lists
+          the jobs, and why one cannot finish.'
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemjobstopped
+        summary: A background job has stopped
+      exp_labels:
+        background_job: push
+        severity: ticket
   input_series:
-  - series: taskiem_money_job_stopped{money_job="matching",instance="a"}
+  - series: taskiem_job_stopped{background_job="matching",money="yes",instance="a"}
     values: 0x10 1x30
-  - series: taskiem_money_job_stopped{money_job="billing",instance="a"}
+  - series: taskiem_job_stopped{background_job="billing",money="yes",instance="a"}
     values: "0x40"
+  - series: taskiem_job_stopped{background_job="push",money="no",instance="a"}
+    values: 0x10 1x30
   interval: 1m
-  name: 'one money job stops: it pages, by its name, and the others do not'
+  name: a money job stops and it pages, by its name; another job is a ticket, and
+    one that runs is neither
 - alert_rule_test:
   - alertname: TaskiemPeopleStorageLarge
     eval_time: 20h

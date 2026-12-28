@@ -19,7 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/expr"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
@@ -66,13 +66,13 @@ func (p *Poller) now() time.Time {
 
 // Run polls until ctx ends.
 func (p *Poller) Run(ctx context.Context) error {
-	moneywatch.Began(ctx, p.Store.Pool, p.log(), moneywatch.JobPoller)
+	jobwatch.Began(ctx, p.Store.Pool, p.log(), jobwatch.Poller)
 	for {
 		_, err := p.Tick(ctx)
 		if err != nil && ctx.Err() == nil {
 			p.log().Error("poller", "err", err)
 		}
-		moneywatch.Beat(ctx, p.Store.Pool, p.log(), moneywatch.JobPoller, err)
+		jobwatch.Beat(ctx, p.Store.Pool, p.log(), jobwatch.Poller, err)
 		select {
 		case <-ctx.Done():
 			return nil

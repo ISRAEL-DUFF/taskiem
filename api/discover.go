@@ -20,6 +20,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/discover"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
@@ -591,10 +592,13 @@ func (s *Server) DiscoverTick(ctx context.Context) error {
 
 // RunDiscover runs DiscoverTick every minute until ctx ends.
 func (s *Server) RunDiscover(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.Discover)
 	for {
-		if err := s.DiscoverTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.DiscoverTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("discover", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.Discover, err)
 		select {
 		case <-ctx.Done():
 			return nil

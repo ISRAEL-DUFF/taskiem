@@ -12,8 +12,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ops"
 )
 
-// Finance sees the money alarms and closes one saying how; the jobs are
-// the Engineer's; a person's wallet is never named.
+// Finance sees the money alarms and closes one saying how; a person's wallet is never named.
 func TestStaffDealWithMoneyAlarms(t *testing.T) {
 	ctx := context.Background()
 	w := opsWorld(t)
@@ -27,7 +26,6 @@ func TestStaffDealWithMoneyAlarms(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	moneywatch.Beat(ctx, w.env.Store.Pool, w.srv.Logger, moneywatch.JobPayouts)
 	fin, fk := enrolOperator(t, w, "fin@taskiem.test", ops.Finance)
 	eng, _ := enrolOperator(t, w, "eng@taskiem.test", ops.Engineer)
 	sup, _ := enrolOperator(t, w, "sup@taskiem.test", ops.Support)
@@ -53,10 +51,6 @@ func TestStaffDealWithMoneyAlarms(t *testing.T) {
 		t.Error("not closed, or not in the record")
 	}
 
-	if jobs := eng.must(200, "GET", "/v1/ops/money/jobs", nil)["jobs"].([]any); len(jobs) != 1 || jobs[0].(map[string]any)["stopped"] != false {
-		t.Errorf("the jobs: %v", jobs)
-	}
-	fin.must(403, "GET", "/v1/ops/money/jobs", nil)
 	eng.must(403, "GET", "/v1/ops/money/alarms", nil)
 	sup.must(403, "GET", "/v1/ops/money/stuck", nil)
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 )
 
@@ -30,14 +31,14 @@ func TestAlarmsCmd(t *testing.T) {
 	if out, err := do("check"); err != nil || out != "" {
 		t.Fatalf("a check with nothing up: %q %v", out, err)
 	}
-	if out, err := do(); err != nil || !strings.Contains(out, "No money alarm is open.") || !strings.Contains(out, "No money job has run here yet.") {
+	if out, err := do(); err != nil || !strings.Contains(out, "No money alarm is open.") || !strings.Contains(out, "No background job has run here yet.") {
 		t.Fatalf("nothing open: %q %v", out, err)
 	}
 	tenant, kobo := uuid.New(), int64(1_500_000)
 	if err := moneywatch.Raise(ctx, d.App, moneywatch.Alarm{Kind: moneywatch.ChargedTwice, Ref: "tkm-1", Tenant: &tenant, AmountKobo: &kobo, Detail: map[string]string{"invoice": "TK-7"}}); err != nil {
 		t.Fatal(err)
 	}
-	moneywatch.Beat(ctx, d.App, nil, moneywatch.JobMatching)
+	jobwatch.Beat(ctx, d.App, nil, jobwatch.Matching)
 	out, err := do()
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,19 @@ func TestAlarmsCmd(t *testing.T) {
 	}
 	if out, err := do("check"); err != nil || !strings.HasPrefix(out, "money: a business was charged twice (latest ") {
 		t.Fatalf("the check: %q %v", out, err)
+	}
+	// A job that stopped, money's or not, and a queue nobody works.
+	if _, err := d.Admin.Exec(ctx, `INSERT INTO background_jobs (job, last_ok_at) VALUES ('push', now() - interval '3 hours'), ('poller', now() - interval '3 hours'), ('backup', now() - interval '9 days')`); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := do("check"); err != nil || strings.Count(out, "a job has stopped") != 2 || !strings.Contains(out, "jobs: a job has stopped, sending notifications") || !strings.Contains(out, "money: a job has stopped, asking payment companies") {
+		t.Fatalf("the check with jobs stopped (a backup is the server's own to say): %q %v", out, err)
+	}
+	if out, err := do(); err != nil || strings.Count(out, "STOPPED") != 3 {
+		t.Fatalf("the list with jobs stopped: %q %v", out, err)
+	}
+	if _, err := d.Admin.Exec(ctx, `DELETE FROM background_jobs WHERE last_ok_at < now() - interval '1 hour'`); err != nil {
+		t.Fatal(err)
 	}
 	open, err := moneywatch.Open(ctx, d.App)
 	if err != nil || len(open) != 1 {
@@ -65,5 +79,20 @@ func TestAlarmsCmd(t *testing.T) {
 	}
 	if out, err := do("check"); err != nil || out != "" {
 		t.Fatalf("a check once dealt with: %q %v", out, err)
+	}
+}
+
+// taskiem ran: only the server's own jobs, and why one failed.
+func TestParseRan(t *testing.T) {
+	if name, failed, err := parseRan([]string{"backup"}); err != nil || name != "backup" || failed != nil {
+		t.Fatal(name, failed, err)
+	}
+	if name, failed, err := parseRan([]string{"server_check", "--failed", "the disk is full"}); err != nil || name != "server_check" || failed == nil || failed.Error() != "the disk is full" {
+		t.Fatal(name, failed, err)
+	}
+	for _, args := range [][]string{nil, {"billing"}, {"what"}, {"backup", "x"}, {"backup", "--why"}} {
+		if _, _, err := parseRan(args); err == nil {
+			t.Errorf("taken: %v", args)
+		}
 	}
 }

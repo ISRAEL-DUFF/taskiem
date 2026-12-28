@@ -14,9 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lookback"
 	"github.com/israel-duff/taskiem/engine/moneylog"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/payouts"
 )
@@ -435,7 +435,7 @@ func (s *Server) opsMoneyHealth(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	jobs, err := moneywatch.States(ctx, s.Store.Pool)
+	jobs, err := jobwatch.States(ctx, s.Store.Pool)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -449,9 +449,9 @@ func (s *Server) opsMoneyHealth(w http.ResponseWriter, r *http.Request) {
 	for _, j := range jobs {
 		v := &job{Stopped: j.Stopped, Idle: int64(j.Idle.Seconds()), Failing: j.Error != ""}
 		switch j.Name {
-		case moneywatch.JobIswallet:
+		case jobwatch.Iswallet:
 			asks = v
-		case moneywatch.JobLookBack:
+		case jobwatch.LookBack:
 			back = v
 		}
 	}
@@ -474,16 +474,16 @@ const walletRailEvery = 5 * time.Minute
 
 // runWalletRail asks iswallet, with Taskiem's own key, for something that
 // costs nothing, so that a key it refuses or a day it is down raises an
-// alarm (moneywatch.JobIswallet) before a business writes in.
+// alarm (jobwatch.Iswallet) before a business writes in.
 func (s *Server) runWalletRail(ctx context.Context) {
 	if s.receiveMode() == "" {
 		return
 	}
-	s.moneyJobBegan(ctx, moneywatch.JobIswallet)
+	s.jobBegan(ctx, jobwatch.Iswallet)
 	tick := time.NewTicker(walletRailEvery)
 	defer tick.Stop()
 	for {
-		s.moneyJobBeat(ctx, moneywatch.JobIswallet, s.AskIswallet(ctx))
+		s.jobBeat(ctx, jobwatch.Iswallet, s.AskIswallet(ctx))
 		select {
 		case <-ctx.Done():
 			return

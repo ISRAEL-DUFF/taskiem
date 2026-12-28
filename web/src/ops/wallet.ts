@@ -3,7 +3,7 @@
 
 import { many } from "./business";
 import type { MoneyHealth, OpsFault, OpsWalletState, PayoutHold, WalletProblem } from "./client";
-import { ago } from "./MoneyAlarms";
+import { ago } from "./jobs";
 
 /** Why iswallet gave a wallet no account number. */
 export function numberWords(code: string): string {

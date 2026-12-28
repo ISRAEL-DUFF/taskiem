@@ -1,19 +1,19 @@
 # Money alarms
 
-For Finance, and an engineer for the jobs: something is wrong with money that only a person can put right, or a job that moves or counts money has stopped. They are on **Money alarms** in the [operator console](../operator-console.md#money-alarms), and Home counts them.
+For Finance: something is wrong with money that only a person can put right. (A job that moves or counts money and has stopped is an engineer's: [background jobs](background-jobs.md).) They are on **Money alarms** in the [operator console](../operator-console.md#money-alarms), and Home counts them.
 
 **The rule: an alarm stays up until someone deals with it and says how.** Closing one moves no money. Do what is owed first, then close it.
 
 ## Who is told
 
 - **On a single server**, the server's own check, every 5 minutes, sends an email or a webhook message to the alert address given at setup (`ALERT_EMAIL`, `ALERT_WEBHOOK`; [the single server](../vm.md)), once, when something new comes up. With neither set, nobody is told: run `taskiem-vps setup` and give one.
-- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer` (tickets) and `TaskiemMoneyJobStopped` (a page) ([alerts](../reliability.md#alerts)).
+- **On Kubernetes**, Prometheus's rules raise `TaskiemBusinessChargedTwice`, `TaskiemMoneyNoOwner`, `TaskiemClosedAccountMoney`, `TaskiemRecordsDiffer` (tickets) ([alerts](../reliability.md#alerts)).
 
 The messages say what happened and how many, never who or how much.
 
 ## Steps
 
-1. **Money alarms** lists each open alarm with when, the amount and what to look it up by, and for an engineer the money jobs. When the console cannot be reached, `taskiem alarms` lists them on the server: `sudo docker compose --project-directory /opt/taskiem exec taskiem /taskiem alarms`.
+1. **Money alarms** lists each open alarm with when, the amount and and what to look it up by. When the console cannot be reached, `taskiem alarms` lists them on the server: `sudo docker compose --project-directory /opt/taskiem exec taskiem /taskiem alarms`.
 2. Deal with it, as below.
 3. **Close it** with how it was dealt with: "Refunded on Paystack, 3 January, ticket 12". The note is kept in the platform's audit chain (`money.alarm.close`), with who closed it. Write what someone else could check later, without a person's name, account number or phone number.
 
@@ -57,21 +57,7 @@ The [records check](../operator-console.md#records-check) compared a day with is
 
 Close the alarm once every payment is explained, saying how.
 
-### A money job that stopped
-
-It has not finished a round for 15 minutes to an hour, by the job. The alarm goes by itself when a round finishes: there is nothing to close.
-
-1. Money alarms marks it Stopped, and says why it could not finish when the job said.
-2. With an error: fix what it names (most often the database).
-3. With none: the job is stuck, or its process is not running. Check that the process is up, then restart it; every job carries on from where it was.
-4. `iswallet`: Taskiem's own key at iswallet got no answer for 20 minutes. An error with 401 or 403 means the key was refused: ask iswallet, and put the new one in ([its runbook](iswallet-platform.md)). Anything else: iswallet is down; ask them, and open an incident on the status page if it lasts.
-5. Many at once: a process is down. `billing`, `poller` and `schedules` run in the scheduler; the others in the API.
-6. A job this installation no longer runs on purpose: `DELETE FROM money_jobs WHERE job = '...'` as the admin role. It is watched again if it ever starts.
-
-One business's work failing does not raise this: the job goes on for the others, logs it, and tells that business where it can.
-
 ## What is not covered
 
-- A job that goes round while every business's work in it fails, such as when a payment company refuses all of Taskiem's calls, raises nothing here: the job has not stopped. The server's log has each failure.
 - A payment to Taskiem of the wrong amount (`mismatch`) raises no alarm at once: the [records check](../operator-console.md#records-check) finds it the next morning, on Paystack only ([billing](../billing.md)).
 - Deposits to a wallet nobody holds from before these alarms were counted by the day only: `SELECT * FROM app_event_drops WHERE connector IN ('iswallet@1', 'iswallet')`.

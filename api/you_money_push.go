@@ -15,8 +15,8 @@ import (
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
@@ -45,7 +45,7 @@ const moneyInEvery = 15 * time.Second
 func (s *Server) runMoneyInPushes(ctx context.Context) {
 	tick := time.NewTicker(moneyInEvery)
 	defer tick.Stop()
-	s.moneyJobBegan(ctx, moneywatch.JobWallets)
+	s.jobBegan(ctx, jobwatch.Wallets)
 	for {
 		var errs []error
 		// The lines of transfers between wallets first: their pushes follow.
@@ -81,7 +81,7 @@ func (s *Server) runMoneyInPushes(ctx context.Context) {
 			s.Logger.Error("ops: sending money back", "err", err)
 			errs = append(errs, err)
 		}
-		s.moneyJobBeat(ctx, moneywatch.JobWallets, errs...)
+		s.jobBeat(ctx, jobwatch.Wallets, errs...)
 		select {
 		case <-ctx.Done():
 			return

@@ -72,7 +72,7 @@ func (s *Server) opsForms(w http.ResponseWriter, r *http.Request) {
 func opsReason(w http.ResponseWriter, reason string) (string, bool) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > 500 {
-		writeErr(w, http.StatusUnprocessableEntity, "give a reason (up to 500 characters): the owner is told")
+		writeErr(w, http.StatusUnprocessableEntity, "give a reason (up to 500 characters)")
 		return "", false
 	}
 	return reason, true

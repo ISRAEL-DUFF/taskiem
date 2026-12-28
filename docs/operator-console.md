@@ -64,7 +64,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Status page | Yes | View | View | View | Yes | — | — |
 | Voice figures | Yes | View | View | View | View | — | — |
 | [Money alarms](#money-alarms), the [records check](#records-check), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
-| Money jobs | Yes | — | — | — | Yes | — | — |
+| [Background jobs](#background-jobs), queues and backups; why one failed, and marking one as switched off | Yes | View | View | View | Yes | — | — |
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
 | [Airtime and bills](#airtime-and-bills), [rider pay](#rider-pay): look, ask iswallet again, send a token again, remind | Yes | Yes | Yes | — | — | — | — |
@@ -214,6 +214,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.agent.undo` | `<agent id>/<visit ids>`, the ids by `,` |
 | `ops.contact.stop`, `ops.contact.allow` | `<tenant id>/offers` or `/links` |
 | `ops.signup.stop`, `ops.signup.allow` | `domain/<domain>` or `way/<way in>` |
+| `ops.job.off` | The job's name |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.tenant.owner_stop` | the tenant id |
@@ -253,7 +254,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | A business > Look inside | [Asking its owner, and one part of it for 24 hours](#look-inside) (`GET` and `POST /v1/ops/tenants/{id}/access`, `POST …/access/{request}/end`, `GET …/inside/{part}`, `GET …/inside/{part}/{item}`) | — |
 | Refunds owed | [Businesses that owe customers money back](#find-an-order) (`GET /v1/ops/refunds`) | Remind the business, with a reason (`POST /v1/ops/tenants/{id}/refunds/remind`) |
 | Data requests | What people asked about their data, and [deleting an account for its person](#data-requests) (`GET` and `POST /v1/ops/data-requests`, and `/{id}/look`, `/warn`, `/answer`, `/close`) | `taskiem people` |
-| Money alarms | [What is wrong with money](#money-alarms), stuck payments, and the money jobs (`/v1/ops/money/alarms`, `/money/stuck`, `/money/jobs`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
+| Money alarms | [What is wrong with money](#money-alarms), and stuck payments (`/v1/ops/money/alarms`, `/money/stuck`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
+| Background jobs | [Whether each job, queue and backup goes on](#background-jobs) (`GET /v1/ops/health/jobs`) | Mark a stopped one as switched off on purpose, with a reason (`POST /v1/ops/health/jobs/{job}/off`); `taskiem alarms`, `taskiem ran` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
@@ -296,7 +298,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner, Finance, Support | Plans not paid for |
 | Owner, Finance, Support, Content | Trials that end within a week, and trials with no sale, order, invoice or run after 3 days, in the business or one under it. Content sees how many, not which |
 | Owner, Support | Requests about people's data due within a week, and how many are late |
-| Owner, Engineer | Money jobs that stopped, and open incidents or maintenance on the status page |
+| Owner, Engineer | [Background jobs](#background-jobs) that stopped, queues behind, old runs not deleted in time, and open incidents or maintenance on the status page |
 | Owner, Content | Featured businesses that come off within a week, or are not showing |
 
 **How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. Above it is what there is now, against as many days ago, and below it one figure day by day, and businesses by plan, payment and part of Taskiem. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
@@ -631,7 +633,7 @@ In code: [`api/ops_records.go`](../api/ops_records.go), [`engine/moneycheck`](..
 
 **The whole platform's** (everyone with platform health). A line each, marked **Look** when something is off:
 
-- **iswallet**: every 5 minutes Taskiem asks it, with its own key, for something that costs nothing. 20 minutes without an answer is a [money job that stopped](#money-alarms), which raises an alarm.
+- **iswallet**: every 5 minutes Taskiem asks it, with its own key, for something that costs nothing. 20 minutes without an answer is a [job that stopped](#background-jobs), which raises an alarm.
 - **Money recorded**: how many payments into wallets in the last 24 hours, and in the 24 before. None after a day with ten or more is off.
 - **iswallet's notices**: payments it never told Taskiem of, found by reading back.
 - **Reading back**: whether the [look-back](schools.md#the-look-back) runs, and how many wallets it cannot read.
@@ -685,6 +687,19 @@ Businesses whose riders' pay or cash stands still, the longest first (Support, F
 **Remind the business** tells those who look after its riders what is stopped or held, once a day at most. Staff never mark a payout or take cash in.
 
 In code: [`api/ops_bills.go`](../api/ops_bills.go), [migration 02140](../engine/db/migrations/02140_ops_purchases.sql).
+
+## Background jobs
+
+What Taskiem does by itself, for every business, on one page: green while it goes on, red once it stopped. Everyone with platform health sees it; an Engineer and an Owner also see why.
+
+- **Every job**, by group. A job that went on finished a round within its own time: 15 minutes for most, 20 hours for a daily one. Later than that it has **stopped**, and raises an alarm by email on a single server, or through Prometheus. The alarm goes by itself when the job runs again. A job that never ran here, because what it needs is not set up, is not listed.
+- **To look at** has the stopped ones, with why, and those that go on but failed for some businesses in the last day. How many is said, never which.
+- **Queues**: the steps of workflows that wait for a worker, how many workers there are, and the longest wait. After 10 minutes a queue is behind, and an alarm goes out.
+- **Backups and clean-up**: when the server last backed up its keys, archive and settings; and whether old runs are archived and deleted in time. The database is backed up by its own provider: look there for its last good date.
+
+**It was switched off on purpose** (an Engineer or an Owner; a reason and a passkey; `ops.job.off` in the record) silences one that stopped, until it runs again. It stops and starts nothing.
+
+What to do about each: [the runbook](runbooks/background-jobs.md). In code: [`engine/jobwatch`](../engine/jobwatch/jobwatch.go) lists every job, [`api/ops_health.go`](../api/ops_health.go), [migration 02240](../engine/db/migrations/02240_background_jobs.sql).
 
 ## Payouts on hold
 
@@ -774,6 +789,7 @@ Scripts keep using the status admin API with operator tokens (`TASKIEM_STATUS_TO
 | `TASKIEM_OPS_OIDC_ISSUER` | — | The one OpenID Connect issuer operators may sign in with (https); unset is passkeys only |
 | `TASKIEM_OPS_OIDC_CLIENT_ID`, `TASKIEM_OPS_OIDC_CLIENT_SECRET` | — | The console's client at that issuer; register the redirect URI `https://<public URL>/v1/ops/auth/sso/callback` |
 | `TASKIEM_OPS_OIDC_NAME` | `single sign-on` | The sign-in button's label |
+| `TASKIEM_GRAFANA_URL` | — | The https address of your dashboards, linked to from [Background jobs](#background-jobs) |
 
 Passkeys need `TASKIEM_PUBLIC_URL` (the relying party), as for organisations. The console's API is not in the public API reference: it is for a deployment's own operators, not integrators.
 

@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // Run is the billing job (scheduler role): it moves subscriptions along
@@ -21,7 +21,8 @@ func (s *Service) Run(ctx context.Context) error {
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
 	var lastSnap time.Time
-	moneywatch.Began(ctx, s.Pool, s.log(), moneywatch.JobBilling)
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.Billing)
+	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.UsageSnapshots)
 	for {
 		var tickErr, payErr error
 		if s.On() {
@@ -32,13 +33,15 @@ func (s *Service) Run(ctx context.Context) error {
 				s.log().Error("billing reconcile", "err", payErr)
 			}
 		}
-		moneywatch.Beat(ctx, s.Pool, s.log(), moneywatch.JobBilling, tickErr, payErr)
+		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.Billing, tickErr, payErr)
 		if now := s.now(); now.Sub(lastSnap) >= time.Hour {
-			if err := s.SnapshotAll(ctx); err != nil && ctx.Err() == nil {
+			err := s.SnapshotAll(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.log().Error("usage snapshots", "err", err)
 			} else {
 				lastSnap = now
 			}
+			jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.UsageSnapshots, err)
 		}
 		select {
 		case <-ctx.Done():

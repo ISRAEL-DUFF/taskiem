@@ -9,9 +9,9 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lookback"
 	"github.com/israel-duff/taskiem/engine/moneylog"
-	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
 
@@ -264,21 +264,24 @@ func (s *Server) runSchoolAccounts(ctx context.Context) {
 	jobs, look := time.NewTicker(2*time.Second), time.NewTicker(time.Minute)
 	defer jobs.Stop()
 	defer look.Stop()
-	s.moneyJobBegan(ctx, moneywatch.JobLookBack)
+	s.jobBegan(ctx, jobwatch.LookBack)
+	s.jobBegan(ctx, jobwatch.SchoolAccounts)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-jobs.C:
-			if err := s.schoolsSvc().RunJobs(ctx, 20); err != nil && ctx.Err() == nil {
+			err := s.schoolsSvc().RunJobs(ctx, 20)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("schools: issuing accounts", "err", err)
 			}
+			s.jobBeat(ctx, jobwatch.SchoolAccounts, err)
 		case <-look.C:
 			err := looker.Tick(ctx)
 			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("money: look-back", "err", err)
 			}
-			s.moneyJobBeat(ctx, moneywatch.JobLookBack, err)
+			s.jobBeat(ctx, jobwatch.LookBack, err)
 		}
 	}
 }

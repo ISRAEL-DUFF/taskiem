@@ -1,7 +1,7 @@
 // Package moneywatch keeps the money alarms (docs/runbooks/money-alarms.md):
 // money that went wrong in a way only a person can put right, each kept
-// until someone says how it was dealt with, and the background jobs that
-// move or count money, with when each last finished a round.
+// until someone says how it was dealt with. The jobs that move or count
+// money are watched with the others (engine/jobwatch).
 //
 // Three readers raise the alarm from the same records: `taskiem alarms`,
 // the single server's own check (deploy/vm/taskiem-vps, every 5 minutes, by
@@ -13,9 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -120,122 +118,26 @@ func Close(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, note, by strin
 	})
 }
 
-// The money jobs.
-const (
-	JobBilling         = "billing"
-	JobInvoicePayments = "invoice_payments"
-	JobMatching        = "matching"
-	JobInvoiceRuns     = "invoice_runs"
-	JobOrders          = "orders"
-	JobOrderPayments   = "order_payments"
-	JobWallets         = "wallets"
-	JobBillPayments    = "bill_payments"
-	JobLookBack        = "look_back"
-	JobIswallet        = "iswallet"
-	JobPayouts         = "payouts"
-	JobPoller          = "poller"
-	JobSchedules       = "schedules"
-	JobRecords         = "records"
-)
-
-// Job is a background job that moves or counts money.
-type Job struct {
-	Name string
-	// What it does, as the alarm says it.
-	What string
-	// Late is how long without a finished round means it has stopped: many
-	// times what a slow round takes.
-	Late time.Duration
-}
-
-// Jobs are the money jobs watched. A job that never ran here (its role is
-// not run, or what it needs is not set up) is not known, and raises nothing.
-var Jobs = []Job{
-	{JobBilling, "charging businesses for Taskiem", time.Hour},
-	{JobInvoicePayments, "looking up payments of invoices", 30 * time.Minute},
-	{JobMatching, "counting money towards invoices", 15 * time.Minute},
-	{JobInvoiceRuns, "issuing account numbers, and starting what a payment starts", 15 * time.Minute},
-	{JobOrders, "taking in shops' orders and bookings", 15 * time.Minute},
-	{JobOrderPayments, "looking up payments of orders", 30 * time.Minute},
-	{JobWallets, "settling and telling what people's wallets paid and received", 15 * time.Minute},
-	{JobBillPayments, "settling payments of bills", 30 * time.Minute},
-	{JobLookBack, "looking back for money we were not told of", time.Hour},
-	{JobIswallet, "asking iswallet whether it answers Taskiem", 20 * time.Minute},
-	{JobPayouts, "reading what payment companies paid out", time.Hour},
-	{JobPoller, "asking payment companies for new payments", time.Hour},
-	{JobSchedules, "starting scheduled workflows, such as sending money to a bank", 15 * time.Minute},
-	{JobRecords, "checking Taskiem's records against iswallet and Paystack", time.Hour},
-}
-
-// JobState is a job and how it goes.
-type JobState struct {
-	Job
-	// Idle is since its last finished round; Stopped when that is Late.
-	Idle    time.Duration
-	Stopped bool
-	// Error is why it could not finish a round since, if it said.
-	Error string
-}
-
-// States are the jobs that have run here, in Jobs' order.
-func States(ctx context.Context, pool *pgxpool.Pool) ([]JobState, error) {
-	rows, err := pool.Query(ctx, `SELECT job, idle_seconds, COALESCE(last_error, '') FROM taskiem_ops_money_jobs()`)
-	if err != nil {
-		return nil, err
-	}
-	type row struct {
-		Job   string
-		Idle  float64
-		Error string
-	}
-	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
-	if err != nil {
-		return nil, err
-	}
-	var out []JobState
-	for _, j := range Jobs {
-		for _, r := range list {
-			if r.Job == j.Name {
-				idle := time.Duration(r.Idle * float64(time.Second))
-				out = append(out, JobState{Job: j, Idle: idle, Stopped: idle >= j.Late, Error: r.Error})
-			}
-		}
-	}
-	return out, nil
-}
-
-// Read is the figures Prometheus scrapes: open alarms by kind, and each
-// known job, true when it has stopped.
-func Read(ctx context.Context, pool *pgxpool.Pool) (alarms map[string]int, stopped map[string]bool, err error) {
+// Read is the figures Prometheus scrapes: open alarms by kind.
+func Read(ctx context.Context, pool *pgxpool.Pool) (map[string]int, error) {
 	open, err := Open(ctx, pool)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	states, err := States(ctx, pool)
-	if err != nil {
-		return nil, nil, err
-	}
-	alarms, stopped = map[string]int{}, map[string]bool{}
+	alarms := map[string]int{}
 	for _, k := range Kinds {
 		alarms[k.Kind] = 0
 	}
 	for _, a := range open {
 		alarms[a.Kind]++
 	}
-	for _, s := range states {
-		stopped[s.Name] = s.Stopped
-	}
-	return alarms, stopped, nil
+	return alarms, nil
 }
 
 // Problems are the alarms up now, a line each. A line changes only when
 // there is something new to say: the server's check alerts on a change.
 func Problems(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 	open, err := Open(ctx, pool)
-	if err != nil {
-		return nil, err
-	}
-	states, err := States(ctx, pool)
 	if err != nil {
 		return nil, err
 	}
@@ -259,81 +161,5 @@ func Problems(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
 			out = append(out, fmt.Sprintf("money: %s (latest %s UTC): open Money alarms in the staff console", words, newest.UTC().Format("2 January 15:04")))
 		}
 	}
-	for _, s := range states {
-		if s.Stopped {
-			out = append(out, "money: a job has stopped, "+s.What+" ("+s.Name+"): open Money alarms in the staff console")
-		}
-	}
 	return out, nil
-}
-
-// beatEvery is how often a job's finished rounds are written down: some
-// finish one every second.
-const beatEvery = 30 * time.Second
-
-type beatKey struct {
-	pool   *pgxpool.Pool
-	job    string
-	failed bool
-}
-
-var (
-	beatsMu sync.Mutex
-	beats   = map[beatKey]time.Time{}
-)
-
-// Began says a job's loop started, so that one stuck in its first round
-// ever is noticed.
-func Began(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, job string) {
-	write(ctx, pool, log, job, true, nil)
-}
-
-// Beat says a job finished a round, or that it could not: errs are what
-// the round's parts answered. A part in which some businesses' work failed,
-// an errors.Join of theirs as the jobs answer it, is a finished one: the
-// job goes on, and each failure is the job's own to log and tell.
-func Beat(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, job string, errs ...error) {
-	if ctx.Err() != nil {
-		return // stopping: the round was cut short
-	}
-	var err error
-	for _, e := range errs {
-		if _, some := e.(interface{ Unwrap() []error }); e != nil && !some { //nolint:errorlint // the part's own answer, not one inside it
-			err = e
-			break
-		}
-	}
-	k := beatKey{pool, job, err != nil}
-	beatsMu.Lock()
-	recent := time.Since(beats[k]) < beatEvery
-	beatsMu.Unlock()
-	if recent {
-		return
-	}
-	if write(ctx, pool, log, job, false, err) {
-		beatsMu.Lock()
-		beats[k] = time.Now()
-		beatsMu.Unlock()
-	}
-}
-
-func write(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger, job string, began bool, failed error) bool {
-	var words *string
-	if failed != nil {
-		w := strings.ToValidUTF8(failed.Error(), "")
-		if r := []rune(w); len(r) > 300 {
-			w = string(r[:300])
-		}
-		words = &w
-	}
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	if _, err := pool.Exec(ctx, `SELECT taskiem_money_job_beat($1, $2, $3)`, job, began, words); err != nil {
-		if log == nil {
-			log = slog.Default()
-		}
-		log.Warn("money jobs: writing down a round", "job", job, "err", err)
-		return false
-	}
-	return true
 }

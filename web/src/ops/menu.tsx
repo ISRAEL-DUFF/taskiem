@@ -24,6 +24,7 @@ import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
+import { Jobs } from "./Jobs";
 import { MyAccount } from "./MyAccount";
 import { InsideAsk, InsideItem, InsideList } from "./Inside";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
@@ -55,6 +56,7 @@ export type Permission =
   | "featured"
   | "home"
   | "keys"
+  | "health.manage"
   | "health.view"
   | "lawful"
   | "money.alarms"
@@ -170,10 +172,11 @@ export const PAGES: readonly OpsPage[] = [
     menu: { group: "Trust and safety", label: "Connector reviewers", icon: "eye" },
   },
 
+  { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
   {
     path: "/ops/money",
-    needs: ["money.alarms", "status.manage"],
+    needs: ["money.alarms"],
     element: () => <MoneyAlarms />,
     menu: { group: "Platform health", label: "Money alarms", icon: "money" },
   },

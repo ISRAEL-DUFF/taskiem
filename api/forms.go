@@ -21,6 +21,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/forms"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/publicnames"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -1012,6 +1013,9 @@ func (s *Server) RunForms(ctx context.Context) error {
 	if s.Forms.Ask == nil {
 		s.Forms.Ask = s.FormAsk
 	}
+	for _, job := range []string{jobwatch.Forms, jobwatch.OrderPages, jobwatch.FormFollowUps, jobwatch.FormFiles} {
+		s.jobBegan(ctx, job)
+	}
 	drain, tick := time.NewTicker(time.Second), time.NewTicker(10*time.Second)
 	defer drain.Stop()
 	defer tick.Stop()
@@ -1020,29 +1024,40 @@ func (s *Server) RunForms(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		case <-drain.C:
-			if err := s.Forms.Drain(ctx); err != nil && ctx.Err() == nil {
+			err := s.Forms.Drain(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("forms: inbox", "err", err)
 			}
-			if err := s.Forms.DrainKeeps(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("forms: forms left half-filled", "err", err)
+			kept := s.Forms.DrainKeeps(ctx)
+			if kept != nil && ctx.Err() == nil {
+				s.Logger.Error("forms: forms left half-filled", "err", kept)
 			}
+			s.jobBeat(ctx, jobwatch.Forms, err, kept)
 			// "Your orders" pages' codes, sales and PDFs (orders_link.go).
-			if err := s.OrdersLinksTick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("orders links", "err", err)
+			pages := s.OrdersLinksTick(ctx)
+			if pages != nil && ctx.Err() == nil {
+				s.Logger.Error("orders links", "err", pages)
 			}
+			s.jobBeat(ctx, jobwatch.OrderPages, pages)
 		case <-tick.C:
-			if err := s.Forms.FollowUps(ctx); err != nil && ctx.Err() == nil {
+			err := s.Forms.FollowUps(ctx)
+			if err != nil && ctx.Err() == nil {
 				s.Logger.Error("forms: following up forms left half-filled", "err", err)
 			}
-			if err := s.Forms.Tick(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("forms: links and codes", "err", err)
+			asked := s.Forms.Tick(ctx)
+			if asked != nil && ctx.Err() == nil {
+				s.Logger.Error("forms: links and codes", "err", asked)
 			}
-			if err := s.Forms.DrainDeletions(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("forms: deleting stored files", "err", err)
+			s.jobBeat(ctx, jobwatch.FormFollowUps, err, asked)
+			gone := s.Forms.DrainDeletions(ctx)
+			if gone != nil && ctx.Err() == nil {
+				s.Logger.Error("forms: deleting stored files", "err", gone)
 			}
-			if _, err := s.Forms.PurgeLeft(ctx); err != nil && ctx.Err() == nil {
-				s.Logger.Error("forms: purging forms left half-filled", "err", err)
+			_, left := s.Forms.PurgeLeft(ctx)
+			if left != nil && ctx.Err() == nil {
+				s.Logger.Error("forms: purging forms left half-filled", "err", left)
 			}
+			s.jobBeat(ctx, jobwatch.FormFiles, gone, left)
 		}
 	}
 }

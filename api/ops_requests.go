@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
 
@@ -286,10 +287,13 @@ func (s *Server) opsDoTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error
 // RunStaffRequests carries out what an Owner alone asked for, once its day
 // has passed, until ctx ends.
 func (s *Server) RunStaffRequests(ctx context.Context) error {
+	s.jobBegan(ctx, jobwatch.StaffRequests)
 	for {
-		if err := s.StaffRequestsTick(ctx); err != nil && ctx.Err() == nil {
+		err := s.StaffRequestsTick(ctx)
+		if err != nil && ctx.Err() == nil {
 			s.Logger.Error("staff requests", "err", err)
 		}
+		s.jobBeat(ctx, jobwatch.StaffRequests, err)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -52,9 +52,13 @@ const (
 	ConnectorsManage Permission = "connectors.manage"
 	StatusView       Permission = "status.view"
 	StatusManage     Permission = "status.manage"
-	HealthView       Permission = "health.view"
-	BusinessView     Permission = "business.view"
-	BusinessSuspend  Permission = "business.suspend"
+	// HealthView is how Taskiem itself runs: its jobs, queues and backups
+	// (api/ops_health.go), voice, and whether money is recorded. HealthManage is
+	// why one fails, and putting it right.
+	HealthView      Permission = "health.view"
+	HealthManage    Permission = "health.manage"
+	BusinessView    Permission = "business.view"
+	BusinessSuspend Permission = "business.suspend"
 	// BusinessClose is closing one for good, or opening it again (decision
 	// 0090): asked for by those who may ask to suspend one.
 	BusinessClose Permission = "business.close"
@@ -136,6 +140,7 @@ var grants = map[Permission][]Role{
 	StatusView:         {Support, Finance, Moderator, Engineer},
 	StatusManage:       {Engineer},
 	HealthView:         {Support, Finance, Moderator, Engineer},
+	HealthManage:       {Engineer},
 	BusinessView:       {Support, Finance, Moderator, Engineer},
 	BusinessSuspend:    {Moderator},
 	BusinessSuspendAsk: {Support, Finance},

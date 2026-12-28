@@ -803,13 +803,25 @@ groups:
     annotations:
       description: 'A background job that moves or counts money has not finished a
         round for 15 minutes to an hour, by the job: payments wait, or are not seen.
-        Money alarms in the staff console lists the jobs, and why one cannot finish.'
+        Background jobs in the staff console lists the jobs, and why one cannot finish.'
       runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemmoneyjobstopped
       summary: A background job that moves or counts money has stopped
-    expr: max by (money_job) (taskiem_money_job_stopped) > 0
+    expr: max by (background_job) (taskiem_job_stopped{money="yes"}) > 0
     for: 2m
     labels:
       severity: page
+  - alert: TaskiemJobStopped
+    annotations:
+      description: 'A background job that does not move money has not finished a round
+        for 15 minutes to a day and a half, by the job: messages, orders, forms, copies
+        or the backup wait. Background jobs in the staff console lists the jobs, and
+        why one cannot finish.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemjobstopped
+      summary: A background job has stopped
+    expr: max by (background_job) (taskiem_job_stopped{money="no"}) > 0
+    for: 2m
+    labels:
+      severity: ticket
   - alert: TaskiemTargetDown
     annotations:
       description: Prometheus cannot scrape a Taskiem pod. If it serves traffic, the

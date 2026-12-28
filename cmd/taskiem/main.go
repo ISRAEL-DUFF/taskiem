@@ -100,7 +100,9 @@ Usage:
                                      payments nobody knows the end of: list them, ask the payment company, settle one (audited; docs/runbooks/stuck-withdrawals.md)
   taskiem alarms [check | close ID --note HOW]
                                      money only a person can put right (a business charged twice, money with no owner, a closed account's money)
-                                     and money jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)
+                                     and background jobs that stopped: list them, say one was dealt with (audited; docs/runbooks/money-alarms.md)
+  taskiem ran backup|server_check [--failed WHY]
+                                     the server says its own job finished, or could not (docs/runbooks/background-jobs.md)
   taskiem people requests [--all | add KIND --from WHO --note WHAT | close N --done|--refused --note HOW]
                                      what people asked about their data, each due in 30 days (audited; docs/runbooks/data-requests.md)
   taskiem people find|warn|delete PHONE|EMAIL|ID [--request N] [--note HOW]
@@ -176,6 +178,8 @@ func run(args []string, stdout, stderr io.Writer) error {
 		return peopleCmd(context.Background(), args[1:], stdout)
 	case "alarms":
 		return alarmsCmd(context.Background(), args[1:], stdout)
+	case "ran":
+		return ranCmd(context.Background(), args[1:])
 	case "payments":
 		return paymentsCmd(context.Background(), args[1:], stdout)
 	case "pools":

@@ -75,6 +75,7 @@ case "$*" in
   *"ps -q"*) echo cid ;;
   *"config --services"*) echo taskiem ;;
   "image inspect"*) case "${@: -1}" in taskiem:good) echo revA ;; taskiem:broken) echo revB ;; taskiem:good2|taskiem:other-channel|taskiem:unstated) echo revC ;; taskiem:old) echo revA ;; esac ;;
+  *"exec -T taskiem /taskiem ran "*) echo "ran ${*#*/taskiem ran }" >>"$CALLS"; exit 1 ;; # an older release
   *"exec -T taskiem /taskiem alarms check"*) [ -z "$ALARMS_FAIL" ] || exit 1; [ -z "$ALARMS" ] || echo "$ALARMS" ;;
   inspect*) [ "$img" = taskiem:broken ] && echo unhealthy || echo healthy ;;
 esac
@@ -403,6 +404,9 @@ func TestVPSResendsAnAlertThatDidNotGoOut(t *testing.T) {
 	if got := v.alerts(); len(got) != 1 || !strings.Contains(got[0], "taskiem:broken") {
 		t.Fatalf("alerts once the channel is back = %q, want the one that did not go out", got)
 	}
+	if b, _ := os.ReadFile(v.log); strings.Count(string(b), "ran server_check\n") != 2 {
+		t.Errorf("the console was not told that the checks ran: %s", b)
+	}
 	// Told once: the same problems do not alert again.
 	_, _ = v.run("", "check")
 	if got := v.alerts(); len(got) != 1 {
@@ -446,6 +450,11 @@ func TestVPSBackupWaitsForAnUpdate(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(v.log); !strings.Contains(string(b), "stop openbao") {
 		t.Errorf("the backup did not copy OpenBao: %s", b)
+	}
+	// The staff console is told of both, and a release that cannot be told
+	// does not fail the backup.
+	if b, _ := os.ReadFile(v.log); !strings.Contains(string(b), "ran backup --failed an update held the server too long\n") || !strings.HasSuffix(strings.TrimSpace(string(b)), "ran backup") {
+		t.Errorf("the console was not told how the backups went: %s", b)
 	}
 }
 
@@ -593,7 +602,7 @@ func TestVPSTellsOfMoneyAlarms(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0], "charged twice") {
 		t.Fatalf("alerts: %q, want one", got)
 	}
-	if out := check("ALARMS_FAIL=1"); !strings.Contains(out, "the money alarms could not be read") {
+	if out := check("ALARMS_FAIL=1"); !strings.Contains(out, "the alarms of money and background jobs could not be read") {
 		t.Fatalf("alarms that cannot be read: %s", out)
 	}
 }

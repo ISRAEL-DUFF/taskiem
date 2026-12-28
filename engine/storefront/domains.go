@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/embedsites"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // A business's own domain (Phase 5, S6; docs/storefronts.md#your-own-domain,
@@ -411,10 +412,13 @@ func (c *DomainChecker) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = 10 * time.Minute
 	}
+	jobwatch.Began(ctx, c.Pool, c.log(), jobwatch.ShopDomains)
 	for {
-		if err := c.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := c.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			c.log().Error("storefront domain checks", "err", err)
 		}
+		jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.ShopDomains, err)
 		select {
 		case <-ctx.Done():
 			return nil

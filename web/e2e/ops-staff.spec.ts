@@ -232,7 +232,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "Find an order", "Find a run", "Find a form", "Refunds owed", "Airtime and bills", "Rider pay", "All businesses", "Find a person", "Sign-ups", "Data requests", "Status page", "Wallets", "Voice", "Requests", "Your account"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "Find an order", "Find a run", "Find a form", "Refunds owed", "Airtime and bills", "Rider pay", "All businesses", "Find a person", "Sign-ups", "Data requests", "Background jobs", "Status page", "Wallets", "Voice", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();
@@ -538,7 +538,6 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
   await finance.getByRole("link", { name: /money alarms? open/ }).click();
   const alarm = finance.getByTestId("ops-money-alarm").filter({ hasText: `ps_${stamp}` });
   await expect(alarm.getByText("₦15,000")).toBeVisible();
-  await expect(finance.getByRole("heading", { name: "Jobs that move or count money" })).toHaveCount(0);
   const two = finance.getByTestId("ops-stuck").filter({ hasText: "Ada Obi Stores" });
   await expect(two.getByText("The business can settle it too")).toBeVisible();
   await finance.route(`**/v1/ops/money/stuck/${theirs.run}/check`, (r) =>
@@ -559,19 +558,7 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
   expect(sql(`SELECT count(*) FROM money_alarms WHERE ref = 'ps_${stamp}' AND closed_at IS NOT NULL`)).toBe("1");
 
   await owner.setViewportSize({ width: 1280, height: 900 });
-  // Every job runs here, so one that stopped is stood in (TestStaffDealWithMoneyAlarms reads the real ones).
-  await owner.route("**/v1/ops/money/jobs", (r) =>
-    r.fulfill({
-      json: {
-        jobs: [
-          { job: "billing", what: "charging businesses for Taskiem", stopped: false, idle_seconds: 40, error: "" },
-          { job: "payouts", what: "reading what payment companies paid out", stopped: true, idle_seconds: 10800, error: "the payment company refused the key" },
-        ],
-      },
-    }),
-  );
   await owner.goto(`${base}/ops/money`);
-  await expect(owner.getByRole("row", { name: /Stopped/ })).toContainText("the payment company refused the key");
   await expect(owner.getByTestId("ops-stuck")).toHaveCount(2);
   await check(owner, "money", 1280);
 });

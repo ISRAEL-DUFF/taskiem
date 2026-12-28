@@ -102,6 +102,7 @@ The backup and updates never run at the same time. The backup stops OpenBao for 
 - a disk 85% full;
 - the certificate expiring within 14 days;
 - no successful backup for 36 hours;
+- a money alarm, a background job that stopped, a queue behind, or old runs not deleted in time ([background jobs](runbooks/background-jobs.md));
 - a release that failed to upgrade and was rolled back, or that you rolled back by hand, until a newer one is installed;
 - on the staging channel, main ahead of the running release by a merge more than a day old (CI did not tag the release, or the server did not take it);
 - the recovery sheet still on the server;

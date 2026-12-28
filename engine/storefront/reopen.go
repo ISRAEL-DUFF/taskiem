@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // Lagos is where "tomorrow morning" is.
@@ -44,10 +46,13 @@ type Reopener struct {
 
 // Run reopens due pages every minute until ctx ends.
 func (r *Reopener) Run(ctx context.Context) error {
+	jobwatch.Began(ctx, r.Pool, r.Logger, jobwatch.ShopReopen)
 	for {
-		if _, err := r.Tick(ctx); err != nil && ctx.Err() == nil && r.Logger != nil {
+		_, err := r.Tick(ctx)
+		if err != nil && ctx.Err() == nil && r.Logger != nil {
 			r.Logger.Error("storefront reopener", "err", err)
 		}
+		jobwatch.Beat(ctx, r.Pool, r.Logger, jobwatch.ShopReopen, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -68,6 +73,7 @@ func (r *Reopener) Tick(ctx context.Context) (int, error) {
 		return 0, err
 	}
 	n := 0
+	var errs []error // one shop's must not keep the others closed
 	for _, t := range tenants {
 		err := db.InTenantTx(ctx, r.Pool, []uuid.UUID{t}, func(tx pgx.Tx) error {
 			sf, err := Reopen(ctx, tx, t)
@@ -82,9 +88,10 @@ func (r *Reopener) Tick(ctx context.Context) (int, error) {
 			continue
 		}
 		if err != nil {
-			return n, err
+			errs = append(errs, fmt.Errorf("tenant %s: %w", t, err))
+			continue
 		}
 		n++
 	}
-	return n, nil
+	return n, errors.Join(errs...)
 }

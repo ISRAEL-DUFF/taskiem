@@ -11,6 +11,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // A limit Taskiem's staff raise for a business until a date
@@ -270,10 +272,13 @@ type RaiseEnder struct {
 func (e *RaiseEnder) Run(ctx context.Context) error {
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	jobwatch.Began(ctx, e.Store.Pool, e.Logger, jobwatch.Limits)
 	for {
-		if err := e.Store.EndRaises(ctx); err != nil && ctx.Err() == nil {
+		err := e.Store.EndRaises(ctx)
+		if err != nil && ctx.Err() == nil {
 			e.Logger.Error("limits: ending raises", "err", err)
 		}
+		jobwatch.Beat(ctx, e.Store.Pool, e.Logger, jobwatch.Limits, err)
 		select {
 		case <-ctx.Done():
 			return nil

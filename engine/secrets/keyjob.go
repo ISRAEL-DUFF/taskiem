@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
 // KeyJob is the scheduler's key work (docs/byok.md): it health-checks
@@ -47,10 +48,13 @@ func (j *KeyJob) Run(ctx context.Context) error {
 	if every <= 0 {
 		every = time.Minute
 	}
+	jobwatch.Began(ctx, j.Vault.Pool, j.log(), jobwatch.Keys)
 	for {
-		if err := j.Tick(ctx); err != nil && ctx.Err() == nil {
+		err := j.Tick(ctx)
+		if err != nil && ctx.Err() == nil {
 			j.log().Error("tenant keys", "err", err)
 		}
+		jobwatch.Beat(ctx, j.Vault.Pool, j.log(), jobwatch.Keys, err)
 		select {
 		case <-ctx.Done():
 			return nil

@@ -211,8 +211,14 @@ var Alerts = []Alert{
 	{
 		Name: "TaskiemMoneyJobStopped", Severity: "page", For: "2m",
 		Summary:     "A background job that moves or counts money has stopped",
-		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Money alarms in the staff console lists the jobs, and why one cannot finish.",
-		Expr:        `max by (money_job) (taskiem_money_job_stopped) > 0`,
+		Description: "A background job that moves or counts money has not finished a round for 15 minutes to an hour, by the job: payments wait, or are not seen. Background jobs in the staff console lists the jobs, and why one cannot finish.",
+		Expr:        `max by (background_job) (taskiem_job_stopped{money="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemJobStopped", Severity: "ticket", For: "2m",
+		Summary:     "A background job has stopped",
+		Description: "A background job that does not move money has not finished a round for 15 minutes to a day and a half, by the job: messages, orders, forms, copies or the backup wait. Background jobs in the staff console lists the jobs, and why one cannot finish.",
+		Expr:        `max by (background_job) (taskiem_job_stopped{money="no"}) > 0`,
 	},
 	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",
