@@ -1,6 +1,6 @@
 # 0079 — Staff see how a business is doing, never what is in it
 
-Date: 2026-12-27 · Status: Accepted (the plan's assumed answer to its decision 2; the founder may change it) · Amends: [0027](0027-operator-console.md) (point 6: the console showed a tenant's plan, limits and usage only)
+Date: 2026-12-27 · Status: Accepted (agreed by the founder on 2026-12-28) · Amends: [0027](0027-operator-console.md) (point 6: the console showed a tenant's plan, limits and usage only)
 
 ## Context
 

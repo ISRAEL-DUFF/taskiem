@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { raiseWords } from "./business";
 import { useCan } from "./can";
-import { opsGet, withStepUp, type OpsRequest } from "./client";
+import { opsGet, withStepUp, type OpsAsked, type OpsRequest } from "./client";
 import { roleNames } from "./roles";
 
 const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
@@ -16,6 +16,18 @@ const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
   withdrawn: { label: "Taken back", tone: "" },
   lapsed: { label: "Lapsed", tone: "" },
 };
+
+/** Asks for something that takes two people. */
+export function ask(kind: string, target: string, reason: string, detail?: Record<string, unknown>): Promise<OpsAsked> {
+  return withStepUp<OpsAsked>("ops.request.ask", `${kind}/${target}`, "/requests", { kind, target, reason, ...(detail ? { detail } : {}) });
+}
+
+/** What came of asking: done, going through by itself, or waiting. */
+export function askedWords(out: OpsAsked, done: string, waits: string): string {
+  if (out.state === "approved") return done;
+  if (out.goes_at) return `This cannot be undone, so it waits a day. It goes through ${fmtTime(out.goes_at)}, unless you take it back in Requests.`;
+  return waits;
+}
 
 /** How long a request still waits: "6 days left", "3 hours left". */
 export function timeLeft(expires: string, now = Date.now()): string {
@@ -38,7 +50,8 @@ export function Requests() {
   return (
     <>
       <h1>Requests</h1>
-      <p className="hint">Some changes take two people: one asks, another approves. Nobody approves their own, and a request lapses after 7 days.</p>
+      <p className="hint">Some changes take two people: one asks, another approves. Nobody approves their own, and a request lapses after 7 days. An Owner with
+        nobody to approve for them waits a day instead, for what cannot be undone.</p>
       <div className="tabs" role="group" aria-label="Which requests">
         {(["waiting", "decided"] as const).map((s) => (
           <button key={s} className={state === s ? "active" : ""} aria-pressed={state === s} onClick={() => setState(s)}>
@@ -60,7 +73,7 @@ export function Requests() {
 }
 
 /** What happened to an invited person's sign-in link. */
-function linkNote(email: string, link?: string): string {
+export function linkNote(email: string, link?: string): string {
   switch (link) {
     case "sent":
       return `${email} has been sent a link to make their passkey. It works once, for 24 hours.`;
@@ -99,12 +112,22 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       <p style={{ whiteSpace: "pre-wrap" }}>{q.reason}</p>
       <p className="hint">
         Asked by {q.mine ? "you" : q.asked_by}, {fmtTime(q.asked_at)}
-        {q.state === "waiting" && ` · ${timeLeft(q.expires_at)}`}
+        {q.state === "waiting" && !q.goes_at && ` · ${timeLeft(q.expires_at)}`}
         {!q.asked_by_active && " · their account is turned off"}
       </p>
+      {q.state === "waiting" && q.goes_at && !q.fault && (
+        <p>
+          Goes through by itself <strong>{fmtTime(q.goes_at)}</strong>, unless {q.mine ? "you take it back" : "it is refused or taken back"}. It cannot be undone after that.
+        </p>
+      )}
+      {q.state === "waiting" && q.fault && (
+        <div className="notice" role="status">
+          Its day has passed, but it could not be done: {q.fault}. Taskiem tries again every ten minutes until {fmtTime(q.expires_at)}.
+        </div>
+      )}
       {q.decided_by && (
         <p>
-          {s.label} by {q.decided_by}
+          {q.alone ? "Done alone" : s.label} by {q.decided_by}
           {q.decided_at && `, ${fmtTime(q.decided_at)}`}
           {q.note && `: ${q.note}`}
         </p>
@@ -118,11 +141,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       )}
       {q.state === "waiting" && q.decides && (
         <>
+          {q.approves_from && <p className="hint">New staff approve nothing in their first 24 hours. You can from {fmtTime(q.approves_from)}; you can refuse it now.</p>}
           <Field label="Note" hint="Needed to refuse: the person who asked reads it.">
             <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} />
           </Field>
           <div className="row">
-            <button className="primary" disabled={act.busy} onClick={() => decide("approve", "Approved and done.")}>
+            <button className="primary" disabled={act.busy || !!q.approves_from} onClick={() => decide("approve", "Approved and done.")}>
               Approve with passkey
             </button>
             <button className="danger" disabled={act.busy || !note.trim()} onClick={() => decide("refuse", "Refused.")}>
@@ -149,7 +173,7 @@ export function SuspendCard({ tenant, name, status, onDone }: { tenant: string; 
     return act.run(
       async () => {
         if (direct) await withStepUp(`ops.tenant.${action}`, tenant, `/tenants/${tenant}/${action}`, { reason: reason.trim() });
-        else await withStepUp("ops.request.ask", `business.${action}/${tenant}`, "/requests", { kind: `business.${action}`, target: tenant, reason: reason.trim() });
+        else await ask(`business.${action}`, tenant, reason.trim());
         setReason("");
         onDone();
       },

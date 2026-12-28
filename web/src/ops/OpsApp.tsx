@@ -9,7 +9,7 @@ import { Icon } from "../icons";
 import { passkeysSupported } from "../passkeys";
 import { ErrorBox, Field, useAction, useFocusTrap, useScrollableTables } from "../ui";
 import { opsEnrol, opsGet, opsPasskeySignIn, opsPost, type OpsMe } from "./client";
-import { CanContext } from "./can";
+import { AloneContext, CanContext } from "./can";
 import { landing, menuFor, opens, PAGES } from "./menu";
 import { roleNames } from "./roles";
 import { Toaster } from "../toast";
@@ -197,6 +197,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
   const who = me.operator.email;
   return (
     <CanContext.Provider value={me.can}>
+    <AloneContext.Provider value={me.alone}>
       <div className="shell">
         <a className="skip-link" href="#main">
           Skip to content
@@ -258,6 +259,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
           </Routes>
         </main>
       </div>
+    </AloneContext.Provider>
     </CanContext.Provider>
   );
 }

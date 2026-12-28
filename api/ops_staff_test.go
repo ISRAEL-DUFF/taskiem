@@ -191,6 +191,10 @@ func TestAnOwnerIsAlwaysLeft(t *testing.T) {
 			}
 			ids[e] = id
 		}
+		// Past their first day, in which an Owner turns no other off.
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE operators SET approves_from = now() - interval '1 minute'`); err != nil {
+			t.Fatal(err)
+		}
 		var wg sync.WaitGroup
 		for by, whom := range map[string]string{"ada@taskiem.test": "bola@taskiem.test", "bola@taskiem.test": "ada@taskiem.test"} {
 			wg.Go(func() {

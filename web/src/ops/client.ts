@@ -59,6 +59,8 @@ export interface OpsMe {
   reviewer: boolean;
   /** What their roles let them see and do (engine/ops/roles.go). */
   can: string[];
+  /** An Owner nobody else could approve for (docs/operator-console.md#one-owner). */
+  alone: boolean;
 }
 
 /** One of Taskiem's staff (GET /staff). */
@@ -96,6 +98,23 @@ export interface OpsRequest {
   about_you: boolean;
   /** Their role decides it. */
   decides: boolean;
+  /** When it goes through by itself: an Owner alone asked for it. */
+  goes_at: string | null;
+  /** Why it could not be done, when it was last tried by itself. */
+  fault: string;
+  /** It went through with nobody else's approval. */
+  alone: boolean;
+  /** They joined, or were given a role, less than a day ago: from when they may approve. */
+  approves_from?: string;
+}
+
+/** What asking answers: done at once, going through by itself, or waiting for someone. */
+export interface OpsAsked {
+  id: string;
+  state: OpsRequest["state"];
+  goes_at: string | null;
+  /** What happened to an invited person's sign-in link. */
+  link?: string;
 }
 
 export interface QueueItem {
@@ -795,4 +814,6 @@ export interface OpsLawfulRequest {
   not_told_reason: string | null;
   /** Group messages asked for: none, sent (their own) or seen (every one they could see). */
   groups: "none" | "sent" | "seen";
+  /** When it is approved by itself: an Owner alone recorded it. */
+  goes_at: string | null;
 }

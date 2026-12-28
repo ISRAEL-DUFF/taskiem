@@ -6,12 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/ops"
 )
@@ -26,6 +29,9 @@ type opsRequestKind struct {
 	title string
 	// ask is who may ask for it, approve who may decide it.
 	ask, approve ops.Permission
+	// forGood is that it cannot be undone: an Owner who is alone waits a day
+	// for it, and does any other at once (decision 0082).
+	forGood bool
 	// check reads what is asked for: the target as it is written here (so
 	// the same thing waits once), its name, and the detail as it will be
 	// done. It refuses what could not be done anyway.
@@ -88,16 +94,24 @@ type opsRequestView struct {
 	Mine    bool   `json:"mine"`
 	About   bool   `json:"about_you"`
 	Decides bool   `json:"decides"`
+	// Alone is one that went through with nobody else's approval.
+	Alone bool `json:"alone"`
+	// ApprovesFrom is set for one they decide, while they are too new to
+	// approve it: they may refuse it.
+	ApprovesFrom *time.Time `json:"approves_from,omitempty"`
 }
 
-func opsRequestFor(o *Operator, q ops.Request) opsRequestView {
+func opsRequestFor(o *Operator, st ops.Standing, q ops.Request) opsRequestView {
 	k := opsRequestKinds[q.Kind]
-	v := opsRequestView{Request: q, Title: k.title, Mine: q.AskedByID == o.ID}
+	v := opsRequestView{Request: q, Title: k.title, Mine: q.AskedByID == o.ID, Alone: q.Alone()}
 	if v.Title == "" {
 		v.Title = q.Kind // a kind an older Taskiem had
 	}
 	v.About = aboutThem(q.Kind, q.Target, o.Email)
 	v.Decides = !v.Mine && !v.About && k.approve != "" && ops.Can(o.Roles, k.approve)
+	if v.Decides && st.ApprovesFrom.After(time.Now()) {
+		v.ApprovesFrom = &st.ApprovesFrom
+	}
 	return v
 }
 
@@ -116,9 +130,14 @@ func (s *Server) opsRequests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	o := operatorFrom(r.Context())
+	st, err := ops.StandingOf(r.Context(), s.Store.Pool, o.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := []opsRequestView{}
 	for _, q := range list {
-		if v := opsRequestFor(o, q); v.Mine || v.Decides || ops.Can(o.Roles, ops.AuditView) {
+		if v := opsRequestFor(o, st, q); v.Mine || v.Decides || ops.Can(o.Roles, ops.AuditView) {
 			out = append(out, v)
 		}
 	}
@@ -166,30 +185,166 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	o := operatorFrom(r.Context())
-	approvers, err := s.opsApprovers(r.Context(), o, req.Kind, target)
+	ctx, o := r.Context(), operatorFrom(r.Context())
+	approvers, err := s.opsApprovers(ctx, o, req.Kind, target)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if len(approvers) == 0 {
+	st, err := ops.StandingOf(ctx, s.Store.Pool, o.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var goes *time.Duration
+	if st.Alone {
+		goes = new(time.Duration)
+		if k.forGood {
+			*goes = ops.AloneWait
+		}
+	} else if len(approvers) == 0 {
 		writeErr(w, http.StatusConflict, "nobody else could approve this: it needs one more person with the role for it")
 		return
 	}
-	var id uuid.UUID
-	err = s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) error {
-		var err error
-		id, err = ops.AskTx(r.Context(), tx, o.ID, o.Actor(), ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason})
+	var q ops.Request
+	var after func(map[string]any)
+	now := goes != nil && *goes == 0
+	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
+		id, err := ops.AskTx(ctx, tx, o.ID, o.Actor(), ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason}, goes)
+		if err != nil {
+			return err
+		}
+		if q, err = ops.OneRequest(ctx, tx, id); err != nil || !now {
+			return err
+		}
+		after, err = s.opsDoTx(r, tx, widen, q, o, "")
 		return err
 	})
 	if err != nil {
 		s.opsRequestFail(w, r, err)
 		return
 	}
-	// Who asked, and what kind. Whom it is about is in the console only.
-	s.mailStaff(r.Context(), approvers, "Taskiem staff: a request waits for you",
-		fmt.Sprintf("%s asks for this: %s.\n\nIt needs a second person, and lapses after 7 days. Read why and decide: %s/ops/requests\n", o.Email, k.title, strings.TrimRight(s.PublicURL, "/")))
-	writeJSON(w, http.StatusCreated, map[string]any{"id": id})
+	out := map[string]any{"id": q.ID, "state": q.State, "goes_at": q.GoesAt}
+	link := strings.TrimRight(s.PublicURL, "/") + "/ops/requests"
+	switch {
+	case now:
+		out["state"] = "approved"
+		if after != nil {
+			after(out)
+		}
+		s.mailStaff(ctx, []string{o.Email}, "Taskiem staff: you did this alone",
+			fmt.Sprintf("You are the only Owner who could approve it, so this was done at once: %s.\n\nIf it was not you, someone can sign in as you. Read it: %s\n", k.title, link))
+	case goes != nil:
+		s.mailStaff(ctx, append(approvers, o.Email), "Taskiem staff: this goes through in 24 hours",
+			fmt.Sprintf("%s asked for this alone: %s.\n\nIt cannot be undone, so it waits until %s. Stop it before then, or it goes through by itself: %s\n",
+				o.Email, k.title, q.GoesAt.Add(time.Minute).In(lagos()).Format("2 January, 3:04 PM (Lagos time)"), link))
+	default:
+		// Who asked, and what kind. Whom it is about is in the console only.
+		s.mailStaff(ctx, approvers, "Taskiem staff: a request waits for you",
+			fmt.Sprintf("%s asks for this: %s.\n\nIt needs a second person, and lapses after 7 days. Read why and decide: %s\n", o.Email, k.title, link))
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// opsDoTx approves a request and does what it asks for, as o: all of it or
+// none.
+func (s *Server) opsDoTx(r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, q ops.Request, o *Operator, note string) (after func(map[string]any), err error) {
+	k := opsRequestKinds[q.Kind]
+	err = ops.DecideTx(r.Context(), tx, o.ID, o.Actor(), q, "approved", note, func() (err error) {
+		switch {
+		case k.do == nil:
+			return fmt.Errorf("%w: this Taskiem cannot do what this asks for", errConflict)
+		case !ops.Can(q.AskedByRoles, k.ask):
+			return fmt.Errorf("%w: the person who asked may not ask for this any more: refuse it, and ask again if it is still needed", errConflict)
+		}
+		after, err = k.do(s, r, tx, widen, q)
+		return err
+	})
+	return after, err
+}
+
+// RunStaffRequests carries out what an Owner alone asked for, once its day
+// has passed, until ctx ends.
+func (s *Server) RunStaffRequests(ctx context.Context) error {
+	for {
+		if err := s.StaffRequestsTick(ctx); err != nil && ctx.Err() == nil {
+			s.Logger.Error("staff requests", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(time.Minute):
+		}
+	}
+}
+
+// StaffRequestsTick does what is due now (decision 0082).
+func (s *Server) StaffRequestsTick(ctx context.Context) error {
+	due, err := ops.Due(ctx, s.Store.Pool)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range due {
+		if err := s.opsGoes(ctx, id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(append(errs, s.lawfulGoes(ctx))...)
+}
+
+// opsGoes does one request as the Owner who asked for it. One that cannot
+// be done says why on its page, and to them, once.
+func (s *Server) opsGoes(ctx context.Context, id uuid.UUID) error {
+	q, err := ops.OneRequest(ctx, s.Store.Pool, id)
+	if err != nil {
+		return err
+	}
+	o := &Operator{ID: q.AskedByID, Email: q.AskedBy, Roles: q.AskedByRoles}
+	// What a kind does reads who does it from the request it is done in.
+	r, err := http.NewRequestWithContext(context.WithValue(ctx, operatorCtxKey{}, o), http.MethodPost, "/", http.NoBody)
+	if err != nil {
+		return err
+	}
+	k, link := opsRequestKinds[q.Kind], strings.TrimRight(s.PublicURL, "/")+"/ops/requests"
+	var after func(map[string]any)
+	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
+		after, err = s.opsDoTx(r, tx, widen, q, o, "")
+		return err
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err() // stopping: the next one does it
+		}
+		var news bool
+		if ferr := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_ops_request_fault($1, $2)`, id, strings.ToValidUTF8(strings.ReplaceAll(opsFault(err), "\x00", ""), "")).Scan(&news); ferr != nil {
+			return errors.Join(err, ferr)
+		}
+		if news {
+			s.mailStaff(ctx, []string{q.AskedBy}, "Taskiem staff: this could not be done",
+				fmt.Sprintf("%s: its 24 hours have passed, and it could not be done. Taskiem tries again every ten minutes until it lapses.\n\nWhy: %s\n", k.title, link))
+		}
+		return fmt.Errorf("request %s (%s): %w", id, q.Kind, err)
+	}
+	if after != nil {
+		after(map[string]any{})
+	}
+	s.mailStaff(ctx, []string{q.AskedBy}, "Taskiem staff: your request went through",
+		fmt.Sprintf("%s: its 24 hours have passed and nobody stopped it, so it is done.\n\nOpen it: %s\n", k.title, link))
+	return nil
+}
+
+// opsFault is what a failure says to staff: a refusal in its own words, and
+// nothing of any other.
+func opsFault(err error) string {
+	var pe *pgconn.PgError
+	switch {
+	case errors.As(err, &pe) && slices.Contains([]string{"42501", "22023", "P0002", "55000"}, pe.Code):
+		return pe.Message
+	case errors.Is(err, errConflict), errors.Is(err, errBadRequest), errors.Is(err, errNotFoundTenant), errors.Is(err, ops.ErrNotFound), errors.Is(err, ops.ErrRolesChanged):
+		return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "conflict: "), "bad request: ")
+	}
+	return "something went wrong on our side"
 }
 
 // opsDecide approves a request, and does it, or refuses it; or takes back
@@ -238,19 +393,12 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	o := operatorFrom(ctx)
 	var after func(map[string]any)
-	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		return ops.DecideTx(ctx, tx, o.ID, o.Actor(), q, state, req.Note, func() (err error) {
-			switch {
-			case state != "approved":
-				return nil
-			case k.do == nil:
-				return fmt.Errorf("%w: this Taskiem cannot do what this asks for", errConflict)
-			case !ops.Can(q.AskedByRoles, k.ask):
-				return fmt.Errorf("%w: the person who asked may not ask for this any more: refuse it, and ask again if it is still needed", errConflict)
-			}
-			after, err = k.do(s, r, tx, widen, q)
-			return err
-		})
+	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
+		if state != "approved" {
+			return ops.DecideTx(ctx, tx, o.ID, o.Actor(), q, state, req.Note, nil)
+		}
+		after, err = s.opsDoTx(r, tx, widen, q, o, req.Note)
+		return err
 	})
 	if err != nil {
 		s.opsRequestFail(w, r, err)

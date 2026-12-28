@@ -120,7 +120,6 @@ interface Said {
 
 const NEEDS: Record<string, Said> = {
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
-  one_owner: { one: "Owner who can sign in: nobody can approve a change to the staff", more: "", to: "/ops/staff", hint: "Add a second on the server: taskiem operators add EMAIL --role owner" },
   money_alarms: { one: "money alarm open", more: "money alarms open", hint: "On the server: taskiem alarms" },
   money_jobs: { one: "money job has stopped", more: "money jobs have stopped", hint: "On the server: taskiem alarms check" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },

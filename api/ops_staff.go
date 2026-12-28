@@ -168,7 +168,12 @@ func (s *Server) opsStaff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"staff": nonNil(list), "can_mail": s.canMail()})
+	st, err := ops.StandingOf(r.Context(), s.Store.Pool, operatorFrom(r.Context()).ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"staff": nonNil(list), "can_mail": s.canMail(), "alone": st.Alone})
 }
 
 // opsStaffOff turns someone off: their sessions end now.
@@ -203,13 +208,14 @@ func (s *Server) opsStaffOff(w http.ResponseWriter, r *http.Request) {
 		s.opsDBFail(w, r, err)
 		return
 	}
-	// The other Owners hear of it: one person did this alone.
+	// The other Owners hear of it, and the one turned off when they were an
+	// Owner too: one person did this alone.
 	if list, err := ops.List(ctx, s.Store.Pool); err != nil {
 		s.Logger.Error("cannot tell Owners someone was turned off", "err", err)
 	} else {
 		var to []string
 		for _, x := range list {
-			if x.Status == "active" && x.ID != o.ID && slices.Contains(x.Roles, ops.Owner) {
+			if x.ID != o.ID && slices.Contains(x.Roles, ops.Owner) && (x.Status == "active" || x.ID == id) {
 				to = append(to, x.Email)
 			}
 		}

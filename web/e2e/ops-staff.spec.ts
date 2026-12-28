@@ -32,6 +32,8 @@ function invite(email: string, roles: string): string {
   });
   const link = out.match(/https?:\/\/\S+#\S+/)?.[0];
   if (!link) throw new Error(out);
+  // Past their first day, in which nobody approves anything.
+  sql(`UPDATE operators SET approves_from = now() - interval '1 minute' WHERE email = '${email}'`);
   return link;
 }
 
@@ -275,4 +277,44 @@ test("signing in opens the page an email linked to, and a server that does not a
   await support.unroute("**/v1/ops/me");
   await support.getByRole("button", { name: "Try again" }).click();
   await expect(support.getByRole("heading", { name: "Requests", level: 1 })).toBeVisible();
+});
+
+test("an Owner who is the only one invites someone alone, and what cannot be undone waits a day", async ({ browser }) => {
+  const alone = await enrol(browser, invite(`uche-${stamp}@taskiem.test`, "owner"), 390);
+  const uche = `uche-${stamp}@taskiem.test`;
+  // Every other Owner is too new to approve anything.
+  const others = `status = 'active' AND 'owner' = ANY (roles) AND email <> '${uche}'`;
+  sql(`UPDATE operators SET approves_from = now() + interval '20 hours' WHERE ${others}`);
+  try {
+    await alone.goto(`${base}/ops/staff`);
+    await expect(alone.getByText("You are the only Owner, so what you do here happens at once.", { exact: false })).toBeVisible();
+    await alone.getByRole("button", { name: "Invite someone" }).click();
+    const email = `ngozi-${stamp}@taskiem.test`;
+    await alone.getByLabel("Name", { exact: true }).fill("Ngozi Obi");
+    await alone.getByLabel("Work email").fill(email);
+    await alone.getByRole("checkbox", { name: /^Finance/ }).check();
+    await alone.getByLabel(/^Why/).fill("Our first finance hire");
+    await check(alone, "alone-invite", 390);
+    await alone.getByRole("button", { name: "Invite with passkey" }).click();
+    await expect(alone.getByText(`${email} has been sent a link to make their passkey.`, { exact: false })).toBeVisible();
+    await expect(alone.getByTestId("ops-staff").filter({ hasText: email })).toHaveCount(1);
+    await alone.goto(`${base}/ops/requests`);
+    await alone.getByRole("button", { name: "Decided" }).click();
+    await expect(alone.getByTestId("ops-request").filter({ hasText: email }).getByText(/^Done alone by uche-/)).toBeVisible();
+
+    // One that cannot be undone, as the wait shows it.
+    sql(`INSERT INTO operator_requests (kind, target, target_name, reason, asked_by, expires_at, goes_at)
+      SELECT 'business.suspend', '${shop}', 'Balogun Phones ${stamp}', 'As the owner asked', id, now() + interval '7 days', now() + interval '24 hours' FROM operators WHERE email = '${uche}'`);
+    await alone.getByRole("button", { name: "Waiting" }).click();
+    const q = alone.getByTestId("ops-request").filter({ hasText: "As the owner asked" });
+    await expect(q.getByText(/^Goes through by itself/)).toBeVisible();
+    await expect(q.getByRole("button", { name: "Approve with passkey" })).toHaveCount(0);
+    await check(alone, "alone-waits", 390);
+    await alone.setViewportSize({ width: 1280, height: 900 });
+    await check(alone, "alone-waits", 1280);
+    await q.getByRole("button", { name: "Take it back with passkey" }).click();
+    await expect(q).toHaveCount(0);
+  } finally {
+    sql(`UPDATE operators SET approves_from = now() - interval '1 minute' WHERE ${others}`);
+  }
 });

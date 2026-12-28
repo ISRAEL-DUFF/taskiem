@@ -246,7 +246,12 @@ func (s *Server) opsMe(w http.ResponseWriter, r *http.Request) {
 	if reviewer && !slices.Contains(can, ops.ConnectorsView) {
 		can = append(can, ops.ConnectorsView)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can})
+	st, err := ops.StandingOf(r.Context(), s.Store.Pool, o.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"operator": o, "reviewer": reviewer, "can": can, "alone": st.Alone})
 }
 
 // --- sessions ---

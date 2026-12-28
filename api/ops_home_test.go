@@ -152,7 +152,7 @@ func TestHomeNeeds(t *testing.T) {
 		}
 	}
 	exec(`INSERT INTO operator_requests (kind, target, target_name, detail, reason, asked_by, expires_at) SELECT 'business.suspend', $1::text, 'Busy Ltd', '{}', 'Scam', id, now() + interval '1 day' FROM operators WHERE email = 'support@taskiem.test'`, id["Busy"])
-	is("an Owner", needs(owner), "one_owner 1", "money_alarms 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
+	is("an Owner", needs(owner), "money_alarms 1", "page_reports 1", "requests 1", "trials_ending 1", "trials_stuck 1", "unpaid 1")
 	is("Support", needs(support), "trials_ending 1", "trials_stuck 1", "unpaid 1") // not their own request
 	is("an Engineer", needs(engineer))
 	for role, want := range map[ops.Role][]string{

@@ -1,11 +1,13 @@
 // Taskiem's own staff, for Owners (docs/operator-console.md#staff): who
 // they are and what they may do. Inviting and changing roles ask a second
-// Owner (Requests); turning someone off is one Owner's, at once.
+// Owner (Requests), or are done at once by one who is alone; turning someone
+// off is one Owner's, at once.
 
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { opsGet, withStepUp, type OpsMe, type OpsRequest, type OpsRole, type OpsStaff } from "./client";
+import { ask, askedWords, linkNote } from "./Requests";
 import { ROLES, roleNames } from "./roles";
 
 /** Whether an Owner is left to approve a change to p: neither who asks nor p. */
@@ -14,7 +16,7 @@ export function canApprove(owners: Pick<OpsStaff, "email">[], p: Pick<OpsStaff, 
 }
 
 export function Staff({ me }: { me: OpsMe }) {
-  const { data, error, reload } = useLoad(() => opsGet<{ staff: OpsStaff[]; can_mail: boolean }>("/staff"), []);
+  const { data, error, reload } = useLoad(() => opsGet<{ staff: OpsStaff[]; can_mail: boolean; alone: boolean }>("/staff"), []);
   const waiting = useLoad(() => opsGet<{ requests: OpsRequest[] }>("/requests?state=waiting"), []);
   const [inviting, setInviting] = useState(false);
   const [asked, setAsked] = useState("");
@@ -27,7 +29,9 @@ export function Staff({ me }: { me: OpsMe }) {
   const active = data?.staff.filter((p) => p.status === "active") ?? [];
   const off = data?.staff.filter((p) => p.status !== "active") ?? [];
   const owners = active.filter((p) => p.roles.includes("owner"));
-  const alone = owners.length < 2;
+  const alone = !!data?.alone;
+  // Nobody to approve, and not alone yet: the other Owner was turned off today.
+  const stuck = !!data && !alone && owners.length < 2;
   const asks = (waiting.data?.requests ?? []).filter((q) => q.kind.startsWith("staff."));
   return (
     <>
@@ -35,20 +39,21 @@ export function Staff({ me }: { me: OpsMe }) {
         <h1 className="grow" style={{ margin: 0 }}>
           Staff
         </h1>
-        {data && !alone && !inviting && (
+        {data && !stuck && !inviting && (
           <button className="primary" onClick={() => (setInviting(true), setAsked(""))}>
             Invite someone
           </button>
         )}
       </div>
       <p className="hint">
-        Who works at Taskiem and what each may do here. Inviting someone and changing roles need a second Owner to approve. Turning someone off takes one, and
-        signs them out at once.
+        Who works at Taskiem and what each may do here.{" "}
+        {alone
+          ? "You are the only Owner, so what you do here happens at once. Once there is a second Owner, inviting someone and changing roles will need them to approve. New staff approve nothing in their first 24 hours."
+          : "Inviting someone and changing roles need a second Owner to approve. Turning someone off takes one, and signs them out at once."}
       </p>
-      {data && alone && (
+      {stuck && (
         <div className="notice" role="status">
-          You are the only Owner, so nobody can approve an invitation yet. Someone with access to the server adds the second one:{" "}
-          <code style={{ overflowWrap: "anywhere" }}>taskiem operators add EMAIL --role owner</code>
+          The other Owner was turned off less than a day ago. You can invite people and change roles by yourself once 24 hours have passed.
         </div>
       )}
       {asked && (
@@ -62,11 +67,11 @@ export function Staff({ me }: { me: OpsMe }) {
           <Link to="/ops/requests">open Requests</Link>
         </div>
       )}
-      {inviting && data && <Invite canMail={data.can_mail} onClose={() => setInviting(false)} onDone={done} />}
+      {inviting && data && <Invite alone={alone} canMail={data.can_mail} onClose={() => setInviting(false)} onDone={done} />}
       <ErrorBox error={error} />
       {!data && !error && <div className="empty">Loading…</div>}
       {active.map((p) => (
-        <Person key={p.id} p={p} mine={p.email === me.operator.email} approvable={canApprove(owners, p, me.operator.email)} canMail={!!data?.can_mail} onDone={done} />
+        <Person key={p.id} p={p} mine={p.email === me.operator.email} alone={alone} approvable={alone || canApprove(owners, p, me.operator.email)} canMail={!!data?.can_mail} onDone={done} />
       ))}
       {off.length > 0 && (
         <>
@@ -108,7 +113,7 @@ function RolePicker({ value, onChange }: { value: OpsRole[]; onChange: (v: OpsRo
 
 const WAITS = "Asked. Another Owner approves it in Requests.";
 
-function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () => void; onDone: (msg: string) => void }) {
+function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: boolean; onClose: () => void; onDone: (msg: string) => void }) {
   const [f, setF] = useState({ name: "", email: "", reason: "" });
   const [roles, setRoles] = useState<OpsRole[]>([]);
   const act = useAction();
@@ -119,21 +124,16 @@ function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () =>
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
-          await withStepUp("ops.request.ask", `staff.invite/${email}`, "/requests", {
-            kind: "staff.invite",
-            target: email,
-            reason: f.reason.trim(),
-            detail: { name: f.name.trim(), roles },
-          });
-          onDone(WAITS);
+          const out = await ask("staff.invite", email, f.reason.trim(), { name: f.name.trim(), roles });
+          onDone(askedWords(out, linkNote(email, out.link), WAITS));
         }, false);
       }}
     >
       <h2 style={{ marginTop: 0 }}>Invite someone</h2>
       <p className="hint">
         {canMail
-          ? "Once another Owner approves, they get an email with a link to make their passkey. It works once, for 24 hours."
-          : "Taskiem cannot send email yet. Once another Owner approves, someone with access to the server makes their sign-in link: taskiem operators enrol EMAIL"}
+          ? `${alone ? "They" : "Once another Owner approves, they"} get an email with a link to make their passkey. It works once, for 24 hours.`
+          : "Taskiem cannot send email yet. Someone with access to the server makes their sign-in link: taskiem operators enrol EMAIL"}
       </p>
       <Field label="Name">
         <input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={100} required autoComplete="off" />
@@ -142,13 +142,13 @@ function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () =>
         <input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} maxLength={254} required autoComplete="off" />
       </Field>
       <RolePicker value={roles} onChange={setRoles} />
-      <Field label="Why (the Owner who approves reads it)">
+      <Field label={alone ? "Why (kept in the platform audit)" : "Why (the Owner who approves reads it)"}>
         <input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} maxLength={500} required />
       </Field>
       <ErrorBox error={act.error} />
       <div className="row">
         <button className="primary" disabled={act.busy || !f.name.trim() || !email || !roles.length || !f.reason.trim()}>
-          Ask with passkey
+          {alone ? "Invite with passkey" : "Ask with passkey"}
         </button>
         <button type="button" onClick={onClose}>
           Cancel
@@ -158,7 +158,7 @@ function Invite({ canMail, onClose, onDone }: { canMail: boolean; onClose: () =>
   );
 }
 
-function Person({ p, mine, approvable, canMail, onDone }: { p: OpsStaff; mine: boolean; approvable: boolean; canMail: boolean; onDone: (msg: string) => void }) {
+function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; mine: boolean; alone: boolean; approvable: boolean; canMail: boolean; onDone: (msg: string) => void }) {
   const [open, setOpen] = useState<"" | "roles" | "off">("");
   const [roles, setRoles] = useState<OpsRole[]>(p.roles);
   const [reason, setReason] = useState("");
@@ -188,7 +188,7 @@ function Person({ p, mine, approvable, canMail, onDone }: { p: OpsStaff; mine: b
       </p>
       <p className="hint">{never ? "Has not made a passkey yet" : p.last_sign_in ? `Last sign-in: ${fmtTime(p.last_sign_in)}` : "Has not signed in yet"}</p>
       {!mine && !approvable && p.roles.includes("owner") && (
-        <p className="hint">Changing their roles here needs a third Owner to approve it. Someone with access to the server can do it now: taskiem operators role</p>
+        <p className="hint">Changing their roles needs a third Owner to approve it. You can turn them off instead.</p>
       )}
       {!mine && !open && (
         <div className="row">
@@ -211,18 +211,18 @@ function Person({ p, mine, approvable, canMail, onDone }: { p: OpsStaff; mine: b
           onSubmit={(e) => {
             e.preventDefault();
             void act.run(async () => {
-              await withStepUp("ops.request.ask", `staff.roles/${p.email}`, "/requests", { kind: "staff.roles", target: p.email, reason: reason.trim(), detail: { roles } });
-              finish(WAITS);
+              const out = await ask("staff.roles", p.email, reason.trim(), { roles });
+              finish(askedWords(out, `${name} is now: ${roleNames(roles)}.`, WAITS));
             }, false);
           }}
         >
           <RolePicker value={roles} onChange={setRoles} />
-          <Field label="Why (the Owner who approves reads it)">
+          <Field label={alone ? "Why (kept in the platform audit)" : "Why (the Owner who approves reads it)"}>
             <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
           </Field>
           <div className="row">
             <button className="primary" disabled={act.busy || same || !roles.length || !reason.trim()}>
-              Ask with passkey
+              {alone ? "Change with passkey" : "Ask with passkey"}
             </button>
             <button type="button" onClick={() => setOpen("")}>
               Cancel

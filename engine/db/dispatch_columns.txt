@@ -796,6 +796,8 @@ operator_requests.decided_at
 operator_requests.decided_by
 operator_requests.detail
 operator_requests.expires_at
+operator_requests.fault
+operator_requests.goes_at
 operator_requests.id
 operator_requests.kind
 operator_requests.note
@@ -803,6 +805,7 @@ operator_requests.reason
 operator_requests.state
 operator_requests.target
 operator_requests.target_name
+operator_requests.tried_at
 operator_sessions.auth_method
 operator_sessions.created_at
 operator_sessions.expires_at
@@ -815,6 +818,7 @@ operator_sso_requests.expires_at
 operator_sso_requests.nonce
 operator_sso_requests.state
 operator_sso_requests.verifier
+operators.approves_from
 operators.created_at
 operators.created_by
 operators.disabled_at

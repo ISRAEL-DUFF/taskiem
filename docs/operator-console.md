@@ -49,7 +49,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 
 The connector review queue is for Owners, Moderators and anyone on the reviewer list, and only someone on that list can decide. Read-only has Home and nothing else. In code: [`engine/ops/roles.go`](../engine/ops/roles.go) says which roles have each permission, and [`api/ops_roles.go`](../api/ops_roles.go) which permission each route needs.
 
-Everyone who had an account before roles is an Owner. Give each the role they need with `taskiem operators role`, and keep at least two Owners: some things need a second one.
+Everyone who had an account before roles is an Owner. Give each the role they need from [Staff](#staff). One Owner can run everything ([one Owner](#one-owner)); with two, what is hard to undo takes both.
 
 ## Two people
 
@@ -58,7 +58,8 @@ Some changes take two people: one asks, another approves, each with their passke
 - **Nobody approves their own request**, whatever their role. The person who asked can take it back.
 - The approver reads who asked, for what and why. Approving does it at once, in the same transaction: if it can no longer be done, it says so and nothing changes. Refusing needs a reason.
 - A request **lapses after 7 days**, and ends when the person who asked is turned off. It cannot be approved once they may not ask for it any more. The same thing waits only once. Suspending or resuming a business from its page ends what waits about it.
-- It is refused at once when nobody else could approve it.
+- **New staff approve nothing in their first 24 hours**, nor for 24 hours after they are given a role they did not have. They may refuse.
+- It is refused at once when nobody else could approve it, unless who asks is the only Owner ([one Owner](#one-owner)).
 - Everyone who may decide is told by email that a request waits, with who asked and what kind; whom it is about is in the console only. The person who asked is told what was decided.
 - Both steps are in the platform audit chain (`ops.request.ask`, `ops.request.approved`, `ops.request.refused`, `ops.request.withdrawn`), and the business's own log says who asked for what was done to it.
 
@@ -66,17 +67,30 @@ Some changes take two people: one asks, another approves, each with their passke
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
-| Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about |
+| Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
 
+## One Owner
+
+While there is one Owner, nobody could approve what they ask for, so they do it alone, with their passkey and a reason ([decision 0082](decisions/0082-one-owner-acts-alone.md)):
+
+- **What can be undone happens at once**: inviting someone, changing roles, raising a limit a lot.
+- **What cannot be undone waits 24 hours**, then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
+- **They are emailed each time**, straight away: that it was done, or when it goes through. If someone else is using their passkey, this is how they find out.
+- If it cannot be done when its time comes, **Requests** says why, they are emailed once, and Taskiem tries again every ten minutes until the request lapses.
+
+It takes two again as soon as a second Owner has signed in and is past their first 24 hours; a request still waiting then needs that Owner. Turning the other Owner off, or resetting their passkey, does not leave one alone: that takes 24 hours too, and the one turned off is emailed. A new Owner cannot turn another off in their first 24 hours. The database holds these rules, not only the console.
+
+In the record, what one did alone has `"alone": true`.
+
 ## Staff
 
-**Staff** lists everyone with an account, for Owners. It needs two Owners: with one, the page says how to add the second from the CLI.
+**Staff** lists everyone with an account, for Owners.
 
-- **Invite someone**: their name, work email, roles and why. Once another Owner approves, they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, which ends the one before, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
-- **Change roles**: another Owner approves, and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
-- **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email. Nobody turns themselves off, so an Owner is always left.
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, which ends the one before, for as long as the person has no way to sign in. When Taskiem cannot send email, `taskiem operators enrol EMAIL` makes the link.
+- **Change roles**: another Owner approves (at once, with [one Owner](#one-owner)), and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
+- **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email, and so is the person when they were an Owner. Nobody turns themselves off, so an Owner is always left.
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
 
 A lost passkey is replaced from the CLI (`operators reset`, then `operators enrol`), after checking it is really them. With two Owners, taking the role from one of them is done from the CLI too (`operators role`): nobody else could approve it.
@@ -160,7 +174,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Who | What |
 | --- | --- |
 | Everyone | [Requests](#two-people) they may approve or refuse, never their own |
-| Owner | Lawful requests to approve (not those they recorded) or to answer, and that only one Owner can sign in, so nobody can approve a change to the staff |
+| Owner | Lawful requests to approve (not those they recorded) or to answer |
 | Owner, Moderator | Storefronts to review, reports of pages, people, groups and businesses, held messages, appeals of what others decided, account closings that wait |
 | The reviewer list | Connectors to review |
 | Owner, Finance | Open [money alarms](runbooks/money-alarms.md) |

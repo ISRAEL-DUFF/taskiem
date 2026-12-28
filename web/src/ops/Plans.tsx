@@ -4,10 +4,12 @@
 
 import { useState, type FormEvent, type ReactNode } from "react";
 import { naira } from "../lib/invoices";
+import { toast } from "../toast";
 import { ErrorBox, Field, fmtTime, useAction } from "../ui";
 import { dayFrom, dayWords, limitName, limitValue, smallRaise } from "./business";
-import { useCan } from "./can";
+import { useAlone, useCan } from "./can";
 import { withStepUp, type PlanSide } from "./client";
+import { ask, askedWords } from "./Requests";
 
 type Props = { tenant: string; name: string; side: PlanSide; onDone: () => void };
 type Which = "trial" | "free" | "next" | "limit";
@@ -43,13 +45,17 @@ export function ChangeCard({ side, ...p }: Props) {
   );
 }
 
-/** A change's form: its fields, why, and the button with the passkey. */
+/** A change's form: its fields, why, and the button with the passkey. What
+ * run answers in words is said instead of done. */
 function Change({ label, button, ready, run, done, children, hint }: { label: string; button: string; ready: boolean; run: (reason: string) => Promise<unknown>; done: string; children: ReactNode; hint: string }) {
   const [reason, setReason] = useState("");
   const act = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    void act.run(() => run(reason.trim()), done);
+    void act.run(async () => {
+      const said = await run(reason.trim());
+      toast(typeof said === "string" ? said : done);
+    }, false);
   };
   return (
     <form onSubmit={submit} aria-label={label}>
@@ -157,6 +163,7 @@ function Next({ tenant, side, onDone }: Props) {
 }
 
 function Raise({ tenant, side, onDone }: Props) {
+  const alone = useAlone();
   const [key, setKey] = useState("");
   const [to, setTo] = useState("");
   const [until, setUntil] = useState(dayFrom(14));
@@ -168,14 +175,15 @@ function Raise({ tenant, side, onDone }: Props) {
   return (
     <Change
       label="Raise a limit"
-      hint={`It goes back by itself after that day. Up to ${side.small.times} times as much, for ${side.small.days} days at most, takes one person. More takes two: an Engineer or an Owner approves it.`}
-      button={small ? "Raise it with passkey" : "Ask with passkey"}
-      done={small ? "The limit is raised." : "Asked. An Engineer or an Owner decides."}
+      hint={`It goes back by itself after that day. Up to ${side.small.times} times as much, for ${side.small.days} days at most, takes one person. More takes two: an Engineer or an Owner approves it${alone ? ", but you are the only Owner, so you do it alone" : ""}.`}
+      button={small || alone ? "Raise it with passkey" : "Ask with passkey"}
+      done="The limit is raised."
       ready={more && !!until}
       run={async (reason) => {
         if (small) await withStepUp("ops.limit.raise", `${tenant}/${key}/${value}/${until}`, `/tenants/${tenant}/limits`, { key, value, until, reason });
-        else await withStepUp("ops.request.ask", `business.limit/${tenant}/${key}`, "/requests", { kind: "business.limit", target: `${tenant}/${key}`, detail: { key, value, until }, reason });
+        const out = small ? null : await ask("business.limit", `${tenant}/${key}`, reason, { key, value, until });
         onDone();
+        return out ? askedWords(out, "The limit is raised.", "Asked. An Engineer or an Owner decides.") : undefined;
       }}
     >
       <Field label="Limit">
@@ -197,7 +205,7 @@ function Raise({ tenant, side, onDone }: Props) {
       <Day value={until} onChange={setUntil} />
       {limit && to.trim() !== "" && !more && <p className="hint">It is {limitValue(limit.now, limit.what)} already.</p>}
       {limit && raised && <p className="hint">It is raised to {limitValue(raised.value, limit.what)} now. To set less, end that first.</p>}
-      {!small && <p className="hint">This takes two people, so it is asked for.</p>}
+      {!small && !alone && <p className="hint">This takes two people, so it is asked for.</p>}
     </Change>
   );
 }

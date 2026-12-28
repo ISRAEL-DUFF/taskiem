@@ -127,6 +127,10 @@ func enrolOperator(t *testing.T, w *world, email string, roles ...ops.Role) (*op
 	if _, err := ops.Add(ctx, pool, email, "Op", "cli:test", roles...); err != nil {
 		t.Fatal(err)
 	}
+	// Past their first day, in which they approve nothing.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE operators SET approves_from = now() - interval '1 minute' WHERE email = $1`, email); err != nil {
+		t.Fatal(err)
+	}
 	link, err := ops.Enrol(ctx, pool, email, origin, time.Hour, "cli:test")
 	if err != nil {
 		t.Fatal(err)

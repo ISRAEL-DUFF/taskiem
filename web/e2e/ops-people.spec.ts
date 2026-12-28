@@ -47,6 +47,8 @@ async function moderator(browser: Browser, who: "mod1" | "mod2", width = 390): P
   await page.getByLabel("Name for this passkey").fill("Virtual key");
   await page.getByRole("button", { name: "Create passkey" }).click();
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  // Past their first day, in which nobody approves anything.
+  sql(`UPDATE operators SET approves_from = now() - interval '1 minute' WHERE email = '${who}@taskiem.test'`);
   signedIn[who] = page;
   return page;
 }

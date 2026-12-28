@@ -1,6 +1,6 @@
 # 0078 — Staff have roles, and what is hard to undo takes two of them
 
-Date: 2026-12-27 · Status: Accepted (the plan's assumed answers to its decisions 1, 4, 5 and 8; the founder may change them) · Amends: [0027](0027-operator-console.md) (points 2 and 4: accounts "made by the CLI only", a session of one hour, and the alternative "let the console manage operators")
+Date: 2026-12-27 · Status: Accepted (agreed by the founder on 2026-12-28) · Amended by: [0082](0082-one-owner-acts-alone.md) (one Owner) · Amends: [0027](0027-operator-console.md) (points 2 and 4: accounts "made by the CLI only", a session of one hour, and the alternative "let the console manage operators")
 
 ## Context
 
@@ -32,3 +32,7 @@ Support and finance people join Taskiem in the next six months. Every operator c
 - Everyone who had an account becomes an Owner, and is given less by hand.
 - Rolling back past migration 01930 gives everyone active full access again, and going forward once more makes each an Owner: give them their roles again.
 - A new page is invisible to staff until someone gives it to a role.
+
+## Amendment, 2026-12-28
+
+There is one Owner for now, and daily work must not need the server's command line. [0082](0082-one-owner-acts-alone.md) says what one Owner does alone; "two Owners are needed before the console can invite anyone" no longer holds.

@@ -107,9 +107,13 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			st, err := ops.StandingOf(ctx, s.Store.Pool, o.ID)
+			if err != nil {
+				return err
+			}
 			n := opsNeed{Key: "requests", More: len(list) >= 300}
 			for _, q := range list { // the oldest first
-				if opsRequestFor(o, q).Decides {
+				if opsRequestFor(o, st, q).Decides {
 					if n.Count++; n.Oldest == nil {
 						n.Oldest = &q.AskedAt
 					}
@@ -177,17 +181,6 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 			add(n)
-			return nil
-		}},
-		{may(ops.Staff), func(ctx context.Context) error {
-			// One who has nothing to sign in with yet approves nothing.
-			var owners int64
-			if err := s.Store.Pool.QueryRow(ctx, `SELECT count(*) FROM taskiem_ops_operators() WHERE status = 'active' AND 'owner' = ANY (roles) AND (passkeys > 0 OR sso)`).Scan(&owners); err != nil {
-				return err
-			}
-			if owners < 2 {
-				add(opsNeed{Key: "one_owner", Count: 1})
-			}
 			return nil
 		}},
 	}
