@@ -317,6 +317,28 @@ void main() {
     expect(find.textContaining('Block'), findsNothing);
   });
 
+  testWidgets('the chats: theirs is listed with no other link, found by its name; blocked from Asks to link, its orders are said', (t) async {
+    final w = World();
+    await t.runAsync(w.chats.load);
+    w.chats.sent = const [];
+    await show(t, ChatsScreen(data: w.chats, onOpen: (_) {}));
+    expect(find.text('Rivers Foods'), findsOneWidget, reason: 'not the page of one with no links');
+    await t.enterText(find.byType(EditableText).first, 'rivers');
+    await t.pump(const Duration(milliseconds: 400));
+    await settle(t);
+    expect(find.text('Not connected'), findsOneWidget);
+    w.connect = 'asked_us';
+    await t.runAsync(w.chats.load);
+    await show(t, ChatsScreen(data: w.chats, onOpen: (_) {}));
+    await press(t, find.text('Asks to link'));
+    await press(t, find.bySemanticsLabel(RegExp('^More.*Rivers Foods')));
+    await press(t, find.text('Block Rivers Foods'));
+    expect(find.textContaining('Order PO-0001 is declined.', findRichText: true), findsOneWidget);
+    await press(t, find.text('Block'));
+    expect(w.sent.last, startsWith('/v1/links/L1/block'));
+    await quiet(t);
+  });
+
   testWidgets('contact info: since when they order, Connect and Block', (t) async {
     final w = World();
     await t.runAsync(w.chats.load);

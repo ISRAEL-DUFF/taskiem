@@ -36,7 +36,7 @@ import 'attachments.dart';
 import 'customer.dart';
 import 'explore.dart';
 import 'live.dart';
-import 'meet.dart' show LinkFacts, notConnected, notTaking;
+import 'meet.dart' show LinkFacts, blockBusiness, notConnected, notTaking;
 import 'thread.dart' show showHeadMenu;
 import 'words.dart';
 
@@ -219,8 +219,13 @@ class ChatsData extends ChangeNotifier {
   /// Whether other businesses may find this one, and whether it was asked.
   LinkSettings? linkSettings;
 
-  /// Links.tsx: nothing linked, asked, waiting or sent.
-  bool get noLinks => links.where((l) => const ['asked_us', 'active', 'requested', 'not_accepted'].contains(l.state)).isEmpty && sent.isEmpty;
+  /// They order from us, or we from them, not connected (meet.dart): what
+  /// blocking them does is said with their orders in it.
+  bool tradesUnconnected(BusinessLink l) => conversations.any((c) => c.link == l.id && c.connected == false);
+
+  /// Links.tsx: nothing linked, asked, waiting or sent, and no chat with a
+  /// business we trade with, not connected.
+  bool get noLinks => conversations.isEmpty && links.where((l) => const ['asked_us', 'active', 'requested', 'not_accepted'].contains(l.state)).isEmpty && sent.isEmpty;
 
   /// The person may answer requests to link (link.manage, as the web's `can`).
   bool get manage => auth.can('link.manage') && linksOn;
@@ -704,7 +709,18 @@ class _ChatsScreenState extends State<_Chats> {
               });
               return const SizedBox.shrink();
             }
-            return _Asked(links: d.asked, manage: d.manage, now: d.now(), onAnswer: _answer, answering: _answering.value);
+            return _Asked(
+              links: d.asked,
+              manage: d.manage,
+              now: d.now(),
+              onAnswer: _answer,
+              answering: _answering.value,
+              onBlock: (context, l) async {
+                if (!d.tradesUnconnected(l)) return false;
+                if (await blockBusiness(context, d.auth.transport, link: l.id, name: l.name)) await d.load();
+                return true;
+              },
+            );
           },
         ),
       ],
@@ -1564,7 +1580,11 @@ class _LinkDo extends StatelessWidget {
 /// and Accept, Decline or Block for those who may answer; what that means,
 /// or who answers, said once under them.
 class _Asked extends StatelessWidget {
-  const _Asked({required this.links, required this.manage, required this.now, required this.onAnswer, this.answering});
+  const _Asked({required this.links, required this.manage, required this.now, required this.onAnswer, required this.onBlock, this.answering});
+
+  /// Asks and blocks one we trade with, not connected; false for any other,
+  /// which is asked about here.
+  final Future<bool> Function(BuildContext context, BusinessLink l) onBlock;
   final List<BusinessLink> links;
   final bool manage;
   final DateTime now;
@@ -1673,6 +1693,7 @@ extension on _Asked {
       rows: [(key: 'block', words: 'Block ${l.name}', sub: 'Their requests will not reach you, and they are not told', icon: 'b-x-ring', danger: true)],
     );
     if (pick != 'block' || !context.mounted) return;
+    if (await onBlock(context, l) || !context.mounted) return;
     final yes = await askSure(
       context,
       title: 'Block ${l.name}?',
@@ -1855,7 +1876,10 @@ class _Results extends StatelessWidget {
     final chats = [
       for (final l in d.links)
         if (matchLinked([l], query).isNotEmpty || hits.any((c) => c.business == l.business))
-          if (d.conversations.where((c) => c.business == l.business).firstOrNull case final c?) (l, c),
+          if (d.conversations.where((c) => c.business == l.business).firstOrNull case final c?) (l.role, c),
+      // One we trade with, not connected, is no link of ours.
+      for (final c in hits)
+        if (!d.links.any((l) => l.business == c.business)) ('', c),
     ];
     final blind = found?.blind;
     final others = (found?.results ?? const <LinkCard>[]).where((c) => !d.conversations.any((l) => l.business == c.business)).toList();
@@ -1884,12 +1908,12 @@ class _Results extends StatelessWidget {
         children: [
           if (chats.isNotEmpty) ...[
             _Heading('Chats', top: next()),
-            for (final (l, c) in chats)
+            for (final (role, c) in chats)
               ChatRow(
                 title: c.name,
                 letter: c.name,
                 logo: c.logo ? d.logo(c.business) : null,
-                preview: preview(roleLine(l.role)),
+                preview: preview(c.connected == false ? notConnected : roleLine(role)),
                 unread: c.unread,
                 onTap: onOpen == null ? null : () => onOpen!(c),
               ),
