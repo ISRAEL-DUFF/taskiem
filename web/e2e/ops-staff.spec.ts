@@ -204,7 +204,7 @@ test("the record says who did what, by person and by business", async () => {
   const rows = owner.getByRole("table", { name: "Entries" }).getByRole("row");
   await expect(rows.filter({ hasText: "ops.tenant.suspend" }).filter({ hasText: "Three buyers paid and got nothing" })).toHaveCount(1);
   await expect(rows.filter({ hasText: "ops.request.ask" }).filter({ hasText: `bola-${stamp}` })).toHaveCount(1);
-  await owner.getByLabel("What was done").selectOption({ label: "Businesses suspended or resumed" });
+  await owner.getByLabel("What was done").selectOption({ label: "Businesses suspended or closed, owners replaced" });
   await owner.getByRole("button", { name: "Search" }).click();
   await expect(rows.filter({ hasText: "ops.request.ask" })).toHaveCount(0);
   await expect(rows.filter({ hasText: "ops.tenant.resume" })).toHaveCount(1);

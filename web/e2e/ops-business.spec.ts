@@ -207,7 +207,7 @@ test("Support finds a person by their number, and opens the account for a reason
 
   // From a business's page, on a computer.
   await finance.goto(`${base}/ops/tenants/${shop}`);
-  await finance.getByRole("link", { name: "Tunde Balogun" }).click();
+  await finance.getByRole("region", { name: "Team" }).getByRole("link", { name: "Tunde Balogun" }).click();
   await finance.getByLabel("Your reason").fill("Their bill");
   await finance.getByRole("button", { name: "Open account" }).click();
   await expect(finance.getByRole("heading", { name: "Tunde Balogun" })).toBeVisible();
