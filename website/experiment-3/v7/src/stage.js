@@ -1,6 +1,6 @@
 // The 3D parts of the page: the stage (an arc of phones at the opening, then one
 // for each chapter), the chats, the path a sale takes, the gate a payment waits
-// at, the wall of phones, and the mark. Built into
+// at, the school's gate, the report card, the wall of phones, and the mark. Built into
 // ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
@@ -91,6 +91,8 @@ function film(frames, ready, end) {
         const e = ease(p);
         if (f.how === 'push') { x.drawImage(im[n], -200 * e, 0, 780, 1688); x.fillStyle = `rgba(0,0,0,${0.18 * e})`; x.fillRect(0, 0, 780, 1688); x.drawImage(next, 780 * (1 - e), 0, 780, 1688); }
         else if (f.how === 'pop') { x.drawImage(next, -200 * (1 - e), 0, 780, 1688); x.drawImage(im[n], 780 * e, 0, 780, 1688); }
+        // a page read further down: all but the status bar moves up, by one screen
+        else if (f.how === 'roll') { x.drawImage(im[n], 0, 0, 780, 1688); x.save(); x.beginPath(); x.rect(0, 108, 780, 1580); x.clip(); x.drawImage(im[n], 0, -1580 * e, 780, 1688); x.beginPath(); x.rect(0, 1688 - 1580 * e, 780, 1580 * e); x.clip(); x.drawImage(next, 0, 1580 * (1 - e), 780, 1688); x.restore(); }
         else { x.drawImage(im[n], 0, 0, 780, 1688); x.globalAlpha = e; x.drawImage(next, 0, f.how === 'up' ? 60 * (1 - e) : 0, 780, 1688); x.globalAlpha = 1; }
         if (p >= 1) { n = (n + 1) % im.length; at = 0; }
       }
@@ -141,7 +143,7 @@ function set(canvas, still, draw) {
 // under() is how far down the opening's words end, in pixels, and the phones hang
 // from there on any screen; ready() is called once the first ones have a picture.
 export function stage(canvas, { list, at, spin, under, ready, still }) {
-  const N = list.length, films = []; let pos = 0, sp = 0, was = false;
+  const N = list.length, films = []; let pos = 0, sp = 0;
   const o = set(canvas, still, () => {
     const target = at(), sT = spin(), { mx, my, wide, t } = o;
     pos = still ? Math.round(target) : pos + (target - pos) * o.ease(9); if (Math.abs(target - pos) < 0.0004) pos = target;
@@ -156,7 +158,7 @@ export function stage(canvas, { list, at, spin, under, ready, still }) {
       g.rotation.set(mix(-0.1, 0.03, e) - my * 0.05, mix(-d * 0.24, -0.34 + d * 1.15, e) + mx * 0.11, mix(-d * 0.012, 0.035 * (wide ? 1 : 0.4), e)); g.scale.setScalar(gs);
       o.show(g, mix(1 - ss(2.3, 2.95, a), 1 - ss(0.9, 1.05, a), Math.min(1, e * 2.2)), mix(1 - Math.min(a, 3) * 0.23, 1, e), mix(0.4, 0.16, e)); g.renderOrder = -a;
     });
-    for (const [i, x] of films) { const on = pos > 0.6 && Math.abs(i - ch) < 0.5; if (on && !was) x.reset(); was = on; if (on && !still) x.tick(o.dt); }
+    for (const [i, x] of films) { const on = pos > 0.6 && Math.abs(i - ch) < 0.5; if (on && !x.was) x.reset(); x.was = on; if (on && !still) x.tick(o.dt); }
   });
   const put = o.put; let left = 2; o.put = (g, map) => { put(g, map); if (g.renderOrder >= -1.5 && !--left) ready(); };
   const make = phoneKit(o.scene.environment), phones = list.map((s, i) => { const g = make(); o.scene.add(g); setTimeout(() => s.frames ? films.push([i, film(s.frames, t => o.put(g, t))]) : o.load(g, s.src), i < 2 || i > N - 3 ? 0 : 350); return g; });
@@ -267,6 +269,73 @@ export function gate(canvas, { frames, yes, words, still }) {
   const maps = [label(words[0], 0), label(words[1], 1)], tag = new T.Mesh(new T.PlaneGeometry(1.05, 0.2009), new T.MeshBasicMaterial({ map: maps[0], transparent: true, toneMapped: false })); tag.userData.map = 0;
   const phone = phoneKit(o.scene.environment)(); [rim, line, halo, tag, phone].forEach((m, i) => { m.renderOrder = i; o.scene.add(m); });
   if (still) o.load(phone, frames[yes - 1].src); else f = film(frames, t => o.put(phone, t));
+  o.start(); return o;
+}
+
+// The school's gate: two leaves of bars with a light behind them, and the phone
+// of the person who stands there. frames have a state each: 0 while a name is
+// looked up, 1 to see the bursar, 2 cleared, when the gate opens. tell(state)
+// says it as it changes.
+export function door(canvas, { frames, tell, still }) {
+  const HUE = [0x9fc9b0, 0xf2a24a, 0x9df08a].map(c => new T.Color(c)), hue = HUE[0].clone(), AX = 1.74; let open = 0, lit = 0, was = -1, f = null;
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t, dt } = o; o.view(6.4); const { vw, vh } = o;
+    if (!still && f) f.tick(dt);
+    const st = still ? 2 : frames[f.on].state; if (st !== was) { was = st; tell(st); }
+    open += ((st === 2 ? 1 : 0) - open) * (still ? 1 : o.ease(st === 2 ? 1.9 : 3.4)); lit += ([0.34, 0.6, 1][st] - lit) * (still ? 1 : o.ease(3)); hue.lerp(HUE[st], still ? 1 : o.ease(4));
+    const x0 = wide ? vw * 0.215 : 0, s = Math.min(0.98, vh * (wide ? 0.76 : 0.8) / H), floor = -vh * (wide ? 0.44 : 0.46);
+    phone.position.set(x0, Math.sin(t * 0.7) * 0.014 - vh * (wide ? 0.012 : 0.03), 0.35); phone.rotation.set(0.01 - my * 0.05, -0.16 + Math.sin(t * 0.45) * 0.05 + mx * 0.16, 0.015); phone.scale.setScalar(s); o.show(phone, 1, 1, 0.16);
+    gate.position.set(x0 * 1.24, floor * 1.2, -1.5); gate.rotation.y = -0.1 + mx * 0.05; gate.scale.setScalar(wide ? 1 : Math.min(1, vw * 0.88 / AX));
+    leaves[0].rotation.y = open * 1.22; leaves[1].rotation.y = -open * 1.22;
+    glow.position.set(x0 * 1.62, 0.05, -4.3); glow.scale.set(9.4 + open * 2.8, 6.8 + open * 1.6, 1); glow.material.color.copy(hue); glow.material.opacity = lit * 0.82;
+    core.position.set(x0 * 1.6, 0.02, -4.2); core.scale.set(0.5 + open * 3.7, 5.6, 1); core.material.color.copy(hue).lerp(WHITE, 0.45); core.material.opacity = 0.16 + lit * 0.62;
+    pool.position.set(x0 * 1.2, floor * 1.18, -1.1); pool.scale.set(4.2 + open * 1.8, 1, 2.4 + open * 1.5); pool.material.color.copy(hue); pool.material.opacity = lit * 0.5;
+    back.position.set(x0 * 1.3, 1.1, -3.4); back.color.copy(hue); back.intensity = 26 * lit; side.position.set(x0 - 2.4, 1.6, 1.2); side.color.copy(hue); side.intensity = 9 * lit;
+  });
+  const WHITE = new T.Color(0xffffff);
+  const dab = (stops, wide) => { const c = document.createElement('canvas'); c.width = c.height = 128; const g2 = c.getContext('2d'), g = wide ? g2.createLinearGradient(0, 0, 128, 0) : g2.createRadialGradient(64, 64, 0, 64, 64, 64); stops.forEach(([a, b]) => g.addColorStop(a, b)); g2.fillStyle = g; g2.fillRect(0, 0, 128, 128); if (wide) { const v = g2.createLinearGradient(0, 0, 0, 128); v.addColorStop(0, '#0000'); v.addColorStop(0.3, '#000'); v.addColorStop(0.75, '#000'); v.addColorStop(1, '#0000'); g2.globalCompositeOperation = 'destination-in'; g2.fillStyle = v; g2.fillRect(0, 0, 128, 128); } return new T.CanvasTexture(c); };
+  const light = map => new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }));
+  const soft = dab([[0, '#fff'], [0.25, '#ffffffa8'], [0.6, '#ffffff2e'], [1, '#fff0']]), glow = light(soft), core = light(dab([[0, '#fff0'], [0.5, '#fff'], [1, '#fff0']], 1)), pool = light(soft); pool.geometry = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const back = new T.PointLight(0xffffff, 20, 0, 1.6), side = new T.PointLight(0xffffff, 6, 0, 1.8);
+  // The leaves: bars that climb towards the middle, two rails and a curved top.
+  const iron = new T.MeshStandardMaterial({ color: 0x31463c, metalness: 0.92, roughness: 0.34 }), wallM = new T.MeshStandardMaterial({ color: 0x4d6a5c, metalness: 0, roughness: 0.85 }), tip = new T.MeshStandardMaterial({ color: 0xb8c4bc, metalness: 1, roughness: 0.25 });
+  const top = u => 2.12 + 0.5 * Math.sin(u * Math.PI / 2), rod = (g, x, y, h, q) => { const m = new T.Mesh(new T.CylinderGeometry(q, q, h, 14), iron); m.position.set(x, y + h / 2, 0); g.add(m); return m; };
+  const gate = new T.Group(), leaves = [1, -1].map(d => {
+    const g = new T.Group(); g.position.x = -d * AX; const N = 7, W2 = AX - 0.03;
+    for (let i = 0; i <= N; i++) { const u = i / N, edge = i === 0 || i === N; rod(g, d * u * W2, 0.06, top(u) + (edge ? 0 : 0.17), edge ? 0.036 : 0.02); if (!edge) { const b = new T.Mesh(new T.SphereGeometry(0.038, 18, 12), tip); b.position.set(d * u * W2, top(u) + 0.25, 0); g.add(b); } }
+    for (const y of [0.24, 1.18]) { const r = rod(g, 0, 0, W2, 0.024); r.rotation.z = Math.PI / 2; r.position.set(d * W2 / 2, y, 0); }
+    const arc = new T.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => new T.Vector3(d * i / 12 * W2, top(i / 12) + 0.05, 0))); g.add(new T.Mesh(new T.TubeGeometry(arc, 40, 0.028, 12), iron)); gate.add(g); return g;
+  });
+  for (const d of [-1, 1]) { const p = new T.Mesh(new T.BoxGeometry(0.2, 2.5, 0.2), wallM), c = new T.Mesh(new T.BoxGeometry(0.27, 0.05, 0.27), wallM); p.position.set(d * (AX + 0.14), 1.25, 0); c.position.set(d * (AX + 0.14), 2.525, 0); gate.add(p, c); }
+  const phone = phoneKit(o.scene.environment)(); [glow, core, pool].forEach((m, i) => { m.renderOrder = -5 + i; }); phone.renderOrder = 5; o.scene.add(glow, core, pool, back, side, gate, phone);
+  if (still) o.load(phone, frames.find(x => x.state === 2).src); else f = film(frames, t => o.put(phone, t));
+  o.start(); return o;
+}
+
+// The report card: a sheet of paper that unrolls as the reader goes down the
+// page, and moves up so that the part just opened stays in sight. at() is how
+// much of it is open, from 0 to 1.
+export function sheet(canvas, { src, at, still }) {
+  const PW = 1.414, PH = 2, NX = 10, NY = 150, R0 = 0.085; let k = 0;
+  const geo = new T.PlaneGeometry(PW, PH, NX, NY), pos = geo.attributes.position, col = new T.BufferAttribute(new Float32Array(pos.count * 3), 3); geo.setAttribute('color', col);
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t } = o, to = at(); k = still ? 1 : k + (to - k) * o.ease(6); o.view(5); const { vw, vh } = o;
+    const u = Math.max(0.12, k) * PH, all = still ? Math.min(vw * 0.46 / PW, vh * 0.86 / PH) : wide ? Math.min(vw * 0.45 / PW, vh * 1.18 / PH) : vw * 0.9 / PW, room = vh * (wide ? 0.84 : 0.55), up = Math.max(0, u * all + (k > 0.985 ? 0 : R0 * all) - room);
+    g.scale.setScalar(all); g.position.set(wide ? vw * 0.215 : 0, (still ? all * PH / 2 : vh * (wide ? 0.375 : 0.29)) + up, 0); g.rotation.set(0.03 - my * 0.04, (wide ? -0.2 : -0.08) + mx * 0.09, wide ? 0.022 : 0.012);
+    for (let j = 0; j <= NY; j++) {
+      const s = j / NY * PH; let y, z, c;
+      if (s <= u) { y = -s; z = Math.sin(s * 2.4 + t * 0.5) * 0.012; const e = u - s, near = k > 0.985 ? 0 : Math.exp(-e / 0.09); c = 1 - near * 0.42; }
+      else { const a = s - u, q = R0 * (1 - 0.32 * a / PH), h = a / (R0 * 0.86), z0 = Math.sin(u * 2.4 + t * 0.5) * 0.012; y = -u - Math.sin(h) * q; z = z0 + R0 - Math.cos(h) * q; c = 0.8 + 0.2 * Math.cos(h - 0.6 - Math.PI) - 0.05; }
+      for (let i = 0; i <= NX; i++) { const n = j * (NX + 1) + i, x = (i / NX - 0.5) * PW; pos.setXYZ(n, x, y, z + (s <= u ? Math.pow(Math.abs(x), 2) * 0.03 : 0)); const e = clamp(c * (1 - 0.05 * (i / NX))); col.setXYZ(n, e, e, e); }
+    }
+    pos.needsUpdate = col.needsUpdate = true;
+    shade.position.set(0.05, -u / 2 - 0.05, -0.14); shade.scale.set(PW * 1.42, u * 1.3 + 0.35, 1);
+  });
+  const face = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), plain = new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: T.BackSide, color: 0xf3f4ef });
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.filter = 'blur(12px)'; x.fillStyle = '#04140e'; x.fillRect(24, 24, 80, 80);
+  const shade = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, opacity: 0.34, depthWrite: false, toneMapped: false })); shade.renderOrder = -1;
+  const g = new T.Group(), front = new T.Mesh(geo, face), rear = new T.Mesh(geo, plain); front.frustumCulled = rear.frustumCulled = false; g.add(shade, front, rear); g.visible = false; o.scene.add(g);
+  new T.TextureLoader().load(src, m => { m.colorSpace = T.SRGBColorSpace; m.anisotropy = o.r.capabilities.getMaxAnisotropy(); face.map = m; face.needsUpdate = true; g.visible = true; o.go(); });
   o.start(); return o;
 }
 

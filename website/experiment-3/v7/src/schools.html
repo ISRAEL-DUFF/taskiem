@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Taskiem for schools</title>
+<meta name="description" content="An account number for each child, a receipt for every payment, one word at the gate, and report cards families can check.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+{{BASE}}{{CSS}}</style></head>
+<body>
+{{TOP}}<main>
+<div class="stage pine" id="stage"><div class="wrap"><div class="sky" aria-hidden="true"><canvas id="gl"></canvas></div></div>
+<section class="hero"><h1 aria-label="The school term, sorted for the parents, the bursar, the proprietor, the teachers and the head">The school term, sorted<span id="ask" aria-hidden="true"></span></h1>
+<p>Every child gets their own account number. A parent’s transfer goes to the right child by itself, the receipt goes out, and the gate knows who is cleared.</p>
+<div class="cta" id="go"><a class="btn" href="#start">Start free</a><a class="link" href="#work">See each person’s side <span aria-hidden="true">↓</span></a></div>
+<div class="fan" aria-hidden="true"><img src="img/st2.webp" alt=""><img src="img/sh1.webp" alt=""><img src="img/sp1.webp" alt=""><img src="img/sb1.webp" alt=""><img src="img/sa1.webp" alt=""></div></section>
+<div id="work"></div></div>
+
+<section class="door" id="gate" data-s="0"><canvas id="gt" aria-hidden="true"></canvas><img class="flat3" src="img/sg2.webp" alt=""><div class="in"><h2>At the gate, one word is enough</h2><p>A child gives their name. The person at the gate sees cleared, or see the bursar, and never an amount.</p><ul><li>The gate’s own login opens this screen and nothing else</li><li>Paid, or keeping to a plan, is cleared by itself</li><li>You can clear a child yourself, with a reason and an end date</li></ul></div></section>
+
+<section class="path" id="path"><div class="hold"><canvas id="pt" aria-hidden="true"></canvas><img class="flat" id="pf" src="img/sw0.webp" alt=""><div class="in"><h2>One term, start to finish</h2><div class="say" id="ps"></div></div><nav id="pn" aria-label="The steps of a term"></nav></div></section>
+
+<section class="sheet" id="results"><div class="hold"><canvas id="st" aria-hidden="true"></canvas><img class="flat" src="img/card.webp" alt="A report card made by Taskiem: scores, grades, positions, comments, and a code to check it"><div class="in"><h2>From score sheets to report cards</h2><ol id="so"></ol></div></div></section>
+
+<section class="chat" id="chat"><canvas id="ct" aria-hidden="true"></canvas><img class="flat3" id="cf" src="img/c-sw2.webp" alt=""><div class="in"><h2>Run your school from <span id="cw">Taskiem</span></h2><p>Ask who owes, remind a family and approve cash in the chat you already use. Parents get their messages there too.</p><nav id="cn" aria-label="Which chat"></nav><ul class="did" id="cd"></ul></div></section>
+
+<section class="ask"><h2>What schools ask first</h2><div id="qa"></div></section>
+</main>
+{{FOOT}}<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches,I='img/',o=n=>I+n+'.webp';
+{{COMMON}}{{PARTS}}// each person's side of the school: picture, headline, title, words, what is in it, the film
+opening([['sp0','for the parents','One link for the whole family','Each child’s fees, account number, receipts and results are on one page. There is no app to install and no password to remember.',['Pay by transfer, from any bank','Ask to pay in parts','Tell the school about cash','Open the report card'],[{src:o('sp0'),how:'roll',hold:2.2},{src:o('sp1'),how:'roll',hold:2.6},{src:o('sp2'),how:'fade',hold:2.4}]],
+['sb1','for the bursar','Money that finds the right child','Each child has their own account number, so a transfer is matched by itself. What is left is who still owes, and how late they are.',['Reminders, from gentle to final','Promises and payment plans','A receipt for every payment','A check of each day’s money'],[{src:o('sb0'),tap:[345,615],how:'push',hold:1.6},{src:o('sb1'),tap:[303,775],how:'up',hold:1.7},{src:o('sb2'),tap:[195,709],how:'fade',hold:1.6,lime:1}]],
+['sa1','for the proprietor','Cash needs a second person','When cash at the desk is above your limit, it waits for someone else to approve it. The person who recorded it can’t.',['Discounts can wait for you too','The whole term on one screen','Yesterday’s money, checked overnight','Who did what, on record'],[{src:o('sa0'),tap:[195,190],how:'up',hold:1.6},{src:o('sa1'),tap:[195,709],how:'fade',hold:1.9,lime:1},{src:o('sa2'),how:'fade',hold:2.4}]],
+['st1','for the teachers','Score sheets in, totals worked out','Teachers fill in a sheet and upload it. Taskiem checks every line first, then works out the totals, grades and positions.',['Or read the scores aloud','Comments, attendance and ratings','Nothing is saved until it is right','Teachers never see the fees'],[{src:o('st0'),tap:[195,775],how:'push',hold:1.5},{src:o('st1'),tap:[273,775],how:'push',hold:2,lime:1},{src:o('st2'),how:'fade',hold:2.4}]],
+['sh1','for the head','Results go out when you say so','See what stands out in a class, add your comment and approve. Each family is told, and opens the report card from their own page.',['Send a class back, saying why','Corrections need a second person','Hold results until fees are cleared','A code on every card'],[{src:o('sh0'),tap:[195,400],how:'push',hold:1.6},{src:o('sh1'),tap:[195,775],how:'up',hold:1.9},{src:o('sh2'),tap:[195,709],how:'fade',hold:1.7,lime:1}]]]);
+// the gate opens for a child who is cleared
+near($('#gate'),()=>{if(gl.contains('nogl'))return;try{TK.door($('#gt'),{frames:[{src:o('sg0'),state:0,tap:[195,418],how:'fade',hold:1.6},{src:o('sg1'),state:1,tap:[195,770],how:'fade',hold:2.4},{src:o('sg0'),state:0,tap:[195,262],how:'fade',hold:1.3},{src:o('sg2'),state:2,tap:[195,770],how:'fade',hold:3.6}],tell:s=>$('#gate').dataset.s=s,still})}catch(e){lost()}},'700px');
+// the term
+walks([['sw0','Students','Bring your students','From one file. Every line is checked before anything is saved, and brothers and sisters are put together by their parent’s phone.'],['sw1','Numbers','A number for each child','The money a parent sends to it is on that child’s fees at once, whoever sent it.'],['sw2','Fees','Set each class’s fees','Every student, or only those who take the bus. WAEC and PTA money is kept apart from the school’s own.'],['sw3','Invoices','Bill the whole term','Each student once. You see how much it comes to, and who is left out, before it goes.'],['sa2','Receipts','The receipts go out','Each one has a number, and anybody can check that it is real.'],['sb1','Reminders','Remind who still owes','A family that promised a date, or is keeping to a plan, is left alone.'],['sw6','Next year','Move everyone up','Once, at the end of the session, after you say who repeats and who leaves.']]);
+// the report card: how far it is open at each step, and what is said beside it
+const card=[[.3,'Scores come in','On a sheet, or read aloud down the register. You see what is missing.'],[.5,'Totals, grades and positions','Worked out for every subject and every child.'],[.62,'Comments and attendance','From the class teacher and the head, with the ratings you choose.'],[.7,'The head approves','Then the scores are locked, the cards are made and the families are told.'],[1,'A code at the foot','Anybody can scan it and see that the card is genuine.']],sh=$('#results');
+$('#so').innerHTML=card.map(c=>`<li><h3>${c[1]}</h3><div><p>${c[2]}</p></div></li>`).join('');sh.style.height=still?'':'420svh';if(still)sh.classList.add('pl');
+let open=()=>{const b=sh.getBoundingClientRect();return Math.max(0,Math.min(1,-b.top/(b.height-innerHeight)))},so=$$('#so li'),
+step=()=>{const n=still||gl.contains('nogl')?-1:Math.min(card.length-1,Math.floor(open()*card.length*1.02));so.forEach((e,i)=>e.className=n<0||i===n?'on':i<n?'past':'')},
+much=()=>{const f=Math.min(card.length,open()*card.length*1.02+.55),i=Math.min(card.length-1,Math.floor(f)),a=i?card[i-1][0]:.14,u=Math.min(1,f-i);return f>=card.length?1:a+(card[i][0]-a)*u*u*(3-2*u)};
+addEventListener('scroll',step,{passive:true});step();
+near(sh,()=>{if(still||gl.contains('nogl')){step();return}try{TK.sheet($('#st'),{src:o('card'),at:much,still})}catch(e){lost();step()}},'900px');
+// the chats
+talks([['Taskiem','taskiem','sk',[1.2,2.4,1.2,3,3.6],[['You see who owes, in any class',1],['You read the reminder before it goes',3],['The family gets it, with the account number',4]]],['WhatsApp','whatsapp','sw',[2.4,2.6,4.6],[['The parent has the child’s own number',0],['The receipt follows the payment',1],['The result is on the family’s page',2]]],['Telegram','telegram','sg',[2.6,5],[['Cash above your limit waits for you',0],['It counts once you approve it',1],['Who approved it is on record',1]]]],1);
+// the questions
+$('#qa').innerHTML=[['Do parents need the app?','No. The school sends them a link on WhatsApp or Telegram, or by SMS, and it opens on any phone. There is nothing to install and no password.'],['Can parents pay in parts?','Yes. They ask for a plan of up to six parts from their page, and the school decides. While they keep to it, reminders stop.'],['What if someone else pays for a child?','Money sent to a child’s own number goes to that child, whoever sends it. Any other transfer waits for the bursar to match it.'],['Can brothers and sisters share a payment?','If you turn it on. What one child’s account takes beyond their own fees then counts towards the others, oldest fees first.'],['What about money we collect for WAEC, NECO or the PTA?','Mark the item as collected for them. It goes on the same invoice, and is kept apart from the school’s own income.'],['Does it take the daily register?','No. The days each child was present go in once a term, with the results, and are printed on the report card.'],['What does it cost?','Plans start at ₦15,000 a month, and the first 14 days are free. <a href="pricing.html">See the prices</a>.']].map(q=>`<details><summary>${q[0]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>${q[1]}</p></details>`).join('');
+}
+</script></body></html>
