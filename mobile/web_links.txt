@@ -40,6 +40,7 @@
 /money | app lib/chat/money_page.dart
 /money/leaks | app lib/chat/money_page.dart
 /money/owed | app lib/chat/owing.dart
+/money/wallet | app lib/chat/wallet_page.dart
 /payroll/account-changes | app lib/chat/payroll_team.dart
 /tables | app lib/chat/table_tool.dart
 /tables/ | app lib/chat/table_tool.dart

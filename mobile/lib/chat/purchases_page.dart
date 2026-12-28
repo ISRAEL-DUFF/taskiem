@@ -40,7 +40,7 @@ import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
 import 'saved_accounts.dart' show SavedApi;
 import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
 import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder;
-import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, toPay, waitsForOrder;
+import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, orderToBePaid, waitsForOrder;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeTyped, feeKobo;
@@ -90,7 +90,7 @@ String sellerLine(Map<String, dynamic> p) {
   final pay = payOf(p);
   if (pay?.refund case final r?) return '${refundLine(r, seller: false, other: s, now: now)}.';
   if (pay?.unpaid == true) return 'It was not paid in time, so it cancelled itself. Nobody owes anything.';
-  if (toPay(pay) && _str(p['status']) != 'cancelled') return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
+  if (orderToBePaid(p)) return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
   return switch (_str(p['seller_status'])) {
     '' => 'On its way to $s on Taskiem.',
     'proposed' => '$s drafted this order for you. Confirm it, saying how each line is treated, or cancel it.',
@@ -656,7 +656,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     final supplier = _str(p['supplier']);
     final status = _str(p['status']);
     final linked = _str(p['link_id']).isNotEmpty;
-    final unpaid = status != 'cancelled' && toPay(payOf(p));
+    final unpaid = orderToBePaid(p);
     final words = answer
         ? 'Say what came'
         : manage && steps.acceptChange

@@ -457,7 +457,7 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
       final again = can('storefront.manage') ? acts.onAgain?.call() : null;
       if (again != null) return all([slipAnswer('Order again', acts.busy ? null : () => again(card), said: 'Order again, $ref')]);
     case 'order:cancel_asked':
-      if (pay?.paidAt != null && can('storefront.manage|order.handle')) {
+      if (pay?.paidAt != null && can('storefront.manage')) {
         final ask = cancelAndRefund(ref, other, card.amountKobo ?? 0);
         return all([
           step('Keep the order', '/v1/trade-orders/$id/keep', 'Kept, and they are told', quiet: true),

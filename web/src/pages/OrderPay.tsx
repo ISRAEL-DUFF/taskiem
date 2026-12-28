@@ -13,7 +13,7 @@ import { KitLoading, Sheet } from "../kit";
 import { afterPayNow, approversWords, pendingLine, underWay, walletWay, WALLET_WAY_WORDS } from "../lib/billPayNow";
 import type { Bill } from "../lib/bills";
 import { naira } from "../lib/invoices";
-import { PAY_NOW_HINT, payByLine, payLaterHint, payWords, type PayHow, type PayLater } from "../lib/orderpay";
+import { PAY_NOW_HINT, orderToBePaid, payByLine, payLaterHint, payWords, type PayHow, type PayLater } from "../lib/orderpay";
 import type { PayBalance } from "../lib/payments";
 import type { Purchase } from "../lib/purchases";
 import { sayPayNow, useBillWallet, useLiveBill } from "./BillPayNow";
@@ -97,17 +97,24 @@ export interface OrderToPay {
 }
 
 /** The order's bill: as given, else read from the order, asked again for a
- * few seconds while the seller's side is still making it. */
-function useOrderBill(o: OrderToPay): { bill?: string; missing: boolean } {
+ * few seconds while the seller's side is still making it; over says why
+ * it needs no paying any more. */
+function useOrderBill(o: OrderToPay): { bill?: string; missing: boolean; over?: string } {
   const [bill, setBill] = useState(o.bill);
   const [tries, setTries] = useState(0);
+  const [over, setOver] = useState<string>();
   useEffect(() => {
-    if (bill || tries > 6) return;
+    if (bill || over || tries > 6) return;
     let live = true;
     const t = window.setTimeout(
       () =>
         void get<{ purchase: Purchase }>(`/v1/stock/purchases/${encodeURIComponent(o.id)}`).then(
-          ({ purchase: p }) => live && (p.pay?.bill ? setBill(p.pay.bill) : setTries((n) => n + 1)),
+          ({ purchase: p }) => {
+            if (!live) return;
+            if (p.pay?.bill) setBill(p.pay.bill);
+            else if (!orderToBePaid(p)) setOver(p.pay?.paid_at ? `${o.reference} is paid.` : `${o.reference} was cancelled. Nobody owes anything.`);
+            else setTries((n) => n + 1);
+          },
           () => live && setTries((n) => n + 1),
         ),
       tries === 0 ? 0 : 1500,
@@ -116,14 +123,14 @@ function useOrderBill(o: OrderToPay): { bill?: string; missing: boolean } {
       live = false;
       window.clearTimeout(t);
     };
-  }, [bill, tries, o.id]);
-  return { bill, missing: !bill && tries > 6 };
+  }, [bill, over, tries, o.id, o.reference]);
+  return { bill, missing: !bill && tries > 6, over };
 }
 
 /** Pay for an accepted order: from the wallet or by transfer. `start` goes
  * straight to the way pressed on the card. */
 export function OrderPaySheet({ order, start, onClose, onPaid }: { order: OrderToPay; start?: "wallet" | "transfer"; onClose: () => void; onPaid?: () => void }) {
-  const { bill: id, missing } = useOrderBill(order);
+  const { bill: id, missing, over } = useOrderBill(order);
   const live = useLiveBill(id ?? "");
   // The order's card, wherever it is, reads its bill again.
   const close = () => {
@@ -136,7 +143,11 @@ export function OrderPaySheet({ order, start, onClose, onPaid }: { order: OrderT
   ) : (
     <Sheet title={`Pay ${naira(order.amount_kobo)}`} sub={`${order.seller} accepted your order`} onClose={close} testid="order-pay-sheet">
       <div className="tk-sheet-list tk-form-body">
-        {missing || live.failed ? (
+        {over ? (
+          <p className="tk-form-now" role="status">
+            {over}
+          </p>
+        ) : missing || live.failed ? (
           <p className="tk-form-now" role="status">
             We can’t open this payment just now. Try again in a moment.
           </p>

@@ -109,7 +109,13 @@ String billState(Map<String, dynamic> b) {
   final paid = amount > 0 ? (paidKobo / amount).clamp(0.0, 1.0) : 0.0;
   return switch (billState(b)) {
     'sent' => (label: 'Paid', kobo: amount, sub: 'Waiting for ${_str(b['supplier_name'])} to confirm it', paid: 1.0),
-    'void' => (label: 'Cancelled', kobo: amount, sub: '${_str(b['supplier_name'])} cancelled this invoice', paid: paid),
+    'void' => (
+      label: 'Cancelled',
+      kobo: amount,
+      // An order's, not paid in time or cancelled before it was.
+      sub: _str(b['pay_by']).isNotEmpty ? 'The order was cancelled. Nobody owes anything.' : '${_str(b['supplier_name'])} cancelled this invoice',
+      paid: paid,
+    ),
     'paid' => (label: 'Paid in full', kobo: amount, sub: 'Nothing left to pay', paid: 1.0),
     _ => (label: 'To pay', kobo: _int(b['due_kobo']), sub: 'of ${naira(amount)} · ${naira(paidKobo)} paid', paid: paid),
   };

@@ -34,7 +34,7 @@ import 'bookings_page.dart' show BookingRow, addDays, canChange, cancelBooking, 
 import 'groups.dart' show askSure;
 import 'menu_card.dart' show runActionHere;
 import 'riders_page.dart' show RidersPage;
-import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, relativeAge, ridersCarry;
+import 'storefront_orders_page.dart' show StorefrontOrderPage, deliveryStatus, isHeld, isShopOrder, offerOutcome, orderWhat, refundWaits, relativeAge, ridersCarry;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => [for (final x in (v as List? ?? const [])) if (x is Map) x.cast<String, dynamic>()];
@@ -135,7 +135,8 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     try {
       switch (widget.does) {
         case OrdersDo.refund:
-          final due = await _get('refund_due');
+          // A linked business's on its way from the wallet is not to do.
+          final due = [for (final o in await _get('refund_due')) if (refundWaits(o)) o];
           var done = const <Map<String, dynamic>>[];
           try {
             done = await _get('refunded');
@@ -199,7 +200,8 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     if (_busy) return;
     switch (widget.does) {
       case OrdersDo.refund:
-        if (o['status'] != 'refund_due') return _openOrder(o);
+        // A linked business's: its page says what it waits for.
+        if (o['status'] != 'refund_due' || _str(o['trade_pay']).isNotEmpty) return _openOrder(o);
         final done = await showTkOpenSheet<String>(context, (_) => RefundSheet(auth: widget.auth, order: o, onOrder: () => _openOrder(o)));
         if (done != null && mounted) {
           showTkToast(context, done);
@@ -274,7 +276,9 @@ class _OrdersPickPageState extends State<OrdersPickPage> {
     final now = (widget.now ?? DateTime.now)();
     final name = customerOf(o);
     final card = paidByCard(o);
+    final trade = _str(o['trade_pay']);
     final sub = switch (widget.does) {
+      OrdersDo.refund when trade.isNotEmpty => [_str(o['reference']), const {'refund_short': 'add money to your wallet', 'refund_by_hand': 'send it back yourself'}[trade] ?? 'to a linked business'],
       OrdersDo.refund when o['status'] == 'refund_due' => [_str(o['reference']), o['kind'] == 'booking' ? 'booking' : null, card ? 'card' : 'transfer'],
       OrdersDo.refund => [_str(o['reference']), card ? 'to their card' : 'by bank transfer'],
       _ => [_str(o['reference']), if (_str(o['zone']).isNotEmpty) 'to ${_str(o['zone'])}', orderWhat(o)],

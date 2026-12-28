@@ -102,18 +102,31 @@ OrderToPay orderToPay(Map<String, dynamic> p) {
 Future<Map<String, dynamic>> readPurchase(Auth auth, String id) async =>
     ((await auth.transport.send('GET', '/v1/stock/purchases/${Uri.encodeComponent(id)}') as Map)['purchase'] as Map).cast<String, dynamic>();
 
+/// The order needs no paying any more, and why, in words.
+class OrderPayOver implements Exception {
+  const OrderPayOver(this.words);
+  final String words;
+}
+
+String _payErrorWords(Object e) => e is OrderPayOver ? e.words : errorWords(e);
+
 /// The bill of an order, as given, else read off the order, asked again for
-/// a few seconds while the seller's side is still making it; null when it
-/// has not come.
-Future<String?> orderBill(Auth auth, OrderToPay o) async {
+/// a few seconds while the seller's side is still making it ([wanted] says
+/// whether anyone still waits); null when it has not come. One paid or
+/// cancelled meanwhile says so ([OrderPayOver]).
+Future<String?> orderBill(Auth auth, OrderToPay o, {bool Function()? wanted}) async {
   if ((o.bill ?? '').isNotEmpty) return o.bill;
   for (var i = 0; i < 6; i++) {
     if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 1500));
+    if (wanted != null && !wanted()) return null;
     try {
-      final pay = payOf(await readPurchase(auth, o.id));
+      final p = await readPurchase(auth, o.id);
+      final pay = payOf(p);
       if ((pay?.bill ?? '').isNotEmpty) return pay!.bill;
-      if (!toPay(pay)) return null;
+      if (!orderToBePaid(p)) throw OrderPayOver(pay?.paidAt != null ? '${o.reference} is paid.' : cancelledUnpaid(o.reference));
     } on Offline {
+      rethrow;
+    } on OrderPayOver {
       rethrow;
     } on Object {
       // Asked again.
@@ -142,11 +155,11 @@ Future<bool> payOrder(
     pick = await showTkSheet<({String way, Bill bill})>(context, (_) => TkAppLook(child: TkOpen(child: OrderPaySheet(auth: auth, order: order, now: now))));
   } else {
     try {
-      final id = await orderBill(auth, order);
+      final id = await orderBill(auth, order, wanted: () => context.mounted);
       if (id != null) pick = (way: start, bill: await auth.api.getBill(id: id));
       if (id == null && context.mounted) showTkToast(context, billNotHere, error: true);
     } on Object catch (e) {
-      if (context.mounted) showTkToast(context, errorWords(e), error: true);
+      if (context.mounted) showTkToast(context, _payErrorWords(e), error: true);
     }
   }
   if (pick == null || !context.mounted) return false;
@@ -201,7 +214,7 @@ class _OrderPaySheetState extends State<OrderPaySheet> {
 
   Future<void> _read() async {
     try {
-      final id = await orderBill(widget.auth, widget.order);
+      final id = await orderBill(widget.auth, widget.order, wanted: () => mounted);
       if (!mounted) return;
       if (id == null) return setState(() => _error = billNotHere);
       final b = await widget.auth.api.getBill(id: id);
@@ -217,7 +230,7 @@ class _OrderPaySheetState extends State<OrderPaySheet> {
       }
       if (mounted) setState(() => (_bill = b, _balance = balance, _error = null));
     } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      if (mounted) setState(() => _error = _payErrorWords(e));
     }
   }
 
@@ -237,6 +250,7 @@ class _OrderPaySheetState extends State<OrderPaySheet> {
         ? fee
         : '${naira(_balance!)} in it · ${_balance! < b.dueKobo ? 'not enough' : fee}';
     final pending = b.pending;
+    if (b.status == 'void') return [TkQuiet(cancelledUnpaid(o.reference))];
     if (b.status == 'paid' || b.dueKobo <= 0) return [TkQuiet('${o.reference} is paid.')];
     if (pending != null) {
       return [

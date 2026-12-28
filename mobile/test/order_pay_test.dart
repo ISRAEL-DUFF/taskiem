@@ -5,14 +5,19 @@
 // own pages, and a bill that is never a debt.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
+import 'package:taskiem/app/session.dart' show MemoryKeyStore;
+import 'package:taskiem/app/store.dart';
 import 'package:taskiem/chat/bills_page.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
+import 'package:taskiem/chat/money_sheets.dart' show billHero;
+import 'package:taskiem/chat/order_pay.dart' show OrderPaySheet;
 import 'package:taskiem/chat/order_pay_words.dart';
 import 'package:taskiem/chat/order_sheet.dart';
 import 'package:taskiem/chat/purchase_view.dart';
@@ -134,7 +139,7 @@ Future<void> _drain(WidgetTester t) async {
 }
 
 /// The chat with [them], holding [cards] alone.
-Future<ConversationData> _chat(WidgetTester t, String them, List<Map<String, Object?>> cards, {Map<String, Object?> Function()? bill, List<http.Request>? calls, List<Map<String, Object?>> Function()? next, Future<http.Response?> Function(http.Request)? also}) async {
+Future<ConversationData> _chat(WidgetTester t, String them, List<Map<String, Object?>> cards, {Map<String, Object?> Function()? bill, List<http.Request>? calls, List<Map<String, Object?>> Function()? next, Future<http.Response?> Function(http.Request)? also, List<Map<String, Object?>>? kept}) async {
   final l = linkedChat(
     extra: const [],
     bill: bill,
@@ -150,6 +155,22 @@ Future<ConversationData> _chat(WidgetTester t, String them, List<Map<String, Obj
   );
   final list = (Fixture('chat-tunde').json('/v1/link-chats') as Map)['conversations'] as List;
   final conv = LinkConversation.fromJson({...(list.firstWhere((c) => (c as Map)['link'] == linkId) as Map).cast<String, dynamic>(), 'name': them});
+  if (kept != null) {
+    // What the phone kept of this chat, days ago.
+    final tmp = Directory.systemTemp.createTempSync('order-pay');
+    LocalStore.enabled = true;
+    LocalStore.dataRoot = () async => Directory('${tmp.path}/data');
+    LocalStore.mediaRoot = () async => Directory('${tmp.path}/media');
+    addTearDown(() {
+      LocalStore.current?.close();
+      LocalStore.current = null;
+      LocalStore.enabled = false;
+      tmp.deleteSync(recursive: true);
+    });
+    final store = (await t.runAsync(() => LocalStore.open('t_u1', MemoryKeyStore())))!;
+    store.keepMessages(linkId, [for (final m in kept) m.cast<String, dynamic>()]);
+    l.chats.auth.local = store;
+  }
   final data = ConversationData(l.chats, conv, follow: false);
   await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ConversationScreen(data: data)));
   await _settle(t);
@@ -229,6 +250,12 @@ void main() {
       expect(tradeStands(o).words, 'Waiting for payment');
     });
 
+    test('an order cancelled before it was paid is not to be paid', () {
+      expect(orderToBePaid(_purchase(_wait(), {'seller_status': 'awaiting_payment'})), isTrue);
+      expect(orderToBePaid(_purchase(_wait(), {'status': 'cancelled'})), isFalse);
+      expect(orderToBePaid(_purchase(_wait(), {'seller_status': 'cancelled'})), isFalse);
+      expect(billHero({'status': 'void', 'amount_kobo': _kobo, 'pay_by': _by.toUtc().toIso8601String(), 'supplier_name': _market}).sub, 'The order was cancelled. Nobody owes anything.');
+    });
     test('a bill waiting to be paid is never owed', () {
       final b = <String, dynamic>{'status': 'open', 'due_kobo': 100, 'due_on': '2026-11-20'};
       final o = <String, dynamic>{'status': 'open', 'due_kobo': 500, 'pay_by': _by.toUtc().toIso8601String()};
@@ -278,6 +305,37 @@ void main() {
     await d.pull();
     await _settle(t);
     expect(find.text('$_market accepted your order'), findsNothing);
+    await _drain(t);
+  });
+
+  testWidgets('accepted while the chat was closed: no sheet comes up on opening it; the slip has the ways', (t) async {
+    _phone(t);
+    final ordered = _card('purchase', 'ordered', 'PO-0007', {}, -300, mine: true);
+    final d = await _chat(t, _market, [ordered, _card('purchase', 'accept', 'PO-0007', _wait(), -120)], bill: _bill, kept: [ordered]);
+    expect(find.text('To pay'), findsWidgets);
+    expect(find.text('$_market accepted your order'), findsNothing);
+    await d.pull();
+    await _settle(t);
+    expect(find.text('$_market accepted your order'), findsNothing);
+    expect(_label('Pay by transfer'), findsOneWidget);
+    await _drain(t);
+  });
+
+  testWidgets('two taps on Pay from wallet ask for the PIN once', (t) async {
+    _phone(t, 1000);
+    final calls = <http.Request>[];
+    await _chat(t, _market, [_card('purchase', 'accept', 'PO-0007', _wait(), -20)], bill: _bill, calls: calls);
+    final pay = _label('Pay from wallet');
+    await t.tap(pay.last);
+    await t.tap(pay.last, warnIfMissed: false);
+    await _settle(t);
+    await _settle(t);
+    final pin = find.bySemanticsLabel(RegExp('^1\$'));
+    expect(pin, findsOneWidget);
+    // Closed once, no second one is under it.
+    Navigator.of(t.element(pin.last)).pop();
+    await _settle(t);
+    expect(pin, findsNothing);
     await _drain(t);
   });
 
@@ -461,6 +519,23 @@ void main() {
     await _settle(t);
     return calls;
   }
+
+  testWidgets('an order paid or cancelled meanwhile says so, not that it cannot be opened', (t) async {
+    _phone(t, 1000);
+    for (final (order, words) in [
+      (_purchase({'paid_at': _at(-2), 'paid_how': 'transfer'}), 'PO-0007 is paid.'),
+      (_purchase({'by': _by.toUtc().toIso8601String()}, {'status': 'cancelled', 'seller_status': 'cancelled'}), 'PO-0007 was cancelled. Nobody owes anything.'),
+    ]) {
+      await page(
+        t,
+        (c) => OrderPaySheet(auth: c.auth, order: (id: 'P7', reference: 'PO-0007', seller: _market, kobo: _kobo, by: _by, bill: null)),
+        (r) => r.url.path == '/v1/stock/purchases/P7' ? {'purchase': order} : const {},
+      );
+      await _settle(t);
+      expect(find.text(words), findsOneWidget);
+      await _drain(t);
+    }
+  });
 
   testWidgets('View order, paid: how, its bill, and Cancel asks for the money back', (t) async {
     _phone(t, 1000);

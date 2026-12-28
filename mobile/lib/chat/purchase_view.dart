@@ -18,7 +18,7 @@ import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
 import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder, readPurchase;
-import 'order_pay_words.dart' show askCancelPaid, payByLine, payOf, toPay;
+import 'order_pay_words.dart' show askCancelPaid, payByLine, payOf, orderToBePaid;
 import 'purchases_page.dart' show showNotAllCame;
 import 'tools.dart' show purchaseState;
 import 'treat_line.dart';
@@ -167,7 +167,7 @@ class _PurchaseViewState extends State<PurchaseView> {
     final ordered = _maps(_p['lines']);
     // Accepted, and to be paid now: Pay is what is left to do.
     final pay = payOf(_p);
-    final unpaid = toPay(pay);
+    final unpaid = orderToBePaid(_p);
     final paid = pay?.paidAt != null;
     final delivered = DateTime.tryParse(_p['delivered_at'] as String? ?? '')?.toLocal();
     // Under the one button, in words: the other things it may do.
@@ -332,7 +332,7 @@ class _PurchaseViewState extends State<PurchaseView> {
     if (done && !landed) {
       // By transfer: it may have come while its sheet was open.
       try {
-        landed = !toPay(payOf(await readPurchase(widget.auth, _p['id'] as String)));
+        landed = !orderToBePaid(await readPurchase(widget.auth, _p['id'] as String));
       } on Object {
         // It stays to be paid here till it is read again.
       }

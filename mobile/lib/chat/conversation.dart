@@ -363,7 +363,6 @@ class ConversationData extends ChangeNotifier {
         hasOlder = true;
         final unseen = kept.where((m) => !m.mine && m.readAt == null).toList();
         unread = unseen.isEmpty ? null : (id: unseen.first.id, count: unseen.length);
-        _moments();
         epoch++;
       }
       for (final k in local.outbox(conv.link)) {
@@ -423,6 +422,7 @@ class ConversationData extends ChangeNotifier {
     unread = null;
     error = null;
     messages = out.messages;
+    if (!detached) _seen();
     _moments();
     openedAt = at >= 0 ? id : null;
     epoch++;
@@ -554,6 +554,7 @@ class ConversationData extends ChangeNotifier {
       unread = unseen.isEmpty ? null : (id: unseen.first.id, count: unseen.length);
       messages = out.messages.where((m) => !_gone.contains(m.id)).toList();
       offline = false;
+      _seen();
       _moments();
       _keep();
       _changed();
@@ -661,10 +662,13 @@ class ConversationData extends ChangeNotifier {
     final was = typing;
     typing = out.typing ?? false;
     if (out.messages.isEmpty) {
+      _seen();
       if (was != typing) _changed();
       return;
     }
     _merge(out.messages);
+    // Opened offline: caught up, what comes from here is news.
+    if (out.messages.length < _page) _seen();
     _changed();
     // A payment, receipt or order that came in: the menu's Sales note
     // read again.
@@ -736,6 +740,10 @@ class ConversationData extends ChangeNotifier {
   String? cheer;
   Timer? _cheerOff;
   DateTime? _openedNewest;
+
+  /// The newest there was once the server's own were read (what the phone
+  /// kept may be days old: what came since is no news).
+  void _seen() => _openedNewest ??= messages?.lastOrNull?.createdAt ?? DateTime.utc(2000);
   final _told = <String>{};
 
   /// Conversation.tsx: news that arrives while the conversation is open,
@@ -745,8 +753,8 @@ class ConversationData extends ChangeNotifier {
   void _moments() {
     final all = messages;
     if (all == null || all.isEmpty) return;
-    final opened = _openedNewest ??= all.last.createdAt;
-    if (!chats.chatTools) return;
+    final opened = _openedNewest;
+    if (opened == null || !chats.chatTools) return;
     bool fresh(LinkMessage m) => m.createdAt.isAfter(opened);
     final now = chats.now().toLocal();
     bool today(DateTime d) {
@@ -764,6 +772,7 @@ class ConversationData extends ChangeNotifier {
       if (card.doc == 'purchase' &&
           const {'accept', 'auto_accepted', 'change_accepted'}.contains(card.event) &&
           toPay(card.pay) &&
+          card.pay!.by!.isAfter(chats.now()) &&
           !all.any((x) => x.card?.doc == 'purchase' && x.card!.reference == card.reference && x.createdAt.isAfter(m.createdAt))) {
         toPayNow = card;
       }
@@ -1333,6 +1342,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// on its slip, or, [way] null, the ways in a sheet. A transfer's number
   /// comes into the chat as its own slip.
   Future<void> _payOrder(LinkDocCard card, [String? way]) async {
+    // One at a time: a second tap opens no second sheet.
+    if (_payingOrder) return;
+    _payingOrder = true;
+    try {
+      await _payOrderBy(card, way);
+    } finally {
+      _payingOrder = false;
+    }
+  }
+
+  bool _payingOrder = false;
+
+  Future<void> _payOrderBy(LinkDocCard card, String? way) async {
     final chats = widget.data.chats;
     await payOrder(
       context,
@@ -1369,7 +1391,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     widget.data.toPayNow = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || widget.onOpenDoc != null) return;
-      if (_text.text.trim().isNotEmpty || _tools.opened || _sel.on || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (_text.text.trim().isNotEmpty || !(composerKey.currentState?.free ?? true) || _tools.opened || _sel.on || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
       if (widget.data.chats.auth.can('invoice.manage')) unawaited(_payOrder(card));
     });
   }

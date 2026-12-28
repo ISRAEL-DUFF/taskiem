@@ -126,8 +126,20 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
   /// the owner's OK, and nothing was accepted.
   String? _waits;
 
-  Map<String, dynamic> get _o => widget.order;
+  /// The order as read again after a step on its money here.
+  Map<String, dynamic>? _again;
+
+  Map<String, dynamic> get _o => _again ?? widget.order;
   String get _ref => _str(_o['order_reference']);
+
+  Future<void> _reread() async {
+    try {
+      final out = await widget.auth.transport.send('GET', '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}') as Map;
+      if (mounted) setState(() => _again = (out['order'] as Map).cast<String, dynamic>());
+    } on Object {
+      // As it was: read again when it is next opened.
+    }
+  }
 
   Future<void> _act(String step) async {
     if (step == 'decline' && !await askSure(context, title: 'Decline $_ref?', ok: 'Decline order', cancel: 'Keep it', danger: true, icon: 'b-bag')) return;
@@ -209,7 +221,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                 ],
                 total: naira(_int(_o['total_kobo'])),
               ),
-              if (OrderPayRows.has(_o, seller: true)) OrderPayRows(auth: widget.auth, order: _o, seller: true),
+              if (OrderPayRows.has(_o, seller: true)) OrderPayRows(auth: widget.auth, order: _o, seller: true, onDone: _reread),
               if (status == 'awaiting_payment') TkSheetWords(sellerAsk(_o)),
               if (note.isNotEmpty) TkListRow(title: '“$note”', titleLines: 6, icon: 'b-chat', chevron: false),
               if (_waits != null) Semantics(liveRegion: true, child: TkSheetWords(_waits!, loud: true)),

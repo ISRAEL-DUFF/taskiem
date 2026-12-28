@@ -65,6 +65,13 @@ String payByLine(DateTime? by, DateTime now) =>
 /// An order accepted and not paid yet, with nothing ended.
 bool toPay(OrderPay? p) => p != null && p.by != null && p.paidAt == null && p.unpaid != true && p.refund == null;
 
+/// The same of the whole order, as read: one cancelled before it was paid
+/// still has its time in pay.by.
+bool orderToBePaid(Map<String, dynamic> p) => toPay(payOf(p)) && p['status'] != 'cancelled' && p['seller_status'] != 'cancelled';
+
+/// An order that ended before it was paid.
+String cancelledUnpaid(String ref) => '$ref was cancelled. Nobody owes anything.';
+
 /// The seller sends the money back itself, or sent it.
 bool _byHand(OrderPay p) => p.refund?.byHand == true || p.refund?.status == 'by_hand';
 

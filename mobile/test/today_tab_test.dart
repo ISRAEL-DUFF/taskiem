@@ -80,6 +80,8 @@ void main() {
     ];
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
+    // A linked business's refund on its way by itself waits for nobody.
+    expect(ordersToday([{'status': 'refund_due', 'trade_pay': 'refund_due', 'created_at': '2026-11-11T08:00:00Z'}, {'status': 'refund_due', 'trade_pay': 'refund_short', 'created_at': '2026-11-11T08:00:00Z'}], _now), (count: 0, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
     expect(scheduleWords('0 9 * * 1-5'), 'Every weekday at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
