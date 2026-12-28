@@ -10213,13 +10213,40 @@ paths:
                     enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
         default:
           $ref: '#/components/responses/Error'
+  /v1/links/{id}/about:
+    get:
+      operationId: linkAbout
+      tags:
+      - Links
+      summary: What the other side of a link is known by
+      description: Its kind, where it is and since when it is on Taskiem, the first order between the two, and what blocking it would do to the orders open now.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkAbout'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/links/{id}/{answer}:
     post:
       operationId: answerLink
       tags:
       - Links
       summary: Accept, decline, block, unblock, cancel or end a link
-      description: 'As the side allowed to: accept and decline a request made to us; block a request or a link (a block is never told); unblock; cancel a request we made; end a link. Audited in both businesses where the other side may know of it. 409 when the link is not in a state for that answer.'
+      description: 'As the side allowed to: accept and decline a request made to us; block a request or a link (a block is never told); unblock; cancel a request we made; end a link. Between two that trade without being connected: accept, decline or cancel an ask to connect; block (their orders not accepted are declined, those accepted and not sent cancelled with what was paid given back, ours not accepted called off) and unblock. Audited in both businesses where the other side may know of it. 409 when the link is not in a state for that answer.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -16726,6 +16753,12 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SupplierPrices'
+                  connected:
+                    type: boolean
+                    description: With ?link=, whether we are connected with it, at our own prices; else at its shop's
+                  closed:
+                    type: boolean
+                    description: With ?link=, that it takes no orders of ours now
         default:
           $ref: '#/components/responses/Error'
   /v1/supplier-prices/{link}/order:
@@ -23602,7 +23635,7 @@ paths:
       tags:
       - Links
       summary: One business's page in Find a business
-      description: Its card, as Explore's sections give it (our link with it included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
+      description: Its card, as Explore's sections give it (our link with it, and whether we may order from its shop, included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -23621,6 +23654,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreProfile'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}/shop:
+    post:
+      operationId: openExploreShop
+      tags:
+      - Links
+      summary: Open a business's shop to order from
+      description: For a business Explore may show us, connected with us or not. Answers the link its orders and conversation go through; its prices are then GET /v1/supplier-prices?link=, and an order goes as any to a linked supplier does (POST /v1/supplier-prices/{link}/order), paid once accepted when we are not connected. The business is shown nothing before an order. 409 when it takes no orders of ours now.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The shop, open
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [link, connected]
+                properties:
+                  link:
+                    type: string
+                    format: uuid
+                  connected:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/explore/{business}/logo:
@@ -74542,6 +74612,12 @@ components:
           description: 'Find a business''s page only (GET /v1/explore/{business}/items/{item}): our link with the
             business, as an Explore card''s `state` (none, requested, active, asked_us, ended, not_accepted). Discover''s
             page leaves it out.'
+        connected:
+          type: boolean
+          description: Find a business's page only. We are connected with the business, and buy at our own prices
+        takes_orders:
+          type: boolean
+          description: Find a business's page only. We may order from their shop now, connected or not
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]
@@ -78067,6 +78143,71 @@ components:
         created_at:
           type: string
           format: date-time
+    LinkAbout:
+      type: object
+      additionalProperties: false
+      required: [business, name, since, connected, orders, block]
+      properties:
+        business:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+          description: Its kind, in words ("Food and drinks")
+        area:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: When it joined Taskiem
+        connected:
+          type: boolean
+        connect:
+          type: string
+          enum: [requested, asked_us]
+        first:
+          type: object
+          description: The first order between the two; left out with none
+          additionalProperties: false
+          required: [reference, at, bought]
+          properties:
+            reference:
+              type: string
+            at:
+              type: string
+              format: date-time
+            bought:
+              type: boolean
+              description: We bought from them; else they from us
+        orders:
+          type: integer
+          description: How many orders there have been between the two
+        block:
+          type: object
+          description: What blocking it does to the orders open between the two, by their references
+          additionalProperties: false
+          required: [declined, cancelled, ours, refund_kobo]
+          properties:
+            declined:
+              type: array
+              description: Theirs that we did not accept
+              items:
+                type: string
+            cancelled:
+              type: array
+              description: Theirs that we accepted and did not send
+              items:
+                type: string
+            ours:
+              type: array
+              description: Ours that they did not accept, or that wait to be paid
+              items:
+                type: string
+            refund_kobo:
+              type: integer
+              description: What goes back to them for the orders cancelled
     LinkConversation:
       type: object
       additionalProperties: false
@@ -78086,6 +78227,13 @@ components:
         state:
           type: string
           enum: [active, ended]
+        connected:
+          type: boolean
+          description: Both agreed to connect. False between two of whom one buys from the other without connecting, at the shop's prices, paid once accepted (special prices, offers, paying later and statements need a connection)
+        connect:
+          type: string
+          enum: [requested, asked_us]
+          description: 'Between two not connected, how an ask to connect stands: we asked, or they did; left out with none'
         last:
           $ref: '#/components/schemas/LinkMessage'
         unread:
@@ -78225,6 +78373,9 @@ components:
           $ref: '#/components/schemas/OrderPay'
         later:
           $ref: '#/components/schemas/OrderLater'
+        connected:
+          type: boolean
+          description: On one order read by itself. We are connected with the buyer; else it orders at our shop's prices and pays once we accept (GET /v1/links/{id}/about says who it is)
         cancel_asked_at:
           type: string
           format: date-time
@@ -81528,6 +81679,9 @@ components:
         links:
           type: integer
           description: Popular only, its links made in the last 90 days, rounded down (3, 5, then tens) and shown with a "+"; never under 3
+        takes_orders:
+          type: boolean
+          description: We may order from its shop now, connected or not (POST /v1/explore/{business}/shop)
         business:
           type: string
           format: uuid

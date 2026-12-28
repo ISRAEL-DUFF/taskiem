@@ -41,6 +41,9 @@ var (
 	ErrNoPurchase = errors.New("stock: no such purchase order")
 	// ErrPurchase: the order cannot do that now (its status, a line).
 	ErrPurchase = errors.New("stock: that does not fit the order")
+	// ErrNotTaken: a business we are not connected to does not take it (an
+	// ErrPurchase too).
+	ErrNotTaken = errors.New("stock: not taken")
 	// ErrKeyUsed: a payment's Idempotency-Key paid another order already.
 	ErrKeyUsed = errors.New("stock: key used already")
 	// ErrSecondApproval: the order is above the business's limit and was
@@ -458,6 +461,48 @@ func activeLinkTx(ctx context.Context, tx pgx.Tx, tenant, supplier uuid.UUID) (*
 		return nil, err
 	}
 	return link, nil
+}
+
+// NotTaken is what a business reads of a shop that takes no orders of its
+// now, closed, paused or blocked alike: which it is, is never said.
+const NotTaken = "They are not taking orders right now."
+
+// notTaken is an ErrNotTaken that says why, as any ErrPurchase does.
+type notTaken string
+
+func (e notTaken) Error() string { return ErrPurchase.Error() + ": " + string(e) }
+
+func (e notTaken) Is(target error) bool { return target == ErrNotTaken || target == ErrPurchase }
+
+// takesOrderTx refuses an order to a business we buy from without being
+// connected to it (docs/spec/business-links.md §16.12) when its shop takes
+// no orders of ours now, or when the order offers a price: that needs a
+// connection. Its shop is as good as opened now, so the copy of its prices
+// is kept.
+func takesOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, link *uuid.UUID, by string) error {
+	var business uuid.UUID
+	var active, open, reachable bool
+	err := tx.QueryRow(ctx, `SELECT l.business, l.state = 'active', taskiem_link_takes_orders(l.business), s.phone IS NOT NULL
+		FROM suppliers s JOIN taskiem_links_of() l ON l.id = s.link_id AND NOT l.connected
+		WHERE s.tenant_id = $1 AND s.id = $2`, tenant, x.SupplierID).Scan(&business, &active, &open, &reachable)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // connected, or not linked at all
+	}
+	if err != nil {
+		return err
+	}
+	if link == nil && reachable {
+		return nil // by chat, as to any supplier
+	}
+	if !active || !open {
+		return notTaken(strings.TrimSuffix(NotTaken, "."))
+	}
+	if x.Offer {
+		return notTaken("you are not connected with " + x.Supplier + " yet, so you cannot offer them a price")
+	}
+	kind, id, _ := strings.Cut(by, ":")
+	_, err = tx.Exec(ctx, `SELECT link FROM taskiem_link_shop($1, $2, $3)`, business, kind, id)
+	return err
 }
 
 // InviteSupplierTx sends a current supplier the tap-in link again (at most
@@ -1186,6 +1231,9 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	// by chat as before.
 	link, err := activeLinkTx(ctx, tx, tenant, x.SupplierID)
 	if err != nil {
+		return x, err
+	}
+	if err := takesOrderTx(ctx, tx, tenant, x, link, approver); err != nil {
 		return x, err
 	}
 	if link == nil {

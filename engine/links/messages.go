@@ -366,13 +366,17 @@ type Conversation struct {
 	Business uuid.UUID `json:"business"`
 	Name     string    `json:"name"`
 	// Logo: the business has a logo, at GET /v1/links/{business}/logo.
-	Logo     bool     `json:"logo"`
-	State    string   `json:"state"`
-	Last     *Message `json:"last,omitempty"`
-	Unread   int      `json:"unread"`
-	Muted    bool     `json:"muted"`
-	Archived bool     `json:"archived"`
-	Pinned   bool     `json:"pinned"`
+	Logo  bool   `json:"logo"`
+	State string `json:"state"`
+	// Connected and Connect: see Link. Two not connected trade at the shop's
+	// prices; ended between them says only that no orders are taken now.
+	Connected bool     `json:"connected"`
+	Connect   string   `json:"connect,omitempty"`
+	Last      *Message `json:"last,omitempty"`
+	Unread    int      `json:"unread"`
+	Muted     bool     `json:"muted"`
+	Archived  bool     `json:"archived"`
+	Pinned    bool     `json:"pinned"`
 	// Typing: someone on the other side is typing now.
 	Typing   bool `json:"typing"`
 	pinnedAt *time.Time
@@ -463,12 +467,14 @@ func ConversationsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Conver
 	var ids []uuid.UUID
 	var active []bool
 	for _, l := range list {
-		if l.State != Active && l.State != Ended {
+		// Two that trade without being connected are here once something
+		// passed between them (Begun).
+		if l.State != Active && l.State != Ended || l.State == Active && !l.Begun {
 			continue
 		}
 		ids = append(ids, l.ID)
 		active = append(active, l.State == Active)
-		out = append(out, Conversation{LinkID: l.ID, Business: l.Business, Name: l.Name, State: l.State})
+		out = append(out, Conversation{LinkID: l.ID, Business: l.Business, Name: l.Name, State: l.State, Connected: l.Connected, Connect: l.Connect})
 	}
 	if len(out) == 0 {
 		return out, nil

@@ -61,6 +61,8 @@ func (s *Server) purchaseFail(w http.ResponseWriter, r *http.Request, err error)
 		err = pgx.ErrNoRows
 	case errors.Is(err, stock.ErrNoSupplier), errors.Is(err, stock.ErrNoPurchase):
 		err = pgx.ErrNoRows
+	case errors.Is(err, stock.ErrNotTaken):
+		err = fmt.Errorf("%w: %s", errConflict, msg+".")
 	case errors.Is(err, stock.ErrPurchase):
 		err = fmt.Errorf("%w: %s", errBadRequest, msg)
 	case errors.Is(err, stock.ErrKeyUsed):
@@ -70,6 +72,7 @@ func (s *Server) purchaseFail(w http.ResponseWriter, r *http.Request, err error)
 		err = fmt.Errorf("%w: %s", errConflict, msg)
 	case errors.Is(err, stock.ErrLinked):
 		err = fmt.Errorf("%w: the order is with a linked business: record what came with All came or Not all came once it is delivered", errConflict)
+	case errors.Is(err, errConflict):
 	default:
 		s.stockFail(w, r, err)
 		return

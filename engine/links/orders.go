@@ -316,6 +316,10 @@ type Order struct {
 	// is paid now, or the seller has not let the business pay later
 	// (FillLaterTx fills what is left of its limit, on a new one over it).
 	Later *stock.Later `json:"later,omitempty"`
+	// Connected is whether the seller is connected with the buyer (else it
+	// orders at the shop's prices and pays now: shop.go), on one order read
+	// by itself (filled by the API).
+	Connected *bool `json:"connected,omitempty"`
 	// Billed is how many of each line its invoice charged (billed).
 	Billed []int64 `json:"-"`
 	// PlaceAccepts: the place it is at accepts every order by itself; Waits
@@ -507,8 +511,12 @@ func SetTradeTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, t Trade,
 	if t.InvoiceAt != InvoiceAtAccepted && t.InvoiceAt != InvoiceAtDelivered {
 		return fmt.Errorf("%w: the invoice is raised when an order is accepted or delivered", ErrInvalid)
 	}
-	if _, err := GetTx(ctx, tx, link); err != nil {
+	l, err := GetTx(ctx, tx, link)
+	if err != nil {
 		return err
+	}
+	if t.PayLater && l.State == Active && !l.Connected {
+		return notConnected(l)
 	}
 	if t.TermsDays != nil && (*t.TermsDays < 0 || *t.TermsDays > 365) {
 		return fmt.Errorf("%w: terms are 0 to 365 days", ErrInvalid)
@@ -782,8 +790,22 @@ func linesTotal(lines []OrderLine) int64 {
 	return t
 }
 
-// active reports whether the business in scope's link is still active: a
-// mirror goes through only then (EnterTx would abort the transaction).
+// reaches reports whether an order already between the two is still kept
+// in step on both sides: their link is active, or was as one blocked the
+// other (what is on its way is finished).
+func reaches(ctx context.Context, tx pgx.Tx, link uuid.UUID) (bool, error) {
+	l, err := GetTx(ctx, tx, link)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil && (l.State == Active || l.closing), err
+}
+
+// Reaches is reaches for the API's own mirrors (an order's invoice).
+func Reaches(l Link) bool { return l.State == Active || l.closing }
+
+// active reports whether the business in scope's link is still active: what
+// is new goes through only then (EnterTx would abort the transaction).
 func active(ctx context.Context, tx pgx.Tx, link uuid.UUID) (bool, error) {
 	l, err := GetTx(ctx, tx, link)
 	if errors.Is(err, ErrNotFound) {
@@ -962,6 +984,27 @@ func WriteOrderTx(ctx context.Context, tx pgx.Tx, v Vault, buyer, id uuid.UUID) 
 	ok, err := active(ctx, tx, *p.Link)
 	if err != nil {
 		return nil, err
+	}
+	l, err := GetTx(ctx, tx, *p.Link)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+	// Not connected, it goes only while their shop takes orders: closed
+	// since, or they blocked us, it comes back declined, in the same words.
+	if err == nil && !l.Connected {
+		takes := ok
+		if ok {
+			if takes, err = TakesOrdersTx(ctx, tx, l.Business); err != nil {
+				return nil, err
+			}
+		}
+		if !takes {
+			return notTakenTx(ctx, tx, buyer, p, l)
+		}
+		if err := payNowTx(ctx, tx, p.ID); err != nil {
+			return nil, err
+		}
+		p.Offer = false // a price of their own is for the connected
 	}
 	if !ok {
 		_, err := tx.Exec(ctx, `UPDATE purchase_orders SET seller_note = 'The link with this supplier ended before the order reached it: cancel it, or send it again by chat.',
@@ -1342,7 +1385,7 @@ func MirrorOrderTx(ctx context.Context, tx pgx.Tx, seller, id uuid.UUID) (*Told,
 			return nil, err
 		}
 	}
-	ok, err := active(ctx, tx, o.LinkID)
+	ok, err := reaches(ctx, tx, o.LinkID)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -1679,7 +1722,7 @@ func CancelOrderTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, by Actor
 	if p.SellerStatus == "" {
 		return how, nil, nil // not yet in the seller's business: the worker finds it cancelled
 	}
-	ok, err := active(ctx, tx, *p.Link)
+	ok, err := reaches(ctx, tx, *p.Link)
 	if err != nil || !ok {
 		return how, nil, err
 	}
@@ -1893,7 +1936,7 @@ func ReceiptTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, r Receipt, b
 			return nil, err
 		}
 	}
-	ok, err := active(ctx, tx, *p.Link)
+	ok, err := reaches(ctx, tx, *p.Link)
 	if err != nil || !ok {
 		return nil, err
 	}
@@ -2207,7 +2250,7 @@ func PlacedOrderTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID, key s
 // with PlacedOrderTx instead of making another, and two at the same
 // moment make one (the second is refused by the order's uniqueness).
 func PlaceOrderTx(ctx context.Context, tx pgx.Tx, v Vault, seller, link uuid.UUID, lines []OrderLine, note string, by Actor, key string) (Order, *Told, error) {
-	l, err := GetTx(ctx, tx, link)
+	l, err := ConnectedTx(ctx, tx, link)
 	if err != nil {
 		return Order{}, nil, err
 	}

@@ -284,6 +284,9 @@ func CounterTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID, prices []int
 	if err := stockAuditTx(ctx, tx, buyer, "purchase.countered", p.Reference, id, by); err != nil {
 		return nil, err
 	}
+	if _, err := ConnectedTx(ctx, tx, *p.Link); err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err // an offer needs a connection
+	}
 	ok, err := active(ctx, tx, *p.Link)
 	if err != nil {
 		return nil, err

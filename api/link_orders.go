@@ -136,6 +136,11 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 		if err = links.FillLaterTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &out.Order); err != nil {
 			return err
 		}
+		if l, err := links.GetTx(r.Context(), tx, out.Order.LinkID); err == nil {
+			out.Order.Connected = &l.Connected
+		} else if !errors.Is(err, links.ErrNotFound) {
+			return err
+		}
 		if out.Order.Delivery != nil && s.Store != nil {
 			if out.Said, err = s.riderSaidTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order.ID); err != nil {
 				return err
@@ -804,6 +809,8 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.sendOrderRefund(ctx, d.Tenant, d.ID)
 		case "accept":
 			err = s.acceptWaiting(ctx, d.Tenant, d.ID)
+		case "blocked":
+			err = s.settleBlocked(ctx, d.Tenant, d.ID)
 		case "switch":
 			err = s.tellOneSwitch(ctx, d.Tenant)
 		}

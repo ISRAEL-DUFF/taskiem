@@ -411,6 +411,9 @@ func ShareListTx(ctx context.Context, tx pgx.Tx, tenant, list uuid.UUID, to []uu
 		if x.State != Active {
 			return nil, fmt.Errorf("%w: you are no longer linked with %s", ErrState, x.Name)
 		}
+		if !x.Connected {
+			return nil, notConnected(x)
+		}
 		if x.Role == RoleSupplier {
 			return nil, fmt.Errorf("%w: %s does not buy from you on Taskiem", ErrState, x.Name)
 		}
@@ -457,7 +460,7 @@ func OverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (map[st
 // SetOverridesTx replaces a link's own prices (item -> price; none for the
 // list's) and puts the link on the list to mirror.
 func SetOverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, prices map[string]int64, by string) error {
-	if _, err := GetTx(ctx, tx, link); err != nil {
+	if _, err := ConnectedTx(ctx, tx, link); err != nil {
 		return err
 	}
 	if len(prices) > MaxListItems {
@@ -633,7 +636,7 @@ func StorefrontPricesChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID)
 
 func storefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, after time.Duration) ([]uuid.UUID, error) {
 	var due []uuid.UUID
-	list, _, err := ListTx(ctx, tx)
+	list, err := everyTx(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
@@ -670,6 +673,11 @@ func storefrontChangedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, after
 	}
 	for _, l := range list {
 		if l.State != Active || slices.Contains(shared, l.ID) {
+			continue
+		}
+		// Of those not connected, only one that opened the shop lately: the
+		// others' copies are written when they open it again (OpenShopTx).
+		if !l.Connected && (l.openedAt == nil || time.Since(*l.openedAt) > ShopFresh) {
 			continue
 		}
 		// Nothing to offer, and nothing written before: nothing to do.
@@ -712,9 +720,19 @@ func MirrorPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) erro
 	if err := Undue(ctx, tx, seller, "prices", link); err != nil {
 		return err
 	}
-	ok, err := active(ctx, tx, link)
-	if err != nil || !ok {
+	l, err := GetTx(ctx, tx, link)
+	if errors.Is(err, ErrNotFound) {
+		return nil
+	}
+	if err != nil || l.State != Active {
 		return err
+	}
+	if !l.Connected {
+		// Linked once, ended, and buying again without connecting: what a
+		// connection had (a list shared, paying later) went with it.
+		if err := noSpecialTx(ctx, tx, seller, link); err != nil {
+			return err
+		}
 	}
 	name, items, fromStorefront, shared, err := ShopPricesTx(ctx, tx, seller, link)
 	if err != nil {
@@ -867,14 +885,15 @@ func SupplierPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) ([
 	if err != nil {
 		return nil, err
 	}
-	list, _, err := ListTx(ctx, tx)
+	list, err := everyTx(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	names := map[uuid.UUID]string{}
 	business := map[uuid.UUID]uuid.UUID{}
 	for _, l := range list {
-		if l.State == Active {
+		// (Of every shop at once, one only looked at is left out.)
+		if l.State == Active && (link == l.ID || l.Connected || l.Begun) {
 			names[l.ID], business[l.ID] = l.Name, l.Business
 		}
 	}

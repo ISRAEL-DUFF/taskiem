@@ -204,6 +204,7 @@ deleteCountedBy
 explore
 exploreAreas
 exploreProfile
+openExploreShop
 exploreItems
 exploreHome
 exploreItem

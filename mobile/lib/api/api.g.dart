@@ -881,6 +881,12 @@ class TaskiemApi {
     return ExploreProfile.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Open a business's shop to order from (`POST /v1/explore/{business}/shop`)
+  Future<OpenExploreShopResponse> openExploreShop({required String business}) async {
+    final j = await _t.send('POST', '/v1/explore/${Uri.encodeComponent(business)}/shop');
+    return OpenExploreShopResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// The market for a business (`POST /v1/explore/items`)
   Future<ExploreItemsResponse> exploreItems({required ExploreItemsRequest body}) async {
     final j = await _t.send('POST', '/v1/explore/items', body: body.toJson());
@@ -4739,10 +4745,17 @@ class ListLinkChatsResponse {
 }
 
 class LinkConversation {
-  const LinkConversation({required this.archived, required this.business, this.last, required this.link, required this.logo, required this.muted, required this.name, required this.pinned, required this.state, required this.typing, required this.unread});
+  const LinkConversation({required this.archived, required this.business, this.connect, this.connected, this.last, required this.link, required this.logo, required this.muted, required this.name, required this.pinned, required this.state, required this.typing, required this.unread});
 
   final bool archived;
   final String business;
+  /// Between two not connected, how an ask to connect stands: we asked, or they
+  /// did; left out with none
+  final String? connect;
+  /// Both agreed to connect. False between two of whom one buys from the other
+  /// without connecting, at the shop's prices, paid once accepted (special
+  /// prices, offers, paying later and statements need a connection)
+  final bool? connected;
   final LinkMessage? last;
   final String link;
   /// The business has a logo, at GET /v1/links/{business}/logo
@@ -4758,6 +4771,8 @@ class LinkConversation {
   factory LinkConversation.fromJson(Map<String, dynamic> j) => LinkConversation(
         archived: j['archived'] as bool,
         business: j['business'] as String,
+        connect: j['connect'] == null ? null : j['connect'] as String,
+        connected: j['connected'] == null ? null : j['connected'] as bool,
         last: j['last'] == null ? null : LinkMessage.fromJson(j['last'] as Map<String, dynamic>),
         link: j['link'] as String,
         logo: j['logo'] as bool,
@@ -4772,6 +4787,8 @@ class LinkConversation {
   Map<String, dynamic> toJson() => {
         'archived': archived,
         'business': business,
+        'connect': ?connect,
+        'connected': ?connected,
         'last': ?last?.toJson(),
         'link': link,
         'logo': logo,
@@ -12419,32 +12436,42 @@ class DiscoverHomeRowsItem {
 
 /// An item's page in Discover.
 class DiscoverItemPage {
-  const DiscoverItemPage({required this.business, this.connect, this.delivery, required this.item, required this.more});
+  const DiscoverItemPage({required this.business, this.connect, this.connected, this.delivery, required this.item, required this.more, this.takesOrders});
 
   final DiscoverItemPageBusiness business;
   /// Find a business's page only (GET /v1/explore/{business}/items/{item}): our
   /// link with the business, as an Explore card's `state` (none, requested,
   /// active, asked_us, ended, not_accepted). Discover's page leaves it out.
   final String? connect;
+  /// Find a business's page only. We are connected with the business, and buy
+  /// at our own prices
+  final bool? connected;
   /// How a product is had.
   final DiscoverItemPageDelivery? delivery;
   final DiscoverItemPageItem item;
   final List<DiscoverMarketEntry> more;
+  /// Find a business's page only. We may order from their shop now, connected
+  /// or not
+  final bool? takesOrders;
 
   factory DiscoverItemPage.fromJson(Map<String, dynamic> j) => DiscoverItemPage(
         business: DiscoverItemPageBusiness.fromJson(j['business'] as Map<String, dynamic>),
         connect: j['connect'] == null ? null : j['connect'] as String,
+        connected: j['connected'] == null ? null : j['connected'] as bool,
         delivery: j['delivery'] == null ? null : DiscoverItemPageDelivery.fromJson(j['delivery'] as Map<String, dynamic>),
         item: DiscoverItemPageItem.fromJson(j['item'] as Map<String, dynamic>),
         more: (j['more'] as List).map((e) => DiscoverMarketEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        takesOrders: j['takes_orders'] == null ? null : j['takes_orders'] as bool,
       );
 
   Map<String, dynamic> toJson() => {
         'business': business.toJson(),
         'connect': ?connect,
+        'connected': ?connected,
         'delivery': ?delivery?.toJson(),
         'item': item.toJson(),
         'more': more.map((e) => e.toJson()).toList(),
+        'takes_orders': ?takesOrders,
       };
 }
 
@@ -14011,7 +14038,7 @@ class ExploreResult {
 }
 
 class ExploreCard {
-  const ExploreCard({this.about, this.area, this.available, required this.business, required this.captions, this.categories, this.delivers, this.deliveryAreas, this.links, required this.logo, required this.name, required this.photos, this.slug, required this.state, this.tagline, required this.v, this.vehicle});
+  const ExploreCard({this.about, this.area, this.available, required this.business, required this.captions, this.categories, this.delivers, this.deliveryAreas, this.links, required this.logo, required this.name, required this.photos, this.slug, required this.state, this.tagline, this.takesOrders, required this.v, this.vehicle});
 
   final String? about;
   final String? area;
@@ -14037,6 +14064,9 @@ class ExploreCard {
   /// Our link with it, as in a search (none when there is none)
   final String state;
   final String? tagline;
+  /// We may order from its shop now, connected or not (POST
+  /// /v1/explore/{business}/shop)
+  final bool? takesOrders;
   /// Changes when its logo or photos do; send it as v on the picture requests
   /// so a changed picture is not served from the browser's cache
   final String v;
@@ -14058,6 +14088,7 @@ class ExploreCard {
         slug: j['slug'] == null ? null : j['slug'] as String,
         state: j['state'] as String,
         tagline: j['tagline'] == null ? null : j['tagline'] as String,
+        takesOrders: j['takes_orders'] == null ? null : j['takes_orders'] as bool,
         v: j['v'] as String,
         vehicle: j['vehicle'] == null ? null : j['vehicle'] as String,
       );
@@ -14078,6 +14109,7 @@ class ExploreCard {
         'slug': ?slug,
         'state': state,
         'tagline': ?tagline,
+        'takes_orders': ?takesOrders,
         'v': v,
         'vehicle': ?vehicle,
       };
@@ -14202,6 +14234,23 @@ class ExploreProfile {
         'map_link': ?mapLink,
         'open_now': ?openNow,
         'shop': ?shop,
+      };
+}
+
+class OpenExploreShopResponse {
+  const OpenExploreShopResponse({required this.connected, required this.link});
+
+  final bool connected;
+  final String link;
+
+  factory OpenExploreShopResponse.fromJson(Map<String, dynamic> j) => OpenExploreShopResponse(
+        connected: j['connected'] as bool,
+        link: j['link'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'connected': connected,
+        'link': link,
       };
 }
 
@@ -14838,15 +14887,24 @@ class LinkChatRefsResponse {
 }
 
 class ListSupplierPricesResponse {
-  const ListSupplierPricesResponse({required this.suppliers});
+  const ListSupplierPricesResponse({this.closed, this.connected, required this.suppliers});
 
+  /// With ?link=, that it takes no orders of ours now
+  final bool? closed;
+  /// With ?link=, whether we are connected with it, at our own prices; else at
+  /// its shop's
+  final bool? connected;
   final List<SupplierPrices> suppliers;
 
   factory ListSupplierPricesResponse.fromJson(Map<String, dynamic> j) => ListSupplierPricesResponse(
+        closed: j['closed'] == null ? null : j['closed'] as bool,
+        connected: j['connected'] == null ? null : j['connected'] as bool,
         suppliers: (j['suppliers'] as List).map((e) => SupplierPrices.fromJson(e as Map<String, dynamic>)).toList(),
       );
 
   Map<String, dynamic> toJson() => {
+        'closed': ?closed,
+        'connected': ?connected,
         'suppliers': suppliers.map((e) => e.toJson()).toList(),
       };
 }

@@ -422,7 +422,9 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && l.State == links.Active })
+		// (Of two of whom one blocked the other, the invoice of an order that
+		// was between them is still kept in step.)
+		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && links.Reaches(l) })
 		if i < 0 {
 			return clear()
 		}
@@ -445,6 +447,8 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			bill.Purchase = &purchase
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
+		case list[i].State != links.Active:
+			return clear()
 		}
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint, max(r.sent_at), COALESCE(bool_or(r.payout_ref IS NULL), false) FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
 			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo, &bill.BackAt, &bill.BackByHand); err != nil {

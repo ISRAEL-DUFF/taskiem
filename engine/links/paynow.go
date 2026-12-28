@@ -308,19 +308,20 @@ func CloseMineTx(ctx context.Context, tx pgx.Tx, buyer, id uuid.UUID) error {
 }
 
 // EndedTx is whether the purchase of the buyer in scope is one still to be
-// paid whose link has ended: the seller's side is out of its reach.
+// paid whose link has ended: the seller's side is out of its reach (a link
+// one of them blocked is not, until its orders are settled).
 func EndedTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (bool, error) {
 	p, err := purchaseTx(ctx, tx, id)
 	if err != nil || p.Link == nil || p.SellerStatus != OrderToPay || p.Status == "cancelled" {
 		return false, err
 	}
-	on, err := active(ctx, tx, *p.Link)
+	on, err := reaches(ctx, tx, *p.Link)
 	return !on, err
 }
 
 // LinkEndedTx is whether an order's link has ended, for either side.
 func LinkEndedTx(ctx context.Context, tx pgx.Tx, link uuid.UUID) (bool, error) {
-	on, err := active(ctx, tx, link)
+	on, err := reaches(ctx, tx, link)
 	return !on, err
 }
 

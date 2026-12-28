@@ -446,6 +446,10 @@ func linkPriceWords(before, after []links.PriceItem, buyer string) []string {
 
 type supplierPricesOut struct {
 	Suppliers []links.SupplierPrices `json:"suppliers"`
+	// Of one link asked for (?link=): whether we are connected with it, at
+	// our own prices; and Closed, that it takes no orders of ours now.
+	Connected bool `json:"connected,omitempty"`
+	Closed    bool `json:"closed,omitempty"`
 }
 
 // listSupplierPrices is GET /v1/supplier-prices: the prices linked
@@ -461,6 +465,14 @@ func (s *Server) listSupplierPrices(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var out supplierPricesOut
+	if link != uuid.Nil {
+		l, open, err := s.freshShop(r.Context(), p, link)
+		if err != nil && !errors.Is(err, links.ErrNotFound) {
+			s.fail(w, r, linkErr(err))
+			return
+		}
+		out.Connected, out.Closed = err == nil && l.State == links.Active && l.Connected, err == nil && !open
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		out.Suppliers, err = links.SupplierPricesTx(r.Context(), tx, p.TenantID, link)
@@ -668,6 +680,11 @@ func (e errUnlinkedItem) Error() string {
 // least its minimum, while available; each line's own item from the item
 // link, or the one named (then linked). It answers the order, drafted.
 func (s *Server) draftFromPricesTx(ctx context.Context, tx pgx.Tx, p *Principal, link uuid.UUID, in []orderLineIn, own map[string]stock.Item, note, key string, deal ...dealIn) (stock.Purchase, error) {
+	if len(deal) > 0 && deal[0].Offer {
+		if _, err := links.ConnectedTx(ctx, tx, link); err != nil {
+			return stock.Purchase{}, err
+		}
+	}
 	got, err := links.SupplierPricesTx(ctx, tx, p.TenantID, link)
 	if err != nil {
 		return stock.Purchase{}, err
@@ -873,6 +890,12 @@ func (s *Server) orderFromPrices(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	// Not connected, their shop must take orders of ours now, at its prices
+	// as they are now.
+	if l, open, err := s.freshShop(r.Context(), p, link); err == nil && !l.Connected && !open {
+		s.fail(w, r, linkErr(links.ErrClosed))
+		return
+	}
 	items, err := s.buyerItems(r.Context(), p.TenantID)
 	if err != nil {
 		s.stockFail(w, r, err)

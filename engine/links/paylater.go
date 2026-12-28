@@ -81,6 +81,9 @@ func PayersTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) ([]Payer, []Pays
 			return nil, nil, err
 		}
 		if !t.PayLater {
+			if !l.Connected {
+				continue // it always pays now
+			}
 			if l.Role == "supplier" && orders[l.ID].n == 0 {
 				continue // it only sells to us
 			}
@@ -137,7 +140,7 @@ func (x OwnSwitch) Done() bool { return x.MainOn && len(x.NeedLimit) == 0 }
 // switch is on any more.
 func OwnSwitchTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID) (*OwnSwitch, error) {
 	rows, err := tx.Query(ctx, `SELECT l.name, t.auto_accept_until, t.pay_later AND t.credit_limit_kobo IS NULL AND NOT t.no_limit
-		FROM trade_settings t JOIN taskiem_links_of() l ON l.id = t.link_id AND l.state = $2
+		FROM trade_settings t JOIN taskiem_links_of() l ON l.id = t.link_id AND l.state = $2 AND l.connected
 		WHERE t.tenant_id = $1 AND `+ownSwitch+` ORDER BY l.name`, seller, Active)
 	if err != nil {
 		return nil, err

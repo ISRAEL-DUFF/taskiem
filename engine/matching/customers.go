@@ -287,7 +287,7 @@ func linkBuyer(customer string) (uuid.UUID, bool) {
 // link is found among the seller's own links, read whole, so no statement
 // of the seller's names the buyer outside the door.
 func pairPayout(ctx context.Context, tx pgx.Tx, customer, token string) error {
-	rows, err := tx.Query(ctx, `SELECT id, business FROM taskiem_links_of() WHERE state = 'active'`)
+	rows, err := tx.Query(ctx, `SELECT id, business FROM taskiem_links_of() WHERE state = 'active' AND begun`)
 	if err != nil {
 		return err
 	}
