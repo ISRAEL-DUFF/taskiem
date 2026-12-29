@@ -29,19 +29,23 @@ Where the day's orders are, step by step, and how to find one.
 
 ## Accepting and declining orders
 
-Saying yes or no to a new order, one at a time or many at once.
+Saying yes or no to a new order, one at a time or many at once. A linked business's order is on this page too; its rows are in [linked](linked.md).
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Accept an order | Action | Orders, "To accept", tick it, "Accept"; or the order's card in the chat | Orders tab, swipe right or Actions, "Accept" | Tap Accept on the order's card, or type `accept order TK-A1B2C3` | `orders/accepting-and-declining.md` | To do | `api:POST /v1/orders/batch` `phone:chat/order_decide#_DecideSheet` `web:pages/ChatPageOrderCard#ChatPageOrderCard` `phone:chat/page_order_card#PageOrderChatCard` |
-| Accept many orders at once | Action | Orders, tick them or "Select all shown", "Accept" | Orders tab, "Select", "Accept" | No | `orders/accepting-and-declining.md` | To do | `api:POST /v1/orders/batch` `web:pages/OrderQueue#Queue` `phone:chat/orders_tab#_Orders` |
-| Decline an order | Action | Orders, "Decline"; or the order's card in the chat | Orders tab, Actions, "Decline" | Tap Decline on the order's card, or type `decline order TK-A1B2C3` | `orders/accepting-and-declining.md` | To do | `api:POST /v1/orders/batch` `web:pages/OrderQueue#Decline` `phone:chat/order_decide#_DecideSheet` |
-| Say why you decline ("Why (if you want to say)") | Action | Orders, Decline, "Why (if you want to say)" | No | No | `orders/accepting-and-declining.md` | To do | `web:pages/OrderQueue#Decline` |
-| Try again the orders that did not go through | Action | Orders, "Try again" | No | No | `orders/accepting-and-declining.md` | To do | `web:pages/OrderQueue#Queue` |
-| An order that was accepted by itself says so | Screen | Orders, "Accepted by itself" | Orders tab | No | `orders/accepting-and-declining.md` | To do | `web:pages/OrderQueue#Queue` |
-| An accepted or declined order cannot be put back | Limit | Orders, the question before you decline | The question before you accept or decline | Yes, the same | `orders/accepting-and-declining.md` | To do | `web:pages/OrderQueue#Decline` `phone:chat/order_decide#_DecideSheet` |
-| At most 500 orders in one go | Limit | Orders | Orders tab | No | `orders/accepting-and-declining.md` | To do | `api/order_batch.go` |
-| A reason for declining is at most 500 letters | Limit | Orders, Decline | No | No | `orders/accepting-and-declining.md` | To do | `web:pages/OrderQueue#Decline` |
+| Accept an order | Action | Orders, "To accept", tick it, "Accept" | Orders tab, "Accept" on the order, or swipe it right | Type `accept order TK-A1B2C3` | `orders/accepting-and-declining.md` | Written | `api:POST /v1/orders/batch` `phone:chat/order_decide#_DecideSheet` `web:pages/ChatPageOrderCard#ChatPageOrderCard` `phone:chat/page_order_card#PageOrderChatCard` |
+| Accept many orders at once | Action | Orders, tick them or "Select all shown", "Accept" | Orders tab, "Select", "Accept" | No | `orders/accepting-and-declining.md` | Written | `api:POST /v1/orders/batch` `web:pages/OrderQueue#Queue` `phone:chat/orders_tab#_Orders` |
+| Decline an order | Action | Orders, tick it, "Decline" | Orders tab, swipe it left, "Decline" | Type `decline order TK-A1B2C3` | `orders/accepting-and-declining.md` | Written | `api:POST /v1/orders/batch` `web:pages/OrderQueue#Decline` `phone:chat/order_decide#_DecideSheet` |
+| Decline many orders at once | Action | Orders, tick them, "Decline" | Orders tab, "Select", "Decline" | No | `orders/accepting-and-declining.md` | Written | `api:POST /v1/orders/batch` `web:pages/OrderQueue#Decline` `phone:chat/orders_tab#_Orders` |
+| Accept or decline from the request on the Approvals page | Action | Approvals, "Approve" or "Reject", "Confirm" | No | In WhatsApp or Telegram, "Approve" or "Reject"; or type `approvals` | `orders/accepting-and-declining.md` | Written | `web/src/pages/Approvals.tsx` `api/whatsapp_approvals.go` |
+| Say why you decline ("Why (if you want to say)"); a customer is not sent it | Action | Orders, Decline, "Why (if you want to say)" | Only for a linked business's order | No | `orders/accepting-and-declining.md` | Written | `web:pages/OrderQueue#Decline` |
+| Try again the orders that did not go through | Action | Orders, "Try again" | No, do it again | No | `orders/accepting-and-declining.md` | Written | `web:pages/OrderQueue#Queue` |
+| An order that was accepted by itself says so | Screen | Orders, "Accepted by itself" | Orders tab, "Accepted by itself" | No | `orders/accepting-and-declining.md` | Written | `web:pages/OrderQueue#Queue` `phone:chat/orders_tab#_Orders` |
+| Why some orders in a group were not accepted or declined | Message | Orders, after you press | Orders tab, after you press | No | `orders/accepting-and-declining.md` | Written | `api/order_batch.go` |
+| A customer's order nobody answers in 24 hours is declined by itself | Limit | The order, "No answer within a day" | The order, "No answer within a day" | No | `orders/accepting-and-declining.md` | Written | `templates/library/storefront-order.json` |
+| An accepted or declined order cannot be put back | Limit | The question before you decline | The question before you accept or decline | The question before you decline | `orders/accepting-and-declining.md` | Written | `web:pages/OrderQueue#Decline` `phone:chat/order_decide#_DecideSheet` |
+| At most 500 orders in one go | Limit | Orders | Orders tab | No | `orders/accepting-and-declining.md` | Written | `api/order_batch.go` |
+| A reason for declining is at most 500 letters | Limit | Orders, Decline | A linked business's order, Decline | No | `orders/accepting-and-declining.md` | Written | `web:pages/OrderQueue#Decline` |
 
 ## Moving an order on
 

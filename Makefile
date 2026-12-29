@@ -7,7 +7,7 @@ TASKIEM_TEST_DATABASE_URL ?= postgres://postgres:postgres@127.0.0.1:5432/postgre
 export TASKIEM_TEST_DATABASE_URL
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 
-.PHONY: check lint test test-db validate licences ts web e2e build spike load up down db-up db-down image chart docs docs-check atlas atlas-stale
+.PHONY: check lint test test-db validate licences ts web e2e build spike load up down db-up db-down image chart docs docs-check atlas atlas-stale help-stale
 
 check: lint test validate licences ts
 
@@ -102,3 +102,8 @@ atlas:
 
 atlas-stale:
 	node docs/atlas/atlas.mjs stale
+
+# The help manual's pages (docs/help/README.md) whose code has changed since
+# they were last checked.
+help-stale:
+	node docs/help/pages.mjs stale

@@ -22,7 +22,7 @@ export function stage(canvas,files,opt){
   for(const [x,y,h] of [[-.505,.52,.1],[-.505,.33,.17],[-.505,.12,.17],[.505,.28,.27]]){const b=new T.Mesh(new T.BoxGeometry(.012,h,.026),metal);b.position.set(x,y,-.016);g.add(b)}
   const gl=new T.Mesh(glassG,M(new T.MeshBasicMaterial({color:0x020403,toneMapped:false})));gl.position.z=.0372;g.add(gl);
   const sm=M(new T.MeshBasicMaterial({color:0x0d3b2e,toneMapped:false}));const s=new T.Mesh(scrG,sm);s.position.z=.0384;g.add(s);
-  const sheen=new T.Mesh(glassG,new T.MeshStandardMaterial({color:0x000000,metalness:0,roughness:.12,transparent:true,blending:T.AdditiveBlending,depthWrite:false,envMapIntensity:.16}));sheen.position.z=.0396;g.add(sheen);
+  const sheen=new T.Mesh(glassG,new T.MeshStandardMaterial({color:0x000000,metalness:0,roughness:.12,transparent:true,blending:T.AdditiveBlending,depthWrite:false,envMap:sc.environment,envMapIntensity:.16}));sheen.position.z=.0396;g.add(sheen);
   g.userData={mats,sm,sheen:sheen.material,on:0};
   const load=()=>ld.load(f,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=r.capabilities.getMaxAnisotropy();t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;sm.map=t;g.userData.on=1;sm.needsUpdate=true;dirty=1;opt.ready&&opt.ready(i)});
   setTimeout(load,i<2||i>files.length-2?0:350);

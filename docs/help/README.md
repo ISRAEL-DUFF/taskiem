@@ -31,6 +31,7 @@ This page is the method. **Follow it for every feature, in order, and leave noth
 | `docs/help/README.md` | This method |
 | `docs/help/coverage/<area>.md` | Everything in an area, and which page explains it |
 | `docs/help/coverage.mjs` | The command that finds what has no row |
+| `docs/help/pages.mjs` | The command that holds the pages to this method, and lists those out of date (`make help-stale`) |
 | `docs/help/problems.md` | Faults in the product found while writing, for the founder to decide on |
 | `docs/help/<area>/<feature>.md` | One page per feature |
 | `docs/help/questions/<area>.jsonl` | The questions the AI is tested with |
@@ -239,12 +240,13 @@ Write at least ten questions for each feature in `questions/<area>.jsonl`, in th
 - something it cannot do, where the right answer is that it cannot;
 - something the manual does not cover, where the right answer is "I don't know" and where to get help.
 
-Each question names the page and the facts its answer must contain. Give the AI the manual and nothing else. A wrong answer is a fault in the page until shown otherwise: fix the page, then ask again.
+Each question is one line: `{"id", "page", "for", "on", "ask", "must"}`, where `must` lists the facts its answer must contain. Give the AI the manual and nothing else. A wrong answer is a fault in the page until shown otherwise: fix the page, then ask again.
 
 ## 6. Keep it true
 
 - **A change to a feature changes its page** in the same pull request: a new button name, setting, role or limit.
-- A page whose `sources` have changed since its `verified` commit is **out of date** until it is read again. A command to list those pages, as `make atlas-stale` does for the atlas, is built with the first area.
+- A page whose `sources` have changed since its `verified` commit is **out of date** until it is read again. `make help-stale` lists those pages. Read what changed, correct the page, then set its `verified` to the new commit.
+- `node docs/help/pages.mjs` fails when a page leaves out a heading, a surface or its ten questions.
 - A new screen, setting or action with no row makes `node docs/help/coverage.mjs` fail.
 - A question the AI could not answer becomes a row in the coverage list.
 
@@ -263,7 +265,7 @@ This is what the manual is written for. The AI itself is built later.
 2. **Orders**, written completely and tested, as the model for the rest. This method is corrected from what it teaches.
 3. The other areas, one at a time, in an order agreed with the founder.
 
-**Screens that are changing.** The phone's screens are being fixed and the web is to be moved to the phone's look. What a feature does, its settings and its rules can be written now. Its steps are written once that area's screens are settled; until then they are left out and their rows are **Waiting**.
+**Screens that are changing.** The phone's screens are being fixed and the web is to be moved to the phone's look. What a feature does, its settings and its rules can be written now. Its steps are written from today's screens, and `make help-stale` says which pages to read again when a screen changes.
 
 ## Decided
 
@@ -288,3 +290,5 @@ This is what the manual is written for. The AI itself is built later.
 | 28 December 2026 | A command finds what has no row; the lists gained **Found at**, and the areas are named. |
 | 28 December 2026 | The help is for everybody, and its pages are published on a help site of their own, not the docs site. |
 | 28 December 2026 | The help site's look is decided, and its sample is kept in `website/help-sample`. |
+| 29 December 2026 | Steps are written from today's screens instead of waiting for them to settle; `make help-stale` lists the pages to read again. |
+| 29 December 2026 | A command holds each page to the template. The shape of a test question is set. |

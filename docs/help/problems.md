@@ -1,6 +1,6 @@
 # Problems found while listing the product
 
-Faults and gaps in Taskiem found on 28 December 2026 while every feature was listed for the help manual. Nothing here has been fixed. They were found by reading the code, not by running the apps. **Checked** means a second reading confirmed it; the rest were found once.
+Faults and gaps in Taskiem found on 28 December 2026 while every feature was listed for the help manual. More are added as each page is written. Nothing here has been fixed. They were found by reading the code; one marked **tried** was also seen in the running app. **Checked** means a second reading confirmed it; the rest were found once.
 
 When one is fixed, take it off this list and correct the help page it touches.
 
@@ -14,6 +14,7 @@ When one is fixed, take it off this list and correct the help page it touches.
 | The phone says customers' voice notes on Telegram are taken; they are taken on the business's own WhatsApp number and in the app | `mobile/lib/voice/voice_customers.dart:708`; `api/customer_chat.go:213` | No |
 | A new API key ends after 90 days, and the form that makes it does not say so | `api/auth.go:1111`; `web/src/pages/Members.tsx:369` | Partly |
 | Wallet messages on You say to change things "under Account"; You has no such page | `api/you_wallet.go:534`; `mobile/lib/chat/you_wallet.dart:699` | No |
+| Declining on the web asks "Why (if you want to say)" and says "Sent with each order declined." A customer never gets the reason; only a linked business does (tried on 29 December 2026) | `web/src/pages/OrderQueue.tsx:562`; `api/order_batch.go` | Yes |
 | Orders' pages say to accept in Approvals; the Orders page does it | `web/src/pages/StorefrontOrders.tsx:146`; `mobile/lib/chat/storefront_orders_page.dart:101` | No |
 | The phone says "Decide it in Approvals"; it has no Approvals screen | `mobile/lib/chat/approval_card.dart:105` | No |
 | The builder points to "Web addresses"; the section is called "Where it starts" | `web/src/pages/Editor.tsx:943` | No |
@@ -27,6 +28,7 @@ When one is fixed, take it off this list and correct the help page it touches.
 | "Add a phone" for a family that could not be reached opens a page with nowhere to add one | `web/src/pages/SchoolResultsFamilies.tsx:78`; `mobile/lib/school/results_check.dart:1431` | Yes |
 | Issuing one student's account number through Flutterwave fails on the phone, which never asks for the parent's BVN or NIN | `engine/schools/accounts.go:944`; `mobile/lib/school/students_page.dart:893` | Yes |
 | "Save theirs under Saved", on a staff member's page, opens an address that does not exist | `web/src/pages/StaffPerson.tsx:365` | Yes |
+| An order whose request broke before it was answered stays in To accept for good. It cannot be accepted or declined ("It has no request to accept; open it.") or cancelled ("This order is still to accept: decline it instead."), and its page has no button for it (tried on 29 December 2026) | `api/order_batch.go`; `web/src/pages/StorefrontOrders.tsx:478` | Yes |
 | A rider can say "Could not deliver" only with the chat's button | `api/link_deliveries.go` | No |
 | The voice bell's link always opens Questions, and "Still in Payrolla?" does not open the person | `web/src/pages/Voice.tsx`; `web/src/pages/PayrollTeam.tsx:483` | No |
 | People who may only prepare or approve payroll cannot open it on the phone | `mobile/lib/chat/payroll_page.dart:48`; `api/auth.go:77` | No |
@@ -78,6 +80,8 @@ Only by typing in chat: price a quote, turn a workflow off, change a table's tit
 | Send a term's draft invoices | Products and services in Discover |
 | Take someone's item out of a shared basket | Pay an account number written in a person's chat |
 
+Accepting orders asks "are you sure?" on the phone and in chat. The web accepts at once, though it cannot be undone.
+
 Invoicing a school term starts on "drafts" on the web and "Send now" on the phone, which is easy to send by mistake.
 
 ## One thing, two names
@@ -98,6 +102,7 @@ Invoicing a school term starts on "drafts" on the web and "Send now" on the phon
 | Post a payment | Record a payment |
 | Debtors | Debtors and reminders |
 | Your PIN | PIN |
+| Accept and Decline on Orders, but Approve and Reject on Approvals, for the same order | Accept and Decline |
 
 ## In the code, never shown
 
