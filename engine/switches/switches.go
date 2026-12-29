@@ -140,6 +140,9 @@ func (w *Watch) Check(ctx context.Context, s Switch) error {
 // AI is an error while AI is off.
 func (w *Watch) AI(ctx context.Context) error { return w.Check(ctx, Switch{What: AI}) }
 
+// AIOff is whether AI is off.
+func (w *Watch) AIOff(ctx context.Context) bool { return w.AI(ctx) != nil }
+
 // Purpose is an error while the connector that a call through the egress
 // guard is for ("connector:paystack", "picker:paystack") is off.
 func (w *Watch) Purpose(ctx context.Context, purpose string) error {
