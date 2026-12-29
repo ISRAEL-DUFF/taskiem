@@ -148,6 +148,10 @@ var opsPermissions = map[string]ops.Permission{
 
 	"GET /costs":         ops.CostsView,
 	"POST /costs/prices": ops.CostsManage,
+	// How trials, areas and quiet businesses go; which ones by name needs
+	// the business (ops_growth.go).
+	"GET /growth":       ops.GrowthView,
+	"GET /growth/quiet": ops.BusinessView,
 	// What everyone is told in the app (announcements.go).
 	"GET /announcements":            ops.Announce,
 	"POST /announcements/{id}/stop": ops.Announce,

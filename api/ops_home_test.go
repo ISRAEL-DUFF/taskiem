@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -194,4 +195,52 @@ func TestHomeNeeds(t *testing.T) {
 	if n := needs(mod); n["appeals"] != 0 || n["page_reports"] != 1 {
 		t.Errorf("the Moderator who decided: %v", n)
 	}
+}
+
+// Growth: trials by month, parts in use, and who has gone quiet; which ones
+// is not Content's to see.
+func TestOpsGrowth(t *testing.T) {
+	ctx := context.Background()
+	w := opsWorld(t)
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, sql, args...); err != nil {
+			t.Fatalf("%s: %v", sql, err)
+		}
+	}
+	for _, n := range []string{"Paid Ltd", "Trying Ltd", "Left Ltd", "Free Ltd", "Shut Ltd"} {
+		w.tenant(t, n, strings.ToLower(n[:4])+"@growth.test")
+	}
+	exec(`INSERT INTO plans (id, name, tier, monthly_kobo, annual_kobo, updated_by) VALUES ('starter', 'Starter', 'starter', 100, 1000, 'test') ON CONFLICT DO NOTHING`)
+	for n, x := range map[string][3]string{ // state, days ago it last did anything, days it did
+		"Paid Ltd": {"past_due", "1", "9"}, "Trying Ltd": {"trial", "14", "3"}, "Left Ltd": {"degraded", "61", "5"}, "Free Ltd": {"comped", "20", "2"}, "Shut Ltd": {"past_due", "20", "9"},
+	} {
+		exec(`INSERT INTO subscriptions (tenant_id, plan_id, status, period_start, period_end, trial_end, updated_by) SELECT id, 'starter', $2, now(), now() + interval '9 days', now() + interval '9 days', 'test' FROM tenants WHERE name = $1`, n, x[0])
+		exec(`INSERT INTO tenant_activity (tenant_id, active_days, last_day, used, trial_started, first_paid) SELECT id, $3::int, (now() AT TIME ZONE 'Africa/Lagos')::date - $2::int, '{orders}',
+			(now() AT TIME ZONE 'Africa/Lagos')::date, CASE WHEN $1 = 'Paid Ltd' THEN current_date END FROM tenants WHERE name = $1`, n, x[1], x[2])
+	}
+	exec(`UPDATE tenants SET status = 'suspended' WHERE name = 'Shut Ltd'`)
+	today := time.Now().In(time.FixedZone("WAT", 3600))
+	exec(`INSERT INTO platform_totals (day, levels, counted, missed) VALUES ($1::date, '{"area.orders": 5, "used.orders": 3, "area.stock": 5}', 5, 0), ($1::date - 30, '{"area.orders": 4}', 5, 0)`, today.Format("2006-01-02"))
+
+	content, _ := enrolOperator(t, w, "content@taskiem.test", ops.Content)
+	g := content.must(200, "GET", "/v1/ops/growth", nil)
+	m := g["trials"].([]any)[0].(map[string]any)
+	if m["month"] != today.Format("2006-01") || m["started"] != 5.0 || m["paid"] != 1.0 || m["on_trial"] != 1.0 || m["free"] != 1.0 {
+		t.Errorf("trials: %v", m)
+	}
+	if u := g["areas"].([]any)[0].(map[string]any); u["area"] != "orders" || u["used"] != 3.0 || u["on"] != 5.0 || u["on_then"] != 4.0 || u["used_then"] != nil {
+		t.Errorf("areas: %v", u)
+	}
+	if g["quiet"] != 2.0 {
+		t.Errorf("quiet: %v", g["quiet"])
+	}
+	content.must(403, "GET", "/v1/ops/growth/quiet", nil)
+	support, _ := enrolOperator(t, w, "support@taskiem.test", ops.Support)
+	list := support.must(200, "GET", "/v1/ops/growth/quiet", nil)["businesses"].([]any)
+	if len(list) != 2 || list[0].(map[string]any)["name"] != "Left Ltd" || list[1].(map[string]any)["name"] != "Trying Ltd" {
+		t.Errorf("quiet: %v", list)
+	}
+	readonly, _ := enrolOperator(t, w, "read@taskiem.test", ops.ReadOnly)
+	readonly.must(403, "GET", "/v1/ops/growth", nil)
 }

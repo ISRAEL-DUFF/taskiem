@@ -136,6 +136,9 @@ const (
 	Trust       Permission = "trust"
 	Lawful      Permission = "lawful"
 	FeaturedRow Permission = "featured"
+	// GrowthView is how many trials pay, which parts of Taskiem are used, and
+	// how many businesses go quiet: counts. Which ones needs BusinessView.
+	GrowthView Permission = "growth.view"
 	// Announce is telling everyone something in the app: writing it, saying
 	// yes to another's, and taking one down (api/announcements.go).
 	Announce  Permission = "announce"
@@ -192,6 +195,7 @@ var grants = map[Permission][]Role{
 	Lawful:             {},
 	FeaturedRow:        {Content},
 	Announce:           {Content},
+	GrowthView:         {Support, Content},
 	AuditView:          {},
 	AuditMoney:         {Finance},
 	Staff:              {},

@@ -78,6 +78,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | How a person's own wallet is, on their account | Yes | — | Yes | — | — | — | — |
 | [Stop payments out](#payouts-on-hold), and turn them back on (two people) | Yes | — | Yes | — | — | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
+| [Growth](#growth): how many trials pay, which parts are used, how many businesses go quiet | Yes | Yes | — | — | — | Yes | — |
 | [Announcements](#announcements): write one, agree to another's, take one down | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
@@ -291,6 +292,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Payments to Taskiem | [All of them](#payments-to-taskiem), and one (`GET /v1/ops/payments?state=&month=&reference=&offset=`, `GET …/{id}`) | Ask to send one back (`billing.refund` in [Requests](#two-people)). With a reason: count one of too much as paid (`POST …/{id}/count`), say how a refund ended (`…/{id}/refunds/{refund}`) |
 | Month end and VAT | [A month](#month-end) (`GET /v1/ops/months/{month}`), and its files (`GET …/{month}/invoiced.csv`, `paid.csv`, `money.csv`) | Close it, with a note (`POST …/{month}/close`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
+| Growth | [Trials that pay, parts of Taskiem in use, and businesses going quiet](#growth) (`GET /v1/ops/growth`, and by name `GET /v1/ops/growth/quiet`) | — |
 | Announcements | [What everyone is told in the app](#announcements), and what they were, with how many businesses each reached (`GET /v1/ops/announcements`) | Ask for one (`announcement.post` in Requests); take one down (`POST /v1/ops/announcements/{id}/stop`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
@@ -886,6 +888,18 @@ Any of them comes back on with [two people](#two-people); an Owner who is [alone
 - **What it does not stop:** a workflow's plain web request to the same address, keeping connections signed in, and Taskiem's own messages (WhatsApp, texts, email). Pausing iswallet also makes the [records check](#records-check) say that it could not look.
 
 In code: [`engine/switches`](../engine/switches/switches.go), [`api/ops_switches.go`](../api/ops_switches.go), [migration 02280](../engine/db/migrations/02280_switches.sql).
+
+## Growth
+
+For Content, Support and Owners. The hourly count that [Home](#home) reads keeps one row for each business: the days it did anything, the parts it used, when its trial began and when it first paid. No amounts, and nothing of what it did.
+
+- **From trial to paid**: businesses by the month their trial began (Lagos), for 12 months, and how many have paid Taskiem since, even once. The share is of those whose trial is over. One that was given its plan free, or is still on trial, is said apart; one that closed is still counted. A payment sent back later still counts as one.
+- **Parts of Taskiem in use**: of the businesses with a part on, those that used it in the last 30 days, against 30 days before. The shop is used when a customer orders or asks on it; orders, when the business answers one; stock, on a sale or a change of stock; money, on an invoice or money recorded; linked businesses, on a message or an order between two; schools, on a receipt, a score or a change to a student; e-commerce, when an order reaches the desk.
+- **Going quiet**: active businesses that did something on 3 days or more of the last 62, and nothing in the last 14. Workflows that run by themselves count as use; customers' orders do not, so one that answers nobody is here. With nothing in all 62 days it is gone, and leaves the list. Those who can see a business see which ones, those that were used most first, and whether each has an open case. Content sees how many. White-label partners' businesses are the partner's to ask, and are left out.
+
+A school on holiday, or a trade with a season, goes quiet and comes back.
+
+In code: [`engine/totals`](../engine/totals/activity.go), [`api/ops_growth.go`](../api/ops_growth.go), [migration 02340](../engine/db/migrations/02340_growth.sql).
 
 ## Announcements
 

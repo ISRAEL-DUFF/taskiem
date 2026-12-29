@@ -303,3 +303,66 @@ func TestTotalsAreReadOnlyThroughTheirFunction(t *testing.T) {
 		}
 	}
 }
+
+// A business's own row: the days it did anything, the parts it used, and
+// when its trial began and it first paid; staff read trials by month and
+// who has gone quiet.
+func TestTotalsActivityOfABusiness(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	w.now = time.Now()
+	at := func(daysAgo int) string { return w.now.AddDate(0, 0, -daysAgo).UTC().Format(time.RFC3339) }
+	quiet, busy, unanswered := w.tenant("business", at(90)), w.tenant("business", at(90)), w.tenant("business", at(90))
+	for _, d := range []int{50, 40, 20} {
+		w.order(quiet, "accepted", 1000, at(d))
+	}
+	for _, d := range []int{50, 40, 2} {
+		w.order(busy, "accepted", 1000, at(d))
+	}
+	// Customers still order from one that answers nobody.
+	for _, d := range []int{50, 40, 30} {
+		w.order(unanswered, "accepted", 1000, at(d))
+	}
+	w.order(unanswered, "received", 0, at(1))
+	// Orders from a shop page, without the page.
+	w.exec(`ALTER TABLE storefront_orders DROP CONSTRAINT storefront_orders_trade, DISABLE TRIGGER USER`)
+	w.exec(`UPDATE storefront_orders SET kind = 'order', created_at = decided_at, decided_at = CASE status WHEN 'received' THEN NULL ELSE decided_at END WHERE tenant_id = $1 OR status = 'received'`, quiet)
+	for i, id := range []uuid.UUID{quiet, busy, unanswered} {
+		state, end := []string{"past_due", "active", "trial"}[i], []string{at(60), at(-20), at(-5)}[i]
+		w.exec(`INSERT INTO plans (id, name, tier, monthly_kobo, annual_kobo, updated_by) VALUES ('starter', 'Starter', 'starter', 100, 1000, 'test') ON CONFLICT DO NOTHING`)
+		w.exec(`INSERT INTO subscriptions (tenant_id, plan_id, status, period_start, period_end, trial_end, created_at, updated_by)
+			VALUES ($1, 'starter', $2, now() - interval '100 days', $3::timestamptz, $3::timestamptz, $4::timestamptz, 'test')`, id, state, end, at(1))
+	}
+	for i, kobo := range []int{0, 5000} { // one all of credit, and one paid
+		w.exec(`INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, status, issued_at, due_at, paid_at)
+			VALUES (gen_random_uuid(), $1, $2, 'subscription', 'starter', 'monthly', now(), now(), '[]', $3::bigint, 0, 0, $3::bigint, 'paid', now(), now(), $4::timestamptz)`, busy, "T-"+uuid.NewString()[:8], kobo, at(30-i*20))
+	}
+	if err := w.c.Count(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var days int
+	var last, paid string
+	var used []string
+	read := func(id uuid.UUID) {
+		t.Helper()
+		if err := w.d.Admin.QueryRow(ctx, `SELECT active_days, last_day::text, used, COALESCE(first_paid::text, '') FROM tenant_activity WHERE tenant_id = $1`, id).Scan(&days, &last, &used, &paid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	lagosDay := func(ago int) string {
+		return w.now.In(time.FixedZone("WAT", 3600)).AddDate(0, 0, -ago).Format("2006-01-02")
+	}
+	if read(quiet); days != 3 || last != lagosDay(20) || strings.Join(used, ",") != "storefront,orders" || paid != "" {
+		t.Errorf("quiet: %d %s %v %q", days, last, used, paid)
+	}
+	if read(busy); days != 3 || last != lagosDay(2) || paid != lagosDay(10) {
+		t.Errorf("busy: %d %s %q", days, last, paid)
+	}
+	if read(unanswered); last != lagosDay(30) {
+		t.Errorf("one that answers nobody: %s", last)
+	}
+	d := w.day(lagosDay(0))
+	if d.Levels["used.orders"] != 2 || d.Levels["used.storefront"] != 2 || d.Levels["area.orders"] < 3 {
+		t.Errorf("used: %v", d.Levels)
+	}
+}

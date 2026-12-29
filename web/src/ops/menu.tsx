@@ -24,6 +24,7 @@ import { FindForm, Reach } from "./Reach";
 import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
+import { Growth } from "./Growth";
 import { Home } from "./Home";
 import { BillingEmails } from "./Credits";
 import { Invoice, Invoices } from "./Invoices";
@@ -70,6 +71,7 @@ export type Permission =
   | "connectors.view"
   | "data.requests"
   | "announce"
+  | "growth.view"
   | "featured"
   | "home"
   | "costs.view"
@@ -217,6 +219,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/keys", needs: ["keys"], element: () => <Keys />, menu: { group: "Platform health", label: "Leaked API keys", icon: "fingerprint" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 
+  { path: "/ops/growth", needs: ["growth.view"], element: () => <Growth />, menu: { group: "Growth and content", label: "Growth", icon: "reports" } },
   { path: "/ops/announcements", needs: ["announce"], element: () => <Announcements />, menu: { group: "Growth and content", label: "Announcements", icon: "bell" } },
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
 

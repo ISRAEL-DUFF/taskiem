@@ -2624,3 +2624,10 @@ announcements.stopped_by
 announcements.stopped_why
 announcements.title
 announcements.words
+tenant_activity.active_days
+tenant_activity.counted_at
+tenant_activity.first_paid
+tenant_activity.last_day
+tenant_activity.tenant_id
+tenant_activity.trial_started
+tenant_activity.used

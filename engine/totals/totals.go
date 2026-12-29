@@ -70,8 +70,10 @@ const (
 	People   = "people"
 	Spaces   = "personal_spaces"
 	// AreaPrefix, PlanPrefix and StatePrefix are businesses with a part of
-	// Taskiem on, on a plan, and with a subscription in a state.
+	// Taskiem on, on a plan, and with a subscription in a state. UsedPrefix
+	// is those with a part on that used it in 30 days.
 	AreaPrefix  = "area."
+	UsedPrefix  = "used."
 	PlanPrefix  = "plan."
 	StatePrefix = "subscription."
 )
@@ -207,10 +209,11 @@ func (c *Counter) count(ctx context.Context) error {
 	activeFrom := today.AddDate(0, 0, 1-activeDays).Format(dayFormat)
 	var errs []error
 	counted, missed := 0, 0
+	var did []activity
 	first := len(list)
 	for i := 0; i < len(list); i++ {
 		t := list[i]
-		days, there, err := c.tenant(ctx, t, from, to)
+		days, there, act, err := c.tenant(ctx, t, from, to)
 		if ctx.Err() != nil {
 			return ctx.Err() // stopping: half a count is not written
 		}
@@ -227,6 +230,9 @@ func (c *Counter) count(ctx context.Context) error {
 			continue
 		}
 		counted++
+		if act != nil {
+			did = append(did, *act)
+		}
 		if t.Kind != areas.TenantPersonal {
 			if day, ok := byDay[t.CreatedAt.In(lagos).Format(dayFormat)]; ok {
 				day[NewBusinesses]++
@@ -255,7 +261,7 @@ func (c *Counter) count(ctx context.Context) error {
 	if err := c.people(ctx, from, byDay, levels); err != nil {
 		return fmt.Errorf("people: %w", errors.Join(append(errs, err)...)) // nothing is counted, whoever's work failed
 	}
-	if err := c.write(ctx, today.Format(dayFormat), byDay, levels, counted, missed); err != nil {
+	if err := c.write(ctx, today.Format(dayFormat), byDay, levels, did, counted, missed); err != nil {
 		return fmt.Errorf("writing the totals: %w", errors.Join(append(errs, err)...))
 	}
 	return errors.Join(errs...)
@@ -283,9 +289,11 @@ func (c *Counter) tenants(ctx context.Context) ([]tenant, error) {
 // errOwn is a business that is Taskiem's own.
 var errOwn = errors.New("totals: Taskiem's own")
 
-// tenant counts one: what happened by day, and what it adds to what there is.
-func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map[string]Figures, Figures, error) {
+// tenant counts one: what happened by day, what it adds to what there is,
+// and its own row, which a money space has none of.
+func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map[string]Figures, Figures, *activity, error) {
 	var days map[string]Figures
+	var act *activity
 	there := Figures{}
 	err := db.InTenantTx(ctx, c.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) error {
 		var err error
@@ -321,10 +329,21 @@ func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map
 		if err != nil {
 			return err
 		}
+		used, err := uses(ctx, tx, t.ID, from, to)
+		if err != nil {
+			return err
+		}
+		lately := to.In(lagos).AddDate(0, 0, -activeDays).Format(dayFormat)
 		for _, a := range areas.All {
 			if on.On(a) {
 				there[AreaPrefix+string(a)] = 1
+				if used[a] >= lately {
+					there[UsedPrefix+string(a)] = 1
+				}
 			}
+		}
+		if act, err = activityOf(ctx, tx, t.ID, days, used); err != nil {
+			return err
 		}
 		var shops int64
 		if err := tx.QueryRow(ctx, `SELECT count(*) FROM storefronts WHERE tenant_id = $1 AND status = 'published'`, t.ID).Scan(&shops); err != nil {
@@ -333,7 +352,7 @@ func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map
 		there[Shops] = shops
 		return nil
 	})
-	return days, there, err
+	return days, there, act, err
 }
 
 // Business is what one business did, by day, from one time to another: what
@@ -433,7 +452,7 @@ func (c *Counter) people(ctx context.Context, from time.Time, byDay map[string]F
 	return err
 }
 
-func (c *Counter) write(ctx context.Context, today string, byDay map[string]Figures, levels Figures, counted, missed int) error {
+func (c *Counter) write(ctx context.Context, today string, byDay map[string]Figures, levels Figures, did []activity, counted, missed int) error {
 	return pgx.BeginFunc(ctx, c.Pool, func(tx pgx.Tx) error {
 		for _, d := range slices.Sorted(maps.Keys(byDay)) {
 			f := byDay[d]
@@ -448,6 +467,15 @@ func (c *Counter) write(ctx context.Context, today string, byDay map[string]Figu
 				}
 			}
 			if _, err := tx.Exec(ctx, `SELECT taskiem_totals_put($1::date, $2, $3, $4, $5)`, d, raw, there, counted, missed); err != nil {
+				return err
+			}
+		}
+		for some := range slices.Chunk(did, 500) {
+			raw, err := json.Marshal(some)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `SELECT taskiem_totals_activity_put($1)`, raw); err != nil {
 				return err
 			}
 		}

@@ -214,6 +214,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
 		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
 		s.opsSwitchRoutes(r)       // the emergency switches (ops_switches.go)
+		// How many trials pay, what is used, who goes quiet (ops_growth.go).
+		r.Get("/growth", s.opsGrowth)
+		r.Get("/growth/quiet", s.opsQuiet)
 		s.opsAnnouncementRoutes(r) // what everyone is told in the app (announcements.go)
 		s.opsHealthRoutes(r)       // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)

@@ -829,3 +829,6 @@ taskiem_announcement_seen(uuid,uuid,text[],boolean)	@ISRAEL-DUFF (operator-conso
 taskiem_ops_announcements()	@ISRAEL-DUFF (operator-console; to review)	staff: announcements, and how many businesses and people each reached (02330)
 taskiem_ops_announcement_post(text,text,text,text,timestamp with time zone,timestamp with time zone,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: shows an announcement (02330)
 taskiem_ops_announcement_stop(uuid,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: takes an announcement down (02330)
+taskiem_totals_activity_put(jsonb)	@ISRAEL-DUFF (operator-console; to review)	The totals job: the days each business did anything, and when it first paid Taskiem; no amounts (02340)
+taskiem_ops_trials()	@ISRAEL-DUFF (operator-console; to review)	staff: how many trials of each month went on to pay; counts only (02340)
+taskiem_ops_quiet(integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: businesses that did nothing for 14 days, by name, with the days and the parts they used (02340)

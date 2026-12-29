@@ -2143,3 +2143,40 @@ export interface OpsIssuer {
   by: string;
   at: string;
 }
+
+/** How trials, parts of Taskiem and businesses go (api/ops_growth.go). */
+export interface OpsTrialMonth {
+  month: string;
+  started: number;
+  paid: number;
+  on_trial: number;
+  free: number;
+}
+export interface OpsUse {
+  area: string;
+  on: number;
+  used: number;
+  on_then: number | null;
+  used_then: number | null;
+}
+export interface OpsGrowth {
+  trials: OpsTrialMonth[];
+  areas: OpsUse[];
+  quiet: number;
+  counted_at: string | null;
+  late: boolean;
+}
+export interface OpsQuiet {
+  id: string;
+  name: string;
+  plan: string | null;
+  subscription_status: string | null;
+  last_day: string;
+  active_days: number;
+  used: string[];
+  case_open: boolean;
+}
+export interface OpsQuietRows {
+  businesses: OpsQuiet[];
+  has_more: boolean;
+}

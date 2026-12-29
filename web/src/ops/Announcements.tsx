@@ -102,18 +102,23 @@ function One({ a, onDone }: { a: OpsAnnouncement; onDone: () => void }) {
   );
 }
 
-const blank = { title: "", words: "", link: "", audience: "team", from: "", until: lagosDay(7), reason: "" };
+/** An empty form; its last day is a week from now, whenever that is. */
+const blank = () => ({ title: "", words: "", link: "", audience: "team", from: "", until: lagosDay(7), reason: "" });
 
 function Write({ onDone }: { onDone: () => void }) {
   const alone = useAlone();
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(blank);
   const act = useAction();
-  const set = (k: keyof typeof blank) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   if (!open)
     return (
       <p>
-        <button type="button" className="primary" onClick={() => setOpen(true)}>
+        <button type="button" className="primary" onClick={() => {
+            setF((x) => (x.title || x.words ? x : blank()));
+            setOpen(true);
+          }}
+        >
           Write an announcement
         </button>
       </p>
@@ -125,7 +130,7 @@ function Write({ onDone }: { onDone: () => void }) {
       const out = await ask("announcement.post", "new", reason.trim(), { ...d, title: d.title.trim(), words: d.words.trim(), link: d.link.trim() });
       toast(askedWords(out, "Posted.", "Asked. It shows once a second person approves it in Requests."));
       setOpen(false);
-      setF(blank);
+      setF(blank());
       onDone();
     }, false);
   };

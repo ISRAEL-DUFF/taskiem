@@ -113,3 +113,4 @@ link_orders	What another business has too: a chat between the two
 subject_keys	The keys: each is destroyed, and the row says so
 tenant_byok_keys	The keys: each is destroyed, and the row says so
 tenant_keys	The keys: each is destroyed, and the row says so
+tenant_activity	Taskiem's own record of it: the days it was used and when it first paid, for how many trials pay
