@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/receipts.go, api/orders_link.go, engine/receipts/receipts.go, engine/receipts/pdf.go, engine/publicweb/receipt.go, engine/publicweb/orderslink.go, engine/invoicing/receipts.go, engine/invoicing/invoicing.go, engine/whatsapp/templates.go, engine/lang/messages/en.json, engine/access/access.go, web/src/pages/Conversation.tsx, web/src/pages/PersonChats.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Invoices.tsx, web/src/pages/Sales.tsx, web/src/lib/linkchat.ts, web/src/lib/sales.ts, mobile/lib/chat/receipts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/conversation.dart, mobile/lib/chat/invoices_page.dart]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Receipts and credit notes

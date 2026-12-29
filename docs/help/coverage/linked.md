@@ -109,8 +109,8 @@ The buyer's side of a linked order, on the Stock pages.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Say all came, not all came, accept the change, or cancel, on the order's own page | Action | The order to the supplier | The order to the supplier | The order's card, "Accept" and "All came" | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#BuyerActions` `mobile/lib/chat/purchases_page.dart` |
-| Choose where this one order is delivered: a saved place or an address you type | Action | The order, "Delivered to", "Change" | The order, a saved place only | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#DeliverToModal` `api:PUT /v1/stock/purchases/{id}/deliver-to` |
+| Say all came, not all came, accept the change, or cancel, on the order's own page | Action | The order to the supplier | The order to the supplier | The order's card, "Accept the change" and "All came"; "Not all came" and "Cancel" by opening the order | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/TradeOrders#BuyerActions` `mobile/lib/chat/purchases_page.dart` |
+| Choose where this one order is delivered: a saved place or an address you type | Action | The order, "Delivered to", "Change" | The order, "Deliver to a saved place" (a saved place only) | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/TradeOrders#DeliverToModal` `api:PUT /v1/stock/purchases/{id}/deliver-to` |
 
 ## Paying for an order between businesses
 
@@ -118,9 +118,9 @@ An order is paid as soon as the seller accepts it, unless the seller lets that b
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Choose how you will pay: Pay now, or Pay later where the seller gives it | Action | Sending or confirming an order, "How will you pay?" | The same | The buttons "Pay now" and "Pay later" | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/OrderPay#PayHowPick` `web:pages/OrderPay#AskHowSheet` `web:pages/ChatBuySlip#How` `phone:chat/order_pay#askHowToPay` |
-| Confirm an order a seller wrote for you, and pay for it in one go | Action | The order's card, "Confirm" | The order's card, "Confirm" | Open it in Taskiem | `stock/orders-to-a-linked-supplier.md` | To do | `web/src/pages/OrderPay.tsx` `phone:chat/order_pay#confirmQuote` |
-| Pay for an accepted order, from the wallet or by transfer | Action | The order's card or page, "Pay" | The order's card or page, "Pay" | An account number for that order | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/OrderPay#OrderPaySheet` `web:pages/OrderPay#PayOf` `phone:chat/order_pay#OrderPaySheet` |
+| Choose how you will pay: Pay now, or Pay later where the seller gives it | Action | Sending or confirming an order, "How will you pay?" | The same | The buttons "Pay now" and "Pay later" | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/OrderPay#PayHowPick` `web:pages/OrderPay#AskHowSheet` `web:pages/ChatBuySlip#How` `phone:chat/order_pay#askHowToPay` |
+| Confirm an order a seller wrote for you, and pay for it in one go | Action | The order's card, "Confirm" | The order's card, "Confirm" | The card in the chat with the supplier | `stock/orders-to-a-linked-supplier.md` | Written | `web/src/pages/OrderPay.tsx` `phone:chat/order_pay#confirmQuote` |
+| Pay for an accepted order, from the wallet, by transfer or on the supplier's own checkout | Action | The order's card or page, "Pay" | The order's card or page, "Pay" | The card in the chat with the supplier, "Pay from wallet" or "Pay by transfer" | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/OrderPay#OrderPaySheet` `web:pages/OrderPay#PayOf` `phone:chat/order_pay#OrderPaySheet` |
 | Mark a refund you sent the buyer yourself as sent | Action | The order's card or page | The order's card or page | No | `linked/orders-from-linked-businesses.md` | To do | `web/src/pages/OrderPay.tsx` `phone:chat/order_pay#markRefundSent` |
 
 ## Buying from a business you are not connected to

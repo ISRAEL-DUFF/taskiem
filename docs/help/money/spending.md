@@ -9,7 +9,7 @@ who_can_change: []
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/MoneySpending.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/lib/things.ts, mobile/lib/chat/spending.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/expense_card.dart, api/money_reports.go, api/chat_spending.go, api/chat_everyday_answers.go, engine/moneyreport/spending.go, engine/moneyreport/moneyreport.go, engine/spend/labels.go, engine/access/access.go]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Spending by label and profit

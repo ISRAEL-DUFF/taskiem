@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/OrderPlaces.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orderCard.ts, web/src/App.tsx, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/door.dart, mobile/lib/kit/open_settings.dart, api/order_queue.go, api/order_auto_accept.go, api/order_batch.go, api/order_card.go, api/order_finish.go, api/order_days.go, api/order_made_daily.go, api/areas.go, api/auth.go, api/whatsapp_approvals.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/queue.go, engine/storefront/made_daily.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01514_auto_accept.sql, engine/db/migrations/01518_order_card.sql]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Orders settings

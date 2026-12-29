@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/NotificationSettings.tsx, web/src/pages/ChatOrderDay.tsx, web/src/pages/ChatPush.tsx, web/src/lib/orderDay.ts, web/src/lib/push.ts, mobile/lib/chat/order_notices.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/screens/signed_in.dart, api/order_days.go, api/order_finish.go, api/order_refund_due.go, api/order_drafts.go, api/whatsapp_approvals.go, api/approvals.go, api/auth.go, api/bills.go, api/link_orders.go, api/chat_page_order.go, api/areas.go, engine/push/push.go, engine/alerts/alerts.go, engine/dispatch/dispatch.go, engine/access/access.go, engine/db/migrations/00446_push_everywhere.sql, engine/lang/messages/en.json]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Order notifications

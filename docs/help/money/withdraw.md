@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open]
 on: [web, phone]
 sources: [engine/matching/recognise.go, web/src/pages/ReceiveMoney.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatAlerts.tsx, web/src/stepup.tsx, web/src/lib/receiveMoney.ts, web/src/pages/Account.tsx, mobile/lib/chat/withdraw.dart, mobile/lib/chat/wallet_page.dart, api/receive_money.go, api/receive_money_sweep.go, api/receive_money_sweep.json, api/receive_money_test.go, api/approvals.go, api/whatsapp_approvals.go, engine/runtime/approvals.go, engine/moneyreport/moneyreport.go, engine/access/access.go, templates/library/withdraw-to-bank.json, connectors/notify/manifest.yaml]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Withdraw to your bank

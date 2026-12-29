@@ -179,16 +179,16 @@ Selling, checking stock, sending an invoice and more, over the chat.
 | The tools you opened last | Screen | Tools, Recent | Tools, the first ones | No | `chat/tools.md` | To do | `web/src/pages/ChatTools.tsx` `mobile/lib/chat/tools_tray.dart` |
 | Search inside a tool | Action | A tool's sheet, Search | A tool's sheet, Search; or type in the message box | No | `chat/tools.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Show only some of a tool's things, such as Low stock or Hidden | Setting | A tool's sheet, Show | A tool's sheet, Show | No | `chat/tools.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
-| Tool: Sell | Screen | Tools, Sell | Tools, Sell | Type "/sell" | `stock/recording-sales.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.sell` |
+| Tool: Sell | Screen | Taskiem chat, "Open tools", Sell | Orders, "+", "Record a sale"; or Tools, Sell | Type `/sell` | `stock/recording-sales.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.sell` |
 | Tool: Handover | Screen | Tools, Handover | Tools, Handover | Type "/handover" | `team/hand-a-shift-over.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.handover` |
 | Tool: Availability (for riders and businesses that deliver for others) | Screen | Tools, Availability | Tools, Availability | No | `desk/for-riders.md` | To do | `web/src/lib/tools.ts` `phone:chat/tool_sheet#ToolSheet` `mobile/lib/chat/tools.dart` |
 | Tool: Products | Screen | Tools, Products | Tools, Products | Type "/products" | `shop/products.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Services | Screen | Tools, Services | Tools, Services | Type "/services" | `shop/services.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
-| Tool: Stock | Screen | Tools, Stock | Tools, Stock | Type "/stock" | `stock/items.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
-| Tool: Price lists | Screen | Tools, Price lists | Tools, Price lists | Type "/prices" | `stock/price-lists.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:products.prices` |
+| Tool: Stock | Screen | Tools, Stock | Tools, Stock | Type "/stock" | `stock/items.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
+| Tool: Price lists | Screen | Tools, Price lists | Tools, Price lists | Type `/prices` in the web chat with Taskiem | `stock/price-lists.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:products.prices` |
 | Tool: Orders (orders from linked businesses only) | Screen | Tools, Orders, or type "/orders" | Tools, Orders | No | `orders/orders-page.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Tables | Screen | Tools, Tables | Tools, Tables | Type "/tables" | `chat/tools.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
-| Tool: Your orders (to suppliers) | Screen | Tools, Your orders | Tools, Your orders | Type "/purchases" | `stock/orders-to-suppliers.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
+| Tool: Your orders (to suppliers). For a supplier not on Taskiem it is for looking only | Screen | Tools, Your orders | Tools, Your orders | Type "/purchases" | `stock/orders-to-suppliers.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Bills | Screen | Tools, Bills | Tools, Bills | Type "/bills" | `paying/supplier-bills.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `phone:chat/bills_page#BillsPage` `phone:chat/bills_page#_BillsPage` `chat:buying.bills` |
 | Tool: Invoices | Screen | The Taskiem chat, Open tools, Invoices | The Taskiem chat, its tools, Invoices | Type "/invoices" | `invoices/send-an-invoice.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:money.invoices` |
 | Send an invoice, from the chat's Money topic: asks who, how much and what for | Action | The Taskiem chat, type "money", Send an invoice | The Taskiem chat, type "money", Send an invoice | Type "money", then Send an invoice | `invoices/send-an-invoice.md` | Written | `chat:money.invoice` `api/chat_actions.go` |
@@ -199,14 +199,14 @@ Selling, checking stock, sending an invoice and more, over the chat.
 | Tasks: to do, and given | Screen | Tools, Tasks | Tools, Tasks | Type "my tasks" | `team/do-and-follow-tasks.md` | To do | `phone:chat/taskiem#TaskiemScreen` `chat:staff.mine` |
 | Add a ready-made tool | Action | No | Tools, Add a tool | No | `building/templates.md` | To do | `phone:chat/taskiem#TaskiemScreen` `mobile/lib/chat/recipes.dart` |
 | A product's category | Setting | Tools, Products, a product, Category | Tools, Products, a product | No | `shop/products.md` | To do | `web:pages/ChatToolForms#CategoryField` |
-| Add something to count | Action | Tools, Stock, Add something to count | Tools, Stock | Type "add 20 yards of ankara fabric" | `stock/items.md` | To do | `web:pages/ChatToolForms#CountAdd` `phone:chat/tool_sheet#ToolSheet` `chat:stock.new` |
-| Counted by: the stock item a product is counted by | Setting | Tools, Products, a product, Counted by | A product's form, Counted by | No | `stock/sizes-and-colours.md` | To do | `web:pages/ChatToolForms#CountedByForm` |
+| Add something to count | Action | Tools, Stock, Add something to count | No: open the Stock page and tap + | Type "add 20 yards of ankara fabric" | `stock/items.md` | Written | `web:pages/ChatToolForms#CountAdd` `phone:chat/tool_sheet#ToolSheet` `chat:stock.new` |
+| Counted by: the stock item a product is counted by | Setting | Tools, Products, a product, Counted by | A product's form, Counted by | No | `stock/sizes-and-colours.md` | Written | `web:pages/ChatToolForms#CountedByForm` |
 | Add or change a service | Action | Tools, Services, Add service | Tools, Services, Add service | Type "add service Haircut 30 2000" | `shop/services.md` | To do | `web:pages/ChatToolForms#ServiceForm` `phone:chat/tool_sheet#ToolSheet` `chat:products.service` |
 | Remove a service | Action | Tools, Services, a service, Remove this service | Tools, Services, a service, Remove this service | No | `shop/services.md` | To do | `web:pages/ChatToolForms#ServiceForm` `mobile/lib/chat/service_form.dart` |
 | Take a delivery through its steps: Accept, Picked up, Arrived, Delivered | Action | Tools, Orders, a delivery | The Deliveries tab, a delivery | No | `desk/for-riders.md` | To do | `web:pages/ChatToolForms#DeliveryView` `mobile/lib/chat/deliveries_tab.dart` |
 | Customer not home, and Can't take it | Action | Tools, Orders, a delivery | The Deliveries tab, a delivery | No | `desk/for-riders.md` | To do | `web:pages/ChatToolForms#DeliveryView` `mobile/lib/chat/deliveries_tab.dart` |
 | Add a row to a table from the chat | Action | Tools, Tables, a table, Add a row | Tools, Tables, a table | Type "add to" and the table's name | `building/tables.md` | To do | `web:pages/ChatToolForms#TableTool` `phone:chat/tool_sheet#ToolSheet` `chat:lists.add` |
-| Make one product with sizes and colours | Action | Tools, Products or Stock, Make one product | Tools, Products or Stock, Make one product with sizes and colours | No | `stock/sizes-and-colours.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
+| Make one product with sizes and colours | Action | Tools, Products, "Make one product with sizes and colours" | Tools, Products, "Make one product with sizes and colours" | No | `stock/sizes-and-colours.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 
 ## Your own tools in chat
 
@@ -235,7 +235,7 @@ What Taskiem puts at the end of your conversation, and dealing with it there.
 | Later: put a card off | Action | A card, its cross | A card, Later | No | `chat/cards-that-need-you.md` | To do | `api:POST /v1/chat-alerts/later` `mobile/lib/chat/alerts.dart` |
 | Later lasts 4 hours, or 24 hours after a reminder is sent | Limit | A card, its cross | A card, Later | No | `chat/cards-that-need-you.md` | To do | `api:POST /v1/chat-alerts/later` `api/chat_alerts.go` |
 | At most 20 cards at a time | Limit | Chat, Taskiem | Chats, Taskiem | No | `chat/cards-that-need-you.md` | To do | `api/chat_alerts.go` |
-| Running low: reorder, or record stock in | Action | The card, Reorder or Record stock in | The card, Reorder | No | `stock/running-out.md` | To do | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
+| Running low: reorder, or record stock in | Action | The card in the Taskiem chat, "Reorder" or "Record stock in" | The card in the Taskiem chat, "Reorder" or "Record stock in" | No | `stock/running-out.md` | Written | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
 | A late invoice: Send reminder | Action | The card, Send reminder | The card, Send reminder | No | `invoices/change-or-cancel-an-invoice.md` | Written | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
 | A new order from a linked business: Review order | Action | The card, Review order | The card, Review order | No | `linked/orders-from-linked-businesses.md` | To do | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
 | An order waiting for a rider: Assign rider | Action | The card, Assign rider | The card, Assign rider | Type "order TK-A1B2C3 to Musa" | `desk/giving-orders-to-riders.md` | To do | `web:pages/ChatAlerts#RiderSheet` `phone:chat/taskiem#TaskiemScreen` `chat:riders.give` |
@@ -250,7 +250,7 @@ What Taskiem puts at the end of your conversation, and dealing with it there.
 | Change an expense before saving: its label, what paid it and when | Setting | The expense card, Change | The expense card, Change | No | `money/expenses.md` | Written | `api:POST /v1/taskiem-chat/expenses/{id}/save` `mobile/lib/chat/expense_card.dart` `web/src/pages/ChatExpenseCard.tsx` |
 | Save an account number you sent, by a name | Action | The account card, Save as | The account card, Save as | Send the account details, then "save" | `paying/saved-things.md` | To do | `api:POST /v1/taskiem-chat/accounts/{id}/save` `mobile/lib/chat/account_card.dart` `web/src/pages/ChatAccountCard.tsx` |
 | Pay an account number you sent | Action | The account card, Pay this account | The account card, Pay this account | Send the account details and answer | `paying/pay-from-messages.md` | To do | `web/src/pages/ChatAccountCard.tsx` `mobile/lib/chat/account_card.dart` |
-| A sale's card: See the sale, Send receipt | Action | The sale card | The sale card | No | `stock/recording-sales.md` | To do | `web/src/pages/ChatSaleCard.tsx` `mobile/lib/chat/sale_card.dart` |
+| A sale's card: See the sale, Send receipt (only for a sale made with the Sell tool from the Taskiem chat) | Action | The sale card | The sale card | No | `stock/recording-sales.md` | Written | `web/src/pages/ChatSaleCard.tsx` `mobile/lib/chat/sale_card.dart` |
 | Money of the week, with Send to my accountant | Screen | The card on Monday | The card on Monday | No | `money/money.md` | Written | `web/src/pages/ChatMoneyWeekCard.tsx` `mobile/lib/chat/money_week_card.dart` `api/chat_money_week.go` |
 | What came in, by cash, transfer or POS, for today, yesterday, this or last week, this or last month | Screen | Chat with Taskiem | Chat with Taskiem | Type "money in today" | `money/money.md` | Written | `api/chat_everyday_answers.go` |
 | Who paid: the first 8 payments and how many more | Screen | Chat with Taskiem | Chat with Taskiem | Type "who paid today" | `money/money.md` | Written | `api/chat_everyday_answers.go` |
@@ -310,7 +310,7 @@ Reading a barcode or QR code with the phone's camera.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Scan a code | Screen | No | Hold Taskiem's icon, Scan a code; a form's scan field; counting the shelf | No | `chat/scan-a-code.md` | To do | `phone:chat/code_scanner#CodeScanScreen` `phone:chat/code_scanner#_CodeScanScreenOpen` `mobile/lib/chat/scan_start.dart` |
 | Type the code instead | Action | No | Scan a code, Type the code instead | No | `chat/scan-a-code.md` | To do | `phone:chat/code_scanner#CodeScanScreen` |
-| Scan many codes, one after another | Action | No | Counting the shelf, scan; then Done | No | `stock/counting-the-shelf.md` | To do | `phone:chat/code_scanner#CodeScanScreen` |
+| Scan many codes, one after another | Action | No | Count the shelf, "Scan to count"; then "Done" | No | `stock/counting-the-shelf.md` | Written | `phone:chat/code_scanner#CodeScanScreen` |
 | Allow the camera | Action | No | Scan a code; the phone's settings | No | `chat/scan-a-code.md` | To do | `phone:chat/code_scanner#CodeScanScreen` |
 
 ## Taskiem on You

@@ -277,5 +277,5 @@ Your own address for goods you buy, kept with the stock pages.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The address and number linked suppliers' riders use to deliver to you | Setting | Suppliers, "Where linked suppliers deliver" | Suppliers, "Where linked suppliers deliver" | No | `stock/orders-to-a-linked-supplier.md` | To do | `api:PUT /v1/stock/deliver-to` |
-| Change the address of an order already sent for, before the supplier has it | Action | The order, "Delivered to", "Change" | The order, a saved place only | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | To do | `api:PUT /v1/stock/purchases/{id}/deliver-to` |
+| The address and number linked suppliers' riders use to deliver to you | Setting | Suppliers, "Where linked suppliers deliver" | Suppliers, "Where linked suppliers deliver" | No | `stock/orders-to-a-linked-supplier.md` | Written | `api:PUT /v1/stock/deliver-to` |
+| Change the address of an order before the supplier has it | Action | The order, "Delivered to", "Change" | The order, "Deliver to a saved place" (a saved place only) | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | Written | `api:PUT /v1/stock/purchases/{id}/deliver-to` |

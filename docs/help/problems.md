@@ -173,6 +173,106 @@ On 29 December 2026 the web and chat steps on the 7 Invoices pages were tried in
 
 On 29 December 2026 the web and chat steps on the 18 Money pages were tried in demo businesses, with a stand-in for the wallet company; phone steps were read in the code. The faults found then were put right the same day, on the web, the phone and in chat, and the pages say what happens now. None is left open.
 
+## Found while writing the Stock pages
+
+On 29 December 2026 the web and chat steps on the 13 Stock pages were tried in four demo businesses. Phone steps were read in the code, not tried. **Tried** says which it was for each fault.
+
+### Money or goods come out wrong
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A sale on credit typed with a payment equal to or more than the price loses the payment. "sold 1 parfait on credit to Femi Ade, paid 5000 cash" (price ₦2,500) records a debt of ₦2,500 and says nothing about the ₦5,000. The cash is not recorded and the customer is shown as owing | `api/whatsapp_stock.go:1429` | Yes |
+| A sale on credit can be written against the wrong customer. "on credit to Bisi" was read as "Lagos Business Hub canteen", the only near match ("Bisi" is one letter from the start of "business"), and the full name "Bisi Adewale" was too. The answer names them, but does not ask or offer a new customer, as writing a debt does ("Which Bisi Adewale? 1. … 2. Someone new"). Replying yes put ₦10,500 on that customer's debt | `api/whatsapp_stock.go:1160`; `engine/invoicing/match.go:108` | Yes |
+| "sold 1 jollof rice 3000 transfer to Musa" is read as paid in cash. If the seller says yes, cash is recorded that never came, and the transfer waits in To match | `api/whatsapp_stock.go` (`saleBuyerRe`); `engine/stock/salewords.go` | Yes |
+| **Record a payment** shows on the Stock page for an order to a linked supplier that is billed on Taskiem. Recording it writes an expense, but the supplier's bill stays open in full in **Bills**. Paying the bill as well counts the money twice. | `web/src/pages/StockPurchases.tsx` (`can.pay`), `web/src/lib/purchases.ts`, `mobile/lib/chat/purchases_page.dart:128` | Yes |
+| A payment to a supplier recorded wrongly can never be taken out or corrected, on any surface. The order and the money record stay wrong | `engine/moneylog/undo.go:147` | Yes |
+| A sale typed or recorded on a form cannot be undone, changed or deleted on any surface. Only one said by voice can. The chat answers "Open the record and undo or change it there: sales in Stock", but Stock has no undo, so today's total stays wrong for good | `engine/stock/undo.go:66`; `api/voice_undo.go:213`; `web/src/pages/StorefrontStock.tsx`; `mobile/lib/chat/sale_page.dart` | Yes on the web and in chat, read on the phone |
+| Undoing the match of a card payment that was explained with **Say what was sold** puts the payment back under **Terminal sales with no items**, but the sale stays and its stock does not come back. Saying again what was sold takes the stock off twice and counts the sale twice in the day's total | `api/money_sale.go:190`; `engine/stock/sales_explained.go` | Yes for the undo; the second sale read only |
+| New order on the web never works: "Draft the order" is always refused, on the Stock page and on a linked supplier's prices page, with "Idempotency-Key is 1 to 255 letters, digits, dashes and underscores". So a thing not counted in stock cannot be ordered at all from a supplier not on Taskiem | `web/src/pages/StockPurchases.tsx:535`; `api/datatables_rows.go:57` | Yes |
+| When text messages are used up, an order or invitation to a supplier is not sent, but the screen says "Sent" or "on its way by SMS". Nobody is told | `engine/stock/purchases.go:1321` | Read only |
+| In the Taskiem chat, an order with a comma in the item's name (`order 5 ofada rice, 25kg from Bayo`) or with two items (`order 10 jasmine rice and 5 brown rice from Bayo`) is not ordered. The words "Buy … from Bayo Rice Mills" are sent to the supplier as a chat message, and Taskiem answers "✓ Sent to Bayo Rice Mills", so the person thinks the order went. | `api/chat_shop_find.go:615-617` | Yes |
+| An item with no cost price is ordered at ₦0. The goods come in, nothing is owed, and a payment is refused with "paid in full already". No price on an order can be changed | `engine/stock/purchases.go:1198` | Yes |
+| A product removed for good stays on the price lists, and a linked business can still order it. Nobody is told. The chat's **Price lists** tool then cannot save any price on that list: "\"3\" is not one of your items". Opening **Items** on the Price lists page and saving drops it without a word. | `engine/links/prices.go`, `api/price_lists.go:196` | Yes |
+| A product hidden with **Show on your storefront** off (the switch says "And on price lists you share") stays **Available** on every price list, and linked businesses go on ordering it. | `engine/links/prices.go:257` (list items never follow the product), `web/src/pages/ChatToolForms.tsx:569` | Yes |
+| A price kept for a business for 7, 14 or 30 days becomes a price for good when anyone saves **Their prices** for that business, even for another product. The box shows it with nothing about its end. | `engine/links/prices.go` (`SetOverridesTx`), `web/src/pages/PriceLists.tsx` (LinkPricesModal) | Yes |
+| Saving a price in the **Price lists** tool in the web chat removes every "Lower price for more" on that list, with nothing said. (The phone keeps them.) | `web/src/pages/ChatToolForms.tsx:1147-1160` | Yes |
+| A size and colour whose box was left empty (not sold) when the sizes were first set up shows 0 the next time someone opens the form. Saving any other change puts it on sale. | `web/src/pages/SizesForms.tsx:131-138` (`countOf`), `mobile/lib/chat/sizes_forms.dart:504` | Yes on the web |
+| After **Stop selling it in sizes and colours**, the product stays on the shop page with no count, so customers can order what is finished. Nothing says so. Prices of their own are also lost if the sizes are set up again. | `api/stock_variants.go` (`applySizesWith`), `web/src/pages/SizesForms.tsx` (StopSizes) | Yes |
+| A cashier can change a selling price with **Change** on the Stock page, and the shop shows it. Chat refuses the same person: "Your role in Ada's Kitchen does not include this." Nothing tells the owner | `api/stock.go` (PATCH `/v1/stock/items/{id}` needs only table.edit); `web/src/pages/StorefrontStock.tsx` | Yes |
+| A product added without a selling price stays "Unavailable" on the shop page after the price is set, so customers cannot buy it. Chat answers the price with "Done: *milo* is updated. It is on your page now.", and adding it says "It shows on your page once it has a price". The same happens when the price is added with **Change** on the web. Only `show milo` or **Show on your storefront** puts it on | `api/whatsapp_storefront.go`; `api/whatsapp_stock.go`; `api/stock.go`; `engine/lang/messages/en.json` | Yes |
+| "sold jollof rice 2, moi moi 1" is read as a sale of one of each for ₦3 | `engine/stock/salewords.go` | Yes |
+| "sold 2 jollof rice yesterday 7000 cash" is read as an item called "jollof rice yesterday": the money is recorded for today and no stock goes down | `engine/stock/salewords.go` | Yes |
+
+### People are told something that is not so, or nobody is told
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| **We're out for today** on a product with sizes or colours says "No order waiting has it." though orders have it (AD-HJZXC8 had a size 41). Those orders cannot be taken off or declined from there, and the person thinks no customer is waiting. | `api/order_made_daily.go:189-192` (`itemOrdersAtTx` looks for the product's id, the order has the size's) | Yes |
+| With more than one place, the shop page reads **Most a day** and "out for today" from the main place only, so it can show an item on sale and then refuse the order. | `engine/db/migrations/01521_places_fixes.sql` (`taskiem_product_left`) against `engine/storefront/made_daily.go` (`OverDailyTx`) | Read only |
+| In chat, `suppliers` says you owe a linked supplier ₦0 when the web page shows ₦1,270,000 | `api/whatsapp_purchases.go` (waSuppliers) | Yes |
+| Cancelling an order already sent to a supplier not on Taskiem tells them nothing. The phone says "is told" before you cancel | `mobile/lib/chat/purchases_page.dart:598`; `engine/stock/purchases.go` (CancelTx) | Yes on the server; phone words read only |
+| After the supplier's count is taken by itself a day after delivery, the supplier is told "Ada's Kitchen says all of order … came", though Ada's Kitchen said nothing, and Ada's Kitchen is not told. | `engine/lang/messages/en.json` (`order.link.received`), `engine/links/orders.go:1487` | Yes (day passed by SQL) |
+| When the buyer cancels an order that was accepted and still to be paid, the order's page says the supplier cancelled it, with the supplier's older note after it ("Bayo Rice Mills cancelled it. “Only 4 bags left”"). | `web/src/lib/tradeorders.ts` (`sellerLine`), `mobile/lib/chat/purchases_page.dart:86` | Yes |
+| An order above the limit waits for a second person, but no owner or admin is told | `engine/stock/purchases.go:1232` | Yes |
+| Taking off more than there is (a typing mistake, 500 for 5) opens a leak that says "Sold 5 more salt than the stock held", though nothing was sold. It stays after the count is put right | `engine/leaks/leaks.go` (stock_short takes any reason); `engine/stock/stock.go` | Yes; that it stays is read only |
+| Correcting a mistake does not take it off the month's losses. 77 bottles taken off and added back still count as lost at cost. Things used, such as flour, are called lost too | `engine/stock/counts.go` (ShrinkTx) | Yes |
+| On the web, emptying **Cost price**, **Selling price**, **Reorder at** or **Order up to** and pressing **Save** says "Saved" and keeps the old number. The phone clears the cost and the two levels | `web/src/lib/stock.ts` (changeRequest) | Yes, for cost and the two levels; price read only |
+
+### Stuck, or harder than it should be
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| On the web, a cashier, a shift manager, and an owner whose **Online shop** is off have no way to Stock in the menu. They must go through the chat's Stock tool or Search | `web/src/App.tsx`; `web/src/pages/Storefront.tsx` | Yes |
+| Neither **Every change** nor **History** says who made a change, though the server sends it. The **Stock movements** table shows only a long code under By | `web/src/lib/stock.ts`; `mobile/lib/chat/stock_page.dart`; `engine/stock/mirror.go` | Yes on the web; phone read only |
+| When the Stock part is off, typing `stock` answers a shift manager "Your role in Ada's Kitchen does not include this", which is not the reason. `add 5 bags of salt` answers "No data table matches..." | `api/whatsapp_stock.go`; `api/chat_actions.go` | Yes |
+| `stock rice 12` is refused to a cashier, and does not find things you only use, while `count rice 12` does both. Chat itself tells people to send "stock Peak milk 12" | `api/whatsapp_storefront.go`; `engine/lang/messages/en.json` | Yes |
+| An item sold under another name cannot be found in chat by the name on the Stock page. "Pepper soup" is listed as low there, and `stock pepper soup` says "Nothing in your catalogue is called pepper soup." | `api/whatsapp_stock.go` (matchStock) | Yes |
+| An item cannot be deleted or put away. A product removed from the catalogue stays on the Stock page as **Not sold** for ever | `engine/stock/items.go` (RetireItemTx is used only for sizes) | Yes |
+| A barcode cannot be changed or cleared on any screen, but the refusal says "Clear it there first" | `mobile/lib/chat/stock_page.dart`; `api/stock.go` | Read only |
+| **Change** lets an item take a name another item has. Adding one refuses it | `api/stock.go` | Yes |
+| The Stock page shows an auditor and a viewer **Add something to count**, **Record stock** and **Change**. They fill in the form and are refused at the end | `web/src/pages/StorefrontStock.tsx` | Yes |
+| On the phone, **Choose** beside Supplier fails for a cashier or shift manager, because only an owner or admin may read suppliers | `mobile/lib/chat/stock_items.dart`; `api/server.go` | Read only |
+| Pressing **History** on the web changes a list at the far end of the page and does not go there, so nothing seems to happen. The phone moves to it | `web/src/pages/StorefrontStock.tsx` | Yes |
+| `stock milo` after 2 were taken off says "Last: adjusted by 2 cartons". It does not say up or down | `api/whatsapp_stock.go`; `engine/lang/messages/en.json` | Yes |
+| `lost 1 carton of milo` is understood, and `lost 1 glass of chapman` is not, though the item is counted in glasses | `engine/stock/words.go` | Yes |
+| With one item, chat says "Count of 1 items" and "1 items changed" | `engine/lang/messages/en.json` | Yes |
+| In the bell, all items running out are one line that names only the last one: "Ibrahim's Zobo runs out in 1 day (6 times)" hid "Coke (50cl) has run out" and "Jollof rice runs out in 4 days". An owner who has not linked a chat app is never told which | `engine/alerts/people.go:90`; `engine/notices/notices.go:105` | Yes (deliveries made by SQL) |
+| The low stock card says "5 items are running low" when 8 were. It holds five of a kind and counts only those | `api/chat_alerts.go` (`perKind`); `web/src/lib/lowstock.ts` | Yes |
+| In a count, a name that fits several items is answered "Nothing in your catalogue is called rice." though there are two kinds of rice. A sale says "More than one item matches" | `api/stock_counts.go` (`countFrom`) | Yes |
+| A count's file leaves out rows whose number is not whole ("Chapman,two") without a word; only unknown names are listed | `web/src/lib/stock.ts:560` | Yes |
+| Notices that stock runs out in some days are sent with **E-commerce** off, but the only place to see the days or change the number shows only with it on | `engine/dispatch/dispatch.go:1438`; `web/src/pages/StorefrontStock.tsx:232` | Yes |
+| "has been low for a week" goes only to the bell, not to WhatsApp or Telegram as the other stock notices do, so an owner who uses only the phone is not told | `engine/stock/watch.go` (`alerts.Notify`) | Read only |
+| The phone's **Record a sale** form offers things that are only counted, not sold. The server then refuses the whole sale | `mobile/lib/chat/stock_page.dart` (`_sale`) | Read only |
+| A sale recorded in the Stock page's form, from the phone's **+**, or in words has no **Send receipt**. Only one made with the Sell tool in the Taskiem chat has | `api/stock_sale_card.go`; `mobile/lib/chat/sale_page.dart` | Yes on the web, read on the phone |
+| Chat refusals use inner names: "it takes invoice.manage", "needs table.edit" | `engine/lang/messages/en.json` (`wa.debt.denied`, `wa.stock.denied`) | Yes |
+| The same choice is **Terminal** on the Stock page and **POS** in the Sell tool | `web/src/pages/StorefrontStock.tsx`; `web/src/pages/ChatStaff.tsx` | Yes |
+| The web list shows only the newest 20 orders and an order's own page has no send, goods, pay or cancel buttons for a supplier not on Taskiem. An older open order cannot be finished on the web | `web/src/pages/StockPurchases.tsx:81` | Yes |
+| In chat, Cancel on an order just written says "Cancelled." but leaves it as a draft on the list. Low items on it are then not ordered again by "Order what is low" | `api/supplier_lines.go:197` | Yes |
+| A cashier and a shift manager see Approve and send, Cancel, Record a payment and New order, and are refused. Their New order form has an empty supplier list | `web/src/pages/StockPurchases.tsx` | Yes |
+| A draft to a supplier not on Taskiem shows "Delivered to … Change". It is always refused, and the words point to a message to the supplier that no screen has | `web/src/pages/TradeOrders.tsx:1215` | Yes |
+| "Just record it" says "What it cost goes into your spending", as if the other two do not. All three go into spending, and only when a payment is recorded | `web/src/lib/treat.ts`; `mobile/lib/chat/treat_line.dart:640` | Yes |
+| A part received order can never be closed when the rest will not come | `engine/stock/purchases.go` (CancelTx) | Yes |
+| The items, numbers and prices of a draft cannot be changed, and a supplier's asked change must be done as a new order | `engine/stock/purchases.go` | Read only |
+| In chat, adding a supplier who is there already is refused only after the Yes, and the refusal hides the number: "Dangote Depot ([phone]) is already your supplier." | `api/whatsapp_purchases.go` | Yes |
+| When New order on the web fails, a new label typed on it is made all the same | `web/src/pages/StockPurchases.tsx:535` | Yes |
+| Items still name a supplier you retired, so "Order what is low" says they have no supplier Taskiem knows | `engine/stock/purchases.go` | Yes |
+| The 3 days before "has not come" cannot be set | `engine/stock/watch.go` | Read only |
+| **Decline all** for something finished asks "Each customer is told it is sold out today", but an ordinary customer's message is only "Sorry, we cannot take your order …". The reason is not in it. | `web/src/pages/MadeDaily.tsx` (OutDialog), `api/storefront_bookings.go:372`, `api/order_batch.go:729` | Web dialog seen; the message read only |
+| Choosing **Made daily**, **Made to order** or **Not limited** does not turn off a stock count: a product whose old count is 0 stays sold out in the shop, while its page says "On sale". | `engine/db/migrations/01521_places_fixes.sql` (`taskiem_product_left`), `web/src/pages/MadeDaily.tsx` (Today) | Yes |
+| **Their prices** on the web shows "(list: ₦3,000)" where ₦3,000 is the business's own price, not the list's. (The phone is right.) | `web/src/pages/PriceLists.tsx` (LinkPricesModal) | Yes |
+| An order delivered short by the supplier (9 of 10) and answered with **All came** still shows **All came** and **Not all came**. Pressing again says "you said what came of … already". | `web/src/pages/TradeOrders.tsx` (BuyerActions), `web/src/lib/purchases.ts` (`answersDelivery`) | Yes |
+| **Phone at the door** says "Optional. The number a rider calls.", but a delivery with no phone is refused with " is not a mobile number Taskiem can reach (like 0803 123 4567)", which begins with a blank where the number should be. The same blank message shows when **Where linked suppliers deliver** is saved with no number. | `web/src/pages/ChatBuyer.tsx`, `api/link_checkout.go:128-131` | Yes |
+| The note "Waiting: this order takes you past the … credit" stays on the order after the supplier accepts it, and is read out again in the message that it was delivered. | `engine/lang/messages/en.json` (`order.link.over_limit_note`) | Yes |
+| A draft to a linked supplier has no Send and no Cancel on its own page; both are only in **Orders to suppliers** on the Stock page. | `web/src/pages/TradeOrders.tsx` | Yes |
+| **Items** of a price list on the web and the phone offers things that are only used (packaging, raw materials). Ticking one makes the whole save fail. | `web/src/pages/PriceLists.tsx:267`, `mobile/lib/chat/price_lists_page.dart:357` | Yes |
+| **Share** lists businesses that only supply you. Ticking one fails: "… does not buy from you on Taskiem". | `web/src/pages/PriceLists.tsx` (ShareModal) | Yes |
+| A cashier, shift manager or builder is shown the buttons to put a photo on a colour, but is refused after choosing the photo. | `web/src/pages/SizesForms.tsx` (ColourPhotos), `api/server.go:815` | Yes |
+| Typing `order 20 bags of rice from Bayo Rice Mills` when several items fit answers "More than one supplier matches bags of rice: Rice, 50kg bag, …", which lists items, not suppliers. | `api/price_lists_chat.go` (`wa.order.which`) | Yes |
+| **To make today** on the web leaves out things that are **Not limited**, though they were ordered today; the phone shows them. A size that was once a product of its own shows as "An item". | `web/src/lib/madeDaily.ts:307` (`toMakeSections`) | Yes on the web |
+| The money-to-send-back and how-it-is-sold pages tell staff "Only an owner or a manager can …", but a shift manager cannot; it is an owner or an admin. | `web/src/pages/MadeDaily.tsx` | Yes |
+| On the order's own page the messages say "They is preparing order P-…". | `web/src/pages/TradeOrders.tsx` (DocThread) | Yes |
+| The message to a seller for a new linked order has two full stops: "They pay once you accept.. Accept, change or decline it in Taskiem." | `engine/lang/messages/en.json` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [money]
 on: [web, phone]
 sources: [api/stock_purchases_u1.go, api/money_labels.go, api/server.go, engine/stock/purchases_things.go, engine/stock/purchases_lines.go, engine/stock/purchases.go, engine/moneyreport/spending.go, engine/access/access.go, web/src/pages/Things.tsx, web/src/pages/TreatLine.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/Money.tsx, web/src/lib/things.ts, web/src/App.tsx, mobile/lib/chat/things_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/purchases_page.dart]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # Things we have
@@ -105,7 +105,7 @@ When you order from a supplier in Taskiem, each thing can go on the list as it c
 
 **In chat**
 
-When you open the order in chat, Taskiem asks how to treat an item it does not know. Choose **Keep track of it**.
+When you write the order in chat, Taskiem asks how to treat an item it does not know. Choose **Keep track of it**.
 
 **What happens next:** each piece that comes gets its own row, with its cost, the day, the supplier, the label and the order's number. Two blenders make two rows. To see only those, open the order: on the web press **On Things we have** beside the item, and on the phone look under **On Things we have**. If more than 50 pieces are coming, Taskiem first asks whether you want a row for each. An item of more than 200 pieces cannot be kept track of one by one, so it is only recorded. Add one row by hand for all of them.
 

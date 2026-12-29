@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, a payment company or a bank account to pay into]
 on: [web, phone, chat]
 sources: [engine/publicweb/invoice.go, engine/publicweb/invoicepay.go, engine/publicweb/customer.go, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/clean/invoice.html, engine/invoicing/accounts.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/invoicing/receipts.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, api/invoice_chat.go, api/invoice_bank.go, api/customer_invoice_transfer.go, api/pay_unavailable.go, api/receipts.go, web/src/pages/PayByTransfer.tsx, web/src/pages/WalletPay.tsx, web/src/pages/Invoices.tsx, web/src/lib/paybytransfer.ts, web/src/lib/invoicebank.ts, web/src/App.tsx, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/door.dart, mobile/lib/chat/cards.dart, mobile/lib/chat/invoices_page.dart]
-verified: 4559cd9c2
+verified: d0eac6019
 ---
 
 # How customers pay an invoice
