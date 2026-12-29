@@ -65,7 +65,7 @@ The list of your chats: Taskiem, the businesses you are linked with, and your cu
 | Let other businesses find you | Setting | Linked businesses, Let other businesses find us | Chats, Let them find me | Type "find us" or "hide us" | `linked/finding-businesses.md` | To do | `phone:chat/chats#ChatsScreen` `route:/chat` |
 | Sound for new orders and payments | Setting | Chat, the menu | Chats, the menu | No | `chat/your-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
 | More about the chats: Linked businesses, Your business in Explore, Settings | Action | Chat, the menu | Chats, the menu | No | `chat/your-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
-| Customers, in the list of chats | Screen | Chat, Customers | Chats, Customers | No | `orders/customer-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
+| Customers, in the list of chats | Screen | Chat, "Customers" | Chats, "Customers" | No | `orders/customer-chats.md` | Written | `route:/chat` `phone:chat/chats#ChatsScreen` |
 | A message you started and did not send (Draft) | Screen | Chat, the row | Chats, the row | No | `chat/your-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
 | Contact info: a business you chat with | Screen | A chat, its name | A chat, its name | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` |
 | Pin or unpin a chat | Action | A chat's Contact info, or its menu, Pin | A chat's Contact info, Pin | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
@@ -186,13 +186,13 @@ Selling, checking stock, sending an invoice and more, over the chat.
 | Tool: Services | Screen | Tools, Services | Tools, Services | Type "/services" | `shop/services.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Stock | Screen | Tools, Stock | Tools, Stock | Type "/stock" | `stock/items.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Price lists | Screen | Tools, Price lists | Tools, Price lists | Type "/prices" | `stock/price-lists.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:products.prices` |
-| Tool: Orders | Screen | Tools, Orders | Tools, Orders | Type "/orders" | `orders/orders-page.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
+| Tool: Orders (orders from linked businesses only) | Screen | Tools, Orders, or type "/orders" | Tools, Orders | No | `orders/orders-page.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Tables | Screen | Tools, Tables | Tools, Tables | Type "/tables" | `chat/tools.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Your orders (to suppliers) | Screen | Tools, Your orders | Tools, Your orders | Type "/purchases" | `stock/orders-to-suppliers.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Bills | Screen | Tools, Bills | Tools, Bills | Type "/bills" | `paying/supplier-bills.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `phone:chat/bills_page#BillsPage` `phone:chat/bills_page#_BillsPage` `chat:buying.bills` |
 | Tool: Invoices | Screen | Tools, Invoices | Tools, Invoices | Type "/invoices" | `invoices/send-an-invoice.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:money.invoices` |
 | Tool: Money | Screen | Tools, Money | Tools, Money | Type "/money" | `money/money.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:money.week` |
-| Tool: Customers | Screen | Tools, Customers | Tools, Customers | No | `orders/customer-chats.md` | To do | `phone:chat/tool_sheet#ToolSheet` `mobile/lib/chat/tools.dart` |
+| Tool: Customers, with your chat link and offers | Screen | Tools, "Customers" | Tools, "Customers" | No | `orders/customer-chats.md` | Written | `web:pages/CustomerChatSettings#CustomersSheet` `phone:chat/chat_link_page#_CustomersSheet` `phone:chat/tool_sheet#ToolSheet` `mobile/lib/chat/tools.dart` |
 | School tools: Students, Record a payment, Debtors, Clearance | Screen | No (Schools, in the menu) | Tools | Type "tools" for the links | `schools/school-in-chat.md` | To do | `phone:chat/taskiem#TaskiemScreen` `api/chat_tool_requests.go` |
 | Briefing: today's numbers again | Action | Tools, Briefing | Tools, Briefing | No | `chat/tools.md` | To do | `phone:chat/taskiem#TaskiemScreen` `web/src/pages/ChatStaff.tsx` |
 | Tasks: to do, and given | Screen | Tools, Tasks | Tools, Tasks | Type "my tasks" | `team/do-and-follow-tasks.md` | To do | `phone:chat/taskiem#TaskiemScreen` `chat:staff.mine` |
@@ -252,7 +252,7 @@ What Taskiem puts at the end of your conversation, and dealing with it there.
 | A sale's card: See the sale, Send receipt | Action | The sale card | The sale card | No | `stock/recording-sales.md` | To do | `web/src/pages/ChatSaleCard.tsx` `mobile/lib/chat/sale_card.dart` |
 | Money of the week, with Send to my accountant | Screen | The card on Monday | The card on Monday | WhatsApp or Telegram | `money/money.md` | To do | `web/src/pages/ChatMoneyWeekCard.tsx` `mobile/lib/chat/money_week_card.dart` `api/chat_money_week.go` |
 | A leak Taskiem found: Recovered, Written off, Not a leak or Assign to | Action | The leak card | The leak card | No | `money/leaks.md` | To do | `web/src/pages/ChatLeakCard.tsx` `mobile/lib/chat/leak_card.dart` |
-| An order's card, changing as the order moves on | Screen | The order card | The order card | Buttons on the message | `orders/one-order.md` | To do | `web/src/pages/ChatPageOrderCard.tsx` `mobile/lib/chat/page_order_card.dart` |
+| An order's card, changing as the order moves on | Screen | The order card | The order card | Comes by itself after an order is accepted; in WhatsApp and Telegram, a message with a button | `orders/one-order.md` | Written | `web/src/pages/ChatPageOrderCard.tsx` `mobile/lib/chat/page_order_card.dart` |
 | A chart of your sales: today, yesterday, this week or this month | Screen | Chat, Taskiem | Chats, Taskiem | Type "how did we do this week" | `chat/cards-that-need-you.md` | To do | `web/src/pages/ChatStaff.tsx` `mobile/lib/chat/taskiem.dart` `chat:sales.week` |
 
 ## Writing and sending

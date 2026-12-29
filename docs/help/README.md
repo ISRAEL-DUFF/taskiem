@@ -292,3 +292,4 @@ This is what the manual is written for. The AI itself is built later.
 | 28 December 2026 | The help site's look is decided, and its sample is kept in `website/help-sample`. |
 | 29 December 2026 | Steps are written from today's screens instead of waiting for them to settle; `make help-stale` lists the pages to read again. |
 | 29 December 2026 | A command holds each page to the template. The shape of a test question is set. |
+| 29 December 2026 | The command also checks that every setting says all six things. A restriction that a fault lets people get round is not explained on the page, only in [problems.md](problems.md). |

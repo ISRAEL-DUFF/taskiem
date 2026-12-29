@@ -57,6 +57,10 @@ if (cmd === "check") {
     for (const t of (p.body.split(/^## How to$/m)[1] ?? "").split(/^## /m)[0].split(/^### /m).slice(1))
       for (const w of [...list(p.meta.on).map((x) => ({ web: "**On the web**", phone: "**On the phone**", chat: "**In chat**" })[x]), "**What happens next:**", "**To undo it:**"])
         if (!t.includes(w)) bad(`"${t.split("\n")[0]}" has no ${w}`);
+    // Each setting says all six things.
+    for (const t of (p.body.split(/^## Every setting$/m)[1] ?? "").split(/^## /m)[0].split(/^### /m).slice(1))
+      for (const w of ["What it does", "Choices", "Starts as", "When you change it", "Who can change it", "Where"])
+        if (!t.includes(`- **${w}:**`)) bad(`setting "${t.split("\n")[0]}" has no "${w}"`);
   }
   const asked = {};
   const dir = join(here, "questions");

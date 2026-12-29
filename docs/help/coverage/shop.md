@@ -130,7 +130,7 @@ Letting a customer pick a size, a flavour or extras, and what each adds to the p
 | Customers choose: one of them, any number or none, or up to a number | Setting | The item, choices | The item, Choices, "Customers choose" | No | `shop/choices-and-extras.md` | To do | `web:pages/OptionsEditor#OptionsEditor` `phone:chat/option_groups#_GroupSheet` |
 | What a choice adds to the price ("Adds") | Setting | The item, choices | The item, Choices, "Adds" | No | `shop/choices-and-extras.md` | To do | `web:pages/OptionsEditor#OptionsEditor` `phone:chat/option_groups#_GroupSheet` |
 | Remove a choice, or a whole group of choices | Action | The item, choices | The item, Choices, "Remove this group" | No | `shop/choices-and-extras.md` | To do | `web:pages/OptionsEditor#OptionsEditor` `phone:chat/option_groups#_GroupSheet` |
-| Pick an item's choices when you write an order for a customer | Action | The order's card in the customer's chat | New order, the item's choices | No | `orders/new-order.md` | To do | `phone:chat/option_groups#_ChoicesSheet` |
+| Pick an item's choices when you write an order for a customer | Action | The slip in the customer's chat, the buttons under the item | New order, "Add" or + beside the product | No | `orders/new-order.md` | Written | `phone:chat/option_groups#_ChoicesSheet` |
 | At most 5 groups of choices on an item, 10 choices in a group, and 40 letters in a name | Limit | The item | The item | No | `shop/choices-and-extras.md` | To do | `engine/storefront/options.go` |
 
 ## Order forms
@@ -346,7 +346,7 @@ Rows whose home is another list, kept here so that nothing is lost.
 | "What do you sell?": pick a category or two, so businesses find you | Action | Explore, "What do you sell?" | Explore, "What do you sell?" | No | `linked/finding-businesses.md` | To do | `web:pages/CategoryPicker#AskCategories` `mobile/lib/chat/explore.dart` |
 | Book a service of a business you are linked with | Action | The chat with the business, "Book" | The chat with the business, "Book" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/ChatBook#BookSheet` `phone:chat/book_sheet#BookSheet` |
 | Mark the money for items taken off an order as sent back | Action | Orders, "Money to send back" | Orders tab, "Money to send back" | No | `stock/made-daily.md` | To do | `api:POST /v1/storefront/part-refunds/{id}/refunded` |
-| Sales in a customer's chat, and one sale's papers | Screen | The customer's chat, menu, "Sales" | The customer's chat, menu, "Sales" | No | `orders/what-a-customer-has-bought.md` | To do | `phone:chat/sales#SalesListPage` `phone:chat/sales#SaleDetailPage` `phone:chat/sales#_SaleOpen` |
+| Sales in a customer's chat, and one sale's papers | Screen | The customer's chat, menu, "Sales" | The customer's chat, menu, "Sales" | No | `orders/what-a-customer-has-bought.md` | Written | `route:/chat/customer/:id/sales` `phone:chat/sales#SalesListPage` `phone:chat/sales#SaleDetailPage` `phone:chat/sales#_SaleOpen` |
 | Your suppliers, by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `suppliers` | `stock/suppliers.md` | To do | `chat:buying.list` |
 | Say goods came from a supplier, by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `received 50 cartons of indomie` | `stock/orders-to-suppliers.md` | To do | `chat:buying.got` |
 | Say you paid a supplier, by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `paid Dangote 425,000 transfer` | `stock/suppliers.md` | To do | `chat:buying.pay` |
