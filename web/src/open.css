@@ -23,7 +23,7 @@
   --nav-bg: #f6f8f4; --nav-text: #33443b; --nav-muted: #5c6b63; --nav-hover: #ecf0e9; --nav-active: #e6f2da;
   --tint-warn: #fbebd6; --tint-warn-text: #9a4c06;
   /* A line icon on the page; a quiet button and its words. */
-  --open-icon: #14513a; --open-soft: #e6f2da; --open-soft-hover: #d9ebc8; --open-soft-text: #14513a;
+  --open-icon: #14513a; --open-soft: #e6f2da; --open-soft-hover: #deeed0; --open-soft-text: #14513a;
   --shadow: none; --shadow-md: 0 12px 32px -16px rgba(13, 30, 23, 0.22);
   /* The page's green (TkPine): lit from its top right. */
   --pine-light: #1b6a4c; --pine-mid: #0d4431; --pine-deep: #07291e;
@@ -101,7 +101,7 @@
 
 /* Buttons: one filled, the rest quiet; what removes is red words. */
 :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) button, :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) .button { border-radius: 999px; border-color: transparent; background: var(--open-soft); color: var(--open-soft-text); font-weight: 600; min-height: 38px; padding: 7px 18px; }
-:where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) button:hover:not(:disabled), :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) .button:hover:not(:disabled) { background: var(--open-soft-hover); border-color: transparent; }
+:where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) button:hover:not(:disabled, [aria-pressed="true"]), :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) .button:hover:not(:disabled) { background: var(--open-soft-hover); border-color: transparent; }
 :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) button.danger { background: none; color: var(--danger); padding: 7px 12px; }
 :where([data-look="open"]) :where(.main:not(.wide), .you-main, .modal) button.danger:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 9%, var(--panel)); border-color: transparent; }
 :where([data-look="open"]) :is(button, .button).primary:not(:focus-visible) { box-shadow: none; }
@@ -432,3 +432,6 @@ a.stat:hover .stat-value { color: var(--accent); }
   :where([data-look="open"]) .modal { border-radius: 28px 28px 0 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 390px) { .day-hero .money-card-amount, .hero-amount { font-size: 31px; } }
+
+/* A phone's two tiles side by side hold a school's or a shop's kobo too. */
+@media (max-width: 480px) { .main:not(.wide) .stats .stat-value { font-size: 21px; overflow-wrap: anywhere; } }

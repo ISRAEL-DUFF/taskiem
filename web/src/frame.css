@@ -97,3 +97,6 @@
 .bell-panel .bell-item:not(:focus-visible) { box-shadow: none; }
 .bell-panel .bell-item.level-problem strong { color: var(--danger); }
 .bell-panel .bell-item.level-warning strong { color: var(--warn); }
+
+/* What the keyboard or a link brings into view stops below the bar. */
+@media (min-width: 861px) { :root:where(:has(.deskbar)) { scroll-padding-top: 84px; } }
