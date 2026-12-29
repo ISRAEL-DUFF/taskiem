@@ -291,7 +291,6 @@ for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWi
 
 // ---------- the blog's pages ----------
 if (posts.length) await mkdir(path.join(dist, "blog"), { recursive: true });
-const by = (p) => `<span>${esc(p.author)}</span><time datetime="${p.date}">${day(p.date)}</time><span>${p.minutes} minute read</span>`;
 const card = (p) => `<li class="${p.soon ? "soon" : ""}"><${p.soon ? "div" : `a href="${p.path}"`}>${p.art}<small>${esc(p.topic)}</small><b>${esc(p.card || p.title)}</b><span>${esc(p.description)}</span>${p.soon ? "<em>Being written</em>" : ""}</${p.soon ? "div" : "a"}></li>`;
 const face = (n) => esc(n.split(" ").map((w) => w[0]).join("").slice(0, 2));
 for (const p of posts.filter((x) => !x.soon)) {
