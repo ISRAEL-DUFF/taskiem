@@ -15,6 +15,7 @@
 // as large as Play takes, so the app's words are sharp)
 // beside this file. The screens are the app's own, from its screenshot
 // tests (mobile/test/looks.dart, STORE_DIR) at three pixels to a point.
+import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -32,8 +33,14 @@ const pine = "#0D3B2E";
 const lime = "#C8F169";
 // Embedded: a page set from a string may not load local files.
 const font = (f) => `data:font/ttf;base64,${readFileSync(f).toString("base64")}`;
+// The headlines' face, Geologica (OFL), comes from Google Fonts as the website's
+// does, not kept here: a font in the repository is one more licence to carry.
+const google = await (await globalThis.fetch("https://fonts.googleapis.com/css2?family=Geologica:wght@500")).text();
+const url = /url\((https:[^)]+)\)/.exec(google)?.[1];
+if (!url) throw new Error("Google Fonts did not give Geologica");
+const geologica = Buffer.from(await (await globalThis.fetch(url)).arrayBuffer()).toString("base64");
 const faces = `
-  @font-face { font-family: Geologica; src: url(${font(join(here, "fonts/Geologica-latin.ttf"))}); font-weight: 100 900; }
+  @font-face { font-family: Geologica; src: url(data:font/ttf;base64,${geologica}); font-weight: 500; }
   @font-face { font-family: Inter; src: url(${font(join(root, "mobile/assets/fonts/Inter-latin.ttf"))}); font-weight: 100 900; }
   @font-face { font-family: InterMore; src: url(${font(join(root, "mobile/assets/fonts/Inter-latin-ext.ttf"))}); font-weight: 100 900; }
   * { margin: 0; box-sizing: border-box; }
