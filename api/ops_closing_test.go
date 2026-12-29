@@ -73,6 +73,18 @@ func TestOpsCloseABusiness(t *testing.T) {
 	w.sv.SetBalance(wallet, 0)
 	w.sup.askTo(w.sk, 404, "business.close", w.space.String(), "x", nil)
 	w.sup.askTo(w.sk, 409, "business.reopen", id, "x", nil)
+	// Nor while a bill's payment or a rider's pay is on its way, or unknown.
+	bill := `SET LOCAL session_replication_role = replica; INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, created_by)
+		VALUES (gen_random_uuid(), '` + id + `', gen_random_uuid(), 5000, 'INV-1/AAAA', 'iswallet', '058', '0123456789', 'x')`
+	rider := `SET LOCAL session_replication_role = replica; INSERT INTO rider_payouts (id, tenant_id, batch_id, rider_id, deliveries, fees_kobo, owed_kobo, net_kobo)
+		VALUES (gen_random_uuid(), '` + id + `', gen_random_uuid(), gen_random_uuid(), 1, 5000, 0, 5000)`
+	for _, x := range [][2]string{{bill, `UPDATE bill_payments SET status = 'unknown'`}, {`SELECT 1`, `DELETE FROM bill_payments`}, {rider, `DELETE FROM rider_payouts`}} {
+		w.exec(t, x[0])
+		if out := w.sup.askTo(w.sk, 409, "business.close", id, "They stopped trading", nil); out != "" {
+			t.Errorf("asked for: %s", out)
+		}
+		w.exec(t, x[1])
+	}
 
 	// Asked for by Support or Finance, agreed to by an Owner only.
 	q := w.sup.askTo(w.sk, 201, "business.close", id, "They stopped trading", nil)
@@ -80,8 +92,29 @@ func TestOpsCloseABusiness(t *testing.T) {
 		t.Errorf("asked: %v", closing())
 	}
 	w.mod.decide(w.mk, 403, q, "approve", "")
+	// Looked at again when it is approved: money came, or is on its way.
+	w.sv.SetBalance(wallet, 500_000)
+	w.boss.decide(w.bk, 409, q, "approve", "")
+	w.sv.SetBalance(wallet, 0)
+	w.exec(t, rider)
+	w.boss.decide(w.bk, 409, q, "approve", "")
+	w.exec(t, `DELETE FROM rider_payouts`)
+	// Its wallet is asked with no transaction open: one holds the record all
+	// staff write to.
+	asked, open := 0, 0
+	w.sv.Asked = func(string) {
+		var n int
+		if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'`).Scan(&n); err != nil {
+			t.Error(err)
+		}
+		asked, open = asked+1, open+n
+	}
 	before := len(w.mail.all())
 	w.boss.decide(w.bk, 200, q, "approve", "")
+	w.sv.Asked = nil
+	if asked == 0 || open != 0 {
+		t.Errorf("its wallet was asked %d times, with %d transactions open", asked, open)
+	}
 	if stands(id) != "suspended" || stands(otherID) != "active" {
 		t.Fatalf("closed: %s, the other %s", stands(id), stands(otherID))
 	}

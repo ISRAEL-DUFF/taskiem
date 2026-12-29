@@ -40,6 +40,10 @@ type opsRequestKind struct {
 	// logged is the detail as the audit chain keeps it, which is for good.
 	// Nil keeps it whole.
 	logged func(detail json.RawMessage) any
+	// look, if set, looks again just before an approval is carried out at
+	// what only another service can say, and refuses it. It comes before the
+	// transaction, which holds the audit chain that all staff write to.
+	look func(ctx context.Context, s *Server, q ops.Request) error
 	// do does it, in the approval's transaction. What it returns, if
 	// anything, runs once that is committed, and may add to the answer.
 	do func(s *Server, r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, q ops.Request) (after func(out map[string]any), err error)
@@ -236,6 +240,7 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 	var q ops.Request
 	var after func(map[string]any)
 	now := goes != nil && *goes == 0
+	// What look would ask, check has just asked.
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
 		ask := ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason}
 		if k.logged != nil {
@@ -342,10 +347,15 @@ func (s *Server) opsGoes(ctx context.Context, id uuid.UUID) error {
 	}
 	k, link := opsRequestKinds[q.Kind], strings.TrimRight(s.PublicURL, "/")+"/ops/requests"
 	var after func(map[string]any)
-	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
-		after, err = s.opsDoTx(r, tx, widen, q, o, "")
-		return err
-	})
+	if k.look != nil {
+		err = k.look(ctx, s, q)
+	}
+	if err == nil {
+		err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
+			after, err = s.opsDoTx(r, tx, widen, q, o, "")
+			return err
+		})
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err() // stopping: the next one does it
@@ -424,6 +434,12 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.request."+decision, id.String()) {
 		return
+	}
+	if state == "approved" && q.State == "waiting" && k.look != nil {
+		if err := k.look(ctx, s, q); err != nil {
+			s.opsRequestFail(w, r, err)
+			return
+		}
 	}
 	o := operatorFrom(ctx)
 	var after func(map[string]any)
