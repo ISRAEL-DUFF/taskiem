@@ -274,7 +274,7 @@ class CardButton extends StatelessWidget {
 /// What a card's buttons do: a step taken from the card, as the web's
 /// CardActions takes it, and the document opened.
 class CardActs {
-  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.askAccept, this.said, this.bills, this.onTransfer, this.onWallet, this.onPayOrder, this.onAgain, this.onAddMoney, this.onRefundSent, this.now});
+  CardActs({required this.auth, required this.onDone, this.onOpen, this.onPay, this.ask, this.askAccept, this.said, this.bills, this.onTransfer, this.onWallet, this.onPayOrder, this.onConfirm, this.onAgain, this.onAddMoney, this.onRefundSent, this.now});
 
   /// The chat's clock ("Today" on a confirm sheet); the phone's when none.
   final DateTime Function()? now;
@@ -293,6 +293,10 @@ class CardActs {
   /// Pay for our accepted order (order_pay.dart), by the way pressed:
   /// wallet, transfer, or none, to choose.
   final void Function(LinkDocCard card, String? way)? onPayOrder;
+
+  /// Confirm an order the seller wrote for us (order_pay.dart), and pay for
+  /// it.
+  final Future<void> Function(LinkDocCard card)? onConfirm;
 
   /// Order again: what an order not paid in time asked for, in a new one;
   /// none where we may not order.
@@ -320,7 +324,7 @@ class CardActs {
   final void Function(LinkDocCard card)? onPay;
 
   /// Asks first (the web's confirmation): true to go on.
-  final Future<bool> Function(String title, String ok, {String? body})? ask;
+  final Future<bool> Function(String title, String ok, {String? body, String? keep})? ask;
 
   /// Asks before an order is accepted from its card, as a receipt
   /// (askTradeOrderCard): [onRead] once the order is read, before it asks.
@@ -378,7 +382,7 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
   final id = Uri.encodeComponent(card.id ?? card.reference);
   final ref = card.reference;
   // Each says what it did, as the web's do; Decline asks first.
-  TkSlipAnswer step(String label, String path, String done, {bool quiet = false, Map<String, dynamic>? body, String? askFirst, String? askBody, bool accepts = false}) {
+  TkSlipAnswer step(String label, String path, String done, {bool quiet = false, Map<String, dynamic>? body, String? askFirst, String? askBody, String? askOk, String? askKeep, bool accepts = false}) {
     Future<void> go() async {
       if (accepts && acts.askAccept != null) {
         acts.busy = true;
@@ -390,7 +394,7 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
 
         if (!await acts.askAccept!(card, onRead: read)) return;
       }
-      if (askFirst != null && !(await acts.ask?.call(askFirst, label, body: askBody) ?? true)) return;
+      if (askFirst != null && !(await acts.ask?.call(askFirst, askOk ?? label, body: askBody, keep: askKeep) ?? true)) return;
       final f = acts.post(path, body, done);
       changed();
       await f;
@@ -431,7 +435,29 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
     // An order to be paid now (order_pay_words.dart): the buyer pays once
     // it is accepted; the seller answers a cancel, and sees its refund
     // through.
-    case 'purchase:accept' || 'purchase:auto_accepted' || 'purchase:change_accepted':
+    case 'purchase:proposed':
+      final confirm = acts.onConfirm;
+      if (can('storefront.manage') && confirm != null) {
+        final now = pay != null && (card.later == null || card.later!.notGiven == true) && can('invoice.manage');
+        final label = now ? 'Confirm and pay' : 'Confirm';
+        return all([
+          step('Cancel', '/v1/stock/purchases/$id/cancel', '$ref cancelled', quiet: true, askFirst: 'Cancel $ref?', askBody: '$other is told.', askOk: 'Cancel the order', askKeep: 'Keep it'),
+          slipAnswer(
+            label,
+            acts.busy
+                ? null
+                : () async {
+                    acts.busy = true;
+                    changed();
+                    await confirm(card);
+                    acts.busy = false;
+                    changed();
+                  },
+            said: '$label $ref',
+          ),
+        ], apart: true);
+      }
+    case 'purchase:accept' || 'purchase:auto_accepted' || 'purchase:change_accepted' || 'purchase:confirmed':
       final go = acts.onPayOrder;
       if (toPay(pay) && can('invoice.manage') && go != null) {
         final bill = pay!.bill ?? '';

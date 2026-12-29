@@ -65,6 +65,13 @@ Map<String, dynamic> _purchase({
       ],
 };
 
+const _now = {'now': true, 'default': 'now'};
+const _both = {
+  'now': true,
+  'later': {'terms_days': 14, 'limit_kobo': 80000000, 'left_kobo': 62000000},
+  'default': 'now',
+};
+
 /// A line as U1 has it: its place, treatment, stock item and label.
 Map<String, dynamic> _line(int at, String item, {int quantity = 2, int received = 0, String treatment = 'record', String? stock, String? label, bool unconfirmed = false}) => {
   'id': 'PL$at',
@@ -90,6 +97,8 @@ void main() {
     expect(sellerLine(_purchase(seller: 'changed')), 'Bayo Rice Mills asks to change it.');
     expect(sellerLine(_purchase(link: '')), '');
     expect(sellerLine(_purchase()), 'On its way to Bayo Rice Mills on Taskiem.');
+    expect(sellerLine({..._purchase(status: 'drafted'), 'pay_ways': _now}), 'You pay once they accept.', reason: 'not sent yet');
+    expect(sellerLine(_purchase(status: 'drafted')), '');
     expect(purchaseStatus('part_received').label, 'Part received');
     final unlinked = purchaseActions(_purchase(link: ''));
     expect((unlinked.confirm, unlinked.receive, unlinked.cancel), (true, true, true));
@@ -277,6 +286,52 @@ void main() {
     await t.tap(find.bySemanticsLabel('Confirm the order'));
     await settle(t);
     expect(sent.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[{"treatment":"track","label_id":"lb-mach"},null]}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('their order confirmed: paid now by default, or later where they let us', (t) async {
+    Map<String, dynamic> quote(Map<String, dynamic> ways) => {
+      ..._purchase(status: 'drafted', seller: 'proposed', lines: [_line(0, 'Rice 50kg', treatment: 'record', label: 'lb-pack')]),
+      'pay_ways': ways,
+    };
+    final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: quote(_now));
+    expect(find.text('You pay as you confirm'), findsOneWidget);
+    expect(find.text('Confirm and pay ₦156,000'), findsOneWidget);
+    await looks(t, 'purchase-confirm-pay');
+    await t.tap(find.bySemanticsLabel('Confirm and pay ₦156,000'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[null],"pay":"now"}');
+    await t.pump(const Duration(seconds: 5));
+    final again = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: quote(_both));
+    expect(find.text('How will you pay?'), findsOneWidget);
+    expect(find.text('As you confirm, by wallet or transfer'), findsOneWidget);
+    await t.tap(find.text('Pay later'));
+    await t.pumpAndSettle();
+    await looks(t, 'purchase-confirm-later');
+    await t.tap(find.bySemanticsLabel('Confirm the order'));
+    await settle(t);
+    expect(again.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[null],"pay":"later"}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Approve and send: straight away where it is paid now; asked first where they let us pay later', (t) async {
+    final sent = await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(status: 'drafted'), 'sent_at': null, 'pay_ways': _now});
+    expect(find.textContaining('You pay once they accept.'), findsOneWidget);
+    expect(find.textContaining('On its way'), findsNothing);
+    await looks(t, 'supplies-draft');
+    await t.tap(find.text('Approve and send'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/stock/purchases/P1/send {}');
+    await t.pump(const Duration(seconds: 5));
+    final again = await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(status: 'drafted'), 'sent_at': null, 'pay_ways': _both});
+    await t.tap(find.text('Approve and send'));
+    await t.pumpAndSettle();
+    expect(find.text('Send PO-0012'), findsOneWidget);
+    expect(again, isEmpty);
+    await looks(t, 'supplies-how');
+    await t.tap(find.text('Pay later'));
+    await settle(t);
+    expect(again.single, 'POST /v1/stock/purchases/P1/send {"pay":"later"}');
     await t.pump(const Duration(seconds: 5));
   });
 

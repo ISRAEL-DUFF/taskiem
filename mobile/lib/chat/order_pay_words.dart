@@ -63,14 +63,42 @@ String paidHowWords(OrderPay p, {bool seller = false}) => switch (p.paidHow) {
   _ => '',
 };
 
-/// The line under Pay later: what is left to use and the days to pay.
-String payLaterHint(SellerCheckoutPayLater l, int total, String seller) {
+/// The line under Pay later: what is left to use and the days to pay;
+/// [short], on a slip.
+String payLaterHint(SellerCheckoutPayLater l, int total, String seller, {bool short = false}) {
   final left = l.leftKobo;
   if (left != null && total > left) return 'You have ${naira(left < 0 ? 0 : left)} left. This order is over that, so it waits for $seller';
   final days = l.termsDays ?? 0;
-  final said = [if (left != null) 'You have ${naira(left)} left to use', if (days > 0) '$days ${days == 1 ? 'day' : 'days'} to pay'].join(' · ');
+  final said = [if (left != null) '${short ? '' : 'You have '}${naira(left)} left to use', if (days > 0) '$days ${days == 1 ? 'day' : 'days'} to pay'].join(' · ');
   return said.isEmpty ? 'The bill comes with the order, to pay later' : said;
 }
+
+/// "later, in 14 days"; with no days agreed, "later".
+String laterIn(int? days) => switch (days ?? 0) { 0 => 'later', 1 => 'later, in 1 day', final n => 'later, in $n days' };
+
+/// How an order not sent, or not confirmed, yet can be paid, off its JSON;
+/// null when it says nothing.
+PurchaseOrderPayWays? waysOf(Map<String, dynamic> p) => switch (p['pay_ways']) {
+  final Map m => PurchaseOrderPayWays.fromJson(m.cast<String, dynamic>()),
+  _ => null,
+};
+
+/// How an order written and not sent is paid once it is, in a line: "You
+/// pay once they accept."; "" when it is not known.
+String draftPays(PurchaseOrderPayWays? w) {
+  final days = w?.later?.termsDays ?? 0;
+  if (w == null || (!w.now && w.later == null)) return '';
+  if (!w.now) return 'You pay ${laterIn(days)}.';
+  if (w.later == null) return 'You pay once they accept.';
+  return 'Pay once they accept, or ${days > 0 ? 'in ${days == 1 ? '1 day' : '$days days'}' : 'later'}.';
+}
+
+/// Its Pay later as a seller's checkout has it.
+SellerCheckoutPayLater? waysLater(PurchaseOrderPayWays w) =>
+    w.later == null ? null : SellerCheckoutPayLater(leftKobo: w.later!.leftKobo, limitKobo: w.later!.limitKobo, termsDays: w.later!.termsDays);
+
+/// Pay now, as an order a seller wrote for us is confirmed.
+const payConfirmHint = 'As you confirm, by wallet or transfer';
 
 const payNowHint = 'Once they accept, by wallet or transfer';
 
@@ -180,10 +208,24 @@ const _moneyBack = {'refunded', 'refund_due', 'refund_by_hand', 'refund_short', 
 /// news of money going back for what did not come of one paid later.
 bool _told(LinkDocCard c) => _order(c) && (c.pay != null || (_missing(c) && _moneyBack.contains(c.event)));
 
+/// How an order a seller wrote for the buyer is paid once confirmed, on its
+/// card: "You pay as you confirm, or in 14 days"; "" when it is not known.
+String wrotePays(LinkDocCard c) {
+  final seller = c.doc == 'order';
+  final l = c.later?.notGiven == true ? null : c.later;
+  final days = l?.termsDays ?? 0;
+  final or = l == null ? '' : days > 0 ? ', or in ${days == 1 ? '1 day' : '$days days'}' : ', or later';
+  if (c.pay != null) return seller ? 'They pay as they confirm$or' : (l == null ? 'You pay as you confirm' : 'Pay as you confirm$or');
+  return l == null ? '' : '${seller ? 'They' : 'You'} pay ${laterIn(l.termsDays)}';
+}
+
+bool _wrote(LinkDocCard c) => _order(c) && c.event == 'proposed';
+
 /// The line of an order paid now, for a chat's list and a small line: "Ada's
 /// Kitchen paid for order P-7QX4KD"; null for any other card, and for the
 /// events told as any order's (ready, sent out, delivered).
 String? payLine(LinkDocCard card, String other) {
+  if (_wrote(card)) return card.doc == 'order' ? 'You wrote order ${card.reference} for $other' : '$other wrote order ${card.reference} for you';
   if (!_told(card)) return null;
   final p = card.pay ?? _none;
   final refund = cardRefund(card);
@@ -193,6 +235,8 @@ String? payLine(LinkDocCard card, String other) {
   switch (card.event) {
     case 'ordered':
       return seller ? '$other sent order $ref' : 'You sent order $ref';
+    case 'confirmed':
+      return seller ? '$other confirmed order $ref' : 'You confirmed order $ref';
     case 'accept' || 'auto_accepted' || 'change_accepted' when p.paidAt == null:
       if (!seller) return card.event == 'change_accepted' ? 'You accepted the change to order $ref' : '$other accepted order $ref';
       return switch (card.event) {
@@ -244,6 +288,10 @@ String? payLineSub(LinkDocCard card, String other, {LinkDocCard? current, requir
     ].join(' · ');
   }
   if (payLine(card, other) == null) return null;
+  if (_wrote(card)) {
+    final how = current != null && current.event != card.event ? '' : wrotePays(card);
+    return [if (card.amountKobo != null) naira(card.amountKobo!), if (how.isNotEmpty) '${how[0].toLowerCase()}${how.substring(1)}', if (cardNote(card).isNotEmpty) '“${cardNote(card)}”'].join(' · ');
+  }
   final p = card.pay ?? _none;
   final r = cardRefund(card);
   final seller = card.doc == 'order';
@@ -256,7 +304,7 @@ String? payLineSub(LinkDocCard card, String other, {LinkDocCard? current, requir
       if (over) return say('');
       if (!seller) return say('you pay once they accept');
       return say('they pay once you accept${card.waits == null ? '' : '. It waits for you: ${waitsWords(card.waits!)}'}');
-    case 'accept' || 'auto_accepted' || 'change_accepted':
+    case 'accept' || 'auto_accepted' || 'change_accepted' || 'confirmed':
       if (seller) return say(by.isNotEmpty ? 'prepare it once they pay. They have until $by' : (over ? '' : 'prepare it once they pay'));
       return say(by.isEmpty ? '' : 'pay by $by, or it cancels itself');
     case 'paid':
@@ -289,7 +337,7 @@ String? _paidLater(LinkDocCard card, LinkDocCard? current) {
   final l = card.later;
   if (l == null || l.notGiven == true || !_order(card) || card.pay != null) return null;
   return switch (card.event) {
-    'accept' || 'auto_accepted' || 'change_accepted' => '${card.doc == 'order' ? 'they pay' : 'you pay'} later${_within(l.termsDays)}',
+    'accept' || 'auto_accepted' || 'change_accepted' || 'confirmed' => '${card.doc == 'order' ? 'they pay' : 'you pay'} later${_within(l.termsDays)}',
     'ordered' => 'to pay later',
     _ => null,
   };
@@ -319,6 +367,7 @@ List<String>? _laterSlip(LinkDocCard card, LinkDocCard? current) {
     switch (card.event) {
       'change_accepted' => seller ? 'They accepted the change' : 'You accepted the change',
       'auto_accepted' when seller => 'Accepted by itself',
+      'confirmed' => seller ? 'They confirmed it' : 'You confirmed it',
       _ => seller ? 'You accepted it' : 'They accepted it',
     },
     '${pays[0].toUpperCase()}${pays.substring(1)}',
@@ -338,6 +387,11 @@ List<String>? paySlipLines(LinkDocCard card, String other, {LinkDocCard? current
     return [given ? 'They delivered it' : 'They agreed your count', _toBuyer(cardRefund(card), money, 'They')];
   }
   if (_laterSlip(card, current) case final l?) return l;
+  if (_wrote(card)) {
+    // Answered since: the slip after it says how.
+    final how = current != null && current.event != card.event ? '' : wrotePays(card);
+    return [card.doc == 'order' ? 'You wrote it for them' : 'They wrote it for you', if (how.isNotEmpty) how];
+  }
   if (payLine(card, other) == null) return null;
   final p = card.pay ?? _none;
   final seller = card.doc == 'order';
@@ -351,10 +405,10 @@ List<String>? paySlipLines(LinkDocCard card, String other, {LinkDocCard? current
       final w = over ? null : card.waits;
       if (seller && w != null) return ['They sent it. They pay once you accept', 'It waits for you: ${waitsWords(w)}'];
       return seller ? ['They sent it', if (!over) 'They pay once you accept'] : ['You sent it', if (!over) 'You pay once they accept'];
-    case 'accept' || 'auto_accepted' || 'change_accepted':
-      if (!seller) return [card.event == 'change_accepted' ? 'You accepted the change' : 'They accepted it', if (by.isNotEmpty) 'Pay by $by, or it cancels itself'];
+    case 'accept' || 'auto_accepted' || 'change_accepted' || 'confirmed':
+      if (!seller) return [switch (card.event) { 'change_accepted' => 'You accepted the change', 'confirmed' => 'You confirmed it', _ => 'They accepted it' }, if (by.isNotEmpty) 'Pay by $by, or it cancels itself'];
       return [
-        switch (card.event) { 'auto_accepted' => 'Accepted by itself', 'change_accepted' => 'They accepted the change', _ => 'You accepted it' },
+        switch (card.event) { 'auto_accepted' => 'Accepted by itself', 'change_accepted' => 'They accepted the change', 'confirmed' => 'They confirmed it', _ => 'You accepted it' },
         if (!over) 'Prepare it once they pay.${by.isEmpty ? '' : ' They have until $by'}',
       ];
     case 'paid':
@@ -430,8 +484,9 @@ PayStatus? payStatus(LinkDocCard card) {
   if (p == null) return null;
   PayStatus back(String word, CardTone tone, int step) => _byHand(r) ? over(word, tone) : (word: word, tone: tone, step: step, steps: refundSteps(seller));
   return switch (card.event) {
+    'proposed' => seller ? at('Waiting', CardTone.plain, 0) : at('To confirm', CardTone.warn, 0),
     'ordered' => seller ? at('New', CardTone.lime, 0) : at('Placed', CardTone.plain, 0),
-    'accept' || 'auto_accepted' || 'change_accepted' => p.paidAt != null ? at('Paid', CardTone.lime, 2) : at(seller ? 'Not paid yet' : 'To pay', CardTone.warn, 1),
+    'accept' || 'auto_accepted' || 'change_accepted' || 'confirmed' => p.paidAt != null ? at('Paid', CardTone.lime, 2) : at(seller ? 'Not paid yet' : 'To pay', CardTone.warn, 1),
     'paid' => at('Paid', CardTone.lime, 2),
     'keep' => at('Kept', CardTone.lime, p.paidAt != null ? 2 : 1),
     'ready' => at('Ready', CardTone.lime, 2),

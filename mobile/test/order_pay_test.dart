@@ -244,6 +244,42 @@ void main() {
       expect(sellerAsk({...o, 'over_limit_at': 'x'}, now), 'Accept it, change it, or decline it.');
     });
 
+    test('one a seller wrote for the buyer: paid as they confirm', () {
+      LinkDocCard card(String doc, String event, {Map<String, Object?>? pay, Map<String, Object?>? later}) =>
+          LinkDocCard.fromJson({'doc': doc, 'event': event, 'reference': 'PO-0007', 'amount_kobo': _kobo, 'pay': ?pay, 'later': ?later});
+      const now1 = {'how': 'now'};
+      List<String>? said(LinkDocCard c, String them, [LinkDocCard? current]) => paySlipLines(c, them, current: current, now: now);
+      final ours = card('purchase', 'proposed', pay: now1), theirs = card('order', 'proposed', pay: now1);
+      expect(cardLine(ours, false, _market), '$_market wrote order PO-0007 for you');
+      expect(cardLine(theirs, true, _rivers), 'You wrote order PO-0007 for $_rivers');
+      expect(said(ours, _market), ['They wrote it for you', 'You pay as you confirm']);
+      expect(said(theirs, _rivers), ['You wrote it for them', 'They pay as they confirm']);
+      expect(said(card('purchase', 'proposed', pay: now1, later: {'terms_days': 14}), _market), ['They wrote it for you', 'Pay as you confirm, or in 14 days']);
+      expect(said(card('order', 'proposed', pay: now1, later: {'terms_days': 1}), _rivers), ['You wrote it for them', 'They pay as they confirm, or in 1 day']);
+      expect(said(card('purchase', 'proposed', later: {'terms_days': 14}), _market), ['They wrote it for you', 'You pay later, in 14 days']);
+      expect(said(card('purchase', 'proposed'), _market), ['They wrote it for you'], reason: 'an older server says nothing of paying');
+      expect(cardSub(ours, other: _market, now: now), '₦56,000 · you pay as you confirm');
+      expect((cardStatus(ours, now).word, cardStatus(theirs, now).word), ('To confirm', 'Waiting'));
+      final done = card('purchase', 'confirmed', pay: {'how': 'now', ..._wait()});
+      expect(said(ours, _market, done), ['They wrote it for you'], reason: 'answered since');
+      expect(said(done, _market), ['You confirmed it', 'Pay by 10:42 tomorrow, or it cancels itself']);
+      expect(cardStatus(done, now).word, 'To pay');
+      expect(isDiary(done, true), isFalse, reason: 'its ways to pay need the slip');
+      final seller = card('order', 'confirmed', pay: {'how': 'now', ..._wait()});
+      expect(said(seller, _rivers), ['They confirmed it', 'Prepare it once they pay. They have until 10:42 tomorrow']);
+      expect(cardLine(seller, false, _rivers), '$_rivers confirmed order PO-0007');
+      expect(cardStatus(seller, now).word, 'Not paid yet');
+      expect(paySlipLines(card('order', 'confirmed'), _rivers, now: now), isNull, reason: 'paid later: as it was');
+    });
+
+    test('how an order not sent is paid, once it is', () {
+      PurchaseOrderPayWays w(Map<String, dynamic> j) => PurchaseOrderPayWays.fromJson(j);
+      expect(draftPays(null), '');
+      expect(draftPays(w({'now': true, 'default': 'now'})), 'You pay once they accept.');
+      expect(draftPays(w({'now': true, 'later': {'terms_days': 14}, 'default': 'later'})), 'Pay once they accept, or in 14 days.');
+      expect(draftPays(w({'now': false, 'later': {'terms_days': 1}, 'default': 'later'})), 'You pay later, in 1 day.');
+    });
+
     test('money back for what did not come: the order stands delivered', () {
       Map<String, Object?> back(String status, [Map<String, Object?>? more]) => _refund(status, {'amount_kobo': 560000, 'missing': true, ...?more});
       expect(lines('purchase', 'delivered', back('due'), _market), ['They delivered it', '₦5,600 for what did not come is on its way to your wallet']);
@@ -778,4 +814,98 @@ void main() {
       await _drain(t);
     });
   }
+
+  group('an order the seller wrote for the buyer', () {
+    Map<String, dynamic> drafted(Map<String, dynamic> ways) => _purchase({}, {'status': 'drafted', 'seller_status': 'proposed', 'sent_at': null, 'pay': null, 'pay_ways': ways});
+    const both = {
+      'now': true,
+      'later': {'terms_days': 14, 'limit_kobo': 80000000, 'left_kobo': 62000000},
+      'default': 'later',
+    };
+
+    Future<List<http.Request>> open(WidgetTester t, Map<String, dynamic> ways, {Map<String, dynamic>? done}) async {
+      _phone(t, 760);
+      final calls = <http.Request>[];
+      var now = drafted(ways);
+      await _chat(
+        t,
+        _market,
+        [_card('purchase', 'proposed', 'PO-0007', const {}, -30)..['card'] = {'doc': 'purchase', 'event': 'proposed', 'reference': 'PO-0007', 'id': 'P7', 'amount_kobo': _kobo, 'pay': {'how': 'now'}, 'later': ?(ways['later'] == null ? null : {'terms_days': 14})}],
+        bill: _bill,
+        calls: calls,
+        also: (req) async {
+          if (req.url.path == '/v1/stock/purchases/P7') return okJson({'purchase': now});
+          if (req.url.path == '/v1/stock/purchases/P7/confirm-proposed') return okJson({'purchase': now = done ?? _purchase(_wait(), {'seller_status': 'awaiting_payment', 'status': 'confirmed'})});
+          if (req.url.path == '/v1/stock/purchases/P7/cancel') return okJson({'purchase': now});
+          return null;
+        },
+      );
+      return calls;
+    }
+
+    String? sent(List<http.Request> calls) => calls.where((c) => c.url.path.endsWith('/confirm-proposed')).map((c) => c.body).firstOrNull;
+
+    testWidgets('Confirm and pay: confirmed, then the ways to pay', (t) async {
+      final calls = await open(t, const {'now': true, 'default': 'now'});
+      expect(find.text('To confirm'), findsOneWidget);
+      expect(find.text('View order'), findsOneWidget);
+      await looks(t, 'wrote-buyer');
+      await _press(t, 'Confirm and pay PO-0007');
+      expect(sent(calls), '{"pay":"now"}');
+      expect(find.byType(OrderPaySheet), findsOneWidget);
+      expect(find.text('You confirmed PO-0007 with $_market'), findsOneWidget);
+      await _drain(t);
+    });
+
+    testWidgets('where they let us pay later: how, first', (t) async {
+      final calls = await open(t, both, done: _purchase({}, {'status': 'confirmed', 'pay': null, 'later': {'terms_days': 14}}));
+      await looks(t, 'wrote-buyer-later');
+      await _press(t, 'Confirm PO-0007');
+      expect(sent(calls), isNull);
+      expect(find.text('You have ₦620,000 left to use · 14 days to pay'), findsOneWidget);
+      await looks(t, 'wrote-how');
+      await t.tap(find.text('Pay later'));
+      await _settle(t);
+      expect(sent(calls), '{"pay":"later"}');
+      expect(find.byType(OrderPaySheet), findsNothing);
+      expect(find.text('Confirmed, and $_market is told'), findsOneWidget);
+      await _drain(t);
+    });
+
+    testWidgets('its page opened to pay it (Pay from wallet on WhatsApp): the ways, once; not where it is paid', (t) async {
+      for (final (pay, opens) in [(_wait(), true), ({..._wait(), ..._paid()}, false)]) {
+        _phone(t, 1000);
+        await t.pumpWidget(const SizedBox());
+        final l = linkedChat(
+          extra: const [],
+          bill: _bill,
+          also: (req) async => req.url.path == '/v1/stock/purchases/P7' ? okJson({'purchase': _purchase(pay, {'seller_status': 'awaiting_payment'})}) : null,
+        );
+        await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PurchasePage(auth: l.chats.auth, id: 'P7', follow: false, pay: 'wallet')));
+        await _settle(t);
+        expect(find.textContaining('PIN').evaluate().isNotEmpty || find.byType(OrderPaySheet).evaluate().isNotEmpty, opens);
+        await _drain(t);
+      }
+    });
+
+    testWidgets('Cancel asks first', (t) async {
+      final calls = await open(t, const {'now': true, 'default': 'now'});
+      await _press(t, 'Cancel PO-0007');
+      expect(find.text('Cancel PO-0007?'), findsOneWidget);
+      expect(calls.where((c) => c.url.path.endsWith('/cancel')), isEmpty);
+      await t.tap(find.text('Cancel the order'));
+      await _settle(t);
+      expect(calls.where((c) => c.url.path.endsWith('/cancel')), hasLength(1));
+      await _drain(t);
+    });
+
+    testWidgets('the seller\'s side: waiting, then confirmed and not paid yet', (t) async {
+      _phone(t, 760);
+      await _chat(t, _rivers, [_card('order', 'proposed', 'PO-0007', const {}, -30, mine: true), _card('order', 'confirmed', 'PO-0007', _wait(), -20)]);
+      expect(find.text('Not paid yet'), findsWidgets);
+      expect(find.textContaining('They confirmed it', findRichText: true), findsOneWidget);
+      await looks(t, 'wrote-seller');
+      await _drain(t);
+    });
+  });
 }

@@ -1132,13 +1132,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
     onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
     // An order to be paid now, and its money going back (order_pay.dart).
     onPayOrder: (card, way) => unawaited(_payOrder(card, way)),
+    onConfirm: _confirmQuote,
     onAgain: () => _supplies ? (card) => unawaited(_orderAgain(card)) : null,
     onAddMoney: () => addMoneyForRefund(context, widget.data.chats.auth),
     onRefundSent: (card) async {
       final done = await markRefundSent(context, widget.data.chats.auth, order: card.id ?? card.reference, reference: card.reference, buyer: widget.data.conv.name);
       if (done) await widget.data.pull().catchError((Object _) {});
     },
-    ask: (title, ok, {body}) => askSure(context, title: title, body: body, ok: ok, danger: true, icon: 'b-alert'),
+    ask: (title, ok, {body, keep}) => askSure(context, title: title, body: body, ok: ok, cancel: keep ?? 'Not now', danger: true, icon: 'b-alert'),
     askAccept: (card, {note, onRead}) => askTradeOrderCard(
       context,
       widget.data.chats.auth,
@@ -1454,6 +1455,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
         unawaited(widget.data.pull().catchError((Object _) {}));
       },
     );
+  }
+
+  /// An order they wrote for us, confirmed from its slip, then its ways to
+  /// pay.
+  Future<void> _confirmQuote(LinkDocCard card) async {
+    final chats = widget.data.chats;
+    final done = await confirmQuote(
+      context,
+      auth: chats.auth,
+      id: card.id ?? card.reference,
+      now: chats.now,
+      sound: chats.soundOn,
+      onTransfer: _askTransfer,
+      onPaid: (bill, r) {
+        if (!mounted) return;
+        _bills.took(bill, r);
+        setState(() => _transferEpoch++);
+      },
+    );
+    if (done) await widget.data.pull().catchError((Object _) {});
   }
 
   /// What an order asked for, in a new one.
@@ -2780,7 +2801,7 @@ class _Bubble extends StatelessWidget {
                                   view: viewAnswer(card, acts),
                                   answers: card.claim != null
                                       ? _claimActions(context, card, mine)
-                                      : latest && (!mine || isDelivery(card) || const {'refund_short', 'refund_to_send'}.contains(card.event) || (card.doc == 'purchase' && card.event == 'change_accepted'))
+                                      : latest && (!mine || isDelivery(card) || const {'refund_short', 'refund_to_send'}.contains(card.event) || (card.doc == 'purchase' && const {'change_accepted', 'confirmed'}.contains(card.event)))
                                       ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed, other: other)
                                       : noAnswers,
                                   // A deal to answer (theirs, the newest of its order).

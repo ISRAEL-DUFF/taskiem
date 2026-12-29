@@ -56,7 +56,10 @@ void main() {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final q = VoiceQueue(Fixture('chats').auth())..toSort = toSort;
+    // What is recorded is on its way for good: sending is not what is
+    // tested, and the fixture's own empty answer to it is no command.
+    final auth = Fixture('chats').auth(also: (r) async => r.method == 'POST' && r.url.path == voiceApi ? await Completer<http.Response>().future : null);
+    final q = VoiceQueue(auth)..toSort = toSort;
     await t.pumpWidget(
       TaskiemApp(
         mode: mode,

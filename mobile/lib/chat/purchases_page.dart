@@ -39,8 +39,8 @@ import 'product_form.dart' show SaveKey, formKey;
 import 'saved_fill.dart' show SavedButton, pickSavedPhone, pickSavedPlace;
 import 'saved_accounts.dart' show SavedApi;
 import 'save_after.dart' show placeBody, placeTitleFor, saveOrAskName, savePlace, savedNameFor, savedNow;
-import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder;
-import 'order_pay_words.dart' show askCancelPaid, byWords, payOf, refundLine, refundOf, orderToBePaid, waitsForOrder;
+import 'order_pay.dart' show ConfirmPays, OrderPayRows, askHowToPay, confirmPay, orderToPay, payConfirmed, payOrder, paysOnConfirm;
+import 'order_pay_words.dart' show askCancelPaid, byWords, draftPays, payOf, refundLine, refundOf, orderToBePaid, waitsForOrder, waysOf;
 import 'purchase_view.dart' show answersDelivery, buyerSteps;
 import 'statement_page.dart' show openStatement;
 import 'stock_page.dart' show feeTyped, feeKobo;
@@ -65,7 +65,7 @@ String _purchasePath(String id, [String rest = '']) => '/v1/stock/purchases/${Ur
 Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => page));
 
 /// Opens an order to a supplier.
-Future<void> openPurchase(BuildContext context, Auth auth, String id, {String backLabel = 'Back'}) => _push(context, PurchasePage(auth: auth, id: id, backLabel: backLabel));
+Future<void> openPurchase(BuildContext context, Auth auth, String id, {String backLabel = 'Back', String? pay}) => _push(context, PurchasePage(auth: auth, id: id, backLabel: backLabel, pay: pay));
 
 /// Opens Suppliers.
 void openSuppliers(BuildContext context, Auth auth) => _push(context, SuppliersPage(auth: auth));
@@ -92,6 +92,8 @@ String sellerLine(Map<String, dynamic> p) {
   if (pay?.unpaid == true) return 'It was not paid in time, so it cancelled itself. Nobody owes anything.';
   if (orderToBePaid(p)) return '$s accepted it. Pay by ${byWords(pay!.by!, now)}, or it cancels itself.';
   return switch (_str(p['seller_status'])) {
+    // Written, and not sent: how it is paid once it is.
+    '' when _str(p['status']) == 'drafted' => draftPays(waysOf(p)),
     '' => 'On its way to $s on Taskiem.',
     'proposed' => '$s drafted this order for you. Confirm it, saying how each line is treated, or cancel it.',
     'received' => cancel ? '' : '$s has it, and has not answered yet.',
@@ -213,7 +215,11 @@ String _many(int n, Object? unit) => '$n ${_unitWords(n, unit)}'.trim();
 /// An order to a supplier: its total, what the supplier says, its lines,
 /// their change, and the buyer's steps.
 class PurchasePage extends StatelessWidget {
-  const PurchasePage({super.key, required this.auth, required this.id, this.follow = true, this.backLabel = 'Back'});
+  const PurchasePage({super.key, required this.auth, required this.id, this.follow = true, this.backLabel = 'Back', this.pay});
+
+  /// The way to pay to open with, once the order is read (the link WhatsApp
+  /// and Telegram give for Pay from wallet: "wallet").
+  final String? pay;
   final Auth auth;
   final String id;
   final bool follow;
@@ -250,11 +256,24 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
 
   Auth get _auth => _page.auth;
 
+  /// Pay later chosen for an order they wrote for us; until then, as it is
+  /// paid when nobody says.
+  bool? _later;
+  bool _payLater(Map<String, dynamic> p) => _later ?? waysOf(p)?.default_ == 'later';
+
+  /// Opened to pay it: the ways come up once, where it is still to be paid.
+  Future<void> _first() async {
+    await _load();
+    final p = _p;
+    if (_page.pay == null || p == null || !mounted || !orderToBePaid(p) || !_auth.can('invoice.manage')) return;
+    if (await payOrder(context, auth: _auth, order: orderToPay(p), start: _page.pay) && mounted) await _load();
+  }
+
   @override
   void initState() {
     super.initState();
     _choices.addListener(_changed);
-    _load();
+    unawaited(_first());
     unawaited(_choices.load());
     if (_page.follow) startPolling(const Duration(seconds: 30), _load);
   }
@@ -309,9 +328,12 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
       for (final i in many) {
         body[i] = {...body[i] ?? Treat.ofLine(lines[i], _choices).fields(), 'track_many': true};
       }
-      await _auth.transport.send('POST', _purchasePath(_str(_p!['id']), '/confirm-proposed'), body: {'lines': body});
-      if (mounted) showTkToast(context, 'Confirmed, and the supplier is told');
+      final how = confirmPay(_p!, later: _payLater(_p!));
+      final out = await _auth.transport.send('POST', _purchasePath(_str(_p!['id']), '/confirm-proposed'), body: {'lines': body, ...how});
       _chosen.clear();
+      final now = (out is Map ? out['purchase'] as Map? : null)?.cast<String, dynamic>() ?? _p!;
+      if (mounted) setState(() => _p = now);
+      if (mounted) await payConfirmed(context, auth: _auth, purchase: now);
       await _load();
     } on ApiError catch (e) {
       final code = treatCode(e);
@@ -351,7 +373,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
       foot: !confirms || !_choices.ready
           ? null
           : TkCta(
-              label: _busy ? 'Confirming…' : 'Confirm the order',
+              label: _busy ? 'Confirming…' : paysOnConfirm(_auth, p!, later: _payLater(p)) ? 'Confirm and pay ${naira(_int(p['total_kobo']))}' : 'Confirm the order',
               onTap: _busy || [for (var i = 0; i < lines.length; i++) _treat(lines, i)].any((x) => !x.ready) ? null : () => _confirm(lines),
             ),
       children: [
@@ -538,6 +560,9 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
               ),
           ],
         ),
+      if (manage && steps.confirmProposed)
+        if (waysOf(p) case final w?)
+          ConfirmPays(ways: w, later: _payLater(p), onLater: _busy ? null : (v) => setState(() => _later = v), total: _int(p['total_kobo']), seller: supplier, pays: _auth.can('invoice.manage')),
       if (!steps.confirmProposed && _choices.ready && const {'drafted', 'sent', 'confirmed', 'part_received'}.contains(_str(p['status'])))
         TkSection(
           title: 'How each is treated',
@@ -1087,7 +1112,21 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
     await _reload();
   }
 
-  Future<void> _step(Map<String, dynamic> p, String what, String done) => _run(() => _auth.transport.send('POST', _purchasePath(_str(p['id']), '/$what'), body: const {}), done);
+  Future<void> _step(Map<String, dynamic> p, String what, String done, [Map<String, String> body = const {}]) =>
+      _run(() => _auth.transport.send('POST', _purchasePath(_str(p['id']), '/$what'), body: body), done);
+
+  /// Approve and send: where the supplier lets us pay later, how first.
+  Future<void> _send(Map<String, dynamic> p) async {
+    final ref = _str(p['reference']), supplier = _str(p['supplier']), total = _int(p['total_kobo']);
+    final w = waysOf(p);
+    var how = const <String, String>{};
+    if (w != null && w.now && w.later != null) {
+      final later = await askHowToPay(context, title: 'Send $ref', sub: '${naira(total)} to $supplier', ways: w, total: total, seller: supplier);
+      if (later == null || !mounted) return;
+      how = {'pay': later ? 'later' : 'now'};
+    }
+    await _step(p, 'send', '$ref sent to $supplier', how);
+  }
 
   /// Where an order stands, as the figures on the green count it.
   static String? stage(Map<String, dynamic> p) {
@@ -1211,7 +1250,7 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
     Widget words(String label, String semantics, VoidCallback? onTap, {bool danger = false}) => TkInWords(label: label, semantics: semantics, size: 15, flush: true, danger: danger, onTap: onTap);
     final actions = <Widget>[
       // What comes next is the one button; the rest in words.
-      if (can.send) TkSmallButton(label: 'Approve and send', semantics: 'Approve and send $ref', primary: true, onPressed: _busy ? null : () => _step(p, 'send', '$ref sent to $supplier')),
+      if (can.send) TkSmallButton(label: 'Approve and send', semantics: 'Approve and send $ref', primary: true, onPressed: _busy ? null : () => _send(p)),
       if (can.receive) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _receive(p)),
       if (can.answerDelivery) TkSmallButton(label: 'Goods came in', semantics: 'Goods came in on $ref', primary: true, onPressed: () => _open(_str(p['id']))),
       if (linked) words('Open', 'Open $ref', () => _open(_str(p['id']))),

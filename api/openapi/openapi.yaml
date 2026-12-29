@@ -71332,6 +71332,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PurchaseLine'
+        fulfilment:
+          type: string
+          description: delivery, or pickup, where the seller offers a choice
+        zone:
+          type: string
+          description: The area it is delivered to, as the seller names it
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: The delivery's fee, part of the total
+        pickup_place:
+          type: string
+          description: Which of the seller's places it is picked up from
         total_kobo:
           type: integer
         status:

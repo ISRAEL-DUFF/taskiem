@@ -21,7 +21,7 @@ import '../kit/mobile.dart' show TkListRow, TkPanel, TkSection;
 import '../kit/modal.dart' show openOrSay, showTkToast;
 import '../kit/open.dart' show TkOpen;
 import '../kit/open_money.dart' show TkGoes, TkQuiet;
-import '../kit/open_settings.dart' show TkPickRow;
+import '../kit/open_settings.dart' show TkPickRow, showTkPick;
 import '../kit/sheet.dart';
 import 'bill_pay_now.dart';
 import 'bills_page.dart' show openBill;
@@ -35,8 +35,11 @@ import 'words.dart' show naira, whenWords;
 /// seller gives it ([later]); with Pay now alone nothing is asked, only
 /// told.
 class PayHowPick extends StatelessWidget {
-  const PayHowPick({super.key, required this.pay, required this.later, required this.onLater, required this.total, required this.seller, required this.delivery});
+  const PayHowPick({super.key, required this.pay, required this.later, required this.onLater, required this.total, required this.seller, required this.delivery, this.confirming = false});
   final SellerCheckoutPay pay;
+
+  /// One a seller wrote for us, paid as it is confirmed.
+  final bool confirming;
 
   /// Pay later is chosen.
   final bool later;
@@ -60,7 +63,7 @@ class PayHowPick extends StatelessWidget {
             title: 'How will you pay?',
             inset: 12,
             children: [
-              TkPickRow(title: 'Pay now', sub: payNowHint, on: !later, ring: true, onTap: onLater == null ? null : () => onLater!(false)),
+              TkPickRow(title: 'Pay now', sub: confirming ? payConfirmHint : payNowHint, on: !later, ring: true, onTap: onLater == null ? null : () => onLater!(false)),
               TkPickRow(title: 'Pay later', sub: payLaterHint(l, total, seller), on: later, ring: true, onTap: onLater == null ? null : () => onLater!(true)),
             ],
           ),
@@ -80,6 +83,141 @@ class PayHowPick extends StatelessWidget {
       ],
     );
   }
+}
+
+/// How an order is paid, asked in a sheet as it is sent, or, with
+/// [confirming], as one a seller wrote for us is confirmed: true later,
+/// false now; null, closed. [later], the one chosen now.
+Future<bool?> askHowToPay(BuildContext context, {required String title, required String sub, required PurchaseOrderPayWays ways, required int total, required String seller, bool later = false, bool confirming = false}) => showTkPick<bool>(
+  context,
+  title: title,
+  sub: sub,
+  foot: payWords(later: false, choice: true, delivery: false),
+  ring: true,
+  value: later,
+  choices: [(false, 'Pay now', confirming ? payConfirmHint : payNowHint), (true, 'Pay later', payLaterHint(waysLater(ways)!, total, seller))],
+);
+
+/// How an order a seller wrote for us is paid, on its page as it is
+/// confirmed: the choice where the seller lets us pay later, else told
+/// ([pays], the person may pay for it).
+class ConfirmPays extends StatelessWidget {
+  const ConfirmPays({super.key, required this.ways, required this.later, required this.onLater, required this.total, required this.seller, required this.pays});
+  final PurchaseOrderPayWays ways;
+  final bool later;
+  final ValueChanged<bool>? onLater;
+  final int total;
+  final String seller;
+  final bool pays;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = waysLater(ways);
+    if (ways.now && l != null) return PayHowPick(pay: SellerCheckoutPay(now: true, later: l), later: later, onLater: onLater, total: total, seller: seller, delivery: false, confirming: true);
+    if (!ways.now && l == null) return const SizedBox.shrink();
+    return TkSection(
+      title: 'Payment',
+      children: [
+        TkListRow(
+          title: ways.now ? (pays ? 'You pay as you confirm' : 'Paid as you confirm') : 'You pay ${laterIn(l!.termsDays)}',
+          sub: ways.now
+              ? '${pays ? 'By wallet or transfer.' : 'Someone who can pay is asked to.'} An order not paid in a day cancels itself, and nobody owes anything.'
+              : payLaterHint(l!, total, seller),
+          titleLines: 3,
+          subLines: 5,
+          icon: 'b-wallet',
+          chevron: false,
+        ),
+      ],
+    );
+  }
+}
+
+/// Whether [p], a seller's order for us, is paid as it is confirmed, with
+/// [later] chosen or not, and by this person.
+bool paysOnConfirm(Auth auth, Map<String, dynamic> p, {required bool later}) {
+  final w = waysOf(p);
+  return w != null && w.now && !(w.later != null && later) && auth.can('invoice.manage');
+}
+
+/// What confirming a seller's order sends of how it is paid; nothing where
+/// it is not known.
+Map<String, String> confirmPay(Map<String, dynamic> p, {required bool later}) {
+  final w = waysOf(p);
+  if (w == null || (!w.now && w.later == null)) return const {};
+  return {'pay': !w.now || (w.later != null && later) ? 'later' : 'now'};
+}
+
+/// The words once a seller's order is confirmed: who pays for it, where it
+/// is not this person.
+String confirmedWords(Auth auth, Map<String, dynamic> now) =>
+    orderToBePaid(now) && !auth.can('invoice.manage') ? 'Confirmed. Someone who can pay is asked to' : 'Confirmed, and ${now['supplier'] ?? 'the supplier'} is told';
+
+/// Confirms, from its slip in the chat, an order the seller wrote for us,
+/// each line kept as it was the last time (or as suggested; its page
+/// changes that), then the ways to pay it. True once it is confirmed, or
+/// was answered already.
+Future<bool> confirmQuote(
+  BuildContext context, {
+  required Auth auth,
+  required String id,
+  DateTime Function() now = DateTime.now,
+  bool sound = true,
+  Future<void> Function(String bill)? onTransfer,
+  void Function(String bill, PayBillNowResponse r)? onPaid,
+}) async {
+  try {
+    final p = await readPurchase(auth, id);
+    if (!context.mounted) return false;
+    final ref = p['reference'] as String? ?? '', seller = p['supplier'] as String? ?? '', total = (p['total_kobo'] as num?)?.toInt() ?? 0;
+    if (p['status'] != 'drafted' || p['seller_status'] != 'proposed') {
+      showTkToast(context, '$ref is answered already.');
+      return true;
+    }
+    final w = waysOf(p);
+    var later = false;
+    if (w != null && w.now && w.later != null) {
+      final pick = await askHowToPay(context, title: 'Confirm $ref', sub: '${naira(total)} to $seller', ways: w, total: total, seller: seller, later: w.default_ == 'later', confirming: true);
+      if (pick == null) return false;
+      later = pick;
+    } else if (!paysOnConfirm(auth, p, later: false)) {
+      // Paying asks for itself; with nothing to pay here, this does.
+      final how = w == null || (!w.now && w.later == null)
+          ? '$seller is told.'
+          : w.now
+          ? 'Someone who can pay is asked to. An order not paid in a day cancels itself.'
+          : 'You pay ${laterIn(w.later!.termsDays)}.';
+      if (!await askSure(context, title: 'Confirm $ref?', body: '${naira(total)} to $seller. $how', ok: 'Confirm', cancel: 'Not now', icon: 'b-box')) return false;
+    }
+    final out = await auth.transport.send('POST', '/v1/stock/purchases/${Uri.encodeComponent(p['id'] as String? ?? id)}/confirm-proposed', body: confirmPay(p, later: later));
+    final done = ((out as Map)['purchase'] as Map).cast<String, dynamic>();
+    if (!context.mounted) return true;
+    await payConfirmed(context, auth: auth, purchase: done, now: now, sound: sound, onTransfer: onTransfer, onPaid: onPaid);
+    return true;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+    return false;
+  }
+}
+
+/// A seller's order just confirmed: the ways to pay it where it is this
+/// person's to pay, else said done. True once something was paid, or is on
+/// its way.
+Future<bool> payConfirmed(
+  BuildContext context, {
+  required Auth auth,
+  required Map<String, dynamic> purchase,
+  DateTime Function() now = DateTime.now,
+  bool sound = true,
+  Future<void> Function(String bill)? onTransfer,
+  void Function(String bill, PayBillNowResponse r)? onPaid,
+}) async {
+  if (!orderToBePaid(purchase) || !auth.can('invoice.manage')) {
+    showTkToast(context, confirmedWords(auth, purchase));
+    return false;
+  }
+  final o = orderToPay(purchase);
+  return payOrder(context, auth: auth, order: o, now: now, sound: sound, onTransfer: onTransfer, onPaid: onPaid, sub: 'You confirmed ${o.reference} with ${o.seller}');
 }
 
 /// What is being paid: our order, and its bill once it is with us.
@@ -149,10 +287,11 @@ Future<bool> payOrder(
   bool sound = true,
   Future<void> Function(String bill)? onTransfer,
   void Function(String bill, PayBillNowResponse r)? onPaid,
+  String? sub,
 }) async {
   ({String way, Bill bill})? pick;
   if (start == null) {
-    pick = await showTkSheet<({String way, Bill bill})>(context, (_) => TkAppLook(child: TkOpen(child: OrderPaySheet(auth: auth, order: order, now: now))));
+    pick = await showTkSheet<({String way, Bill bill})>(context, (_) => TkAppLook(child: TkOpen(child: OrderPaySheet(auth: auth, order: order, now: now, sub: sub))));
   } else {
     try {
       final id = await orderBill(auth, order, wanted: () => context.mounted);
@@ -192,7 +331,10 @@ const billNotHere = 'We can’t open this payment just now. Try again in a momen
 /// Pay ₦56,000, as soon as they accept: from the wallet or by transfer.
 /// Closes with the way chosen and the bill.
 class OrderPaySheet extends StatefulWidget {
-  const OrderPaySheet({super.key, required this.auth, required this.order, this.now = DateTime.now});
+  const OrderPaySheet({super.key, required this.auth, required this.order, this.now = DateTime.now, this.sub});
+
+  /// Under the title: what became of the order; else that it is accepted.
+  final String? sub;
   final Auth auth;
   final OrderToPay order;
   final DateTime Function() now;
@@ -286,7 +428,7 @@ class _OrderPaySheetState extends State<OrderPaySheet> {
     final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return TkSheet(
       title: 'Pay ${naira(b != null && b.dueKobo > 0 ? b.dueKobo : o.kobo)}',
-      sub: '${o.seller} accepted your order',
+      sub: widget.sub ?? '${o.seller} accepted your order',
       fit: true,
       body: ListView(
         shrinkWrap: true,

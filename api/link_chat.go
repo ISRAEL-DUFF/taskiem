@@ -996,6 +996,16 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			return err // no total: the cards go without it
 		}
 		buyerPay, buyerLater = x.Pay, x.Later
+		if t.Event == "proposed" && t.Link != uuid.Nil {
+			// Not paid yet, nor chosen: whether they can pay as they confirm.
+			w, err := stock.PayWaysTx(ctx, tx, buyer, t.Link)
+			if err != nil {
+				return err
+			}
+			if w.Now {
+				buyerPay = &stock.Pay{How: stock.PayNow}
+			}
+		}
 		total := x.TotalKobo
 		// A change waiting on the buyer: what it would come to.
 		if len(x.Change) > 0 {
@@ -1039,6 +1049,9 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			}
 		}
 		sellerPay, sellerLater = o.Pay, o.Later
+		if t.Event == "proposed" {
+			sellerPay = buyerPay
+		}
 		return err
 	})
 	sellerMine, buyerMine := seller == t.FromTenant, buyer == t.FromTenant

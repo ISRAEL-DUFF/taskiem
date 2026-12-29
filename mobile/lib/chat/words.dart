@@ -432,6 +432,7 @@ CardStatus cardStatus(LinkDocCard c, DateTime now) {
   CardStatus plain() => (word: c.event.replaceAll('_', ' '), tone: CardTone.plain, step: null);
   if (isDelivery(c)) return _delivery[c.event] ?? plain();
   final order = c.doc == 'order' || c.doc == 'purchase';
+  if (order && c.event == 'proposed') return c.doc == 'order' ? (word: 'Waiting', tone: CardTone.plain, step: 0) : (word: 'To confirm', tone: CardTone.warn, step: 0);
   if (payStatus(c) case final s?) return (word: s.word, tone: s.tone, step: s.step);
   final until = c.deal?.until;
   if (order && until != null && const ['offered', 'countered', 'change'].contains(c.event) && !until.isAfter(now)) {
@@ -457,7 +458,7 @@ bool isDiary(LinkDocCard c, bool mine) =>
     mine &&
     c.doc != 'receipt' &&
     c.doc != 'credit' &&
-    !(c.doc == 'purchase' && c.event == 'change_accepted' && toPay(c.pay)) &&
+    !(c.doc == 'purchase' && (c.event == 'change_accepted' || c.event == 'confirmed') && toPay(c.pay)) &&
     !(c.doc == 'purchase' && c.event == 'cancel_asked' && c.pay?.paidAt != null) &&
     !const ['ordered', 'offered', 'bill', 'proposed', 'transfer', 'transfer_paid', 'transfer_part', 'refund_short', 'refund_to_send'].contains(c.event);
 

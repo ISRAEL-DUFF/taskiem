@@ -17,8 +17,8 @@ import 'groups.dart' show askSure;
 import '../kit/sheet.dart';
 import '../theme/look.dart' show TkLook;
 import '../theme/theme.dart';
-import 'order_pay.dart' show OrderPayRows, orderToPay, payOrder, readPurchase;
-import 'order_pay_words.dart' show askCancelPaid, payByLine, payOf, orderToBePaid;
+import 'order_pay.dart' show ConfirmPays, OrderPayRows, confirmPay, orderToPay, payConfirmed, payOrder, paysOnConfirm, readPurchase;
+import 'order_pay_words.dart' show askCancelPaid, payByLine, payOf, orderToBePaid, waysOf;
 import 'purchases_page.dart' show showNotAllCame;
 import 'tools.dart' show purchaseState;
 import 'treat_line.dart';
@@ -73,6 +73,11 @@ class _PurchaseViewState extends State<PurchaseView> {
   String? _error;
   _Mode _mode = _Mode.none;
   final Map<int, Treat> _chosen = {};
+
+  /// Pay later chosen for their quote; until then, as it is paid when
+  /// nobody says.
+  bool? _payLater;
+  bool get _later => _payLater ?? waysOf(_p)?.default_ == 'later';
   late final TreatChoices _choices = TreatChoices(widget.auth);
 
   @override
@@ -125,8 +130,15 @@ class _PurchaseViewState extends State<PurchaseView> {
       for (final i in many) {
         body[i] = {...body[i] ?? Treat.ofLine(lines[i], _choices).fields(), 'track_many': true};
       }
-      await _t.send('POST', '/v1/stock/purchases/${Uri.encodeComponent(_p['id'] as String)}/confirm-proposed', body: {'lines': body});
-      widget.onSaved('Confirmed $_ref');
+      final out = await _t.send('POST', '/v1/stock/purchases/${Uri.encodeComponent(_p['id'] as String)}/confirm-proposed', body: {'lines': body, ...confirmPay(_p, later: _later)});
+      final now = (out is Map ? out['purchase'] as Map? : null)?.cast<String, dynamic>();
+      // To be paid now: the ways to, over this one, before it closes.
+      if (now != null && orderToBePaid(now) && mounted) {
+        await payConfirmed(context, auth: widget.auth, purchase: now);
+        widget.onSaved(null);
+      } else {
+        widget.onSaved('Confirmed $_ref');
+      }
     } on ApiError catch (e) {
       final at = _int(e.body['line']);
       final code = treatCode(e);
@@ -175,7 +187,7 @@ class _PurchaseViewState extends State<PurchaseView> {
     final others = <Widget>[];
     if (_mode == _Mode.confirm) {
       main = TkCta(
-        label: _busy ? 'Confirming…' : 'Confirm the order',
+        label: _busy ? 'Confirming…' : paysOnConfirm(widget.auth, _p, later: _later) ? 'Confirm and pay ${naira(total)}' : 'Confirm the order',
         onTap: _busy || !_choices.ready || [for (var i = 0; i < ordered.length; i++) _chosen[i] ?? Treat.ofLine(ordered[i], _choices)].any((x) => !x.ready)
             ? null
             : () => _confirm(ordered),
@@ -296,6 +308,9 @@ class _PurchaseViewState extends State<PurchaseView> {
                       asked: ordered[i]['unconfirmed'] == true,
                       onChanged: _busy ? null : (v) => setState(() => _chosen[i] = v),
                     ),
+                if (_mode == _Mode.confirm && _choices.ready)
+                  if (waysOf(_p) case final w?)
+                    ConfirmPays(ways: w, later: _later, onLater: _busy ? null : (v) => setState(() => _payLater = v), total: total, seller: _supplier, pays: can('invoice.manage')),
                 if (_error != null) TkWrong(_error!),
               ],
             ),

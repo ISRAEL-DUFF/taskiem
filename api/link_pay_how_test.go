@@ -128,6 +128,12 @@ func TestWrittenOrderPaidHow(t *testing.T) {
 	// Not let pay later: confirmed, it is to be paid, not on credit.
 	id, ref := write(2)
 	w.check("its ways", waysOf(w.buyers(id))["default"] == "now", w.buyers(id))
+	// Both sides' cards say it is paid as it is confirmed.
+	for doc, c := range map[string]*client{"purchase": w.buyer, "order": w.seller} {
+		x := w.cards(c, doc)["proposed"]
+		pay, _ := x["pay"].(map[string]any)
+		w.check(doc+"'s card", pay["how"] == "now" && x["later"] == nil, x)
+	}
 	confirm(400, id, map[string]any{"pay": "later"})
 	confirm(200, id, nil)
 	o, p := w.sellers(ref), w.buyers(id)
@@ -137,6 +143,8 @@ func TestWrittenOrderPaidHow(t *testing.T) {
 	// Let: later, or now when said.
 	w.give(200, map[string]any{"pay_later": true, "no_limit": true, "terms_days": 14})
 	id, ref = write(2)
+	x := w.cards(w.buyer, "purchase")["proposed"]
+	w.check("its card: now, or later", x["pay"] != nil && x["later"] != nil, x)
 	confirm(200, id, nil)
 	w.check("later", w.sellers(ref)["status"] == "accepted" && w.how(id) == "later", w.sellers(ref))
 	id, ref = write(2)

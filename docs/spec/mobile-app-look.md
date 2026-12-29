@@ -3272,6 +3272,19 @@ As drawn (28 December 2026; docs/spec/business-links.md §16.12). A business ord
 
 Pictures: `meet-seller`, `meet-buyer`, `meet-asks`, `meet-seller-asked`, `meet-tools`, `meet-contact`, `meet-shop`, `meet-review`, `meet-connect-sheet`, `meet-block-sheet`.
 
+## The other ways to order
+
+As drawn (28 December 2026; docs/spec/business-links.md §16.13). An order typed, spoken, sent from Supplies, put together by a ready-made tool or written by the seller says how it is paid, and asks only where the seller lets the business pay later.
+
+- **In the Taskiem chat** an order is a slip (`BuySlip`): "Order to Dangote Stores", its total, number and lines, "You pay once they accept" (or two rings, Pay now ticked and Pay later with what is left), where it goes, Cancel and **Send order**. Sent, the slip turns where it lies: the stamp Sent and View order. Left, Not sent. "yes" typed sends it as it is ticked. A voice note's has what was heard on top. **Several** are one slip, a business each, "You pay" picked for each where there is a choice; Send both.
+- **A business not connected yet**: its face, "You are not connected yet", and what ordering at its shop's prices means. **Which of two**: a strip each, with the area.
+- **Accepted, to pay**: a slip of its own with Pay by transfer and Pay from wallet, or, for one who may not pay, who is asked ("Ada is asked to pay, by 10:42 tomorrow") and View order. Pay from wallet pressed on WhatsApp or Telegram opens the order's page with the wallet's sheet.
+- **Automatic reorders** (`ApprovalChatCard` with `reorder`): each supplier's order with how it is paid before Approve; then a line each of what became of it ("Dangote Stores: sent, paid in 14 days").
+- **An order the seller wrote**: To confirm, "They wrote it for you" and "You pay as you confirm"; Cancel, and Confirm and pay (Confirm, asking how in a sheet, where they let us pay later), View order on its own row. The seller's: Waiting, then "They confirmed it", Not paid yet. **Its page** has Payment before Cancel, and the button says "Confirm and pay ₦156,000".
+- **Supplies**: a draft says "You pay once they accept."; Approve and send asks how first where there is a choice.
+
+Pictures: `buy-typed`, `buy-typed-later`, `buy-sent`, `buy-two`, `buy-two-sent`, `buy-not-connected`, `buy-which`, `buy-to-pay`, `buy-asked`, `buy-reorder`, `buy-reorder-approved`, `wrote-buyer`, `wrote-buyer-later`, `wrote-how`, `wrote-seller`, `purchase-confirm-pay`, `purchase-confirm-later`, `supplies-draft`, `supplies-how`.
+
 ## Debtors (18 December 2026)
 
 Called "Who owes you" until 27 December 2026: one short word everywhere it is
