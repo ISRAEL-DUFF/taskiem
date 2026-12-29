@@ -123,13 +123,15 @@ func appVersionOf(r *http.Request) *string {
 
 var appVersionLike = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
 
-// touchDevice renews a device session found by its token while it is in use.
-func (s *Server) touchDevice(ctx context.Context, tok string, lastUsed *time.Time, r *http.Request) {
+// touchSession writes down that a session found by its token is in use, and
+// renews a phone's. Of a person warned that their account will be deleted,
+// the next use is written at once (taskiem_ops_data_request_warned).
+func (s *Server) touchSession(ctx context.Context, tok string, lastUsed *time.Time, r *http.Request) {
 	if lastUsed != nil && time.Since(*lastUsed) < time.Hour {
 		return
 	}
 	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_session_touch($1, $2)`, hashToken(tok), appVersionOf(r)); err != nil {
-		s.Logger.Warn("device session not renewed", "err", err)
+		s.Logger.Warn("a session's use not written down", "err", err)
 	}
 }
 

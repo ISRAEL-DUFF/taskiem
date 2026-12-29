@@ -654,7 +654,7 @@ People may ask to see, copy, correct or delete their data, and are answered with
 - **Write one down** the day it comes: what they ask, where they wrote from, and the day it came.
 - **Find the account** it is about, by the whole of its number, email or id. It shows masked, with what stops it from being deleted: a business they are in, money in their wallet, an authority's request. It counts with the searches for people.
 - **Answer them**, for a copy or a correction: Taskiem writes to them how to do it themselves, in Settings, and closes the request. Staff never make or see a copy. If the message does not go, the request stays open.
-- **Write to its owner** begins three days in which they can stop it by using the account.
+- **Write to its owner** begins three days in which they can stop it by using the account: anything they do while signed in, on a phone or in a browser, or write in chat counts at once.
 - **Delete** it after that, with how you made sure it is them. It takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day more. Everything is checked again when it is done: if its person came back meanwhile, or something else stops it, nothing is deleted and Requests says why. Then the request is closed, and Taskiem tells whoever asked, where they wrote from.
 - **Close** any other once they are answered: where they wrote from is hidden from then on.
 

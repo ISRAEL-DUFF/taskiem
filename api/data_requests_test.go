@@ -195,6 +195,50 @@ func TestDeleteAccountForStops(t *testing.T) {
 	}
 }
 
+// Once warned, whatever the person does while signed in keeps the account,
+// though they used it minutes before the warning: on a phone, in a browser
+// and in a chat.
+func TestAnyUseAfterTheWarningCounts(t *testing.T) {
+	ctx := context.Background()
+	w, sms := phoneWorld(t)
+	const tolu = "+2348031230943"
+	app, made := phoneIn(t, w, sms, tolu, appDevice(uuid.NewString()))
+	id := made["user_id"].(string)
+	browser, _ := phoneIn(t, w, sms, tolu, nil)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO whatsapp_bindings (user_id, number) VALUES ($1, $2)`, id, tolu); err != nil {
+		t.Fatal(err)
+	}
+	req := w.dataRequest(t, "delete", tolu)
+	for name, use := range map[string]func(){
+		"the app":   func() { app.must(200, "GET", "/v1/me", nil) },
+		"a browser": func() { browser.must(200, "GET", "/v1/me", nil) },
+		"WhatsApp": func() {
+			if _, err := w.env.Store.Pool.Exec(ctx, `SELECT taskiem_binding_touch('whatsapp', $1, 90)`, id); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		use()
+		if _, _, err := w.srv.WarnDeletion(ctx, tolu, req, "cli:ada"); err != nil {
+			t.Fatal(err)
+		}
+		used := func() int {
+			return w.one(t, `SELECT count(*) FROM data_requests WHERE taskiem_person_last_used(person_id) > warned_at`)
+		}
+		if used() != 0 {
+			t.Fatalf("%s: used before anything was done", name)
+		}
+		use()
+		if used() != 1 {
+			t.Errorf("%s: used after the warning, and it does not count", name)
+		}
+	}
+	// A browser's session ends when it was going to.
+	if n := w.one(t, `SELECT count(*) FROM sessions WHERE user_id = $1 AND device_id IS NULL AND last_used_at IS NOT NULL AND expires_at < now() + interval '13 hours'`, id); n != 1 {
+		t.Error("a browser's session is renewed by use")
+	}
+}
+
 // The log is for Taskiem's own staff: a business's transaction reads none
 // of it, and finds no one's account.
 func TestDataRequestsAreThePlatforms(t *testing.T) {

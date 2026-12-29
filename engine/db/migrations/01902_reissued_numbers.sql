@@ -54,6 +54,7 @@ RETURNS timestamptz LANGUAGE sql STABLE SECURITY DEFINER SET search_path = publi
     (SELECT u.created_at FROM users u WHERE u.id = p_user),
     (SELECT GREATEST(p.verified_at, p.last_signin_at, p.last_used_at) FROM user_phones p WHERE p.user_id = p_user),
     (SELECT max(GREATEST(s.created_at, s.last_used_at)) FROM sessions s WHERE s.user_id = p_user AND s.auth_method <> 'phone_held'),
+    (SELECT max(i.created_at) FROM invitee_sessions i WHERE i.user_id = p_user),
     (SELECT max(d.last_signin_at) FROM user_devices d WHERE d.user_id = p_user),
     (SELECT max(b.last_active_at) FROM whatsapp_bindings b WHERE b.user_id = p_user),
     (SELECT max(b.last_active_at) FROM telegram_bindings b WHERE b.user_id = p_user))

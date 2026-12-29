@@ -130,7 +130,15 @@ RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pub
 BEGIN
   PERFORM taskiem_platform_check();
   UPDATE data_requests d SET person_id = p_person, warned_at = now() WHERE d.id = p_id AND d.closed_at IS NULL AND d.kind = 'delete';
-  RETURN FOUND;
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+  -- Use is written down at most once an hour: from here the next thing they
+  -- do, wherever they are signed in or write, is written down at once.
+  UPDATE sessions s SET last_used_at = now() - interval '1 hour' WHERE s.user_id = p_person AND s.last_used_at > now() - interval '1 hour';
+  UPDATE whatsapp_bindings b SET last_active_at = now() - interval '1 hour' WHERE b.user_id = p_person AND b.last_active_at > now() - interval '1 hour';
+  UPDATE telegram_bindings b SET last_active_at = now() - interval '1 hour' WHERE b.user_id = p_person AND b.last_active_at > now() - interval '1 hour';
+  RETURN true;
 END
 $$;
 -- +goose StatementEnd
