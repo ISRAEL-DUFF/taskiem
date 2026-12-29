@@ -215,7 +215,7 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 	if err != nil || s.matcher() == nil {
 		return nil //nolint:nilerr // nothing to match
 	}
-	_, err = s.matcher().Match(ctx, c.tenant.ID, entry, matching.OrderTarget(sh.Reference), c.p.Actor())
+	x, err := s.matcher().Match(ctx, c.tenant.ID, entry, matching.OrderTarget(sh.Reference), c.p.Actor())
 	var held *matching.Held
 	switch {
 	case errors.As(err, &held):
@@ -228,6 +228,10 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 	amount := int64(0)
 	if sh.PriceKobo != nil {
 		amount = *sh.PriceKobo
+	}
+	if x.LeftKobo > 0 || x.Order != nil && x.Order.PaidAt == nil {
+		// More than the order takes, or less: said as To match says it.
+		return c.say(ctx, s, matchedSaid(c.lang.Tag, x))
 	}
 	return c.say(ctx, s, c.t("wa.order_paid.transfer_done", "ref", sh.Reference, "amount", storefront.FormatNaira(amount)))
 }

@@ -537,11 +537,6 @@ func (s *Server) postMoneyMatch(w http.ResponseWriter, r *http.Request) {
 				p.TenantID, x.Invoice.ID, in.Entry).Scan(&card.PaymentID, &card.AmountKobo); err != nil {
 				return err
 			}
-			if x.Invoice.Status == "paid" || x.Invoice.DueKobo <= 0 {
-				card.Words = tr(l, "wa.match.matched_paid", "number", x.Invoice.Number)
-			} else {
-				card.Words = tr(l, "wa.match.matched_part", "number", x.Invoice.Number, "due", invoicing.Naira(x.Invoice.DueKobo))
-			}
 		case x.Order != nil:
 			card.Kind, card.Number = "order", x.Order.Reference
 			if err := tx.QueryRow(ctx, `SELECT p.id, p.amount_kobo FROM storefront_order_payments p WHERE p.tenant_id = $1 AND p.order_id = $2 AND p.entry_id = $3
@@ -549,10 +544,10 @@ func (s *Server) postMoneyMatch(w http.ResponseWriter, r *http.Request) {
 				p.TenantID, x.Order.ID, in.Entry).Scan(&card.PaymentID, &card.AmountKobo); err != nil {
 				return err
 			}
-			card.Words = tr(l, "wa.match.matched_order", "number", x.Order.Reference)
 		default:
 			return errors.New("api: a match with no invoice or order")
 		}
+		card.Words = matchedSaid(l, x)
 		number := card.Number
 		if card.Kind == "order" {
 			number = "order " + number
@@ -838,4 +833,25 @@ func (s *Server) attachMoneyInHeld(ctx context.Context, tx pgx.Tx, p *Principal,
 		}
 	}
 	return nil
+}
+
+// matchedSaid says what a match did in chat: what the money is matched to,
+// what is still to pay on it, and what of the payment is left to match (an
+// invoice or order takes no more than it has left to pay).
+func matchedSaid(l lang.Tag, x matching.Result) string {
+	var out string
+	switch {
+	case x.Order != nil && x.Order.PaidAt != nil:
+		out = tr(l, "wa.match.matched_order", "number", x.Order.Reference)
+	case x.Order != nil:
+		out = tr(l, "wa.match.matched_order_part", "number", x.Order.Reference, "due", invoicing.Naira(x.Order.BalanceKobo()))
+	case x.Invoice.Status == "paid" || x.Invoice.DueKobo <= 0:
+		out = tr(l, "wa.match.matched_paid", "number", x.Invoice.Number)
+	default:
+		out = tr(l, "wa.match.matched_part", "number", x.Invoice.Number, "due", invoicing.Naira(x.Invoice.DueKobo))
+	}
+	if x.LeftKobo > 0 {
+		out += " " + tr(l, "wa.match.left", "left", invoicing.Naira(x.LeftKobo))
+	}
+	return out
 }

@@ -4705,6 +4705,14 @@
       "text": "Mo ti so ó pọ̀ mọ́ {number}. Wọ́n ti san án tán.",
       "reviewed": false
     },
+    "wa.match.matched_order_part": {
+      "text": "Mo ti so ó pọ̀ mọ́ àṣẹ {number}. {due} ṣì kù láti san.",
+      "reviewed": false
+    },
+    "wa.match.left": {
+      "text": "{left} nínú owó yìí ṣì kù láti so pọ̀.",
+      "reviewed": false
+    },
     "wa.match.matched_part": {
       "text": "Mo ti so ó pọ̀ mọ́ {number}. Wọ́n ti san apá kan ({due} ṣì kù).",
       "reviewed": false

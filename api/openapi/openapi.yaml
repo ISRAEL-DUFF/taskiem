@@ -3905,7 +3905,7 @@ paths:
       tags:
       - Invoices
       summary: Undo a payment matched to a storefront order
-      description: "The payment stays, and a row naming it takes it out; the money goes back to be matched. When that payment paid the order, the order goes back to unpaid. Refused (409) when the order went on: its workflow was started or told it was paid, it was paid through its checkout page, or it has been decided since (docs/matching.md)."
+      description: "The payment stays, and a row naming it takes it out; the money goes back to be matched. When the order then has less than it asked for, whichever part was undone, it goes back to unpaid. Refused (409) when the order went on: its workflow was started or told it was paid, it was paid through its checkout page, or it has been decided since (docs/matching.md)."
       security:
       - sessionCookie: []
         csrfHeader: []

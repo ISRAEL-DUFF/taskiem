@@ -4704,6 +4704,14 @@
       "text": "Ejikọtala ya na {number}. A kwụchala ya.",
       "reviewed": false
     },
+    "wa.match.matched_order_part": {
+      "text": "Ejikọtala ya na ọda {number}. {due} ka fọdụrụ ịkwụ.",
+      "reviewed": false
+    },
+    "wa.match.left": {
+      "text": "{left} n'ime ego a ka fọdụrụ ijikọ.",
+      "reviewed": false
+    },
     "wa.match.matched_part": {
       "text": "Ejikọtala ya na {number}. A kwụọla akụkụ ({due} ka fọdụrụ).",
       "reviewed": false

@@ -4858,6 +4858,14 @@
       "text": "E don match {number}. Dem don pay am finish.",
       "reviewed": false
     },
+    "wa.match.matched_order_part": {
+      "text": "E don match order {number}. {due} still remain to pay.",
+      "reviewed": false
+    },
+    "wa.match.left": {
+      "text": "{left} for this payment still remain to match.",
+      "reviewed": false
+    },
     "wa.match.matched_part": {
       "text": "E don match {number}. Dem don pay part ({due} still remain).",
       "reviewed": false

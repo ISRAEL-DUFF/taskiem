@@ -210,3 +210,90 @@ func TestWhatsAppMatchingOrder(t *testing.T) {
 		t.Errorf("not paid %v", o)
 	}
 }
+
+// An order takes no more of a payment than it has left to pay, however it
+// is matched: the rest waits in To match for whatever else it is for.
+// Undoing one of the parts that paid an order leaves it unpaid when it has
+// less than it asked for, whichever part it was, and it takes money again.
+func TestMatchingOrderTakesWhatItIsOwed(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@ada.test")
+	log, tenant, _, another := orderToMatch(t, w, owner)
+	in := func(id string, kobo int64) string {
+		t.Helper()
+		if _, err := log.RecordEvent(ctx, tenant, "prod", "paystack", "main", "virtual_account.credited",
+			map[string]any{"credit_id": id, "reference": "TRF " + id, "amount_kobo": kobo, "payer_name": "MUSA K"}); err != nil {
+			t.Fatal(err)
+		}
+		var entry string
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM money_entries WHERE tenant_id = $1 AND amount_kobo = $2 AND description IS NOT NULL ORDER BY received_at DESC LIMIT 1`, tenant, kobo).Scan(&entry); err != nil {
+			if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text FROM money_entries WHERE tenant_id = $1 AND amount_kobo = $2 ORDER BY id DESC LIMIT 1`, tenant, kobo).Scan(&entry); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return entry
+	}
+	left := func(entry string) any {
+		t.Helper()
+		for _, x := range owner.must(200, "GET", "/v1/money/unmatched", nil)["payments"].([]any) {
+			if x := x.(map[string]any); x["entry_id"] == entry {
+				return x["left_kobo"]
+			}
+		}
+		return nil
+	}
+	ref := another("Bisi Oke", "+2348031234599", 950000)
+
+	// ₦50,000 for an order of ₦9,500, in the chat: said, and left.
+	big := in("BIG", 5000000)
+	out := owner.must(200, "POST", "/v1/taskiem-chat/money-match", map[string]any{"entry": big, "order": ref})
+	if s := toJSON(out); !strings.Contains(s, "It is now paid. ₦40,500 of this payment is left to match.") {
+		t.Errorf("said: %s", s)
+	}
+	one := owner.must(200, "GET", "/v1/storefront/orders/"+ref, nil)
+	if p := one["payments"].([]any)[0].(map[string]any); p["amount_kobo"] != float64(950000) || left(big) != float64(4050000) {
+		t.Fatalf("the order took %v, and %v is left", p["amount_kobo"], left(big))
+	}
+	// The rest, for two parts of another order: 5,500 then 4,000.
+	ref = another("Bisi Oke", "+2348031234599", 950000)
+	x := owner.must(200, "POST", "/v1/money/entries/"+big+"/match", map[string]any{"parts": []any{map[string]any{"order": ref, "amount_kobo": 400000}}})
+	if left(big) != float64(3650000) {
+		t.Fatalf("a part: %v, %v left", x, left(big))
+	}
+	small := in("SMALL", 550000)
+	x = owner.must(200, "POST", "/v1/money/entries/"+small+"/match", map[string]any{"order": ref})
+	pays := x["payments"].([]any)
+	if x["paid_at"] == nil || len(pays) != 2 {
+		t.Fatalf("paid in two parts: %v", x)
+	}
+	for _, p := range pays {
+		if p.(map[string]any)["undoable"] != true {
+			t.Errorf("a part of a paid order that nothing went on with: %v", p)
+		}
+	}
+	// The first part undone: unpaid again, 4,000 to pay, which it takes.
+	x = owner.must(200, "POST", "/v1/money/order-payments/"+pays[0].(map[string]any)["id"].(string)+"/undo", nil)
+	if x["paid_at"] != nil || x["status"] != "received" || x["due_kobo"] != float64(400000) || x["paid_kobo"] != float64(550000) {
+		t.Fatalf("the first of two parts undone: %v", x)
+	}
+	x = owner.must(200, "POST", "/v1/money/entries/"+big+"/match", map[string]any{"order": ref})
+	if x["paid_at"] == nil || x["paid_kobo"] != float64(950000) || left(big) != float64(3650000) {
+		t.Fatalf("paid again: %v, %v left", x, left(big))
+	}
+	// Every part undone, the one that paid it first and last in turn.
+	for i := range 2 {
+		for _, p := range x["payments"].([]any) {
+			if p := p.(map[string]any); p["undoes"] == nil && p["undone_by"] == nil {
+				x = owner.must(200, "POST", "/v1/money/order-payments/"+p["id"].(string)+"/undo", nil)
+				break
+			}
+		}
+		if x["paid_at"] != nil || x["status"] != "received" {
+			t.Fatalf("undone %d: %v", i, x)
+		}
+	}
+	if x["paid_kobo"] != float64(0) || left(big) != float64(4050000) {
+		t.Errorf("nothing paid: %v, %v left", x, left(big))
+	}
+}

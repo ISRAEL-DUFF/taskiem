@@ -494,13 +494,7 @@ func (s *Server) matchPress(ctx context.Context, c *chat, payload string) error 
 		case err != nil:
 			return err
 		}
-		if x.Order != nil {
-			return say(c.t("wa.match.matched_order", "number", x.Order.Reference))
-		}
-		if x.Invoice.Status == "paid" || x.Invoice.DueKobo <= 0 {
-			return say(c.t("wa.match.matched_paid", "number", x.Invoice.Number))
-		}
-		return say(c.t("wa.match.matched_part", "number", x.Invoice.Number, "due", invoicing.Naira(x.Invoice.DueKobo)))
+		return say(matchedSaid(c.lang.Tag, x))
 	}
 	err = m.Reject(ctx, tenant.ID, b.Suggestion, p.Actor())
 	switch {

@@ -22,6 +22,9 @@ import (
 type Result struct {
 	Invoice *invoicing.Invoice
 	Order   *storefront.Order
+	// LeftKobo is what it did not take of the payment, which waits to be
+	// matched (Match and Confirm).
+	LeftKobo int64
 }
 
 // Target names it as money_matches does: invoice:INV-0104, order:AK-7QX4KD.
@@ -334,9 +337,9 @@ func (m *Matcher) countTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c co
 			}
 			done = append(done, k)
 			took := p.AmountKobo
-			if k.Invoice != nil && k.paymentID != uuid.Nil {
-				// An invoice takes what is due on it and no more: the rest
-				// is left below, as credit or for a person.
+			if k.paymentID != uuid.Nil {
+				// An invoice or order takes what is due on it and no more:
+				// the rest is left below, as credit or for a person.
 				took = k.kobo
 			}
 			out.Parts, out.PartKobo = append(out.Parts, k.Result), append(out.PartKobo, took)
@@ -467,12 +470,12 @@ func (m *Matcher) countPart(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p 
 		if err != nil {
 			return counted{}, err
 		}
-		k, err := orders.CountPayment(ctx, tx, tenant, p.Order, storefront.PaymentIn{EntryID: in.EntryID, AmountKobo: in.AmountKobo, How: in.How, By: in.By, Reasons: in.Reasons, Add: in.Add})
+		k, err := orders.CountPayment(ctx, tx, tenant, p.Order, storefront.PaymentIn{EntryID: in.EntryID, AmountKobo: in.AmountKobo, How: in.How, By: in.By, Reasons: in.Reasons, Add: in.Add, Owed: true})
 		if err != nil {
 			return counted{}, orderErr(err)
 		}
 		o := k.Order
-		return counted{Result: Result{Order: &o}, paymentID: k.PaymentID, order: k}, nil
+		return counted{Result: Result{Order: &o}, paymentID: k.PaymentID, order: k, kobo: k.AmountKobo}, nil
 	}
 	k, err := m.Invoices.CountPayment(ctx, tx, tenant, p.Invoice, in)
 	if err != nil {
@@ -560,7 +563,9 @@ func first(s Split) Result {
 	if len(s.Parts) == 0 {
 		return Result{}
 	}
-	return s.Parts[0]
+	x := s.Parts[0]
+	x.LeftKobo = s.LeftKobo
+	return x
 }
 
 // Confirm makes a suggestion a match: the rest of the payment (all of it,

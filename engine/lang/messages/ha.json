@@ -4705,6 +4705,14 @@
       "text": "An haɗa da {number}. An biya shi gaba ɗaya.",
       "reviewed": false
     },
+    "wa.match.matched_order_part": {
+      "text": "An haɗa da odar {number}. Saura {due} a biya.",
+      "reviewed": false
+    },
+    "wa.match.left": {
+      "text": "Saura {left} na wannan kuɗin da za a haɗa.",
+      "reviewed": false
+    },
     "wa.match.matched_part": {
       "text": "An haɗa da {number}. An biya wani sashi ({due} ya rage).",
       "reviewed": false

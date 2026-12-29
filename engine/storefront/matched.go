@@ -39,6 +39,9 @@ type PaymentIn struct {
 	// counts towards (moneylog.Counting.Add): the order's own rule then
 	// decides (one payment, so it is refused while that one stands).
 	Add bool
+	// Owed takes no more of the money than the order has left to pay, as
+	// an invoice does: the rest of the payment is left for a person.
+	Owed bool
 	// Account is the one-time account number given for the order that
 	// the money was paid into (N3): marked paid with the payment, which
 	// also says the order was paid by bank transfer (refunds by hand).
@@ -52,6 +55,8 @@ type Counted struct {
 	// PaymentID is the storefront_order_payments row written (uuid.Nil
 	// when the entry already counted towards this order, or none was given).
 	PaymentID uuid.UUID
+	// AmountKobo is what the order took of the money (PaymentIn.Owed).
+	AmountKobo int64
 	// Became is true when this payment moved the order to paid.
 	Became bool
 	// Committed is true when this payment reached the order's commitment
@@ -120,6 +125,15 @@ func (x Order) Matchable() bool {
 	return x.Status == "awaiting_payment"
 }
 
+// owedKobo is the most the order takes of a payment matched to it: what is
+// left to pay on the whole of it, or, paid in shares, of what it asks for.
+func (x Order) owedKobo() int64 {
+	if x.PaidInShares && x.PayToKobo == nil && x.PaidAt == nil {
+		return max(x.Payable()-x.PaidKobo, 0)
+	}
+	return x.BalanceKobo()
+}
+
 // matchableSQL is Matchable in SQL.
 const matchableSQL = `(kind <> 'trade' OR status <> 'awaiting_payment') AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
 	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
@@ -150,12 +164,15 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		Open: func() (uuid.UUID, error) {
 			ord, err := scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2 FOR UPDATE`, tenant, reference))
 			c.Order = ord
+			if owed := ord.owedKobo(); err == nil && p.Owed && owed > 0 {
+				p.AmountKobo = min(p.AmountKobo, owed)
+			}
 			return ord.ID, err
 		},
 		Refused: func(why string) error { return fmt.Errorf("%w: %s", ErrDecision, why) },
 		Decide: func() (moneylog.Cols, bool, error) {
 			from, err := o.payOrder(ctx, tx, tenant, &c, p)
-			return moneylog.Cols{"from_status": from, "woke_run": c.wake}, err == nil && p.EntryID != nil, err
+			return moneylog.Cols{"amount_kobo": p.AmountKobo, "from_status": from, "woke_run": c.wake}, err == nil && p.EntryID != nil, err
 		}})
 	if err != nil {
 		return c, err
@@ -169,7 +186,7 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if k.Already {
 		return c, o.open(ctx, tx, tenant, &c.Order)
 	}
-	c.PaymentID = k.ID
+	c.PaymentID, c.AmountKobo = k.ID, p.AmountKobo
 	if c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference); err != nil {
 		return c, err
 	}
@@ -473,9 +490,11 @@ func (o *Orders) Matchables(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, li
 func PaymentsOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, order uuid.UUID) ([]OrderPayment, error) {
 	// Undoable as UndoPayment decides it.
 	rows, err := tx.Query(ctx, `SELECT p.id, p.entry_id, p.amount_kobo, p.how, p.by, p.reasons, p.undoes, u.id, p.created_at,
-			p.undoes IS NULL AND NOT p.woke_run AND (p.from_status IS NULL OR p.from_status <> 'awaiting_payment'
-				AND o.status = CASE p.from_status WHEN 'accepted' THEN 'paid' ELSE p.from_status END)
+			p.undoes IS NULL AND NOT p.woke_run AND COALESCE(p.from_status, '') <> 'awaiting_payment'
+				AND (o.paid_at IS NULL OR o.paid_kobo - p.amount_kobo >= COALESCE(o.deposit_kobo, o.total_kobo) OR c.from_status IS NULL
+					OR NOT c.woke_run AND c.from_status <> 'awaiting_payment' AND o.status = CASE c.from_status WHEN 'accepted' THEN 'paid' ELSE c.from_status END)
 		FROM storefront_order_payments p JOIN storefront_orders o ON o.id = p.order_id LEFT JOIN storefront_order_payments u ON u.undoes = p.id
+		LEFT JOIN LATERAL (`+completingSQL+`) c ON true
 		WHERE p.tenant_id = $1 AND p.order_id = $2 ORDER BY p.created_at, p.id`, tenant, order)
 	if err != nil {
 		return nil, err
@@ -495,11 +514,16 @@ func PaymentsOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, order uuid.UUI
 	return out, err
 }
 
+// completingSQL is the payment that last moved the order of p to paid.
+const completingSQL = `SELECT c.from_status, c.woke_run FROM storefront_order_payments c WHERE c.order_id = p.order_id AND c.undoes IS NULL AND c.from_status IS NOT NULL
+	ORDER BY c.created_at DESC, c.id DESC LIMIT 1`
+
 // UndoPayment undoes a payment counted towards an order (a wrong match):
 // its row stays, and a row naming it takes it out (moneylog.Parts.Undo).
-// When that payment moved the order to paid, the order goes back to unpaid
-// (received, or accepted) — refused when the order went on: its run was
-// started or woken by the payment, it was paid through its checkout page,
+// When an order paid by its parts has less than it asked for without that
+// one, whichever part it was, the order goes back to unpaid (received, or
+// accepted) — refused when the order went on: its run was started or woken
+// by the payment that completed it, it was paid through its checkout page,
 // or it has been decided since (completed, declined, refund due). It
 // returns the order and the entry the payment counted, to be matched
 // again.
@@ -513,9 +537,18 @@ func (o *Orders) UndoPayment(ctx context.Context, tx pgx.Tx, tenant, payment uui
 			return err
 		},
 		Decide: func(p moneylog.Part) (moneylog.Cols, error) {
+			// Its own row says whether its run went on with it; the order
+			// is reopened by the row that completed it, which may be
+			// another part's.
 			var woke bool
-			if err := tx.QueryRow(ctx, `SELECT from_status, woke_run FROM storefront_order_payments WHERE id = $1`, p.ID).Scan(&from, &woke); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT woke_run FROM storefront_order_payments WHERE id = $1`, p.ID).Scan(&woke); err != nil {
 				return nil, err
+			}
+			if !woke && ord.PaidAt != nil && ord.PaidKobo-p.AmountKobo < ord.Payable() {
+				if err := tx.QueryRow(ctx, `SELECT c.from_status, c.woke_run FROM storefront_order_payments p, LATERAL (`+completingSQL+`) c WHERE p.id = $1`, p.ID).
+					Scan(&from, &woke); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return nil, err
+				}
 			}
 			if woke {
 				return nil, fmt.Errorf("%w: %s went on with this payment (its workflow was started or told it was paid); cancel or refund the order instead", ErrDecision, ord.Reference)

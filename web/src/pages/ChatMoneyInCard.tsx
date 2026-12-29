@@ -277,6 +277,7 @@ export function MayBeFor({
               </b>
               <span className="tk-alert-line">
                 {x.customer} · {naira(x.due_kobo)} to pay
+                {(a.amount_kobo ?? 0) > x.due_kobo && x.due_kobo > 0 && `, ${naira((a.amount_kobo ?? 0) - x.due_kobo)} left to match`}
               </span>
             </span>
             {x.due_kobo === a.amount_kobo && <span className="tk-pill lime">Same amount</span>}

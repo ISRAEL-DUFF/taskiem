@@ -5409,6 +5409,16 @@
       "reviewed": true,
       "context": "Yes, match was pressed and the invoice is now paid in full"
     },
+    "wa.match.matched_order_part": {
+      "text": "Matched to order {number}. {due} is still to pay.",
+      "reviewed": true,
+      "context": "A payment was matched to a storefront order that is still not paid in full; {due} is what is left to pay"
+    },
+    "wa.match.left": {
+      "text": "{left} of this payment is left to match.",
+      "reviewed": true,
+      "context": "Follows the matched sentence when the payment was more than the invoice or order had left to pay; {left} is what is still to be matched"
+    },
     "wa.match.matched_part": {
       "text": "Matched to {number}. It is now part-paid ({due} still due).",
       "reviewed": true,
