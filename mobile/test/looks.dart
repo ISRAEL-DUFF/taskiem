@@ -107,16 +107,6 @@ Future<void> _store(WidgetTester t, String name) async {
   });
 }
 
-/// A screen drawn for the store only: with names made up for a page the
-/// whole world reads, where a test's own may be somebody's.
-Future<void> forStore(WidgetTester t, String name) async {
-  final shadows = debugDisableShadows;
-  debugDisableShadows = false;
-  await _settle(t);
-  await _store(t, name);
-  debugDisableShadows = shadows;
-}
-
 Future<void> _check(WidgetTester t, String name) async {
   await _store(t, name);
   final file = File('test/looks/$name.webp');

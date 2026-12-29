@@ -117,23 +117,40 @@ Signing). The upload key never goes in git (`key.properties`, `*.jks` and
    keyPassword=…
    ```
 
-   In CI the same four values come from `TASKIEM_UPLOAD_STORE_FILE`,
-   `TASKIEM_UPLOAD_STORE_PASSWORD`, `TASKIEM_UPLOAD_KEY_ALIAS` and
-   `TASKIEM_UPLOAD_KEY_PASSWORD`. Without them a release build is signed with
-   the debug key (a warning says so), which is fine on a phone and refused
-   by Play.
+   Without it a release build is signed with the debug key (a warning says
+   so), which is fine on a phone and refused by Play.
 
-3. **Build the bundle** for the production server, with a version code one
-   higher than the last one uploaded (Play refuses a code it has seen):
+3. **Build the bundle** for the production server, `https://app.taskiem.ng`,
+   with a version code higher than every one uploaded before (Play refuses a
+   code it has seen; the last is in [the listing's table](../docs/store/google-play/listing.md#releases)).
+
+   **In GitHub:** Actions › **mobile-release** › Run workflow, with the
+   version and the code. Somebody approves it, as a server release, and the
+   signed `.aab` is the run's artifact. It needs three secrets, set once in
+   the repository's **production** environment (Settings › Environments):
+
+   | Secret | What it is |
+   | --- | --- |
+   | `TASKIEM_UPLOAD_KEYSTORE` | The key file as text: `base64 < taskiem-upload.jks` (its whole output) |
+   | `TASKIEM_UPLOAD_STORE_PASSWORD` | The keystore's password |
+   | `TASKIEM_UPLOAD_KEY_PASSWORD` | The key's password (the same, unless you gave it another) |
+
+   **Or on your own computer:**
 
    ```sh
    flutter build appbundle --release \
-     --dart-define=TASKIEM_URL=https://<production host> \
-     --dart-define=TASKIEM_APP_VERSION=1.0.0 \
-     --build-name=1.0.0 --build-number=<version code>
+     --dart-define=TASKIEM_URL=https://app.taskiem.ng \
+     --dart-define=TASKIEM_APP_VERSION=1.0.1 \
+     --build-name=1.0.1 --build-number=<version code>
    ```
 
    It is at `build/app/outputs/bundle/release/app-release.aab`.
+
+   **Test builds stay on staging:** `flutter build apk --release` with no
+   `TASKIEM_URL` is for `staging.ispend.name.ng` (`lib/app/config.dart`), and
+   needs no upload key. Android keeps one app for each package name, and the
+   two have different keys: to go from the Play app to a test build on the
+   same phone, or back, uninstall the first.
 
 4. **After the first upload,** copy the **app signing** key's SHA-256 from
    Play Console (Test and release › App integrity) into the server's
