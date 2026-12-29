@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>About · Taskiem</title>
+<meta name="description" content="Taskiem is made for how Nigerian businesses already work: in the chat, with money that has to move carefully. What we hold to, and who we are.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+{{BASE}}{{CSS}}</style></head>
+<body>
+{{TOP}}<main>
+<section class="story pine" id="story"><div class="hold"><canvas id="ga" aria-hidden="true"></canvas>
+<div class="open"><h1>Built for how Nigerian businesses already work</h1><p>In the chat, with money that has to move carefully, and no time to learn complicated software.</p></div>
+<div class="beat"><h2>Your business is already in the chat</h2><p>Orders come in on WhatsApp. Customers pay by transfer and send a screenshot. Staff ask for money in a voice note.</p><p>Then someone copies it all into a notebook, chases the people who owe, and checks the bank app to see who really paid.</p></div>
+<div class="beat"><h2>Taskiem does that work</h2><p>It takes the order, checks the payment, moves the stock, sends the receipt and reminds the people who owe.</p><p>It pays your staff once you approve, and tells you how the day went.</p></div>
+<img class="flat" src="img/today.webp" alt=""></div></section>
+
+<section class="say"><p id="say">Money is where mistakes hurt most. So in Taskiem, nothing moves without your approval, and nothing is paid twice.</p></section>
+
+<section class="six" id="six"><div class="hold"><h2>Six things we don’t bend on</h2><canvas id="dr" aria-hidden="true"></canvas><ul id="sl"></ul></div></section>
+
+<section class="who" id="who"><div><h2>Who makes Taskiem</h2><p>Taskiem is the product. ISPEND DIGITAL SERVICES LIMITED is the company that builds it and runs it, from Abuja.</p><p>You say it “task-yem”.</p><div class="cta"><a class="btn dark" href="mailto:taskiemautomation@gmail.com">Write to us</a><a class="link" href="tel:+2348135645485">+234 813 564 5485</a></div></div>
+<div class="tilt" id="tilt"><div class="plate"><div>{{WORDREV}}</div><dl><div><dt>Company</dt><dd>ISPEND DIGITAL SERVICES LIMITED</dd></div><div><dt>Registered in Nigeria</dt><dd>RC 9602954</dd></div><div><dt>Office</dt><dd>Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria</dd></div></dl></div></div></section>
+</main>
+{{FOOT}}<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches,gl=document.documentElement.classList;
+{{COMMON}}if(still)gl.add('calm');
+const flat=()=>still||gl.contains('nogl'),through=e=>{const b=e.getBoundingClientRect();return Math.max(0,Math.min(1,-b.top/(b.height-innerHeight)))};
+// the opening: the words change as what is scattered comes together
+const story=$('#story'),beats=[$('.open'),...$$('.beat')],turn=()=>{if(flat())return;const p=through(story),n=p<.14?0:p<.55?1:2;beats.forEach((e,i)=>{e.classList.toggle('on',i===n);e.classList.toggle('was',i<n)})};
+addEventListener('scroll',turn,{passive:true});turn();
+if(!flat())try{TK.gather($('#ga'),{src:'img/today.webp',at:()=>through(story),still});$('#ga').addEventListener('webglcontextlost',lost)}catch(e){lost()}
+// the statement: each word lights as it is reached
+const line=$('#say');line.setAttribute('aria-label',line.textContent);line.innerHTML=line.textContent.split(' ').map(w=>`<span aria-hidden="true">${w}</span>`).join(' ');
+const ws=$$('#say span'),lit=()=>{const b=line.getBoundingClientRect(),p=still?1:(innerHeight*.86-b.top)/(innerHeight*.5+b.height*.5);ws.forEach((e,i)=>e.classList.toggle('on',p*ws.length>i))};addEventListener('scroll',lit,{passive:true});lit();
+// the six
+const six=[['Money moves once','Every payment is made exactly once, even when the network fails halfway.'],['You say yes','Money waits for your approval, and staff work within the limits you set.'],['Private by default','Customers’ details are sealed. Their phone numbers and emails are masked in any text the AI reads.'],['Chat first','Everything starts from a message. The app and the web are there when you want a bigger screen.'],['Plain words','No jargon to learn. Taskiem reads back what it will do before it does it.'],['Only what is true','This site says what Taskiem does today, not what it might do one day.']],sx=$('#six');
+$('#sl').innerHTML=six.map(x=>`<li><h3>${x[0]}</h3><p>${x[1]}</p></li>`).join('');
+const side=()=>{const f=through(sx)*(six.length-.35)-.3,i=Math.floor(f),u=Math.max(0,Math.min(1,(f-i-.45)/.55));return Math.max(0,Math.min(six.length-1,i+u*u*(3-2*u)))};
+near(sx,()=>{if(flat())return;try{TK.drum($('#dr'),{sides:six,at:side,still})}catch(e){lost()}},'900px');
+// the plate leans towards the pointer
+const tl=$('#tilt');if(!still&&matchMedia('(hover:hover)').matches){tl.onpointermove=e=>{const b=tl.getBoundingClientRect(),x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;tl.style.cssText=`--ry:${x*16}deg;--rx:${-y*12}deg;--gx:${x*100+50}%;--gy:${y*100+50}%`};tl.onpointerleave=()=>tl.style.cssText=''}
+}
+</script></body></html>

@@ -1,7 +1,8 @@
 // The 3D parts of the page: the stage (an arc of phones at the opening, then one
 // for each chapter), the chats, the path a sale takes, the gate a payment waits
 // at, the school's gate, the report card, the wall of phones, the vault, the record
-// that breaks when it is changed, and the mark. Built into ../stage.js by `node build.mjs`.
+// that breaks when it is changed, the scraps that gather into a phone, the drum of
+// promises, and the mark. Built into ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
 const W = 1, H = 2.105, R = 0.163;
@@ -470,6 +471,76 @@ export function chain(canvas, { rows, at: hit, bad, still }) {
   });
   const links = rows.slice(1).map(() => [0, 1].map(() => { const m = new T.Mesh(oval, new T.MeshStandardMaterial({ color: 0xc9d3cd, metalness: 1, roughness: 0.24, envMap: o.scene.environment, envMapIntensity: 0.9 })); all.add(m); return m; }));
   const warm = glowing(softly([[0, '#f0913c'], [0.4, '#f0913c55'], [1, '#f0913c00']])); warm.renderOrder = -5; o.scene.add(warm, all);
+  o.start(); return o;
+}
+
+// What a business runs on today, scattered: chats, a bank alert, a voice note, a
+// notebook, a sheet, a till slip. at() from 0 to 1 draws them in: around the
+// words, then circling the place of the phone, then into it.
+export function gather(canvas, { src, at, still }) {
+  let p = at(), beat = 0;
+  const o = set(canvas, still, () => {
+    const { mx, my, wide, t } = o, to = at(); p += (to - p) * (still ? 1 : o.ease(7)); o.view(6.2); const { vw, vh } = o;
+    const px = wide ? vw * 0.215 : 0, py = wide ? 0 : -vh * 0.17, ps = Math.min(1.02, vh * (wide ? 0.8 : 0.6) / H), ring = ss(0.05, 0.36, p); let hit = 0;
+    scraps.forEach((g, i) => {
+      const u = g.userData, q = ss(0.5 + i * 0.026, 0.72 + i * 0.026, p), a = u.a + t * 0.09 + p * 1.6 + q * 2.4, r = (1 - q) * (1 - q);
+      const [sx, sy] = wide ? u.wide : u.thin, x0 = sx * vw, y0 = sy * vh, x1 = px + Math.cos(a) * (wide ? Math.min(1.12, vw * 0.21) : vw * 0.3) * r, y1 = py + Math.sin(a) * (wide ? 0.98 : vh * 0.19) * r;
+      const s = (wide ? Math.min(0.76, vw / 6.9) : 0.47) * mix(1, 0.84, ring) * mix(1, 0.12, q);
+      g.position.set(mix(x0, x1, ring) + mx * u.z * 0.05, mix(y0, y1, ring) + Math.sin(t * 0.6 + i * 1.7) * 0.03 - my * u.z * 0.04, mix(u.z * 0.35, Math.sin(a) * -0.5 + 0.2, ring)); g.scale.setScalar(s);
+      g.rotation.set(Math.sin(t * 0.4 + i) * 0.07 - 0.04, u.ry * (1 - ring * 0.4) + Math.sin(t * 0.35 + i * 2) * 0.09 + q * 2.2, u.rz * (1 - ring * 0.5) + Math.sin(t * 0.5 + i) * 0.03);
+      u.m.opacity = 1 - ss(0.82, 1, q); g.visible = q < 0.995; hit += Math.max(0, 1 - Math.abs(q - 0.9) * 9);
+    });
+    beat += (Math.min(1, hit) - beat) * (still ? 1 : o.ease(6)); const come = ss(0.4, 0.62, p);
+    phone.position.set(px, py + (1 - come) * -vh * 0.95 + Math.sin(t * 0.7) * 0.015, -0.05); phone.rotation.set(0.02 - my * 0.05, (wide ? -0.24 : -0.08) + mx * 0.12 + (1 - come) * 0.7, 0.02); phone.scale.setScalar(ps * (1 + beat * 0.012)); o.show(phone, come, 1, 0.16);
+    halo.position.set(px, py, -0.9); halo.scale.set((wide ? 4.4 : 2.7) + beat * 0.7, (wide ? 4.4 : 3) + beat * 0.7, 1); halo.material.opacity = ring * 0.22 + come * 0.28 + beat * 0.35;
+  });
+  const card = (w, h, draw, bend = 0) => {
+    const k = 420, c = document.createElement('canvas'); c.width = w * k; c.height = h * k; const x = c.getContext('2d'), map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+    const go = () => { x.clearRect(0, 0, c.width, c.height); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; draw(x, c.width, c.height); map.needsUpdate = true; o.go(); }; go(); document.fonts?.ready.then(go);
+    const geo = new T.PlaneGeometry(w, h, 1, 24), v = geo.attributes.position; if (bend) for (let i = 0; i < v.count; i++) v.setZ(i, Math.pow(v.getY(i) / h, 2) * bend);
+    const m = new T.MeshBasicMaterial({ map, transparent: true, side: T.DoubleSide, toneMapped: false, alphaTest: 0.02 }), g = new T.Mesh(geo, m); g.userData.m = m; return g;
+  };
+  const F = 'Inter, sans-serif', box = (x, w, h, r, fill, X = 0, Y = 0) => { x.beginPath(); x.roundRect(X, Y, w, h, r); x.fillStyle = fill; x.fill(); }, say = (x, t, X, Y, font, fill, al = 'left') => { x.font = font; x.fillStyle = fill; x.textAlign = al; x.fillText(t, X, Y); };
+  const bubble = (lines, time, mine) => card(1.5, 0.3 + lines.length * 0.15, (x, w, h) => { box(x, w, h, 46, mine ? '#d9fdd3' : '#ffffff'); lines.forEach((l, i) => say(x, l, 40, 82 + i * 62, '400 45px ' + F, '#101613')); say(x, time, w - 36, h - 30, '400 30px ' + F, '#6b776f', 'right'); });
+  const hand = '600 54px Caveat, cursive', items = [
+    [bubble(['Good evening. Pls I need', '3 crates of Coke tomorrow'], '19:42', 0), [-0.35, 0.25], [-0.24, -0.12], 0.9, 0.3, -0.07],
+    [card(1.55, 0.52, (x, w, h) => { box(x, w, h, 52, '#f4f6f4'); box(x, 104, 104, 28, '#0f4c81', 36, 36); say(x, '₦', 88, 110, '600 62px ' + F, '#fff', 'center'); say(x, 'Bank alert', 170, 78, '600 40px ' + F, '#101613'); say(x, 'now', w - 40, 78, '400 32px ' + F, '#6b776f', 'right'); say(x, 'Credit: ₦22,300.00', 170, 130, '400 42px ' + F, '#101613'); say(x, 'From TUNDE ADEYEMI', 170, 182, '400 36px ' + F, '#56625b'); }), [0.352, 0.25], [0.24, -0.08], 0.5, -0.32, 0.06],
+    [card(1.4, 0.34, (x, w, h) => { box(x, w, h, 70, '#ffffff'); x.fillStyle = '#25a35a'; x.beginPath(); x.arc(72, h / 2, 42, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.moveTo(60, h / 2 - 20); x.lineTo(60, h / 2 + 20); x.lineTo(92, h / 2); x.fill(); for (let i = 0; i < 34; i++) { const a = 10 + Math.abs(Math.sin(i * 1.7) * Math.sin(i * 0.45 + 0.6)) * 66; box(x, 6, a, 3, i < 12 ? '#25a35a' : '#b9c4bd', 142 + i * 10.6, h / 2 - a / 2); } say(x, '0:14', w - 34, h / 2 + 12, '400 32px ' + F, '#6b776f', 'right'); }), [-0.37, -0.02], [-0.02, -0.29], 0.2, 0.26, 0.05],
+    [card(1.16, 1.42, (x, w, h) => { box(x, w, h, 14, '#fbf7ea'); x.fillStyle = '#e7b3ab'; x.fillRect(82, 0, 3, h); for (let i = 0; i < 8; i++) { x.fillStyle = '#c9d6e2'; x.fillRect(0, 104 + i * 66, w, 2.500); } [['Mama Tunde', '4,500'], ['Musa', '12,000'], ['Bola', '3,200'], ['Rice 2 bags', '?'], ['Sister Ngozi', '7,000'], ['Total', '26,700?']].forEach((l, i) => { say(x, l[0], 102, 154 + i * 66, hand, '#1d3a7a'); say(x, l[1], w - 28, 154 + i * 66, hand, '#1d3a7a', 'right'); }); x.strokeStyle = '#1d3a7a'; x.lineWidth = 5; x.lineCap = 'round'; x.beginPath(); x.moveTo(96, 266); x.quadraticCurveTo(w / 2, 254, w - 20, 270); x.stroke(); }, 0.32), [-0.4, -0.3], [-0.3, -0.3], 0.75, 0.42, 0.11],
+    [card(1.6, 0.9, (x, w, h) => { box(x, w, h, 18, '#ffffff'); box(x, w, 56, 18, '#e9eeea'); x.fillStyle = '#e9eeea'; x.fillRect(0, 30, w, 30); x.fillRect(0, 0, 62, h); x.fillStyle = '#d3dbd5'; for (let i = 1; i < 7; i++) x.fillRect(0, i * 56, w, 2); for (const c of [62, 290, 460, 600]) x.fillRect(c, 0, 2, h); ['A', 'B', 'C'].forEach((l, i) => say(x, l, [176, 375, 530][i], 40, '500 30px ' + F, '#6b776f', 'center')); [['Item', 'In', 'Left'], ['Coke', '48', '4'], ['Rice', '20', '#REF!'], ['Milo', '36', '11'], ['Garri', '15', ''], ['', '', '']].forEach((r, i) => { say(x, String(i + 1), 32, 97 + i * 56, '400 28px ' + F, '#6b776f', 'center'); r.forEach((v, j) => say(x, v, [80, 308, 478][j], 97 + i * 56, (i ? '400' : '600') + ' 32px ' + F, v === '#REF!' ? '#b3261e' : '#101613')); }); }), [0.12, -0.36], [0.08, -0.4], 0.1, -0.12, -0.05],
+    [bubble(['Pls have you seen', 'my transfer?'], '20:05', 0), [0.36, -0.03], [0.05, -0.18], 0.8, -0.3, -0.06],
+    [card(0.8, 1.3, (x, w, h) => { x.fillStyle = '#fdfdfb'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(w, h - 14); for (let i = 0; i <= 14; i++) x.lineTo(w - i * w / 14, h - (i % 2 ? 0 : 14)); x.fill(); const M = 'ui-monospace, Menlo, monospace'; say(x, 'POS SLIP', w / 2, 76, '600 38px ' + M, '#26302b', 'center'); [['AMOUNT', '15,000'], ['FEE', '75'], ['TIME', '18:31']].forEach((l, i) => { say(x, l[0], 30, 156 + i * 54, '400 32px ' + M, '#26302b'); say(x, l[1], w - 30, 156 + i * 54, '400 32px ' + M, '#26302b', 'right'); }); x.fillStyle = '#9aa69f'; for (let i = 0; i < 24; i++) x.fillRect(30 + i * 11.7, 306, 6, 2.500); say(x, 'APPROVED', w / 2, 366, '600 40px ' + M, '#26302b', 'center'); say(x, 'who was this?', w / 2, 456, '600 54px Caveat, cursive', '#b3261e', 'center'); }, 0.28), [0.4, -0.32], [0.36, -0.3], 0.6, -0.36, 0.1],
+    [bubble(['Oga, abeg send', '₦5,000 for fuel'], '08:10', 0), [-0.15, -0.35], [-0.2, -0.46], 0.35, 0.16, 0.04]];
+  const scraps = items.map(([g, wide, thin, z, ry, rz], i) => { Object.assign(g.userData, { wide, thin, z, ry, rz, a: i / items.length * Math.PI * 2 + 0.4 }); g.renderOrder = 2; o.scene.add(g); return g; });
+  const phone = phoneKit(o.scene.environment)(), halo = glowing(softly([[0, '#a5ecc4'], [0.35, '#4fb88a70'], [1, '#2f8a6000']])); halo.renderOrder = -5; phone.renderOrder = 1; o.scene.add(halo, phone); o.load(phone, src);
+  o.start(); return o;
+}
+
+// Six promises on the six sides of a steel drum. at() from 0 to 5 is the side in front.
+export function drum(canvas, { sides, at, still }) {
+  const wideNow = innerWidth > 900, WD = wideNow ? 5.1 : 1.72, SD = wideNow ? 1.62 : 1.5, AP = SD * Math.sqrt(3) / 2, STEP = Math.PI / 3; let r = at();
+  const o = set(canvas, still, () => {
+    const { mx, my, t } = o, to = at(); r += (to - r) * (still ? 1 : o.ease(8)); o.view(8.2); const { vw, vh } = o, front = (8.2 - AP) / 8.2, s = Math.min(vw * (wideNow ? 0.86 : 0.88) * front / WD, vh * 0.98 / (SD * 1.42));
+    all.scale.setScalar(s); all.position.set(0, Math.sin(t * 0.6) * 0.012, (1 - s) * AP); all.rotation.set(-0.02 - my * 0.03, mx * 0.05 + Math.sin(t * 0.35) * 0.012, 0); roll.rotation.x = -r * STEP;
+    faces.forEach((f, i) => { const c = Math.cos((i - r) * STEP); f.words.opacity = Math.pow(clamp(c), 2.2); f.skin.color.setScalar(0.34 + clamp(c) * 0.66); });
+    halo.scale.set(WD * s * 1.5, SD * s * 2.7, 1); halo.position.z = -1.6;
+  });
+  const all = new T.Group(), roll = new T.Group(), std = (color, metalness, roughness, k) => new T.MeshStandardMaterial({ color, metalness, roughness, envMap: o.scene.environment, envMapIntensity: k }); all.add(roll);
+  const steel = std(0xb4c1b8, 1, 0.28, 0.9), pc = document.createElement('canvas'), pg = Object.assign(pc, { width: 1024, height: 320 }).getContext('2d'), wash = pg.createLinearGradient(0, 0, 900, 320), shine = pg.createRadialGradient(860, 0, 0, 860, 0, 520), pine = new T.CanvasTexture(pc); pine.colorSpace = T.SRGBColorSpace;
+  [[0, '#1f6f54'], [0.5, '#124a38'], [1, '#0b3327']].forEach(([a, b]) => wash.addColorStop(a, b)); [[0, '#7fe0b055'], [1, '#7fe0b000']].forEach(([a, b]) => shine.addColorStop(a, b)); for (const f of [wash, shine]) { pg.fillStyle = f; pg.fillRect(0, 0, 1024, 320); }
+  const faces = sides.map((x, i) => {
+    const g = new T.Group(); g.rotation.x = i * STEP; roll.add(g); const skin = new T.MeshBasicMaterial({ map: pine, toneMapped: false }), a = new T.Mesh(new T.PlaneGeometry(WD, SD - 0.03), skin); a.position.z = AP; g.add(a);
+    const k = wideNow ? 420 : 560, c = document.createElement('canvas'); c.width = WD * k; c.height = SD * k; const y = c.getContext('2d'), map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+    const wrap = (txt, X, Y, lh, max) => { let l = ''; for (const w of txt.split(' ')) { if (l && y.measureText(l + ' ' + w).width > max) { y.fillText(l, X, Y); Y += lh; l = w; } else l = l ? l + ' ' + w : w; } y.fillText(l, X, Y); return Y + lh; };
+    const go = () => {
+      y.clearRect(0, 0, c.width, c.height); y.textBaseline = 'alphabetic'; const X = wideNow ? 150 : 76; y.fillStyle = '#ffffff'; y.font = `500 ${wideNow ? 160 : 122}px Geologica, sans-serif`; y.letterSpacing = wideNow ? '-6px' : '-4px';
+      const n = wrap(x[0], X, wideNow ? 330 : 250, wideNow ? 180 : 124, c.width - X * 1.6); y.letterSpacing = '0px'; y.fillStyle = '#cfe3d7'; y.font = `400 ${wideNow ? 57 : 52}px Inter, sans-serif`; wrap(x[1], X, wideNow ? 446 : n + 16, wideNow ? 80 : 76, wideNow ? 1560 : c.width - X * 1.8); map.needsUpdate = true; o.go();
+    }; go(); document.fonts?.ready.then(go);
+    const words = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false }), b = new T.Mesh(new T.PlaneGeometry(WD, SD), words); b.position.z = AP + 0.004; g.add(b);
+    const e = new T.Mesh(new T.CylinderGeometry(0.016, 0.016, WD + 0.05, 16).rotateZ(Math.PI / 2), steel); e.position.set(0, SD / 2, AP); g.add(e); return { words, skin };
+  });
+  for (const d of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(SD * 1.02, SD * 1.02, 0.06, 6).rotateZ(Math.PI / 2), steel); m.position.x = d * (WD / 2 + 0.03); m.rotation.x = Math.PI / 2; roll.add(m); const l = new T.Mesh(new T.CylinderGeometry(SD * 1.012, SD * 1.012, 0.007, 6).rotateZ(Math.PI / 2), new T.MeshBasicMaterial({ color: 0xc8f169, toneMapped: false })); l.position.x = d * (WD / 2 - 0.05); l.rotation.x = Math.PI / 2; roll.add(l); }
+  const halo = glowing(softly([[0, '#5fae7a88'], [0.5, '#2f7a4a40'], [1, '#2f7a4a00']])); halo.renderOrder = -5; const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-2, 4, 5); o.scene.add(halo, all, sun);
   o.start(); return o;
 }
 
