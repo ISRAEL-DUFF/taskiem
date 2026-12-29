@@ -712,6 +712,100 @@ tests:
   name: WhatsApp goes down and it pages; Telegram down is a ticket, as is a texts
     provider whose money runs out
 - alert_rule_test:
+  - alertname: TaskiemOrdersStuck
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemOrdersStuck
+    eval_time: 20m
+    exp_alerts:
+    - exp_annotations:
+        description: 'Orders placed on businesses'' pages, or forms filled in, have
+          waited over 10 minutes to be taken in: the customers have had no answer.
+          Stuck work in the staff console says whose, and since when.'
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemordersstuck
+        summary: Orders or forms are not taken in
+      exp_labels:
+        kind: orders
+        severity: page
+  - alertname: TaskiemWorkStuck
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemWorkStuck
+    eval_time: 30m
+    exp_alerts:
+    - exp_annotations:
+        description: Emails to businesses are not taken in, copies between linked
+          businesses fail again and again, files of deleted forms are not deleted,
+          data table keys are not renewed, or something sent to a business could not
+          be read. Stuck work in the staff console says whose, and since when.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemworkstuck
+        summary: Work has waited too long
+      exp_labels:
+        kind: bill_copies
+        severity: ticket
+  input_series:
+  - series: taskiem_stuck_work{kind="orders",alarm="page",instance="a"}
+    values: 0x10 3x40
+  - series: taskiem_stuck_work{kind="bill_copies",alarm="ticket",instance="a"}
+    values: 0x10 1x40
+  - series: taskiem_stuck_work{kind="webhooks",alarm="none",instance="a"}
+    values: 2x50
+  interval: 1m
+  name: orders wait and it pages, copies that wait are a ticket, and a webhook that
+    is lost is neither
+- alert_rule_test:
+  - alertname: TaskiemServiceFailing
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemServiceFailing
+    eval_time: 20m
+    exp_alerts:
+    - exp_annotations:
+        description: Most calls to a service that businesses connect, for more than
+          one of them, got no answer in the last hour. Connected services in the staff
+          console says which, since when, and how it fails.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemservicefailing
+        summary: A connected service does not answer
+      exp_labels:
+        connector: paystack
+        severity: ticket
+  - alertname: TaskiemServerKeyFailing
+    eval_time: 15m
+    exp_alerts:
+    - exp_annotations:
+        description: The key that seals every secret does not open them, the Xenibase
+          key for data tables is refused, or one of the two, or the model that hears
+          voice notes, ends within a week. Connected services in the staff console
+          says which.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyfailing
+        summary: One of the server's own keys does not work, or ends within a week
+      exp_labels:
+        key: root_key
+        severity: page
+  - alertname: TaskiemServerKeyEnds
+    eval_time: 30m
+    exp_alerts:
+    - exp_annotations:
+        description: The Xenibase key for data tables, or the model that hears voice
+          notes, ends within a month and is to be replaced before. Connected services
+          in the staff console says which, and when.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyends
+        summary: One of the server's own keys ends within a month
+      exp_labels:
+        key: data_tables
+        severity: ticket
+  input_series:
+  - series: taskiem_service_failing{connector="paystack",instance="a"}
+    values: 0x10 1x40
+  - series: taskiem_service_failing{connector="gmail",instance="a"}
+    values: "0x50"
+  - series: taskiem_server_key_trouble{key="root_key",urgent="yes",instance="a"}
+    values: 0x10 1x40
+  - series: taskiem_server_key_trouble{key="data_tables",urgent="no",instance="a"}
+    values: 0x10 1x40
+  interval: 1m
+  name: a connected service stops answering, and the server's own keys fail or end
+- alert_rule_test:
   - alertname: TaskiemPeopleStorageLarge
     eval_time: 20h
     exp_alerts: []

@@ -19,18 +19,20 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 const alarmsUsage = `usage:
   taskiem alarms
       the money alarms nobody has dealt with, the background jobs, the queues behind,
-      and the message channels that fail
+      the message channels and connected services that fail, and work that waits too long
   taskiem alarms close ID --note HOW
       one was dealt with: say how (audited), and its alarm goes
   taskiem alarms check
       a line for each kind of money alarm, job that stopped, queue behind, message channel
-      that fails, and one for data requests due within a week; nothing when there is none (the server's own check)
-What to do about each: docs/runbooks/money-alarms.md, docs/runbooks/background-jobs.md`
+      or connected service that fails, kind of work that waits too long and key of the server's
+      that fails or ends soon, and one for data requests due within a week; nothing when there is none (the server's own check)
+What to do about each: docs/runbooks/money-alarms.md, docs/runbooks/background-jobs.md, docs/runbooks/stuck-work.md`
 
 // alarmsCmd is an engineer's view of the money alarms (engine/moneywatch).
 func alarmsCmd(ctx context.Context, args []string, stdout io.Writer) error {
@@ -71,11 +73,12 @@ func parseAlarms(args []string) (func(context.Context, *pgxpool.Pool, io.Writer)
 			queues, err3 := jobwatch.Queues(ctx, pool)
 			old, err4 := oldRunProblems(ctx, pool, jobs)
 			channels, err6 := channelwatch.States(ctx, pool)
+			stuck, err7 := stuckProblems(ctx, pool)
 			due, err5 := api.DataRequestProblems(ctx, pool)
-			for _, l := range slices.Concat(jobwatch.Problems(jobs), jobwatch.QueueProblems(queues), channelwatch.Problems(channels), old, due) {
+			for _, l := range slices.Concat(jobwatch.Problems(jobs), jobwatch.QueueProblems(queues), channelwatch.Problems(channels), stuck, old, due) {
 				fmt.Fprintln(w, l)
 			}
-			return errors.Join(err, err2, err3, err4, err5, err6)
+			return errors.Join(err, err2, err3, err4, err5, err6, err7)
 		}, nil
 	case len(args) < 2 || args[0] != "close":
 		return nil, usage
@@ -142,8 +145,24 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 	fmt.Fprintln(w)
 	if len(jobs) == 0 {
 		fmt.Fprintln(w, "No background job has run here yet.")
-		return nil
+	} else if err := printJobs(w, jobs); err != nil {
+		return err
 	}
+	channels, err := channelwatch.States(ctx, pool)
+	if err != nil {
+		return err
+	}
+	stuck, err := stuckProblems(ctx, pool)
+	if err != nil {
+		return err
+	}
+	for _, l := range slices.Concat(jobwatch.QueueProblems(queues), channelwatch.Problems(channels), stuck) {
+		fmt.Fprintln(w, l)
+	}
+	return nil
+}
+
+func printJobs(w io.Writer, jobs []jobwatch.State) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	fmt.Fprintln(tw, "JOB\tNOW\tLAST ROUND\tWHAT IT DOES")
 	for _, j := range jobs {
@@ -166,14 +185,25 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			fmt.Fprintf(w, "%s could not finish: %s\n", j.Name, j.Error)
 		}
 	}
-	channels, err := channelwatch.States(ctx, pool)
-	if err != nil {
-		return err
-	}
-	for _, l := range slices.Concat(jobwatch.QueueProblems(queues), channelwatch.Problems(channels)) {
-		fmt.Fprintln(w, l)
-	}
 	return nil
+}
+
+// stuckProblems says what work waits too long, which connected services do
+// not answer, and which of the server's own keys fail or end soon.
+func stuckProblems(ctx context.Context, pool *pgxpool.Pool) ([]string, error) {
+	counts, err := stuckwatch.Counts(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	services, err := stuckwatch.Services(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := stuckwatch.Keys(ctx, pool)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(stuckwatch.KeyProblems(keys), stuckwatch.Problems(counts), stuckwatch.ServiceProblems(services)), nil
 }
 
 // oldRunProblems says that old runs are not deleted in time, where they are

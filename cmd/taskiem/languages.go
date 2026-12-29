@@ -74,12 +74,14 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 	if err != nil {
 		return nil, nil, err
 	}
+	var ends *time.Time
 	if c.Voice.Provider == "openai" && voice.AtOpenAI(c.Voice.BaseURL) && voice.OpenAIEnds(c.Voice.Model) {
 		log.Warn("OpenAI turns this transcription model off on 26 February 2027: choose another (TASKIEM_TRANSCRIBE_MODEL)", "model", c.Voice.Model)
+		ends = &voice.OpenAIEndsOn
 	}
 	log.Info("voice-note transcription on (beta)", "provider", o.Name(), "host", o.Host(), "model", c.Voice.Model,
 		"max_seconds", int(c.Voice.Limits.MaxDuration/time.Second), "retention", c.Voice.Retention.String())
-	return ls, &api.VoiceSettings{Provider: o, Limits: c.Voice.Limits, Retention: c.Voice.Retention}, nil
+	return ls, &api.VoiceSettings{Provider: o, Limits: c.Voice.Limits, Retention: c.Voice.Retention, Model: c.Voice.Model, Ends: ends}, nil
 }
 
 // speechProvider is the speech service of c, through the egress guard to

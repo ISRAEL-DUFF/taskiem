@@ -142,6 +142,9 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /health/templates":                ops.HealthView,
 	"POST /health/templates/check":         ops.HealthManage,
 	"POST /health/templates/{name}/submit": ops.HealthManage,
+	"GET /health/stuck":                    ops.HealthView,
+	"POST /health/stuck/{kind}/{id}/again": ops.HealthManage,
+	"GET /health/services":                 ops.HealthView, // why a key fails, for HealthManage
 
 	"GET /records":                   ops.MoneyAlarms,
 	"POST /records/check":            ops.MoneyAlarms,

@@ -712,6 +712,64 @@ export interface OpsJobs {
   grafana_url: string;
 }
 
+/** Work that waits too long, of one kind (api/ops_stuck.go). */
+export interface OpsStuckKind {
+  kind: string;
+  /** What waits, in words that follow a number. */
+  one: string;
+  more: string;
+  alarm: "page" | "ticket" | "none";
+  again: boolean;
+  count: number;
+  oldest_at: string | null;
+  businesses: number;
+  list: OpsStuckBusiness[];
+}
+
+export interface OpsStuckBusiness {
+  tenant_id: string;
+  /** Null: a person's own space. */
+  business: string | null;
+  count: number;
+  oldest_at: string | null;
+  services: string[];
+  fault: OpsFault | null;
+}
+
+/** How a service that businesses connect answers. */
+export interface OpsService {
+  connector: string;
+  name: string;
+  state: "ok" | "look" | "failing" | "quiet";
+  /** In the last hour. */
+  ok: number;
+  refused: number;
+  failed: number;
+  businesses: number;
+  day_ok: number;
+  day_refused: number;
+  day_failed: number;
+  last_ok_at: string | null;
+  last_failed_at: string | null;
+  failing_since: string | null;
+  fault: string | null;
+}
+
+/** One of the server's own keys or models, never its value. */
+export interface OpsPlatformKey {
+  key: string;
+  label: string;
+  down: boolean;
+  bad: boolean;
+  warns: boolean;
+  note?: string;
+  checked_at: string;
+  ok_at: string | null;
+  bad_since: string | null;
+  ends_at: string | null;
+  error?: string;
+}
+
 /** One of the services that carry messages (api/ops_channels.go). */
 export interface OpsChannel {
   channel: string;

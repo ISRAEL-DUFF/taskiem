@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // Token renewal. Xenibase tokens expire (a year at most), so the
@@ -33,11 +34,13 @@ const TokenAlert = "data_tables_token" //nolint:gosec // an alert kind, not a to
 func (s *Service) RunRenewals(ctx context.Context) error {
 	if !s.Available() {
 		s.log().Info("data tables: no platform Xenibase configured; token renewal is off")
+		stuckwatch.Gone(ctx, s.Pool, s.log(), stuckwatch.DataTables)
 		<-ctx.Done()
 		return nil
 	}
 	jobwatch.Began(ctx, s.Pool, s.log(), jobwatch.TableKeys)
 	for {
+		s.checkPlatform(ctx)
 		err := s.RenewTick(ctx)
 		if err != nil && ctx.Err() == nil {
 			s.log().Error("data tables: token renewal", "err", pii.Redact(err.Error()))
@@ -49,6 +52,30 @@ func (s *Service) RunRenewals(ctx context.Context) error {
 		case <-time.After(RenewEvery):
 		}
 	}
+}
+
+// checkPlatform asks whether the platform's own token works, and until when:
+// staff are told a month before it ends (Connected services in the staff
+// console), since no other can be made from it then.
+func (s *Service) checkPlatform(ctx context.Context) {
+	c, err := s.platform("platform")
+	var ends time.Time
+	if err == nil {
+		if ends, err = c.tokenExpiry(ctx); err != nil {
+			// Once more before it counts: the next look is hours away.
+			if ends, err = c.tokenExpiry(ctx); err != nil {
+				stuckwatch.Checked(ctx, s.Pool, s.log(), stuckwatch.DataTables, err, nil, "")
+			}
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	var at *time.Time
+	if !ends.IsZero() {
+		at = &ends
+	}
+	stuckwatch.Checked(ctx, s.Pool, s.log(), stuckwatch.DataTables, err, at, "")
 }
 
 // RenewTick renews every token due now and returns how many it renewed.

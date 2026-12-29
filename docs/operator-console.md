@@ -218,6 +218,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.channel.off` | The channel's name |
 | `ops.whatsapp.stop` | the tenant id |
 | `ops.template.submit` | the template's name, or `all` |
+| `ops.stuck.again` | `<kind>/<tenant id>` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.tenant.owner_stop` | the tenant id |
@@ -734,6 +735,24 @@ WhatsApp takes a message to someone who has not written in 24 hours only as a [t
 - **submits** one that Meta does not have, or all of them (a reason and a passkey; `ops.template.submit`).
 
 One that Meta has is changed in WhatsApp Manager. The words of the templates are in the code, never written here. A business's own number has its own templates, which the business submits in its Channels page.
+
+## Stuck work
+
+What Taskiem should have done by now for a business and has not: orders and forms not taken in, bills and orders not copied between businesses, files of deleted forms not deleted, webhooks that are lost, data tables, and businesses' own keys. Each has a count, how long the oldest has waited, whose it is, and the kind of what went wrong. What is in them is never shown. Everyone with platform health sees it.
+
+- What waits because of us raises an alarm by itself. What is most often the business's own, such as a connection that ended, is only shown here.
+- **It is tried again by itself.** An Engineer or an Owner can have it done now (a reason and a passkey; `ops.stuck.again` in the record, and `stuck.again` in the business's own audit log). Nothing in it is changed.
+- **Could not be read** lists what was dropped, because the key it was sealed with did not open it. It cannot be got back: tell the business.
+
+## Connected services
+
+How the services that businesses connect answer, such as Paystack or Gmail: calls that were answered, refused, or got no answer, across every business and never whose. One that fails for more than one business raises an alarm. Counted from workflows' steps and from asking for news, for 7 days.
+
+It also has **what the server runs on**: the key that seals every secret, the Xenibase key for data tables, and the model that hears voice notes, each with the day it ends, and an alarm a month before. Their values are never shown; what a failing one answered is for an Engineer or an Owner.
+
+**Voice** has which languages are on, and which model listens.
+
+What to do about each: [the runbook](runbooks/stuck-work.md). In code: [`engine/stuckwatch`](../engine/stuckwatch/stuckwatch.go), [`api/ops_stuck.go`](../api/ops_stuck.go), [migration 02260](../engine/db/migrations/02260_stuck_work.sql).
 
 ## Payouts on hold
 

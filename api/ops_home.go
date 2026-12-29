@@ -14,6 +14,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/status"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/totals"
 )
 
@@ -268,6 +269,41 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			add(c)
+			counts, err := stuckwatch.Counts(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			st := opsNeed{Key: "stuck"}
+			for _, x := range counts {
+				if x.N > 0 && x.Alarm != stuckwatch.None {
+					if st.Count += x.N; x.Oldest != nil && (st.Oldest == nil || x.Oldest.Before(*st.Oldest)) {
+						st.Oldest = x.Oldest
+					}
+				}
+			}
+			add(st)
+			services, err := stuckwatch.Services(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			sv := opsNeed{Key: "services"}
+			for _, x := range services {
+				if x.Failing() {
+					sv.Count++
+				}
+			}
+			add(sv)
+			keys, err := stuckwatch.Keys(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			ky := opsNeed{Key: "server_keys"}
+			for _, x := range keys {
+				if x.Bad || x.Warns {
+					ky.Count++
+				}
+			}
+			add(ky)
 			// People's details are kept past their time.
 			if slices.ContainsFunc(jobs, func(j jobwatch.State) bool { return j.Name == jobwatch.RunCleanUp && j.Off == nil }) {
 				old, err := jobwatch.OldRuns(ctx, s.Store.Pool)

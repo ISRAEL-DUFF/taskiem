@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/spend"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -393,6 +394,7 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		done, err := s.mirrorInvoice(ctx, d.seller, d.invoice)
 		if err != nil {
 			s.Logger.Warn("links: mirroring an invoice", "tenant", d.seller, "invoice", d.invoice, "err", err)
+			s.copyFailed(ctx, d.seller, `UPDATE link_mirrors_due SET last_error = $1, failing_since = `+failingSince+` WHERE tenant_id = $2 AND invoice_id = $3`, err, d.seller, d.invoice)
 			continue
 		}
 		if done {
@@ -400,6 +402,21 @@ func (s *Server) LinkMirrorTick(ctx context.Context) (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// failingSince is when a copy began to fail: one put back to be made again
+// begins anew.
+const failingSince = `CASE WHEN tries <= 1 THEN now() ELSE COALESCE(failing_since, now()) END`
+
+// copyFailed keeps why a copy between businesses could not be made, on what
+// is still due: staff see its kind (Stuck work).
+func (s *Server) copyFailed(ctx context.Context, tenant uuid.UUID, sql string, cause error, args ...any) {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, sql, append([]any{stuckwatch.Words(cause)}, args...)...)
+		return err
+	}); err != nil && ctx.Err() == nil {
+		s.Logger.Warn("links: writing down why a copy failed", "tenant", tenant, "err", err)
+	}
 }
 
 // mirrorInvoice writes one invoice's bill: in the seller's scope it reads

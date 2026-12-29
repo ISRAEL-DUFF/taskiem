@@ -239,6 +239,36 @@ var Alerts = []Alert{
 		Expr:        `max by (channel) (taskiem_channel_warns) > 0`,
 	},
 	{
+		Name: "TaskiemOrdersStuck", Severity: "page", For: "5m",
+		Summary:     "Orders or forms are not taken in",
+		Description: "Orders placed on businesses' pages, or forms filled in, have waited over 10 minutes to be taken in: the customers have had no answer. Stuck work in the staff console says whose, and since when.",
+		Expr:        `max by (kind) (taskiem_stuck_work{alarm="page"}) > 0`,
+	},
+	{
+		Name: "TaskiemWorkStuck", Severity: "ticket", For: "10m",
+		Summary:     "Work has waited too long",
+		Description: "Emails to businesses are not taken in, copies between linked businesses fail again and again, files of deleted forms are not deleted, data table keys are not renewed, or something sent to a business could not be read. Stuck work in the staff console says whose, and since when.",
+		Expr:        `max by (kind) (taskiem_stuck_work{alarm="ticket"}) > 0`,
+	},
+	{
+		Name: "TaskiemServiceFailing", Severity: "ticket", For: "5m",
+		Summary:     "A connected service does not answer",
+		Description: "Most calls to a service that businesses connect, for more than one of them, got no answer in the last hour. Connected services in the staff console says which, since when, and how it fails.",
+		Expr:        `max by (connector) (taskiem_service_failing) > 0`,
+	},
+	{
+		Name: "TaskiemServerKeyFailing", Severity: "page", For: "1m",
+		Summary:     "One of the server's own keys does not work, or ends within a week",
+		Description: "The key that seals every secret does not open them, the Xenibase key for data tables is refused, or one of the two, or the model that hears voice notes, ends within a week. Connected services in the staff console says which.",
+		Expr:        `max by (key) (taskiem_server_key_trouble{urgent="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemServerKeyEnds", Severity: "ticket", For: "10m",
+		Summary:     "One of the server's own keys ends within a month",
+		Description: "The Xenibase key for data tables, or the model that hears voice notes, ends within a month and is to be replaced before. Connected services in the staff console says which, and when.",
+		Expr:        `max by (key) (taskiem_server_key_trouble{urgent="no"}) > 0`,
+	},
+	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",
 		Summary:     "A Taskiem pod's metrics cannot be scraped",
 		Description: "Prometheus cannot scrape a Taskiem pod. If it serves traffic, the API and ingest SLIs miss its requests.",

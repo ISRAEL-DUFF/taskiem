@@ -364,6 +364,37 @@ func RulesTestYAML() ([]byte, error) {
 				},
 			},
 			{
+				Name:     "orders wait and it pages, copies that wait are a ticket, and a webhook that is lost is neither",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_stuck_work{kind="orders",alarm="page",instance="a"}`, Values: "0x10 3x40"},
+					{Series: `taskiem_stuck_work{kind="bill_copies",alarm="ticket",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_stuck_work{kind="webhooks",alarm="none",instance="a"}`, Values: "2x50"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemOrdersStuck", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemOrdersStuck", ExpAlerts: []promAlert{expect("TaskiemOrdersStuck", map[string]string{"severity": "page", "kind": "orders"})}},
+					{EvalTime: "9m", Alertname: "TaskiemWorkStuck", ExpAlerts: []promAlert{}},
+					{EvalTime: "30m", Alertname: "TaskiemWorkStuck", ExpAlerts: []promAlert{expect("TaskiemWorkStuck", map[string]string{"severity": "ticket", "kind": "bill_copies"})}},
+				},
+			},
+			{
+				Name:     "a connected service stops answering, and the server's own keys fail or end",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_service_failing{connector="paystack",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_service_failing{connector="gmail",instance="a"}`, Values: "0x50"},
+					{Series: `taskiem_server_key_trouble{key="root_key",urgent="yes",instance="a"}`, Values: "0x10 1x40"},
+					{Series: `taskiem_server_key_trouble{key="data_tables",urgent="no",instance="a"}`, Values: "0x10 1x40"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemServiceFailing", ExpAlerts: []promAlert{}},
+					{EvalTime: "20m", Alertname: "TaskiemServiceFailing", ExpAlerts: []promAlert{expect("TaskiemServiceFailing", map[string]string{"severity": "ticket", "connector": "paystack"})}},
+					{EvalTime: "15m", Alertname: "TaskiemServerKeyFailing", ExpAlerts: []promAlert{expect("TaskiemServerKeyFailing", map[string]string{"severity": "page", "key": "root_key"})}},
+					{EvalTime: "30m", Alertname: "TaskiemServerKeyEnds", ExpAlerts: []promAlert{expect("TaskiemServerKeyEnds", map[string]string{"severity": "ticket", "key": "data_tables"})}},
+				},
+			},
+			{
 				Name: "people chats' storage grows past its line",
 				// A sample every 5 minutes: Prometheus counts a sample as current
 				// for 5 minutes only, so hourly samples would leave the rule

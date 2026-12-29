@@ -27,6 +27,8 @@ import { Home } from "./Home";
 import { Channels } from "./Channels";
 import { Templates } from "./Templates";
 import { Jobs } from "./Jobs";
+import { Services } from "./Services";
+import { Stuck } from "./Stuck";
 import { MyAccount } from "./MyAccount";
 import { InsideAsk, InsideItem, InsideList } from "./Inside";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
@@ -176,6 +178,8 @@ export const PAGES: readonly OpsPage[] = [
 
   { path: "/ops/channels", needs: ["health.view"], element: () => <Channels />, menu: { group: "Platform health", label: "Message channels", icon: "chat" } },
   { path: "/ops/templates", needs: ["health.view"], element: () => <Templates />, menu: { group: "Platform health", label: "Message templates", icon: "templates" } },
+  { path: "/ops/stuck", needs: ["health.view"], element: () => <Stuck />, menu: { group: "Platform health", label: "Stuck work", icon: "inbox" } },
+  { path: "/ops/services", needs: ["health.view"], element: () => <Services />, menu: { group: "Platform health", label: "Connected services", icon: "connections" } },
   { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
   {

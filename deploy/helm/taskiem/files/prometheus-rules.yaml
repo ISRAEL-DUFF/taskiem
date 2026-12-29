@@ -857,6 +857,63 @@ groups:
     for: 10m
     labels:
       severity: ticket
+  - alert: TaskiemOrdersStuck
+    annotations:
+      description: 'Orders placed on businesses'' pages, or forms filled in, have
+        waited over 10 minutes to be taken in: the customers have had no answer. Stuck
+        work in the staff console says whose, and since when.'
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemordersstuck
+      summary: Orders or forms are not taken in
+    expr: max by (kind) (taskiem_stuck_work{alarm="page"}) > 0
+    for: 5m
+    labels:
+      severity: page
+  - alert: TaskiemWorkStuck
+    annotations:
+      description: Emails to businesses are not taken in, copies between linked businesses
+        fail again and again, files of deleted forms are not deleted, data table keys
+        are not renewed, or something sent to a business could not be read. Stuck
+        work in the staff console says whose, and since when.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemworkstuck
+      summary: Work has waited too long
+    expr: max by (kind) (taskiem_stuck_work{alarm="ticket"}) > 0
+    for: 10m
+    labels:
+      severity: ticket
+  - alert: TaskiemServiceFailing
+    annotations:
+      description: Most calls to a service that businesses connect, for more than
+        one of them, got no answer in the last hour. Connected services in the staff
+        console says which, since when, and how it fails.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemservicefailing
+      summary: A connected service does not answer
+    expr: max by (connector) (taskiem_service_failing) > 0
+    for: 5m
+    labels:
+      severity: ticket
+  - alert: TaskiemServerKeyFailing
+    annotations:
+      description: The key that seals every secret does not open them, the Xenibase
+        key for data tables is refused, or one of the two, or the model that hears
+        voice notes, ends within a week. Connected services in the staff console says
+        which.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyfailing
+      summary: One of the server's own keys does not work, or ends within a week
+    expr: max by (key) (taskiem_server_key_trouble{urgent="yes"}) > 0
+    for: 1m
+    labels:
+      severity: page
+  - alert: TaskiemServerKeyEnds
+    annotations:
+      description: The Xenibase key for data tables, or the model that hears voice
+        notes, ends within a month and is to be replaced before. Connected services
+        in the staff console says which, and when.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemserverkeyends
+      summary: One of the server's own keys ends within a month
+    expr: max by (key) (taskiem_server_key_trouble{urgent="no"}) > 0
+    for: 10m
+    labels:
+      severity: ticket
   - alert: TaskiemTargetDown
     annotations:
       description: Prometheus cannot scrape a Taskiem pod. If it serves traffic, the

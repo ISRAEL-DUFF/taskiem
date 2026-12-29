@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // PaymentTTL is how long an order paid at once waits for its payment
@@ -501,6 +502,7 @@ func (o *Orders) process(ctx context.Context, x inboxRow) error {
 	sub, err := OpenSubmission(o.InboxKey, x.storefront, x.reference, x.payload)
 	if err != nil {
 		o.log().Error("storefront: an inbox payload that does not open; dropped", "reference", x.reference, "err", err)
+		stuckwatch.Dropped(ctx, o.Pool, o.log(), stuckwatch.Orders, x.tenant)
 		return nil
 	}
 	var ord Order

@@ -789,6 +789,7 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 		}
 		if err != nil {
 			s.Logger.Warn("links: linked-order work", "kind", d.Kind, "tenant", d.Tenant, "id", d.ID, "err", err)
+			s.copyFailed(ctx, d.Tenant, `UPDATE link_orders_due SET last_error = $1, failing_since = `+failingSince+` WHERE tenant_id = $2 AND kind = $3 AND object_id = $4`, err, d.Tenant, d.Kind, d.ID)
 			continue
 		}
 		n++

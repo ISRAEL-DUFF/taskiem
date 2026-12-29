@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -180,11 +181,13 @@ func (s *Service) process(ctx context.Context, x inboxRow) error {
 	metaRaw, err := s.Keys.OpenBytes(MetaAAD(x.id), x.meta)
 	if err != nil {
 		s.log().Error("email: an inbox row that does not open; dropped", "id", x.id)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Emails, x.tenant)
 		return nil //nolint:nilerr // dropped on purpose: retrying cannot open it
 	}
 	raw, err := s.Keys.OpenBytes(RawAAD(x.id), x.raw)
 	if err != nil {
 		s.log().Error("email: an inbox message that does not open; dropped", "id", x.id)
+		stuckwatch.Dropped(ctx, s.Pool, s.log(), stuckwatch.Emails, x.tenant)
 		return nil //nolint:nilerr // as above
 	}
 	var meta Meta

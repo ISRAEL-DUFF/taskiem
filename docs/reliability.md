@@ -105,6 +105,11 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemOtherChannelDown` | ticket | The same of Telegram, Slack, email in or USSD | [runbook](#runbook-taskiemotherchanneldown) |
 | `TaskiemChannelWarns` | ticket | A texts provider's money runs out, Meta warns of the shared WhatsApp number, or message templates wait | [runbook](#runbook-taskiemchannelwarns) |
 | `TaskiemJobStopped` | ticket | Any other background job, or the backup, has finished no round for its time | [runbook](#runbook-taskiemjobstopped) |
+| `TaskiemOrdersStuck` | page | Orders or forms have waited over 10 minutes to be taken in | [runbook](#runbook-taskiemordersstuck) |
+| `TaskiemWorkStuck` | ticket | Emails, copies between businesses, files to delete or table keys wait too long, or something sent could not be read | [runbook](#runbook-taskiemworkstuck) |
+| `TaskiemServiceFailing` | ticket | A service that businesses connect does not answer, for more than one of them | [runbook](#runbook-taskiemservicefailing) |
+| `TaskiemServerKeyFailing` | page | One of the server's own keys does not work, or one ends within a week | [runbook](#runbook-taskiemserverkeyfailing) |
+| `TaskiemServerKeyEnds` | ticket | One of the server's own keys, or the speech model, ends within a month | [runbook](#runbook-taskiemserverkeyends) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
 Every alert carries `severity` and a `runbook_url` to its section below. Route `severity="page"` to the paging tool and `severity="ticket"` to the team's tracker or channel in Alertmanager:
@@ -438,6 +443,26 @@ As [TaskiemChannelDown](#runbook-taskiemchanneldown), for a channel that few mes
 ### Runbook: TaskiemChannelWarns
 
 The page says what is to be done before the channel stops: [message channels](runbooks/message-channels.md#before-it-stops).
+
+### Runbook: TaskiemOrdersStuck
+
+Customers have had no answer, and the business sees nothing. Stuck work in the staff console says whose; most often the job that takes them in has stopped, or the last release broke it ([stuck work](runbooks/stuck-work.md#orders-forms-emails-and-family-requests)).
+
+### Runbook: TaskiemWorkStuck
+
+The `kind` label says what waits, and Stuck work in the staff console whose. What to do about each: [stuck work](runbooks/stuck-work.md).
+
+### Runbook: TaskiemServiceFailing
+
+The `connector` label says which service. Connected services in the staff console says how it fails ([connected services](runbooks/stuck-work.md#connected-services)).
+
+### Runbook: TaskiemServerKeyFailing
+
+The `key` label says which: `root_key`, `data_tables` or `speech_model`. When it is `root_key`, no business's connection opens: start with OpenBao ([the server's own keys](runbooks/stuck-work.md#the-servers-own-keys)).
+
+### Runbook: TaskiemServerKeyEnds
+
+Replace it before the day on the page ([the server's own keys](runbooks/stuck-work.md#the-servers-own-keys)). A week before, it pages.
 
 ### Runbook: TaskiemJobStopped
 

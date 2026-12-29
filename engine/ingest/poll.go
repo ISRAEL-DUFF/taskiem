@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 // Poller asks providers for the events a connector trigger's webhook would
@@ -47,6 +48,8 @@ type Poller struct {
 	// never answers holds up neither the tick nor the other tenants'
 	// targets. Default 30s.
 	CallTimeout time.Duration
+	// Calls counts how the services answer; nil counts nothing.
+	Calls *stuckwatch.Recorder
 	// Now is the clock (tests).
 	Now func() time.Time
 }
@@ -175,7 +178,7 @@ func (p *Poller) poll(ctx context.Context, t pollTarget, conn *connector.Connect
 	n, through, pollErr := p.fetchAndDeliver(ctx, t, conn, spec, since.Add(-overlap))
 	err = db.InTenantTx(ctx, p.Store.Pool, []uuid.UUID{t.tenant}, func(tx pgx.Tx) error {
 		if pollErr != nil {
-			_, err := tx.Exec(ctx, `UPDATE trigger_polls SET polled_at = $4, last_error = $5 WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
+			_, err := tx.Exec(ctx, `UPDATE trigger_polls SET polled_at = $4, last_error = $5, failing_since = COALESCE(failing_since, now()) WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
 				t.connector, t.trigger, t.connection, now, clip(pollErr.Error()))
 			return err
 		}
@@ -185,11 +188,11 @@ func (p *Poller) poll(ctx context.Context, t pollTarget, conn *connector.Connect
 			// exactly there (since is stored ahead by the overlap the next
 			// poll takes off, so that a backlog thicker than the overlap
 			// still moves), and is due at once (polled_at stays).
-			_, err := tx.Exec(ctx, `UPDATE trigger_polls SET since = $4, last_error = NULL WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
+			_, err := tx.Exec(ctx, `UPDATE trigger_polls SET since = $4, last_error = NULL, failing_since = NULL WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
 				t.connector, t.trigger, t.connection, through.Add(overlap))
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE trigger_polls SET since = $4, polled_at = $4, last_error = NULL WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
+		_, err := tx.Exec(ctx, `UPDATE trigger_polls SET since = $4, polled_at = $4, last_error = NULL, failing_since = NULL WHERE connector = $1 AND trigger_name = $2 AND connection = $3`,
 			t.connector, t.trigger, t.connection, now)
 		return err
 	})
@@ -251,6 +254,9 @@ func (p *Poller) fetchAndDeliverAll(ctx context.Context, t pollTarget, conn *con
 	actx, cancel := context.WithTimeout(ctx, p.callTimeout())
 	resp, err := action.Execute(actx, req)
 	cancel()
+	if ctx.Err() == nil { // and the server is not stopping
+		p.Calls.Error(t.tenant, t.connector, err)
+	}
 	if err != nil {
 		return 0, through, err
 	}

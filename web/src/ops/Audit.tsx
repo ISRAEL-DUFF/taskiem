@@ -41,6 +41,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Sign-ups blocked or allowed", action: "ops.signup." },
   { label: "Jobs marked as switched off", action: "ops.job." },
   { label: "Message channels, templates and businesses’ WhatsApp numbers", action: "ops.channel.,ops.template.,ops.whatsapp." },
+  { label: "Stuck work tried again", action: "ops.stuck." },
   { label: "Leaked API keys", action: "ops.key." },
   { label: "Connectors", action: "catalogue." },
   { label: "Status page", action: "status." },

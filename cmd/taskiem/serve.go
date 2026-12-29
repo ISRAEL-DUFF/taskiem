@@ -83,6 +83,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/status"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/totals"
@@ -798,6 +799,8 @@ type engine struct {
 	purchases *stock.Purchases
 	// channels writes down how WhatsApp, texts, email and the others are.
 	channels *channelwatch.Recorder
+	// calls counts how the connected services answer.
+	calls    *stuckwatch.Recorder
 	cfg      config
 	log      *slog.Logger
 	pool     *pgxpool.Pool
@@ -902,7 +905,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
-	e := &engine{channels: &channelwatch.Recorder{Pool: pool, Log: log}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	e := &engine{channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -1396,6 +1399,12 @@ func serve(ctx context.Context, args []string) error {
 		}
 		srv.Billing = bill
 		srv.Tables = e.tables()
+		// When the speech model ends, for staff (Connected services).
+		if v := srv.Voice; v == nil {
+			stuckwatch.Gone(ctx, e.pool, log, stuckwatch.SpeechModel)
+		} else {
+			stuckwatch.Checked(ctx, e.pool, log, stuckwatch.SpeechModel, nil, v.Ends, strings.TrimSpace(v.Provider.Name()+" "+v.Model))
+		}
 		srv.PublicHosts = cfg.Public.Domains
 		srv.OwnSites = cfg.Public.OwnSites
 		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
@@ -1548,7 +1557,7 @@ func serve(ctx context.Context, args []string) error {
 		// they expire (docs/data-tables.md#token-renewal).
 		// Connector events without a webhook: Taskiem asks the provider
 		// (Paystack) itself for businesses that never set one up.
-		poller := &ingest.Poller{Store: e.store, Registry: e.registry, Connections: e.vault, Hooks: e.hooks(), MoneyLog: true, Egress: &egress.Guard{Logger: log}, Logger: log}
+		poller := &ingest.Poller{Store: e.store, Registry: e.registry, Connections: e.vault, Hooks: e.hooks(), MoneyLog: true, Egress: &egress.Guard{Logger: log}, Logger: log, Calls: e.calls}
 		// Pages closed for the day open again the next morning.
 		reopener := &storefront.Reopener{Pool: e.pool, Logger: log}
 		// The money log, copied to each business's kept money_log table.
@@ -1626,7 +1635,7 @@ func serve(ctx context.Context, args []string) error {
 			w := &runtime.Worker{Store: e.store, Registry: e.registry, Secrets: e.vault, Connections: e.vault,
 				Egress: &egress.Guard{Logger: log, Loopback: loopback}, ID: prefix + strings.TrimSpace(q) + "/" + strconv.Itoa(os.Getpid()),
 				Queue: strings.TrimSpace(q), Pool: cfg.Cloud.WorkerPool, Logger: log, Accounts: payouts.Accounts{Key: cfg.Messages.HashKey},
-				Drain: cfg.Shutdown.WorkerDrain}
+				Drain: cfg.Shutdown.WorkerDrain, Calls: e.calls}
 			if w.Queue == "container" {
 				// Container steps (spec 7.5): the sandbox runner and egress proxy.
 				more, err := containerSetup(ctx, w, log)
@@ -1682,6 +1691,31 @@ func serve(ctx context.Context, args []string) error {
 		}
 		return out, err
 	}})
+	_ = prometheus.Register(telemetry.StuckCollector{
+		Work: func(ctx context.Context) ([]telemetry.StuckWork, error) {
+			counts, err := stuckwatch.Counts(ctx, e.pool)
+			out := make([]telemetry.StuckWork, 0, len(counts))
+			for _, c := range counts {
+				out = append(out, telemetry.StuckWork{Kind: c.Name, Alarm: c.Alarm, N: c.N})
+			}
+			return out, err
+		},
+		Services: func(ctx context.Context) (map[string]bool, error) {
+			list, err := stuckwatch.Services(ctx, e.pool)
+			out := map[string]bool{}
+			for _, x := range list {
+				out[x.Connector] = x.Failing()
+			}
+			return out, err
+		},
+		Keys: func(ctx context.Context) ([]telemetry.KeyTrouble, error) {
+			list, err := stuckwatch.Keys(ctx, e.pool)
+			out := make([]telemetry.KeyTrouble, 0, len(list))
+			for _, k := range list {
+				out = append(out, telemetry.KeyTrouble{Name: k.Name, Bad: k.Bad, Warns: k.Warns})
+			}
+			return out, err
+		}})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.
 	metrics := http.NewServeMux()

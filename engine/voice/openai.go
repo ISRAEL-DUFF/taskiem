@@ -12,6 +12,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // The OpenAI-compatible transcription endpoint, built from OpenAI's public
@@ -49,6 +50,9 @@ func OpenAIModelAt(baseURL string) string {
 	}
 	return DefaultCompatibleModel
 }
+
+// OpenAIEndsOn is the day it turns them off.
+var OpenAIEndsOn = time.Date(2027, 2, 26, 0, 0, 0, 0, time.UTC)
 
 // OpenAIEnds reports whether OpenAI turns a model off on 26 February 2027
 // (its deprecations page, read 24 December 2026).

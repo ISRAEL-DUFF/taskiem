@@ -38,6 +38,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -142,6 +143,7 @@ type Worker struct {
 	// passed, so a stalled worker cannot send after another has re-sent.
 	CallTimeout time.Duration
 	Hooks       *Hooks
+	Calls       *stuckwatch.Recorder // counts how the services answer; nil counts nothing
 	Logger      *slog.Logger
 	// Accounts are the bank accounts nothing is paid to.
 	Accounts payouts.Accounts
@@ -606,12 +608,39 @@ func (w *Worker) run(ctx context.Context, c claim, target, outcome *string) erro
 		}
 	}
 	*outcome = "completed"
+	var fp history.FailedPayload
 	if result.Type == history.StepFailed {
-		var fp history.FailedPayload
 		_ = json.Unmarshal(result.Payload, &fp)
 		*outcome = "failed_" + fp.Error.Next
 	}
+	w.countCall(p, result, fp.Error)
 	return w.finish(ctx, p, &result)
+}
+
+// countCall counts what a call to a service that comes with Taskiem came to
+// (Connected services in the staff console). A business's own connector is
+// its own affair, and a step that asked nobody says nothing.
+func (w *Worker) countCall(p *plan, result history.Event, e history.Error) {
+	if w.Calls == nil || p.conn == nil || len(p.conn.Manifest.Hosts()) == 0 || p.mode != modeSend && p.mode != modeReconcile {
+		return
+	}
+	if _, ours := w.Registry.Get(p.conn.Ref()); !ours {
+		return
+	}
+	res := stuckwatch.Answered
+	if result.Type == history.StepFailed {
+		switch e.Kind {
+		case effects.KindRetryable.String(), effects.KindNotSent.String(), effects.KindUnknownOutcome.String():
+			res = stuckwatch.Failed
+		case effects.KindFatal.String():
+			res = stuckwatch.Refused
+		case effects.KindIndeterminate.String():
+			// It answered, and does not know yet.
+		default:
+			return // a key of the business's own, and other things asked before
+		}
+	}
+	w.Calls.Called(p.c.tenant, p.conn.Ref(), res, e.Message)
 }
 
 // stopped is what an attempt records when it was refused leave to send

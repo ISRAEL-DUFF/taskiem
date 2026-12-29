@@ -2,7 +2,7 @@
 
 For an engineer: something Taskiem does by itself has stopped, a queue is behind, or a backup is late. **Background jobs** in the [operator console](../operator-console.md#background-jobs) shows all of it, and Home counts what is wrong.
 
-WhatsApp, texts, email and the others that carry messages have [their own page](message-channels.md).
+WhatsApp, texts, email and the others that carry messages have [their own page](message-channels.md), and so has [work that waits too long](stuck-work.md).
 
 ## Who is told
 

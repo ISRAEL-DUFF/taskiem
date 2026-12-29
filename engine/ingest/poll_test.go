@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/stuckwatch"
 )
 
 const onChargeFlow = `{"schema":"wd/v1","id":"wf_thanks","version":1,"name":"thanks",
@@ -98,6 +99,60 @@ func TestPollerDeliversPaystackPayments(t *testing.T) {
 	})
 	if err != nil || errText != nil {
 		t.Errorf("poll state: %v %v", errText, err)
+	}
+}
+
+// A service that stops answering is said to staff, from when it began; once
+// it answers it is well.
+func TestPollerKeepsSinceWhenItFails(t *testing.T) {
+	w := newWorld(t)
+	var down atomic.Bool
+	down.Store(true)
+	fake := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		if down.Load() {
+			rw.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(`{"status":true,"data":[]}`))
+	}))
+	t.Cleanup(fake.Close)
+	if err := w.Registry.Register(paystack.New(paystack.Options{BaseURL: fake.URL})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Vault.CreateConnection(ctx, w.Tenant, "prod", "paystack", "main", "api_key", map[string]string{"secret_key": "sk_test_x"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.publish(t, onChargeFlow)
+	now := time.Now()
+	calls := &stuckwatch.Recorder{Pool: w.DB.App}
+	p := &ingest.Poller{Store: w.Store, Registry: w.Registry, Connections: w.Vault, Hooks: w.h, Calls: calls,
+		Egress: &egress.Guard{Blocked: func(netip.Addr) bool { return false }}, Now: func() time.Time { return now }}
+	tick := func() *time.Time {
+		t.Helper()
+		_, _ = p.Tick(ctx)
+		now = now.Add(6 * time.Minute)
+		var since *time.Time
+		if err := w.DB.Admin.QueryRow(ctx, `SELECT failing_since FROM trigger_polls WHERE connector = 'paystack@1' AND trigger_name = 'charge_event'`).Scan(&since); err != nil {
+			t.Fatal(err)
+		}
+		return since
+	}
+	if s := tick(); s != nil {
+		t.Errorf("before it asked: %v", s)
+	}
+	first := tick()
+	if again := tick(); first == nil || again == nil || !again.Equal(*first) {
+		t.Errorf("since %v, then %v", first, again)
+	}
+	down.Store(false)
+	if s := tick(); s != nil {
+		t.Errorf("it answers: %v", s)
+	}
+	calls.Flush()
+	all, err := stuckwatch.Services(ctx, w.DB.App)
+	if err != nil || len(all) != 1 || all[0].Connector != "paystack" || all[0].Failed != 2 || all[0].OK != 1 {
+		t.Errorf("counted: %+v %v", all, err)
 	}
 }
 
