@@ -74,6 +74,17 @@ func TestDeleteAccount(t *testing.T) {
 	tolu.must(201, "POST", "/v1/me/saved-kinds", map[string]any{"name": "Car", "fields": []map[string]any{{"label": "Plate number", "type": "text"}}})
 	tolu.must(200, "PUT", "/v1/me/notifications", map[string]any{"offers": false})
 	thread := w.threadOf(t, toluID)
+	// Left from a business that is gone, and their phone's own.
+	gone := []string{
+		`INSERT INTO email_verifications (selector, secret_hash, tenant_id, user_id, email, expires_at) VALUES (decode(repeat('0b', 16), 'hex'), sha256('x'), $2, $1, 'tolu@example.test', now())`,
+		`INSERT INTO pay_keys (id, user_id, device_id, device_name, platform, public_key) VALUES (gen_random_uuid(), $1, $2, 'Phone', 'android', decode(repeat('04', 91), 'hex'))`,
+		`INSERT INTO slack_bindings (tenant_id, user_id, team_id, slack_user_id, verified_at) VALUES ($2, $1, 'T1', 'U1', now())`,
+		`INSERT INTO member_mfa (tenant_id, user_id) VALUES ($2, $1)`,
+		`INSERT INTO push_subscriptions (id, tenant_id, user_id, endpoint, endpoint_hash, p256dh, auth, label) VALUES (gen_random_uuid(), $2, $1, 'https://push.test/1', '\x01', 'a', 'b', 'Phone')`,
+	}
+	for _, q := range gone {
+		w.exec(t, q, toluID, w.biz)
+	}
 
 	// A fresh proof is needed, and confirm.
 	tolu.must(400, "POST", "/v1/me/delete", map[string]any{"code": "123456"})
@@ -113,6 +124,11 @@ func TestDeleteAccount(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT (SELECT count(*) FROM saved_objects WHERE person_id = $1) + (SELECT count(*) FROM saved_object_events WHERE person_id = $1) + (SELECT count(*) FROM saved_kinds WHERE person_id = $1)`,
 		toluID).Scan(&savedLeft); err != nil || savedLeft != 0 {
 		t.Fatalf("saved things left: %d %v", savedLeft, err)
+	}
+	for _, table := range []string{"email_verifications", "pay_keys", "slack_bindings", "member_mfa", "push_subscriptions"} {
+		if n := w.one(t, `SELECT count(*) FROM `+table+` WHERE user_id = $1`, toluID); n != 0 {
+			t.Errorf("%s has %d of a deleted account", table, n)
+		}
 	}
 	if name != "" || !strings.HasSuffix(email, "@deleted.taskiem.invalid") || status != "disabled" || deleted == nil ||
 		phones+addresses+chats+messages+settings+sessions != 0 {

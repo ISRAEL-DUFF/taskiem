@@ -10,6 +10,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -241,6 +242,7 @@ type dataCopier struct {
 	// signingIn is how they sign in, which their own side has no page of.
 	signingIn func() (map[string]any, error)
 	missing   []string // what could not be read, in words
+	latest    []string // of what there is more than its page gives
 	index     []string // what there is: name, then title
 	err       error    // the person's connection is gone
 }
@@ -285,12 +287,20 @@ func (c *dataCopier) get(path string) (int, http.Header, []byte) {
 }
 
 func (c *dataCopier) missed(what string) {
-	for _, m := range c.missing {
-		if m == what {
-			return
-		}
+	if !slices.Contains(c.missing, what) {
+		c.missing = append(c.missing, what)
 	}
-	c.missing = append(c.missing, what)
+}
+
+// upTo is for a page that gives the latest most and says nothing of more:
+// when it is full, the README says that older ones may not be here.
+func (c *dataCopier) upTo(most int, what string) func(map[string]any, []any) string {
+	return func(_ map[string]any, items []any) string {
+		if said := fmt.Sprintf("%s (the latest %d)", what, most); len(items) >= most && !slices.Contains(c.latest, said) {
+			c.latest = append(c.latest, said)
+		}
+		return ""
+	}
 }
 
 func (c *dataCopier) file(name string, body []byte) {
@@ -374,6 +384,14 @@ func byFirst(field string) func(map[string]any, []any) string {
 	}
 }
 
+// byOffset pages by how many were given before.
+func byOffset(out map[string]any, _ []any) string {
+	if n := copyText(out, "next_offset"); n != "" {
+		return "offset=" + n
+	}
+	return ""
+}
+
 func copyText(m map[string]any, k string) string {
 	switch v := m[k].(type) {
 	case string:
@@ -425,6 +443,14 @@ func (c *dataCopier) all() {
 	} {
 		if out := c.read(p.path, p.what); out != nil {
 			privacy[p.key] = out
+			switch p.key {
+			case "blocked":
+				people, _ := out["people"].([]any)
+				c.upTo(500, p.what)(out, people)
+			case "standing":
+				actions, _ := out["actions"].([]any)
+				c.upTo(50, p.what)(out, actions)
+			}
 		}
 	}
 	c.page("privacy", "Your privacy", privacy)
@@ -440,7 +466,7 @@ func (c *dataCopier) all() {
 		}
 	}
 	c.page("orders", orders, map[string]any{"orders": mine,
-		"found_by_your_phone": c.list("/v1/me/storefront-orders", "orders", orders, once)})
+		"found_by_your_phone": c.list("/v1/me/storefront-orders?limit=200", "orders", orders, c.upTo(200, "Orders found by your phone"))})
 
 	const saved = "What you saved"
 	things := c.list("/v1/me/saved", "saved", saved, once)
@@ -459,7 +485,7 @@ func (c *dataCopier) all() {
 		"where_people_pay_you": c.read("/v1/me/payout-account", money)}
 	if own, _ := wallet["wallet"].(map[string]any); own["wallet"] != nil {
 		wallet["money_in_and_out"] = c.list("/v1/me/transactions?limit=100", "entries", money, byNext("cursor"))
-		wallet["payments"] = c.list("/v1/me/payments", "payments", money, once)
+		wallet["payments"] = c.list("/v1/me/payments", "payments", money, byOffset)
 	}
 	c.page("wallet", money, wallet)
 
@@ -468,7 +494,7 @@ func (c *dataCopier) all() {
 
 	const help = "What you asked our support"
 	cases := []any{}
-	for _, x := range c.list("/v1/me/support", "cases", help, once) {
+	for _, x := range c.list("/v1/me/support", "cases", help, c.upTo(50, help)) {
 		t, _ := x.(map[string]any)
 		if one := c.read("/v1/me/support/"+url.PathEscape(copyText(t, "id")), help); one != nil {
 			cases = append(cases, one)
@@ -476,11 +502,11 @@ func (c *dataCopier) all() {
 	}
 	c.page("support", help, map[string]any{"cases": cases})
 
-	c.chats("businesses", "Your chats with businesses", "/v1/me/chats", "chats", "business", once)
+	c.chats("businesses", "Your chats with businesses", "/v1/me/chats", "chats", "business", c.upTo(200, "Your chats with businesses"))
 	c.chats("people", "Your chats with people", "/v1/me/people", "chats", "name", byNext("before"))
 	c.chats("groups", "Your groups", "/v1/me/groups", "groups", "name", byNext("before"))
 	c.page("requests", "People who asked to chat", map[string]any{"requests": c.list("/v1/me/people/requests", "requests", "People who asked to chat", byNext("before")),
-		"groups": c.read("/v1/me/groups/invites", "Your invites to groups")})
+		"groups": map[string]any{"invites": c.list("/v1/me/groups/invites", "invites", "Your invites to groups", c.upTo(200, "Your invites to groups"))}})
 	c.readme()
 }
 
@@ -560,6 +586,9 @@ func (c *dataCopier) readme() {
 	}
 	if len(c.missing) > 0 {
 		notes = append([]string{"This could not be read just now, so it is missing or not whole: " + strings.Join(c.missing, "; ") + ". Ask for another copy later."}, notes...)
+	}
+	if len(c.latest) > 0 {
+		notes = append([]string{"There may be older ones than are here, as there are many: " + strings.Join(c.latest, "; ") + ". Write to us to ask for them."}, notes...)
 	}
 	for _, n := range notes {
 		t.WriteString(n + "\n\n")

@@ -194,7 +194,7 @@ func (s *Server) opsContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if _, err := s.opsTenantRow(ctx, id); err != nil {
+	if _, err := s.opsBusinessRow(ctx, id); err != nil {
 		s.opsPlanFail(w, r, err)
 		return
 	}
@@ -248,7 +248,7 @@ func (s *Server) opsContactStop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, o := r.Context(), operatorFrom(r.Context())
-	if _, err := s.opsTenantRow(ctx, id); err != nil {
+	if _, err := s.opsBusinessRow(ctx, id); err != nil {
 		s.opsPlanFail(w, r, err)
 		return
 	}

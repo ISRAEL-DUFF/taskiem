@@ -137,7 +137,7 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 While there is one Owner, nobody could approve what they ask for, so they do it alone, with their passkey and a reason ([decision 0082](decisions/0082-one-owner-acts-alone.md)):
 
 - **What can be undone happens at once**: inviting someone, changing roles, raising a limit a lot.
-- **What cannot be undone waits 24 hours** (deleting an account, settling a stuck payment), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
+- **What cannot be undone waits 24 hours** (deleting an account, settling a stuck payment, sending money or a paid invoice back, publishing the terms), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
 - **They are emailed each time**, straight away: that it was done, or when it goes through. If someone else is using their passkey, this is how they find out.
 - If it cannot be done when its time comes, **Requests** says why, they are emailed once, and Taskiem tries again every ten minutes until the request lapses.
 
@@ -149,7 +149,7 @@ In the record, what one did alone has `"alone": true`.
 
 **Staff** lists everyone with an account, for Owners.
 
-- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, for as long as the person has no passkey. When it cannot be emailed, an Owner who is [the only one](#one-owner) is shown the link, to hand over themselves.
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, saying why, for as long as the person has no passkey. When it cannot be emailed, an Owner who is [the only one](#one-owner) is shown the link, to hand over themselves.
 - **Change roles**: another Owner approves (at once, with [one Owner](#one-owner)), and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
 - **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email, and so is the person when they were an Owner. Nobody turns themselves off, so an Owner is always left.
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
@@ -178,7 +178,7 @@ Everyone opens it from their name, under the menu ([decision 0083](decisions/008
 - **what was done**: a kind, such as businesses suspended, lawful requests or what was refused;
 - **which business or staff member**: a business's name or id, or a staff member's whole email. A name that fits more than 20 businesses has to be written out further. A business's own page links to its entries.
 
-The search is in the page's address, and each search is itself recorded. Finance finds money changes only (actions that begin `money.` or `payment.`), whatever they search for, and cannot check or download the chain.
+The search is in the page's address, and each search is itself recorded. Finance finds money changes only, whatever they search for (`MoneyActions` in `engine/ops/roles.go`: payments, wallets, payments out, purchases, plans, prices, and Taskiem's invoices, credit and refunds), and cannot check or download the chain.
 
 ## Signing in
 
@@ -522,7 +522,7 @@ One of the staff can stop it alone at any time (Support, a Moderator or an Owner
 
 **A contact that is not theirs any more**, on their account, also takes an Owner's yes:
 
-- **Someone else has their number now**: it comes off the account, so whoever has it can use it. Someone in a business, or still signed in, adds the number they have in Settings. Anyone else's account waits 90 days for them, with a link to their confirmed email, and is then deleted ([runbook](runbooks/reissued-numbers.md)).
+- **Someone else has their number now**: it comes off the account, so whoever has it can use it. Everyone signed in with only a code to the number, or a link in a chat, is signed out, since it may be the number's new holder: their phones, notifications and codes not used yet go too. Someone signed in with a passkey, a password, their email or single sign-on, or who gave a second proof on that phone or browser, stays signed in and adds the number they have in Settings. Someone in a business signs in with their email or passkey and adds it; with neither, Taskiem refuses, and the account is recovered instead. Anyone else's account waits 90 days for them, with a link to their confirmed email, and is then deleted; with no confirmed email or passkey, [recover it](#recover-an-account) within the 90 days ([runbook](runbooks/reissued-numbers.md)).
 - **They lost their WhatsApp or Telegram**: Taskiem stops writing there, and nothing written there reaches their account.
 
 In the audit chain: `account.recovery`, `account.recovery_confirmed`, `account.recovery_stop`, `account.recovery_resend`, `account.recovery_done`, `account.recovery_pays`, `person.number_release`, `person.chat_unlink`; in the log of each business they are in, `member.recovery` and `member.recovered`. In code: [`api/ops_recovery.go`](../api/ops_recovery.go), [migration 02170](../engine/db/migrations/02170_account_recovery.sql).
@@ -535,16 +535,17 @@ Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/
 
 - **Answer** it as Taskiem support: the person never sees who wrote. The answer is in Help, and goes to their phone or browser as a notification, to the WhatsApp and Telegram chats they linked, and to their email when it is confirmed. The case says which of these it went to. To someone without an account it goes to their email; when they gave a phone number, call or write yourself and note it.
 - **A note** in a case, and **Staff notes** on a business's or a person's page, are for staff alone. Whoever wrote one, or an Owner, may take it away.
-- **Look after it**, or give it to someone who may answer cases. They are told by email, and each time the person writes again; when nobody looks after it, everyone in Support is told, or the Owners when there is none. Those emails name no one and quote nothing.
-- **Close** it when nothing more is needed. The person is not told, and writing in it opens it again.
+- **Look after it**, or give it to someone who may answer cases. They are told by email, and each time the person writes again; when nobody looks after it, everyone in Support is told, or the Owners when there is none. A case with someone who left, or whose role no longer answers cases, is nobody's. Those emails name no one and quote nothing.
+- **Close** it when nothing more is needed. The person is not told, and writing in it opens it again. One we answered that nobody writes or changes anything in for 14 days closes by itself, and says so in the case.
+- When the person wrote after you opened the case, your answer or your closing is not taken: the page shows what they wrote, with your words still there to change or send. An answer sent twice, because the network broke, reaches them once.
 
-A person may have 5 cases open and write 20 messages an hour. What is written is sealed under a key the platform's KMS keeps, and everything staff do here is in [the record](#the-record) without the words (`ops.case.*`, `ops.note.*`). A case is deleted a year after it closed; when a person deletes their account, their cases and the notes about them go with it. Never write down a password, a PIN or a code.
+A person may have 5 cases waiting for our answer and write 20 messages an hour. What is written is sealed under a key the platform's KMS keeps, and everything staff do here is in [the record](#the-record) without the words (`ops.case.*`, `ops.note.*`). A case is deleted a year after it closed; when a person deletes their account, their cases and the notes about them go with it. Never write down a password, a PIN or a code.
 
 There is no live chat, no calls and no rating.
 
 ### Talk to a person
 
-In the Taskiem chat (a business's, and one's own on You), on WhatsApp and on Telegram, "talk to a person", or the same in one's own words or language, asks what happened; the next message, word for word, opens the case. A message Taskiem did not understand has a **Talk to a person** button, and the menu has it under Your account. With a case open already, they choose between adding to it and something else. A staff answer on WhatsApp or Telegram has an **Answer** button: what is written after it goes into that case.
+In the Taskiem chat (a business's, and one's own on You), on WhatsApp and on Telegram, "talk to a person", or the same in one's own words or language, asks what happened; the next message, word for word, opens the case. A message Taskiem did not understand has a **Talk to a person** button, and the menu has it under Your account. With a case open already, they choose between adding to it and something else. A staff answer on WhatsApp or Telegram is sent whole, as it was written, and has an **Answer** button: what is written after it goes into that case.
 
 What happened is asked for in words, so a photo, a file or a voice note is not taken; *cancel* stops it, and 30 minutes later it is no longer waited for. The chat gives the link to Help instead on a business's own Meta app and in Slack, where others may read what is written, when said aloud, and to someone in no business, in a suspended one, or whose number no account has (with the support email, when `TASKIEM_SUPPORT_EMAIL` is set).
 
@@ -654,7 +655,7 @@ People may ask to see, copy, correct or delete their data, and are answered with
 - **Write one down** the day it comes: what they ask, where they wrote from, and the day it came.
 - **Find the account** it is about, by the whole of its number, email or id. It shows masked, with what stops it from being deleted: a business they are in, money in their wallet, an authority's request. It counts with the searches for people.
 - **Answer them**, for a copy or a correction: Taskiem writes to them how to do it themselves, in Settings, and closes the request. Staff never make or see a copy. If the message does not go, the request stays open.
-- **Write to its owner** begins three days in which they can stop it by using the account.
+- **Write to its owner** begins three days in which they can stop it by using the account: anything they do while signed in, on a phone or in a browser, or write in chat counts at once.
 - **Delete** it after that, with how you made sure it is them. It takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day more. Everything is checked again when it is done: if its person came back meanwhile, or something else stops it, nothing is deleted and Requests says why. Then the request is closed, and Taskiem tells whoever asked, where they wrote from.
 - **Close** any other once they are answered: where they wrote from is hidden from then on.
 
@@ -1110,7 +1111,7 @@ Taskiem's own workspaces are not businesses: the field agents' and the one the [
 
 ## The platform audit chain
 
-Every operator action is appended to the platform audit chain: sign-ins and sign-outs, enrolments, refused single sign-ons, reviews, revocations, publisher changes, status declarations and updates, tenant views, exports, and the CLI's account changes, each in the same transaction as the change it records. Every other page an operator reads (the tenant list, a storefront's photos, submissions, reports) is recorded as `ops.view` with its path before it is answered, and is not served if it cannot be recorded. It is the same hash chain as an organisation's ([audit anchoring](compliance.md#audit-chain-anchoring)), under the reserved chain id `ffffffff-ffff-ffff-ffff-ffffffffffff`, which no tenant can have (a check on `tenants`). The anchoring job signs its head and writes it outside the database with every tenant's (`anchors/ffffffff-ffff-ffff-ffff-ffffffffffff.jsonl`), so the platform chain is as tamper-evident as theirs.
+Every operator action is appended to the platform audit chain: sign-ins and sign-outs, enrolments, refused single sign-ons, reviews, revocations, publisher changes, status declarations and updates, tenant views, exports, and the CLI's account changes, each in the same transaction as the change it records. Every other page an operator reads (the tenant list, one part of a business and each look inside one, a storefront's photos, submissions, reports) is recorded as `ops.view` with its path before it is answered, and is not served if it cannot be recorded. It is the same hash chain as an organisation's ([audit anchoring](compliance.md#audit-chain-anchoring)), under the reserved chain id `ffffffff-ffff-ffff-ffff-ffffffffffff`, which no tenant can have (a check on `tenants`). The anchoring job signs its head and writes it outside the database with every tenant's (`anchors/ffffffff-ffff-ffff-ffff-ffffffffffff.jsonl`), so the platform chain is as tamper-evident as theirs.
 
 Catalogue decisions are also recorded in the publisher's own chain, as the CLI records them (`reviewer:<email>`), so a publisher sees who reviewed its connector.
 

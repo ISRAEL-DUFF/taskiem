@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -522,4 +523,44 @@ func TestOperatorSSO(t *testing.T) {
 	c.http.Jar.SetCookies(mustURL(t, w.base+"/v1/ops/"), []*http.Cookie{{Name: "taskiem_ops_session", Value: tok, Path: "/v1/ops"}})
 	c.must(403, "POST", "/v1/ops/step-up/options", map[string]any{"operation": "ops.status.open", "target": "incident"})
 	c.must(403, "POST", "/v1/ops/status/incidents", map[string]any{"kind": "incident", "title": "x", "components": []string{"api"}, "message": "x"})
+}
+
+// Whatever staff open is on the platform's record, a part of a business
+// and a look inside one too: every page there is, one by one.
+func TestEveryOpsPageIsRecorded(t *testing.T) {
+	w := opsWorld(t)
+	acme := tenantOf(t, w.tenant(t, "Acme", "owner@acme.test"))
+	c, _ := enrolOperator(t, w, "all@taskiem.test", ops.Owner)
+	// One's own: their session, asked for all the time, and their passkeys.
+	own := map[string]bool{"GET /me": true, "GET /account": true}
+	n, views := 0, 0
+	for _, route := range opsRoutes(t, w) {
+		p, ok := strings.CutPrefix(route, "GET ")
+		if !ok || own[route] {
+			continue
+		}
+		n++
+		path := "/v1/ops" + strings.ReplaceAll(p, "/tenants/{id}", "/tenants/"+acme)
+		path = strings.ReplaceAll(path, "{part}", "orders")
+		path = regexp.MustCompile(`\{[^}]+\}`).ReplaceAllString(path, uuid.NewString())
+		req, _ := http.NewRequest("GET", w.base+path, nil)
+		resp, err := c.http.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = io.Copy(io.Discard, resp.Body)
+		_ = resp.Body.Close()
+		if w.one(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'ops.view' AND target = $2`, ops.PlatformChain, path) > 0 {
+			views++
+			continue
+		}
+		// It records itself, by its own name.
+		self := map[string][2]string{"GET /tenants/{id}": {"tenant.view", acme}, "GET /audit/export": {"audit.export", ops.PlatformChain.String()}}[route]
+		if self[0] == "" || w.one(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = $2 AND target = $3`, ops.PlatformChain, self[0], self[1]) == 0 {
+			t.Errorf("%s (%d) leaves nothing in the platform's record", route, resp.StatusCode)
+		}
+	}
+	if n < 60 || views != n-2 {
+		t.Errorf("%d pages, %d recorded as views", n, views)
+	}
 }

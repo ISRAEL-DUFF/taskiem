@@ -613,9 +613,10 @@ func (s *Server) recoveryPay(ctx context.Context, id uuid.UUID) error {
 
 // --- a number that is not theirs any more, and a lost chat app ---
 
-// opsNumberRelease takes the number off an account, for whoever has it now.
-// One that is still signed in somewhere, or in a business, stays as it is;
-// any other waits 90 days for its owner (reissued.go).
+// opsNumberRelease takes the number off an account, for whoever has it now,
+// and signs out everyone a code to it let in. One signed in another way, or
+// in a business, stays as it is; any other waits 90 days for its owner
+// (reissued.go).
 var opsNumberRelease = opsRequestKind{title: "Release a phone number", ask: ops.PersonHelp, approve: ops.AccountRecover,
 	check: func(s *Server, r *http.Request, target string, _ json.RawMessage) (string, string, any, error) {
 		id, number, err := s.numberOf(r.Context(), target)
@@ -634,7 +635,8 @@ var opsNumberRelease = opsRequestKind{title: "Release a phone number", ask: ops.
 		var number string
 		var email *string
 		var aside bool
-		if err := tx.QueryRow(ctx, `SELECT number, email, aside FROM taskiem_ops_number_release($1, $2)`, id, hashToken(a.token)).Scan(&number, &email, &aside); err != nil {
+		var ended int
+		if err := tx.QueryRow(ctx, `SELECT number, email, aside, ended FROM taskiem_ops_number_release($1, $2)`, id, hashToken(a.token)).Scan(&number, &email, &aside, &ended); err != nil {
 			return nil, asRefusal(err)
 		}
 		if whatsapp.MaskNumber(number) != q.TargetName {
@@ -644,7 +646,7 @@ var opsNumberRelease = opsRequestKind{title: "Release a phone number", ask: ops.
 			a.email = *email
 		}
 		if err := ops.AuditTx(ctx, tx, actor, "person.number_release", id.String(), map[string]any{"reason": q.Reason, "asked_by": q.AskedBy, "request": q.ID,
-			"number": whatsapp.MaskNumber(number), "set_aside": aside, "link_sent": aside && email != nil}); err != nil {
+			"number": whatsapp.MaskNumber(number), "set_aside": aside, "sessions_ended": ended, "link_sent": aside && email != nil}); err != nil {
 			return nil, err
 		}
 		return func(map[string]any) {

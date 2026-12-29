@@ -39,15 +39,17 @@ ALTER TABLE sessions ADD COLUMN app_version text CHECK (app_version ~ '^[0-9]{1,
 GRANT SELECT (app_version), UPDATE (app_version) ON sessions TO taskiem_dispatch;
 
 DROP FUNCTION taskiem_auth_session_touch(bytea);
+-- As in 00424, with the version; and a browser's use is written down too,
+-- though only a phone's session is renewed by it.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_auth_session_touch(p_hash bytea, p_app text DEFAULT NULL)
 RETURNS void
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   UPDATE sessions
-     SET expires_at = least(now() + interval '30 days', created_at + interval '180 days'),
+     SET expires_at = CASE WHEN device_id IS NULL THEN expires_at ELSE least(now() + interval '30 days', created_at + interval '180 days') END,
          last_used_at = now(),
-         app_version = COALESCE(p_app, app_version)
-   WHERE token_hash = p_hash AND device_id IS NOT NULL
+         app_version = CASE WHEN device_id IS NOT NULL THEN COALESCE(p_app, app_version) END
+   WHERE token_hash = p_hash
      AND revoked_at IS NULL AND expires_at > now()
      AND (last_used_at IS NULL OR last_used_at < now() - interval '1 hour')
 $$;

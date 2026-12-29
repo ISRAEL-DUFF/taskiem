@@ -10,6 +10,7 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
 import '../app/auth.dart';
+import '../app/session.dart' show uuid4;
 import '../kit/forms.dart' show FormProblem;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
@@ -40,6 +41,23 @@ const helpTopics = <(String, String)>[
 
 const helpHours = 'Someone at Taskiem answers, Monday to Saturday, 8am to 6pm (Lagos time).';
 const _never = 'Never write a password, a PIN or a code: we never ask for one.';
+
+/// The id of what is sent: the same one while its words are the same, so that
+/// Send pressed again after the network broke sends nothing twice. A new one
+/// once it was sent, or when the words change.
+class SendId {
+  (String, String)? _last;
+
+  String of(String words) {
+    final last = _last;
+    if (last != null && last.$1 == words) return last.$2;
+    final id = uuid4();
+    _last = (words, id);
+    return id;
+  }
+
+  void sent() => _last = null;
+}
 
 /// The most letters a message may have (the server's).
 const _most = 3000;
@@ -155,6 +173,7 @@ class _AskSheet extends StatefulWidget {
 
 class _AskSheetState extends State<_AskSheet> with TkSending {
   final _text = TextEditingController();
+  final _id = SendId();
   String? _about;
 
   @override
@@ -184,7 +203,7 @@ class _AskSheetState extends State<_AskSheet> with TkSending {
     unawaited(
       sending(() async {
         try {
-          return (await widget.auth.api.askSupport(body: AskSupportRequest(text: text, about: _about, from: 'app'))).id;
+          return (await widget.auth.api.askSupport(body: AskSupportRequest(text: text, about: _about, from: 'app', clientId: _id.of(text)))).id;
         } on Object catch (e) {
           throw FormProblem(sayFailure(e));
         }
@@ -231,6 +250,7 @@ class HelpCaseScreen extends StatefulWidget {
 
 class _HelpCaseScreenState extends State<HelpCaseScreen> {
   final _text = TextEditingController();
+  final _id = SendId();
   SupportCase? _c;
   String? _error, _wrong;
   bool _busy = false;
@@ -262,7 +282,8 @@ class _HelpCaseScreenState extends State<HelpCaseScreen> {
     if (text.isEmpty) return setState(() => _wrong = 'Write your message.');
     setState(() => (_busy = true, _wrong = null));
     try {
-      final c = await widget.auth.api.writeSupport(id: '${widget.id}', body: WriteSupportRequest(text: text));
+      final c = await widget.auth.api.writeSupport(id: '${widget.id}', body: WriteSupportRequest(text: text, clientId: _id.of(text)));
+      _id.sent();
       _text.clear();
       if (mounted) setState(() => _c = c);
     } on Object catch (e) {

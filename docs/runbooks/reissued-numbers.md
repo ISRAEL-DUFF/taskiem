@@ -26,9 +26,15 @@ It works only while the number is still on the account. Once someone has answere
 - **They have a passkey**: they choose **Sign in with email**, then the passkey. That takes it back too.
 - **Neither**: before the 90 days are over, find the account by its id or the business they dealt with, lock it, and [recover it](../operator-console.md#recover-an-account) with the number they have now.
 
+## Someone new has the number and is signed in to the old account
+
+Release the number in the operator console (**Release a phone number**, with an Owner's yes). Everyone signed in with only a code to the number is signed out, and the account is set aside for its owner; [what stays and what goes](../operator-console.md#recover-an-account).
+
 ## An account that is not deleted after 90 days
 
 "an account set aside for 90 days was not deleted: its Taskiem wallet may hold money" in the server's log, once a day, means the wallet has a balance or iswallet could not say. The account is kept, and tried again the next day. Money is never deleted with an account: find out whose it is first.
+
+One an authority's request is open about ([lawful requests](lawful-requests.md)) is kept too, and is deleted once the request is closed.
 
 ## What not to do
 

@@ -9,7 +9,7 @@ Taskiem has one Owner. Under 0078 the console refused what takes two people unti
 ## Decision
 
 1. **An Owner with nobody to approve for them acts alone**, with a passkey and a reason.
-2. **What can be undone happens at once.** What cannot (settling or refunding a payment, deleting an account, replacing an owner, closing a business, answering an authority) waits 24 hours and then goes through by itself. The Owner can stop it until then. Anyone whose role approves it may do so sooner.
+2. **What can be undone happens at once.** What cannot (settling a payment, sending money or a paid invoice back, deleting an account, publishing the terms or the privacy notice, answering an authority) waits 24 hours and then goes through by itself. Closing a business and replacing its owner are done at once too: each has a longer wait of its own, in which it can be undone or stopped ([0090](0090-close-a-business.md)). The Owner can stop it until then. Anyone whose role approves it may do so sooner.
 3. **They are emailed straight away**, each time.
 4. **New staff approve nothing in their first 24 hours**, nor for 24 hours after being given a role they did not have.
 5. **Two people again by itself**, once a second Owner has signed in and is past their first day.

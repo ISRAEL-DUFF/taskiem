@@ -145,6 +145,10 @@ func (c *Client) SendTextReply(ctx context.Context, to, body, replyTo string) (s
 	return c.sendIn(ctx, to, "text", map[string]any{"body": body, "preview_url": linkify.First(body) != ""}, replyTo)
 }
 
+// MaxButtonText is how long a message with buttons may be, in letters: a
+// longer one is cut.
+const MaxButtonText = 1024
+
 // SendButtons sends text with up to three reply buttons (inside the window
 // only).
 func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []Button) (string, error) {
@@ -155,7 +159,7 @@ func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []But
 	for i, b := range buttons {
 		bs[i] = map[string]any{"type": "reply", "reply": map[string]any{"id": b.ID, "title": clip(b.Title, 20)}}
 	}
-	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, 1024)}, "action": map[string]any{"buttons": bs}})
+	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, MaxButtonText)}, "action": map[string]any{"buttons": bs}})
 }
 
 // SendLink sends text with one button that opens a page (inside the window

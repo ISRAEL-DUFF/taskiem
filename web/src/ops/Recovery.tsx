@@ -193,9 +193,9 @@ export function LostContacts({ p, onDone }: { p: PersonAccount; onDone: () => vo
         <>
           <p className="hint">
             {what === "number"
-              ? p.businesses.length || p.devices.some((d) => d.signed_in)
-                ? "The number comes off the account, so whoever has it now can use it. They add the number they have, where they are signed in or after signing in with their email or passkey."
-                : "The number comes off the account, so whoever has it now can use it. The account waits 90 days for its owner, who is sent a link to their confirmed email, and is then deleted."
+              ? p.businesses.length
+                ? "The number comes off the account, so whoever has it now can use it. Everyone signed in with only a code to it, or with a link in a chat, is signed out. Its owner signs in with their email or passkey and adds the number they have."
+                : "The number comes off the account, so whoever has it now can use it. Everyone signed in with only a code to it, or with a link in a chat, is signed out. An owner signed in with a passkey, password or email adds the number they have. Otherwise the account waits 90 days for its owner, who is sent a link to their confirmed email, and is then deleted: with no email or passkey, recover it for them before that."
               : "Taskiem stops writing there, and nothing written there reaches their account. They can connect one again in the app."}
           </p>
           <Field label="How you made sure of it" hint="Kept with your name. Nothing private.">

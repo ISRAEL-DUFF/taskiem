@@ -16429,6 +16429,11 @@
       "reviewed": true,
       "context": "At most 5 open questions with Taskiem's staff. Keep *talk to a person* in English"
     },
+    "support.too_fast": {
+      "text": "You wrote many messages in an hour, so this one was not sent. We have the others, and will answer. Write again later.",
+      "reviewed": true,
+      "context": "After 20 messages in an hour in one question with Taskiem's staff"
+    },
     "support.too_long": {
       "text": "That is too long to send. Say it in fewer words, or send it in Help on the web.",
       "reviewed": true,

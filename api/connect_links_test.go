@@ -82,6 +82,16 @@ func TestConnectFromWhatsApp(t *testing.T) {
 		t.Fatalf("a token while connecting: %q", got)
 	}
 
+	// Not while the account of whoever asked is locked.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO account_locks (user_id, reason, locked_by) SELECT user_id, 'x', 'operator:a' FROM connect_links`); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := connectPage(t, w.world, "GET", "/v1/connect/"+tok, nil); st != 410 {
+		t.Errorf("a locked account's link opens: %d", st)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `DELETE FROM account_locks`); err != nil {
+		t.Fatal(err)
+	}
 	st, view := connectPage(t, w.world, "GET", "/v1/connect/"+tok, nil)
 	if st != 200 || view["business"] != "Ada Foods" || view["connector"].(map[string]any)["id"] != "paystack" || view["back"] != "https://wa.me/15550001111" {
 		t.Fatalf("view: %d %v", st, view)

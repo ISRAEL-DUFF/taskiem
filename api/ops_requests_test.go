@@ -222,3 +222,44 @@ func TestRequestsThatEndOtherwise(t *testing.T) {
 		t.Errorf("the business is %s (%v)", status, err)
 	}
 }
+
+// What someone may see of the decided requests is not pushed out by the
+// many they may not.
+func TestDecidedRequestsAreTheirs(t *testing.T) {
+	w := opsWorld(t)
+	acme := tenantOf(t, w.tenant(t, "Acme", "owner@acme.test"))
+	sup, sk := enrolOperator(t, w, "support@taskiem.test", ops.Support)
+	enrolOperator(t, w, "mod@taskiem.test", ops.Moderator)
+	eng, _ := enrolOperator(t, w, "eng@taskiem.test", ops.Engineer)
+	q := sup.askTo(sk, 201, "business.suspend", acme, "Selling fake phones", nil)
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE operator_requests SET asked_at = now() - interval '8 days', expires_at = now() - interval '1 day' WHERE id = $1`, q); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO operator_requests (kind, target, reason, asked_by, expires_at, state)
+		SELECT 'staff.roles', 'x' || n, 'x', $1, now(), 'lapsed' FROM generate_series(1, 300) n`, eng.id()); err != nil {
+		t.Fatal(err)
+	}
+	if got := sup.requests("decided"); len(got) != 1 || got[0].(map[string]any)["id"] != q {
+		t.Errorf("their own: %d of them", len(got))
+	}
+	if got := eng.requests("decided"); len(got) != 300 {
+		t.Errorf("the engineer's: %d", len(got))
+	}
+}
+
+// A person's own money space is no business: nothing of its chats and
+// links is shown or stopped, and nobody is reminded of its bill.
+func TestOwnSpaceHasNoContactOrReminder(t *testing.T) {
+	w := opsWorld(t)
+	id := tenantOf(t, w.tenant(t, "Tolu", "tolu@tolu.test"))
+	ada, ak := enrolOperator(t, w, "ada@taskiem.test", ops.Owner)
+	at := "/v1/ops/tenants/" + id
+	ada.must(200, "GET", at+"/contact", nil)
+	ada.must(200, "GET", at+"/reminder", nil)
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE tenants SET kind = 'personal' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	ada.must(404, "GET", at+"/contact", nil)
+	ada.must(404, "POST", at+"/contact/offers/stop", map[string]any{"reason": "x", "step_up": ada.stepUp(ak, "ops.contact.stop", id+"/offers")})
+	ada.must(404, "GET", at+"/reminder", nil)
+}

@@ -82,7 +82,10 @@ export async function opsApi<T = unknown>(method: string, path: string, body?: u
       if (sent !== ended.n ? ended.ok : await lock(typeof data.email === "string" ? data.email : "")) return opsApi<T>(method, path, body);
       throw new ApiError(401, "You signed out.");
     }
-    if (res.status === 401 && !path.startsWith("/auth/")) window.dispatchEvent(new Event("taskiem:ops-unauthorised"));
+    if (res.status === 401 && (!path.startsWith("/auth/") || path === "/auth/unlock/options")) {
+      opsUnlocked(false); // there is nothing left to open: they sign in
+      window.dispatchEvent(new Event("taskiem:ops-unauthorised"));
+    }
     throw new ApiError(res.status, (data.error as string) ?? res.statusText, [], data);
   }
   return data as T;
@@ -108,11 +111,13 @@ export async function withStepUp<T>(operation: string, target: string, path: str
 export async function opsPasskeySignIn() {
   const { publicKey } = await opsPost<{ publicKey: RequestJSON }>("/auth/passkey/options");
   await opsPost("/auth/passkey", { credential: await assertFrom(publicKey) });
+  opsUnlocked(false); // a new session is open: a lock was the last one's
 }
 
 export async function opsEnrol(token: string, name: string) {
   const { publicKey } = await opsPost<{ publicKey: CreationJSON }>("/auth/enrol/options", { token });
   await opsPost("/auth/enrol", { token, name, credential: await createFrom(publicKey) });
+  opsUnlocked(false);
 }
 
 /** A spare passkey, confirmed with one they have. */

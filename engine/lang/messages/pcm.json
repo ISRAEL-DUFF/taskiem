@@ -14652,6 +14652,10 @@
       "text": "You get 5 questions wey still open with us. Talk *talk to a person* and add join one of them.",
       "reviewed": false
     },
+    "support.too_fast": {
+      "text": "You don write plenty message for one hour, so this one no go. We get the others, and we go answer. Write again later.",
+      "reviewed": false
+    },
     "support.too_long": {
       "text": "E too long to send. Talk am with small words, or send am for Help for the web.",
       "reviewed": false

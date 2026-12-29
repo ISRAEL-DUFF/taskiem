@@ -166,7 +166,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "business.owner" && <OwnerAsked d={q.detail} />}
       {q.kind === "business.close" && <p>It stops at once. For 30 days it can be opened again; then everything in it is removed for good but its money records. Closed because:</p>}
       {q.kind === "business.reopen" && <p>Its people can sign in again, and it is as they left it. Opened because:</p>}
-      {q.kind === "number.release" && <p>The number comes off the account, so whoever has it now can use it. It is not theirs any more because:</p>}
+      {q.kind === "number.release" && <p>The number comes off the account, so whoever has it now can use it. Everyone who signed in with only a code to it is signed out. It is not theirs any more because:</p>}
       {q.kind === "chat.unlink" && <p>Taskiem stops writing to it, and nothing written there reaches their account. They lost it:</p>}
       {q.kind === "payment.settle" && (
         <p>

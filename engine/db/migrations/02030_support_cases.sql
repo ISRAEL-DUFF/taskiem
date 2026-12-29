@@ -102,23 +102,40 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
+-- Who on the staff answers cases: the roles that have case.manage
+-- (engine/ops/roles.go). A case left with anyone else is nobody's.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_answers_cases(p_status text, p_roles text[]) RETURNS boolean
+LANGUAGE sql IMMUTABLE AS $$ SELECT p_status = 'active' AND p_roles && ARRAY['owner', 'support', 'finance'] $$;
+-- +goose StatementEnd
+
 -- A case, and the first thing said in it: by the person (p_person in their
--- own scope), or written down by staff.
+-- own scope), or written down by staff. The same p_entry again is the same
+-- question sent twice: nothing is made, and it gives the first.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_support_open(p_ref uuid, p_entry uuid, p_box uuid, p_sealed bytea, p_body bytea, p_about text, p_source text, p_person uuid, p_tenant uuid, p_due timestamptz, p_by text, p_assignee uuid)
-RETURNS bigint LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE v bigint;
+RETURNS TABLE (number bigint, due timestamptz, made boolean) LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE v support_cases;
 BEGIN
   IF p_source = 'staff' THEN
     PERFORM taskiem_platform_check();
+    PERFORM pg_advisory_xact_lock(hashtext('support:' || p_entry::text));
   ELSIF p_person IS NULL OR p_person IS DISTINCT FROM taskiem_person_scope() THEN
     RAISE EXCEPTION 'a case is opened by its person' USING ERRCODE = '42501';
   ELSE
     -- One at a time, so that the count below holds.
     PERFORM pg_advisory_xact_lock(hashtext('support:' || p_person::text));
-    IF (SELECT count(*) FROM support_cases c WHERE c.person_id = p_person AND c.state <> 'closed') >= 5 THEN
-      RAISE EXCEPTION 'you have 5 questions open with us already: write in one of them' USING ERRCODE = '55000';
-    END IF;
+  END IF;
+  SELECT c.* INTO v FROM support_entries e JOIN support_cases c ON c.id = e.case_id
+   WHERE e.id = p_entry AND c.person_id IS NOT DISTINCT FROM p_person AND (c.source = 'staff') = (p_source = 'staff');
+  IF v.id IS NOT NULL THEN
+    RETURN QUERY SELECT v.id, v.reply_due_at, false;
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.id = p_entry) THEN RAISE EXCEPTION 'this id was used for another message' USING ERRCODE = '55000'; END IF;
+  -- Those that wait for us, not those we answered.
+  IF p_source <> 'staff' AND (SELECT count(*) FROM support_cases c WHERE c.person_id = p_person AND c.state = 'open') >= 5 THEN
+    RAISE EXCEPTION 'you have 5 questions open with us already: write in one of them' USING ERRCODE = '55000';
   END IF;
   IF p_tenant IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tenants t WHERE t.id = p_tenant AND t.kind <> 'personal' AND t.status <> 'deleted'
       AND (p_source = 'staff' OR EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = t.id AND m.user_id = p_person))) THEN
@@ -126,9 +143,9 @@ BEGIN
     p_tenant := NULL;  -- where they were signed in is not a business of theirs
   END IF;
   INSERT INTO support_cases (ref, box_id, sealed, about, source, person_id, tenant_id, reply_due_at, waiting_since, assignee)
-    VALUES (p_ref, p_box, p_sealed, p_about, p_source, p_person, p_tenant, p_due, now(), p_assignee) RETURNING id INTO v;
-  INSERT INTO support_entries (id, case_id, kind, written_by, box_id, sealed) VALUES (p_entry, v, 'message', p_by, p_box, p_body);
-  RETURN v;
+    VALUES (p_ref, p_box, p_sealed, p_about, p_source, p_person, p_tenant, p_due, now(), p_assignee) RETURNING * INTO v;
+  INSERT INTO support_entries (id, case_id, kind, written_by, box_id, sealed) VALUES (p_entry, v.id, 'message', p_by, p_box, p_body);
+  RETURN QUERY SELECT v.id, v.reply_due_at, true;
 END
 $$;
 -- +goose StatementEnd
@@ -144,8 +161,7 @@ BEGIN
          COALESCE((SELECT p.name FROM person_profiles p WHERE p.person_id = c.person_id), ''),
          c.tenant_id, (SELECT t.name FROM tenants t WHERE t.id = c.tenant_id), c.state, o.id, o.email,
          c.opened_at, c.reply_due_at, c.replied_at, c.waiting_since, c.updated_at, c.closed_at
-    -- Someone turned off looks after nothing.
-    FROM support_cases c LEFT JOIN operators o ON o.id = c.assignee AND o.status = 'active'
+    FROM support_cases c LEFT JOIN operators o ON o.id = c.assignee AND taskiem_answers_cases(o.status, o.roles)
    WHERE CASE p_state WHEN 'all' THEN true WHEN 'unassigned' THEN c.state <> 'closed' AND o.id IS NULL ELSE c.state = p_state END
      AND (p_assignee IS NULL OR o.id = p_assignee AND c.state <> 'closed')
      AND (p_person IS NULL OR c.person_id = p_person) AND (p_tenant IS NULL OR c.tenant_id = p_tenant)
@@ -166,38 +182,58 @@ BEGIN
     'tenant_name', (SELECT t.name FROM tenants t WHERE t.id = c.tenant_id),
     'assignee', o.id, 'assignee_email', o.email,
     'entries', (SELECT COALESCE(jsonb_agg(to_jsonb(e) - 'case_id' ORDER BY e.at, e.id), '[]') FROM support_entries e WHERE e.case_id = c.id))
-    INTO v FROM support_cases c LEFT JOIN operators o ON o.id = c.assignee AND o.status = 'active' WHERE c.id = p_id;
+    INTO v FROM support_cases c LEFT JOIN operators o ON o.id = c.assignee AND taskiem_answers_cases(o.status, o.roles) WHERE c.id = p_id;
   RETURN v;
 END
 $$;
 -- +goose StatementEnd
 
--- What staff add to a case. A reply waits for the person, or closes it; it
--- is looked after by whoever answers first.
+-- Refuses when the person wrote in a case after p_seen, the last thing
+-- whoever answers or closes it saw there.
 -- +goose StatementBegin
-CREATE FUNCTION taskiem_ops_case_add(p_entry uuid, p_id bigint, p_kind text, p_box uuid, p_body bytea, p_operator uuid, p_by text, p_close boolean)
-RETURNS void LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+CREATE FUNCTION taskiem_case_unread(p_id bigint, p_seen uuid) RETURNS void
+LANGUAGE plpgsql STABLE SET search_path = public, pg_temp AS $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.case_id = p_id AND e.kind = 'message'
+      AND e.at > COALESCE((SELECT s.at FROM support_entries s WHERE s.id = p_seen AND s.case_id = p_id), '-infinity')) THEN
+    RAISE EXCEPTION 'they wrote again since you opened this case: read it first' USING ERRCODE = '55000';
+  END IF;
+END
+$$;
+-- +goose StatementEnd
+
+-- What staff add to a case. A reply waits for the person, or closes it; it
+-- is looked after by whoever answers first. p_seen is the last thing they
+-- saw in it: a reply is refused when the person wrote since. The same
+-- p_entry again is the same reply sent twice: false, and nothing is done.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_ops_case_add(p_entry uuid, p_id bigint, p_kind text, p_box uuid, p_body bytea, p_operator uuid, p_by text, p_close boolean, p_seen uuid)
+RETURNS boolean LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_state text;
 BEGIN
   PERFORM taskiem_platform_check();
   SELECT c.state INTO v_state FROM support_cases c WHERE c.id = p_id FOR UPDATE;
   IF v_state IS NULL THEN RAISE EXCEPTION 'no such case' USING ERRCODE = 'P0002'; END IF;
   IF p_kind NOT IN ('reply', 'note') THEN RAISE EXCEPTION 'staff write a reply or a note' USING ERRCODE = '22023'; END IF;
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.id = p_entry AND e.case_id = p_id AND e.kind = p_kind AND e.written_by = p_by) THEN RETURN false; END IF;
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.id = p_entry) THEN RAISE EXCEPTION 'this id was used for another message' USING ERRCODE = '55000'; END IF;
   IF p_kind = 'reply' AND v_state = 'closed' THEN
     RAISE EXCEPTION 'this case is closed: open it again to write in it' USING ERRCODE = '55000';
   END IF;
+  IF p_kind = 'reply' THEN PERFORM taskiem_case_unread(p_id, p_seen); END IF;
   INSERT INTO support_entries (id, case_id, kind, written_by, box_id, sealed) VALUES (p_entry, p_id, p_kind, p_by, p_box, p_body);
   IF p_kind = 'note' THEN
     UPDATE support_cases SET updated_at = now() WHERE id = p_id;
-    RETURN;
+    RETURN true;
   END IF;
   UPDATE support_cases c SET state = CASE WHEN p_close THEN 'closed' ELSE 'waiting' END, closed_at = CASE WHEN p_close THEN now() END,
          waiting_since = NULL, replied_at = COALESCE(c.replied_at, now()), updated_at = now(),
-         assignee = CASE WHEN EXISTS (SELECT 1 FROM operators o WHERE o.id = c.assignee AND o.status = 'active') THEN c.assignee ELSE p_operator END
+         assignee = CASE WHEN EXISTS (SELECT 1 FROM operators o WHERE o.id = c.assignee AND taskiem_answers_cases(o.status, o.roles)) THEN c.assignee ELSE p_operator END
    WHERE c.id = p_id;
   IF p_close THEN
     INSERT INTO support_entries (id, case_id, kind, written_by, event) VALUES (gen_random_uuid(), p_id, 'event', p_by, 'Closed');
   END IF;
+  RETURN true;
 END
 $$;
 -- +goose StatementEnd
@@ -212,9 +248,10 @@ END
 $$;
 -- +goose StatementEnd
 
--- Closes a case with nothing said, or opens it again: whether it changed.
+-- Closes a case with nothing said, when the person wrote nothing after
+-- p_seen, or opens it again: whether it changed.
 -- +goose StatementBegin
-CREATE FUNCTION taskiem_ops_case_state(p_id bigint, p_closed boolean, p_by text) RETURNS boolean
+CREATE FUNCTION taskiem_ops_case_state(p_id bigint, p_closed boolean, p_by text, p_seen uuid) RETURNS boolean
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE v_state text;
 BEGIN
@@ -222,6 +259,7 @@ BEGIN
   SELECT c.state INTO v_state FROM support_cases c WHERE c.id = p_id FOR UPDATE;
   IF v_state IS NULL THEN RAISE EXCEPTION 'no such case' USING ERRCODE = 'P0002'; END IF;
   IF (v_state = 'closed') = p_closed THEN RETURN false; END IF;
+  IF p_closed THEN PERFORM taskiem_case_unread(p_id, p_seen); END IF;
   UPDATE support_cases SET state = CASE WHEN p_closed THEN 'closed' ELSE 'open' END, closed_at = CASE WHEN p_closed THEN now() END,
          waiting_since = CASE WHEN NOT p_closed THEN now() END, updated_at = now() WHERE id = p_id;
   INSERT INTO support_entries (id, case_id, kind, written_by, event) VALUES (gen_random_uuid(), p_id, 'event', p_by, CASE WHEN p_closed THEN 'Closed' ELSE 'Opened again' END);
@@ -241,8 +279,8 @@ BEGIN
   IF v.id IS NULL THEN RAISE EXCEPTION 'no such case' USING ERRCODE = 'P0002'; END IF;
   IF v.state = 'closed' THEN RAISE EXCEPTION 'this case is closed' USING ERRCODE = '55000'; END IF;
   IF p_to IS NOT NULL THEN
-    SELECT o.email INTO v_email FROM operators o WHERE o.id = p_to AND o.status = 'active';
-    IF v_email IS NULL THEN RAISE EXCEPTION 'nobody on the staff has this id' USING ERRCODE = 'P0002'; END IF;
+    SELECT o.email INTO v_email FROM operators o WHERE o.id = p_to AND taskiem_answers_cases(o.status, o.roles);
+    IF v_email IS NULL THEN RAISE EXCEPTION 'nobody who answers cases has this id' USING ERRCODE = 'P0002'; END IF;
   END IF;
   IF v.assignee IS NOT DISTINCT FROM p_to THEN RETURN false; END IF;
   UPDATE support_cases SET assignee = p_to, updated_at = now() WHERE id = p_id;
@@ -318,7 +356,9 @@ $$;
 -- +goose StatementEnd
 
 -- The person writes in their case, which opens it again if it was closed:
--- how it was before, and who looks after it, to be told.
+-- how it was before, and who looks after it, to be told. The same p_entry
+-- again is the same message sent twice: nothing is added, and "open" says
+-- that nobody is to be told.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_support_write(p_entry uuid, p_id bigint, p_box uuid, p_body bytea) RETURNS TABLE (was text, assignee_email text)
 LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -326,6 +366,11 @@ DECLARE v support_cases;
 BEGIN
   SELECT * INTO v FROM support_cases c WHERE c.id = p_id AND c.person_id = taskiem_person_scope() FOR UPDATE;
   IF v.id IS NULL THEN RAISE EXCEPTION 'no such question' USING ERRCODE = 'P0002'; END IF;
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.id = p_entry AND e.case_id = p_id AND e.kind = 'message') THEN
+    RETURN QUERY SELECT 'open'::text, NULL::text;
+    RETURN;
+  END IF;
+  IF EXISTS (SELECT 1 FROM support_entries e WHERE e.id = p_entry) THEN RAISE EXCEPTION 'this id was used for another message' USING ERRCODE = '55000'; END IF;
   IF (SELECT count(*) FROM support_entries e WHERE e.case_id = p_id AND e.kind = 'message' AND e.at > now() - interval '1 hour') >= 20 THEN
     RAISE EXCEPTION 'that is many messages in an hour: we have them, and will answer' USING ERRCODE = '55000';
   END IF;
@@ -334,7 +379,7 @@ BEGIN
   END IF;
   INSERT INTO support_entries (id, case_id, kind, written_by, box_id, sealed) VALUES (p_entry, p_id, 'message', 'person', p_box, p_body);
   UPDATE support_cases c SET state = 'open', closed_at = NULL, waiting_since = COALESCE(c.waiting_since, now()), updated_at = now() WHERE c.id = p_id;
-  RETURN QUERY SELECT v.state, (SELECT o.email FROM operators o WHERE o.id = v.assignee AND o.status = 'active');
+  RETURN QUERY SELECT v.state, (SELECT o.email FROM operators o WHERE o.id = v.assignee AND taskiem_answers_cases(o.status, o.roles));
 END
 $$;
 -- +goose StatementEnd
@@ -346,6 +391,19 @@ CREATE FUNCTION taskiem_support_forget() RETURNS void
 LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
   DELETE FROM support_cases c WHERE c.person_id = taskiem_person_scope();
   DELETE FROM staff_notes n WHERE n.person_id = taskiem_person_scope();
+$$;
+-- +goose StatementEnd
+
+-- Closes the cases we answered that nobody touched for p_after, and says so
+-- in each; how many. Its person opens one again by writing in it.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_support_settle(p_after interval) RETURNS bigint
+LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  WITH done AS (UPDATE support_cases c SET state = 'closed', closed_at = now(), updated_at = now()
+                 WHERE c.state = 'waiting' AND c.updated_at < now() - GREATEST(p_after, interval '7 days') RETURNING c.id),
+       said AS (INSERT INTO support_entries (id, case_id, kind, written_by, event)
+                SELECT gen_random_uuid(), d.id, 'event', 'taskiem', 'Closed by itself: answered, and nothing more was written' FROM done d RETURNING 1)
+  SELECT count(*) FROM said
 $$;
 -- +goose StatementEnd
 
@@ -364,19 +422,22 @@ DO $$
 DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['taskiem_support_open(uuid, uuid, uuid, bytea, bytea, text, text, uuid, uuid, timestamptz, text, uuid)', 'taskiem_ops_cases(text, uuid, uuid, uuid, int, int)', 'taskiem_ops_case(bigint)',
-    'taskiem_ops_case_add(uuid, bigint, text, uuid, bytea, uuid, text, boolean)', 'taskiem_ops_case_sent(uuid, text[])', 'taskiem_ops_case_state(bigint, boolean, text)', 'taskiem_ops_case_assign(bigint, uuid, text)',
+    'taskiem_ops_case_add(uuid, bigint, text, uuid, bytea, uuid, text, boolean, uuid)', 'taskiem_ops_case_sent(uuid, text[])', 'taskiem_ops_case_state(bigint, boolean, text, uuid)', 'taskiem_ops_case_assign(bigint, uuid, text)',
     'taskiem_ops_cases_waiting()', 'taskiem_ops_notes(uuid, uuid)', 'taskiem_ops_note_add(uuid, uuid, uuid, uuid, bytea, text)', 'taskiem_ops_note_remove(uuid, text, boolean)',
-    'taskiem_support_box(uuid)', 'taskiem_support_box_add(uuid, text, text)', 'taskiem_support_mine(bigint)', 'taskiem_support_write(uuid, bigint, uuid, bytea)', 'taskiem_support_forget()', 'taskiem_support_purge(interval)'] LOOP
+    'taskiem_support_box(uuid)', 'taskiem_support_box_add(uuid, text, text)', 'taskiem_support_mine(bigint)', 'taskiem_support_write(uuid, bigint, uuid, bytea)', 'taskiem_support_forget()', 'taskiem_support_settle(interval)', 'taskiem_support_purge(interval)'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO taskiem_dispatch', f);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO taskiem_app', f);
   END LOOP;
 END $$;
 -- +goose StatementEnd
+-- Used by the functions above alone.
+REVOKE EXECUTE ON FUNCTION taskiem_answers_cases(text, text[]), taskiem_case_unread(bigint, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_answers_cases(text, text[]), taskiem_case_unread(bigint, uuid) TO taskiem_dispatch;
 
 -- +goose Down
-DROP FUNCTION taskiem_support_box(uuid), taskiem_support_box_add(uuid, text, text), taskiem_support_purge(interval), taskiem_support_forget(), taskiem_support_write(uuid, bigint, uuid, bytea), taskiem_support_mine(bigint), taskiem_ops_note_remove(uuid, text, boolean),
-  taskiem_ops_note_add(uuid, uuid, uuid, uuid, bytea, text), taskiem_ops_notes(uuid, uuid), taskiem_ops_cases_waiting(), taskiem_ops_case_assign(bigint, uuid, text), taskiem_ops_case_state(bigint, boolean, text),
-  taskiem_ops_case_sent(uuid, text[]), taskiem_ops_case_add(uuid, bigint, text, uuid, bytea, uuid, text, boolean), taskiem_ops_case(bigint), taskiem_ops_cases(text, uuid, uuid, uuid, int, int),
-  taskiem_support_open(uuid, uuid, uuid, bytea, bytea, text, text, uuid, uuid, timestamptz, text, uuid);
+DROP FUNCTION taskiem_support_box(uuid), taskiem_support_box_add(uuid, text, text), taskiem_support_purge(interval), taskiem_support_settle(interval), taskiem_support_forget(), taskiem_support_write(uuid, bigint, uuid, bytea), taskiem_support_mine(bigint), taskiem_ops_note_remove(uuid, text, boolean),
+  taskiem_ops_note_add(uuid, uuid, uuid, uuid, bytea, text), taskiem_ops_notes(uuid, uuid), taskiem_ops_cases_waiting(), taskiem_ops_case_assign(bigint, uuid, text), taskiem_ops_case_state(bigint, boolean, text, uuid),
+  taskiem_ops_case_sent(uuid, text[]), taskiem_ops_case_add(uuid, bigint, text, uuid, bytea, uuid, text, boolean, uuid), taskiem_ops_case(bigint), taskiem_ops_cases(text, uuid, uuid, uuid, int, int),
+  taskiem_support_open(uuid, uuid, uuid, bytea, bytea, text, text, uuid, uuid, timestamptz, text, uuid), taskiem_answers_cases(text, text[]), taskiem_case_unread(bigint, uuid);
 DROP TABLE staff_notes, support_entries, support_cases, support_boxes;

@@ -167,4 +167,9 @@ func TestStaffRemindOfAnUnpaidPlan(t *testing.T) {
 	if got := sup.must(200, "GET", "/v1/ops/billing-emails?tenant="+calm, nil)["emails"].([]any); len(got) != 0 {
 		t.Errorf("another's: %v", got)
 	}
+	// Someone's own money space is not reminded of a bill.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE tenants SET kind = 'personal' WHERE id = $1`, calm); err != nil {
+		t.Fatal(err)
+	}
+	sup.change(sk, 404, "/v1/ops/tenants/"+calm+"/reminder", "ops.invoice.remind", calm, map[string]any{})
 }

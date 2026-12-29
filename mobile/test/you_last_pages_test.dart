@@ -163,14 +163,24 @@ void main() {
       ],
     };
     api.routes['GET /v1/me/support'] = (_) => {'cases': cases, 'email': 'help@taskiem.test'};
+    var down = true;
     api.routes['POST /v1/me/support'] = (r) {
       asked.add(jsonDecode(r.body));
+      if (down) {
+        down = false;
+        return answer({'error': 'try again'}, 502);
+      }
       cases = [one(messages: false), {...one(state: 'open', messages: false), 'id': 1040, 'subject': 'The money for order T10011 has not come to our wallet'}];
       return answer({'id': 1042, 'reply_due_at': '2026-11-18T11:00:00Z'}, 201);
     };
     api.routes['GET /v1/me/support/1042'] = (_) => one();
+    var broken = true;
     api.routes['POST /v1/me/support/1042'] = (r) {
       asked.add(jsonDecode(r.body));
+      if (broken) {
+        broken = false;
+        return answer({'error': 'try again'}, 502);
+      }
       return one(state: 'open', more: [{'id': 'm3', 'at': '2026-11-17T10:00:00Z', 'mine': true, 'text': 'Thank you'}]);
     };
     await show(t, HelpScreen(auth: api.auth(), now: () => at));
@@ -184,13 +194,17 @@ void main() {
     await typeIn(t, find.byKey(const ValueKey('help-text')), 'Order T10032 was not sent');
     await looks(t, 'help-ask');
     await press(t, find.text('Send'));
-    expect(asked, [{'text': 'Order T10032 was not sent', 'about': 'orders', 'from': 'app'}]);
+    await press(t, find.text('Send')); // it did not go: the same question, with the same id
+    expect(asked, List.filled(2, {'text': 'Order T10032 was not sent', 'about': 'orders', 'from': 'app', 'client_id': (asked.first as Map)['client_id']}));
+    expect((asked.first as Map)['client_id'], hasLength(36));
     expect(find.text('Question 1042'), findsOneWidget);
     expect(find.text('Answered.'), findsOneWidget);
     await looks(t, 'help-question');
     await typeIn(t, find.byKey(const ValueKey('help-more')), 'Thank you');
     await press(t, find.text('Send'));
-    expect(asked.last, {'text': 'Thank you'});
+    await press(t, find.text('Send'));
+    expect(asked.sublist(2), List.filled(2, {'text': 'Thank you', 'client_id': (asked.last as Map)['client_id']}));
+    expect((asked.last as Map)['client_id'], isNot((asked.first as Map)['client_id']));
     expect(find.text('Thank you'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Back to Help'));
     expect(find.text('Order T10032 was not sent'), findsOneWidget);
