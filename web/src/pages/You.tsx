@@ -1,3 +1,4 @@
+import { useChatLook } from "../lib/look";
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { post, type Business, type InvitationAccepted, type Lock } from "../api";
@@ -47,16 +48,21 @@ import { WalletPayHost } from "./WalletPay";
 // one owner of it, and their calls go to /v1/me/ (lib/youMoney.ts).
 
 /** The frame of the person's own side: the top bar, the tabs and the page. */
+/** A conversation on You: it fills the window. */
+const youChat = (path: string) => /^\/you\/chats\/(?!new\b)[^/]+/.test(path) || inPeopleChat(path) || inGroup(path) || path === "/you/taskiem";
+
 export function YouApp() {
   const { me } = useAuth();
   const nav = useNavigate();
   const loc = useLocation();
   // A notification tapped while this window is open: the worker says where.
   useWorkerGo();
+  // The web's chats and the phone app's look the same (lib/look.ts).
+  useChatLook(youChat(loc.pathname));
   if (!me) return null;
   const inBusiness = (me.businesses?.length ?? 0) > 0;
   // A conversation fills the window, as the chat does (§9).
-  const inChat = /^\/you\/chats\/(?!new\b)[^/]+/.test(loc.pathname) || inPeopleChat(loc.pathname) || inGroup(loc.pathname) || loc.pathname === "/you/taskiem";
+  const inChat = youChat(loc.pathname);
   return (
     <PeopleLiveProvider on={!!me.user}>
     <div className={`you-shell${inChat ? " you-chat" : ""}`}>

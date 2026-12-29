@@ -3,6 +3,7 @@
 // each role may pay without the owner's OK (the owner sets it); and one
 // payment's page, the link the chat sends to confirm with a passkey.
 
+import { useNew } from "../frame";
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
@@ -53,8 +54,9 @@ export function PaymentsPage() {
   // of a business's (several at once, each role's limit).
   const you = youMoneyOn();
   const owner = !!me?.roles.includes("owner");
-  const [paying, setPaying] = useState<{ way: Way; from: DOMRect }>();
+  const [paying, setPaying] = useState<{ way: Way; from?: DOMRect }>();
   const [buying, setBuying] = useState<DOMRect>();
+  useNew("payment", () => setPaying({ way: "person" }));
   const payments = list.data?.payments;
   const open = (way: Way) => (e: MouseEvent<HTMLButtonElement>) => setPaying({ way, from: e.currentTarget.getBoundingClientRect() });
   const buttons = (

@@ -131,7 +131,7 @@ import {
   MoneyStatements,
 } from "./pages/Money";
 import { MoneyLabels } from "./pages/MoneyLabels";
-import { MoneyTransaction, MoneyTransactions } from "./pages/Transactions";
+import { TransactionsPage } from "./pages/Transactions";
 import { ThingPage, ThingsPage } from "./pages/Things";
 import {
   SchoolClasses,
@@ -188,6 +188,9 @@ import { AgentApp, AgentWorkspace, useAgentSession } from "./pages/Agent";
 import { Home } from "./pages/Home";
 import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
+import { DeskBar, useSplit } from "./frame";
+import { pageKey } from "./lib/frame";
+import { ChatLook } from "./lib/look";
 import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
 import {
   VoiceAbout,
@@ -307,6 +310,7 @@ function Shell() {
   // Signed out: the brand on pine beside (on a phone, above) one card.
   const alone = (page: ReactNode) => (
     <div className="signed-out">
+      <ChatLook />
       <aside className="auth-side">
         <div className="auth-brand">
           <img src={brandFile("mark.svg")} alt="" width={40} height={40} />
@@ -490,6 +494,7 @@ function SignedIn() {
   const mainRef = useRef<HTMLElement>(null);
   useScrollableTables(mainRef);
   const { pathname, search } = useLocation();
+  const split = useSplit();
   const off = areaOffFor(pathname, me?.areas);
   // A tapped notification: its page, in its business.
   const pushOpen = useOpenFromPush();
@@ -802,6 +807,7 @@ function SignedIn() {
                 : "shell"
           }
         >
+          {chatting && <ChatLook />}
           <a className="skip-link" href="#main">
             Skip to content
           </a>
@@ -859,11 +865,6 @@ function SignedIn() {
                 <span className="brand-name">
                   <strong>{business}</strong>
                   <span>Taskiem</span>
-                </span>
-              )}
-              {me.user && (
-                <span className="nav-bell">
-                  <Bell count={bell} onChange={bell.reload} />
                 </span>
               )}
               <button
@@ -941,6 +942,7 @@ function SignedIn() {
               </button>
             </div>
           </nav>
+          {!building && !chatting && <DeskBar bell={bell} />}
           <main
             className={building || chatting ? "main wide" : "main"}
             id="main"
@@ -954,8 +956,9 @@ function SignedIn() {
             <NotifyBanner />
             <PasskeyNudge />
             {/* Keyed by the address: a page for another :id (an invoice, a run)
-              starts afresh, its keys, notices and streams with it. */}
-            <div className="page" key={`${pathname}#${fresh}`}>
+              starts afresh, its keys, notices and streams with it. A list with the open
+              one beside it is one page (lib/frame.ts). */}
+            <div className="page" key={`${pageKey(pathname, split)}#${fresh}`}>
               <PageBoundary>
                 {off ? (
                   <AreaOff area={off} owner={me.roles.includes("owner")} />
@@ -1119,12 +1122,8 @@ function SignedIn() {
                     <Route path="/money/entries" element={<MoneyEntries />} />
                     <Route path="/money/wallet" element={<BusinessWalletPage />} />
                     <Route
-                      path="/money/transactions"
-                      element={<MoneyTransactions />}
-                    />
-                    <Route
-                      path="/money/transactions/:id"
-                      element={<MoneyTransaction />}
+                      path="/money/transactions/:id?"
+                      element={<TransactionsPage />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
                     <Route path="/money/payouts" element={<MoneyPayouts />} />

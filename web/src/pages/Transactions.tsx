@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
@@ -61,14 +62,34 @@ function TxBadge({ m }: { m: Movement }) {
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
+/** /money/transactions and /money/transactions/:id: the list, and one of
+ * them; on a wide window the one beside the list (frame.tsx, Split). */
+export function TransactionsPage() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const split = useSplit();
+  if (!split) return id ? <MoneyTransaction /> : <MoneyTransactions />;
+  return (
+    <Split
+      list={<MoneyTransactions openId={id} />}
+      open={id && <MoneyTransaction key={id} />}
+      label="The open transaction"
+      closed={`/money/transactions${search}`}
+    />
+  );
+}
+
 /** Money › Transactions (GET /v1/money/entries?movements=true): every
  * movement of the money log, newest first, filtered and searched, with
  * the totals for the filter and the period's CSV. */
-export function MoneyTransactions() {
+export function MoneyTransactions({ openId }: { openId?: string } = {}) {
   // On You (personal-money.md §7): the person's own wallet, without the
   // business's filters (which account, matched).
   const you = youMoneyOn();
   const [params, setParams] = useSearchParams();
+  // Beside the open one the list keeps its filters; on its own page they
+  // are the list's address, which Back returns to.
+  const kept = useSplit() && !you && params.size > 0 ? `?${params}` : "";
   const f = txFilter(params);
   const problem = txProblem(f);
   const key = problem ? "" : txPath(f);
@@ -274,7 +295,8 @@ export function MoneyTransactions() {
                   <Item
                     key={m.movement}
                     testid="tx-row"
-                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`)}
+                    to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`) + kept}
+                    current={m.id === openId}
                     icon={m.direction === "in" ? "money-in" : "money-out"}
                     tone={s.tone === "ok" ? undefined : s.tone}
                     title={txTitle(m)}

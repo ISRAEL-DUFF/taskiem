@@ -4,6 +4,7 @@
 // see everyone's with Remind, Give to someone else and Call off, and the
 // tasks that repeat. The page, and the same panel in the chat's Tasks sheet.
 
+import { useNew } from "../frame";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { Sheet } from "../kit";
@@ -38,6 +39,7 @@ export function Tasks() {
   const [giving, setGiving] = useState(false);
   const [tick, setTick] = useState(0);
   const mine = useLoad(() => get<View>("/v1/staff/tasks"), [tick]);
+  useNew("task", () => setGiving(true), !!mine.data?.give);
   return (
     <>
       <PageHeader

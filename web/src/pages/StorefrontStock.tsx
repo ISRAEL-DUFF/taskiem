@@ -1,3 +1,4 @@
+import { useNew } from "../frame";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
@@ -130,6 +131,7 @@ export function StorefrontStock() {
   const low = all?.items.filter((r) => r.low) ?? [];
   // What can be sold: products, not materials.
   const sellable = v?.items.filter((i) => !i.material) ?? [];
+  useNew("sale", () => setSelling({}), sellable.length > 0);
   const named = (id: string) =>
     all?.items.find((r) => r.id === id)?.name ??
     counted.data?.items.find((r) => r.id === id)?.name ??

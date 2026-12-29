@@ -2,9 +2,8 @@
 
 Asked for by the founder, 29 December 2026: the dashboard should be as
 beautiful as the phone app, modern, and **designed for a desktop**, not the
-old pages in new colours. This is the plan, waiting for the founder's yes.
-Phase 0 is built; nothing after it is. Each phase is recorded here as it
-lands.
+old pages in new colours. This is the plan; the founder said yes to phase 1 the same day.
+Phases 0 and 1 are built. Each phase is recorded here as it lands.
 
 ## What is wrong today
 
@@ -41,7 +40,7 @@ lands.
 
 ```text
 ┌────────────┬──────────────────────────────────────────────────┐
-│ ▣ Ada's  ⌄ │  ⌕ Search orders, customers, money…  Ctrl K   + New   🔔 │
+│ ▣ Ada's  ⌄ │  ⌕ Search everything               Ctrl K   + New   🔔 │
 │            ├──────────────────────────────────────────────────┤
 │ Home       │                                                  │
 │ Chat       │   the page, using the whole width                │
@@ -120,7 +119,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | Phase | What is built | Pages |
 |---|---|---|
 | **0. The look** (built) | Colours, type, rows, faces, the pine hero, light and dark | All |
-| **1. The frame** | Side menu, top bar, search with Ctrl K, New, full width; the parts later phases share: list with detail, board, table, right column | All |
+| **1. The frame** | Side menu, top bar, search with Ctrl K, New, full width; a list with the open one beside it, first on Transactions | All |
 | **2. Home and Orders** | The designs above | Home, Orders, one order, orders from linked businesses |
 | **3. Money** | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
 | **4. Selling** | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
@@ -158,6 +157,32 @@ pictures of them before phase 3 starts**.
 ## Phase 0: the look (29 December 2026)
 
 `web/src/open.css`, loaded after `styles.css` by the dashboard alone, so what
-partners embed does not change. Type check and unit tests pass. The browser
-tests and the accessibility checks have not been run on it yet: they are
-phase 1's first step.
+partners embed does not change.
+
+**The chat and the signed-out pages keep their look on a phone.** The phone
+app copies them picture by picture (`web/e2e/parity.spec.ts`), and the first
+version of this phase changed them. The open look is now on everywhere but
+there (`web/src/lib/look.ts`); on a computer they have it too.
+
+## Phase 1: the frame (29 December 2026)
+
+`web/src/frame.tsx`, `frame.css` and `lib/frame.ts`.
+
+- **The bar**, over every page from 861 px wide but the chat and the builder:
+  search, New and the bell (moved from the side menu).
+- **Search** opens over the page: its button, Ctrl K, or ⌘K on a Mac. Arrows
+  go down what was found and Enter opens the first. An action found is done
+  over the page. `/search` stays, for a phone and for links.
+- **New**: an invoice, a sale, a payment, a task, only what the person may do.
+  A sale, a payment and a task open their form on their page.
+- **Full width**: a page takes the window, 1,680 px at most.
+- **A list with the open one beside it** (`Split`), from 1,360 px wide. Built
+  on **Transactions**, brought forward from phase 3, so that it is proven on a
+  real page: the list keeps its place, its filters and what was read; the
+  address changes; Back and a link work; Esc closes.
+- **The board, the table and the right column are not in this phase.** Each is
+  built with the first page that has it (Orders and Home in phase 2, Stock in
+  phase 4), where it can be tried with real data and the browser tests.
+
+Tests: `web/e2e/desktop-frame.spec.ts` (at 1440 px, by keyboard, axe in both
+themes) and `web/src/lib/frame.test.ts`.

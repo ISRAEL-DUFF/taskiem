@@ -319,7 +319,7 @@ export function Items({ label, children }: { label?: string; children: ReactNode
 
 /** One row of Items. `tone` tints the icon: warn (amber), danger, ok, info, or the brand's.
  * `side` sits at the end of the title line (an amount, a time); `sideSub` under the text (a status). */
-export function Item({ to, icon, letter, face, tone, title, sub, side, sideSub, extra, testid, className }: {
+export function Item({ to, icon, letter, face, tone, title, sub, side, sideSub, extra, testid, className, current }: {
   to: string;
   icon: string;
   /** A short word in the icon's place (a position: 1st). */
@@ -334,10 +334,12 @@ export function Item({ to, icon, letter, face, tone, title, sub, side, sideSub, 
   extra?: ReactNode;
   testid?: string;
   className?: string;
+  /** This row is the one open beside the list (frame.tsx, Split). */
+  current?: boolean;
 }) {
   return (
     <li className={className} data-testid={testid}>
-      <Link className="item" to={to}>
+      <Link className="item" to={to} aria-current={current ? "true" : undefined}>
         <span className={(tone && !face ? `list-icon ${tone}` : "list-icon") + (face ? ` ${faceClass(face)}` : letter ? " word" : "")} aria-hidden={face || letter ? true : undefined}>
           {face ? faceLetters(face) : (letter ?? <Icon name={icon} />)}
         </span>

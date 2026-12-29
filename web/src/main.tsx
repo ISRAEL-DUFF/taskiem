@@ -8,14 +8,17 @@ import "./motion.css";
 import "./kit.css";
 import "./chat.css";
 import "./open.css";
+import "./frame.css";
 import { App } from "./App";
 import { Skeleton } from "./ui";
 import { applyTheme, savedTheme } from "./theme";
+import { applyLook } from "./lib/look";
 import { applyBrand, savedBrand } from "./brand";
 import { registerWorker } from "./lib/worker";
 
 applyTheme(savedTheme());
 applyBrand(savedBrand());
+applyLook();
 // The service worker: chat notifications, and "You're offline" (lib/worker.ts).
 registerWorker();
 // iOS Safari shows a tapped button's :active (the pressed look in

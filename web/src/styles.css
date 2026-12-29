@@ -1204,11 +1204,10 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 /* A quiet × on a line of its own (voice, the school pages). */
 .toast-close { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); width: 28px; height: 28px; padding: 0; font-size: 18px; line-height: 1; }
 
-/* The bell (N12): in the sidebar's brand row, and in the top bar on a phone. */
+/* The bell (N12): in the bar over the page (frame.css), and in the top bar on a phone. */
 .bell { position: relative; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }
 .bell .count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600;
   color: #fff; background: var(--danger); font-variant-numeric: tabular-nums; }
-.nav-bell { margin-left: auto; }
 .topbar .bell { margin-left: auto; }
 .bell-scrim { position: fixed; inset: 0; z-index: 70; background: transparent; }
 .bell-panel {
@@ -1232,7 +1231,6 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 .bell-item.level-warning { border-left-color: var(--warn); }
 .bell-item.level-success { border-left-color: var(--ok); }
 @media (max-width: 860px) {
-  .nav .nav-bell { display: none; }
   .bell-panel { left: 16px; right: 16px; top: 64px; width: auto; max-height: calc(100dvh - 150px); }
   .bell-scrim { background: rgba(14, 15, 12, 0.3); }
 }
@@ -1678,7 +1676,7 @@ th { background: var(--panel-2); }
 .shell.builder-mode { grid-template-columns: 64px minmax(0, 1fr); }
 .builder-mode .nav { padding: 12px 10px; align-items: center; }
 .builder-mode .nav .brand { padding: 4px 0 14px; justify-content: center; }
-.builder-mode .nav .brand-name, .builder-mode .nav .nav-bell, .builder-mode .nav .section, .builder-mode .nav .count,
+.builder-mode .nav .brand-name, .builder-mode .nav .section, .builder-mode .nav .count,
 .builder-mode .nav .who > div, .builder-mode .nav button.signout, .builder-mode .nav .nav-toggle svg.chev { display: none; }
 /* In the rail a group's heading is its icon, with a rule above it; it still folds the group. */
 .builder-mode .nav .nav-heading { width: 44px; height: 40px; padding: 0; gap: 0; justify-content: center; font-size: 0; margin-top: 6px; border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; color: var(--nav-muted); }

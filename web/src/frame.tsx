@@ -1,0 +1,216 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useAuth } from "./auth";
+import { Bell, type BellCount } from "./Bell";
+import { Icon } from "./icons";
+import { useMediaQuery } from "./kit";
+import { NEW_PARAM, SPLIT_FROM, asksSearch, newThings, searchKeys } from "./lib/frame";
+import { SearchEverything, useSearchActions } from "./pages/SearchEverywhere";
+import { toast } from "./toast";
+import { Modal } from "./ui";
+
+// The desktop's frame and the parts its pages share
+// (docs/spec/web-desktop-redesign.md). Styles in frame.css.
+
+/** The bar over every page on a computer: search, New and the bell. A phone
+ * has its own bar; the chat and the workflow builder fill the window. */
+export function DeskBar({ bell }: { bell: BellCount & { reload: () => void } }) {
+  const { me } = useAuth();
+  const [searching, setSearching] = useState(false);
+  // An action found is done over the page, once search has closed.
+  const act = useSearchActions();
+  useEffect(() => {
+    if (act.error) toast(act.error, "error");
+  }, [act.error]);
+  const wide = useMediaQuery("(min-width: 861px)");
+  useEffect(() => {
+    if (!wide) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!asksSearch(e) || e.defaultPrevented) return;
+      // The browser's own Ctrl K never opens over a page of ours.
+      e.preventDefault();
+      // Something is already open and being answered: not over it.
+      if (!document.querySelector('[aria-modal="true"]')) setSearching(true);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [wide]);
+  return (
+    <>
+      <header className="deskbar" data-testid="deskbar">
+        <button type="button" className="desk-search" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={() => setSearching(true)}>
+          <Icon name="search" />
+          <span>Search everything</span>
+          <kbd aria-hidden="true">{searchKeys(navigator.platform)}</kbd>
+        </button>
+        <span className="desk-end">
+          <NewMenu />
+          {me?.user && <Bell count={bell} onChange={bell.reload} />}
+        </span>
+      </header>
+      {searching && wide && <SearchSheet onClose={() => setSearching(false)} onAction={(a) => (setSearching(false), act.pick(a))} />}
+      {act.layer}
+    </>
+  );
+}
+
+/** Search over the page: type, go down the results with the arrows, Enter. */
+function SearchSheet({ onClose, onAction }: { onClose: () => void; onAction: ReturnType<typeof useSearchActions>["pick"] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const keys = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Enter") return;
+    const el = e.target as HTMLElement;
+    const typing = el.matches('input[type="search"]');
+    const rows = Array.from(box.current?.querySelectorAll<HTMLElement>(".search-group .item") ?? []);
+    const at = rows.indexOf(el);
+    if (!typing && at < 0) return;
+    if (e.key === "Enter") {
+      // From the box, Enter opens the first found; a row answers for itself.
+      if (!typing || !rows[0]) return;
+      e.preventDefault();
+      rows[0].click();
+      return;
+    }
+    e.preventDefault();
+    const next = e.key === "ArrowDown" ? at + 1 : at - 1;
+    if (next < 0) box.current?.querySelector<HTMLElement>('input[type="search"]')?.focus();
+    else rows[Math.min(next, rows.length - 1)]?.focus();
+  };
+  return (
+    <Modal title="Search" onClose={onClose}>
+      <div className="search-sheet" ref={box} onKeyDown={keys}>
+        <SearchEverything onOpened={onClose} onAction={onAction} />
+      </div>
+    </Modal>
+  );
+}
+
+/** New: what this person may make from anywhere. */
+function NewMenu() {
+  const { me, can } = useAuth();
+  const things = newThings(can, me?.areas);
+  const [open, setOpen] = useState(false);
+  const { pathname, search } = useLocation();
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  useEffect(() => setOpen(false), [pathname, search]);
+  useEffect(() => {
+    if (!open) return;
+    const links = () => Array.from(wrap.current?.querySelectorAll<HTMLElement>(".new-menu a") ?? []);
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        button.current?.focus();
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const all = links();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      e.preventDefault();
+      all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length + (at < 0 && e.key === "ArrowUp" ? 1 : 0)) % all.length]?.focus();
+    };
+    const away = (e: Event) => !wrap.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("keydown", keys);
+    document.addEventListener("mousedown", away);
+    document.addEventListener("focusin", away);
+    return () => {
+      document.removeEventListener("keydown", keys);
+      document.removeEventListener("mousedown", away);
+      document.removeEventListener("focusin", away);
+    };
+  }, [open]);
+  if (things.length === 0) return null;
+  return (
+    <div className="new-wrap" ref={wrap}>
+      <button type="button" ref={button} className="desk-new" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <Icon name="plus" />
+        New
+      </button>
+      <ul id={id} className="new-menu" hidden={!open} aria-label="Make something new">
+        {things.map((t) => (
+          <li key={t.label}>
+            <Link to={t.to}>
+              <Icon name={t.icon} />
+              <span>
+                <strong>{t.label}</strong>
+                <span>{t.line}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Opens a page's own form when New sent the person here (?new=sale), once
+ * `ready`; the address loses it, so going back or reloading does not ask again. */
+export function useNew(what: string, open: () => void, ready = true) {
+  const [params, setParams] = useSearchParams();
+  const asked = params.get(NEW_PARAM) === what;
+  const fn = useRef(open);
+  fn.current = open;
+  useEffect(() => {
+    if (!asked || !ready) return;
+    setParams(
+      (p) => {
+        p.delete(NEW_PARAM);
+        return p;
+      },
+      { replace: true },
+    );
+    fn.current();
+  }, [asked, ready, setParams]);
+}
+
+/** Whether a list shows the open one beside it: on a wide window. */
+export const useSplit = () => useMediaQuery(SPLIT_FROM);
+
+/** A list, and the one of its rows that is open beside it. The list keeps
+ * its place, its filters and what was read; the address is the open one's,
+ * so a link and Back work. `closed` is the list's own address. */
+export function Split({ list, open, label, closed }: { list: ReactNode; open?: ReactNode; label: string; closed: string }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const listRef = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  // A row opened with the keyboard takes the reader to it; a click leaves
+  // them in the list, to open the next.
+  const byKey = useRef(false);
+  useEffect(() => {
+    panel.current?.scrollTo?.(0, 0);
+    if (byKey.current && open) panel.current?.focus();
+    byKey.current = false;
+  }, [pathname]);
+  const close = () => {
+    const row = listRef.current?.querySelector<HTMLElement>('.item[aria-current="true"]');
+    navigate(closed);
+    row?.focus({ preventScroll: true });
+  };
+  return (
+    <div className={open ? "split open" : "split"}>
+      <div className="split-list" ref={listRef} onClickCapture={(e) => (byKey.current = e.detail === 0 && !!(e.target as Element).closest("a.item"))}>
+        {list}
+      </div>
+      {open && (
+        <section
+          className="split-panel"
+          ref={panel}
+          aria-label={label}
+          tabIndex={-1}
+          data-testid="split-panel"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+            close();
+          }}
+        >
+          <button type="button" className="icon-button split-close" aria-label="Close" onClick={close}>
+            <Icon name="close" />
+          </button>
+          {open}
+        </section>
+      )}
+    </div>
+  );
+}
