@@ -26,7 +26,7 @@ const arg = (name) => {
 };
 const whatsapp = arg("whatsapp").replace(/[^0-9]/g, "");
 // Taskiem's web app (the dashboard), where people sign up and log in.
-const APP = "";
+const APP = "https://app.taskiem.ng";
 const app = (arg("app") || APP).replace(/\/$/, "");
 if (!/^https:\/\/[a-z0-9.-]+$/.test(app)) throw new Error("The app's address is missing: set APP in build.mjs, or give --app https://… (Start free and Log in lead there)");
 // The company behind Taskiem (Taskiem is the product's name), exactly as on its
