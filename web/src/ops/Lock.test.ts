@@ -1,6 +1,8 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { opsGet, opsProbe, opsUnlocked } from "./client";
+import { opsGet, opsPasskeySignIn, opsProbe, opsUnlock, opsUnlocked } from "./client";
 import { idleFor } from "./Lock";
+
+vi.mock("../passkeys", () => ({ assertFrom: () => Promise.resolve({}), createFrom: () => Promise.resolve({}) }));
 
 test("half an hour without use locks, and not a moment before", () => {
   const at = 1_000_000_000;
@@ -41,4 +43,19 @@ test("signing out instead ends what was asked for", async () => {
   await vi.waitFor(async () => expect(await opsProbe(false)).toBe(false));
   opsUnlocked(false);
   await failed;
+});
+
+test("a new sign-in, or a session that ended, leaves no lock behind", async () => {
+  server();
+  const opened = vi.fn();
+  window.addEventListener("taskiem:ops-unlocked", opened);
+  const last = expect(opsGet("/a")).rejects.toMatchObject({ status: 401 });
+  await new Promise((r) => setTimeout(r)); // it is locked now
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response('{"error":"sign in"}', { status: 401 })));
+  await expect(opsUnlock()).rejects.toMatchObject({ status: 401 });
+  expect(opened).toHaveBeenCalledTimes(1);
+  await last;
+  vi.stubGlobal("fetch", () => Promise.resolve(new Response('{"publicKey":{}}')));
+  await opsPasskeySignIn();
+  expect(opened).toHaveBeenCalledTimes(2);
 });
