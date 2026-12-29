@@ -134,6 +134,8 @@ Type `publish` to Taskiem, then reply `yes`.
 
 ### Change what the page says
 
+**Be careful if your products have sizes, colours or extras.** Today, saving this page on the web, even for one word, takes them off every product in the shop. If you sell that way, do not save here until Taskiem has put this right. Opening hours can be changed safely by typing in chat.
+
 **On the web**
 
 1. Choose **Storefront** and change what you want.

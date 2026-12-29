@@ -439,8 +439,8 @@ Rows whose home is another list, kept here so that nothing is lost.
 | Booking hours for each day | Setting | Bookings, "Booking hours" | Bookings, "Booking hours" | No | `shop/booking-settings.md` | To do | `web:pages/StorefrontBookings#AvailabilityEditor` |
 | Bookings a day, to move or cancel, from the chat menu | Screen | Bookings | Chat menu, "Move a booking" or "Cancel a booking" | Type `bookings` | `shop/bookings.md` | To do | `phone:chat/order_pickers#BookingsPickPage` |
 | Cancel a booking and say why: we are closed, the stylist is away, they asked, or your own words | Action | No (it cancels without a reason) | Chat menu, "Cancel a booking" | No (it cancels without a reason) | `shop/bookings.md` | To do | `phone:chat/order_pickers#CancelBookingSheet` |
-| Record a sale by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `sold 3 bags of rice 45,000 cash` | `shop/selling-at-the-counter.md` | To do | `chat:sales.sell` |
-| Today's sales by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do today` | `shop/selling-at-the-counter.md` | To do | `chat:sales.today` |
-| How the week went, by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do this week` | `shop/selling-at-the-counter.md` | To do | `chat:sales.week` |
-| Hand over a shift by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `/handover` | `shop/selling-at-the-counter.md` | To do | `chat:sales.handover` |
+| Record a sale by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `sold 3 bags of rice 45,000 cash` | `shop/selling-at-the-counter.md` | Written | `chat:sales.sell` |
+| Today's sales by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do today` | `shop/selling-at-the-counter.md` | Written | `chat:sales.today` |
+| How the week went, by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do this week` | `shop/selling-at-the-counter.md` | Written | `chat:sales.week` |
+| Hand over a shift by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `/handover` to open the form | `shop/selling-at-the-counter.md` | Written | `chat:sales.handover` |
 | The page that says "Please try again later" when Taskiem cannot show a public page | Screen | Your shop's page | No | No | `shop/what-customers-see.md` | Written | `public:unavailable` |

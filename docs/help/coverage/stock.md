@@ -269,10 +269,10 @@ Adding, pricing and hiding products and services without opening the page.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Add a product by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add product Jollof rice 2000` | `shop/products.md` | To do | `chat:products.add` |
-| Change a price by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `price jollof rice 2500` | `shop/products.md` | To do | `chat:products.price` |
-| Hide a product or show it again by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `hide jollof rice` or `show jollof rice` | `shop/products.md` | To do | `chat:products.hide` |
-| Add a service people can book by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add service Haircut 30 2000` | `shop/products.md` | To do | `chat:products.service` |
+| Add a product by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add product Jollof rice 2000` | `shop/products.md` | Written | `chat:products.add` |
+| Change a price by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `price jollof rice 2500` | `shop/products.md` | Written | `chat:products.price` |
+| Hide a product or show it again by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `hide jollof rice` or `show jollof rice` | `shop/products.md` | Written | `chat:products.hide` |
+| Add a service people can book by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `add service Haircut 30 2000` | `shop/services.md` | Written | `chat:products.service` |
 
 ## Tools your business made
 
