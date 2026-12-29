@@ -50,7 +50,7 @@
 {"id": "money-9", "area": "money", "world": "shop", "say": "how much did I make today", "want": {"state": ["answered"], "action": ["sales.today"], "has": ["Sales today"]}}
 {"id": "money-10", "area": "money", "world": "shop", "say": "how much did we spend this week", "want": {"state": ["answered"], "has": ["you spent"]}}
 {"id": "money-11", "area": "money", "world": "shop", "say": "what's my balance", "want": {"state": ["answered"], "has": ["alance"]}}
-{"id": "money-12", "area": "money", "world": "shop", "say": "how much profit did I make this month", "want": {"state": ["answered"], "has": ["can't work out profit"], "lacks": ["catalogue"]}}
+{"id": "money-12", "area": "money", "world": "shop", "say": "how much profit did I make this month", "want": {"state": ["answered"], "has": ["This month you"], "lacks": ["catalogue"]}}
 {"id": "money-13", "area": "money", "world": "shop", "say": "how much money came in yesterday", "want": {"state": ["answered"], "has": ["₦"], "lacks": ["catalogue"]}}
 {"id": "invoices-1", "area": "invoices", "world": "shop", "say": "invoice Bisi 2 cakes at 5,000 and delivery 1,500", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦11,500"]}}
 {"id": "invoices-2", "area": "invoices", "world": "shop", "say": "create an invoice for Bisi for 20,000 for catering", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦20,000"]}}

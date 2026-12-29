@@ -249,7 +249,7 @@ void main() {
     await t.tap(find.text('Save'));
     await settle(t);
     expect(posts(s.sent).single, 'POST /v1/money/entries/E3/explain {"reason":"loan","note":"From Mama Bisi","amount_kobo":1500000}');
-    expect(find.text('₦15,000 marked as A loan. Undo it on the transaction’s page.'), findsOneWidget);
+    expect(find.text('₦15,000 marked as A loan. The other ₦25,000 stays in To match. Undo it on the transaction’s page.'), findsOneWidget);
     expect(s.sent.where((x) => x.startsWith('GET /v1/money/unmatched')).length, 2, reason: 'To match read again');
   });
 

@@ -69,7 +69,7 @@ func TestGitLedDeployKeepsItsMakers(t *testing.T) {
 	run := owner.must(201, "POST", "/v1/workflows/"+wf+"/runs", map[string]any{"input": map[string]any{}})["run_id"].(string)
 	path := "/v1/approvals/" + run + "/ok"
 	for name, c := range map[string]*client{"the commit's author": bob, "whoever merged it": carol} {
-		if st, body := c.do("POST", path, map[string]any{"decision": "approved"}); st != 403 || !strings.Contains(toJSON(body), "maker") {
+		if st, body := c.do("POST", path, map[string]any{"decision": "approved"}); st != 403 || !strings.Contains(toJSON(body), "someone else must decide it") {
 			t.Errorf("%s approved a run of the workflow: %d %v", name, st, body)
 		}
 	}

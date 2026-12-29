@@ -186,7 +186,7 @@ func TestSoleOwnerAcceptsOrders(t *testing.T) {
 		}
 	}
 	st, body := owner.do("POST", "/v1/approvals/"+run3+"/decide", map[string]any{"decision": "approved"})
-	if st != 403 || !strings.Contains(toJSON(body), "maker") {
+	if st != 403 || !strings.Contains(toJSON(body), "someone else must decide it") {
 		t.Fatalf("the maker with a partner: %d %v", st, body)
 	}
 	if res := partner.must(200, "POST", "/v1/approvals/"+run3+"/decide", map[string]any{"decision": "approved"}); res["self_approved"] != false {
@@ -217,7 +217,7 @@ func TestSoleApproverPolicy(t *testing.T) {
 		t.Errorf("under a strict policy: %v", it)
 	}
 	st, body := owner.do("POST", "/v1/approvals/"+run+"/ok", map[string]any{"decision": "approved"})
-	if st != 403 || !strings.Contains(toJSON(body), "maker") {
+	if st != 403 || !strings.Contains(toJSON(body), "someone else must decide it") {
 		t.Fatalf("strict policy: %d %v", st, body)
 	}
 

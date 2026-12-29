@@ -434,7 +434,7 @@ func TestWhatsAppApprovals(t *testing.T) {
 	if len(got) != 1 || len(got[0].Buttons) != 2 {
 		t.Fatalf("owner's approvals: %+v", got)
 	}
-	if r := tap(on, got[0].Buttons[0].ID); !strings.Contains(r, "maker") {
+	if r := tap(on, got[0].Buttons[0].ID); !strings.Contains(r, "someone else must decide it") {
 		t.Errorf("self-approval: %q", r)
 	}
 	// Bob approves from the template: the run continues to completion.

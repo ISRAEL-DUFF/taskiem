@@ -230,7 +230,7 @@ void main() {
     final p = posts(s.sent).single;
     expect(p.line, 'POST /v1/money/entries/E3/sale {"lines":[{"item_id":"rice","quantity":2,"price_kobo":1500000}],"amount_kobo":3000000}');
     expect(p.headers['idempotency-key'] ?? p.headers['Idempotency-Key'], startsWith('sale-'));
-    expect(find.text('₦30,000 recorded as sale S-9ZZ2: 2 bags Rice. Undo it on the transaction’s page.'), findsOneWidget);
+    expect(find.text('₦30,000 recorded as sale S-9ZZ2: 2 bags Rice. The other ₦10,000 stays in To match. Undo it on the transaction’s page.'), findsOneWidget);
   });
 
   testWidgets('Record it as a sale: part of the money, a note; nothing added refused before sending', (t) async {
