@@ -240,8 +240,8 @@ What is open between your business and one you are linked with.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Statement with a linked business: what they owe you, what you owe them | Screen | Their chat or their orders, the statement | Their chat, orders or purchases, the statement | No | `linked/statements.md` | To do | `route:/links/:id/statement` `phone:chat/statement_page#StatementPage` |
-| Credit limit, and how much of it is left to use | Screen | The statement, Credit limit and Left to use | The statement, Credit | No | `linked/statements.md` | To do | `route:/links/:id/statement` `phone:chat/statement_page#StatementPage` |
+| Statement with a linked business: what they owe you, what you owe them | Screen | The chat's tools, "Statement"; Suppliers, "Statement"; one of their orders or Who can pay later, "Their statement" | The chat, Attach, "Statement"; Suppliers, a supplier, "Statement"; one of their orders or Who can pay later, "Their statement" | No | `linked/statements.md` | Written | `route:/links/:id/statement` `phone:chat/statement_page#StatementPage` |
+| Credit limit, and how much of it is left to use | Screen | The statement, Credit limit and Left to use | The statement, "Credit" (not shown when nothing is open) | No | `linked/statements.md` | Written | `route:/links/:id/statement` `phone:chat/statement_page#StatementPage` |
 
 ## Add a bank statement
 

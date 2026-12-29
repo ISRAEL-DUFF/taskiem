@@ -391,7 +391,7 @@ Rows whose home is another list, kept here so that nothing is lost.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| "What do you sell?": pick a category or two, so businesses find you | Action | Explore, "What do you sell?" | Explore, "What do you sell?" | No | `linked/finding-businesses.md` | To do | `web:pages/CategoryPicker#AskCategories` `mobile/lib/chat/explore.dart` |
+| "What do you sell?": pick a category or two, so businesses find you | Action | Chat, "Let them find me", or Find a business, "Let other businesses find me", then "What do you sell?" | Chats, "Let them find me", or Find a business, "Let other businesses find me", then "What do you sell?" | No | `linked/finding-businesses.md` | Written | `web:pages/CategoryPicker#AskCategories` `mobile/lib/chat/explore.dart` |
 | Book a service of a business you are linked with | Action | The chat with the business, "Book" | The chat with the business, "Book" | No | `linked/chatting-with-a-business.md` | To do | `web:pages/ChatBook#BookSheet` `phone:chat/book_sheet#BookSheet` |
 | Mark the money for items taken off an order as sent back | Action | Money to send back, "Sent", "Yes, I sent it" | Money to send back, "Mark sent", "Yes, it's sent" | No | `stock/made-daily.md` | Written | `api:POST /v1/storefront/part-refunds/{id}/refunded` |
 | Sales in a customer's chat, and one sale's papers | Screen | The customer's chat, menu, "Sales" | The customer's chat, menu, "Sales" | No | `orders/what-a-customer-has-bought.md` | Written | `route:/chat/customer/:id/sales` `phone:chat/sales#SalesListPage` `phone:chat/sales#SaleDetailPage` `phone:chat/sales#_SaleOpen` |

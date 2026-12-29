@@ -299,8 +299,8 @@ What other businesses see of yours in Explore.
 | At most 2 kinds under What you sell | Limit | Your business in Explore | Your business in Explore | No | `settings/business-profile.md` | To do | `engine/links/categories.go` `api:PUT /v1/business-profile` |
 | Name 80 letters, one line 140, area 80, About 1,000, a caption 120 | Limit | Your business in Explore | Your business in Explore | No | `settings/business-profile.md` | To do | `web:pages/BusinessProfile#BusinessProfilePage` `phone:chat/profile_screen#ProfileScreen` `api:PUT /v1/business-profile` |
 | At most 20 areas you deliver to | Limit | Your business in Explore | Your business in Explore | No | `settings/business-profile.md` | To do | `web:pages/BusinessProfile#BusinessProfilePage` `api:PUT /v1/business-profile` |
-| A business's card, as others see it | Screen | Explore, a business | Explore, a business | No | `linked/finding-businesses.md` | To do | `web:pages/BusinessCardSheet#BusinessCardSheet` |
-| Connect, Withdraw, Accept or Not now, on a business's card | Action | Explore, a business | Explore, a business | No | `linked/finding-businesses.md` | To do | `web:pages/BusinessCardSheet#BusinessCardSheet` |
+| A business's card, as others see it | Screen | A chat, a business named with @ | A chat, a business named with @ | No | `linked/finding-businesses.md` | Written | `web:pages/BusinessCardSheet#BusinessCardSheet` |
+| Connect, Withdraw, Accept or Not now, on a business's card | Action | Find a business, or a business named with @ in a chat | Find a business, or a business named with @ in a chat | No | `linked/finding-businesses.md` | Written | `web:pages/BusinessCardSheet#BusinessCardSheet` |
 
 ## Customer chats settings
 

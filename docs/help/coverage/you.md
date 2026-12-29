@@ -390,12 +390,14 @@ The business side of finding: suppliers, traders and riders to link with.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Find a business: near you, featured, trusted, popular, delivery and new | Screen | A business's Chats, Find a business | A business's Chats, Find a business | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#ExploreScreen` `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` `api:POST /v1/explore/home` |
-| Choose where to look: near my business, an area, or anywhere in Nigeria | Action | No (near you comes by itself) | Find a business, the area in the search box | No | `linked/finding-businesses.md` | To do | `phone:chat/find_look#FindAreaSheet` `phone:chat/explore#_Explore` |
-| Products and services other businesses sell | Screen | No | Find a business, a tile or See all | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#_Explore` `phone:chat/market#MarketCategoryScreen` `api:POST /v1/explore/items` |
-| A business's page seen by another business, with Connect, Message or Accept | Screen | Find a business, the business | Find a business, the business | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#ExploreBizScreen` |
-| What you sell: one or two kinds other businesses find you by | Setting | Your business in Explore | Your business in Explore, What you sell; or the question "What do you sell?" | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#CategoryPicker` `phone:chat/explore#_AskCategories` |
-| Let other businesses find me | Setting | Find a business, Let other businesses find me | Find a business, Let other businesses find me | No | `linked/finding-businesses.md` | To do | `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` |
+| Find a business: near you, featured, trusted, popular, delivery and new | Screen | A business's Chats, Find a business | A business's Chats, Find a business | No | `linked/finding-businesses.md` | Written | `phone:chat/explore#ExploreScreen` `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` `api:POST /v1/explore/home` |
+| Choose where to look: near my business, an area, or anywhere in Nigeria | Action | No (near you comes by itself) | Find a business, the area in the search box | No | `linked/finding-businesses.md` | Written | `phone:chat/find_look#FindAreaSheet` `phone:chat/explore#_Explore` |
+| Products and services other businesses sell | Screen | No | Find a business, a tile or See all | No | `linked/finding-businesses.md` | Written | `phone:chat/explore#_Explore` `phone:chat/market#MarketCategoryScreen` `api:POST /v1/explore/items` |
+| A business's page seen by another business, with Connect, Message or Accept | Screen | Find a business, the card (there is no separate page) | Find a business, the business | No | `linked/finding-businesses.md` | Written | `phone:chat/explore#ExploreBizScreen` |
+| What you sell: one or two kinds other businesses find you by | Setting | Your business in Explore | Your business in Explore, What you sell; or the question "What do you sell?" | No | `linked/finding-businesses.md` | Written | `phone:chat/explore#CategoryPicker` `phone:chat/explore#_AskCategories` |
+| Let other businesses find me | Setting | Find a business, Let other businesses find me | Find a business, Let other businesses find me | No | `linked/finding-businesses.md` | Written | `phone:chat/explore#_Explore` `web/src/pages/Explore.tsx` |
+| Filters: see only businesses of the kinds you choose | Action | Find a business, "Filters", "Show businesses" | Find a business, the kinds under the search box, or "Filters" | No | `linked/finding-businesses.md` | Written | `web/src/pages/Explore.tsx` `phone:chat/explore#_Explore` |
+| Recently viewed businesses, kept on this phone or browser only | Screen | Find a business, "Recently viewed" | Find a business, "Recently viewed" | No | `linked/finding-businesses.md` | Written | `web/src/pages/Explore.tsx` `phone:chat/explore#ExploreScreen` |
 
 ## Your saved things on You
 
