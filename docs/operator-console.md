@@ -1052,6 +1052,7 @@ Two kinds:
 While a hold stands:
 
 - **Nothing new is sent**, whoever or whatever starts it: a person, a schedule, a workflow, a chat. What is started by hand is refused in plain words before anyone is asked to approve it. A run that reaches its payment fails there, saying so; it is not sent by itself later, so whoever wants it sends it again.
+- **Money going back to a linked business** for an order that was cancelled or came short waits, and goes by itself once the hold is off.
 - **A payment sent before the hold goes on**, and its end is recorded. One that may or may not have left is only asked after, and never sent again until the hold is off.
 - **Money that comes in is recorded**, invoices are matched and orders move on. That is the difference from [suspending](governance.md#suspended-tenants), which refuses the messages that say money came.
 

@@ -471,6 +471,12 @@ func AskRefundTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 // tried again by itself.
 const RefundRetry = 5 * time.Minute
 
+// RefundLaterTx tries a refund again in a while, as it stands: nothing about
+// it changed.
+func RefundLaterTx(ctx context.Context, tx pgx.Tx, r OrderRefund) error {
+	return dueTx(ctx, tx, r.Seller, "refund", r.ID, RefundRetry)
+}
+
 // HoldRefundTx keeps why a refund waits, nothing of it having moved: short,
 // with what the seller adds to its wallet first (kobo), or by_hand, for the
 // seller to send itself. It reports whether that is news; both sides'

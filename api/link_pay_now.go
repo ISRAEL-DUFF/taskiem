@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/receipts"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -413,7 +414,8 @@ func (s *Server) refundWalletsOf(ctx context.Context, seller, buyer uuid.UUID) (
 // then cancelled goes back from the seller's Taskiem wallet to the
 // buyer's, at once and free. Too little in the seller's wallet, it waits
 // for more and goes by itself; with no wallet to wallet way, the seller is
-// asked to send it back. Asked again after an answer that never came, it
+// asked to send it back. While Taskiem holds payments out of the seller's
+// wallet, it waits too. Asked again after an answer that never came, it
 // is asked under the same key: it goes once.
 func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) error {
 	var r links.OrderRefund
@@ -424,7 +426,17 @@ func (s *Server) sendOrderRefund(ctx context.Context, seller, id uuid.UUID) erro
 			return err
 		}
 		if open = err == nil && (r.Status == stock.RefundDue || r.Status == stock.RefundShort); open {
-			return nil
+			if r.Entry == nil {
+				return nil
+			}
+			// Payments out of the seller's wallet are on hold: no run's step
+			// asks here, so this does. It goes by itself once they are not.
+			held, err := payouts.Check(ctx, tx, seller, true)
+			if err != nil || held == nil {
+				return err
+			}
+			open = false
+			return links.RefundLaterTx(ctx, tx, r)
 		}
 		return links.Undue(ctx, tx, seller, "refund", id)
 	}); err != nil || !open {
