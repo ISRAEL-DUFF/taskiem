@@ -50,6 +50,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | [Who pays Taskiem](#who-pays), and [its invoices](#invoices): look, email one again | Yes | Yes | Yes | — | — | — | — |
 | Cancel one of Taskiem's invoices, say who they are from, give [credit](#credit-notes) | Yes | — | Yes | — | — | — | — |
+| See a [month with its VAT](#month-end), take it for the accountant, close it | Yes | — | Yes | — | — | — | — |
 | See the [emails about plans](#reminders), remind a business | Yes | Yes | Yes | — | — | — | — |
 | [Payments to Taskiem](#payments-to-taskiem): look, ask to send one back | Yes | Yes | Yes | — | — | — | — |
 | Agree to send one back, count one of too much as paid | Yes | — | Yes | — | — | — | — |
@@ -233,6 +234,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>`, with `/-<line>` for each line left out |
 | `ops.invoice.issuer` | `invoices` |
 | `ops.invoice.remind` | the business's id |
+| `ops.month.close` | the month, such as `2026-12` |
 | `ops.credit.give` | `<invoice's id>/<line, or all>/<kobo>` |
 | `ops.credit.send` | the credit note's id |
 | `ops.refund.count` | the payment's id |
@@ -284,6 +286,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Taskiem's invoices | [All of them](#invoices), and one (`GET /v1/ops/invoices?state=&month=&number=&offset=`, `GET …/{id}`, `…/{id}/pdf`, `GET /v1/ops/invoice-issuer`) | With a reason: email one again (`POST …/{id}/send`), cancel one (`…/{id}/cancel`), say who they are from (`POST /v1/ops/invoice-issuer`), give credit (`…/{id}/credit`), email a credit note again (`…/{id}/notes/{note}/send`, seen at `…/{note}/pdf`). Ask to give some back as money (`billing.note` in [Requests](#two-people)) |
 | Emails about plans | [All of them](#reminders), or one business's (`GET /v1/ops/billing-emails?about=&tenant=&offset=`), and what a reminder would say (`GET /v1/ops/tenants/{id}/reminder`) | Remind it, with a reason (`POST` to the same) |
 | Payments to Taskiem | [All of them](#payments-to-taskiem), and one (`GET /v1/ops/payments?state=&month=&reference=&offset=`, `GET …/{id}`) | Ask to send one back (`billing.refund` in [Requests](#two-people)). With a reason: count one of too much as paid (`POST …/{id}/count`), say how a refund ended (`…/{id}/refunds/{refund}`) |
+| Month end and VAT | [A month](#month-end) (`GET /v1/ops/months/{month}`), and its files (`GET …/{month}/invoiced.csv`, `paid.csv`, `money.csv`) | Close it, with a note (`POST …/{month}/close`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
@@ -804,6 +807,24 @@ Each raises a [money alarm](#money-alarms). A payment that paid its invoice, wit
 What was not paid in naira, or cannot go through the company, is sent **by hand** (a transfer, or on its dashboard) and then written down here, by two people as well. Never write an account number in the reason.
 
 In code: [`engine/billing/refund.go`](../engine/billing/refund.go), [`api/ops_refunds.go`](../api/ops_refunds.go), [migration 02300](../engine/db/migrations/02300_billing_refunds.sql), [decision 0093](decisions/0093-sending-payments-back.md).
+
+## Month end
+
+**Month end and VAT** is a month of what Taskiem invoiced and was paid, for Finance and Owners. It has:
+
+- **Invoiced**, by the day an invoice was issued, and **Paid**, by the day it was paid: invoices, those cancelled, credit notes, and the VAT of each. Ask the accountant which of the two the VAT return goes by. An invoice for a plan a business chose and did not pay for is not counted. One cancelled in a later month is taken off in that month.
+- **Money in and back**, by payment company and currency, before what the company keeps. A refund counts once it is known to have gone.
+- **Files for the accountant** (CSV): each invoice and credit note with its extra use, credit, rate and VAT, by issued or by paid; and each payment and refund with its reference. They name businesses, and each download is in the record.
+
+To close a month:
+
+1. Look at what the page lists first: payments to send back, refunds on the way, and whether Taskiem's tax number is on its invoices.
+2. Compare the money with the payment company's statement.
+3. Close it with a note and a passkey. The figures are kept with your name.
+
+Closing stops nothing. If a figure is different later, the page says **Changed since**, and the month can be closed again; every closing is kept. Home counts the last three months that are over and not closed.
+
+In code: [`api/ops_months.go`](../api/ops_months.go), [migration 02320](../engine/db/migrations/02320_finance_months.sql), [decision 0095](decisions/0095-closing-a-month.md).
 
 ## Message templates
 

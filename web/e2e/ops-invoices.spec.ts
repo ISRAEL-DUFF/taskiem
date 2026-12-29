@@ -17,6 +17,7 @@ let sup: Page;
 const ids: Record<string, string> = {};
 const clean = () => {
   sql(`DELETE FROM invoice_issuer`);
+  sql(`DELETE FROM billing_month_closings`);
   for (const id of Object.values(ids)) {
     sql(`DELETE FROM billing_notices WHERE tenant_id = '${id}'`);
     sql(`DELETE FROM billing_credits WHERE tenant_id = '${id}'`);
@@ -205,4 +206,43 @@ test("Support sees the emails about plans, and what a reminder would say", async
   // The test's server does not charge for plans, so it has nothing to say.
   await sup.goto(`${base}/ops/billing-emails?tenant=${ids.owes}`);
   await expect(sup.getByTestId("ops-reminder")).toContainText("nothing to remind it of");
+});
+
+test("Finance checks last month, takes it to the accountant, and closes it", async () => {
+  // Of two months ago, in Lagos, where nothing else of these tests is.
+  const day = (d: number) => `((date_trunc('month', now() AT TIME ZONE 'Africa/Lagos') - interval '2 months' + interval '${d} days') AT TIME ZONE 'Africa/Lagos')`;
+  const line = `[{"kind":"plan","description":"Starter plan, 1 month","quantity":1,"unit_kobo":1300000,"amount_kobo":1300000}]`;
+  const later = [n(5), n(6)];
+  const row = (k: number, status: string, paid: string) =>
+    `(gen_random_uuid(), '${later[k - 5]}', '${ids.pays}', 'renewal', 'e2e_small', 'monthly', now(), now(), '{}', '${line}', 1300000, 750, 97500, 1397500, '${status}', ${day(k)}, ${day(k + 7)}, ${paid})`;
+  sql(`INSERT INTO invoices (id, number, tenant_id, kind, plan_id, billing_interval, period_start, period_end, bill_to, lines, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, status, issued_at, due_at, paid_at) VALUES ${row(5, "paid", day(6))}, ${row(6, "open", "NULL")}`);
+  sql(`INSERT INTO billing_payments (id, tenant_id, invoice_id, provider, reference, method, amount_kobo, status, channel, created_by, created_at, verified_at)
+    SELECT gen_random_uuid(), tenant_id, id, 'paystack', 'tkm-e2e-m-${stamp}', 'checkout', total_kobo, 'success', 'card', 'e2e', paid_at, paid_at FROM invoices WHERE number = '${later[0]}'`);
+  await fin.goto(`${base}/ops/home`);
+  await fin.getByRole("link", { name: /to check and close/ }).click();
+  await expect(fin.getByRole("heading", { name: "Month end and VAT", level: 1 })).toBeVisible();
+  await expect(fin.getByTestId("ops-month-status")).toContainText("Not closed");
+  await fin.getByTestId("ops-month-open").getByRole("link").first().click();
+  await expect(fin.getByTestId("ops-month-issued")).toContainText("₦1,950");
+  await expect(fin.getByTestId("ops-month-paid")).toContainText("₦975");
+  await expect(fin.getByTestId("ops-month-taking").first()).toContainText("Paystack");
+  await check(fin, "month-end", 390);
+  const file = await fin.request.get(base + ((await fin.getByRole("link", { name: "Invoices and VAT", exact: true }).getAttribute("href")) ?? ""));
+  expect(file.headers()["content-type"]).toContain("text/csv");
+  expect(await file.text()).toContain(later[1]);
+  await fin.getByRole("button", { name: "Close this month" }).click();
+  await fin.getByLabel(/^What you checked/).fill("Agrees with Paystack");
+  await fin.getByRole("button", { name: "Close it with passkey" }).click();
+  await expect(fin.getByTestId("ops-month-status")).toContainText("“Agrees with Paystack”");
+
+  // A figure that changed after is said.
+  sql(`UPDATE invoices SET status = 'paid', paid_at = ${day(9)}, paid_reference = 'x' WHERE number = '${later[1]}'`);
+  await wide.goto(fin.url());
+  await expect(wide.getByTestId("ops-month-status")).toContainText("Changed since");
+  await expect(wide.getByTestId("ops-month-closing")).toContainText("Agrees with Paystack");
+  await wide.getByRole("button", { name: "Close it again" }).click();
+  await check(wide, "month-end", 1280);
+  // Support sees invoices, and does not close months.
+  await sup.goto(`${base}/ops/months`);
+  await expect(sup.getByRole("heading", { name: "Not in your role" })).toBeVisible();
 });

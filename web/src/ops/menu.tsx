@@ -26,6 +26,7 @@ import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { BillingEmails } from "./Credits";
 import { Invoice, Invoices } from "./Invoices";
+import { Months } from "./Months";
 import { Payment, Payments } from "./Payments";
 import { Subscriptions } from "./Subscriptions";
 import { Channels } from "./Channels";
@@ -190,6 +191,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/billing-emails", needs: ["revenue.view"], element: () => <BillingEmails />, menu: { group: "Money", label: "Emails about plans", icon: "mail" } },
   { path: "/ops/payments", needs: ["revenue.view"], element: () => <Payments />, menu: { group: "Money", label: "Payments to Taskiem", icon: "card" } },
   { path: "/ops/payments/:id", needs: ["revenue.view"], element: () => <Payment /> },
+  { path: "/ops/months", needs: ["billing.manage"], element: () => <Months />, menu: { group: "Money", label: "Month end and VAT", icon: "calendar" } },
   {
     path: "/ops/money",
     needs: ["money.alarms"],

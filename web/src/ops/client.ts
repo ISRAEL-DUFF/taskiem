@@ -2008,6 +2008,52 @@ export interface OpsCredit {
   at: string;
 }
 
+/** Papers together; what takes away is below zero. */
+export interface OpsSaleSum {
+  n: number;
+  subtotal_kobo: number;
+  vat_kobo: number;
+  total_kobo: number;
+}
+
+export interface OpsSales {
+  invoices: OpsSaleSum;
+  cancelled: OpsSaleSum;
+  notes: OpsSaleSum;
+  all: OpsSaleSum;
+}
+
+/** What a payment company took and sent back; hand is sent back by hand. */
+export interface OpsTakings {
+  provider: string;
+  currency: string;
+  in: number;
+  in_kobo: number;
+  back: number;
+  back_kobo: number;
+}
+
+export interface OpsFigures {
+  issued: OpsSales;
+  paid: OpsSales;
+  takings: OpsTakings[];
+}
+
+export interface OpsMonth {
+  month: string;
+  ended: boolean;
+  /** The last months nobody has closed, the oldest first. */
+  open: string[];
+  figures: OpsFigures;
+  /** The newest first; that one stands. */
+  closings: { figures: OpsFigures; note: string; by: string; at: string }[];
+  /** Its figures are no longer what they were when it was closed. */
+  changed: boolean;
+  to_send_back: number;
+  refunds_going: number;
+  tax_number: boolean;
+}
+
 /** An email about a plan; to is how many addresses, null when nobody counted. */
 export interface OpsBillingEmail {
   tenant_id: string;

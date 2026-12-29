@@ -205,6 +205,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/notes/{kind}/{id}", s.opsNoteAdd)
 		r.Post("/note/{id}/remove", s.opsNoteRemove)
 		s.opsRefundRoutes(r)                     // their payments, and sending one back (ops_refunds.go)
+		s.opsMonthRoutes(r)                      // a month with its VAT, for the accountant (ops_months.go)
 		s.opsCreditRoutes(r)                     // giving some of an invoice back, and reminders (ops_credits.go)
 		s.opsInvoiceRoutes(r)                    // what businesses pay Taskiem (ops_invoices.go)
 		s.opsRecordRoutes(r)                     // the daily check of the records (ops_records.go)
@@ -778,11 +779,12 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.credit.give          <invoice id>/<line, or all>/<kobo>
 //	ops.credit.send          <credit note id>
 //	ops.invoice.remind       <tenant id>
+//	ops.month.close          <month>
 //	ops.refund.count         <payment id>
 //	ops.refund.ended         <refund id>/went, or <refund id>/not
 var opsStepUpOps = map[string]bool{
 	"ops.invoice.send": true, "ops.invoice.cancel": true, "ops.invoice.issuer": true,
-	"ops.credit.give": true, "ops.credit.send": true, "ops.invoice.remind": true,
+	"ops.month.close": true, "ops.credit.give": true, "ops.credit.send": true, "ops.invoice.remind": true,
 	"ops.refund.count": true, "ops.refund.ended": true,
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,

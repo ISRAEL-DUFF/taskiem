@@ -95,6 +95,7 @@ var opsNeedLists = []struct {
 	{"rider_pay", []ops.Permission{ops.WalletHelp}, 501, `SELECT count(*), min(oldest) FROM taskiem_ops_rider_pay(501, 0) WHERE stopped > 0`, false},
 	{"unpaid", []ops.Permission{ops.Revenue}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'unpaid', 500, 0)`, false},
 	{"payments_back", []ops.Permission{ops.RefundAsk}, 500, `SELECT count(*), min(at) FROM taskiem_ops_payments('back', NULL, NULL, '', 500, 0) WHERE owed_kobo > 0`, false},
+	{"months_open", []ops.Permission{ops.BillingManage}, 0, `SELECT count(*), min(ended_at) FROM taskiem_ops_months_open()`, false},
 	// Content writes to businesses on trial: how many, not which.
 	{"trials_ending", []ops.Permission{ops.TrialExtend, ops.FeaturedRow}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'ending', 500, 0)`, false},
 	{"trials_stuck", []ops.Permission{ops.TrialExtend, ops.FeaturedRow}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'stuck', 500, 0)`, false},

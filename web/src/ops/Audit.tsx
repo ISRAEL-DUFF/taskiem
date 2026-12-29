@@ -15,6 +15,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Plans and trials changed", action: "ops.plan.", money: true },
   { label: "Payments to Taskiem: sent back, counted", action: "ops.refund.", money: true },
   { label: "Credit and credit notes given to businesses", action: "ops.credit.", money: true },
+  { label: "Months closed", action: "ops.month.", money: true },
   { label: "Taskiem’s invoices: sent again, cancelled, reminded of, who they are from", action: "ops.invoice.", money: true },
   { label: "Limits raised", action: "ops.limit." },
   { label: "Requests between two people", action: "ops.request." },
