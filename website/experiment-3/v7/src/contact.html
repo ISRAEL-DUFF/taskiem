@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Contact · Taskiem</title>
+<meta name="description" content="Talk to Taskiem about your business, your school, prices or working with us. Write, call, or find our office in Garki.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+{{BASE}}{{CSS}}</style></head>
+<body>
+{{TOP}}<main>
+<section class="write pine" id="write"><canvas id="lt" aria-hidden="true"></canvas>
+<div class="side"><h1>Talk to us</h1><p class="lead">About your business, your school, prices or working with us. Write it the way you’d message anyone.</p>
+<div class="slot" id="slot"></div>
+<form id="fm"><div class="two"><label>Your name<input id="nm" name="name" autocomplete="name" maxlength="80" required></label><label>Your phone or email<input id="rp" name="reply" maxlength="120" required></label></div>
+<fieldset><legend>What it’s about</legend><div class="pills" id="ab"></div></fieldset>
+<label>Your message<textarea id="ms" name="message" rows="4" maxlength="1500" required></textarea></label>
+<div class="cta"><button class="btn">Send</button><p>This opens your email app with the message written.</p></div></form>
+<div class="ready" id="ready" hidden><h2 tabindex="-1">Your letter is ready</h2><p>Your email app should open with it written. Press send there, and it comes to us.</p><p class="sub">If nothing opens, copy it and send it to taskiemautomation@gmail.com.</p><div class="cta"><button class="btn" id="cp">Copy the message</button><a class="link" id="again" href="#">Open my email</a><button class="link" id="ed">Change it</button></div></div>
+</div></section>
+
+<section class="ways" id="ways"><h2>Or reach us directly</h2><ul>
+<li><span>Call</span><a href="tel:+2348135645485">+234 813 564 5485</a><button data-copy="+2348135645485" aria-label="Copy the phone number">Copy</button></li>
+<li><span>Email</span><a href="mailto:taskiemautomation@gmail.com">taskiemautomation<wbr>@gmail.com</a><button data-copy="taskiemautomation@gmail.com" aria-label="Copy the email address">Copy</button></li>
+<li><span>Office</span><p>Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria</p><button data-copy="Plot 437, Kusa Jisalo Cres, Garki Town, FCT, Nigeria" aria-label="Copy the address">Copy</button></li></ul></section>
+
+<section class="ask"><h2>It may already be answered</h2><div id="qa"></div></section>
+</main>
+{{FOOT}}<script src="stage.js"></script>
+<script>
+{const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)],still=matchMedia('(prefers-reduced-motion:reduce)').matches,gl=document.documentElement.classList;
+{{COMMON}}const MAIL='taskiemautomation@gmail.com',fm=$('#fm'),nm=$('#nm'),rp=$('#rp'),ms=$('#ms'),ready=$('#ready'),cv=$('#lt'),slot=$('#slot');
+const about=[['business','My business','About my business'],['school','A school','About a school'],['prices','Prices','About prices'],['partner','Working with Taskiem','About working with Taskiem'],['other','Something else','About something else']],first=Math.max(0,about.findIndex(a=>a[0]===new URLSearchParams(location.search).get('about')));
+$('#ab').innerHTML=about.map((a,i)=>`<label><input type="radio" name="about" value="${i}"${i===first?' checked':''}><span>${a[1]}</span></label>`).join('');
+const topic=()=>about[fm.elements.about.value],date=new Date().toLocaleDateString('en-NG',{day:'numeric',month:'long'});
+// until something is written, the letter shows what people might write
+const might=['Good morning. I sell drinks in Garki. Can Taskiem remind the people who owe me?','We are 40 in the office. Can I pay everybody from one place, and approve it from my phone?','I run a primary school. How will parents know what is left to pay?'];let ghost=still?might[0]:'',L=null;
+const read=()=>({about:topic()[2],date,text:ms.value,ghost,name:nm.value.trim(),reply:rp.value.trim(),caret:!still&&ready.hidden&&(document.activeElement===ms||!ms.value)}),write=()=>L&&L.write();
+if(!still){let g=0,n=0,wait=0;setInterval(()=>{if(document.hidden||scrollY>innerHeight||ms.value||!L)return;if(wait){if(!--wait){g=(g+1)%might.length;n=0}return}n++;ghost=might[g].slice(0,n);if(n>=might[g].length)wait=70;write()},45)}
+fm.addEventListener('input',write);
+const place=()=>{const a=cv.getBoundingClientRect(),b=slot.getBoundingClientRect();return{x:b.left-a.left+b.width/2,y:b.top-a.top+b.height/2,w:b.width,h:b.height}};
+try{L=TK.letter(cv,{read,slot:place,still});cv.addEventListener('webglcontextlost',lost)}catch(e){lost()}
+// no server takes this: it opens the person's own email app, with the message in it
+const words=()=>`${ms.value.trim()}\n\n${nm.value.trim()}\n${rp.value.trim()}`,link=()=>`mailto:${MAIL}?subject=${encodeURIComponent('Taskiem: '+topic()[2].toLowerCase())}&body=${encodeURIComponent(words().replace(/\n/g,'\r\n'))}`;
+let tm=0;const flip=v=>{ready.hidden=!v;fm.hidden=v;$('#write').classList.toggle('sent',v);L&&L.send(v);clearTimeout(tm)};
+fm.onsubmit=e=>{e.preventDefault();for(const f of [nm,rp,ms])if(!f.value.trim()){f.value='';f.reportValidity();return}
+ $('#again').href=link();$('#cp').textContent='Copy the message';flip(true);scrollTo({top:0,behavior:still?'auto':'smooth'});ready.querySelector('h2').focus({preventScroll:true});tm=setTimeout(()=>location.href=link(),still||gl.contains('nogl')?0:2100)};
+$('#ed').onclick=()=>{flip(false);ms.focus()};
+const copy=(t,b,w)=>{const done=()=>{const o=b.textContent;b.textContent=w;setTimeout(()=>b.textContent=o==w?b.dataset.o:o,1800)};b.dataset.o??=b.textContent;const old=()=>{const x=document.createElement('textarea');x.value=t;x.style.cssText='position:fixed;opacity:0';document.body.append(x);x.select();const ok=document.execCommand('copy');x.remove();b.focus();ok?done():b.textContent='Not copied'};navigator.clipboard?navigator.clipboard.writeText(t).then(done,old):old()};
+$('#cp').onclick=e=>copy(words(),e.target,'Copied');$('#ways').onclick=e=>{const b=e.target.closest('[data-copy]');b&&copy(b.dataset.copy,b,'Copied')};
+$('#qa').innerHTML=[['What does it cost?','From ₦15,000 a month, with no charge for each task, and VAT added. The first 14 days are free. <a href="pricing.html">See the prices</a>.'],['I run a school. Is it for me?','Yes: fees, receipts, results and who is cleared at the gate. <a href="schools.html">See Taskiem for schools</a>.'],['How is my money kept safe?','Nothing moves without approval, and nothing is paid twice. <a href="security.html">See what happens when a phone is lost, or an account is changed</a>.'],['Can Taskiem work inside my own product?','Yes. A bank or a fintech can put it in their own app, under their own name. <a href="#write" data-about="3">Write to us about it</a>.'],['What should I put in my message?','What you do, what takes most of your time, and how many of you there are. Leave out PINs, passwords and card numbers: we don’t need them.']].map(q=>`<details><summary>${q[0]}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></summary><p>${q[1]}</p></details>`).join('');
+$('#qa').addEventListener('click',e=>{const a=e.target.closest('[data-about]');if(!a)return;e.preventDefault();if(fm.hidden)flip(false);$$('#ab input')[a.dataset.about].checked=true;write();scrollTo({top:0,behavior:still?'auto':'smooth'});ms.focus({preventScroll:true})});
+}
+</script></body></html>

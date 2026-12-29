@@ -2,7 +2,7 @@
 // for each chapter), the chats, the path a sale takes, the gate a payment waits
 // at, the school's gate, the report card, the wall of phones, the vault, the record
 // that breaks when it is changed, the scraps that gather into a phone, the drum of
-// promises, and the mark. Built into ../stage.js by `node build.mjs`.
+// promises, the letter that folds into its envelope, and the mark. Built into ../stage.js by `node build.mjs`.
 import * as T from 'three';
 
 const W = 1, H = 2.105, R = 0.163;
@@ -542,6 +542,69 @@ export function drum(canvas, { sides, at, still }) {
   for (const d of [-1, 1]) { const m = new T.Mesh(new T.CylinderGeometry(SD * 1.02, SD * 1.02, 0.06, 6).rotateZ(Math.PI / 2), steel); m.position.x = d * (WD / 2 + 0.03); m.rotation.x = Math.PI / 2; roll.add(m); const l = new T.Mesh(new T.CylinderGeometry(SD * 1.012, SD * 1.012, 0.007, 6).rotateZ(Math.PI / 2), new T.MeshBasicMaterial({ color: 0xc8f169, toneMapped: false })); l.position.x = d * (WD / 2 - 0.05); l.rotation.x = Math.PI / 2; roll.add(l); }
   const halo = glowing(softly([[0, '#5fae7a88'], [0.5, '#2f7a4a40'], [1, '#2f7a4a00']])); halo.renderOrder = -5; const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.set(-2, 4, 5); o.scene.add(halo, all, sun);
   o.start(); return o;
+}
+
+// A letter that shows what is being written, then folds in three, slides into an
+// envelope and is sealed. read() gives its words, slot() the place for it on the
+// canvas in pixels: {x, y, w, h}, its middle and its size. write() draws it again,
+// send(true) folds it, send(false) opens it.
+export function letter(canvas, { read, slot, still }) {
+  const PW = 2.1, PH = 2.84, h = PH / 3, EW = 2.28, EH = 1.36; let q = 0, to = 0, blink = -1;
+  const o = set(canvas, still, () => {
+    const { mx, my, t, dt } = o; o.view(7); const { vw, vh } = o, b = slot(), u = vh / o.h;
+    q = still ? (to ? 9 : 0) : clamp(q + (to ? dt : -dt * 2.4), 0, 2.4);
+    const say = read(), on = say.caret && Math.floor(t * 1.9) % 2 === 0 ? 1 : 0; if (on !== blink) { blink = on; ink(say); }
+    const f1 = ss(0, 0.55, q), f2 = ss(0.28, 0.82, q), come = ss(0.55, 1.1, q), lift = ss(0.6, 1, q), drop = ss(1.05, 1.5, q), shut = ss(1.48, 1.86, q), seal = ss(1.8, 2.1, q);
+    const s0 = Math.min(b.h / PH, b.w / PW) * u * 0.93, s1 = Math.min(b.w * 0.94 / EW, b.h * 0.6 / EH) * u;
+    all.position.set((b.x / o.w - 0.5) * vw, (0.5 - b.y / o.h) * vh + Math.sin(t * 0.7) * 0.014, 0); all.scale.setScalar(mix(s0, s1, ss(0.5, 1.1, q)));
+    all.rotation.set(0.03 - my * 0.05, -0.2 + mx * 0.13 + Math.sin(t * 0.4) * 0.03 + come * 0.06, mix(0.018, -0.035, come));
+    low.rotation.x = -f1 * Math.PI * 0.99; top.rotation.x = f2 * Math.PI * 0.985; low.position.z = f1 * 0.004; top.position.z = f2 * 0.012; lowM.color.setScalar(1 - Math.sin(f1 * Math.PI) * 0.22 - f1 * 0.1); topM.color.setScalar(1 - Math.sin(f2 * Math.PI) * 0.16);
+    page.position.set(0, 1.3 * lift * (1 - drop) - 0.1 * drop, 0); page.scale.setScalar(1);
+    env.visible = come > 0.002; env.position.y = (1 - come) * (o.wide ? -2.6 : -1.7); flap.rotation.x = -Math.PI * (1 - shut); flapM.color.setScalar(mix(0.62, 1.12, shut));
+    wax.visible = seal > 0.01; wax.scale.setScalar(mix(1.9, 1, seal)); wax.position.z = 0.13 + (1 - seal) * 0.9; wax.rotation.z = (1 - seal) * -1.4;
+    halo.scale.setScalar(4.6 + seal * 0.8); halo.material.opacity = 0.3 + Math.sin(clamp((q - 1.85) / 0.55) * Math.PI) * 0.4 + come * 0.1;
+  });
+  // the paper: what is written on it, and three panels that share it
+  const c = document.createElement('canvas'), CW = c.width = 1050, CH = c.height = 1420, x = c.getContext('2d'), map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+  const F = 'Inter, sans-serif', big = innerWidth <= 900 ? 1.25 : 1;
+  const lines = (txt, max) => txt.split('\n').flatMap(p => { const out = []; let l = ''; for (let w of p.split(' ')) { while (x.measureText(w).width > max) { let n = w.length; while (x.measureText(w.slice(0, n)).width > max) n--; if (l) { out.push(l); l = ''; } out.push(w.slice(0, n)); w = w.slice(n); } if (l && x.measureText(l + ' ' + w).width > max) { out.push(l); l = w; } else l = l ? l + ' ' + w : w; } out.push(l); return out; });
+  function ink(d) {
+    const g = x.createLinearGradient(0, 0, CW, CH); g.addColorStop(0, '#fdfefb'); g.addColorStop(1, '#eef3ec'); x.fillStyle = g; x.fillRect(0, 0, CW, CH);
+    for (const y of [CH / 3, CH * 2 / 3]) { const f = x.createLinearGradient(0, y - 26, 0, y + 26); [[0, '#0d3b2e00'], [0.5, '#0d3b2e12'], [1, '#0d3b2e00']].forEach(([k, v]) => f.addColorStop(k, v)); x.fillStyle = f; x.fillRect(0, y - 26, CW, 52); }
+    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; x.fillStyle = '#0d3b2e'; x.font = `500 ${52 * big}px Geologica, sans-serif`; x.fillText('To Taskiem', 84, 142);
+    x.fillStyle = '#6b776f'; x.font = `400 ${31 * big}px ${F}`; x.fillText(d.about, 84, 206); x.textAlign = 'right'; x.fillText(d.date, CW - 84, 138); x.textAlign = 'left'; x.fillStyle = '#d5ddd6'; x.fillRect(84, 250, CW - 168, 2);
+    let px = 48 * big, l; const words = d.text || d.ghost, room = 780; for (; ; px -= 3) { x.font = `400 ${px}px ${F}`; l = lines(words, CW - 168); if (px <= 28 || l.length * px * 1.5 <= room) break; }
+    const n = Math.floor(room / (px * 1.5)); if (l.length > n) l = l.slice(-n); x.fillStyle = d.text ? '#16211b' : '#9aa79f'; let y = 338; l.forEach((s, i) => { x.fillText(s, 84, y); if (i < l.length - 1) y += px * 1.5; });
+    if (blink === 1) { x.fillStyle = '#2f9a5c'; x.fillRect(88 + (l.length ? x.measureText(l[l.length - 1]).width : 0), y - px * 0.82, 4, px * 1.02); }
+    x.fillStyle = '#d5ddd6'; x.fillRect(84, CH - 206, CW - 168, 2); x.fillStyle = d.name ? '#123f31' : '#a9b5ad'; x.font = `600 ${74 * big}px Caveat, cursive`; const nm = d.name || 'Your name'; x.fillText(nm, 84, CH - 112, 560);
+    x.fillStyle = '#6b776f'; x.font = `400 ${31 * big}px ${F}`; x.textAlign = 'right'; x.fillText(d.reply, CW - 84, CH - 116, 400); map.needsUpdate = true;
+  }
+  const all = new T.Group(), page = new T.Group(); all.add(page); const back = new T.MeshBasicMaterial({ color: 0xe6ede4, toneMapped: false });
+  const panel = n => {
+    const geo = new T.PlaneGeometry(PW, h), v = geo.attributes.uv; for (let i = 0; i < v.count; i++) v.setY(i, (v.getY(i) + n) / 3);
+    const m = new T.MeshBasicMaterial({ map, toneMapped: false }), rear = new T.Mesh(new T.PlaneGeometry(PW, h), back.clone()); rear.rotation.y = Math.PI; return [new T.Mesh(geo, m), rear, m];
+  };
+  const hang = (n, y, z, d) => { const g = new T.Group(), [a, r, m] = panel(n); g.position.set(0, y, z); a.position.y = r.position.y = d * h / 2; g.add(a, r); page.add(g); return [g, m]; };
+  const [mid, midR] = panel(1); page.add(mid, midR); const [low, lowM] = hang(0, -h / 2, 0.004, -1), [top, topM] = hang(2, h / 2, 0.012, 1);
+  // the envelope
+  const env = new T.Group(); all.add(env);
+  const pc = document.createElement('canvas'); pc.width = 512; pc.height = 320; { const g = pc.getContext('2d'), a = g.createLinearGradient(0, 0, 430, 320); [[0, '#2a8465'], [0.5, '#17573f'], [1, '#0f3f30']].forEach(([k, v]) => a.addColorStop(k, v)); g.fillStyle = a; g.fillRect(0, 0, 512, 320); }
+  const pine = new T.CanvasTexture(pc); pine.colorSpace = T.SRGBColorSpace;
+  const cut = (pts, k, z, edge) => { // a sheet of the envelope, its corners softened, and the light along its edge
+    const s = new T.Shape(), N = pts.length, near = (a, b, r) => { const d = Math.hypot(b[0] - a[0], b[1] - a[1]); return [a[0] + (b[0] - a[0]) * r / d, a[1] + (b[1] - a[1]) * r / d]; };
+    pts.forEach((p, i) => { const r = p[2] ?? 0.05, a = near(p, pts[(i + N - 1) % N], r), b = near(p, pts[(i + 1) % N], r); i ? s.lineTo(...a) : s.moveTo(...a); s.quadraticCurveTo(p[0], p[1], ...b); }); s.closePath();
+    const geo = new T.ShapeGeometry(s, 16), P = geo.attributes.position, U = geo.attributes.uv; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / EW + 0.5, P.getY(i) / EH + 0.5);
+    const m = new T.MeshBasicMaterial({ map: pine, side: T.DoubleSide, toneMapped: false }), g = new T.Mesh(geo, m); m.color.setScalar(k); g.position.z = z;
+    if (edge) g.add(new T.LineLoop(new T.BufferGeometry().setFromPoints(s.getPoints(16).map(p => new T.Vector3(p.x, p.y, 0.002))), new T.LineBasicMaterial({ color: 0x9fe3c0, transparent: true, opacity: edge, toneMapped: false }))); return g;
+  };
+  const X = EW / 2, Y = EH / 2; env.add(cut([[-X, -Y], [X, -Y], [X, Y], [-X, Y]], 0.42, -0.03, 0.25), cut([[-X, -Y], [X, -Y], [X, Y, 0.02], [0, -0.06, 0.12], [-X, Y, 0.02]], 0.9, 0.07, 0.35));
+  const flap = new T.Group(), fm = cut([[-X, 0, 0.02], [0, -0.86, 0.16], [X, 0, 0.02]], 1, 0.02, 0.5), flapM = fm.material; flap.position.set(0, Y, 0.07); flap.add(fm); env.add(flap);
+  // the seal: lime, with the mark pressed into it
+  const sc = document.createElement('canvas'); sc.width = sc.height = 300; { const g = sc.getContext('2d'); g.fillStyle = '#c8f169'; g.fillRect(0, 0, 300, 300); g.lineWidth = 5; g.strokeStyle = '#a9d24a'; g.beginPath(); g.arc(150, 150, 124, 0, 7); g.stroke(); g.setTransform(1.75, 0, 0, 1.75, 57, 66); g.strokeStyle = '#0d3b2e'; g.lineWidth = 11; g.lineCap = 'round'; g.stroke(new Path2D('M27 40H61M42 22V58Q42 74 58 74H64')); g.fillStyle = '#0d3b2e'; g.beginPath(); g.arc(78, 74, 7, 0, 7); g.fill(); }
+  const st = new T.CanvasTexture(sc); st.colorSpace = T.SRGBColorSpace; st.anisotropy = 8; const wax = new T.Group(), disc = new T.Mesh(new T.CylinderGeometry(0.2, 0.215, 0.05, 64).rotateX(Math.PI / 2), new T.MeshBasicMaterial({ color: 0x8fb83a, toneMapped: false })), face = new T.Mesh(new T.CircleGeometry(0.2, 64), new T.MeshBasicMaterial({ map: st, toneMapped: false })); face.position.z = 0.026; wax.position.y = -0.1; wax.add(disc, face); env.add(wax);
+  const halo = glowing(softly([[0, '#a5ecc4'], [0.35, '#4fb88a70'], [1, '#2f8a6000']])); halo.position.z = -1; halo.renderOrder = -5; all.add(halo); o.scene.add(all);
+  o.write = () => { ink(read()); o.go(); }; o.send = v => { to = v ? 1 : 0; o.go(); };
+  o.write(); document.fonts?.ready.then(o.write); o.start(); return o;
 }
 
 export function mark(canvas, { still }) {
