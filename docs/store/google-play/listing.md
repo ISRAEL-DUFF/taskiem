@@ -157,7 +157,7 @@ Draft from the code and [PC5](../../needs-people.md) ("App-store privacy labels 
 | Personal info: Address | Yes | Optional | Saved delivery addresses, copied onto an order |
 | Financial info: Purchase history | Yes | Optional | Orders and payments with businesses; a business's sales |
 | Financial info: Other financial info | Yes | Optional | A business's invoices, bills and money records |
-| Location: Approximate and precise | Yes | Optional | Only when a person shares a place in a chat; not tracked |
+| Location: Approximate and precise | Yes | Optional | Only while the app is in use: a place shared in a chat, a location a form or tool asks for (read when the person taps), and sorting Discover by distance; not tracked |
 | Messages: Other in-app messages | Yes | Required | Chats with businesses and people (kept encrypted at rest, readable by Taskiem's servers, not end-to-end encrypted) |
 | Photos and videos | Yes | Optional | Sent in chats; product photos |
 | Audio: Voice or sound recordings | Yes | Optional | Voice notes sent in chats |
@@ -175,11 +175,26 @@ Play asks why some are needed; these are the answers to give where it asks.
 | Permission | When the app asks | What for |
 | --- | --- | --- |
 | Contacts (`READ_CONTACTS`) | Only when the person taps **Find friends from your contacts**, after a screen saying what happens | To find which of their contacts are on Taskiem, sent as keyed hashes; nothing stored. Also to pick a customer from the phone's contacts |
-| Location (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`) | Only when the person taps **Share a place** in a chat | To send where they are, once. Never in the background |
+| Location (`ACCESS_FINE_LOCATION`, `ACCESS_COARSE_LOCATION`) | When the person taps to send a place in a chat, or to fill in a location on a form or tool; and when they open Discover with no area chosen, or pick Nearest | To send where they are, once, and to show how far businesses are. Never in the background. The words for "Precise location reason" are [below](#precise-location-reason) |
 | Camera | When the person takes a photo or scans a QR code | Photos in chats, product photos, a delivery's proof, scanning a person's code |
 | Microphone (`RECORD_AUDIO`) | When the person holds to record a voice note | Voice notes |
 | Notifications (`POST_NOTIFICATIONS`) | Once after signing in | Messages, orders and payments as they happen |
 | Fingerprint or face (`USE_BIOMETRIC`) | When the person turns on the app lock | Opening the app with the phone's own lock |
+
+### Precise location reason
+
+Play asks why approximate location is not enough. The app targets Android 16 (API level 36), so its question about the location button does not apply yet. The answer:
+
+> Taskiem is a chat and business app used by shops, riders and field staff in Nigeria. Precise location is needed when a person chooses to give an exact place:
+>
+> 1. Sharing a place in a chat. The person taps to send where they are, sees the coordinates and their accuracy, and taps Send. It is used to guide a rider or customer to a gate, shop or meeting point. Many addresses here have no clear street number, so the shared point is often the only way to find them.
+> 2. Filling in a location on a form or tool a business uses, for example to record where a visit or delivery took place. It is read only when the person taps that field.
+>
+> Approximate location can be off by a kilometre or more. It would send a rider to the wrong street and could not show that a visit happened at the right place.
+>
+> The app also uses location to show how far businesses are in Discover. This works with approximate location.
+>
+> Location is read once each time, only while the app is in use. It is never read in the background and never used for advertising. The app does not request background location. If the person allows only approximate location, or refuses, the rest of the app keeps working.
 
 ## For the reviewers (App access)
 
