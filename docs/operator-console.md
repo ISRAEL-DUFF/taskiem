@@ -409,10 +409,10 @@ It does not go through when the business is suspended meanwhile, or the new owne
 
 For a business that has ended ([decision 0090](decisions/0090-close-a-business.md)). Support or Finance asks from its page with a reason, and an Owner agrees.
 
-- **It stops at once**, as when it is [suspended](governance.md#suspended-tenants), its plan is not billed again, and its owners and admins are told, with the day its data goes. They hear once more a week before.
+- **It stops at once**, as when it is [suspended](governance.md#suspended-tenants), its plan is not billed again, a payment for it that was on its way is [owed back](#payments-to-taskiem), and its owners and admins are told, with the day its data goes. They hear once more a week before.
 - **For 30 days it can be opened again**, asked for and agreed to the same way. It is as they left it; one that was suspended before stays suspended. It cannot just be resumed.
 - **Then everything in it is removed for good**: its people's places in it, customers, products, pages, chats, workflows, runs, connections, files it kept with Taskiem and data tables. Nobody has a copy, so whoever wants its records downloads them, or writes to us, before then.
-- **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why.
+- **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why. What it owed Taskiem is cancelled.
 
 It is refused while its wallet holds money (more than the bank's fee to take it out) or does not say what it holds, while a payment, a bill's, a rider's pay or a withdrawal has not ended or its end is not known, while there are businesses under it, and while a legal demand about someone in it is open. The money and the demand are looked at again on the day: its data waits as long as they stand, Owners get an email, and Home counts it. The job goes on every minute or so until a business is done (`ops.tenant.remove` in the platform audit chain). To find them, choose **Closed** in Businesses.
 

@@ -273,3 +273,101 @@ func TestStaffRemindABusiness(t *testing.T) {
 		t.Errorf("%d in its log", got)
 	}
 }
+
+// settled pays a checkout at the provider, which tells us.
+func (w *world) settled(t *testing.T, ref string, kobo int64) {
+	t.Helper()
+	w.pay.pay(ref, kobo)
+	body := chargeSuccess(ref, kobo)
+	if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Moving up is paid only after the plan renewed, or ended: that invoice
+// counted the time and credit of a period that is over. Its money goes
+// back, and nothing changes.
+func TestAnUpgradePaidAfterThePeriodGoesBack(t *testing.T) {
+	for _, ends := range []bool{false, true} {
+		w := newWorld(t)
+		tenant := w.e.Tenant
+		w.checkoutAndPay(t, tenant, "starter")
+		w.noCard(t, tenant)
+		in := w.invoices(t, tenant)[0]
+		if _, err := w.credit(t, tenant, billing.Give{Invoice: in.ID, SubtotalKobo: 1000_00}); err != nil {
+			t.Fatal(err)
+		}
+		up, err := w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1")
+		if err != nil || up.Reference == "" {
+			t.Fatalf("moving up: %+v %v", up, err)
+		}
+		if ends {
+			if _, err := w.svc.Cancel(ctx, tenant, false, "user:u1"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w.clock.t = w.sub(t, tenant).PeriodEnd.Add(time.Minute)
+		if err := w.svc.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		was := w.sub(t, tenant)
+		w.settled(t, up.Reference, up.Invoice.TotalKobo)
+		s := w.sub(t, tenant)
+		if s.PlanID != "starter" || s.Status != was.Status || s.CreditKobo != was.CreditKobo || !s.PeriodStart.Equal(was.PeriodStart) || !s.PeriodEnd.Equal(was.PeriodEnd) {
+			t.Errorf("ends %v: was %+v, is %+v", ends, was, s)
+		}
+		if refs := w.alarms(t); len(refs) != 1 || refs[0] != up.Reference {
+			t.Errorf("ends %v: owed back: %v", ends, refs)
+		}
+	}
+}
+
+// What is paid for a closed business's plan goes back, whether or not its
+// data is removed, and its unpaid invoice is dropped with it.
+func TestAPaymentForAClosedBusinessGoesBack(t *testing.T) {
+	w := newWorld(t)
+	tenant, in := w.unpaidRenewal(t)
+	w.noCard(t, tenant)
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET billing_email = 'finance@acme.test' WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	var refs []string
+	for range 2 {
+		res, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{Invoice: &in.ID}, "user:u1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, res.Reference)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `INSERT INTO tenant_closings (tenant_id, reason, closed_by, was_suspended, remove_at, try_at) VALUES ($1, 'x', 'x', false, now() - interval '1 day', now() - interval '1 day')`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.settled(t, refs[0], in.TotalKobo)
+	if s, now := w.sub(t, tenant), w.invoices(t, tenant)[0]; s.Status != billing.StatusPastDue || now.Status != "open" {
+		t.Errorf("closed, then paid: %s, invoice %s", s.Status, now.Status)
+	}
+	if _, err := w.e.DB.App.Exec(ctx, `SELECT taskiem_closing_start(id) FROM (SELECT id FROM taskiem_closing_next()) x`); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.in(t, tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `SELECT taskiem_closing_done($1)`, w.closing(t, tenant))
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	w.settled(t, refs[1], in.TotalKobo)
+	if s, now := w.sub(t, tenant), w.invoices(t, tenant)[0]; s.Status != billing.StatusCancelled || now.Status != "void" {
+		t.Errorf("removed, then paid: %s, invoice %s", s.Status, now.Status)
+	}
+	if got := w.alarms(t); len(got) != 2 {
+		t.Errorf("owed back: %v", got)
+	}
+}
+
+func (w *world) closing(t *testing.T, tenant uuid.UUID) (id uuid.UUID) {
+	t.Helper()
+	if err := w.e.DB.Admin.QueryRow(ctx, `SELECT id FROM tenant_closings WHERE tenant_id = $1`, tenant).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

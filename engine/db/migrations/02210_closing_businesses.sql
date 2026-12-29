@@ -80,6 +80,9 @@ BEGIN
     END IF;
     EXECUTE format('GRANT SELECT, UPDATE ON %I TO taskiem_closing', t);
   END LOOP;
+  -- What it owed Taskiem is dropped, or paying it would start its plan again.
+  CREATE POLICY closing_change ON invoices TO taskiem_closing USING (true) WITH CHECK (true);
+  GRANT SELECT (tenant_id, status), UPDATE (status, closed_reason) ON invoices TO taskiem_closing;
   FOREACH t IN ARRAY ARRAY['people_baskets', 'explore_featured'] LOOP
     EXECUTE format('CREATE POLICY closing ON %I TO taskiem_closing USING (true)', t);
     EXECUTE format('GRANT SELECT, DELETE ON %I TO taskiem_closing', t);
@@ -226,6 +229,7 @@ BEGIN
   UPDATE riders SET active = false, bank = NULL, bank_shown = NULL WHERE tenant_id = v;
   UPDATE subscriptions SET status = 'cancelled', next_action_at = NULL, authorization_code = NULL, billing_email = NULL, card_brand = NULL, card_last4 = NULL, card_exp = NULL,
          updated_at = now(), updated_by = 'closing' WHERE tenant_id = v;
+  UPDATE invoices SET status = 'void', closed_reason = 'the business was closed' WHERE tenant_id = v AND status IN ('open', 'uncollectible');
   UPDATE business_links SET status = 'ended', ended_by = v, ended_at = now() WHERE v IN (a_tenant, b_tenant) AND status IN ('requested', 'active');
   UPDATE whatsapp_contacts SET current_tenant = NULL WHERE current_tenant = v;
   UPDATE telegram_contacts SET current_tenant = NULL WHERE current_tenant = v;

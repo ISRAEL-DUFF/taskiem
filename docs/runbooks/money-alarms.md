@@ -21,7 +21,7 @@ The same payment heard again never raises a second alarm, open or closed. Test m
 
 ### A business is owed a payment back
 
-A business's payment to Taskiem is not Taskiem's to keep. `why` says which: another payment had paid the invoice already (`already_paid`; `paid_reference` is the one that counted), it was cancelled (`cancelled`), or the payment was of another amount than the invoice asks for (`wrong_amount`). It changed nothing on the business's plan.
+A business's payment to Taskiem is not Taskiem's to keep. `why` says which: another payment had paid the invoice already (`already_paid`; `paid_reference` is the one that counted), it was cancelled (`cancelled`), the business is closed (`closed`), or the payment was of another amount than the invoice asks for (`wrong_amount`). It changed nothing on the business's plan.
 
 1. **Open the payment** from the alarm. It says how much is owed back.
 2. It brought more than the invoice asks for, and the business wants its plan: **Count it as paid**, and only the rest goes back.

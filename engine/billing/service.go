@@ -532,6 +532,18 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref,
 			map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "already_paid", "paid_reference": in.PaidReference})
 	}
+	// A closed business (decision 0090) is not started again by a payment
+	// that was on its way: it goes back, also when it is opened again.
+	var closed bool
+	if err := tx.QueryRow(ctx, `SELECT taskiem_closing_stands($1)`, tenant).Scan(&closed); err != nil {
+		return false, err
+	}
+	if closed {
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "closed"); err != nil {
+			return false, err
+		}
+		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "closed"})
+	}
 	return s.paid(ctx, tx, sub, in, pay, t, by)
 }
 

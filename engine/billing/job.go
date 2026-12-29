@@ -120,6 +120,9 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			}
 			sub.Status = StatusCancelled
 			sub.CancelAtPeriodEnd = false
+			if err := voidBegun(ctx, tx, tenant); err != nil {
+				return err
+			}
 			note = &notice{kind: "cancelled", ref: sub.PeriodEnd.Format("2006-01-02"), subject: "Your Taskiem subscription has ended",
 				body: "Your subscription ended at the end of its period, as you asked. Your reports and automations are paused until you choose a plan on the Billing page. Customer orders keep working until " + sub.ordersStop().Format("2 Jan 2006") + ", and withdrawals always work. Your workflows and history are kept."}
 		case ActDegrade:
@@ -250,6 +253,9 @@ func (s *Service) renew(ctx context.Context, tx pgx.Tx, sub *Subscription, now t
 	lines = append(lines, over...)
 	if sub.CreditKobo > 0 {
 		lines = append(lines, Line{Kind: "credit", Description: "Credit from earlier changes", Quantity: 1, UnitKobo: -sub.CreditKobo, AmountKobo: -sub.CreditKobo})
+	}
+	if err := voidBegun(ctx, tx, sub.TenantID); err != nil {
+		return "", err
 	}
 	in, left, err := s.issue(ctx, tx, sub, kind, p, interval, start, end, lines, nil)
 	if err != nil {
