@@ -50,6 +50,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (["person.unlock", "person.recover", "number.release", "chat.unlink"].includes(q.kind) && can("person.view")) return <Link to={`/ops/accounts/${q.target.split("/")[0]}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
+  if (q.kind === "billing.refund" && can("revenue.view")) return <Link to={`/ops/payments/${q.target}`}>{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
@@ -160,6 +161,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           {q.detail.told ? `Someone at iswallet told them it was ${q.detail.told === "paid" ? "paid" : "not paid"}. ` : ""}
           When it was asked for: {String(q.detail.says)}. {String(q.detail.provider ?? "iswallet")} is asked again before it is settled.
+        </p>
+      )}
+      {q.kind === "billing.refund" && (
+        <p>
+          What it paid for invoice {String(q.detail.invoice)} and is not Taskiem’s to keep.{" "}
+          {q.detail.by_hand ? "It was sent already, by hand: look that it was before you say yes." : "The payment company sends it to where it came from. Money sent cannot be called back."} Because:
         </p>
       )}
       {q.kind === "money.return" && (

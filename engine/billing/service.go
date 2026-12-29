@@ -481,12 +481,19 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment."+t.Status, ref, map[string]any{"message": t.Message})
 	}
 	if t.AmountKobo != pay.AmountKobo || (t.Currency != "" && t.Currency != "NGN") {
-		if _, err := tx.Exec(ctx, `UPDATE billing_payments SET status = 'mismatch', failure = $2, verified_at = $3, provider_txn = NULLIF($4, '') WHERE id = $1`,
-			pay.ID, fmt.Sprintf("paid %d %s, invoiced %d NGN", t.AmountKobo, t.Currency, pay.AmountKobo), now, t.ProviderID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE billing_payments SET status = 'mismatch', failure = $2, verified_at = $3, provider_txn = NULLIF($4, ''), channel = NULLIF($5, ''), paid_kobo = $6, paid_currency = COALESCE(NULLIF($7, ''), 'NGN') WHERE id = $1`,
+			pay.ID, fmt.Sprintf("paid %d %s, invoiced %d NGN", t.AmountKobo, t.Currency, pay.AmountKobo), now, t.ProviderID, t.Channel, t.AmountKobo, t.Currency); err != nil {
 			return false, err
 		}
 		if err := audit(ctx, tx, tenant, "system", by, "billing.payment.mismatch", ref,
 			map[string]any{"paid_kobo": t.AmountKobo, "currency": t.Currency, "invoiced_kobo": pay.AmountKobo}); err != nil {
+			return false, err
+		}
+		in, err := InvoiceByID(ctx, tx, tenant, pay.InvoiceID)
+		if err != nil {
+			return false, err
+		}
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "wrong_amount"); err != nil {
 			return false, err
 		}
 		return false, ErrAmountMismatch
@@ -507,7 +514,7 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 	if in.Status == "void" || sub == nil {
 		// Paid after it was voided (comped, superseded): record it for a
 		// refund by the operator; nothing else changes.
-		if err := chargedTwice(ctx, tx, tenant, ref, t.AmountKobo, in, "cancelled"); err != nil {
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "cancelled"); err != nil {
 			return false, err
 		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo})
@@ -519,12 +526,18 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		// plan or a scheduled change to the invoice's, so it is recorded
 		// for a refund by the operator and nothing else changes.
 		s.log().Error("billing: invoice paid twice", "tenant", tenant, "invoice", in.Number, "reference", ref, "paid_reference", in.PaidReference)
-		if err := chargedTwice(ctx, tx, tenant, ref, t.AmountKobo, in, "already_paid"); err != nil {
+		if err := owedBack(ctx, tx, tenant, ref, t, in, "already_paid"); err != nil {
 			return false, err
 		}
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref,
 			map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "already_paid", "paid_reference": in.PaidReference})
 	}
+	return s.paid(ctx, tx, sub, in, pay, t, by)
+}
+
+// paid settles an unpaid invoice with a payment, and puts it into effect.
+func (s *Service) paid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice, pay Payment, t Transaction, by string) (bool, error) {
+	tenant, ref, now := sub.TenantID, pay.Reference, s.now()
 	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible')`, in.ID, now, ref); err != nil {
 		return false, err
 	}
@@ -546,14 +559,18 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 	return was == StatusPastDue || was == StatusDegraded, nil
 }
 
-// chargedTwice raises the alarm on a payment that is owed back, until
-// someone says it was refunded (docs/runbooks/money-alarms.md).
-func chargedTwice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, kobo int64, in Invoice, why string) error {
+// owedBack raises the alarm on a payment that is owed back, until it is
+// refunded (docs/runbooks/money-alarms.md).
+func owedBack(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, t Transaction, in Invoice, why string) error {
+	kobo := &t.AmountKobo
+	if t.Currency != "" && t.Currency != "NGN" {
+		kobo = nil // not naira: the payment's page says what it is
+	}
 	detail := map[string]string{"invoice": in.Number, "why": why}
 	if why == "already_paid" {
 		detail["paid_reference"] = in.PaidReference
 	}
-	return moneywatch.Raise(ctx, tx, moneywatch.Alarm{Kind: moneywatch.ChargedTwice, Ref: ref, Tenant: &tenant, AmountKobo: &kobo, Detail: detail})
+	return moneywatch.Raise(ctx, tx, moneywatch.Alarm{Kind: moneywatch.ChargedTwice, Ref: ref, Tenant: &tenant, AmountKobo: kobo, Detail: detail})
 }
 
 // apply puts a paid invoice into effect on its subscription.

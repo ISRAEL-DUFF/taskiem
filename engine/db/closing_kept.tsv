@@ -6,6 +6,7 @@ audit_chain_heads	Taskiem's own record of it: what staff did, what was reported,
 audit_log	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_notices	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_payments	Taskiem's own record of it: what staff did, what was reported, what it owed
+billing_refunds	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_webhook_receipts	Taskiem's own record of it: what staff did, what was reported, what it owed
 container_usage	Taskiem's own record of it: what staff did, what was reported, what it owed
 customer_message_charges	Taskiem's own record of it: what staff did, what was reported, what it owed

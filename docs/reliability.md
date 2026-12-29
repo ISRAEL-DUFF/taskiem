@@ -414,7 +414,7 @@ People chats are kept until the people delete them or their account ([decision 0
 
 ### Runbook: TaskiemBusinessChargedTwice
 
-**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment. Refund it with the payment company, then close the alarm there ([money alarms](runbooks/money-alarms.md#a-business-was-charged-twice)).
+**Money alarms** in the [operator console](operator-console.md#money-alarms) lists each payment. Open the payment there and send it back, which closes the alarm ([money alarms](runbooks/money-alarms.md#a-business-is-owed-a-payment-back)).
 
 ### Runbook: TaskiemMoneyNoOwner
 

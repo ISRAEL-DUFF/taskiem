@@ -15,9 +15,9 @@ const RUNBOOKS = "https://github.com/israel-duff/taskiem/blob/main/docs/runbooks
 /** What each alarm is, and what is done about it. */
 export const ALARMS: Record<MoneyAlarm["kind"], { title: string; todo: string; at: string }> = {
   charged_twice: {
-    title: "A business was charged twice",
-    todo: "Find the payment by its reference on the payment company’s dashboard, refund it in full there, and tell the business’s owner.",
-    at: "a-business-was-charged-twice",
+    title: "A business is owed a payment back",
+    todo: "Open the payment, and send it back. This closes by itself once all of it is on its way.",
+    at: "a-business-is-owed-a-payment-back",
   },
   no_owner: {
     title: "Money came in for a wallet with no owner",
@@ -106,6 +106,11 @@ function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void })
           </div>
         ))}
       </dl>
+      {a.kind === "charged_twice" && a.ref.startsWith("tkm-") && (
+        <p>
+          <Link to={`/ops/payments?reference=${encodeURIComponent(a.detail.payment ?? a.ref)}`}>Open the payment</Link>
+        </p>
+      )}
       <p>
         {k.todo} <a href={`${RUNBOOKS}/money-alarms.md#${k.at}`}>Step by step</a>
         {a.kind === "records_differ" && (

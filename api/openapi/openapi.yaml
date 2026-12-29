@@ -84188,6 +84188,7 @@ components:
       - usage
       - history
       - invoices
+      - refunds
       - vat_percent
       - providers
       properties:
@@ -84226,6 +84227,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invoice'
+        refunds:
+          type: array
+          description: Money Taskiem sent back, the newest first.
+          items:
+            type: object
+            required:
+            - id
+            - invoice
+            - amount_kobo
+            - currency
+            - done
+            - at
+            properties:
+              id:
+                type: string
+                format: uuid
+              invoice:
+                type: string
+                description: The number of the invoice it was paid for.
+              amount_kobo:
+                type: integer
+                format: int64
+                description: In a hundredth of its currency.
+              currency:
+                type: string
+              done:
+                type: boolean
+                description: The payment company says it is back; until then it is on its way.
+              at:
+                type: string
+                format: date-time
         open_invoice:
           $ref: '#/components/schemas/Invoice'
         pending_plan:

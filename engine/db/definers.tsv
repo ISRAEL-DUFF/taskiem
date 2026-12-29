@@ -813,3 +813,6 @@ taskiem_ops_plan_counts()	@ISRAEL-DUFF (operator-console; to review)	staff: how 
 taskiem_ops_subscriptions(text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: each business's plan, and what it owes Taskiem for it (02290)
 taskiem_ops_invoices(text,timestamp with time zone,timestamp with time zone,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: Taskiem's invoices to businesses, never who they are addressed to (02290)
 taskiem_ops_invoice_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	staff: whose an invoice of Taskiem's is (02290)
+taskiem_ops_payments(text,timestamp with time zone,timestamp with time zone,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: businesses' payments to Taskiem, and what is owed back of each (02300)
+taskiem_ops_payment_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	staff: whose a payment to Taskiem is (02300)
+taskiem_billing_refunds_due(timestamp with time zone,integer)	@ISRAEL-DUFF (operator-console; to review)	the billing job: refunds to ask the payment company for, or after (02300)

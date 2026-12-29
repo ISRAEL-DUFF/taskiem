@@ -67,6 +67,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"switch.on":        opsSwitchOn,
 	"account.unfreeze": opsUnfreeze,    // ops_frozen.go
 	"money.return":     opsMoneyReturn, // ops_returns.go
+	"billing.refund":   opsRefund,      // ops_refunds.go
 }
 
 // businessRequest suspends or resumes a business: what Moderators and

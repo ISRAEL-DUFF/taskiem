@@ -1926,6 +1926,72 @@ export interface OpsInvoiceRow {
   paid_at: string | null;
 }
 
+export interface OpsPaymentRow {
+  id: string;
+  tenant_id: string;
+  name: string;
+  invoice_id: string;
+  invoice: string;
+  provider: string;
+  reference: string;
+  method: string;
+  status: string;
+  asked_kobo: number;
+  paid_kobo: number;
+  currency: string;
+  refunded_kobo: number;
+  owed_kobo: number;
+  /** How its last refund stands; null for none. */
+  refund_state: OpsRefund["state"] | null;
+  at: string;
+}
+
+export interface OpsRefund {
+  id: string;
+  amount_kobo: number;
+  currency: string;
+  way: "provider" | "hand";
+  state: "sending" | "sent" | "done" | "failed" | "unknown";
+  says: string;
+  reason: string;
+  asked_by: string;
+  approved_by: string;
+  at: string;
+  ended_at: string | null;
+}
+
+export interface OpsPaymentView {
+  payment: {
+    id: string;
+    provider: string;
+    reference: string;
+    method: string;
+    status: string;
+    channel: string;
+    failure?: string;
+    amount_kobo: number;
+    currency: string;
+    paid_kobo: number;
+    /** What an invoice used of it. */
+    applied_kobo: number;
+    refunded_kobo: number;
+    owed_kobo: number;
+    created_at: string;
+    verified_at?: string;
+  };
+  invoice: { id: string; number: string; status: string; total_kobo: number };
+  tenant_id: string;
+  name: string;
+  closed: boolean;
+  refunds: OpsRefund[];
+  /** Sending it back waits in Requests. */
+  asked: boolean;
+  /** It is more than its invoice asks for, and may pay it. */
+  can_count: boolean;
+  /** Why only a person can send it back; empty when Taskiem can. */
+  by_hand_only: string;
+}
+
 export interface OpsInvoiceView {
   /** Taskiem charges for plans here, so one can be cancelled. */
   billing: boolean;

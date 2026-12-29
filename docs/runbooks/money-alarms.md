@@ -19,13 +19,18 @@ The messages say what happened and how many, never who or how much.
 
 The same payment heard again never raises a second alarm, open or closed. Test money raises none.
 
-### A business was charged twice
+### A business is owed a payment back
 
-A business paid Taskiem for an invoice that another payment had already paid (`why already_paid`), or that was cancelled (`why cancelled`). The payment changed nothing on its plan.
+A business's payment to Taskiem is not Taskiem's to keep. `why` says which: another payment had paid the invoice already (`already_paid`; `paid_reference` is the one that counted), it was cancelled (`cancelled`), or the payment was of another amount than the invoice asks for (`wrong_amount`). It changed nothing on the business's plan.
 
-1. Find the payment by its `ref` on the payment company's dashboard and check that it succeeded. For `already_paid`, `paid_reference` is the one that counted: keep that one.
-2. Refund the payment of `ref`, in full, on the dashboard.
-3. Tell the business's owner: which invoice, how much, and when the bank should have it.
+1. **Open the payment** from the alarm. It says how much is owed back.
+2. It brought more than the invoice asks for, and the business wants its plan: **Count it as paid**, and only the rest goes back.
+3. Ask to **send it back**; someone else approves. Taskiem asks the payment company, tells the owners, and closes the alarm.
+
+Two more come from a refund that was sent:
+
+- `refund_failed`: the payment company did not take it, or gave it up. The payment says why in its words. "Insufficient balance": Taskiem's balance there is empty, so wait for the next payments or top it up. On Flutterwave, sending back a part must first be allowed on its dashboard (Settings, Business preferences, Security). Then ask to send it again. When it goes no other way, pay the business by a transfer and write it down as sent by hand.
+- `refund_unknown`: its answer was lost, and it does not list the refund. **Never send another first.** Look for the refund on the company's dashboard by the payment's reference, then say on the payment's page whether it went.
 
 ### Money with no owner
 
@@ -52,12 +57,11 @@ The [records check](../operator-console.md#records-check) compared a day with is
 - **In, and Taskiem does not have it**: **Look again**, which reads the wallet's missed payments back first. If it still differs, ask iswallet about the reference.
 - **Out, and Taskiem does not have it**: look in the stuck payments first. If it is not there, Taskiem did not ask for it: ask iswallet at once who did, and [stop payouts](../operator-console.md#payouts-on-hold) of that wallet until they answer.
 - **Taskiem has it and the company does not**: ask the company about the reference. The business's list says something that may not have happened.
-- **Two amounts**: a fee Taskiem was not told of, or a plan paid with the wrong amount. For a plan, refund it on Paystack and tell the owner.
+- **Two amounts**: a fee Taskiem was not told of, or a plan paid with the wrong amount. For a plan, [send it back](#a-business-is-owed-a-payment-back).
 - **Could not be looked at**: Look again. If it fails, an engineer reads the server's log for `checking records`.
 
 Close the alarm once every payment is explained, saying how.
 
 ## What is not covered
 
-- A payment to Taskiem of the wrong amount (`mismatch`) raises no alarm at once: the [records check](../operator-console.md#records-check) finds it the next morning, on Paystack only ([billing](../billing.md)).
 - Deposits to a wallet nobody holds from before these alarms were counted by the day only: `SELECT * FROM app_event_drops WHERE connector IN ('iswallet@1', 'iswallet')`.

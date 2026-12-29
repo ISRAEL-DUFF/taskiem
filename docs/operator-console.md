@@ -50,6 +50,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | [Who pays Taskiem](#who-pays), and [its invoices](#invoices): look, email one again | Yes | Yes | Yes | — | — | — | — |
 | Cancel one of Taskiem's invoices, say who they are from | Yes | — | Yes | — | — | — | — |
+| [Payments to Taskiem](#payments-to-taskiem): look, ask to send one back | Yes | Yes | Yes | — | — | — | — |
+| Agree to send one back, count one of too much as paid | Yes | — | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -105,6 +107,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | [Close a business](#close-a-business), or open it again | Support, Finance, Owner | An Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
+| Send a business [its payment](#payments-to-taskiem) back | Support, Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
 | Switch a [connected service](#emergency-switches) off for everyone, or anything back on | Engineer, Owner | Another Engineer, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
@@ -227,6 +230,8 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.invoice.send` | the invoice's id |
 | `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>` |
 | `ops.invoice.issuer` | `invoices` |
+| `ops.refund.count` | the payment's id |
+| `ops.refund.ended` | the refund's id and `/went` or `/not` |
 | `ops.price.set` | `<kind>/<what>/<calling code>/<first day>` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
@@ -272,6 +277,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
 | Who pays Taskiem | [Each business's plan](#who-pays), and who has not paid (`GET /v1/ops/subscriptions?state=&offset=`) | — |
 | Taskiem's invoices | [All of them](#invoices), and one (`GET /v1/ops/invoices?state=&month=&number=&offset=`, `GET …/{id}`, `…/{id}/pdf`, `GET /v1/ops/invoice-issuer`) | With a reason: email one again (`POST …/{id}/send`), cancel one (`…/{id}/cancel`), say who they are from (`POST /v1/ops/invoice-issuer`) |
+| Payments to Taskiem | [All of them](#payments-to-taskiem), and one (`GET /v1/ops/payments?state=&month=&reference=&offset=`, `GET …/{id}`) | Ask to send one back (`billing.refund` in [Requests](#two-people)). With a reason: count one of too much as paid (`POST …/{id}/count`), say how a refund ended (`…/{id}/refunds/{refund}`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
@@ -613,7 +619,7 @@ In code: [`api/ops_data.go`](../api/ops_data.go), [`api/data_requests.go`](../ap
 
 What is wrong with money that only a person can put right. Three parts, each for who may deal with it:
 
-- **To put right** (Finance): a business charged twice, money for a wallet with no owner, a closed account that may still hold money, a day whose [records do not agree](#records-check). Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money. The second and third can be [recorded or sent back](#money-to-send-back) from here.
+- **To put right** (Finance): a business owed [a payment back](#payments-to-taskiem), money for a wallet with no owner, a closed account that may still hold money, a day whose [records do not agree](#records-check). Each says how much, when, what to look it up by and what to do ([the runbook](runbooks/money-alarms.md) has the steps), and stays until someone closes it saying how it was dealt with. Closing moves no money. The second and third can be [recorded or sent back](#money-to-send-back) from here.
 - **Stuck payments** (Finance): one queue of the payments whose end nobody knows, people's and businesses', the oldest first. A business's are its withdrawals and automatic sweeps to its own bank, payments to people, suppliers' bills, purchases, and what a workflow of its own paid. Each shows the amount, the bank with the account's last four digits, and when; a business's names the business, a person's not whose it is; never who was paid or what for. **Ask** says what the payment company's records have and changes nothing (`payment.check`). Settling one with its answer takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The company is asked again when it is done, so what it says then decides. Only for money out of a Taskiem wallet, when iswallet's records do not say, may what someone there told us settle it: a business asks its own payment company itself ([the runbook](runbooks/stuck-withdrawals.md)). It is in the business's log, and its owners are told.
 - **Jobs that move or count money** (Engineer): which run, which stopped, and why one cannot finish. One that stopped starts by itself once what stops it is put right.
 
@@ -755,6 +761,26 @@ What Taskiem asked businesses to pay. They are found by month, by how they stand
 - **Who they are from** (Finance): the registered name, address, tax number and email printed on each new invoice. Those already issued keep what they had. Until someone gives them, an invoice says only "Taskiem".
 
 Each has a reason and a passkey, and is in the business's audit log as well; its owners are emailed when one is cancelled. Nobody sees a card, and the list has no address of a person. In code: [`engine/billing/office.go`](../engine/billing/office.go), [`api/ops_invoices.go`](../api/ops_invoices.go), [migration 02290](../engine/db/migrations/02290_staff_invoices.sql).
+
+## Payments to Taskiem
+
+**Payments to Taskiem** lists what businesses paid for their plans, what is to be sent back first. Find one by its reference (`tkm-…`, on the business's receipt from the payment company), its month or how it stands. A payment is owed back when:
+
+- another payment had paid the invoice already, or it was cancelled: all of it;
+- it brought another amount than the invoice asks for, or another currency: all of it;
+- it brought more, and Finance **counted it as paid**: the rest.
+
+Each raises a [money alarm](#money-alarms). A payment that paid its invoice, with nothing over, is not owed back.
+
+**Sending it back takes two people.** Support or Finance ask, with how much and why; another in Finance, or an Owner, approves. It is never more than what is owed back of that payment, whatever went before. Then:
+
+1. Taskiem asks the payment company to send it to the card or account it came from, **once**. When the answer is lost, Taskiem looks for the refund there and never asks again. One that cannot be found is **Not found**: someone looks on the company's dashboard and says here whether it went.
+2. The owners are emailed, and see it on their Billing page. The alarm closes.
+3. Taskiem asks after it every hour until the company says it is back. One that did not go is owed again, with a new alarm and the company's words for why.
+
+What was not paid in naira, or cannot go through the company, is sent **by hand** (a transfer, or on its dashboard) and then written down here, by two people as well. Never write an account number in the reason.
+
+In code: [`engine/billing/refund.go`](../engine/billing/refund.go), [`api/ops_refunds.go`](../api/ops_refunds.go), [migration 02300](../engine/db/migrations/02300_billing_refunds.sql), [decision 0093](decisions/0093-sending-payments-back.md).
 
 ## Message templates
 

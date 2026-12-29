@@ -25,6 +25,7 @@ import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { Invoice, Invoices } from "./Invoices";
+import { Payment, Payments } from "./Payments";
 import { Subscriptions } from "./Subscriptions";
 import { Channels } from "./Channels";
 import { Costs } from "./Costs";
@@ -54,6 +55,8 @@ export type Permission =
   | "audit.money"
   | "billing.manage"
   | "billing.remind"
+  | "refund.ask"
+  | "refund"
   | "business.inside"
   | "business.suspend"
   | "business.suspend.ask"
@@ -183,6 +186,8 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/subscriptions", needs: ["revenue.view"], element: () => <Subscriptions />, menu: { group: "Money", label: "Who pays Taskiem", icon: "store" } },
   { path: "/ops/invoices", needs: ["revenue.view"], element: () => <Invoices />, menu: { group: "Money", label: "Taskiem’s invoices", icon: "invoices" } },
   { path: "/ops/invoices/:id", needs: ["revenue.view"], element: () => <Invoice /> },
+  { path: "/ops/payments", needs: ["revenue.view"], element: () => <Payments />, menu: { group: "Money", label: "Payments to Taskiem", icon: "card" } },
+  { path: "/ops/payments/:id", needs: ["revenue.view"], element: () => <Payment /> },
   {
     path: "/ops/money",
     needs: ["money.alarms"],

@@ -292,7 +292,7 @@ export function Invoice() {
           {data.payments.map((p) => (
             <li key={p.id} data-testid="ops-invoice-payment">
               <span>
-                {naira(p.amount_kobo)}. {paymentWords(p)}
+                <Link to={`/ops/payments/${p.id}`}>{naira(p.amount_kobo)}</Link>. {paymentWords(p)}
               </span>
               <span className="hint">
                 {when(p.verified_at ?? p.at)} · {p.reference}

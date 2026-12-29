@@ -13,6 +13,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Everything", action: "", money: true },
   { label: "Businesses suspended or closed, owners replaced", action: "ops.tenant." },
   { label: "Plans and trials changed", action: "ops.plan.", money: true },
+  { label: "Payments to Taskiem: sent back, counted", action: "ops.refund.", money: true },
   { label: "Taskiem’s invoices: sent again, cancelled, who they are from", action: "ops.invoice.", money: true },
   { label: "Limits raised", action: "ops.limit." },
   { label: "Requests between two people", action: "ops.request." },

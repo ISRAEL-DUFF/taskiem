@@ -204,6 +204,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Get("/notes/{kind}/{id}", s.opsNotes)
 		r.Post("/notes/{kind}/{id}", s.opsNoteAdd)
 		r.Post("/note/{id}/remove", s.opsNoteRemove)
+		s.opsRefundRoutes(r)                     // their payments, and sending one back (ops_refunds.go)
 		s.opsInvoiceRoutes(r)                    // what businesses pay Taskiem (ops_invoices.go)
 		s.opsRecordRoutes(r)                     // the daily check of the records (ops_records.go)
 		r.Get("/money/alarms", s.opsMoneyAlarms) // what is wrong with money (ops_money.go)
@@ -773,8 +774,11 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.invoice.send         <invoice id>
 //	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
 //	ops.invoice.issuer       invoices
+//	ops.refund.count         <payment id>
+//	ops.refund.ended         <refund id>/went, or <refund id>/not
 var opsStepUpOps = map[string]bool{
 	"ops.invoice.send": true, "ops.invoice.cancel": true, "ops.invoice.issuer": true,
+	"ops.refund.count": true, "ops.refund.ended": true,
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
 	"ops.status.open": true, "ops.status.update": true,

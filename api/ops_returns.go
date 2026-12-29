@@ -127,7 +127,7 @@ func (s *Server) lookMoney(ctx context.Context, id uuid.UUID) (*moneyLook, error
 	}
 	a := x.alarm
 	if a.Kind != moneywatch.NoOwner && a.Kind != moneywatch.ClosedWallet {
-		return nil, refuse("a business charged twice is refunded on the payment company's dashboard")
+		return nil, refuse("a payment to Taskiem is sent back from its own page, in Payments to Taskiem")
 	}
 	if x.wallet = a.Detail["wallet"]; x.wallet == "" {
 		return nil, refuse("the alarm does not say which wallet: ask iswallet, with its reference")

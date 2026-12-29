@@ -43,12 +43,12 @@ func TestAlarmsCmd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"A business was charged twice:", "₦15,000", "ref tkm-1", "tenant " + tenant.String(), "invoice TK-7", "matching", "runs"} {
+	for _, want := range []string{"A business is owed a payment back:", "₦15,000", "ref tkm-1", "tenant " + tenant.String(), "invoice TK-7", "matching", "runs"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the list lacks %q: %s", want, out)
 		}
 	}
-	if out, err := do("check"); err != nil || !strings.HasPrefix(out, "money: a business was charged twice (latest ") {
+	if out, err := do("check"); err != nil || !strings.HasPrefix(out, "money: a business is owed a payment back (latest ") {
 		t.Fatalf("the check: %q %v", out, err)
 	}
 	// A job that stopped, money's or not, and a queue nobody works.

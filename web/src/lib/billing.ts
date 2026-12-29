@@ -101,6 +101,8 @@ export interface BillingOverview {
   history: Snapshot[];
   subtenant_usage?: (Snapshot & { subtenants: number })[];
   invoices: Invoice[];
+  /** Money Taskiem sent back, the newest first. */
+  refunds?: { id: string; invoice: string; amount_kobo: number; currency: string; done: boolean; at: string }[];
   open_invoice?: Invoice;
   pending_plan?: Plan;
   banner?: Banner;

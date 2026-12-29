@@ -32,6 +32,10 @@ func (s *Service) Run(ctx context.Context) error {
 			if payErr = s.Reconcile(ctx, 2*time.Minute); payErr != nil && ctx.Err() == nil {
 				s.log().Error("billing reconcile", "err", payErr)
 			}
+			if err := s.SendRefunds(ctx); err != nil && ctx.Err() == nil {
+				s.log().Error("billing refunds", "err", err)
+				payErr = errors.Join(payErr, err)
+			}
 		}
 		jobwatch.Beat(ctx, s.Pool, s.log(), jobwatch.Billing, tickErr, payErr)
 		if now := s.now(); now.Sub(lastSnap) >= time.Hour {

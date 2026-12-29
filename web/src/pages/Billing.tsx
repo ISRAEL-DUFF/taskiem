@@ -267,6 +267,29 @@ export function Billing() {
           </Items>
         </section>
       )}
+
+      {!!data.refunds?.length && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Sent back to you</h2>
+          <Items label="Sent back to you">
+            {data.refunds.map((r) => (
+              <Row
+                key={r.id}
+                icon="money"
+                tone={r.done ? "ok" : "warn"}
+                title={r.invoice}
+                side={<span className="item-figure">{r.currency === "NGN" ? naira(r.amount_kobo) : `${(r.amount_kobo / 100).toFixed(2)} ${r.currency}`}</span>}
+                sub={
+                  <span className="sub">
+                    {fmtTime(r.at)} <span className={`badge ${r.done ? "ok" : "open"}`}>{r.done ? "Sent back" : "On its way"}</span>
+                  </span>
+                }
+                testid="billing-refund"
+              />
+            ))}
+          </Items>
+        </section>
+      )}
     </>
   );
 }

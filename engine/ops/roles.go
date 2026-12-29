@@ -74,6 +74,10 @@ const (
 	// BillingRemind sending one again (api/ops_invoices.go).
 	BillingManage Permission = "billing.manage"
 	BillingRemind Permission = "billing.remind"
+	// RefundAsk is asking to send a business a payment back, Refund saying
+	// yes to it (api/ops_refunds.go).
+	RefundAsk Permission = "refund.ask"
+	Refund    Permission = "refund"
 	// PersonView is finding a person, and opening their account saying why.
 	PersonView Permission = "person.view"
 	// PersonHelp is unlocking someone's sign-in codes, sending the links they
@@ -157,6 +161,8 @@ var grants = map[Permission][]Role{
 	Revenue:            {Support, Finance},
 	BillingManage:      {Finance},
 	BillingRemind:      {Support, Finance},
+	RefundAsk:          {Support, Finance},
+	Refund:             {Finance},
 	PersonView:         {Support, Finance, Moderator},
 	PersonHelp:         {Support},
 	AccountLock:        {Support, Moderator},
@@ -188,7 +194,7 @@ var grants = map[Permission][]Role{
 // MoneyActions is how the platform chain's money changes begin: what
 // Finance may search of it. A new action that moves or settles money starts
 // with one of these.
-var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts.", "ops.purchase.", "ops.rider_pay.", "ops.price.", "ops.invoice."}
+var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts.", "ops.purchase.", "ops.rider_pay.", "ops.price.", "ops.invoice.", "ops.refund."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.

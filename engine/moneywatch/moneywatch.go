@@ -28,8 +28,9 @@ import (
 
 // The kinds of alarm.
 const (
-	// ChargedTwice: a business paid Taskiem for an invoice already paid, or
-	// cancelled. The payment changed nothing: it is owed back.
+	// ChargedTwice: a business paid Taskiem for an invoice already paid or
+	// cancelled, or another amount than it asks for. The payment changed
+	// nothing: it is owed back. Or it was, and the refund did not go.
 	ChargedTwice = "charged_twice"
 	// NoOwner: money reached a Taskiem wallet that no business or person holds.
 	NoOwner = "no_owner"
@@ -43,7 +44,7 @@ const (
 
 // Kinds are the kinds, each with what it is in words, one and many.
 var Kinds = []struct{ Kind, One, Many string }{
-	{ChargedTwice, "a business was charged twice", "businesses were charged twice"},
+	{ChargedTwice, "a business is owed a payment back", "businesses are owed payments back"},
 	{NoOwner, "money came in for a wallet with no owner", "payments came in for wallets with no owner"},
 	{ClosedWallet, "a closed account may still hold money", "closed accounts may still hold money"},
 	{RecordsDiffer, "a day of records does not agree with the payment company's", "days of records do not agree with the payment company's"},
@@ -86,7 +87,13 @@ func Raise(ctx context.Context, q execer, a Alarm) error {
 
 // Open lists the alarms nobody has dealt with, the oldest first.
 func Open(ctx context.Context, pool *pgxpool.Pool) ([]Alarm, error) {
-	rows, err := pool.Query(ctx, `SELECT id, kind, ref, tenant_id, amount_kobo, detail, raised_at FROM taskiem_ops_money_alarms()`)
+	return open(ctx, pool)
+}
+
+func open(ctx context.Context, q interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}) ([]Alarm, error) {
+	rows, err := q.Query(ctx, `SELECT id, kind, ref, tenant_id, amount_kobo, detail, raised_at FROM taskiem_ops_money_alarms()`)
 	if err != nil {
 		return nil, err
 	}
@@ -104,18 +111,39 @@ func Close(ctx context.Context, pool *pgxpool.Pool, id uuid.UUID, note, by strin
 		return errors.New("say how it was dealt with, in at most 1000 characters")
 	}
 	return db.InTenantTx(ctx, pool, []uuid.UUID{ops.PlatformChain}, func(tx pgx.Tx) error {
-		var kind, ref string
-		var tenant *uuid.UUID
-		var kobo *int64
-		err := tx.QueryRow(ctx, `SELECT kind, ref, tenant_id, amount_kobo FROM taskiem_ops_money_alarm_close($1, $2, $3)`, id, note, by).Scan(&kind, &ref, &tenant, &kobo)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoAlarm
-		}
-		if err != nil {
-			return err
-		}
-		return ops.AuditTx(ctx, tx, by, "money.alarm.close", id.String(), map[string]any{"kind": kind, "ref": ref, "tenant": tenant, "amount_kobo": kobo, "note": note})
+		return closeTx(ctx, tx, id, note, by)
 	})
+}
+
+func closeTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, note, by string) error {
+	var kind, ref string
+	var tenant *uuid.UUID
+	var kobo *int64
+	err := tx.QueryRow(ctx, `SELECT kind, ref, tenant_id, amount_kobo FROM taskiem_ops_money_alarm_close($1, $2, $3)`, id, note, by).Scan(&kind, &ref, &tenant, &kobo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNoAlarm
+	}
+	if err != nil {
+		return err
+	}
+	return ops.AuditTx(ctx, tx, by, "money.alarm.close", id.String(), map[string]any{"kind": kind, "ref": ref, "tenant": tenant, "amount_kobo": kobo, "note": note})
+}
+
+// CloseRefsTx closes the open alarms of a kind whose ref is one meant, if
+// there are any, in a transaction with the platform's chain in scope.
+func CloseRefsTx(ctx context.Context, tx pgx.Tx, kind string, is func(ref string) bool, note, by string) error {
+	list, err := open(ctx, tx)
+	if err != nil {
+		return err
+	}
+	for _, a := range list {
+		if a.Kind == kind && is(a.Ref) {
+			if err := closeTx(ctx, tx, a.ID, note, by); err != nil && !errors.Is(err, ErrNoAlarm) {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // Read is the figures Prometheus scrapes: open alarms by kind.

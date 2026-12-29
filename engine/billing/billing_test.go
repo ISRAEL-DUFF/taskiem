@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -39,8 +40,13 @@ type fakePaystack struct {
 	// 504 after the card was charged); verifyDown makes verify answer 500.
 	lose       int
 	verifyDown bool
-	srv        *httptest.Server
-	calls      map[string]int
+	// refunds are those asked for. refund says how one goes: "" takes it,
+	// "refuse" does not, "lose" takes it and loses the answer, "drop" loses
+	// it before it is taken.
+	refunds []map[string]any
+	refund  string
+	srv     *httptest.Server
+	calls   map[string]int
 }
 
 func newFakePaystack(t *testing.T) *fakePaystack {
@@ -105,6 +111,52 @@ func newFakePaystack(t *testing.T) *fakePaystack {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "message": "Charge attempted", "data": tx})
+	})
+	mux.HandleFunc("POST /refund", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.calls["refund"]++
+		if f.refund == "refuse" {
+			w.WriteHeader(400)
+			_ = json.NewEncoder(w).Encode(map[string]any{"status": false, "message": "Insufficient balance"})
+			return
+		}
+		x := map[string]any{"id": 100 + len(f.refunds), "status": "pending", "amount": body["amount"], "merchant_note": body["merchant_note"], "of": body["transaction"]}
+		if f.refund != "drop" {
+			f.refunds = append(f.refunds, x)
+		}
+		if f.refund != "" {
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": x})
+	})
+	mux.HandleFunc("GET /refund", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": append([]map[string]any{{"id": 1, "status": "processed", "merchant_note": "someone else's"}}, f.refunds...)})
+	})
+	mux.HandleFunc("GET /refund/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if !auth(w, r) {
+			return
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		for _, x := range f.refunds {
+			if fmt.Sprint(x["id"]) == r.PathValue("id") {
+				_ = json.NewEncoder(w).Encode(map[string]any{"status": true, "data": x})
+				return
+			}
+		}
+		w.WriteHeader(404)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
