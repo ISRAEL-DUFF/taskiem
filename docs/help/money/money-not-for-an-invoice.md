@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money_explain.go, api/money_sale.go, api/money_settlements.go, api/money_recognise.go, api/chat_money_in.go, api/chat_alerts.go, api/whatsapp_money.go, api/whatsapp_matching.go, engine/matching/explain.go, engine/matching/settlement.go, engine/matching/recognise.go, engine/stock/sales_explained.go, engine/lang/intents.go, engine/lang/messages/en.json, engine/access/access.go, web/src/pages/MoneyIn.tsx, web/src/pages/Invoices.tsx, web/src/pages/Transactions.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, mobile/lib/chat/money_in.dart, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/transactions_page.dart, mobile/lib/chat/settlements.dart, mobile/lib/chat/alerts.dart]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Money that is not for an invoice
@@ -331,7 +331,7 @@ Look at **Money in by kind** on **Money**, **Overview**. Money under **Not expla
 - It does not send money back to anyone.
 - It does not remember when a loan must be repaid, or how much you still owe on it.
 - It does not take a payment out of the **Money in** total. It changes only **Income**.
-- It does not have a choice for a payment that was added by mistake.
+- It is not for money that was added by mistake. Open that payment in **Transactions** and use **Added by mistake? Take it out**.
 - It is not for money out. Spending has labels.
 
 ## Questions people ask

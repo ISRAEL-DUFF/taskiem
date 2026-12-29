@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/moneyincard.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/StorefrontOrders.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/storefront_orders_page.dart, api/matching.go, api/money_unmatched.go, api/chat_money_in_card.go, api/chat_alerts.go, api/chat_order_paid.go, api/whatsapp_matching.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/unmatched.go, engine/storefront/matched.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Match money to orders
@@ -67,7 +67,7 @@ Taskiem must know the money came in: from a payment company you connected, from 
 
 ### Match a payment to an order
 
-Compare the two amounts first. If the payment is more than the order asks, do not use these steps. Use "Match a payment that is more than the order" on this page. An order takes the whole payment, and Taskiem does not warn you.
+An order takes only what it still asks for. If the payment is more, the rest stays in **To match**, and Taskiem tells you how much.
 
 **On the web**
 
@@ -92,7 +92,7 @@ Compare the two amounts first. If the payment is more than the order asks, do no
 
 You can also type `order AD-3HZ8YY paid transfer`. Taskiem looks for a transfer of exactly that amount and asks you before it uses it.
 
-**What happens next:** the page says, for example, "₦9,500 matched to order AD-3HZ8YY. If that is wrong, undo it on the order." The chat says "Matched to order AD-3HZ8YY. It is now paid." The order shows **Paid**, and the payment leaves **To match**. A customer who ordered in a WhatsApp chat or in the Taskiem app is sent a receipt.
+**What happens next:** the page says, for example, "₦9,500 matched to order AD-3HZ8YY. If that is wrong, undo it on the order." The chat says "Matched to order AD-3HZ8YY. It is now paid." The order shows **Paid**, and the payment leaves **To match** when nothing of it is left. A customer who ordered in a WhatsApp chat or in the Taskiem app is sent a receipt.
 
 **To undo it:** open the order and use **Undo the match**. If you matched from a card in chat, tap **Undo** beside "Matched to order".
 
@@ -138,11 +138,13 @@ On the payment's card, tap the order, or find it with **Which is it for?** or **
 
 **What happens next:** the order waits for the rest. In the list of orders to match, it now asks for less, such as "₦5,500 to pay". The order's own page still says it is not paid, and lists the part under **Money matched**. It turns to **Paid** when the parts add up to the whole.
 
-**To undo it:** open the order and use **Undo the match** on each part. If the order was already **Paid**, take off every part, then match the right ones again. Taking off only the first part leaves the order showing **Paid**, and it will not take more money.
+**To undo it:** open the order and use **Undo the match** on each part. If the order was **Paid** and what is left on it is not enough, it goes back to unpaid and asks for the rest.
 
 ### Match a payment that is more than the order
 
-Use this when one transfer pays for an order and something else, or when a customer sent too much. You say how much of it is for the order.
+Use this when one transfer pays for an order and something else, or when a customer sent too much.
+
+The quick way is to match the payment to the order as usual. The order takes what it asks, such as ₦9,500 of ₦50,000. The other ₦40,500 stays in **To match** for you to match again or to say what it was. Use the steps below when you want to share the money out yourself, in one go.
 
 **On the web**
 
@@ -162,7 +164,7 @@ Use this when one transfer pays for an order and something else, or when a custo
 
 **In chat**
 
-You cannot do this in chat. The cards may offer an order that asks for less than the payment. Do not tap it: the order would take all the money.
+You cannot type the parts in chat. But you can tap the order on the card: it takes what it asks, and Taskiem says how much is left to match.
 
 **What happens next:** Taskiem says, for example, "Matched in parts: INV-0003 ₦5,000, order AD-3HZ8YY ₦9,500. ₦5,500 is left to match." What is left waits in **To match**. Taskiem does not send money back to the customer.
 
@@ -188,7 +190,7 @@ No money is sent to anyone. The money goes back to **To match**.
 
 If you matched it from a card, find "Matched to order" and tap **Undo**. It is undone at once, with no question, however long ago it was. If you typed `paid transfer`, there is no **Undo** in the chat. Open the order.
 
-**What happens next:** you see "Match undone". The payment stays on the order, marked **Undone**. The order goes back to unpaid, unless other parts of the money are still on it. A customer who was sent a receipt is told it was voided.
+**What happens next:** you see "Match undone". The payment stays on the order, marked **Undone**. The order goes back to unpaid when the money still on it does not cover it. A customer who was sent a receipt is told it was voided.
 
 **To undo it:** match the money to the order again.
 
@@ -233,11 +235,11 @@ If the button is not there, it is too late, or your role cannot undo a match.
 
 ### The order took more money than it cost
 
-Undo the match, then match again with **Split by hand across several…** and type only what the order asks.
+This can be so for an order matched before 29 December 2026, or when the customer paid too much on your page itself. For a match you made, undo it and match the money again: the order then takes only what it asks.
 
-### I took off a wrong part and the order still says Paid
+### I took off a part and the order still says Paid
 
-Take off every other part too. The order goes back to unpaid. Then match the right money again.
+The money that is left on it covers the whole order. Look under **Money matched** on the order.
 
 ### The money came but there is nothing in To match
 
@@ -255,10 +257,9 @@ Message Taskiem from the app: open your chat with Taskiem and type `talk to supp
 
 ## What it does not do
 
-- It does not warn you when a payment is more than the order asks.
 - It does not show on the order's page how much is still to pay after a part payment.
 - It does not send extra money back to a customer.
-- You cannot split a payment in chat.
+- You cannot type how much of a payment goes to an order in chat.
 - It does not match money in another currency.
 
 ## Questions people ask
@@ -267,7 +268,7 @@ Message Taskiem from the app: open your chat with Taskiem and type `talk to supp
 
 **Can I mark the order paid without the money?** Only for cash, in chat. A transfer must have come in first.
 
-**The customer paid ₦20,000 for an order of ₦9,500. What do I do?** Use **Split by hand across several…** and give the order ₦9,500. The rest waits in **To match**.
+**The customer paid ₦20,000 for an order of ₦9,500. What do I do?** Match it to the order. The order takes ₦9,500, and ₦10,500 waits in **To match**.
 
 **Two customers paid the same amount for two orders. Which is which?** Taskiem may suggest both orders. Check your bank for who paid, then choose.
 

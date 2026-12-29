@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatOwing.tsx, web/src/pages/WhoOwes.tsx, web/src/lib/owing.ts, web/src/pages/ChatMenu.tsx, web/src/pages/Money.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TaskiemChat.tsx, mobile/lib/chat/owing.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/invoices_page.dart, api/debtors.go, api/chat_debtors.go, api/chat_actions.go, api/chat_menus.go, api/chat_everyday.go, api/chat_everyday_loose.go, api/chat_everyday_answers.go, api/chat_alerts.go, api/who_search.go, api/receipts.go, api/orders_link.go, api/voice_undo.go, api/invoices.go, api/invoice_chat.go, api/admin.go, api/areas.go, api/money_recognise.go, engine/areas/areas.go, engine/invoicing/owing.go, engine/invoicing/book.go, engine/invoicing/merge.go, engine/invoicing/match.go, engine/invoicing/payplan.go, engine/invoicing/customers.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/moneylog/undo.go, engine/moneylog/moneylog.go, engine/sender/sender.go, engine/publicweb/customer.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/chase-overdue-invoices.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Debtors (who owes you)

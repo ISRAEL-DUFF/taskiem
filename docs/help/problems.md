@@ -177,17 +177,10 @@ On 29 December 2026 the web and chat steps on the 18 Money pages were tried in d
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| Changing the bank account that withdrawals and automatic transfers go to asks for no PIN, passkey or code, and no other owner is told. Automatic transfers need no approval either | `api/receive_money.go:690`; `api/receive_money_sweep.go:298` | Yes |
-| An order takes the whole of a payment that is bigger than it. ₦50,000 matched to a ₦9,500 order in one press leaves nothing to match: the extra ₦40,500 is not kept as credit, not left in To match and not mentioned. The chat's cards themselves offer the small order for the big payment. An invoice takes only what is due | `engine/matching/confirm.go` (`countPart`), `engine/storefront/matched.go`, `web/src/pages/ChatMoneyInCard.tsx` (`MayBeFor`) | Yes |
-| When an order was paid in two parts and the first is undone, the order stays **Paid** (₦5,500 of ₦9,500), though the box says "The order goes back to unpaid". It then refuses the right money: "is already paid, and asks for nothing more". Every part must be undone first | `engine/storefront/matched.go` (`UndoPayment`, `from_status` is empty for a part) | Yes |
-| A bank statement with DR/CR in a column of its own is read with every line as money in. Spending is added to income, with no warning, and the lines cannot be removed. | `engine/moneylog/statement.go` | Yes |
-| Profit counts loans, the owner's own money, transfers from own accounts and money to send back as money in. A ₦12,000 payment marked as a loan left the profit unchanged, while Income on the Money page fell by ₦12,000. | `engine/moneyreport/spending.go (SpendingOf uses OwnInSettled, not IncomeKobo)`; `engine/moneyreport/moneyreport.go:456-460` | Yes, for a loan; read only for the others |
-| Wages paid with Pay people are not in spending or profit, so profit is too high. Only expenses and payouts for a linked supplier's bill are counted. A ₦50,000 payout raised Money out, not costs. | `engine/moneyreport/spending.go:114-117` | Yes, with a payout made by SQL; payments code read only |
-| The hint of **Cash in** suggests "the day's cash sales", but sales at the counter and cash orders are counted already, so the day's money is counted twice. No warning, and it cannot be taken out | `web/src/pages/Money.tsx` (`MoneyEntries`), `engine/moneyreport/moneyreport.go` | Yes |
+| The hint of **Cash in** suggests "the day's cash sales", but sales at the counter and cash orders are counted already, so the day's money is counted twice. No warning. It can be taken out again | `web/src/pages/Money.tsx` (`MoneyEntries`), `engine/moneyreport/moneyreport.go` | Yes |
 | An expense written by hand and the same expense on an uploaded statement both count as money out. Nothing asks if they are the same. | `engine/moneylog/pairing.go` | Yes |
-| An expense or cash written down by typing can never be changed or removed, on the page, the form or the chat. A slip of a zero stays in Money out for good. Only one said by voice can be undone | `engine/moneylog/undo.go` (`UndoEnteredTx`, used by no screen), `api/money.go` | Yes |
 | Two real transfers with the same day, amount and words count as one. The only sign is "skipped", as if the second was already in the log. | `engine/moneylog/moneylog.go:107` | Yes |
-| A line added from a statement can never be removed or moved to another account, and nothing says so before the upload. The same days uploaded under another account name count twice. | `engine/moneylog/undo.go`; `web/src/pages/Money.tsx:789` | Read only |
+| The same days uploaded under another account name count twice, with no warning. The statement can be taken out again. | `engine/moneylog/statement.go` | Read only |
 | **Same money** and **Different money** are final at one press, with no question and no undo. A wrong press leaves money counted twice, or not at all. | `web/src/pages/Money.tsx` (WaitingLines) | Yes |
 | The email to the accountant says "Customers' names are left out.", but names stay in the words of bank lines ("NIP TRF FROM BOLA ADE", "FROM MUSA") in the statement PDF and the money log. The person who sends it is told something that is not so. | `api/money_accountant.go:221`; `engine/moneyreport/moneyreport.go:683` | Yes |
 | Chat says more money came in than the Money page: "money in today" and "who paid today" said ₦2,639,700 where Money said ₦2,560,600. Chat adds payouts of sales already counted (₦59,100) and cash withdrawn at the POS (₦20,000). | `api/chat_everyday_answers.go:391-470 (movedIn, waMoneyIn, waWhoPaid)` | Yes, with the payout and withdrawal made by SQL |
@@ -211,9 +204,8 @@ On 29 December 2026 the web and chat steps on the 18 Money pages were tried in d
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| With two owners, some withdrawals can never be approved. The owner who saved the bank account counts as the maker of the workflow, so may not approve any withdrawal; the one who asked may not either. If the other owner asks, both are refused, and neither may reject: it waits 48 hours or must be cancelled under Activity | `engine/runtime/approvals.go:248`; `api/receive_money.go:927` | Yes |
-| "Two owners approve from" is allowed with two owners, but a withdrawal of that amount can then never be approved, for the same reason. It needs three owners; the check asks for two and its message says "invite a second owner first" | `api/receive_money.go:661`; `engine/runtime/approvals.go:248` | Yes |
 | On the web a withdrawal cannot be confirmed with a PIN, though the words say "with your PIN, passkey or authenticator code"; someone with only a PIN is sent to Account | `web/src/stepup.tsx:66`; `api/receive_money.go:1060` | Read only |
+| Paying a linked supplier's bill may get stuck in the same way withdrawals did with two owners: the one who last saved those settings counts as the maker, so may not approve | `api/bill_pay_on.go:225`; `engine/runtime/approvals.go` | Read only |
 | A closed leak can be opened again only from its chat card. The Leaks page has no Undo, and a leak past the first three of one look has no card, so a wrong close of it is for good | `web/src/pages/Money.tsx` (`LeakCard`), `mobile/lib/chat/money_page.dart`, `api/chat_leaks.go` | Yes |
 | **Not a leak** on the chat's card about money that came in does not ask what the money was, as the Leaks page does, so the money still waits in To match | `web/src/pages/ChatLeakCard.tsx`, `mobile/lib/chat/leak_card.dart` | Yes |
 | **From whom** on Things we have lists no suppliers for a shift manager, a cashier or a builder, who may change it: the list needs an owner or an admin. The phone shows an error | `api/server.go` (`/stock/suppliers`), `web/src/pages/Things.tsx`, `mobile/lib/chat/things_page.dart` | Yes, as a cashier on the web |
@@ -225,7 +217,6 @@ On 29 December 2026 the web and chat steps on the 18 Money pages were tried in d
 | On the web a business cannot open a receipt it gave to a customer who has no chat. The invoice shows only the number, and the "Received … · RCT-…" line in the Taskiem chat is plain words. The phone opens it. | `web/src/pages/Invoices.tsx:2482` | Yes |
 | In a customer's chat on the web, the receipt's card has no buttons for the business. The person must go to **Sales**. The phone has View receipt and Download PDF there. | `web/src/pages/CustomerChat.tsx` | Yes |
 | An operator can say money was a sale with no invoice, but does not see **Record what was sold**, and nothing says why. The stock then stays too high. | `mobile/lib/chat/money_in.dart:473` | Read only |
-| No choice under **Not for an invoice** fits a payment that was added by mistake. | `web/src/lib/moneyIn.ts` | Read only |
 | A saved accountant can be replaced but not removed. | `api/money_accountant.go:95` | Yes |
 | **Stop** on a payer's rule works at once on the web, with no question, and a stopped rule cannot be started again. The phone asks first. | `web/src/pages/MoneyInSettings.tsx` | Yes on the web, phone read |
 | Once a statement line has confirmed a payment recorded by hand, undoing that payment is refused, so a wrong pair cannot be put right. | `engine/moneylog/undo.go` | Read only |
@@ -236,7 +227,7 @@ On 29 December 2026 the web and chat steps on the 18 Money pages were tried in d
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A refused approval reads "the maker of a run or workflow cannot approve it, nor can someone acting for them: not allowed", and Approve and Reject are shown to owners who may press neither | `engine/runtime/approvals.go:264`; `web/src/pages/Approvals.tsx` | Yes |
+| A refused approval, other than for a withdrawal, reads "the maker of a run or workflow cannot approve it, nor can someone acting for them: not allowed", and Approve and Reject are shown to owners who may press neither | `engine/runtime/approvals.go:264`; `web/src/pages/Approvals.tsx` | Yes |
 | The phone says two owners approve "over" an amount; the exact amount needs two as well | `mobile/lib/chat/withdraw.dart:463`; `api/receive_money.go:747` | Read only |
 | Automatic transfers start at 17:00 on the web and 18:00 on the phone | `web/src/pages/ReceiveMoney.tsx:396`; `mobile/lib/chat/withdraw.dart:646` | Read only |
 | In chat, asking for the balance or account number with no right to see it answers "You cannot record money in" the business | `api/receive_money.go:1153` | Yes |

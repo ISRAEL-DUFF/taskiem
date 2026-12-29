@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/pages/OrderNext.tsx, web/src/lib/pageorder.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_take.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/order_queue.go, api/order_batch.go, api/order_finish.go, api/order_places.go, api/areas.go, api/auth.go, api/staff_clock.go, api/whatsapp_storefront.go, api/chat_order_steps.go, api/chat_actions.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/finish.go, engine/storefront/orders.go, engine/dispatch/dispatch.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Moving an order on

@@ -141,7 +141,7 @@ Money that came in without naming its invoice, and how to say what it was for.
 | A transfer of the same amount as a sale waiting for its money is counted for the sale by itself | Limit | Money, Transactions, the payment, What it paid for | Money, Transactions, the payment | No | `invoices/match-money-to-invoices.md` | Written | `engine/stock/sales.go` |
 | The list to match to by hand holds the newest 50 invoices on the web | Limit | To match, Match to another invoice or order… | No | No | `invoices/match-money-to-invoices.md` | Written | `web/src/pages/Invoices.tsx` `engine/invoicing/invoicing.go` |
 | Match a part payment to an order, and the rest later | Action | To match, Match to another invoice or order… | To match, Another invoice or order | The payment's card | `money/match-money-to-orders.md` | Written | `web:pages/Invoices#WaitingCard` `phone:chat/invoice_match#InvoiceMatchPage` `engine/storefront/matched.go` |
-| An order takes the whole payment, even when it is more than the order asks; only a split gives it a part | Limit | To match, Split by hand across several… | To match, Split by hand across several… | The cards cannot split | `money/match-money-to-orders.md` | Written | `engine/matching/confirm.go` `engine/storefront/matched.go` |
+| An order takes only what it still asks for; the rest of a bigger payment stays in To match | Limit | To match, Split by hand across several… | To match, Split by hand across several… | The cards cannot split | `money/match-money-to-orders.md` | Written | `engine/matching/confirm.go` `engine/storefront/matched.go` |
 | Undo the match is refused once the order has moved on, or its work started because it was paid | Limit | The order, Money matched | The order, Money | No | `money/match-money-to-orders.md` | Written | `engine/storefront/matched.go` |
 | Orders money can be matched to: waiting for their money, not paid, cancelled or declined | Limit | To match, Invoice or order | To match, Another invoice or order | Which is it for? | `money/match-money-to-orders.md` | Written | `engine/storefront/matched.go` `engine/matching/unmatched.go` |
 
@@ -261,7 +261,8 @@ Putting in the money from a bank account Taskiem is not connected to.
 | A line that confirms a transfer recorded by hand is joined to it by itself (same account and amount, 3 days or less) | Limit | Upload a statement, after Upload | Upload a statement, after Upload | No | `money/add-a-bank-statement.md` | Written | `engine/moneylog/pairing.go` |
 | Used before: the accounts Taskiem already knows, to tap | Action | Upload a statement, Account (suggestions) | Upload a statement, Used before | No | `money/add-a-bank-statement.md` | Written | `web:pages/Money#MoneyStatements` `mobile/lib/chat/money_page.dart` |
 | The columns are remembered for each account | Limit | Upload a statement | Upload a statement | No | `money/add-a-bank-statement.md` | Written | `engine/moneylog/statement.go` |
-| An uploaded line cannot be taken out or moved to another account | Limit | No | No | No | `money/add-a-bank-statement.md` | Written | `engine/moneylog/undo.go` |
+| Statements you uploaded: take one out again | Action | Upload a statement, Statements you uploaded, Take out | Bank statement, Statements you uploaded, Take out | No | `money/add-a-bank-statement.md` | Written | `web:pages/Money#MoneyStatements` `phone:chat/money_page#MoneyStatementsPage` `api:POST /v1/money/statements/{id}/remove` |
+| An uploaded line that counts for an invoice, an order or a sale stays until that is undone; no line can be moved to another account | Limit | Upload a statement | Bank statement | No | `money/add-a-bank-statement.md` | Written | `engine/moneylog/undo.go` |
 
 ## Belonging to other pages
 

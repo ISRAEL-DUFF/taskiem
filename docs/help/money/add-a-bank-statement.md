@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/moneylog.go, engine/moneylog/undo.go, engine/access/access.go, api/debtors.go, api/chat_debtors.go, api/chat_money_in_card.go, web/src/pages/Money.tsx, web/src/lib/money.ts, web/src/pages/Transactions.tsx, mobile/lib/chat/money_page.dart]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Add a bank statement
@@ -59,7 +59,7 @@ The **Money and invoices** part of Taskiem must be on. An owner turns it on, on 
 1. In your bank's website or app, download the statement as **CSV**. If your bank gives only Excel, open the file in Excel or Google Sheets and save it as CSV.
 2. Open the file and look at the top. The **first line must be the names of the columns**, such as Date, Description, Amount. Delete the lines above it, such as your name and account number.
 3. Delete lines that are not payments, such as "Opening balance" and "Total". One line that Taskiem cannot read stops the whole file.
-4. Look at how money out is shown. It must have a minus sign, "DR" or brackets in the amount itself, or be in a column of its own. If your bank puts DR or CR in a separate column, Taskiem does not read that column, and **money you spent would be added as money in**. Put a minus sign on those amounts first.
+4. Look at how money out is shown. It can have a minus sign, "DR" or brackets in the amount itself, or be in a column of its own. Or a column beside the amount can say DR or CR on every line: Taskiem reads that too. If nothing in the file says which money went out, put a minus sign on it first, or it is added as money in.
 5. If the same person sent you the same amount twice in one day, make sure the file has a reference column, or change the words of one line. Two lines with the same day, amount and words count as one line.
 
 **On the web**
@@ -76,7 +76,7 @@ Save the file on your phone, or send it to yourself, then upload it. It is easie
 
 ### Upload a statement
 
-Check the account's name and the file before you upload. **A line that is added cannot be taken out again.**
+Check the account's name and the file before you upload. If you make a mistake, you can take the statement out again.
 
 **On the web**
 
@@ -85,7 +85,7 @@ Check the account's name and the file before you upload. **A line that is added 
 3. Under **Statement file (CSV)**, choose the file.
 4. Press **Upload statement**.
 5. If you see **Match the file's columns**, choose which column holds each part, then press **Upload statement** again.
-6. Read the message at the top, such as "Added 42 lines, skipped 3 already in the log."
+6. Read the message at the top, such as "Added 42 lines, skipped 3 already in the log. The file has ₦512,000 coming in (30 lines) and ₦180,000 going out (15 lines)." If money out is wrong there, take the statement out.
 
 **On the phone**
 
@@ -94,11 +94,38 @@ Check the account's name and the file before you upload. **A line that is added 
 3. Tap **Choose the file** and pick the CSV. You see its name and how many lines it has.
 4. Tap **Upload statement**.
 5. If you see **Match the columns**, choose which column holds each part, then tap **Upload statement** again.
-6. Read the message, such as "Added 42 lines, skipped 3 already in the log." To add another file, tap **Upload another statement**.
+6. Read the message, such as "Added 42 lines, skipped 3 already in the log." It also says how much came in and went out in the file. To add another file, tap **Upload another statement**.
 
 **What happens next:** the lines show under **Transactions**, marked "From a statement". Money in waits in **To match** until it is matched to an invoice, or somebody says what it was. In the chat with Taskiem, those who can match money get cards for the first few payments, and one card for the rest. Uploading does not message your customers. A customer can get a receipt when a payment is then matched to their invoice.
 
-**To undo it:** you cannot. Every line stays, and money in stays in the **Money in** total. If money in was not income, such as a loan, open **To match**, press **Not for an invoice…** and say what it was. Then it is left out of **Income**.
+**To undo it:** use **Take out**, in the next steps. If money in was real but not income, such as a loan, open **To match**, press **Not for an invoice…** and say what it was. Then it is left out of **Income**.
+
+### Take out a statement, or one line of it
+
+Use this when you uploaded the wrong file, used the wrong account name, or see money out counted as money in. It works for lines you can see in **Transactions**.
+
+**On the web**
+
+1. In the menu, under Money, choose **Money**, then **Upload statement**.
+2. Under **Statements you uploaded**, find it by its account, day and amounts. The last 20 are there.
+3. Press **Take out**, read the question, and press **Take it out**.
+4. For one line only: open it in **Transactions** and press **Added by mistake? Take it out**.
+
+**On the phone**
+
+1. Open **Money**, then **Bank statement**.
+2. Under **Statements you uploaded**, tap **Take out**, then **Take it out**.
+3. For one line only: open it in **Transactions** and tap **Added by mistake? Take it out**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** the lines count in no figure any more. They stay in **Transactions** as **Reversed**, so everyone can see what happened. You are told how many were taken out and how many stay. A line stays when it is matched to an invoice, an order or a sale, or when it confirmed a transfer somebody wrote down. Undo that match first, then take the line out.
+
+**To undo it:** upload the file again. The lines are added again.
+
+A statement uploaded before 29 December 2026 is not in the list. Take its lines out one by one.
 
 ### Match columns myself
 
@@ -108,8 +135,8 @@ Use this when the file's columns have other names, or when Taskiem chose the wro
 
 1. Type the **Account** and choose the file.
 2. Press **Match columns myself**.
-3. Under **Amounts**, choose **One column, money out negative** or **Two columns: money in and money out**. When the file has two, **Credit** is money in and **Debit** is money out.
-4. For **Date**, **Description** and the amounts, choose the file's column. **Reference (optional)** and **Balance (optional)** can stay **Not in the file**.
+3. Under **Amounts**, choose **One column: money out has a minus sign, or DR beside it** or **Two columns: money in and money out**. When the file has two, **Credit** is money in and **Debit** is money out.
+4. For **Date**, **Description** and the amounts, choose the file's column. If a column says DR or CR, choose it in **DR or CR (optional)**. **Reference (optional)** and **Balance (optional)** can stay **Not in the file**.
 5. Press **Upload statement**.
 
 **On the phone**
@@ -117,7 +144,7 @@ Use this when the file's columns have other names, or when Taskiem chose the wro
 1. Type the **Account** and choose the file.
 2. Turn on **Match columns myself**.
 3. Tap **Date** and **Description** and choose the file's column for each.
-4. Under **The amounts are**, tap **In one column** or **In two: in and out**, then choose the column or columns.
+4. Under **The amounts are**, tap **In one column** or **In two: in and out**, then choose the column or columns. If a column says DR or CR, choose it in **DR or CR**.
 5. Choose **Reference** and **Balance** if the file has them.
 6. Tap **Upload statement**.
 
@@ -161,7 +188,7 @@ When the account and the amount are the same, the days are 3 days apart or less,
 ### Amounts
 
 - **What it does:** says how the file shows money in and money out.
-- **Choices:** one column, where money out has a minus sign, or two columns, one for money in and one for money out. The phone calls them **In one column** and **In two: in and out**.
+- **Choices:** one column, where money out has a minus sign or DR in a column beside it, or two columns, one for money in and one for money out. The phone calls them **In one column** and **In two: in and out**.
 - **Starts as:** what this account used last time, or else what fits the names in the file.
 - **When you change it:** it is used for this file and remembered for this account.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
@@ -169,8 +196,8 @@ When the account and the amount are the same, the days are 3 days apart or less,
 
 ### The file's columns
 
-- **What it does:** says which of the file's columns is the **Date**, the **Description**, the amount, the **Reference** and the **Balance**.
-- **Choices:** any column in the file, each used for one thing only. Reference and Balance can be left out.
+- **What it does:** says which of the file's columns is the **Date**, the **Description**, the amount, **DR or CR**, the **Reference** and the **Balance**.
+- **Choices:** any column in the file, each used for one thing only. DR or CR, Reference and Balance can be left out. If you leave out **DR or CR** and a column says it on every line, Taskiem finds it by itself.
 - **Starts as:** what this account used last time. The first time, Taskiem looks for date, description and amount, then guesses from names such as Narration, Credit and Debit.
 - **When you change it:** it is remembered for this account once a file is added. The balance is not used to check your money.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
@@ -209,6 +236,7 @@ When a file is refused, nothing in it is added. Correct it and upload it again.
 | "lines cannot be read; nothing was added" | Read the list of lines below it. It shows the first 20. Correct those lines in the file. Line 1 is the names of the columns. |
 | "the date … is not one Taskiem reads" | Write it as 2026-10-23, 23/10/2026 or 23-Oct-2026. The day comes before the month. |
 | "the amount … is not a number of naira" | Leave only the number, such as 1500 or 1,500.00. |
+| "says neither DR (money out) nor CR (money in)" | The column you chose for **DR or CR** has something else on that line. Correct it, or choose another column. |
 | "the amount is zero" | Delete that line. |
 | "a line needs an amount in money in or in money out, not both" | Often the opening balance or a total. Delete that line, and clear a dash in the empty column. |
 | "another statement line already confirms that transfer" | Another line was joined to that payment. Choose **Different money**. |
@@ -221,7 +249,7 @@ If the bank shows two real payments with the same day, amount and words, only on
 
 ### My spending is shown as money in
 
-The file shows money out in a way Taskiem does not read, such as DR in a column of its own. The lines stay as money in. Correct the file before the next upload: put a minus sign on money out. The lines already added cannot be taken out or turned round, so **Money in** stays too high. No choice under **Not for an invoice…** means "added by mistake".
+The file shows money out in a way Taskiem does not read. Take the statement out: under **Statements you uploaded**, press **Take out**. Then put a minus sign on money out in the file, or choose the column that says DR or CR, and upload it again.
 
 ### Money out is counted twice
 
@@ -229,7 +257,7 @@ You wrote the spending under **Cash and expenses**, and the bank's statement has
 
 ### I used the wrong account name
 
-The lines are in and cannot be moved. Use the right name next time, and do not upload the same days again under the new name, or they count twice.
+Take the statement out, then upload it again with the right name. If you leave both, the same days count twice.
 
 ### The invoice was not matched
 
@@ -239,7 +267,7 @@ A statement line usually has a day but no time. If you sent the invoice on the s
 
 - It does not read a PDF, a picture or an Excel file.
 - It does not connect to your bank. New payments show only after you upload again.
-- It does not take a line out, or move it to another account.
+- It does not move a line to another account. Take it out and upload it with the right name.
 - It does not refuse a day that has not come yet. Check the dates in your file.
 - It does not check the balance.
 - It does not work in chat.

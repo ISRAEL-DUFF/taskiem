@@ -9,14 +9,14 @@ who_can_change: []
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/MoneySpending.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/lib/things.ts, mobile/lib/chat/spending.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/expense_card.dart, api/money_reports.go, api/chat_spending.go, api/chat_everyday_answers.go, engine/moneyreport/spending.go, engine/moneyreport/moneyreport.go, engine/spend/labels.go, engine/access/access.go]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Spending by label and profit
 
 ## What it is
 
-**Spending by label** shows what your business spent in a period, grouped by what it was for, such as Diesel or Rent. Under it, Taskiem works out a simple profit or loss: money in, less fees and costs.
+**Spending by label** shows what your business spent in a period, grouped by what it was for, such as Diesel or Rent. Under it, Taskiem works out a simple profit or loss: money you earned, less fees and costs. Loans and your own money are not counted as earned. What you pay with **Pay people**, such as wages, is counted as a cost.
 
 It is a quick guide, not your final accounts. Some money is not in it: read What it does not do before you rely on the profit.
 
@@ -34,9 +34,9 @@ It is a quick guide, not your final accounts. Some money is not in it: read What
 - **Running costs**: money spent to run the business, such as fuel, rent or repairs.
 - **Bought to sell or make with**: things you bought and added to your stock.
 - **Bought to keep**: things you bought and still have, such as a freezer or a machine.
-- **Profit**: money in, less fees, running costs and what you bought to sell or make with.
+- **Profit**: money you earned, less fees, running costs and what you bought to sell or make with.
 - **Loss**: you spent more than came in.
-- **Entry**: one expense or purchase you paid for. The phone counts them, such as **3 entries**.
+- **Entry**: one expense, one purchase or one payment with Pay people. The phone counts them, such as **3 entries**.
 
 ## Where to find it
 
@@ -50,7 +50,7 @@ It is a quick guide, not your final accounts. Some money is not in it: read What
 
 **Who cannot see it:** a builder and an approver. In chat, Taskiem tells them "You cannot see money in" and the name of your business.
 
-Nobody changes anything here. It is worked out from the expenses and purchases you recorded.
+Nobody changes anything here. It is worked out from the expenses and purchases you recorded, and what you paid with **Pay people**.
 
 **Money and invoices** must be on. An owner turns it on on the web, in **Settings**, **What your business uses**.
 
@@ -100,7 +100,7 @@ You cannot do this in chat. Taskiem answers "I can't work out profit or tax yet.
 
 **What happens next:** nothing changes.
 
-An example: ₦1,800,000 came in. Fees were ₦15,000. You spent ₦275,000 on running costs, ₦300,000 on cloth to sew and sell, and ₦450,000 on a sewing machine. Your profit is ₦1,210,000. The machine is left out, because you still have it.
+An example: ₦1,800,000 came in. Fees were ₦15,000. You spent ₦275,000 on running costs, ₦300,000 on cloth to sew and sell, and ₦450,000 on a sewing machine. Your profit is ₦1,210,000. The machine is left out, because you still have it. If ₦500,000 of a loan also came in, it is not in the profit, and the page says how much was left out.
 
 **To undo it:** there is nothing to undo.
 
@@ -162,6 +162,8 @@ None. The answer in chat goes only to the person who asked.
 
 An expense you type in your chat with Taskiem gets a label. So does a purchase, when you choose one. An expense written on the **Cash and expenses** page gets none, even if you filled in **Category**. A label cannot be added afterwards.
 
+What you paid with **Pay people** is grouped by what you said it was for, such as **Wages** or **Delivery**. If you have a label with the same name, it goes under that label.
+
 ### An expense is missing
 
 - Look at the period. The page opens on today.
@@ -170,8 +172,8 @@ An expense you type in your chat with Taskiem gets a label. So does a purchase, 
 
 ### My profit looks too high
 
-- Wages you sent with **Pay people** are not taken off.
-- Money the owner put in, loans, transfers from your own accounts and money you must send back are counted as money in.
+- Money the owner put in, or a loan, waits in **To match**. It counts as earned until somebody says what it was. See Money not for an invoice (`money/money-not-for-an-invoice`).
+- You paid wages in cash, or from a bank account, and did not write them down as an expense.
 - Payments out that came from a bank statement are not taken off.
 
 ### My profit looks too low
@@ -190,9 +192,9 @@ An expense you type in your chat with Taskiem gets a label. So does a purchase, 
 
 ## What it does not do
 
-- **It leaves out wages you send with Pay people.** They are money out on the Money page, but not in this spending or the profit.
-- **It counts the owner's own money, loans, transfers from your own accounts and money you must send back as money in.** The profit is higher than it should be when you have any of these.
-- It leaves out payments out from a bank statement, cash you took out, and money you sent back to customers.
+- It leaves out loans, the owner's own money, transfers from your own accounts and money you must send back, once somebody has said that is what they are.
+- It leaves out payments out from a bank statement, cash you took out, withdrawals to your own bank, and money that a workflow of your own making sent.
+- It does not count what you gave back to a customer as spending. It takes it off the money in, when you gave it back through a payment company or with **Pay people** as a refund.
 - It does not work out tax.
 - It does not work out the profit on one product or one sale.
 - It does not count what customers still owe you, or what you still owe.
@@ -205,7 +207,9 @@ An expense you type in your chat with Taskiem gets a label. So does a purchase, 
 
 **I sold an old machine. Does it change my profit?** Yes. If you recorded the sale with a price in **Things we have**, the money you got counts as money in and what the machine cost you counts as a cost.
 
-**Is this the profit to show my bank or the tax office?** No. It leaves out wages and counts loans as money in. Ask your accountant for that.
+**Is this the profit to show my bank or the tax office?** No. It leaves out things such as payments on your bank statement, what customers owe you, and tax. Ask your accountant for that.
+
+**Are wages in it?** Yes, when you pay them with **Pay people** or write them down as an expense. Do not do both for the same wages, or they count twice.
 
 **Is Net the same as profit?** No. **Net** on the Money page is all money in less all money out. Profit leaves out what you bought to keep.
 

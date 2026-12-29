@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open]
 on: [web, phone]
 sources: [engine/matching/recognise.go, web/src/pages/ReceiveMoney.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatAlerts.tsx, web/src/stepup.tsx, web/src/lib/receiveMoney.ts, web/src/pages/Account.tsx, mobile/lib/chat/withdraw.dart, mobile/lib/chat/wallet_page.dart, api/receive_money.go, api/receive_money_sweep.go, api/receive_money_sweep.json, api/receive_money_test.go, api/approvals.go, api/whatsapp_approvals.go, engine/runtime/approvals.go, engine/moneyreport/moneyreport.go, engine/access/access.go, templates/library/withdraw-to-bank.json, connectors/notify/manifest.yaml]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Withdraw to your bank
@@ -49,10 +49,7 @@ You can also let Taskiem send the money by itself, every week or whenever the wa
 
 **To ask for a withdrawal:** an owner, an admin or an operator, and anyone in a role you made that allows it. A shift manager, a cashier, an auditor and a viewer cannot. On the web they see the bank account but no **Amount to withdraw**. On the phone **Withdraw** is grey.
 
-**To approve:** only an owner. If the business has one owner, that owner approves their own withdrawals. If there is more than one, these two rules hold:
-
-- The person who asked cannot approve it.
-- The owner who last saved the bank account cannot approve any withdrawal.
+**To approve:** only an owner. If the business has one owner, that owner approves their own withdrawals. If there is more than one, the person who asked cannot approve it: another owner does. There is one exception. When a withdrawal needs two owners and the business has only two, the one who asked may be one of the two.
 
 The Taskiem wallet may not be on yet for every business. Taking money out of your own personal wallet is on the **You** side (`you/withdraw`).
 
@@ -60,7 +57,7 @@ The Taskiem wallet may not be on yet for every business. Taking money out of you
 
 ### Choose the bank account withdrawals go to
 
-Check the number with care. Every withdrawal and every automatic transfer goes there, and Taskiem cannot bring money back from a wrong account.
+Check the number with care. Every withdrawal and every automatic transfer goes there, and Taskiem cannot bring money back from a wrong account. Taskiem asks you to confirm it is you before it saves.
 
 **On the web**
 
@@ -68,20 +65,22 @@ Check the number with care. Every withdrawal and every automatic transfer goes t
 2. Choose **Your bank**, and type **Your account number**, 10 digits. Or press **Saved** to use an account you saved before.
 3. Leave **Two owners approve from** empty, unless you want two owners to agree on big amounts.
 4. Press **Save**.
-5. Read the name that now shows. It is the name your bank has for that account. If it is not yours, press **Change** and put it right.
+5. Confirm it is you: use your passkey, or type the code from your authenticator app. On the web you cannot use your PIN here.
+6. Read the name that now shows. It is the name your bank has for that account. If it is not yours, press **Change** and put it right.
 
 **On the phone**
 
 1. Tap the **Wallet** tab, then **Withdrawal account**.
 2. Choose the **Bank** and type the **Account number**.
 3. Leave **Two owners approve withdrawals over** empty, unless you want two owners to agree on big amounts.
-4. Tap **Save**. The name the bank has for the account shows. Check it, then tap **Done**.
+4. Tap **Save**, then type your PIN or use your passkey.
+5. The name the bank has for the account shows. Check it, then tap **Done**.
 
 **In chat**
 
 You cannot do this in chat. Use the web or the phone.
 
-**What happens next:** withdrawals asked for from now on go to this account, and automatic transfers too if they are on. Tell the other owners yourself that you changed it. If your business has turned on the rule that a second person agrees to such changes, the old account stays in use until that person approves.
+**What happens next:** withdrawals asked for from now on go to this account, and automatic transfers too if they are on. Taskiem tells all the owners which account it is now. If your business has turned on the rule that a second person agrees to such changes, the old account stays in use until that person approves.
 
 **To undo it:** save the old account again.
 
@@ -141,30 +140,29 @@ If nobody decides in 48 hours, it counts as rejected.
 
 ### Approve when your business has two owners
 
-This is the way that works with exactly two owners. Call them Ada and Kemi, and say Ada saved the bank account.
+Call the two owners Ada and Kemi. It does not matter who saved the bank account.
 
-- Ada asks for the withdrawal and Kemi approves it. This works.
-- An operator asks and Kemi approves it. This works.
-- Kemi asks. Nobody can approve it: Kemi asked, and Ada saved the account. Cancel it, and let Ada ask.
-- The amount needs two owners. Nobody but Kemi can approve, so it can never go. You need a third owner for this rule.
+- Ada asks. Kemi approves it. If Kemi asks, Ada approves it.
+- An operator asks. Ada or Kemi approves it.
+- The amount needs two owners. Both Ada and Kemi approve it, also when one of them asked for it.
 
 **On the web**
 
-1. Let the owner who last saved the bank account ask for withdrawals.
+1. One owner asks for the withdrawal.
 2. The other owner approves under **Approvals**.
-3. If you want two owners to agree on big amounts, add a third owner first, under **Members & keys**.
+3. If the amount needs two owners, the one who asked approves there too.
 
 **On the phone**
 
-Do the same: the owner who saved the account taps **Withdraw**, and the other owner approves the card in **Today**.
+Do the same: one owner taps **Withdraw**, and the other owner approves the card in **Today**. If the amount needs two, both approve it.
 
 **In chat**
 
-The other owner can approve in chat. Asking is not done in chat.
+The owners can approve in chat. Asking is not done in chat.
 
-**What happens next:** the withdrawal goes as soon as the other owner approves.
+**What happens next:** the withdrawal goes as soon as every owner it needs has approved.
 
-**To undo it:** to change who may approve, let the other owner save the bank account again. Then the first owner is the one who can approve.
+**To undo it:** before the last approval, press **Reject**. After it, you cannot.
 
 ### Send money to your bank automatically
 
@@ -204,7 +202,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 - **What it does:** where every withdrawal and automatic transfer goes.
 - **Choices:** a Nigerian bank from the list, and an account number of 10 digits that the bank knows.
 - **Starts as:** empty. You cannot withdraw until it is saved.
-- **When you change it:** new withdrawals go to the new account, and automatic transfers too. The owner who saves it can then approve no withdrawal, unless they are the only owner.
+- **When you change it:** Taskiem asks for your PIN, passkey or authenticator code first. New withdrawals go to the new account, and automatic transfers too. All the owners are told.
 - **Who can change it:** an owner.
 - **Where:** web, **Payments**, **Withdraw to your bank**. Phone, **Wallet**, **Withdrawal account**.
 
@@ -213,7 +211,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 - **What it does:** a withdrawal of this amount or more needs two different owners to approve.
 - **Choices:** an amount in naira, or empty.
 - **Starts as:** empty. One owner approves every withdrawal.
-- **When you change it:** it counts for withdrawals asked for after you save. With two owners in the business, a withdrawal this big cannot be approved, because the one who saved the bank account may not approve. Have three owners before you use it.
+- **When you change it:** it counts for withdrawals asked for after you save. With only two owners in the business, both must approve, and the one who asked is one of the two.
 - **Who can change it:** an owner. A business with one owner cannot set it.
 - **Where:** web, **Two owners approve from (₦, optional)**. Phone, **Two owners approve withdrawals over**. The phone says "over", but the exact amount counts too.
 
@@ -255,6 +253,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 
 ## Messages it sends
 
+- **The bank account was changed:** every owner is told which account withdrawals now go to, in the WhatsApp or Telegram they linked, or by email if they linked neither. If you did not expect it, turn off automatic transfers and save the right account again at once.
 - **A withdrawal waits:** the owners who can approve it get it on the bell and as a card in their chat with Taskiem.
 - **It is paid, failed or not approved:** the owners get a message in the WhatsApp or Telegram they linked, or an email if they linked neither. It says, for example, "Withdrawal of NGN 5000 to ADA OBI STORES: paid".
 - **It is finished:** the person who asked gets "Your run of Withdraw to my bank finished" on the bell. That comes even when nothing was paid. Look under **Transactions** to see if the money went.
@@ -287,8 +286,9 @@ Nobody has approved it. An owner who may approve must do it within 48 hours. If 
 
 | What it says | What to do |
 | --- | --- |
-| "the maker of a run or workflow cannot approve it, nor can someone acting for them" | You asked for it, or you last saved the bank account. Another owner must approve. |
+| "you asked for this, so another owner approves it" | Ask the other owner to approve it. |
 | "set a PIN, or add a passkey under Account, first: withdrawing needs one" | Add a passkey or an authenticator app on the web, or set a PIN for the phone. |
+| "confirm with your PIN, passkey or authenticator code" when you save the bank account | Confirm it is you. An API key cannot change this account. |
 | "confirm the withdrawal with your PIN, passkey or authenticator code" | On the web, you need a passkey or an authenticator app. Your PIN is for the phone. |
 | "that authenticator code is not right, or was already used" | Wait for the next code. Each code works once. |
 | "That PIN is not right." | Try again. It says how many tries are left. |
@@ -330,6 +330,8 @@ Nobody has approved it. An owner who may approve must do it within 48 hours. If 
 **What is the least I can withdraw?** ₦1. An automatic transfer sends ₦1,000 or more.
 
 **I am the only owner. Who approves mine?** You do. After you ask, open **Approvals** and approve it.
+
+**Can somebody change the bank account without my knowing?** Only an owner can change it, with their own PIN, passkey or code. Every owner is then told.
 
 **Can I withdraw to two bank accounts?** No. There is one saved account.
 

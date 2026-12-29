@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open]
 on: [web, phone, chat]
 sources: [engine/matching/recognise.go, web/src/pages/Wallet.tsx, web/src/pages/Transactions.tsx, web/src/pages/Payments.tsx, web/src/pages/BillBuy.tsx, web/src/lib/transactions.ts, web/src/lib/money.ts, web/src/lib/receiveMoney.ts, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/transactions_page.dart, mobile/lib/main.dart, api/receive_money.go, api/money_statement.go, api/money_reports.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Your Taskiem wallet

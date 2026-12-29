@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money.go, api/money_entries.go, api/money_labels.go, api/chat_expense.go, api/whatsapp_money.go, api/chat_everyday.go, api/chat_everyday_answers.go, api/voice_said.go, api/chat_actions.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/undo.go, engine/moneyreport/moneyreport.go, engine/moneyreport/spending.go, engine/spend/labels.go, engine/access/access.go, engine/lang/messages/en.json, engine/lang/intents/en.json, web/src/pages/Money.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/pages/Transactions.tsx, web/src/lib/money.ts, web/src/lib/chatmoney.ts, web/src/lib/chatexpense.ts, mobile/lib/chat/money_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/expense_card.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/wallet_page.dart]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Cash and expenses
@@ -63,7 +63,7 @@ The **Money and invoices** part of Taskiem must be on for your business. An owne
 
 ### Record money you spent
 
-Check the amount before you save. Something you typed cannot be changed or removed afterwards.
+Check the amount before you save. If you make a mistake, you can take the entry out and write it again.
 
 **On the web**
 
@@ -95,7 +95,7 @@ In WhatsApp or Telegram, if yours is linked to Taskiem, there is no card. Taskie
 
 **What happens next:** the page says "Expense of ₦12,000 added to the money log." In chat the card says **Saved** and Taskiem says "Recorded. ₦12,000 out, Diesel." The money counts in **Money out**, in your spending and against your profit, on the day you gave. The person you paid is not told.
 
-**To undo it:** you cannot. There is no button to change or remove an expense you typed. Only one that you recorded by speaking to Taskiem has an **Undo**, on that voice note. Speaking to Taskiem may not be on yet for every business.
+**To undo it:** take it out. See "Correct or take out something you wrote" on this page. An expense you recorded by speaking to Taskiem also has an **Undo**, on that voice note. Speaking to Taskiem may not be on yet for every business.
 
 ### Record money spent from the chat's Money list
 
@@ -122,7 +122,7 @@ The steps on the web and the phone are in your chat with Taskiem.
 
 **What happens next:** the form closes. A line in the chat says, for example, "Added an expense of ₦4,500 to the money log".
 
-**To undo it:** you cannot change or remove it afterwards.
+**To undo it:** take it out. See "Correct or take out something you wrote" on this page.
 
 ### Record cash that came in
 
@@ -151,7 +151,7 @@ First ask what the cash is. A sale you recorded in Taskiem is counted already. A
 
 To say what it was later, open **To match**, press **Not for an invoice…** (on the phone, **Not for an invoice**), choose what it was, and save it. The page Money not for an invoice (`money/money-not-for-an-invoice`) explains the choices.
 
-**To undo it:** you cannot remove cash you typed. You can undo what you said it was: open it in **Money**, **Transactions**, and press **Undo** under **What it was**.
+**To undo it:** take it out. See "Correct or take out something you wrote" on this page. To undo only what you said it was, open it in **Transactions** and press **Undo** under **What it was**.
 
 ### Record cash taken out
 
@@ -178,7 +178,34 @@ Use this for cash that left the till or the safe but was not a cost, such as cha
 
 **What happens next:** it counts in **Money out**. It is not in your spending and does not lower your profit.
 
-**To undo it:** you cannot change or remove it afterwards.
+**To undo it:** take it out, as in the next steps.
+
+### Correct or take out something you wrote
+
+Use this for a wrong amount, a wrong day, or something you wrote twice. You take the wrong one out and write the right one.
+
+**On the web**
+
+1. In the menu, under Money, choose **Transactions**, and open the entry. Just after you add one, you can also press **See it, or take it out**.
+2. Under **Details**, press **Added by mistake? Take it out**.
+3. Read the question and press **Take it out**.
+4. To put it right, press **Write it again, put right**. The form opens with what you wrote. Change what is wrong and press **Add to the money log**.
+
+**On the phone**
+
+1. Tap the **Today** tab, open **Transactions**, and tap the entry.
+2. Tap **Added by mistake? Take it out**, then **Take it out**.
+3. To put it right, tap **Write it again, put right**, change what is wrong, and tap **Add to the money log**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** the entry counts in no figure any more. It stays in **Transactions** as **Reversed**, so everyone can see what happened. What you said the money was is undone too.
+
+It cannot be taken out when it counts for an invoice, an order or a sale: undo that first. Cash that Taskiem wrote for a sale, an order, a delivery or a purchase is corrected there, so the button does not show.
+
+**To undo it:** you cannot bring it back. Write it again.
 
 ### Change an expense before you save it
 
@@ -311,11 +338,11 @@ In your chat with Taskiem, a line says who added what, such as "Added an expense
 
 ### I typed the wrong amount
 
-You cannot change or remove it. If you wrote too little, add a second entry for the rest. If you wrote too much, or wrote it twice, it stays in your figures. Tell whoever keeps your books.
+Take it out and write it again. See "Correct or take out something you wrote" on this page.
 
 ### My expense is under "Not labelled"
 
-It was recorded on the **Cash and expenses** page or in the chat's Money form. Neither gives it a label, even when you filled in **Category**. It cannot be given one afterwards. Next time, type it in your chat with Taskiem.
+It was recorded on the **Cash and expenses** page or in the chat's Money form. Neither gives it a label, even when you filled in **Category**. It cannot be given one afterwards. Take it out, and type it in your chat with Taskiem.
 
 ### Taskiem asks about a payment to a supplier instead
 
@@ -323,12 +350,12 @@ If your words name a supplier you owe for an order, Taskiem asks, for example, "
 
 ### My sales are too high after I wrote cash in
 
-Cash in counts as **Sales** until you say what it was. Open **To match** and use **Not for an invoice**. If it was the day's sales, and those sales were recorded in Taskiem too, they are now counted twice and the cash you wrote cannot be removed.
+Cash in counts as **Sales** until you say what it was. Open **To match** and use **Not for an invoice**. If it was the day's sales, and those sales were recorded in Taskiem too, they are now counted twice: take the cash you wrote out.
 
 ## What it does not do
 
 - It does not pay anybody. To pay from your wallet, see the pages on paying people.
-- It does not change or remove what you typed.
+- It does not change an entry in its place. You take it out and write it again.
 - It does not work out how much cash is in your till.
 - It does not add an expense to a customer's or a supplier's account.
 - It is for the business's money. Your own wallet, on the You side, is explained on the pages about you.

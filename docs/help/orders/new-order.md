@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [phone]
 sources: [mobile/lib/chat/new_order.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/option_groups.dart, mobile/lib/chat/customer_orders.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/storefront_orders_page.dart, api/order_drafts.go, api/order_drafts_places.go, api/order_buttons.go, api/order_zones.go, api/customer_chat.go, api/areas.go, engine/storefront/chat.go, engine/storefront/orders.go, engine/storefront/matched.go, engine/orders/read/read.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/CustomerOrders.tsx, web/src/pages/ChatTools.tsx, web/src/pages/WaitingOrders.tsx]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # New order

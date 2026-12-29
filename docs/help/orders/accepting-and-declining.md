@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/audit.ts, web/src/App.tsx, web/src/pages/Audit.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/areas.go, api/order_batch.go, api/order_auto_accept.go, api/approvals.go, api/whatsapp_approvals.go, api/chat_page_order.go, api/chat_order_steps.go, api/chat_named_find.go, api/chat_alerts.go, api/link_orders.go, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/stock.go, engine/orderqueue/orderqueue.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Accepting and declining orders

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money_sale.go, mobile/lib/chat/transactions_page.dart, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Match money to invoices
@@ -115,7 +115,7 @@ In WhatsApp or Telegram, if yours is linked to Taskiem, tap **Yes, match** under
 
 **What happens next:** the money counts on the invoice at once. The invoice becomes **Paid**, or **Part-paid** if it still owes some. The page says, for example, "₦20,000 matched to INV-0009. If that is wrong, undo it on the invoice." The chat says "Matched to INV-0009. It is now paid." The payment leaves **To match**.
 
-If the payment is more than the invoice needs, the invoice takes only what is due. The rest stays in **To match**, with a line such as "₦17,350 of it is left to match". The chat does not tell you about the rest.
+If the payment is more than the invoice needs, the invoice takes only what is due. The rest stays in **To match**, with a line such as "₦17,350 of it is left to match". The chat says it too: "₦17,350 of this payment is left to match."
 
 **To undo it:** in chat, tap **Undo** beside "Matched to". On the web or the phone, open the invoice and use **Undo** under **Payments**. The customer is told that the receipt was voided if they were sent it.
 

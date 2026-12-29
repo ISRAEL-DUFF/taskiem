@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/CustomerChatSettings.tsx, web/src/pages/Settings.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Links.tsx, web/src/pages/ChatLinkPage.tsx, web/src/lib/customerlinks.ts, mobile/lib/chat/chat_link_page.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/chat_link.dart, api/areas.go, api/customer_links.go, api/customer_app.go, api/customer_door.go, engine/chatlinks/settings.go, engine/storefront/store.go, engine/publicweb/publicweb.go, engine/publicweb/templates/shared/shop.html, engine/access/access.go]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Customer chats settings

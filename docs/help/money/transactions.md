@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, web/src/pages/MoneyIn.tsx, web/src/pages/Voice.tsx, web/src/lib/transactions.ts, web/src/lib/moneyIn.ts, mobile/lib/chat/transactions_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/today_tab.dart, api/money_transactions.go, api/money_entries.go, api/money_reports.go, api/money_statement.go, api/money_sale.go, api/chat_everyday_answers.go, api/chat_office_find.go, engine/moneyreport/movements.go, engine/moneyreport/payees.go, engine/moneylog/moneylog.go, engine/access/access.go]
-verified: 56015c99e
+verified: 8ed460f64
 ---
 
 # Transactions
@@ -166,6 +166,31 @@ You can match from the card Taskiem sends you, or from the **Money** tool. The s
 
 **To undo it:** open the payment again. A payment matched to a sale has **Undo** under **What it paid for**. What you said it was has **Undo** under **What it was**. For an invoice or an order, open the invoice or order and undo it there.
 
+### Take out money added by mistake
+
+This is for cash or an expense somebody wrote down, or a line of a bank statement you uploaded. An owner, an admin, a shift manager and an operator can do it.
+
+**On the web**
+
+1. Open **Transactions** and press the payment.
+2. Under **Details**, press **Added by mistake? Take it out**.
+3. Read the question and press **Take it out**.
+4. To write cash or an expense again, press **Write it again, put right**.
+
+**On the phone**
+
+1. Open **Transactions** and tap the payment.
+2. Tap **Added by mistake? Take it out**, then **Take it out**.
+3. To write cash or an expense again, tap **Write it again, put right**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** it counts in no figure any more. It stays in the list as **Reversed**. If the button is not there, the payment came from a bank or a payment company, or it counts for an invoice, an order or a sale. Undo that first.
+
+**To undo it:** you cannot bring it back. Write it again, or upload the statement again.
+
 ### See the full name of who paid
 
 Only an owner can do this. Each look is recorded with your name in your business's audit log.
@@ -306,7 +331,7 @@ The totals count successful money in naira only. The line under them says what i
 
 ## What it does not do
 
-- You cannot edit or delete a payment here. To put right cash or an expense you wrote down, see Cash and expenses.
+- You cannot edit or delete a payment the bank or a payment company told Taskiem about. Money that a person added can be taken out.
 - It does not send money back to a customer.
 - It does not search by the name of who paid.
 - It is not a bank's own statement. It has only what Taskiem knows about.
