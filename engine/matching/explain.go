@@ -613,6 +613,13 @@ func undoExplanation(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Explana
 	return err
 }
 
+// UndoExplanationsTx takes back all that was said of money that is taken
+// out of the log (moneylog.RemoveTx), newest first.
+func UndoExplanationsTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, by string, now time.Time) error {
+	_, err := undoExplanationsOf(ctx, tx, tenant, entry, by, now)
+	return err
+}
+
 // undoExplanationsOf undoes every explanation of an entry not undone,
 // newest first (money that went back: reversals.go); how many it undid.
 func undoExplanationsOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, by string, now time.Time) (int, error) {

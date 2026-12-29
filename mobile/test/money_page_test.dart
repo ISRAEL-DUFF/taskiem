@@ -137,6 +137,16 @@ void main() {
     expect((f['date'], f['description'], f['split'], f['in'], f['out'], f['balance']), ('Trans Date', 'Narration', true, 'Credit', 'Debit', 'Balance'));
     expect(columnsProblem(f), isNull);
     expect(columnsRequest(f), {'date': 'Trans Date', 'description': 'Narration', 'in': 'Credit', 'out': 'Debit', 'balance': 'Balance'});
+    final d = columnsForm(['Date', 'Details', 'Amount', 'DR/CR'], null);
+    expect((d['split'], d['type']), (false, 'DR/CR'));
+    expect(columnsRequest(d), {'date': 'Date', 'description': 'Details', 'amount': 'Amount', 'type': 'DR/CR'});
+    expect(
+      addedLine({'added': 3, 'skipped': 0, 'in_lines': 2, 'out_lines': 1, 'in_kobo': 800000, 'out_kobo': 300000}),
+      'Added 3 lines, skipped 0 already in the log. The file has ₦8,000 coming in (2 lines) and ₦3,000 going out (1 line).',
+    );
+    expect(uploadWords({'lines': 3, 'in_kobo': 800000, 'out_kobo': 300000, 'taken_out': 2}), '3 lines: ₦8,000 in, ₦3,000 out. 2 taken out, 1 still counted');
+    expect(takenOutLine({'taken_out': 3, 'kept': 0}), '3 lines taken out.');
+    expect(takenOutLine({'taken_out': 2, 'kept': 1}), startsWith('2 lines taken out. 1 line stays: it counts for an invoice'));
     expect(columnsProblem({...f, 'in': 'Debit'}), 'Each column can be used for one thing only.');
     expect(channelProblem('GTBank'), startsWith('The account is written in small letters'));
     expect(channelProblem('', optional: true), isNull);
@@ -400,6 +410,29 @@ void main() {
     final body = jsonDecode(sent.last.substring('POST /v1/money/statements '.length)) as Map;
     expect(body['columns'], {'date': 'Trans Date', 'description': 'Narration', 'in': 'Credit', 'out': 'Debit'});
     expect(find.text('Added 1 line, skipped 0 already in the log.'), findsOneWidget);
+  });
+
+  testWidgets('a statement uploaded by mistake: taken out after asking', (t) async {
+    final sent = await open(t, (c) => MoneyStatementsPage(auth: c.auth), height: 1100, answer: {'taken_out': 41, 'kept': 1}, gets: {
+      '/v1/money/statements': {
+        'statements': [
+          {'id': 'U2', 'channel': 'gtbank/current', 'at': '2026-11-12T09:00:00Z', 'lines': 42, 'in_kobo': 51200000, 'out_kobo': 0, 'taken_out': 0},
+          {'id': 'U1', 'channel': 'zenith/savings', 'at': '2026-11-02T09:00:00Z', 'lines': 12, 'in_kobo': 9000000, 'out_kobo': 4000000, 'taken_out': 12},
+        ],
+      },
+    });
+    expect(find.text('Statements you uploaded'), findsOneWidget);
+    expect(find.textContaining('Taken out'), findsOneWidget);
+    await t.pumpAndSettle();
+    await looks(t, 'money-statement-uploads');
+    await t.tap(find.bySemanticsLabel(RegExp('^Take out the statement of gtbank/current')));
+    await t.pumpAndSettle();
+    expect(find.text('Take this statement out?'), findsOneWidget);
+    expect(sent.where((s) => !s.startsWith('GET')), isEmpty);
+    await t.tap(find.text('Take it out'));
+    await settle(t);
+    expect(sent.where((s) => !s.startsWith('GET')).last, 'POST /v1/money/statements/U2/remove {}');
+    expect(find.textContaining('41 lines taken out. 1 line stays'), findsOneWidget);
   });
 
   testWidgets('cash and expenses: an expense added once', (t) async {

@@ -3,6 +3,9 @@ import {
   COMMON_COLUMNS,
   EXPORTS,
   addedLine,
+  entryAgain,
+  takenOutLine,
+  uploadWords,
   counted,
   exportFileName,
   exportPath,
@@ -135,9 +138,14 @@ describe("statements", () => {
 
   it("guesses a bank's columns", () => {
     const f = columnsForm(["Trans Date", "Value Date", "Narration", "Reference", "Debit", "Credit", "Balance"]);
-    expect(f).toEqual({ date: "Trans Date", description: "Narration", split: true, amount: "", in: "Credit", out: "Debit", reference: "Reference", balance: "Balance" });
+    expect(f).toEqual({ date: "Trans Date", description: "Narration", split: true, amount: "", type: "", in: "Credit", out: "Debit", reference: "Reference", balance: "Balance" });
     const g = columnsForm(["Date", "Details", "Amount"]);
     expect(g).toMatchObject({ date: "Date", description: "Details", split: false, amount: "Amount", reference: "", balance: "" });
+    // DR or CR beside the amount: found by its heading, and sent.
+    const d = columnsForm(["Date", "Details", "Amount", "DR/CR"]);
+    expect(d).toMatchObject({ split: false, amount: "Amount", type: "DR/CR" });
+    expect(columnsRequest(d)).toEqual({ date: "Date", description: "Details", amount: "Amount", type: "DR/CR" });
+    expect(columnsForm(["Date", "Details", "Amount", "Type"]).type).toBe("");
     expect(columnsForm(["Money In", "Money Out", "When", "What"])).toMatchObject({ split: true, in: "Money In", out: "Money Out", date: "", description: "" });
   });
 
@@ -153,7 +161,7 @@ describe("statements", () => {
   });
 
   it("checks the matching and builds the columns sent", () => {
-    const f: ColumnsForm = { date: "D", description: "N", split: false, amount: "A", in: "", out: "", reference: "", balance: "" };
+    const f: ColumnsForm = { date: "D", description: "N", split: false, amount: "A", type: "", in: "", out: "", reference: "", balance: "" };
     expect(columnsProblem({ ...f, date: "" })).toMatch(/date/);
     expect(columnsProblem({ ...f, description: "" })).toMatch(/what each line was/);
     expect(columnsProblem({ ...f, amount: "" })).toMatch(/amount/);
@@ -200,6 +208,33 @@ describe("statements", () => {
   it("says what an upload added", () => {
     expect(addedLine({ added: 3, skipped: 0 })).toBe("Added 3 lines, skipped 0 already in the log.");
     expect(addedLine({ added: 1, skipped: 2 })).toBe("Added 1 line, skipped 2 already in the log.");
+  });
+
+  it("says how a file was read, and what taking it out did", () => {
+    expect(addedLine({ added: 3, skipped: 0, in_lines: 2, out_lines: 1, in_kobo: 800000, out_kobo: 300000 })).toBe(
+      "Added 3 lines, skipped 0 already in the log. The file has ₦8,000 coming in (2 lines) and ₦3,000 going out (1 line).",
+    );
+    expect(addedLine({ added: 1, skipped: 0, in_lines: 1, out_lines: 0, in_kobo: 100 })).toBe("Added 1 line, skipped 0 already in the log. The file has ₦1 coming in (1 line) and none going out.");
+    const u = { id: "u", channel: "gtbank/current", at: "2026-12-29T10:00:00Z", lines: 3, in_kobo: 800000, out_kobo: 300000, taken_out: 0 };
+    expect(uploadWords(u)).toBe("3 lines: ₦8,000 in, ₦3,000 out");
+    expect(uploadWords({ ...u, taken_out: 2 })).toBe("3 lines: ₦8,000 in, ₦3,000 out. 2 taken out, 1 still counted");
+    expect(uploadWords({ ...u, taken_out: 3 })).toBe("3 lines: ₦8,000 in, ₦3,000 out. Taken out");
+    expect(takenOutLine({ taken_out: 3, kept: 0 })).toBe("3 lines taken out.");
+    expect(takenOutLine({ taken_out: 2, kept: 1 })).toBe("2 lines taken out. 1 line stays: it counts for an invoice, an order or a sale, or confirms money written down by hand.");
+  });
+
+  it("fills the form again with money taken out", () => {
+    expect(entryAgain({ kind: "expense", direction: "out", amount_kobo: 12000000, when: "2026-12-20T12:00:00Z", description: "Diesel", category: "Fuel", channel: "cash" })).toEqual({
+      kind: "expense",
+      amount: "120000",
+      date: "2026-12-20",
+      description: "Diesel",
+      vendor: "",
+      category: "Fuel",
+      channel: "",
+    });
+    expect(entryAgain({ kind: "cash", direction: "in", when: "2026-12-20T12:00:00Z", channel: "gtbank/shop" })).toMatchObject({ kind: "cash_in", channel: "gtbank/shop" });
+    expect(entryAgain({ kind: "statement", direction: "in", when: "2026-12-20T12:00:00Z" })).toBeNull();
   });
 
   it("words what an upload paired and what waits", () => {

@@ -45,9 +45,10 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
 import 'bills_page.dart' show BillsPage;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'labels_page.dart' show LabelsPage;
+import 'pay_sheet.dart' show nairaTyped;
 import 'payouts_page.dart' show PaidOutSection, PayoutPage, PayoutsPage, payoutsPath;
 import 'settlements.dart' show MoneyMoved, TerminalsSection;
 import 'spending.dart' show SpendingCard;
@@ -1775,6 +1776,7 @@ final _guess = <String, List<RegExp>>{
   'date': [RegExp(r'^(trans(action)?\.? ?)?date$'), RegExp(r'^(posting|post|value|txn) date$'), RegExp('date')],
   'description': [RegExp(r'^description$'), RegExp('narration|narrative|remarks?|details|particulars|description')],
   'amount': [RegExp(r'^amount$'), RegExp(r'^(transaction |txn )?amount( \(ngn\)| ngn)?$')],
+  'type': [RegExp(r'^(dr ?/ ?cr|cr ?/ ?dr|d/c|c/d|debit ?/ ?credit|credit ?/ ?debit)$')],
   'in': [
     RegExp(r'^(money in|credit|credits|cr|deposit|deposits|lodgement|lodgements|paid in|inflow)( \(ngn\)| amount)?$'),
     RegExp('credit|money in|deposit|inflow'),
@@ -1807,6 +1809,7 @@ Map<String, Object> columnsForm(List<String> headers, Map<String, dynamic>? save
   final balance = pick('balance');
   final savedSplit = saved != null && _str(saved['amount']).isEmpty && (_str(saved['in']).isNotEmpty || _str(saved['out']).isNotEmpty);
   final amount = savedSplit ? '' : pick('amount');
+  final type = amount.isEmpty ? '' : pick('type');
   var inCol = '', outCol = '';
   if (amount.isEmpty) {
     inCol = pick('in');
@@ -1817,6 +1820,7 @@ Map<String, Object> columnsForm(List<String> headers, Map<String, dynamic>? save
     'description': description,
     'split': amount.isEmpty && (inCol.isNotEmpty || outCol.isNotEmpty),
     'amount': amount,
+    'type': type,
     'in': inCol,
     'out': outCol,
     'reference': reference,
@@ -1839,7 +1843,7 @@ String? columnsProblem(Map<String, Object> f) {
   final used = [
     v('date'),
     v('description'),
-    if (split) ...[v('in'), v('out')] else v('amount'),
+    if (split) ...[v('in'), v('out')] else ...[v('amount'), v('type')],
     v('reference'),
     v('balance'),
   ].where((x) => x.isNotEmpty).toList();
@@ -1853,7 +1857,7 @@ Map<String, String> columnsRequest(Map<String, Object> f) {
   return {
     'date': v('date'),
     'description': v('description'),
-    if (f['split'] == true) ...{'in': v('in'), 'out': v('out')} else 'amount': v('amount'),
+    if (f['split'] == true) ...{'in': v('in'), 'out': v('out')} else ...{'amount': v('amount'), if (v('type').isNotEmpty) 'type': v('type')},
     if (v('reference').isNotEmpty) 'reference': v('reference'),
     if (v('balance').isNotEmpty) 'balance': v('balance'),
   };
@@ -1906,7 +1910,29 @@ String addedLine(Map<String, dynamic> r) {
   final paired = _int(r['paired']), waiting = _int(r['waiting']);
   if (paired > 0) s += ' ${_lines(paired)} confirmed ${paired == 1 ? 'a transfer' : 'transfers'} entered by hand.';
   if (waiting > 0) s += ' ${_lines(waiting)} ${waiting == 1 ? 'waits' : 'wait'} for you below.';
+  // Read the wrong way round, a file shows it here.
+  if (r['in_lines'] != null && r['out_lines'] != null) {
+    final i = _int(r['in_lines']), o = _int(r['out_lines']);
+    s +=
+        ' The file has ${i > 0 ? '${naira(_int(r['in_kobo']))} coming in (${_lines(i)})' : 'no money coming in'}'
+        ' and ${o > 0 ? '${naira(_int(r['out_kobo']))} going out (${_lines(o)})' : 'none going out'}.';
+  }
   return s;
+}
+
+/// money.ts uploadWords: what an upload holds.
+String uploadWords(Map<String, dynamic> u) {
+  final n = _int(u['lines']), gone = _int(u['taken_out']);
+  final of = '${_lines(n)}: ${naira(_int(u['in_kobo']))} in, ${naira(_int(u['out_kobo']))} out';
+  if (gone >= n) return '$of. Taken out';
+  return gone > 0 ? '$of. $gone taken out, ${n - gone} still counted' : of;
+}
+
+/// money.ts takenOutLine: what taking a statement out did.
+String takenOutLine(Map<String, dynamic> r) {
+  final kept = _int(r['kept']);
+  if (kept == 0) return '${_lines(_int(r['taken_out']))} taken out.';
+  return '${_lines(_int(r['taken_out']))} taken out. ${_lines(kept)} ${kept == 1 ? 'stays: it counts' : 'stay: they count'} for an invoice, an order or a sale, or ${kept == 1 ? 'confirms' : 'confirm'} money written down by hand.';
 }
 
 const _commonColumns = {'date': 'date', 'description': 'description', 'amount': 'amount', 'reference': 'reference', 'balance': 'balance'};
@@ -1915,6 +1941,7 @@ const _columnFields = [
   ('date', 'Date', false, null),
   ('description', 'Description', false, null),
   ('amount', 'Amount', false, false),
+  ('type', 'DR or CR', true, false),
   ('in', 'Money in', false, true),
   ('out', 'Money out', false, true),
   ('reference', 'Reference', true, null),
@@ -1961,12 +1988,45 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
   String? _error;
   List<Map<String, dynamic>> _waiting = const [];
   String? _waitError;
+  List<Map<String, dynamic>> _uploads = const [];
 
   @override
   void initState() {
     super.initState();
     _channel.addListener(() => setState(() {}));
     _loadWaiting();
+    _loadUploads();
+  }
+
+  Future<void> _loadUploads() async {
+    try {
+      final r = (await widget.auth.transport.send('GET', '/v1/money/statements') as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _uploads = _maps(r['statements']));
+    } on Object {
+      // None shown.
+    }
+  }
+
+  /// The wrong file, or one read the wrong way round: its lines out again.
+  Future<void> _takeOut(Map<String, dynamic> u) async {
+    final yes = await askSure(
+      context,
+      title: 'Take this statement out?',
+      body: 'Its ${_lines(_int(u['lines']) - _int(u['taken_out']))} for ${u['channel']} count in no figure any more, but those matched to an invoice, an order or a sale stay. You can upload the right file after.',
+      ok: 'Take it out',
+      icon: 'undo',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    setState(() => (_busy = true, _error = null));
+    try {
+      final r = (await widget.auth.transport.send('POST', '/v1/money/statements/${Uri.encodeComponent(_str(u['id']))}/remove', body: const {}) as Map).cast<String, dynamic>();
+      if (mounted) setState(() => _said = takenOutLine(r));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await Future.wait([_loadUploads(), _loadWaiting()]);
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -2036,6 +2096,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
       _form = false;
     });
     if (_int(r['waiting']) > 0) _loadWaiting();
+    _loadUploads();
   }
 
   Future<void> _upload() async {
@@ -2095,6 +2156,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
           if (!_form) ...[
             ..._waitingLines(t),
             tkOnLine(TkSoftCta(label: 'Upload another statement', icon: 'b-upload', onTap: () => setState(() => (_form = true, _said = '')))),
+            ..._uploaded(),
           ] else ...[
             tkOnLine(
               TkKitField(
@@ -2154,6 +2216,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
               ),
             ),
             ..._waitingLines(t),
+            ..._uploaded(),
           ],
         ],
       ],
@@ -2196,7 +2259,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
           TkKitField(
             label: 'The amounts are',
             field: false,
-            hint: split ? null : 'Money out has a minus sign in that column.',
+            hint: split ? null : 'Money out has a minus sign in that column, or DR in one beside it.',
             child: TkChoiceChips<bool>(
               label: 'The amounts are',
               chips: const [(false, 'In one column'), (true, 'In two: in and out')],
@@ -2204,7 +2267,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
               onPick: (v) => setState(() => cols['split'] = v),
             ),
           ),
-          if (split) TkTwoFields(field('in'), field('out')) else field('amount'),
+          if (split) TkTwoFields(field('in'), field('out')) else TkTwoFields(field('amount'), field('type')),
           TkTwoFields(field('reference'), field('balance')),
         ],
       ),
@@ -2216,6 +2279,38 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [TkSection(title: title, count: count, children: const []), TkQuiet(line)],
   );
+
+  /// The statements uploaded last, each taken out whole.
+  List<Widget> _uploaded() => [
+    if (_uploads.isNotEmpty) ...[
+      _titled('Statements you uploaded', 'Uploaded the wrong file, or money out came in as money in? Take the statement out, then upload it again.'),
+      TkPanel(
+        inset: 12,
+        children: [
+          for (final u in _uploads)
+            TkListRow(
+              title: _str(u['channel']),
+              leading: const SizedBox.shrink(),
+              sub: '${dateLabel(_str(u['at']))} · ${uploadWords(u)}',
+              subLines: 3,
+              foot: _int(u['taken_out']) >= _int(u['lines'])
+                  ? null
+                  : Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TkInWords(
+                        label: 'Take out',
+                        size: 16,
+                        flush: true,
+                        semantics: 'Take out the statement of ${u['channel']}, ${dateLabel(_str(u['at']))}',
+                        room: const EdgeInsets.fromLTRB(0, 9, 14, 9),
+                        onTap: _busy ? null : () => _takeOut(u),
+                      ),
+                    ),
+            ),
+        ],
+      ),
+    ],
+  ];
 
   /// Transfers to confirm: each line with the one it may be, Same money or
   /// Different money under it.
@@ -2313,8 +2408,11 @@ String? entryProblem({
 /// Money > Cash and expenses: what the money log cannot hear from a
 /// connection, under the person's name.
 class MoneyEntriesPage extends StatefulWidget {
-  const MoneyEntriesPage({super.key, required this.auth, this.now});
+  const MoneyEntriesPage({super.key, required this.auth, this.now, this.again});
   final Auth auth;
+
+  /// Money taken out because it was wrong, to put right and add again.
+  final ({String kind, int amountKobo, String day, String description, String vendor, String category, String channel})? again;
   final DateTime Function()? now;
 
   @override
@@ -2341,6 +2439,15 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
   @override
   void initState() {
     super.initState();
+    if (widget.again case final a?) {
+      _kind = a.kind;
+      _amount.text = a.amountKobo > 0 ? nairaTyped(a.amountKobo) : '';
+      _date.text = a.day;
+      _description.text = a.description;
+      _vendor.text = a.vendor;
+      _category.text = a.category;
+      _channel.text = a.channel;
+    }
     for (final c in _boxes) {
       c.addListener(() => setState(() {}));
     }

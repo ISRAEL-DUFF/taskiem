@@ -3,6 +3,7 @@ package moneyreport
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,7 +27,9 @@ import (
 //
 // Spending is each settled expense (kind expense) and each settled payout
 // that paid a linked supplier's bill (its bill_payments row names the
-// payout's reference). A purchase's expense is shared among its order's
+// payout's reference), and each settled payout made with Pay people (wages,
+// a delivery, stock bought, airtime), under what it was for. Money given
+// back is no spending: a refund comes off the money in. A purchase's expense is shared among its order's
 // treatments under its label (spend.EntryPartsTx); a bill's payout among
 // the bill's lines by label and treatment (spend.BillPartsTx), at the
 // bill's prices. An order paid at once then cancelled, its money back in
@@ -34,7 +37,8 @@ import (
 // and out of the money in.
 
 // LabelSpend is one label's spending in a period; LabelID is nil for Not
-// labelled.
+// labelled, and for what Pay people paid for where the business has no
+// label of that name (Wages, Delivery): Name says which.
 type LabelSpend struct {
 	LabelID *uuid.UUID `json:"label_id"`
 	Name    string     `json:"name"`
@@ -49,7 +53,9 @@ type LabelSpend struct {
 	Entries int `json:"entries"`
 }
 
-// Profit is a period's own money in less what running the business cost:
+// Profit is a period's own money in, without what is no income (the
+// owner's money, loans, transfers between the business's own accounts,
+// money sent by mistake) and less refunds, less what running the business cost:
 // fees, running costs and stock bought (Bought to sell or make with).
 // Bought to keep is left out: it is something the business has. A thing
 // we had, sold with a price (money in labelled Sale of things we had),
@@ -57,6 +63,10 @@ type LabelSpend struct {
 // sale's money came in in the period, so each counts price less cost.
 type Profit struct {
 	InKobo     int64 `json:"in_kobo"`
+	// NotIncomeKobo is the money in left out of InKobo as no income, and
+	// RefundsKobo what was given back to customers, taken off it.
+	NotIncomeKobo int64 `json:"not_income_kobo"`
+	RefundsKobo   int64 `json:"refunds_kobo"`
 	FeesKobo   int64 `json:"fees_kobo"`
 	CostsKobo  int64 `json:"costs_kobo"`
 	ProfitKobo int64 `json:"profit_kobo"`
@@ -77,6 +87,23 @@ type Spending struct {
 // moneyBack is an order (o) whose money is back in our Taskiem wallet; one
 // the supplier sent back itself is known only as the money in it made.
 const moneyBack = `o.refund_status = 'sent' AND NOT o.refund_by_hand`
+
+// paidWith is what Pay people's payout m was for ('' for none, or another
+// payout), given the words said for other.
+const paidWith = `COALESCE((SELECT CASE p.purpose WHEN 'bill' THEN 'Bills' WHEN 'wages' THEN 'Wages' WHEN 'delivery' THEN 'Delivery' WHEN 'refund' THEN 'refund'
+	WHEN 'stock' THEN 'Stock bought' WHEN 'airtime' THEN 'Airtime and data' WHEN 'utilities' THEN 'Electricity' WHEN 'subscriptions' THEN 'TV'
+	ELSE COALESCE(NULLIF(upper(left(btrim(p.purpose_note), 1)) || substr(btrim(p.purpose_note), 2), ''), 'Other payments') END
+	FROM payments p WHERE m.kind = 'payout' AND m.reference <> '' AND p.tenant_id = $1 AND p.provider_channel = m.channel AND p.payout_ref = m.reference
+	ORDER BY p.created_at DESC LIMIT 1), '')`
+
+// stockWords is what paidWith says of stock bought.
+const stockWords = "Stock bought"
+
+// ownOrOwed is a payout m that sent back money that was not ours, or went
+// to one of the business's own accounts: neither a cost nor a refund.
+const ownOrOwed = `(EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement)
+	OR EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.paired_entry = m.movement AND y.undoes IS NULL
+	             AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)))`
 
 // SpendingOf sums up the tenant's spending in [from, to), by label.
 func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time) (Spending, error) {
@@ -107,46 +134,61 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 	type move struct {
 		entry  uuid.UUID
 		kind   string
+		paid   string
+		bill   bool
 		ref    string
 		amount int64
 		label  *uuid.UUID
 	}
-	rows, err = tx.Query(ctx, `SELECT m.movement, m.kind, m.reference, m.amount, (SELECT f.label_id FROM money_entries f WHERE f.tenant_id = $1 AND f.id = m.movement)
+	rows, err = tx.Query(ctx, `SELECT m.movement, m.kind, m.reference, m.amount, `+paidWith+`,
+			EXISTS (SELECT 1 FROM bill_payments p WHERE p.tenant_id = $1 AND p.payout_ref = m.reference), (SELECT f.label_id FROM money_entries f WHERE f.tenant_id = $1 AND f.id = m.movement)
 		FROM (`+latest+`) m WHERE m.currency = 'NGN' AND m.direction = 'out' AND m.status = 'settled'
-		AND (m.kind = 'expense' OR (m.kind = 'payout' AND EXISTS (SELECT 1 FROM bill_payments p WHERE p.tenant_id = $1 AND p.payout_ref = m.reference)))
+		AND m.kind IN ('expense', 'payout', 'refund') AND (m.kind = 'expense' OR NOT `+ownOrOwed+`)
 		ORDER BY m.first_at, m.movement`, tenant, from, to)
 	if err != nil {
 		return out, err
 	}
 	moves, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (move, error) {
 		var x move
-		err := r.Scan(&x.entry, &x.kind, &x.ref, &x.amount, &x.label)
+		err := r.Scan(&x.entry, &x.kind, &x.ref, &x.amount, &x.paid, &x.bill, &x.label)
 		return x, err
 	})
 	if err != nil {
 		return out, err
 	}
 	at := map[uuid.UUID]int{}
-	none := -1
-	tally := func(p spend.Part) int {
+	byName := map[string]uuid.UUID{}
+	for id, name := range names {
+		byName[strings.ToLower(name)] = id
+	}
+	// Those with no label: Not labelled, and what Pay people paid for.
+	none := map[string]int{}
+	tally := func(p spend.Part, paid string) int {
 		var label *uuid.UUID
 		if p.LabelID != nil {
 			if k, ok := kept[*p.LabelID]; ok {
 				label = &k
 			}
 		}
-		i, ok := none, none >= 0
+		if id, ok := byName[strings.ToLower(paid)]; ok && label == nil && paid != "" {
+			label = &id
+		}
+		name := paid
+		if name == "" {
+			name = spend.NotLabelled
+		}
+		i, ok := none[strings.ToLower(name)]
 		if label != nil {
 			i, ok = at[*label]
 		}
 		if !ok {
 			i = len(out.Labels)
-			ls := LabelSpend{LabelID: label, Name: spend.NotLabelled}
+			ls := LabelSpend{LabelID: label, Name: name}
 			if label != nil {
 				ls.Name = names[*label]
 				at[*label] = i
 			} else {
-				none = i
+				none[strings.ToLower(name)] = i
 			}
 			out.Labels = append(out.Labels, ls)
 		}
@@ -166,16 +208,30 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 		}
 		return i
 	}
+	var refunds int64
 	for _, m := range moves {
+		switch {
+		case m.kind == "expense" || m.bill:
+			m.paid = ""
+		case m.kind == "refund" || m.paid == "refund":
+			refunds += m.amount
+			continue
+		case m.paid == "":
+			// Another payout: to the business's own bank, or a workflow's.
+			continue
+		}
 		parts := []spend.Part{{LabelID: m.label, Treatment: spend.Record, Kobo: m.amount}}
-		switch m.kind {
-		case "expense":
+		if m.paid == stockWords {
+			parts[0].Treatment = spend.Stock
+		}
+		switch {
+		case m.kind == "expense":
 			if p, ok, err := spend.EntryPartsTx(ctx, tx, tenant, m.entry, m.label, m.amount); err != nil {
 				return out, err
 			} else if ok {
 				parts = p
 			}
-		case "payout":
+		case m.bill:
 			// A payout may pay more than one payment of a bill only in
 			// name: each bill_payments row has its own payout.
 			var bill uuid.UUID
@@ -213,7 +269,7 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 			if p.Kobo == 0 {
 				continue
 			}
-			if i := tally(p); !counted[i] {
+			if i := tally(p, m.paid); !counted[i] {
 				counted[i] = true
 				out.Labels[i].Entries++
 			}
@@ -238,7 +294,15 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 		WHERE o.tenant_id = $1 AND o.refunded_at >= $2 AND o.refunded_at < $3 AND `+moneyBack, tenant, from, to).Scan(&back); err != nil {
 		return out, err
 	}
-	out.Profit = Profit{InKobo: s.OwnInSettled - back, FeesKobo: s.FeesKobo, CostsKobo: out.TotalKobo - out.ToKeepKobo + sold}
+	// A payout's fee is a line of its own in the log (bank charges).
+	var transfers int64
+	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(m.amount), 0)::bigint FROM (`+latest+`) m
+		WHERE m.currency = 'NGN' AND m.direction = 'out' AND m.kind = 'fee' AND m.status = 'settled'`, tenant, from, to).Scan(&transfers); err != nil {
+		return out, err
+	}
+	k := s.InByKind
+	other := k.OwnerMoneyKobo + k.LoansKobo + k.OwnTransfersKobo + k.ToSendBackKobo
+	out.Profit = Profit{InKobo: s.OwnInSettled - other - refunds - back, NotIncomeKobo: other, RefundsKobo: refunds, FeesKobo: s.FeesKobo + transfers, CostsKobo: out.TotalKobo - out.ToKeepKobo + sold}
 	out.Profit.ProfitKobo = out.Profit.InKobo - out.Profit.FeesKobo - out.Profit.CostsKobo
 	return out, nil
 }

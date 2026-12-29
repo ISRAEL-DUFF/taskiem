@@ -195,6 +195,10 @@ void main() {
           sent.add('POST $p');
           return ok({'sale': 'S1', 'entry_id': 'E9'});
         }
+        if (req.method == 'POST' && p == '/v1/money/entries/E3/remove') {
+          sent.add('POST $p');
+          return ok({'entry_id': 'E3', 'removed': true});
+        }
         if (req.method != 'GET') return null;
         sent.add('GET $p ${req.url.query}');
         final q = req.url.queryParameters;
@@ -210,6 +214,11 @@ void main() {
         }
         if (p == '/v1/money/entries/P1') return ok({'revealed': false, 'entry': {..._paid[1], 'category': 'refund', 'recorded_at': '2026-11-24T20:26:00Z', 'source': 'event', 'history': [], 'counts': []}});
         if (p == '/v1/money/entries/E2') return ok({'revealed': false, 'entry': {..._first[1], 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'entered', 'history': [], 'counts': []}});
+        // An expense written down, until it is taken out.
+        if (p == '/v1/money/entries/E3') {
+          final out = sent.any((s) => s.startsWith('POST'));
+          return ok({'revealed': false, 'removable': !out, 'entry': {..._first[2], if (out) 'status': 'reversed', 'recorded_at': '2026-11-24T15:00:00Z', 'source': 'entered', 'history': [], 'counts': []}});
+        }
         // Matched to a sale, until it is undone.
         if (p == '/v1/money/entries/E9') {
           return ok({'revealed': false, 'entry': {..._first[1], 'to_match': false, 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'event', 'history': [], 'counts': [
@@ -431,6 +440,25 @@ void main() {
     expect(find.text('Sale S-7QX4KD waits for its money again'), findsOneWidget);
     expect(find.text('Sale S-7QX4KD'), findsNothing, reason: 'read again');
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('an expense with a slip in it: taken out after asking, then written again, put right', (t) async {
+    final sent = await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E3', now: () => _now), height: 1100);
+    await looks(t, 'transaction-expense');
+    await t.tap(find.text('Added by mistake? Take it out'));
+    await t.pumpAndSettle();
+    expect(find.text('Take this money out?'), findsOneWidget);
+    expect(sent.where((s) => s.startsWith('POST')), isEmpty);
+    await t.tap(find.text('Take it out'));
+    await settle(t);
+    expect(sent.where((s) => s.startsWith('POST')), ['POST /v1/money/entries/E3/remove']);
+    expect(find.text('Added by mistake? Take it out'), findsNothing);
+    await t.pump(const Duration(seconds: 5));
+    await looks(t, 'transaction-taken-out');
+    await t.tap(find.text('Write it again, put right'));
+    await settle(t);
+    expect(find.text('Cash and expenses'), findsOneWidget);
+    expect(find.text('3456'), findsOneWidget, reason: 'its amount, to put right');
   });
 
   testWidgets('one not matched yet: Match is its button, Share receipt in words at the foot', (t) async {

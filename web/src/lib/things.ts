@@ -324,7 +324,7 @@ export interface Spending {
   bought_to_keep_kobo: number;
   running_costs_kobo: number;
   labels: SpendingLabel[];
-  profit: { in_kobo: number; fees_kobo: number; costs_kobo: number; profit_kobo: number };
+  profit: { in_kobo: number; not_income_kobo?: number; refunds_kobo?: number; fees_kobo: number; costs_kobo: number; profit_kobo: number };
 }
 
 export const spendingPath = (p: Period) =>
@@ -339,8 +339,16 @@ export function spendingLine(l: SpendingLabel): string {
   return parts.join(" · ");
 }
 
-/** The labels' name, Not labelled for none. */
-export const spendingName = (l: SpendingLabel) => (l.label_id ? l.name : "Not labelled");
+/** The label's name, Not labelled for none; what Pay people paid for (Wages) has a name and no label. */
+export const spendingName = (l: SpendingLabel) => l.name || "Not labelled";
+
+/** What profit was worked out from, in words. */
+export function profitFrom(p: Spending["profit"]): string {
+  let s = `Money in ${naira(p.in_kobo)}, less fees ${naira(p.fees_kobo)} and costs ${naira(p.costs_kobo)}. Bought to keep is left out.`;
+  if (p.not_income_kobo) s += ` So is ${naira(p.not_income_kobo)} that came in but was not earned: loans, the owner's money, your own transfers and money to send back.`;
+  if (p.refunds_kobo) s += ` ${naira(p.refunds_kobo)} given back to customers is taken off money in.`;
+  return s;
+}
 
 /** Profit said plainly: "₦120,000 profit" or "₦30,000 loss". */
 export const profitWords = (kobo: number) =>

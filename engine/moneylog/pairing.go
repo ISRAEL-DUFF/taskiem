@@ -49,12 +49,11 @@ func (l *Log) pair(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel str
 	taken := map[uuid.UUID]bool{} // paired or asked about in this import
 	var plain []int
 	for i, e := range entries {
-		key := e.Key()
-		var exists bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries WHERE tenant_id = $1 AND entry_key = $2)
-			OR EXISTS (SELECT 1 FROM money_statement_waiting WHERE tenant_id = $1 AND entry_key = $2)`, tenant, key).Scan(&exists); err != nil {
+		key, exists, err := freeKey(ctx, tx, tenant, e.Key())
+		if err != nil {
 			return nil, err
 		}
+		entries[i].key = key
 		if exists || seen[key] {
 			plans[i].skip = true
 			continue
@@ -100,6 +99,27 @@ func (l *Log) pair(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel str
 		}
 	}
 	return plans, nil
+}
+
+// freeKey is the key a line is recorded under: its own, or, when the same
+// line was in the log and was taken out (UndoEnteredTx, UndoUploadTx), a
+// key of its own again, so the right file can follow a wrong one. taken:
+// the line is in the log, or waits.
+func freeKey(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, base string) (key string, taken bool, err error) {
+	for n := 0; ; n++ {
+		if key = base; n > 0 {
+			key = fmt.Sprintf("%s|again%d", base, n)
+		}
+		var found, out bool
+		if err := tx.QueryRow(ctx, `SELECT count(*) > 0, COALESCE(bool_and(x.out), false) FROM (
+				SELECT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id AND c.status = 'reversed' AND c.source = 'entered') AS out
+				  FROM money_entries e WHERE e.tenant_id = $1 AND e.entry_key = $2
+				UNION ALL
+				SELECT w.decision IS NOT DISTINCT FROM 'removed' OR w.entry_id IS NOT NULL AS out FROM money_statement_waiting w WHERE w.tenant_id = $1 AND w.entry_key = $2) x`,
+			tenant, key).Scan(&found, &out); err != nil || !found || !out {
+			return key, found, err
+		}
+	}
 }
 
 // entered lists the transfers entered by hand on channel within PairDays
@@ -154,8 +174,8 @@ type waitLine struct {
 // wait keeps a line for a person to decide, once.
 func (l *Log) wait(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel, by string, e Entry, candidates []uuid.UUID) error {
 	raw, _ := json.Marshal(waitLine{OccurredAt: *e.OccurredAt, AmountKobo: *e.AmountKobo, Reference: e.Reference, Description: clip(e.Description, 300)})
-	_, err := tx.Exec(ctx, `INSERT INTO money_statement_waiting (id, tenant_id, channel, entry_key, line, candidates, uploaded_by) VALUES ($1, $2, $3, $4, $5, $6, $7)
-		ON CONFLICT (tenant_id, entry_key) DO NOTHING`, uuid.New(), tenant, channel, e.Key(), raw, candidates, by)
+	_, err := tx.Exec(ctx, `INSERT INTO money_statement_waiting (id, tenant_id, channel, entry_key, line, candidates, uploaded_by, upload_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		ON CONFLICT (tenant_id, entry_key) DO NOTHING`, uuid.New(), tenant, channel, e.Key(), raw, candidates, by, e.UploadID)
 	return err
 }
 
@@ -234,8 +254,9 @@ func (l *Log) Decide(ctx context.Context, tenant, id uuid.UUID, same bool, entry
 		var channel, key string
 		var raw []byte
 		var cands []uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT channel, entry_key, line, candidates FROM money_statement_waiting WHERE tenant_id = $1 AND id = $2 AND decision IS NULL FOR UPDATE`,
-			tenant, id).Scan(&channel, &key, &raw, &cands)
+		var upload *uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT channel, entry_key, line, candidates, upload_id FROM money_statement_waiting WHERE tenant_id = $1 AND id = $2 AND decision IS NULL FOR UPDATE`,
+			tenant, id).Scan(&channel, &key, &raw, &cands, &upload)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNoWaiting
 		}
@@ -248,7 +269,7 @@ func (l *Log) Decide(ctx context.Context, tenant, id uuid.UUID, same bool, entry
 		}
 		amount, when := line.AmountKobo, line.OccurredAt
 		e := Entry{Direction: "in", Kind: "statement", Status: "settled", Channel: channel, Reference: line.Reference, AmountKobo: &amount,
-			OccurredAt: &when, Source: "upload", Description: line.Description, EnteredBy: by}
+			OccurredAt: &when, Source: "upload", Description: line.Description, EnteredBy: by, UploadID: upload, key: key}
 		decision := "different"
 		if same {
 			decision = "same"

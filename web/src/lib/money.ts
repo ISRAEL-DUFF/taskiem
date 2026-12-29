@@ -68,6 +68,8 @@ export interface StatementColumns {
   amount?: string;
   in?: string;
   out?: string;
+  /** The column that says DR or CR beside an amount with no sign. */
+  type?: string;
   reference?: string;
   balance?: string;
 }
@@ -90,7 +92,40 @@ export interface StatementAdded {
   paired?: number;
   /** Lines waiting for a person to say whether each is such a transfer. */
   waiting?: number;
+  /** Takes the lines out again (removeStatementPath). */
+  upload_id?: string;
+  /** How the file's lines were read. */
+  in_lines?: number;
+  out_lines?: number;
+  in_kobo?: number;
+  out_kobo?: number;
   columns: StatementColumns;
+}
+
+/** A statement uploaded (GET /v1/money/statements). */
+export interface StatementUpload {
+  id: string;
+  channel: string;
+  at: string;
+  lines: number;
+  in_kobo: number;
+  out_kobo: number;
+  taken_out: number;
+}
+
+export const removeStatementPath = (id: string) => `/v1/money/statements/${encodeURIComponent(id)}/remove`;
+export const removeEntryPath = (id: string) => `/v1/money/entries/${encodeURIComponent(id)}/remove`;
+
+/** What an upload holds: "30 lines: ₦500,000 in, ₦120,000 out". */
+export function uploadWords(u: StatementUpload): string {
+  const of = `${lines(u.lines)}: ${naira(u.in_kobo)} in, ${naira(u.out_kobo)} out`;
+  if (u.taken_out >= u.lines) return `${of}. Taken out`;
+  return u.taken_out ? `${of}. ${u.taken_out} taken out, ${u.lines - u.taken_out} still counted` : of;
+}
+
+/** What taking a statement out did. */
+export function takenOutLine(r: { taken_out: number; kept: number }): string {
+  return `${lines(r.taken_out)} taken out.` + (r.kept ? ` ${lines(r.kept)} ${r.kept === 1 ? "stays" : "stay"}: ${r.kept === 1 ? "it counts" : "they count"} for an invoice, an order or a sale, or ${r.kept === 1 ? "confirms" : "confirm"} money written down by hand.` : "");
 }
 
 /** A transfer entered by hand that a waiting statement line may be. */
@@ -316,16 +351,19 @@ export interface ColumnsForm {
   /** One signed amount column, or money in and money out in two. */
   split: boolean;
   amount: string;
+  /** Beside one amount column: the column that says DR or CR. */
+  type: string;
   in: string;
   out: string;
   reference: string;
   balance: string;
 }
 
-const GUESS: Record<"date" | "description" | "amount" | "in" | "out" | "reference" | "balance", RegExp[]> = {
+const GUESS: Record<"date" | "description" | "amount" | "type" | "in" | "out" | "reference" | "balance", RegExp[]> = {
   date: [/^(trans(action)?\.? ?)?date$/, /^(posting|post|value|txn) date$/, /date/],
   description: [/^description$/, /narration|narrative|remarks?|details|particulars|description/],
   amount: [/^amount$/, /^(transaction |txn )?amount( \(ngn\)| ngn)?$/],
+  type: [/^(dr ?\/ ?cr|cr ?\/ ?dr|d\/c|c\/d|debit ?\/ ?credit|credit ?\/ ?debit)$/],
   in: [/^(money in|credit|credits|cr|deposit|deposits|lodgement|lodgements|paid in|inflow)( \(ngn\)| amount)?$/, /credit|money in|deposit|inflow/],
   out: [/^(money out|debit|debits|dr|withdrawal|withdrawals|paid out|outflow)( \(ngn\)| amount)?$/, /debit|money out|withdrawal|outflow/],
   reference: [/^(reference|ref|ref\.? ?no\.?|reference number|transaction reference|session id)$/, /ref/],
@@ -361,6 +399,7 @@ export function columnsForm(headers: string[], saved?: StatementColumns | null):
   // A saved split stays split; otherwise one amount column wins over two.
   const savedSplit = !!saved && !saved.amount && !!(saved.in || saved.out);
   const amount = savedSplit ? "" : pick("amount");
+  const type = amount ? pick("type") : "";
   let inCol = "";
   let outCol = "";
   if (!amount) {
@@ -368,7 +407,7 @@ export function columnsForm(headers: string[], saved?: StatementColumns | null):
     outCol = pick("out");
   }
   const split = !amount && !!(inCol || outCol);
-  return { date, description, split, amount, in: inCol, out: outCol, reference, balance };
+  return { date, description, split, amount, type, in: inCol, out: outCol, reference, balance };
 }
 
 /** Why the matching will not do, or null. */
@@ -379,7 +418,7 @@ export function columnsProblem(f: ColumnsForm): string | null {
     if (!f.in) return "Choose the column with money in.";
     if (!f.out) return "Choose the column with money out.";
   } else if (!f.amount) return "Choose the column with the amount.";
-  const used = [f.date, f.description, ...(f.split ? [f.in, f.out] : [f.amount]), f.reference, f.balance].filter(Boolean);
+  const used = [f.date, f.description, ...(f.split ? [f.in, f.out] : [f.amount, f.type]), f.reference, f.balance].filter(Boolean);
   if (new Set(used).size !== used.length) return "Each column can be used for one thing only.";
   return null;
 }
@@ -390,7 +429,10 @@ export function columnsRequest(f: ColumnsForm): StatementColumns {
   if (f.split) {
     c.in = f.in;
     c.out = f.out;
-  } else c.amount = f.amount;
+  } else {
+    c.amount = f.amount;
+    if (f.type) c.type = f.type;
+  }
   if (f.reference) c.reference = f.reference;
   if (f.balance) c.balance = f.balance;
   return c;
@@ -425,10 +467,13 @@ export function statementRefusal(status: number, body: Record<string, unknown> |
 const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
 /** What an upload did, in words. */
-export function addedLine(r: Pick<StatementAdded, "added" | "skipped" | "paired" | "waiting">): string {
+export function addedLine(r: Pick<StatementAdded, "added" | "skipped" | "paired" | "waiting" | "in_lines" | "out_lines" | "in_kobo" | "out_kobo">): string {
   let s = `Added ${lines(r.added)}, skipped ${r.skipped} already in the log.`;
   if (r.paired) s += ` ${lines(r.paired)} confirmed ${r.paired === 1 ? "a transfer" : "transfers"} entered by hand.`;
   if (r.waiting) s += ` ${lines(r.waiting)} ${r.waiting === 1 ? "waits" : "wait"} for you below.`;
+  // Read the wrong way round, a file shows it here.
+  if (r.in_lines !== undefined && r.out_lines !== undefined)
+    s += ` The file has ${r.in_lines ? `${naira(r.in_kobo ?? 0)} coming in (${lines(r.in_lines)})` : "no money coming in"} and ${r.out_lines ? `${naira(r.out_kobo ?? 0)} going out (${lines(r.out_lines)})` : "none going out"}.`;
   return s;
 }
 
@@ -459,6 +504,20 @@ export function today(now = new Date()): string {
 }
 
 export const emptyEntry = (now = new Date()): EntryForm => ({ kind: "expense", amount: "", date: today(now), description: "", vendor: "", category: "", channel: "" });
+
+/** Money taken out because it was wrong, as the form again, to put right. */
+export function entryAgain(m: { kind: string; direction: string; amount_kobo?: number; when: string; description?: string; vendor?: string; category?: string; channel?: string }): EntryForm | null {
+  if (m.kind !== "expense" && m.kind !== "cash") return null;
+  return {
+    kind: m.kind === "expense" ? "expense" : m.direction === "in" ? "cash_in" : "cash_out",
+    amount: m.amount_kobo ? koboInput(m.amount_kobo) : "",
+    date: today(new Date(m.when)),
+    description: m.description ?? "",
+    vendor: m.vendor ?? "",
+    category: m.category ?? "",
+    channel: m.channel && m.channel !== "cash" ? m.channel : "",
+  };
+}
 
 export const ENTRY_LIMITS = { description: 300, vendor: 120, category: 60 } as const;
 

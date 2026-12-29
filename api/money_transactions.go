@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/matching"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/moneyreport"
 	"github.com/israel-duff/taskiem/engine/pii"
 )
@@ -130,6 +131,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	var d moneyreport.Detail
 	var payer, account string
 	var explained []matching.Explanation
+	var removable bool
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var found bool
 		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id, payeesFor(principalFrom(r.Context()))); err != nil {
@@ -137,6 +139,9 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 		}
 		if !found {
 			return pgx.ErrNoRows
+		}
+		if removable, err = moneylog.Removable(r.Context(), tx, tenant, d.MovementID); err != nil {
+			return err
 		}
 		// What it was, when someone said it was not for an invoice.
 		if explained, err = matching.ExplanationsOf(r.Context(), tx, tenant, d.MovementID); err != nil {
@@ -167,7 +172,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		payer, account = maskName(payer), maskAccount(account)
 	}
-	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal}
+	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal, "removable": removable}
 	if payer != "" {
 		out["payer"] = payer
 	}

@@ -55,7 +55,8 @@ Widget _spendingKey(BuildContext context, MoneySpending s) {
 }
 
 Widget _labelRow(BuildContext context, MoneySpendingLabelsItem l) {
-  final none = l.labelId == null;
+  // What Pay people paid for (Wages) has a name, and no label of its own.
+  final none = l.labelId == null && (l.name.isEmpty || l.name == 'Not labelled');
   return TkListRow(
     title: none ? 'Not labelled' : l.name,
     // A label is a grey tag, never letters that look like a person (the
@@ -195,7 +196,8 @@ class _SpendingPageState extends State<SpendingPage> {
       labelInk: loss ? TkPine.late : null,
       end: 'Bought to keep left out',
       kobo: p.profitKobo,
-      sub: '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}',
+      sub: '${naira(p.inKobo)} in, less ${naira(p.costsKobo)} spent${p.feesKobo > 0 ? ' and ${naira(p.feesKobo)} in fees' : ''}'
+          '${(p.notIncomeKobo ?? 0) > 0 ? '. ${naira(p.notIncomeKobo!)} not earned (loans, your own money) left out' : ''}',
       semanticsLabel: '${loss ? 'Loss' : 'Profit'}: ${naira(p.profitKobo)}',
       children: [
         if (s.totalKobo > 0)

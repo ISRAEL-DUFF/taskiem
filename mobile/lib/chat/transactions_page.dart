@@ -19,7 +19,7 @@ import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show GetMoneyEntryResponse, GetMoneyEntryResponseEntryCountsItem, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
+import '../api/api.g.dart' show GetMoneyEntryResponse, GetMoneyEntryResponseEntry, GetMoneyEntryResponseEntryCountsItem, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
@@ -31,6 +31,7 @@ import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkFactLines, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_pages.dart' show TkSoftCta;
 import '../kit/open_pay.dart' show TkTaskRing;
 import '../kit/open_stock.dart' show TkTwoFields;
 import '../kit/page.dart' show TkPageScreen;
@@ -44,7 +45,7 @@ import 'groups.dart' show askSure, pickOneOf;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
 import 'money_in.dart' show WhatItWasSection, offerStopRule, showExplainSheet, undoExplanation;
-import 'money_page.dart' show Period, lagosDate, periodFor, periodProblem, periodWords;
+import 'money_page.dart' show MoneyEntriesPage, Period, lagosDate, periodFor, periodProblem, periodWords;
 import 'money_sheets.dart' show dateLabel;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'words.dart' show CardTone, listTime, naira;
@@ -1067,6 +1068,54 @@ class _TransactionState extends State<_Transaction> {
     await _load();
   }
 
+  /// Money a person added by mistake: a slip in the amount, a wrong file.
+  Future<void> _takeOut(GetMoneyEntryResponseEntry d) async {
+    final yes = await askSure(
+      context,
+      title: 'Take this money out?',
+      sum: ('Added by mistake', naira(d.amountKobo ?? 0)),
+      body: 'It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.',
+      ok: 'Take it out',
+      icon: 'undo',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    try {
+      await _page.auth.transport.send('POST', '/v1/money/entries/${Uri.encodeComponent(_page.id)}/remove', body: const {});
+      if (mounted) {
+        setState(() => _again = d.kind == 'expense' || d.kind == 'cash' ? d : null);
+        showTkToast(context, 'Taken out. It counts in no figure any more');
+      }
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
+
+  /// What was taken out here, to write again, put right.
+  GetMoneyEntryResponseEntry? _again;
+
+  void _writeAgain(GetMoneyEntryResponseEntry d) {
+    final day = d.when.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    _push(
+      context,
+      MoneyEntriesPage(
+        auth: _page.auth,
+        now: _page.now,
+        again: (
+          kind: d.kind == 'expense' ? 'expense' : (d.direction == 'in' ? 'cash_in' : 'cash_out'),
+          amountKobo: d.amountKobo ?? 0,
+          day: '${day.year}-${two(day.month)}-${two(day.day)}',
+          description: d.description ?? '',
+          vendor: d.vendor ?? '',
+          category: d.category ?? '',
+          channel: d.channel == 'cash' ? '' : d.channel ?? '',
+        ),
+      ),
+    );
+  }
+
   void _openPayout(String id) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: _page.auth, id: id, now: _page.now)));
 
   Future<void> _copy(String ref) async {
@@ -1252,6 +1301,9 @@ class _TransactionState extends State<_Transaction> {
               const TkOpenLine(dashed: true),
             ],
           ),
+        if (d != null && _again != null) tkOnLine(TkSoftCta(label: 'Write it again, put right', icon: 'b-plus', onTap: () => _writeAgain(_again!))),
+        if (d != null && a?.removable == true && manage && !_page.auth.isYou)
+          Center(child: TkTextButton(label: 'Added by mistake? Take it out', onTap: () => _takeOut(d))),
         // What it was, said of money not for an invoice, with Undo; What it
         // paid for stands for matched money, both when it is split.
         if (d != null && !_page.auth.isYou && explained.isNotEmpty)

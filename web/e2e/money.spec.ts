@@ -75,13 +75,13 @@ test("a statement in a bank's own columns is matched once, then uploaded again w
   await match.getByRole("combobox", { name: /^Date/ }).selectOption("Trans Date");
   await axeBoth(page, "/money/statements (matching columns)");
   await page.getByRole("button", { name: "Upload statement" }).click();
-  await expect(page.getByTestId("statement-status")).toHaveText("Added 3 lines, skipped 0 already in the log.");
+  await expect(page.getByTestId("statement-status")).toContainText("Added 3 lines, skipped 0 already in the log.");
   await expect(page.getByTestId("column-match")).toHaveCount(0);
 
   // The matching is remembered for the account: the same file again adds nothing.
   await page.getByLabel("Statement file (CSV)").setInputFiles(file("statement.csv", BANK_CSV));
   await page.getByRole("button", { name: "Upload statement" }).click();
-  await expect(page.getByTestId("statement-status")).toHaveText("Added 0 lines, skipped 3 already in the log.");
+  await expect(page.getByTestId("statement-status")).toContainText("Added 0 lines, skipped 3 already in the log.");
   const saved = await (await page.request.get(`/v1/money/statement-format?channel=${encodeURIComponent(channel)}`)).json();
   expect(saved.columns).toMatchObject({ date: "Trans Date", description: "Narration", in: "Credit", out: "Debit" });
 
@@ -89,7 +89,7 @@ test("a statement in a bank's own columns is matched once, then uploaded again w
   await page.getByRole("combobox", { name: /^Account/ }).fill(`access/e2e-${randomUUID().slice(0, 8)}`);
   await page.getByLabel("Statement file (CSV)").setInputFiles(file("common.csv", "date,description,amount\n2026-10-01,Sale,5000\n2026-10-02,Bank charge,-52.50\n"));
   await page.getByRole("button", { name: "Upload statement" }).click();
-  await expect(page.getByTestId("statement-status")).toHaveText("Added 2 lines, skipped 0 already in the log.");
+  await expect(page.getByTestId("statement-status")).toContainText("Added 2 lines, skipped 0 already in the log.");
   await expect(page.getByTestId("column-match")).toHaveCount(0);
 
   // A file with lines Taskiem cannot read adds nothing and says which lines.
@@ -99,6 +99,51 @@ test("a statement in a bank's own columns is matched once, then uploaded again w
   await expect(refusal).toContainText("nothing was added");
   await expect(refusal.getByRole("list", { name: "Lines that cannot be read" })).toContainText(/Line 3: the date "yesterday"/);
   await axeBoth(page, "/money/statements (lines that cannot be read)");
+});
+
+test("a statement that says DR and CR in a column of its own is read rightly, and taken out", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/money/statements");
+  const channel = `uba/e2e-${randomUUID().slice(0, 8)}`;
+  await page.getByRole("combobox", { name: /^Account/ }).fill(channel);
+  await page.getByLabel("Statement file (CSV)").setInputFiles(
+    file("drcr.csv", "Date,Narration,Amount,DR/CR\n01/10/2026,TRF FROM ADA,\"25,000.00\",CR\n02/10/2026,Diesel,\"12,000.00\",DR\n"),
+  );
+  await page.getByRole("button", { name: "Upload statement" }).click();
+  const match = page.getByTestId("column-match");
+  await expect(match.getByRole("combobox", { name: /^DR or CR/ })).toHaveValue("DR/CR");
+  await page.getByRole("button", { name: "Upload statement" }).click();
+  await expect(page.getByTestId("statement-status")).toContainText("The file has ₦25,000 coming in (1 line) and ₦12,000 going out (1 line).");
+  const up = page.getByTestId("statement-upload").filter({ hasText: channel });
+  await expect(up).toContainText("2 lines: ₦25,000 in, ₦12,000 out");
+  await axeBoth(page, "/money/statements (uploaded)");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/uploads.png`, fullPage: true });
+  await up.getByRole("button", { name: /^Take out/ }).click();
+  await page.getByRole("button", { name: "Take it out" }).click();
+  await expect(page.getByTestId("statement-status")).toContainText("2 lines taken out.");
+  await expect(up).toContainText("Taken out");
+  await expect(up.getByRole("button")).toHaveCount(0);
+});
+
+test("an expense with a slip in it is taken out, and written again", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/money/entries");
+  await page.getByLabel("Amount (₦)").fill("120,000");
+  await page.getByLabel("Description").fill("Diesel, a zero too many");
+  await page.getByRole("button", { name: "Add to the money log" }).click();
+  await page.getByRole("link", { name: "See it, or take it out" }).click();
+  await axeBoth(page, "/money/transactions/{id} (added by hand)");
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tx.png`, fullPage: true });
+  await page.getByTestId("tx-take-out").click();
+  await page.getByRole("button", { name: "Take it out", exact: true }).click();
+  await expect(page.getByTestId("tx-status")).toContainText("Taken out.");
+  await expect(page.getByTestId("tx-take-out")).toHaveCount(0);
+  await page.getByRole("button", { name: "Write it again, put right" }).click();
+  await expect(page.getByLabel("Amount (₦)")).toHaveValue("120000");
+  await expect(page.getByLabel("Description")).toHaveValue("Diesel, a zero too many");
+  await page.getByLabel("Amount (₦)").fill("12000");
+  await page.getByRole("button", { name: "Add to the money log" }).click();
+  await expect(page.getByTestId("entry-status")).toContainText("Expense of ₦12,000 added to the money log.");
 });
 
 test("an expense is entered once, and a fee rate is set", async ({ page }) => {
@@ -112,7 +157,7 @@ test("an expense is entered once, and a fee rate is set", async ({ page }) => {
   await page.getByLabel("Vendor (optional)").fill("Total");
   await page.getByLabel("Category (optional)").fill("Fuel");
   await page.getByRole("button", { name: "Add to the money log" }).click();
-  await expect(page.getByTestId("entry-status")).toHaveText("Expense of ₦12,000 added to the money log.");
+  await expect(page.getByTestId("entry-status")).toContainText("Expense of ₦12,000 added to the money log.");
   await expect(page.getByLabel("Amount (₦)")).toHaveValue("");
   const n = sql("SELECT count(*) FROM money_entries WHERE kind = 'expense' AND vendor = 'Total' AND category = 'fuel' AND amount_kobo = 1200000 AND direction = 'out'");
   expect(Number(n)).toBeGreaterThanOrEqual(1);

@@ -105,7 +105,7 @@ func spendingCardOf(period string, sp moneyreport.Spending) spendingCard {
 			continue
 		}
 		name := l.Name
-		if l.LabelID == nil || name == "" {
+		if name == "" {
 			name = "Not labelled"
 		}
 		if len(c.Labels) < spendingTop {

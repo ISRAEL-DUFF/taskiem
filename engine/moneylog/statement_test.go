@@ -33,6 +33,30 @@ func TestParseStatement(t *testing.T) {
 	if err != nil || len(lines) != 2 || lines[0].AmountKobo != 10000000 || lines[1].AmountKobo != -1200000 {
 		t.Fatalf("own columns: %v %+v", err, lines)
 	}
+	// DR and CR in a column of their own, beside amounts with no sign: read
+	// by it, whether the column was named or not.
+	drcr := "date,description,amount,type,balance\n2026-10-20,TRF FROM ADA,25000,CR,25000\n2026-10-21,DIESEL,12000,DR,13000\n2026-10-22,POS CHARGE,50,Debit,12950\n"
+	for _, c := range []StatementFormat{{}, {Date: "date", Description: "description", Amount: "amount", Type: "type"}} {
+		lines, err = ParseStatement(strings.NewReader(drcr), c)
+		if err != nil || len(lines) != 3 || lines[0].AmountKobo != 2500000 || lines[1].AmountKobo != -1200000 || lines[2].AmountKobo != -5000 {
+			t.Fatalf("DR and CR apart: %v %+v", err, lines)
+		}
+	}
+	// A column that is not DR or CR on every line is not one; amounts with
+	// a sign say it themselves; and a column named must say it.
+	for file, want := range map[string]int64{
+		"date,description,amount,class\n2026-10-20,x,5,D\n2026-10-21,y,6,misc\n":  600,
+		"date,description,amount,class\n2026-10-20,x,-5,C\n2026-10-21,y,-6,C\n":   -600,
+		"date,description,amount,side\n2026-10-20,x,5 CR,D\n2026-10-21,y,6 DR,D\n": -600,
+	} {
+		if lines, err := ParseStatement(strings.NewReader(file), StatementFormat{}); err != nil || lines[1].AmountKobo != want {
+			t.Errorf("%q: %v %+v", file, err, lines)
+		}
+	}
+	var side *StatementError
+	if _, err := ParseStatement(strings.NewReader("date,description,amount,side\n2026-10-20,x,5,maybe\n"), StatementFormat{Date: "date", Description: "description", Amount: "amount", Type: "side"}); !errors.As(err, &side) || len(side.Problems) != 1 {
+		t.Errorf("neither DR nor CR: %v", err)
+	}
 	// Missing columns and bad lines refuse the whole file.
 	var se *StatementError
 	if _, err := ParseStatement(strings.NewReader("when,what,how much\n2026-10-20,x,1\n"), StatementFormat{}); !errors.As(err, &se) || len(se.Missing) != 3 {

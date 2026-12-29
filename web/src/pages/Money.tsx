@@ -3,10 +3,11 @@ import { thingsOnly } from "../lib/things";
 import { useId, useMemo, useState } from "react";
 import { ReceiveMoneyCard } from "./ReceiveMoney";
 import { SavedFill } from "./SavedFill";
-import { Link, NavLink, Navigate, useSearchParams } from "react-router-dom";
+import { useConfirm } from "./ConfirmSheet";
+import { Link, NavLink, Navigate, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyParts";
 import { LastPayoutLine } from "./MoneyPayouts";
@@ -73,6 +74,10 @@ import {
   reopenedLine,
   moneyAccess,
   onlyOptionalMissing,
+  removeStatementPath,
+  takenOutLine,
+  uploadWords,
+  type StatementUpload,
   rateWords,
   statementFormatPath,
   statementRefusal,
@@ -779,6 +784,7 @@ const FIELDS: { key: keyof ColumnsForm; label: string; optional?: boolean; split
   { key: "date", label: "Date" },
   { key: "description", label: "Description" },
   { key: "amount", label: "Amount", split: false },
+  { key: "type", label: "DR or CR", split: false, optional: true },
   { key: "in", label: "Money in", split: true },
   { key: "out", label: "Money out", split: true },
   { key: "reference", label: "Reference", optional: true },
@@ -824,8 +830,10 @@ export function MoneyStatements() {
   const refusalOf = (e: unknown) => (e instanceof ApiError ? statementRefusal(e.status, e.body, e.message) : null);
 
   const waiting = useLoad(() => get<{ lines: WaitingLine[] | null }>(WAITING_PATH).catch(() => ({ lines: [] })), []);
+  const uploads = useLoad(() => get<{ statements: StatementUpload[] | null }>(STATEMENTS_PATH).catch(() => ({ statements: [] })), []);
   const done = (r: StatementAdded) => {
     setSaid(addedLine(r));
+    uploads.reload();
     if (r.waiting) waiting.reload();
     setCols(null);
     setHeaders(null);
@@ -924,7 +932,7 @@ export function MoneyStatements() {
               <legend>Amounts</legend>
               <label className="row">
                 <input type="radio" name="amount-mode" checked={!cols.split} onChange={() => setCols({ ...cols, split: false })} />
-                <span>One column, money out negative</span>
+                <span>One column: money out has a minus sign, or DR beside it</span>
               </label>
               <label className="row">
                 <input type="radio" name="amount-mode" checked={cols.split} onChange={() => setCols({ ...cols, split: true })} />
@@ -975,7 +983,48 @@ export function MoneyStatements() {
           )}
         </div>
       </form>
+      <Uploads
+        list={uploads.data?.statements ?? []}
+        onTakenOut={(line) => {
+          setSaid(line);
+          uploads.reload();
+          waiting.reload();
+        }}
+      />
     </>
+  );
+}
+
+/** The statements uploaded last (GET /v1/money/statements), each taken out whole: the wrong file, or one read the wrong way round. */
+function Uploads({ list, onTakenOut }: { list: StatementUpload[]; onTakenOut: (line: string) => void }) {
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  if (list.length === 0) return null;
+  const takeOut = async (u: StatementUpload) =>
+    (await confirm({
+      title: "Take this statement out?",
+      body: `Its ${counted(u.lines - u.taken_out, "line", "lines")} for ${u.channel} count in no figure any more, but those matched to an invoice, an order or a sale stay. You can upload the right file after.`,
+      ok: "Take it out",
+      cancel: "Keep it",
+    })) && act.run(async () => onTakenOut(takenOutLine(await plainly(post<{ taken_out: number; kept: number }>(removeStatementPath(u.id), {})))), false);
+  return (
+    <section className="card" aria-labelledby="uploads-h" data-testid="statement-uploads">
+      <h2 id="uploads-h">Statements you uploaded</h2>
+      <p className="hint">Uploaded the wrong file, or money out came in as money in? Take the statement out, then upload it again.</p>
+      <ErrorBox error={act.error} />
+      {node}
+      <Items label="Statements you uploaded">
+        {list.map((u) => (
+          <Row key={u.id} icon="file" title={`${u.channel}, ${fmtTime(u.at)}`} sub={<span className="sub">{uploadWords(u)}</span>} testid="statement-upload">
+            {u.taken_out < u.lines && (
+              <button type="button" className="small" disabled={act.busy} aria-label={`Take out the statement of ${u.channel}, ${fmtTime(u.at)}`} onClick={() => void takeOut(u)}>
+                Take out
+              </button>
+            )}
+          </Row>
+        ))}
+      </Items>
+    </section>
   );
 }
 
@@ -1030,7 +1079,10 @@ export function MoneyEntries() {
   const manage = moneyAccess(can).manage;
   const channels = useKnownChannels();
   const listId = useId();
-  const [form, setForm] = useState<EntryForm>(() => emptyEntry());
+  // Money taken out because it was wrong comes back here to be put right.
+  const again = (useLocation().state as { again?: EntryForm } | null)?.again;
+  const [form, setForm] = useState<EntryForm>(() => again ?? emptyEntry());
+  const [added, setAdded] = useState("");
   // One key per form: sending it again (a double click, a retry) adds nothing twice.
   const [key, setKey] = useState(newRequestKey);
   const [tried, setTried] = useState(false);
@@ -1051,7 +1103,11 @@ export function MoneyEntries() {
       <PageHeader title="Cash and expenses" description="Money that moves without a connection Taskiem hears from: cash taken and paid out, and what the business spends. Each entry is added to the money log under your name." />
       <MoneyTabs />
       <div role="status" data-testid="entry-status">
-        {said && <div className="notice">{said}</div>}
+        {said && (
+          <div className="notice">
+            {said} {added && <Link to={`/money/transactions/${encodeURIComponent(added)}`}>See it, or take it out</Link>}
+          </div>
+        )}
       </div>
       <form
         className="card"
@@ -1063,6 +1119,7 @@ export function MoneyEntries() {
           void act.run(async () => {
             const r = await plainly(postOnce<{ entry_id: string; created: boolean }>(ENTRIES_PATH, key, entryRequest(form)));
             setSaid(enteredLine(form, r.created));
+            setAdded(r.entry_id);
             setForm({ ...emptyEntry(), kind: form.kind, channel: form.channel });
             setKey(newRequestKey());
             setTried(false);

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -24,13 +25,16 @@ import (
 
 // StatementFormat names a file's columns for each field of the common format.
 // Amount is signed (money in positive); a file with separate columns for
-// money in and money out names In and Out instead.
+// money in and money out names In and Out instead, and one with DR or CR in
+// a column of its own beside unsigned amounts names Type (found by itself
+// when no column is named: typeColumn).
 type StatementFormat struct {
 	Date        string `json:"date"`
 	Description string `json:"description"`
 	Amount      string `json:"amount,omitempty"`
 	In          string `json:"in,omitempty"`
 	Out         string `json:"out,omitempty"`
+	Type        string `json:"type,omitempty"`
 	Reference   string `json:"reference,omitempty"`
 	Balance     string `json:"balance,omitempty"`
 }
@@ -104,12 +108,12 @@ func ParseStatement(r io.Reader, cols StatementFormat) ([]Line, error) {
 		}
 		return -2
 	}
-	date, desc, amount, in, out, ref := idx(cols.Date), idx(cols.Description), idx(cols.Amount), idx(cols.In), idx(cols.Out), idx(cols.Reference)
+	date, desc, amount, in, out, ref, kind := idx(cols.Date), idx(cols.Description), idx(cols.Amount), idx(cols.In), idx(cols.Out), idx(cols.Reference), idx(cols.Type)
 	if common && ref == -2 {
 		ref = -1 // the common format's reference is optional
 	}
 	var missing []string
-	for name, i := range map[string]int{cols.Date: date, cols.Description: desc, cols.Amount: amount, cols.In: in, cols.Out: out, cols.Reference: ref} {
+	for name, i := range map[string]int{cols.Date: date, cols.Description: desc, cols.Amount: amount, cols.In: in, cols.Out: out, cols.Reference: ref, cols.Type: kind} {
 		if i == -2 {
 			missing = append(missing, name)
 		}
@@ -128,20 +132,35 @@ func ParseStatement(r io.Reader, cols StatementFormat) ([]Line, error) {
 	if len(missing) > 0 {
 		return nil, &StatementError{Missing: missing, Message: "the file has no column " + strings.Join(quoteAll(missing), ", ") + "; match its columns to the common format"}
 	}
-	var lines []Line
-	var problems []Problem
-	row := 1
+	var recs [][]string // the lines, nil where one is not a CSV line
 	for {
 		rec, err := cr.Read()
 		if errors.Is(err, io.EOF) {
 			break
 		}
-		row++
 		if err != nil {
+			rec = nil
+		} else if rec == nil || blank(rec) {
+			rec = []string{}
+		}
+		recs = append(recs, rec)
+		if len(recs) > MaxStatementLines*2 {
+			return nil, &StatementError{Message: fmt.Sprintf("the file has more than %d lines; upload it in parts", MaxStatementLines)}
+		}
+	}
+	if cols.Type == "" && amount >= 0 {
+		kind = typeColumn(recs, len(header), amount, []int{date, desc, amount, ref})
+	}
+	var lines []Line
+	var problems []Problem
+	row := 1
+	for _, rec := range recs {
+		row++
+		if rec == nil {
 			problems = append(problems, Problem{Row: row, Why: "not a CSV line"})
 			continue
 		}
-		if blank(rec) {
+		if len(rec) == 0 {
 			continue
 		}
 		if len(lines) >= MaxStatementLines {
@@ -166,6 +185,16 @@ func ParseStatement(r io.Reader, cols StatementFormat) ([]Line, error) {
 			if !ok {
 				problems = append(problems, Problem{Row: row, Why: fmt.Sprintf("the amount %q is not a number of naira", get(amount))})
 				continue
+			}
+			if kind >= 0 {
+				out, ok := drCr(get(kind))
+				if !ok {
+					problems = append(problems, Problem{Row: row, Why: fmt.Sprintf("%q says neither DR (money out) nor CR (money in)", get(kind))})
+					continue
+				}
+				if k = abs(k); out {
+					k = -k
+				}
 			}
 			l.AmountKobo = k
 		default:
@@ -200,6 +229,53 @@ func ParseStatement(r io.Reader, cols StatementFormat) ([]Line, error) {
 		return nil, &StatementError{Message: "the file has no lines under its header"}
 	}
 	return lines, nil
+}
+
+// drCr reads what a statement's DR/CR column says of a line: out for a
+// debit (money out of the account).
+func drCr(s string) (out, ok bool) {
+	switch strings.ToUpper(strings.Trim(strings.TrimSpace(s), ".()")) {
+	case "DR", "D", "DEBIT", "DB":
+		return true, true
+	case "CR", "C", "CREDIT":
+		return false, true
+	}
+	return false, false
+}
+
+// typeColumn finds the column that says DR or CR on every line, in a file
+// whose amounts say no direction themselves: read without it, all the
+// money out would be money in. -1 when there is none; used are the columns
+// that hold something else.
+func typeColumn(recs [][]string, columns, amount int, used []int) int {
+	at := func(rec []string, i int) string {
+		if i < len(rec) {
+			return strings.TrimSpace(rec[i])
+		}
+		return ""
+	}
+	for i := range columns {
+		n := 0
+		fits := !slices.Contains(used, i)
+		for _, rec := range recs {
+			if !fits {
+				break
+			}
+			if len(rec) == 0 {
+				continue
+			}
+			a := strings.ToUpper(at(rec, amount))
+			if k, ok := parseKobo(a); ok && (k < 0 || strings.HasSuffix(a, "CR") || strings.HasSuffix(a, "DR")) {
+				return -1 // the amounts say it
+			}
+			_, fits = drCr(at(rec, i))
+			n++
+		}
+		if fits && n > 0 {
+			return i
+		}
+	}
+	return -1
 }
 
 func quoteAll(s []string) []string {
@@ -305,6 +381,13 @@ type Imported struct {
 	// to say whether they are one.
 	Paired  int `json:"paired"`
 	Waiting int `json:"waiting"`
+	// UploadID takes the lines added out again (UndoUploadTx). The lines
+	// read as money in and out: a file read the wrong way round shows.
+	UploadID uuid.UUID `json:"upload_id"`
+	InLines  int       `json:"in_lines"`
+	OutLines int       `json:"out_lines"`
+	InKobo   int64     `json:"in_kobo"`
+	OutKobo  int64     `json:"out_kobo"`
 }
 
 // ImportStatement adds a statement's lines to the log as statement
@@ -315,17 +398,22 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 	if !channelRe.MatchString(channel) {
 		return Imported{}, fmt.Errorf("%w: name the account the statement is for, such as gtbank/current", ErrInvalid)
 	}
-	var out Imported
+	out := Imported{UploadID: uuid.New()}
 	err := db.InTenantTx(ctx, l.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		entries := make([]Entry, 0, len(lines))
 		for _, ln := range lines {
 			amount, dir := ln.AmountKobo, "in"
 			if amount < 0 {
 				amount, dir = -amount, "out"
+				out.OutLines++
+				out.OutKobo += amount
+			} else {
+				out.InLines++
+				out.InKobo += amount
 			}
 			d := ln.Date
 			e := Entry{Direction: dir, Kind: "statement", Status: "settled", Channel: channel, Reference: ln.Reference, AmountKobo: &amount,
-				OccurredAt: &d, Source: "upload", Description: ln.Description, EnteredBy: by}
+				OccurredAt: &d, Source: "upload", Description: ln.Description, EnteredBy: by, UploadID: &out.UploadID}
 			if e.Reference == "" {
 				// The key needs something: the line's own words.
 				e.Reference = clip(ln.Description, 200)

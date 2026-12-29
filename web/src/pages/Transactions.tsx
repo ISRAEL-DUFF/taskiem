@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post } from "../api";
 import { useConfirm } from "./ConfirmSheet";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
-import { periodWords } from "../lib/money";
+import { entryAgain, periodWords, removeEntryPath } from "../lib/money";
 import {
   DIRECTIONS,
   MATCHED,
@@ -339,8 +339,25 @@ export function MoneyTransaction() {
       await post(`/v1/money/sales/${encodeURIComponent(c.id)}/undo`, {});
       one.reload();
     }, `Sale ${c.number} waits for its money again`);
+  const go = useNavigate();
+  const [again, setAgain] = useState(false);
   const a = one.data;
   const m = a?.entry;
+  // Money someone added by mistake: a slip in the amount, the wrong file.
+  const takeOut = async () =>
+    m &&
+    (await confirm({
+      title: `Take out ${naira(m.amount_kobo ?? 0)}?`,
+      body: "It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.",
+      ok: "Take it out",
+      cancel: "Keep it",
+    })) &&
+    undoing.run(async () => {
+      await post(removeEntryPath(m.id), {});
+      setAgain(!!entryAgain(m));
+      setSaid("Taken out. It counts in no figure any more.");
+      one.reload();
+    }, false);
   const hero = m ? txHero(m) : undefined;
   const who = a?.payer || m?.vendor || "";
   return (
@@ -376,6 +393,13 @@ export function MoneyTransaction() {
           <div role="status" data-testid="tx-status">
             {said && <div className="notice">{said}</div>}
           </div>
+          {again && (
+            <p className="toolbar">
+              <button type="button" className="primary" onClick={() => go("/money/entries", { state: { again: entryAgain(m) } })}>
+                Write it again, put right
+              </button>
+            </p>
+          )}
           {m.to_match && explainAccess(can).act && (
             <p className="toolbar">
               <Link className="button primary" to="/invoices/match">
@@ -482,6 +506,13 @@ export function MoneyTransaction() {
                 {fmtTime(m.recorded_at)} · {sourceWords(m.source)}
               </dd>
             </dl>
+            {!you && a?.removable && explainAccess(can).act && (
+              <p className="toolbar tx-take-out">
+                <button type="button" disabled={undoing.busy} onClick={() => void takeOut()} data-testid="tx-take-out">
+                  Added by mistake? Take it out
+                </button>
+              </p>
+            )}
           </section>
           <div className={(a?.explanations ?? []).length > 0 && m.counts.length > 0 ? "tx-pair" : undefined}>
           {!you && (

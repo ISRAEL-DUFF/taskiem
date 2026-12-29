@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,6 +34,9 @@ func (s *Server) moneyRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/money/fee-rates", s.putFeeRate)
 	r.With(read).Get("/money/statement-format", s.getStatementFormat)
 	r.With(manage, s.tenantWide).Post("/money/statements", s.uploadStatement)
+	r.With(read).Get("/money/statements", s.listStatements)
+	r.With(manage, s.tenantWide).Post("/money/statements/{id}/remove", s.removeStatement)
+	r.With(manage, s.tenantWide).Post("/money/entries/{id}/remove", s.removeMoney)
 	r.With(read).Get("/money/statement-waiting", s.listStatementWaiting)
 	r.With(manage, s.tenantWide).Post("/money/statement-waiting/{id}", s.decideStatementLine)
 	r.With(read).Get("/money/entries", s.listMoneyEntries)
@@ -289,7 +293,94 @@ func (s *Server) uploadStatement(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channel": req.Channel, "added": got.Added, "skipped": got.Skipped, "paired": got.Paired,
-		"waiting": got.Waiting, "columns": cols})
+		"waiting": got.Waiting, "columns": cols, "upload_id": got.UploadID, "in_lines": got.InLines, "out_lines": got.OutLines, "in_kobo": got.InKobo, "out_kobo": got.OutKobo})
+}
+
+// listStatements serves GET /v1/money/statements: the statements uploaded
+// last, with how many of their lines were taken out since.
+func (s *Server) listStatements(w http.ResponseWriter, r *http.Request) {
+	var list []moneylog.Upload
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		list, err = moneylog.Uploads(r.Context(), tx, principalFrom(r.Context()).TenantID, 20)
+		return err
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"statements": list})
+}
+
+// removeStatement serves POST /v1/money/statements/{id}/remove: a statement
+// uploaded by mistake (the wrong file, or read the wrong way round) is
+// taken out, all its lines but those that count for something. Uploading
+// the same days again adds them again. Audited.
+func (s *Server) removeStatement(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	var out, kept int
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if out, kept, err = s.moneyLog().UndoUploadTx(r.Context(), tx, p.TenantID, id, p.Actor(), unsayMoney(r.Context(), tx, p)); err != nil {
+			return err
+		}
+		if out+kept == 0 {
+			return pgx.ErrNoRows
+		}
+		return auditTx(r, tx, "money.statement_removed", id.String(), map[string]any{"taken_out": out, "kept": kept})
+	}); err != nil {
+		s.fail(w, r, removeErr(err))
+		return
+	}
+	s.diaryChange(r.Context(), p, fmt.Sprintf("Took out an uploaded statement: %d lines", out))
+	writeJSON(w, http.StatusOK, map[string]any{"taken_out": out, "kept": kept})
+}
+
+// removeMoney serves POST /v1/money/entries/{id}/remove: cash or an expense
+// a person wrote down, or a line of a statement they uploaded, that was a
+// mistake. It stays in the log as reversed and counts in no figure; what
+// was said it was is undone first. 409 for money the bank reported, or
+// that counts for something. Audited.
+func (s *Server) removeMoney(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	var amount int64
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(amount_kobo, 0) FROM money_entries WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&amount); err != nil {
+			return err
+		}
+		if err := s.moneyLog().RemoveTx(r.Context(), tx, p.TenantID, id, p.Actor(), unsayMoney(r.Context(), tx, p)); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "money.entry_removed", id.String(), map[string]any{"amount_kobo": amount})
+	}); err != nil {
+		s.fail(w, r, removeErr(err))
+		return
+	}
+	s.diaryChange(r.Context(), p, "Took "+naira(amount)+" out of the money log: added by mistake")
+	writeJSON(w, http.StatusOK, map[string]any{"entry_id": id, "removed": true})
+}
+
+// unsayMoney undoes what someone said money was, before it is taken out.
+func unsayMoney(ctx context.Context, tx pgx.Tx, p *Principal) func(uuid.UUID) error {
+	return func(entry uuid.UUID) error {
+		return matching.UndoExplanationsTx(ctx, tx, p.TenantID, entry, p.Actor(), time.Now())
+	}
+}
+
+func removeErr(err error) error {
+	if errors.Is(err, moneylog.ErrNotUndoable) {
+		return fmt.Errorf("%w: %s", errConflict, strings.TrimPrefix(err.Error(), moneylog.ErrNotUndoable.Error()+": "))
+	}
+	return err
 }
 
 // listStatementWaiting serves GET /v1/money/statement-waiting: statement

@@ -75,6 +75,11 @@ type Entry struct {
 	// is also kept on its own (credit_id), so a refund or a return naming
 	// the credit finds it.
 	Credit string `json:"-"`
+	// UploadID is the statement upload a line came with (UndoUploadTx).
+	UploadID *uuid.UUID `json:"-"`
+	// key is the entry's key when it is not the one its fields make: a
+	// line added again after it was taken out, and its taking out.
+	key string
 
 	// Net says AmountKobo is what landed, the rail's fee (FeeKobo) taken
 	// before it: what the payer sent is the two together (CountableKobo).
@@ -105,6 +110,9 @@ func CountableKobo(e Entry) int64 {
 // the rail's reference, and the rail's id for the credit where the
 // reference is an account number's that takes more than one (Credit).
 func (e Entry) Key() string {
+	if e.key != "" {
+		return e.key
+	}
 	if e.Kind == "statement" {
 		// A line is the same line when its channel, date, amount and
 		// reference are (spec 7.4).
@@ -312,14 +320,14 @@ func (l *Log) RecordTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, e Entry
 	}
 	id = uuid.New()
 	tag, err := tx.Exec(ctx, `INSERT INTO money_entries (id, tenant_id, entry_key, occurred_at, recorded_at, direction, kind, amount_kobo, fee_kobo, currency,
-		status, channel, reference, event, payer, source, note, corrects, description, vendor, category, entered_by, account_number, net, credit_id, label_id, terminal, method, settled_kobo)
+		status, channel, reference, event, payer, source, note, corrects, description, vendor, category, entered_by, account_number, net, credit_id, label_id, terminal, method, settled_kobo, upload_id)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NULLIF($14, ''), $15, $16, NULLIF($17, ''), $18,
-		NULLIF($19, ''), NULLIF($20, ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), $24, NULLIF($25, ''), $26, NULLIF($27, ''), NULLIF($28, ''), $29)
+		NULLIF($19, ''), NULLIF($20, ''), NULLIF($21, ''), NULLIF($22, ''), NULLIF($23, ''), $24, NULLIF($25, ''), $26, NULLIF($27, ''), NULLIF($28, ''), $29, $30)
 		ON CONFLICT (tenant_id, entry_key) DO NOTHING`,
 		id, tenant, key, e.OccurredAt, l.now(), e.Direction, e.Kind, e.AmountKobo, e.FeeKobo, e.Currency,
 		e.Status, e.Channel, e.Reference, e.Event, payer, e.Source, e.Note, e.Corrects,
 		clip(e.Description, 300), clip(e.Vendor, 120), clip(e.Category, 60), e.EnteredBy, clip(e.AccountNumber, 40), e.Net && e.FeeKobo != nil, clip(e.Credit, 200), e.LabelID,
-		clip(e.Terminal, 100), e.Method, e.SettledKobo)
+		clip(e.Terminal, 100), e.Method, e.SettledKobo, e.UploadID)
 	if err != nil {
 		return uuid.Nil, false, err
 	}

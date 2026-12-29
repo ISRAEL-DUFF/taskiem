@@ -2,6 +2,7 @@ import { get } from "../api";
 import { naira } from "../lib/invoices";
 import { periodWords, type Period } from "../lib/money";
 import {
+  profitFrom,
   profitWords,
   spendingLine,
   spendingName,
@@ -44,7 +45,7 @@ export function SpendingCard({ period }: { period: Period }) {
             <Items label={`Spending by label, ${periodWords(period)}`}>
               {s.labels.map((l) => (
                 <Row
-                  key={l.label_id ?? ""}
+                  key={l.label_id ?? l.name}
                   letter={spendingName(l)}
                   title={spendingName(l)}
                   side={<span className="item-figure">{naira(l.kobo)}</span>}
@@ -57,8 +58,7 @@ export function SpendingCard({ period }: { period: Period }) {
           <p className="spending-profit" data-testid="spending-profit">
             <b>{profitWords(s.profit.profit_kobo)}</b>{" "}
             <span className="hint">
-              Money in {naira(s.profit.in_kobo)}, less fees {naira(s.profit.fees_kobo)} and costs{" "}
-              {naira(s.profit.costs_kobo)}. Bought to keep is left out.
+              {profitFrom(s.profit)}
             </span>
           </p>
         </>

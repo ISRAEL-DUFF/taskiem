@@ -28970,7 +28970,8 @@ class MoneySpendingLabelsItem {
   final int boughtToSellKobo;
   final int entries;
   final int kobo;
-  /// The label kept; null for Not labelled.
+  /// The label kept; null for Not labelled, and for what Pay people paid for
+  /// under a name that is no label (Wages).
   final Object? labelId;
   final String name;
   final int runningCostsKobo;
@@ -28997,29 +28998,39 @@ class MoneySpendingLabelsItem {
 }
 
 class MoneySpendingProfit {
-  const MoneySpendingProfit({required this.costsKobo, required this.feesKobo, required this.inKobo, required this.profitKobo});
+  const MoneySpendingProfit({required this.costsKobo, required this.feesKobo, required this.inKobo, this.notIncomeKobo, required this.profitKobo, this.refundsKobo});
 
   /// Spending less Bought to keep, plus what the things we had cost whose
   /// sale's money (Sale of things we had) came in in the period, so each sale
   /// counts as price less cost.
   final int costsKobo;
   final int feesKobo;
-  /// The period's own money in, settled (less money collected for others).
+  /// The period's own money in, settled, less money collected for others,
+  /// not_income_kobo and refunds_kobo.
   final int inKobo;
+  /// Money in left out as no income (loans, the owner's money, transfers from
+  /// own accounts, money to send back).
+  final int? notIncomeKobo;
   final int profitKobo;
+  /// Money given back to customers, taken off the money in.
+  final int? refundsKobo;
 
   factory MoneySpendingProfit.fromJson(Map<String, dynamic> j) => MoneySpendingProfit(
         costsKobo: (j['costs_kobo'] as num).toInt(),
         feesKobo: (j['fees_kobo'] as num).toInt(),
         inKobo: (j['in_kobo'] as num).toInt(),
+        notIncomeKobo: j['not_income_kobo'] == null ? null : (j['not_income_kobo'] as num).toInt(),
         profitKobo: (j['profit_kobo'] as num).toInt(),
+        refundsKobo: j['refunds_kobo'] == null ? null : (j['refunds_kobo'] as num).toInt(),
       );
 
   Map<String, dynamic> toJson() => {
         'costs_kobo': costsKobo,
         'fees_kobo': feesKobo,
         'in_kobo': inKobo,
+        'not_income_kobo': ?notIncomeKobo,
         'profit_kobo': profitKobo,
+        'refunds_kobo': ?refundsKobo,
       };
 }
 
@@ -29197,7 +29208,7 @@ class MoneyTotals {
 }
 
 class GetMoneyEntryResponse {
-  const GetMoneyEntryResponse({required this.entry, this.explanations, this.payer, this.payerAccount, required this.revealed});
+  const GetMoneyEntryResponse({required this.entry, this.explanations, this.payer, this.payerAccount, this.removable, required this.revealed});
 
   final GetMoneyEntryResponseEntry entry;
   /// What its money was said to be when not for an invoice, undone ones too
@@ -29207,6 +29218,9 @@ class GetMoneyEntryResponse {
   final String? payer;
   /// The account they paid from; masked unless revealed.
   final String? payerAccount;
+  /// Someone who manages money may take it out (POST
+  /// /v1/money/entries/{id}/remove), for money a person added by mistake.
+  final bool? removable;
   final bool revealed;
 
   factory GetMoneyEntryResponse.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponse(
@@ -29214,6 +29228,7 @@ class GetMoneyEntryResponse {
         explanations: j['explanations'] == null ? null : (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
         payer: j['payer'] == null ? null : j['payer'] as String,
         payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
+        removable: j['removable'] == null ? null : j['removable'] as bool,
         revealed: j['revealed'] as bool,
       );
 
@@ -29222,6 +29237,7 @@ class GetMoneyEntryResponse {
         'explanations': ?explanations?.map((e) => e.toJson()).toList(),
         'payer': ?payer,
         'payer_account': ?payerAccount,
+        'removable': ?removable,
         'revealed': revealed,
       };
 }

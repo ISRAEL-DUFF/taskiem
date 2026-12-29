@@ -71,6 +71,8 @@ export interface MovementAnswer {
   payer?: string;
   payer_account?: string;
   revealed: boolean;
+  /** Money a person added by mistake: Take it out (lib/money removeEntryPath). */
+  removable?: boolean;
   /** What its money was said to be when not for an invoice, undone ones too. */
   explanations?: MoneyExplanation[] | null;
 }
