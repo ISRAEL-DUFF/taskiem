@@ -1,0 +1,679 @@
+{
+ "fps": 30,
+ "dur": 194.8333,
+ "voice": {
+  "sat": {
+   "in": 0.08,
+   "out": 3.82
+  },
+  "read": {
+   "in": 4.86,
+   "out": 6.33
+  },
+  "write": {
+   "in": 6.74,
+   "out": 8.17
+  },
+  "type": {
+   "in": 8.5,
+   "out": 10.01
+  },
+  "wait": {
+   "in": 10.34,
+   "out": 12.09
+  },
+  "send": {
+   "in": 12.42,
+   "out": 13.85
+  },
+  "cross": {
+   "in": 14.18,
+   "out": 15.93
+  },
+  "call": {
+   "in": 16.34,
+   "out": 17.9
+  },
+  "seven": {
+   "in": 18.66,
+   "out": 21.51
+  },
+  "forty": {
+   "in": 21.94,
+   "out": 24.3
+  },
+  "same": {
+   "in": 25.06,
+   "out": 27.52
+  },
+  "wants": {
+   "in": 27.94,
+   "out": 30.71
+  },
+  "accepted": {
+   "in": 31.06,
+   "out": 32.78
+  },
+  "bill": {
+   "in": 33.06,
+   "out": 34.54
+  },
+  "money": {
+   "in": 34.82,
+   "out": 38.25
+  },
+  "receipt": {
+   "in": 38.66,
+   "out": 40.14
+  },
+  "stock": {
+   "in": 40.42,
+   "out": 42.04
+  },
+  "rider": {
+   "in": 42.18,
+   "out": 44.0
+  },
+  "you": {
+   "in": 44.54,
+   "out": 45.29
+  },
+  "busy": {
+   "in": 45.78,
+   "out": 47.66
+  },
+  "what": {
+   "in": 48.65,
+   "out": 50.16
+  },
+  "look": {
+   "in": 50.66,
+   "out": 51.91
+  },
+  "w1": {
+   "in": 52.26,
+   "out": 54.7
+  },
+  "w2": {
+   "in": 55.03,
+   "out": 57.45
+  },
+  "w3": {
+   "in": 57.82,
+   "out": 60.49
+  },
+  "flow": {
+   "in": 60.9,
+   "out": 62.54
+  },
+  "is": {
+   "in": 62.63,
+   "out": 64.81
+  },
+  "once": {
+   "in": 65.22,
+   "out": 68.3
+  },
+  "every": {
+   "in": 68.31,
+   "out": 70.55
+  },
+  "kinds": {
+   "in": 70.9,
+   "out": 73.36
+  },
+  "phones": {
+   "in": 73.78,
+   "out": 75.5
+  },
+  "sent": {
+   "in": 75.3,
+   "out": 78.41
+  },
+  "real": {
+   "in": 78.9,
+   "out": 81.1
+  },
+  "match": {
+   "in": 80.9,
+   "out": 82.7
+  },
+  "then": {
+   "in": 82.46,
+   "out": 84.7
+  },
+  "bulk": {
+   "in": 85.1,
+   "out": 86.7
+  },
+  "out": {
+   "in": 86.5,
+   "out": 89.74
+  },
+  "late": {
+   "in": 90.1,
+   "out": 93.82
+  },
+  "dont": {
+   "in": 93.62,
+   "out": 94.96
+  },
+  "kitchen": {
+   "in": 95.46,
+   "out": 96.94
+  },
+  "rice": {
+   "in": 96.7,
+   "out": 99.61
+  },
+  "sees": {
+   "in": 100.1,
+   "out": 101.66
+  },
+  "prep": {
+   "in": 101.46,
+   "out": 103.82
+  },
+  "yes": {
+   "in": 103.62,
+   "out": 105.25
+  },
+  "pay": {
+   "in": 105.46,
+   "out": 107.26
+  },
+  "name": {
+   "in": 107.1,
+   "out": 108.54
+  },
+  "smarto": {
+   "in": 108.34,
+   "out": 110.29
+  },
+  "boss": {
+   "in": 110.5,
+   "out": 112.41
+  },
+  "big": {
+   "in": 112.85,
+   "out": 114.86
+  },
+  "nothing": {
+   "in": 114.66,
+   "out": 117.26
+  },
+  "night": {
+   "in": 117.54,
+   "out": 119.9
+  },
+  "where": {
+   "in": 119.7,
+   "out": 121.02
+  },
+  "there": {
+   "in": 121.51,
+   "out": 122.86
+  },
+  "in": {
+   "in": 122.66,
+   "out": 123.66
+  },
+  "went": {
+   "in": 123.78,
+   "out": 124.84
+  },
+  "add": {
+   "in": 124.85,
+   "out": 126.38
+  },
+  "staff": {
+   "in": 126.66,
+   "out": 127.72
+  },
+  "payday": {
+   "in": 127.74,
+   "out": 129.02
+  },
+  "book": {
+   "in": 128.87,
+   "out": 130.14
+  },
+  "school": {
+   "in": 129.93,
+   "out": 131.1
+  },
+  "wallet": {
+   "in": 130.9,
+   "out": 132.7
+  },
+  "one": {
+   "in": 132.55,
+   "out": 134.86
+  },
+  "chats": {
+   "in": 134.66,
+   "out": 137.18
+  },
+  "head": {
+   "in": 137.03,
+   "out": 140.14
+  },
+  "start": {
+   "in": 139.94,
+   "out": 141.66
+  }
+ },
+ "words": {
+  "sat": "It's Saturday morning… and the first message has come in.",
+  "read": "So, you read it.",
+  "write": "You write down the order.",
+  "type": "You type the invoice.",
+  "wait": "You wait for the bank alert.",
+  "send": "You send the receipt.",
+  "cross": "You cross it off the stock book.",
+  "call": "And you call the rider.",
+  "seven": "One sale. Seven small jobs.",
+  "forty": "Now… do it forty times today.",
+  "same": "Here is the same sale, on Taskiem.",
+  "wants": "Nneka wants a dress. Size twelve.",
+  "accepted": "The order is accepted.",
+  "bill": "The bill goes out.",
+  "money": "Her money comes in… and Taskiem knows what it is for.",
+  "receipt": "She gets her receipt.",
+  "stock": "The stock goes down.",
+  "rider": "And the rider is on the way.",
+  "you": "And you?",
+  "busy": "You were busy with another customer.",
+  "what": "So… what just happened?",
+  "look": "Look underneath.",
+  "w1": "When an order comes in, send the bill.",
+  "w2": "When the bill is paid, send the receipt.",
+  "w3": "Then update the stock… and find a rider.",
+  "flow": "It's called a workflow.",
+  "is": "And it's what Taskiem really is.",
+  "once": "You decide how your business works… once.",
+  "every": "And Taskiem does it, every time.",
+  "kinds": "And it works for every kind of business.",
+  "phones": "If you sell phones…",
+  "sent": "“I have sent the money” is not the same as money.",
+  "real": "Taskiem waits for the real payment,",
+  "match": "matches it to the invoice…",
+  "then": "and only then, sends the receipt.",
+  "bulk": "If you sell in bulk…",
+  "out": "your money is outside, with the shops that buy on credit.",
+  "late": "Every day, Taskiem checks who is late, and reminds them.",
+  "dont": "So you don't have to.",
+  "kitchen": "If you run a kitchen…",
+  "rice": "the rice always finishes on your busiest day.",
+  "sees": "Taskiem sees it coming,",
+  "prep": "and prepares the order to your supplier.",
+  "yes": "You only say yes.",
+  "pay": "And when it's time to pay them…",
+  "name": "just use their name.",
+  "smarto": "Smarto remembers the account.",
+  "boss": "But you are still the boss.",
+  "big": "A big payment waits for you.",
+  "nothing": "Nothing moves, until you approve it.",
+  "night": "And at night, when you ask…",
+  "where": "where did the money go?",
+  "there": "It's all there.",
+  "in": "What came in.",
+  "went": "What went out.",
+  "add": "And what doesn't add up.",
+  "staff": "Your staff.",
+  "payday": "Your pay day.",
+  "book": "Your bookings.",
+  "school": "Your school.",
+  "wallet": "Even your own wallet.",
+  "one": "It's all in one place.",
+  "chats": "Your customers are still in your chats.",
+  "head": "But the work… is no longer on your head.",
+  "start": "Start with Taskiem."
+ },
+ "scenes": [
+  {
+   "id": "hand",
+   "at": 0.0,
+   "dur": 31.7667,
+   "v": {
+    "sat": [
+     1.6,
+     5.06
+    ],
+    "read": [
+     6.26,
+     7.45
+    ],
+    "write": [
+     8.45,
+     9.6
+    ],
+    "type": [
+     10.6,
+     11.83
+    ],
+    "wait": [
+     12.83,
+     14.3
+    ],
+    "send": [
+     15.8,
+     16.95
+    ],
+    "cross": [
+     17.95,
+     19.42
+    ],
+    "call": [
+     20.42,
+     21.7
+    ],
+    "seven": [
+     23.4,
+     25.97
+    ],
+    "forty": [
+     27.07,
+     29.15
+    ]
+   }
+  },
+  {
+   "id": "sale",
+   "at": 31.7667,
+   "dur": 31.4,
+   "v": {
+    "same": [
+     0.5,
+     2.68
+    ],
+    "wants": [
+     4.38,
+     6.87
+    ],
+    "accepted": [
+     8.37,
+     9.81
+    ],
+    "bill": [
+     11.31,
+     12.51
+    ],
+    "money": [
+     14.11,
+     17.26
+    ],
+    "receipt": [
+     18.56,
+     19.76
+    ],
+    "stock": [
+     21.16,
+     22.5
+    ],
+    "rider": [
+     24.0,
+     25.54
+    ],
+    "you": [
+     27.14,
+     27.61
+    ],
+    "busy": [
+     28.11,
+     29.71
+    ]
+   }
+  },
+  {
+   "id": "under",
+   "at": 63.1667,
+   "dur": 28.2,
+   "v": {
+    "what": [
+     0.7,
+     1.93
+    ],
+    "look": [
+     2.73,
+     3.7
+    ],
+    "w1": [
+     5.0,
+     7.16
+    ],
+    "w2": [
+     8.16,
+     10.3
+    ],
+    "w3": [
+     11.3,
+     13.69
+    ],
+    "flow": [
+     15.19,
+     16.55
+    ],
+    "is": [
+     17.25,
+     19.15
+    ],
+    "once": [
+     20.65,
+     23.45
+    ],
+    "every": [
+     24.25,
+     26.21
+    ]
+   }
+  },
+  {
+   "id": "kinds",
+   "at": 91.3667,
+   "dur": 4.0667,
+   "v": {
+    "kinds": [
+     0.4,
+     2.58
+    ]
+   }
+  },
+  {
+   "id": "phones",
+   "at": 95.4333,
+   "dur": 14.2667,
+   "v": {
+    "phones": [
+     0.5,
+     1.94
+    ],
+    "sent": [
+     2.14,
+     4.97
+    ],
+    "real": [
+     5.97,
+     7.89
+    ],
+    "match": [
+     8.49,
+     10.01
+    ],
+    "then": [
+     10.51,
+     12.47
+    ]
+   }
+  },
+  {
+   "id": "bulk",
+   "at": 109.7,
+   "dur": 12.7667,
+   "v": {
+    "bulk": [
+     0.5,
+     1.82
+    ],
+    "out": [
+     2.02,
+     4.98
+    ],
+    "late": [
+     6.08,
+     9.52
+    ],
+    "dont": [
+     10.02,
+     11.08
+    ]
+   }
+  },
+  {
+   "id": "kitchen",
+   "at": 122.4667,
+   "dur": 13.1333,
+   "v": {
+    "kitchen": [
+     0.5,
+     1.7
+    ],
+    "rice": [
+     1.9,
+     4.53
+    ],
+    "sees": [
+     5.53,
+     6.81
+    ],
+    "prep": [
+     7.11,
+     9.19
+    ],
+    "yes": [
+     9.99,
+     11.34
+    ]
+   }
+  },
+  {
+   "id": "smarto",
+   "at": 135.6,
+   "dur": 8.3333,
+   "v": {
+    "pay": [
+     0.4,
+     1.92
+    ],
+    "name": [
+     2.22,
+     3.38
+    ],
+    "smarto": [
+     4.98,
+     6.65
+    ]
+   }
+  },
+  {
+   "id": "boss",
+   "at": 143.9333,
+   "dur": 10.9667,
+   "v": {
+    "boss": [
+     0.6,
+     2.23
+    ],
+    "big": [
+     3.23,
+     4.96
+    ],
+    "nothing": [
+     5.86,
+     8.18
+    ]
+   }
+  },
+  {
+   "id": "night",
+   "at": 154.9,
+   "dur": 12.9333,
+   "v": {
+    "night": [
+     0.7,
+     2.78
+    ],
+    "where": [
+     3.08,
+     4.12
+    ],
+    "there": [
+     5.12,
+     6.19
+    ],
+    "in": [
+     6.79,
+     7.51
+    ],
+    "went": [
+     8.31,
+     9.09
+    ],
+    "add": [
+     9.89,
+     11.14
+    ]
+   }
+  },
+  {
+   "id": "wall",
+   "at": 167.8333,
+   "dur": 12.5,
+   "v": {
+    "staff": [
+     0.7,
+     1.48
+    ],
+    "payday": [
+     2.03,
+     3.03
+    ],
+    "book": [
+     3.58,
+     4.57
+    ],
+    "school": [
+     5.12,
+     6.01
+    ],
+    "wallet": [
+     6.56,
+     8.08
+    ],
+    "one": [
+     8.98,
+     11.01
+    ]
+   }
+  },
+  {
+   "id": "end",
+   "at": 180.3333,
+   "dur": 14.5,
+   "v": {
+    "chats": [
+     0.7,
+     2.94
+    ],
+    "head": [
+     3.74,
+     6.57
+    ],
+    "start": [
+     8.07,
+     9.51
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+{ "name": "taskiem-story-film", "private": true, "type": "module", "dependencies": { "@fontsource-variable/geologica": "6.0.1", "@fontsource/caveat": "6.0.1", "esbuild": "0.28.2", "three": "0.180.0" } }
