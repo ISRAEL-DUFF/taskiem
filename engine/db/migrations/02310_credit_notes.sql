@@ -39,7 +39,7 @@ GRANT SELECT, INSERT ON billing_credits TO taskiem_app;
 GRANT SELECT (id, tenant_id, invoice_id, way, number, line, description, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, issued_at) ON billing_credits TO taskiem_revenue;
 
 -- Credit notes are numbered as invoices are: one after the other, with no
--- gap, each year from 1.
+-- gap, each year (in Lagos) from 1.
 CREATE TABLE billing_note_counters (
   year  int PRIMARY KEY,
   last  bigint NOT NULL
@@ -55,7 +55,7 @@ GRANT SELECT, INSERT, UPDATE ON billing_note_counters TO taskiem_revenue;
 CREATE FUNCTION taskiem_next_credit_note_number(p_prefix text, p_at timestamptz) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-  v_year int := extract(year FROM p_at AT TIME ZONE 'UTC')::int;
+  v_year int := extract(year FROM p_at AT TIME ZONE 'Africa/Lagos')::int;
   v_n bigint;
 BEGIN
   PERFORM taskiem_platform_check();

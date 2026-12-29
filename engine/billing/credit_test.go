@@ -127,7 +127,7 @@ func TestACreditNoteSendsMoneyBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	year := w.clock.Now().Format("2006")
+	year := w.clock.Now().Add(time.Hour).Format("2006") // in Lagos
 	if a.Number != "TKM-CN-"+year+"-000001" || a.VATKobo != billing.VAT(third, in.VATRateBP) || a.TotalKobo != a.SubtotalKobo+a.VATKobo {
 		t.Fatalf("the note: %+v", a)
 	}
@@ -147,6 +147,13 @@ func TestACreditNoteSendsMoneyBack(t *testing.T) {
 	}
 	if _, err := w.note(t, tenant, billing.Give{Invoice: in.ID, SubtotalKobo: 1}, false); !errors.Is(err, billing.ErrConflict) {
 		t.Fatalf("a third: %v", err)
+	}
+	// Each says how its money goes.
+	for id, want := range map[uuid.UUID]string{a.ID: "a card can take up to 15 working days", b.ID: "We have sent you the money."} {
+		before := w.mail.count(want)
+		if err := w.svc.MailNote(ctx, tenant, id); err != nil || w.mail.count(want) != before+1 {
+			t.Errorf("its email does not say %q (%v)", want, err)
+		}
 	}
 	ov, err := w.svc.Overview(ctx, tenant)
 	if err != nil || len(ov.CreditNotes) != 2 || ov.CreditNotes[1].Number != a.Number || ov.CreditNotes[0].Invoice != in.Number {
@@ -370,4 +377,16 @@ func (w *world) closing(t *testing.T, tenant uuid.UUID) (id uuid.UUID) {
 		t.Fatal(err)
 	}
 	return id
+}
+
+// Numbers are of the year in Lagos, an hour before UTC's.
+func TestNumbersAreOfTheYearInLagos(t *testing.T) {
+	w := newWorld(t)
+	w.clock.set(time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC))
+	w.checkoutAndPay(t, w.e.Tenant, "growth")
+	in := w.invoices(t, w.e.Tenant)[0]
+	note, err := w.note(t, w.e.Tenant, billing.Give{Invoice: in.ID, SubtotalKobo: 100}, true)
+	if err != nil || in.Number != "TKM-2027-000001" || note.Number != "TKM-CN-2027-000001" {
+		t.Errorf("half past midnight on 1 January: %s, %s (%v)", in.Number, note.Number, err)
+	}
 }

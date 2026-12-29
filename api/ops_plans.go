@@ -110,14 +110,12 @@ func (s *Server) opsPlanSideTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, rol
 		out.Next = &opsNextPlan{Plan: *pending, Free: thenFree, At: *periodEnd}
 	}
 	if ops.Can(roles, ops.PlanChange) {
-		plans, err := billing.Catalogue(ctx, tx)
+		plans, err := billing.ActivePlans(ctx, tx)
 		if err != nil {
 			return nil, err
 		}
 		for _, p := range plans {
-			if p.Active && p.ID != billing.InternalPlanID {
-				out.Plans = append(out.Plans, opsPlan{ID: p.ID, Name: p.Name, MonthlyKobo: p.MonthlyKobo, AnnualKobo: p.AnnualKobo, Public: p.Public})
-			}
+			out.Plans = append(out.Plans, opsPlan{ID: p.ID, Name: p.Name, MonthlyKobo: p.MonthlyKobo, AnnualKobo: p.AnnualKobo, Public: p.Public})
 		}
 	}
 	return out, nil

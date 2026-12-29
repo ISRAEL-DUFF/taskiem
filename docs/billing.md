@@ -39,7 +39,7 @@ The tiers, cheapest first: `shop` (the storefront plans **Shop** and **Shop Plus
 | --- | --- |
 | `placeholder_prices` | `false` since B1 decided the prices; `true` makes the CLI warn and the billing page say so |
 | `vat_percent` | VAT shown separately on invoices (7.5) |
-| `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps per year |
+| `invoice_prefix` | Invoice numbers: `TKM-2026-000001`, without gaps, from 1 each year (in Lagos) |
 | `trial_days`, `trial_plan` | Each new tenant's trial |
 | `grace_days` | How long a past-due subscription keeps working before everything but [the essentials](#an-unpaid-plan) pauses |
 | `dunning_days` | Days after falling past due when the card is retried and owners reminded |
