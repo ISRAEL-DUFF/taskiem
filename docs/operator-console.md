@@ -820,7 +820,7 @@ In code: [`engine/billing/credit.go`](../engine/billing/credit.go), [`api/ops_cr
 
 ## Reminders
 
-**Emails about plans** lists what Taskiem emailed about paying: its own reminders, the end of a trial or a plan, changes staff made, invoices and credit notes sent. It says to how many addresses each went, never which; **Reached nobody** are businesses with no owner who has an email address. Emails from before this was counted say nothing.
+**Emails about plans** lists what Taskiem emailed about paying: its own reminders, the end of a trial or a plan, changes staff made, invoices and credit notes sent. It says to how many addresses each went, never which; **Reached nobody** are businesses with no owner who has an email address. Emails from before this was counted say nothing. An address that fails is tried again alone for two days, so nobody hears twice, and an email that has reached nobody yet is not listed until then. A reminder that is not true any more, such as of an invoice paid meanwhile, is not sent.
 
 From a business's page, or its unpaid invoice, the page shows that business alone and **what a reminder would say now**: that an invoice is not paid (sent with it, and what stops when), that a trial ends, or that the plan has ended. Support and Finance send it with a reason and a passkey, once a day at most, Taskiem's own reminders counted. A business whose plan is in order gets none.
 

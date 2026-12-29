@@ -9,7 +9,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 )
 
@@ -91,6 +90,8 @@ func (s *Service) Tick(ctx context.Context) error {
 			break
 		}
 	}
+	// The emails that did not go out before.
+	errs = append(errs, s.sendWaiting(ctx))
 	return errors.Join(errs...)
 }
 
@@ -190,6 +191,13 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			return err
 		}
 		s.Store.ForgetLimits(tenant)
+		// Written down with what it tells of: a crash or a mail server that is
+		// down only makes it late.
+		if note != nil {
+			if err := s.queueNotice(ctx, tx, tenant, *note); err != nil {
+				return err
+			}
+		}
 		return audit(ctx, tx, tenant, "system", "billing", "billing."+act, sub.PlanID, map[string]any{"from": from, "status": sub.Status})
 	})
 	if err != nil || act == ActNone {
@@ -201,7 +209,7 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 		}
 	}
 	if note != nil {
-		s.notify(ctx, tenant, note.kind, note.ref, note.subject, note.body)
+		s.sendSoon(ctx, tenant)
 	}
 	return true, nil
 }
@@ -359,49 +367,4 @@ func (s *Service) reconcileOne(ctx context.Context, tenant uuid.UUID, ref string
 			"We received your payment and your Taskiem subscription is in good standing again. New runs are accepted as usual.")
 	}
 	return err
-}
-
-type notice struct{ kind, ref, subject, body string }
-
-// notify emails the tenant's owners (and billing email) once per kind and
-// ref. Without a mailer it records nothing: the in-app banner remains.
-func (s *Service) notify(ctx context.Context, tenant uuid.UUID, kind, ref, subject, body string) {
-	if s.Mailer == nil || s.From == "" {
-		return
-	}
-	var to []string
-	err := s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref, subject, sent_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, tenant, kind, ref, subject, s.now())
-		if err != nil || tag.RowsAffected() == 0 {
-			return err
-		}
-		if to, err = ownerEmails(ctx, tx, tenant); err != nil {
-			return err
-		}
-		sub, err := loadSub(ctx, tx, tenant, false)
-		if err != nil {
-			return err
-		}
-		if sub != nil && sub.BillingEmail != "" {
-			to = append(to, sub.BillingEmail)
-		}
-		// To how many, for the staff who look (never to whom).
-		if _, err := tx.Exec(ctx, `UPDATE billing_notices SET sent_n = $4 WHERE tenant_id = $1 AND kind = $2 AND ref = $3`, tenant, kind, ref, len(to)); err != nil {
-			return err
-		}
-		if len(to) == 0 {
-			return nil
-		}
-		link := ""
-		if s.PublicURL != "" {
-			link = "\n\nBilling: " + s.PublicURL + "/settings/billing"
-		}
-		msg := alerts.BuildEmail(s.From, to, "[Taskiem] "+subject, body+link, kind+"-"+ref)
-		// Sent inside the transaction: a failure rolls the notice back so
-		// the next tick retries it.
-		return s.Mailer.Send(ctx, s.From, to, msg)
-	})
-	if err != nil {
-		s.log().Warn("billing: email", "tenant", tenant, "kind", kind, "err", err)
-	}
 }

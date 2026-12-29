@@ -64,6 +64,7 @@ taskiem_auth_tenant_scope(uuid,boolean)	@ISRAEL-DUFF (identity)	part of: Partner
 taskiem_backlog_stats()	@ISRAEL-DUFF (engine)	Metrics (00034)
 taskiem_backlog_tenants(integer)	@ISRAEL-DUFF (engine)	part of: A suspended tenant (a partner's suspended sub-tenant, or any tenant an operator suspends) does no new work (docs/embedding.md, docs/governance.md) (00088)
 taskiem_billing_due(timestamp with time zone,integer)	@ISRAEL-DUFF (billing)	part of: Billing routing and notices (spec 16, decision 0017) (00094)
+taskiem_billing_notices_due(timestamp with time zone,integer)	@ISRAEL-DUFF (billing; to review)	the billing job: whose emails about a plan wait to be sent again, ids only (02310)
 taskiem_billing_pending_payments(timestamp with time zone,integer)	@ISRAEL-DUFF (billing)	part of: Billing routing and notices (spec 16, decision 0017) (00094)
 taskiem_billing_tenants()	@ISRAEL-DUFF (billing)	Every live tenant (top-level and sub-tenants), for daily snapshots and enrolling tenants without a subscription when billing is on (00094); never a person's money space (00970)
 taskiem_binding_dormant(text,uuid)	@ISRAEL-DUFF (onboarding)	Whether a person's binding on a channel is dormant (00266)

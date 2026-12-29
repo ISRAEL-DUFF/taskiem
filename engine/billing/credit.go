@@ -400,7 +400,7 @@ func (s *Service) RemindTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by 
 		return 0, fmt.Errorf("%w: there is nothing to remind it of: its plan is in order", ErrConflict)
 	}
 	var recent bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_notices WHERE tenant_id = $1 AND kind IN ('reminder', 'past_due', 'degraded', 'orders_soon') AND sent_at > $2)`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_notices WHERE tenant_id = $1 AND kind IN ('reminder', 'past_due', 'degraded', 'orders_soon') AND COALESCE(sent_n, 1) > 0 AND sent_at > $2)`,
 		tenant, s.now().Add(-remindAgain)).Scan(&recent); err != nil {
 		return 0, err
 	}
