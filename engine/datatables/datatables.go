@@ -104,6 +104,9 @@ type Service struct {
 	Now func() time.Time
 	// PollInterval is how often an operation is polled (default 2 s).
 	PollInterval time.Duration
+	// LookAgain is how soon the platform's own token is tried again while it
+	// does not work (default 5 minutes).
+	LookAgain time.Duration
 	// ProvisionTimeout bounds waiting for one operation (default 5 min).
 	ProvisionTimeout time.Duration
 }
