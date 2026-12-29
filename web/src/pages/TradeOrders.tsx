@@ -1493,7 +1493,8 @@ function SellerPay({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
 function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
   const { can } = useAuth();
   const [open, setOpen] = useState(false);
-  if (!p.pay) return null;
+  // Paid later, there is still the money back for what did not come.
+  if (!p.pay && !refundOf(p)) return null;
   return (
     <>
       <OrderPayRows p={p} />
@@ -1506,7 +1507,7 @@ function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
       )}
       {open && (
         <OrderPaySheet
-          order={{ id: p.id, reference: p.reference, seller: p.supplier, amount_kobo: p.total_kobo, by: p.pay.by, bill: p.pay.bill }}
+          order={{ id: p.id, reference: p.reference, seller: p.supplier, amount_kobo: p.total_kobo, by: p.pay?.by, bill: p.pay?.bill }}
           onClose={() => (setOpen(false), onDone())}
         />
       )}

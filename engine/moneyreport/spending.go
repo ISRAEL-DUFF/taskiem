@@ -187,7 +187,16 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 				WHERE b.tenant_id = $1 AND b.id = $2 AND `+moneyBack, tenant, bill).Scan(&back); err != nil {
 				return out, err
 			}
-			if m.amount -= back; m.amount <= 0 {
+			// Paid in parts, it comes off the oldest first, once: what the
+			// payments before this one took, whenever they were, is not
+			// taken off again.
+			var before int64
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(q.amount_kobo), 0)::bigint FROM bill_payments q
+				JOIN (SELECT created_at, id FROM bill_payments WHERE tenant_id = $1 AND payout_ref = $2 ORDER BY created_at LIMIT 1) p ON (q.created_at, q.id) < (p.created_at, p.id)
+				WHERE q.tenant_id = $1 AND q.bill_id = $3 AND q.status = 'paid' AND q.payout_ref <> ''`, tenant, m.ref, bill).Scan(&before); err != nil {
+				return out, err
+			}
+			if m.amount -= max(back-before, 0); m.amount <= 0 {
 				continue
 			}
 			parts[0].Kobo = m.amount

@@ -69,7 +69,12 @@ func (s *Server) purchaseFail(w http.ResponseWriter, r *http.Request, err error)
 	case errors.Is(err, stock.ErrKeyUsed):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": strings.TrimPrefix(err.Error(), stock.ErrKeyUsed.Error()+": "), "code": "key_used"})
 		return
-	case errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrTooSoon), errors.Is(err, stock.ErrSecondApproval):
+	case errors.Is(err, stock.ErrSecondApproval):
+		// Told apart from an order refused: it is drafted, for someone else
+		// to send.
+		writeJSON(w, http.StatusConflict, map[string]any{"error": msg, "code": "second_approval"})
+		return
+	case errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrTooSoon):
 		err = fmt.Errorf("%w: %s", errConflict, msg)
 	case errors.Is(err, stock.ErrLinked):
 		err = fmt.Errorf("%w: the order is with a linked business: record what came with All came or Not all came once it is delivered", errConflict)

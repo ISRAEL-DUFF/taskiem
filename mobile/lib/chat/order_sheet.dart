@@ -485,7 +485,8 @@ class _OrderSheetState extends State<OrderSheet> {
         await _t.send('POST', '/v1/stock/purchases/${Uri.encodeComponent(order['id'] as String)}/send', body: const {});
       } on ApiError catch (e) {
         // Above the business's limit: drafted, for someone else to approve.
-        if (e.status == 409) {
+        // Any other refusal (they take no orders now) is said as it is.
+        if (e.status == 409 && e.body['code'] == 'second_approval') {
           _finish('${order['reference']} is drafted: it is above your limit, so someone else sends it');
           return;
         }

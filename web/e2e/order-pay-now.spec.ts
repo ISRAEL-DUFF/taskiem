@@ -424,6 +424,17 @@ for (const width of [1080, 390])
     await sheet.getByRole("button", { name: /^Place order/ }).click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]?.pay).toBe("now");
+
+    // Refused, it says why; above the limit, someone else sends it.
+    for (const [body, words] of [
+      [{ error: "They are not taking orders right now." }, "They are not taking orders right now."],
+      [{ error: "PO-0007 is above your limit of ₦50,000, and you drafted it", code: "second_approval" }, "PO-0007 is drafted: it is above your limit, so someone else sends it"],
+    ] as const) {
+      await page.route("**/v1/stock/purchases/PO-0007/send", (r) => r.fulfill(json(body, 409)));
+      sheet = await review();
+      await sheet.getByRole("button", { name: /^Place order/ }).click();
+      await expect(sheet.getByText(words)).toBeVisible();
+    }
   });
 
 test("an order they wrote for us is confirmed and paid from its card, or cancelled", async ({ browser }) => {

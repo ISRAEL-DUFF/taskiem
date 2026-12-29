@@ -174,3 +174,62 @@ func TestSpendingByLabel(t *testing.T) {
 		t.Fatalf("entries: %v %v", cats, err)
 	}
 }
+
+// A bill paid in parts, with money back for what did not come: it is taken
+// off once, the oldest part first, whichever parts the days hold.
+func TestSpendingBillPaidInPartsAndRefunded(t *testing.T) {
+	d := dbtest.New(t)
+	tenant, seller := d.SeedTenant(t, nil).ID, d.SeedTenant(t, nil).ID
+	log := &moneylog.Log{Pool: d.App}
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := d.Admin.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b := tenant, seller
+	if b.String() < a.String() {
+		a, b = b, a
+	}
+	supplier, order, link, bill := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	exec(`INSERT INTO business_links (id, a_tenant, b_tenant, status, requested_by, requester_actor, how, role, expires_at)
+		VALUES ($1, $2, $3, 'active', $2, 'user:ada', 'code', 'both', now() + interval '7 days')`, link, a, b)
+	exec(`INSERT INTO suppliers (id, tenant_id, name, phone_hash, phone, created_by) VALUES ($1, $2, 'Bayo Mills', $3, '{}', 'user:ada')`, supplier, tenant, make([]byte, 32))
+	exec(`INSERT INTO purchase_orders (id, tenant_id, reference, supplier_id, total_kobo, status, drafted_by, approved_by, sent_at, key, refund_status, refund_kobo, refunded_at)
+		VALUES ($1, $2, 'P-AAA222', $3, 1000000, 'confirmed', 'user:ada', 'user:ada', now(), 'k', 'sent', 200000, now())`, order, tenant, supplier)
+	exec(`INSERT INTO bills (id, tenant_id, link_id, supplier_tenant, supplier_name, source_id, reference, lines, amount_kobo, purchase_id)
+		VALUES ($1, $2, $3, $4, 'Bayo Mills', $5, 'INV-0002', '[]', 1000000, $6)`, bill, tenant, link, seller, uuid.New(), order)
+	for i, ref := range []string{"TR-1", "TR-2"} {
+		exec(`INSERT INTO bill_payments (id, tenant_id, bill_id, amount_kobo, token, connection, bank_code, account_number, status, created_by, payout_ref, created_at)
+			VALUES ($1, $2, $3, 500000, $4, 'main', '058', '0123456789', 'paid', 'user:ada', $4, now() - make_interval(days => $5))`, uuid.New(), tenant, bill, ref, 10*(1-i))
+		half := int64(500_000)
+		if _, _, err := log.Record(ctx, tenant, moneylog.Entry{Direction: "out", Kind: "payout", Status: "settled", Channel: "paystack/main", Reference: ref,
+			Event: "payout.settled", AmountKobo: &half, Source: "event", Description: ref}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spent := func(want int64) {
+		t.Helper()
+		from, to := moneyreport.Day(time.Now())
+		if err := db.InTenantTx(ctx, d.App, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			s, err := moneyreport.SpendingOf(ctx, tx, tenant, from, to)
+			if err == nil && s.TotalKobo != want {
+				t.Errorf("spent %d, want %d", s.TotalKobo, want)
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	spent(800_000)
+	// More came back than the first part: the rest comes off the second.
+	exec(`UPDATE purchase_orders SET refund_kobo = 700000 WHERE id = $1`, order)
+	spent(300_000)
+	// All of it came back.
+	exec(`UPDATE purchase_orders SET refund_kobo = 1000000 WHERE id = $1`, order)
+	spent(0)
+	// The first part on another day took all that came back.
+	exec(`UPDATE purchase_orders SET refund_kobo = 200000 WHERE id = $1`, order)
+	exec(`DELETE FROM money_entries WHERE tenant_id = $1 AND reference = 'TR-1'`, tenant)
+	spent(500_000)
+}

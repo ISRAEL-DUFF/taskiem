@@ -22,6 +22,7 @@ import 'package:taskiem/theme/theme.dart';
 
 import 'guidelines.dart';
 import 'looks.dart';
+import 'pay_in_chat_fakes.dart' show billJson;
 import 'support.dart';
 
 String _at(int m) => '2026-11-11T13:${m.toString().padLeft(2, '0')}:00Z';
@@ -378,6 +379,20 @@ void main() {
       await looks(t, 'buy-to-pay');
       await press(t, label('Pay from wallet, ₦234,000, P-7QX4KD'));
       expect(r.calls.map((c) => c.url.path), contains('/v1/bills/B1'), reason: 'its bill, to pay');
+    });
+
+    testWidgets('a way they do not have, or a payment under way: the sheet says how it is', (t) async {
+      Future<void> pressed(Map<String, Object?> bill) async {
+        await open(t, [pay(now, 'to_pay')], also: (req) async => req.url.path == '/v1/bills/B1' ? http.Response.bytes(utf8.encode(jsonEncode(bill)), 200, headers: {'content-type': 'application/json'}) : null);
+        await press(t, label('Pay by transfer, ₦234,000, P-7QX4KD'));
+        await settle(t);
+      }
+
+      await pressed(billJson(ways: const ['checkout']));
+      expect(find.text('Pay on their checkout'), findsOneWidget);
+      expect(find.text('Pay by transfer'), findsOneWidget, reason: 'the slip’s own, under the sheet');
+      await pressed({...billJson(ways: const ['transfer']), 'status': 'paid', 'due_kobo': 0});
+      expect(find.text('P-7QX4KD is paid.'), findsOneWidget);
     });
 
     testWidgets('not allowed to pay: who is asked, and View order alone', (t) async {

@@ -39,7 +39,7 @@ class World {
   World({this.buying = false, this.connect = '', this.state = 'active', this.trades = true});
   final bool buying;
   String connect, state;
-  bool connected = false, trades, blocked = false, takes = true;
+  bool connected = false, trades, blocked = false, takes = true, aboutFails = false;
   Map<String, Object> block = {'declined': ['PO-0001'], 'cancelled': <String>[], 'ours': <String>[], 'refund_kobo': 0};
   final sent = <String>[];
   final f = Fixture('chat-bayo');
@@ -107,6 +107,7 @@ class World {
       case 'GET /v1/link-chats/L1/refs':
         return _ok({'refs': <Object>[]});
       case 'GET /v1/links/L1/about':
+        if (aboutFails) return http.Response('{}', 500);
         return _ok({
           'business': 'B1', 'name': name, 'category': buying ? 'Food supplies' : 'Restaurant', 'area': 'Surulere, Lagos', 'since': '2026-03-04T10:00:00Z', 'connected': connected,
           if (connect.isNotEmpty) 'connect': connect,
@@ -483,6 +484,18 @@ void main() {
     await press(t, find.text('Block'));
     expect(w.sent.last, startsWith('/v1/links/L1/block'));
     await quiet(t);
+  });
+
+  testWidgets('who they are not read: no Connect until it is', (t) async {
+    final w = World()..aboutFails = true;
+    await t.runAsync(w.chats.load);
+    await show(t, TradeOrderPage(auth: w.chats.auth, id: 'T1'), height: 1300);
+    expect(find.text('Messages about it'), findsOneWidget);
+    expect(find.text('Connect'), findsNothing);
+    expect(find.text('Block Rivers Foods'), findsOneWidget);
+    w.aboutFails = false;
+    await show(t, TradeOrderPage(auth: w.chats.auth, id: 'T1'), height: 1300);
+    expect(find.text('Connect'), findsOneWidget);
   });
 
   testWidgets('large text cuts nothing off: the slips and the order page', (t) async {

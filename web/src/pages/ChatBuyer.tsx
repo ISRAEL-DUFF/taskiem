@@ -475,7 +475,8 @@ export function OrderSheet({
         await post(`/v1/stock/purchases/${encodeURIComponent(order.id)}/send`);
       } catch (e) {
         // Above the business's limit: drafted, for someone else to approve.
-        if (e instanceof ApiError && e.status === 409) {
+        // Any other refusal (they take no orders now) is said as it is.
+        if (e instanceof ApiError && e.status === 409 && e.body.code === "second_approval") {
           finish(
             `${order.reference} is drafted: it is above your limit, so someone else sends it`,
           );

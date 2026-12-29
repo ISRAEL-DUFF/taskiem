@@ -1,11 +1,16 @@
 package api_test
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/db"
 )
 
 // meetWorld is a payNowWorld whose seller has an open shop and whose buyer,
@@ -309,4 +314,66 @@ func TestShopClosesBeforeTheOrder(t *testing.T) {
 	w.check("left as it was", w.count(`SELECT price_kobo FROM supplier_prices WHERE link_id = $1`, w.link) == 300000, nil)
 	p = w.buyer.must(200, "GET", "/v1/supplier-prices?link="+w.link, nil)["suppliers"].([]any)[0].(map[string]any)["items"].([]any)[0].(map[string]any)
 	w.check("fresh once opened", p["price_kobo"] == float64(310000), p)
+}
+
+// Opened for the first time by two at once, the second waits for the first
+// and gets the same shop.
+func TestShopOpenedAtOnce(t *testing.T) {
+	w := newMeetWorld(t)
+	seller := uuid.MustParse(w.sellerID)
+	open := func(ctx context.Context, tx pgx.Tx) (link uuid.UUID, err error) {
+		err = tx.QueryRow(ctx, `SELECT link FROM taskiem_link_shop($1, 'user', 'ada')`, seller).Scan(&link)
+		return link, err
+	}
+	type got struct {
+		link uuid.UUID
+		err  error
+	}
+	second := make(chan got, 1)
+	var first uuid.UUID
+	w.as(w.buyerID, func(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
+		var err error
+		if first, err = open(ctx, tx); err != nil {
+			return err
+		}
+		go func() {
+			var x got
+			x.err = db.InTenantTx(ctx, w.srv.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) (err error) {
+				x.link, err = open(ctx, tx)
+				return err
+			})
+			second <- x
+		}()
+		select {
+		case x := <-second:
+			t.Errorf("did not wait for the first: %+v", x)
+			second <- x
+		case <-time.After(300 * time.Millisecond):
+		}
+		return nil
+	})
+	if x := <-second; x.err != nil || x.link != first {
+		t.Errorf("the second to open it: %+v, want %s", x, first)
+	}
+	// The same, asked by the page.
+	w.open()
+	w.check("the same shop", w.link == first.String(), w.link)
+}
+
+// With Money off its bill would never come, so nothing is sent that nobody
+// could pay; it is still a draft, and goes once Money is on.
+func TestShopOrderNeedsMoney(t *testing.T) {
+	w := newMeetWorld(t)
+	w.open()
+	w.buyer.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"money": false}, "confirm": true})
+	in := map[string]any{"lines": []any{map[string]any{"seller_item_id": w.stocked, "quantity": 20, "item_id": w.item}}}
+	id := w.buyer.must(201, "POST", "/v1/supplier-prices/"+w.link+"/order", in, "Idempotency-Key", uuid.NewString())["purchase"].(map[string]any)["id"].(string)
+	code, body := w.buyer.do("POST", "/v1/stock/purchases/"+id+"/send", nil)
+	if said := fmt.Sprint(body); code != 409 || !strings.Contains(said, "turn on Money first") || strings.Contains(said, "second_approval") {
+		t.Errorf("sent with Money off: %d %s", code, body)
+	}
+	w.check("still a draft", w.buyers(id)["status"] == "drafted", w.buyers(id))
+	w.buyer.must(200, "PUT", "/v1/settings/areas", map[string]any{"areas": map[string]bool{"money": true}})
+	w.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)
+	w.check("to be paid now", w.how(id) == "now", w.buyers(id))
 }

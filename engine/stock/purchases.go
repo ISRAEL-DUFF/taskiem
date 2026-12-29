@@ -479,9 +479,9 @@ func (e notTaken) Is(target error) bool { return target == ErrNotTaken || target
 
 // takesOrderTx refuses an order to a business we buy from without being
 // connected to it (docs/spec/business-links.md §16.12) when its shop takes
-// no orders of ours now, or when the order offers a price: that needs a
-// connection. Its shop is as good as opened now, so the copy of its prices
-// is kept.
+// no orders of ours now, when the order offers a price (that needs a
+// connection), or when Money is off, as it could not be paid. Its shop is
+// as good as opened now, so the copy of its prices is kept.
 func takesOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, link *uuid.UUID, by string) error {
 	var business uuid.UUID
 	var active, open, reachable bool
@@ -502,6 +502,13 @@ func takesOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, 
 	}
 	if x.Offer {
 		return notTaken("you are not connected with " + x.Supplier + " yet, so you cannot offer them a price")
+	}
+	// It is paid now, through its bill, which only a business using Money
+	// gets: sent without it, nobody could ever pay it.
+	if on, err := areas.Enabled(ctx, tx, tenant, areas.Money); err != nil {
+		return err
+	} else if !on {
+		return notTaken("turn on Money first: you pay " + x.Supplier + " once they accept")
 	}
 	kind, id, _ := strings.Cut(by, ":")
 	_, err = tx.Exec(ctx, `SELECT link FROM taskiem_link_shop($1, $2, $3)`, business, kind, id)

@@ -273,11 +273,18 @@ Future<String?> orderBill(Auth auth, OrderToPay o, {bool Function()? wanted}) as
   return null;
 }
 
+/// Whether [b] can be paid [way] now: still to pay, no payment of it under
+/// way, and a way the seller has.
+bool _canPayBy(Bill b, String way) {
+  final ways = b.waysToPay ?? const <String>[];
+  return b.status != 'void' && b.status != 'paid' && b.dueKobo > 0 && b.pending == null && (way == 'wallet' ? ways.contains('wallet_now') || ways.contains('wallet_approval') : ways.contains(way));
+}
+
 /// Pays for an accepted order: the ways in a sheet, then the one chosen.
-/// [start], the way pressed on the order's slip, goes straight to it. In a
-/// chat the transfer's number comes in as its own slip ([onTransfer]);
-/// anywhere else it opens in a sheet. [onPaid] is told what the wallet's
-/// payment answered. True once something was done.
+/// [start], the way pressed on the order's slip, goes straight to it where
+/// the bill can be paid so now. In a chat the transfer's number comes in as
+/// its own slip ([onTransfer]); anywhere else it opens in a sheet. [onPaid]
+/// is told what the wallet's payment answered. True once something was done.
 Future<bool> payOrder(
   BuildContext context, {
   required Auth auth,
@@ -290,16 +297,27 @@ Future<bool> payOrder(
   String? sub,
 }) async {
   ({String way, Bill bill})? pick;
-  if (start == null) {
-    pick = await showTkSheet<({String way, Bill bill})>(context, (_) => TkAppLook(child: TkOpen(child: OrderPaySheet(auth: auth, order: order, now: now, sub: sub))));
-  } else {
+  var choose = start == null;
+  if (start != null) {
     try {
       final id = await orderBill(auth, order, wanted: () => context.mounted);
-      if (id != null) pick = (way: start, bill: await auth.api.getBill(id: id));
+      if (id != null) {
+        final b = await auth.api.getBill(id: id);
+        if (_canPayBy(b, start)) {
+          pick = (way: start, bill: b);
+        } else {
+          // Not a way of theirs, or it needs no paying any more: the sheet
+          // says so, with the ways there are.
+          choose = true;
+        }
+      }
       if (id == null && context.mounted) showTkToast(context, billNotHere, error: true);
     } on Object catch (e) {
       if (context.mounted) showTkToast(context, _payErrorWords(e), error: true);
     }
+  }
+  if (choose && context.mounted) {
+    pick = await showTkSheet<({String way, Bill bill})>(context, (_) => TkAppLook(child: TkOpen(child: OrderPaySheet(auth: auth, order: order, now: now, sub: sub))));
   }
   if (pick == null || !context.mounted) return false;
   final b = pick.bill;

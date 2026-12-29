@@ -232,6 +232,8 @@ BEGIN
     RAISE EXCEPTION 'too many link requests today' USING ERRCODE = '53400';
   END IF;
 
+  -- One at a time for the two of them (taskiem_link_shop).
+  PERFORM pg_advisory_xact_lock(hashtextextended('link-pair:' || LEAST(v_me, v_target)::text || ':' || GREATEST(v_me, v_target)::text, 0));
   SELECT * INTO v_link FROM business_links WHERE a_tenant = LEAST(v_me, v_target) AND b_tenant = GREATEST(v_me, v_target) FOR UPDATE;
   IF FOUND AND v_how = 'blind' AND taskiem_link_view(v_link, v_me) IS NOT NULL THEN
     -- A business the caller already sees: the row is left as it is, so
@@ -499,6 +501,9 @@ DECLARE
   l business_links%ROWTYPE;
   v_id uuid;
 BEGIN
+  -- One at a time for the two of them: the first to meet makes their row,
+  -- and one a moment later finds it.
+  PERFORM pg_advisory_xact_lock(hashtextextended('link-pair:' || LEAST(v_me, p_business)::text || ':' || GREATEST(v_me, p_business)::text, 0));
   SELECT * INTO l FROM business_links b WHERE b.a_tenant = LEAST(v_me, p_business) AND b.b_tenant = GREATEST(v_me, p_business) FOR UPDATE;
   v_id := l.id;
   IF v_id IS NOT NULL AND l.status = 'active' AND l.connected THEN

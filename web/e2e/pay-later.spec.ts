@@ -200,6 +200,22 @@ for (const width of [1280, 390])
     await expect(pane.getByRole("link", { name: "Add money PO-0005" })).toBeVisible();
     await look(page, "cards", width, '[data-testid="chat-pane"]');
 
+    // The order's own page, on the buyer's side.
+    await page.route("**/v1/stock/purchases/P4", (r) =>
+      r.fulfill(
+        json({
+          purchase: {
+            id: "P4", reference: "PO-0004", supplier_id: "s1", supplier: "Bayo Rice Mills", total_kobo: T, status: "sent", drafted_by: "user:x", approved_by: null, sent_at: at(1), confirmed_at: null, confirmed_how: null, counter: null, counter_at: null,
+            received_at: null, cancelled_at: null, received_kobo: 0, paid_kobo: 0, owed_kobo: 0, created_at: at(1), link_id: link, seller_status: "delivered", later: { terms_days: 30, ...back("sent", { sent_at: at(9) }) },
+            lines: [{ id: "x1", item_id: "x1", item: "Ofada rice, 25kg", unit: "bag", quantity: 2, cost_kobo: 2_800_000, received: 0, seller_item_id: "rice" }],
+          },
+        }),
+      ),
+    );
+    await page.goto("/purchases/P4");
+    await expect(page.getByTestId("order-refund")).toContainText("₦5,600");
+    await look(page, "order-back", width);
+
     // The bill: what was taken off it, and what came back.
     const bill = {
       id: "B8", link, supplier: "s1", supplier_name: "Bayo Rice Mills", reference: "INV-0008", lines: [{ description: "Ofada rice, 25kg", quantity: 2, unit_kobo: 2_800_000 }], amount_kobo: T - 560_000, paid_kobo: T - 560_000, due_kobo: 0, status: "paid",

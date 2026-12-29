@@ -571,18 +571,20 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
           // Not connected: who they are, and connecting in the place of
           // their terms (which need a connection).
           if (o['connected'] == false) ...[
-            if (_about case final f?)
+            // Both once it is read: whom Connect asks, and how an ask stands.
+            if (_about case final f?) ...[
               TkListRow(title: f.first == _str(o['reference']) ? 'First order from them' : notConnected, sub: f.line, subLines: 2, icon: 'b-store', chevron: false),
-            ConnectRow(
-              t: _auth.transport,
-              business: _about?.business ?? '',
-              name: buyer,
-              connect: _about?.connect ?? '',
-              link: _str(o['link']),
-              buying: false,
-              may: _auth.can('link.manage'),
-              onChanged: (_, _) => unawaited(_load()),
-            ),
+              ConnectRow(
+                t: _auth.transport,
+                business: f.business,
+                name: buyer,
+                connect: f.connect,
+                link: _str(o['link']),
+                buying: false,
+                may: _auth.can('link.manage'),
+                onChanged: (_, _) => unawaited(_load()),
+              ),
+            ],
           ] else if (_auth.can('link.manage'))
             _TermsRow(
               auth: _auth,
