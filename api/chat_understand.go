@@ -86,7 +86,8 @@ func (s *Server) groundEarlier(ctx context.Context, c *chat, words string, a cha
 // the chat's hourly limit not reached (looked at, not used: understandWith
 // takes its turn).
 func (s *Server) modelCanRead(ctx context.Context, c *chat) (bool, error) {
-	if c.p == nil || s.chatModel() == nil || s.Switches.AI(ctx) != nil || !s.modelOnPlan(ctx, c) {
+	off := s.Switches.AI(ctx) != nil
+	if c.p == nil || off || s.chatModel() == nil || !s.modelOnPlan(ctx, c) {
 		return false, nil
 	}
 	if limit, used, err := s.aiBudget(ctx, c.tenant.ID); err != nil || limit > 0 && used >= limit {
