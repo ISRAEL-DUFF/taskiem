@@ -138,6 +138,26 @@ AS $function$
     LEFT JOIN telegram_link_codes c ON c.user_id = me.user_id AND c.expires_at > now()
 $function$;
 
+-- The link that gives an account set aside back is kept while the account
+-- is locked: it works once the lock is taken off.
+CREATE OR REPLACE FUNCTION public.taskiem_auth_set_aside_claim(p_claim bytea, p_keep interval)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE v_user uuid;
+BEGIN
+  IF EXISTS (SELECT 1 FROM accounts_set_aside a WHERE a.claim_hash = p_claim AND a.set_aside_at > now() - p_keep AND taskiem_account_locked(a.user_id)) THEN
+    RAISE EXCEPTION 'this account is locked' USING ERRCODE = 'TL001';
+  END IF;
+  DELETE FROM accounts_set_aside a USING users u
+   WHERE a.claim_hash = p_claim AND a.set_aside_at > now() - p_keep AND u.id = a.user_id AND u.status = 'active'
+  RETURNING a.user_id INTO v_user;
+  RETURN v_user;
+END
+$function$;
+
 CREATE OR REPLACE FUNCTION public.taskiem_accounts_set_aside_due(p_keep interval, p_limit integer)
  RETURNS SETOF uuid
  LANGUAGE plpgsql
@@ -350,6 +370,17 @@ AS $function$
     FROM (SELECT p_user AS user_id) me
     LEFT JOIN telegram_bindings b ON b.user_id = me.user_id
     LEFT JOIN telegram_link_codes c ON c.user_id = me.user_id AND c.expires_at > now()
+$function$;
+
+CREATE OR REPLACE FUNCTION public.taskiem_auth_set_aside_claim(p_claim bytea, p_keep interval)
+ RETURNS uuid
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  DELETE FROM accounts_set_aside a USING users u
+   WHERE a.claim_hash = p_claim AND a.set_aside_at > now() - p_keep AND u.id = a.user_id AND u.status = 'active'
+  RETURNING a.user_id
 $function$;
 
 CREATE OR REPLACE FUNCTION public.taskiem_accounts_set_aside_due(p_keep interval, p_limit integer)

@@ -253,6 +253,17 @@ func TestReissuedNumberNewToMe(t *testing.T) {
 		t.Fatalf("the owner was not written to: %v", mail.all())
 	}
 
+	// While it is locked the link does nothing, and works once it is not.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `INSERT INTO account_locks (id, user_id, reason, locked_by) VALUES (gen_random_uuid(), $1, 'x', 'operator:sup@taskiem.test')`, old); err != nil {
+		t.Fatal(err)
+	}
+	if st, out := anon.do("POST", "/v1/auth/set-aside/claim", map[string]any{"token": token, "bearer": true, "device": appDevice(oldPhone)}); st < 400 || !strings.Contains(toJSON(out), "locked") {
+		t.Fatalf("taken back while locked: %d %v", st, out)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE account_locks SET ended_at = now(), ended_by = 'operator:ada@taskiem.test', ended_why = 'x' WHERE user_id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+
 	// Its owner takes it back, once; the number stays its new holder's.
 	back := anon.must(200, "POST", "/v1/auth/set-aside/claim", map[string]any{"token": token, "bearer": true, "device": appDevice(oldPhone)})
 	if back["user_id"] != old {
