@@ -211,6 +211,26 @@ func saveCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c Credit) erro
 	return err
 }
 
+// NoCredit says why a business gets no next invoice, for credit to come off;
+// "" when it does. A nil subscription is none.
+func (s *Subscription) NoCredit() string {
+	switch {
+	case s == nil || s.Status == StatusCancelled:
+		return "its plan has ended, so no invoice comes to take it off"
+	case s.CancelAtPeriodEnd:
+		return "its plan is set to end, so no invoice comes to take it off"
+	case s.Status == StatusComped && (s.CompUntil == nil || s.CompThenFree):
+		return "its plan is free with no end, so no invoice comes to take it off"
+	}
+	return ""
+}
+
+// NoCreditOf is NoCredit of a business.
+func NoCreditOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, error) {
+	sub, err := loadSub(ctx, tx, tenant, false)
+	return sub.NoCredit(), err
+}
+
 // GiveCreditTx gives some of a paid invoice back as credit: it comes off the
 // next invoice, before VAT. No money moves.
 func (s *Service) GiveCreditTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, g Give, detail map[string]any) (Credit, error) {
@@ -223,8 +243,8 @@ func (s *Service) GiveCreditTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 	if err != nil {
 		return Credit{}, err
 	}
-	if sub == nil || sub.Status == StatusCancelled || sub.CancelAtPeriodEnd {
-		return Credit{}, fmt.Errorf("%w: its plan has ended, or will, so no invoice comes to take the credit off: send it back as money", ErrConflict)
+	if why := sub.NoCredit(); why != "" {
+		return Credit{}, fmt.Errorf("%w: %s: send it back as money", ErrConflict, why)
 	}
 	c := Credit{ID: uuid.Must(uuid.NewV7()), Invoice: in.ID, Way: CreditNext, Line: g.Line, Description: g.Describe(in), SubtotalKobo: g.SubtotalKobo, VATRateBP: in.VATRateBP, TotalKobo: g.SubtotalKobo,
 		Reason: g.Reason, AskedBy: g.AskedBy, ApprovedBy: g.ApprovedBy, At: s.now(), BillTo: in.BillTo, OfInvoice: in.Number}
@@ -312,8 +332,18 @@ func (s *Service) SendNoteTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUI
 	if err != nil {
 		return 0, err
 	}
+	// Its refund, made with it (IssueNoteTx).
+	var way string
+	if err := tx.QueryRow(ctx, `SELECT r.way FROM billing_refunds r JOIN billing_payments p ON p.id = r.payment_id
+		WHERE r.tenant_id = $1 AND p.invoice_id = $2 AND r.amount_kobo = $3 AND r.made_at >= $4 ORDER BY r.made_at LIMIT 1`, tenant, c.Invoice, c.TotalKobo, c.At).Scan(&way); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, err
+	}
+	how := "The money goes back to the card or account it was paid from. A bank account usually has it within a day; a card can take up to 15 working days."
+	if way == "hand" {
+		how = "We have sent you the money."
+	}
 	return s.sendPaper(ctx, tx, tenant, "credit_note", c.Number, "Taskiem credit note "+c.Number,
-		fmt.Sprintf("Here is credit note %s for %s, on invoice %s.\n\nThe money goes back to the card or account it was paid from. A bank account usually has it within a day; a card can take up to 15 working days.", c.Number, Naira(c.TotalKobo), c.OfInvoice), raw, by, "billing.note.send", detail)
+		fmt.Sprintf("Here is credit note %s for %s, on invoice %s.\n\n%s", c.Number, Naira(c.TotalKobo), c.OfInvoice, how), raw, by, "billing.note.send", detail)
 }
 
 // MailNote emails a new credit note to its business.
@@ -400,7 +430,7 @@ func (s *Service) RemindTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by 
 		return 0, fmt.Errorf("%w: there is nothing to remind it of: its plan is in order", ErrConflict)
 	}
 	var recent bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_notices WHERE tenant_id = $1 AND kind IN ('reminder', 'past_due', 'degraded', 'orders_soon') AND sent_at > $2)`,
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_notices WHERE tenant_id = $1 AND kind IN ('reminder', 'past_due', 'degraded', 'orders_soon') AND COALESCE(sent_n, 1) > 0 AND sent_at > $2)`,
 		tenant, s.now().Add(-remindAgain)).Scan(&recent); err != nil {
 		return 0, err
 	}

@@ -106,7 +106,9 @@ LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   -- Five tries take about half an hour.
   SELECT 'bill_copies', x.tenant_id, NULL, COALESCE(x.failing_since, x.due_at), x.last_error FROM link_mirrors_due x WHERE x.tries >= 5
   UNION ALL
-  SELECT 'order_copies', x.tenant_id, x.kind, COALESCE(x.failing_since, x.due_at), x.last_error FROM link_orders_due x WHERE x.tries >= 5
+  -- Money to send back to a buyer is on the same list, and is no copy.
+  SELECT CASE WHEN x.kind = 'refund' THEN 'refunds' ELSE 'order_copies' END, x.tenant_id, CASE WHEN x.kind <> 'refund' THEN x.kind END,
+         COALESCE(x.failing_since, x.due_at), x.last_error FROM link_orders_due x WHERE x.tries >= 5
   UNION ALL
   SELECT 'form_files', x.tenant_id, NULL, x.queued_at, NULL FROM form_file_deletions x WHERE x.queued_at < now() - interval '1 day'
   UNION ALL
@@ -138,9 +140,9 @@ $$;
 -- How many of each, for the alarms: of no business.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_stuck_counts()
-RETURNS TABLE (kind text, n bigint, businesses bigint, oldest timestamptz)
+RETURNS TABLE (kind text, n bigint, businesses bigint, oldest timestamptz, newest timestamptz)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT s.kind, count(*), count(DISTINCT s.tenant_id), min(s.since) FROM taskiem_stuck_rows() s GROUP BY s.kind
+  SELECT s.kind, count(*), count(DISTINCT s.tenant_id), min(s.since), max(s.since) FROM taskiem_stuck_rows() s GROUP BY s.kind
 $$;
 -- +goose StatementEnd
 
@@ -175,7 +177,8 @@ BEGIN
     WHEN 'emails' THEN UPDATE email_inbox x SET claimed_until = NULL WHERE x.tenant_id = p_tenant AND x.created_at < now() - interval '10 minutes';
     WHEN 'kept' THEN UPDATE form_left_inbox x SET claimed_until = NULL WHERE x.tenant_id = p_tenant AND x.created_at < now() - interval '1 hour';
     WHEN 'bill_copies' THEN UPDATE link_mirrors_due x SET due_at = now() WHERE x.tenant_id = p_tenant AND x.tries >= 5;
-    WHEN 'order_copies' THEN UPDATE link_orders_due x SET due_at = now() WHERE x.tenant_id = p_tenant AND x.tries >= 5;
+    WHEN 'order_copies' THEN UPDATE link_orders_due x SET due_at = now() WHERE x.tenant_id = p_tenant AND x.tries >= 5 AND x.kind <> 'refund';
+    WHEN 'refunds' THEN UPDATE link_orders_due x SET due_at = now() WHERE x.tenant_id = p_tenant AND x.tries >= 5 AND x.kind = 'refund';
     WHEN 'form_files' THEN UPDATE form_file_deletions x SET claimed_until = NULL WHERE x.tenant_id = p_tenant AND x.queued_at < now() - interval '1 day';
     ELSE RAISE EXCEPTION 'nothing of kind % is tried again here', p_kind;
   END CASE;

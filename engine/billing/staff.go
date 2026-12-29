@@ -321,6 +321,14 @@ func (s *Service) voidOpen(ctx context.Context, tx pgx.Tx, sub *Subscription, wh
 	return nil
 }
 
+// voidBegun drops what a business only began to pay for, once its period has
+// ended: that invoice counts the time and the credit that were left then,
+// which are used now. Paid after all, it is owed back (settle).
+func voidBegun(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'its period ended before it was paid' WHERE tenant_id = $1 AND status = 'open' AND meta ? 'credit_left_kobo'`, tenant)
+	return err
+}
+
 // both puts why (detail) in the business's record, and what changed in
 // detail for the platform's.
 func both(out, detail map[string]any) {

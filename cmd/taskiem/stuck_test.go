@@ -46,11 +46,18 @@ func TestAlarmsSayWhatIsStuck(t *testing.T) {
 			t.Errorf("lacks %q: %s", want, first)
 		}
 	}
-	if _, err := d.Admin.Exec(ctx, `INSERT INTO form_file_deletions (tenant_id, storage_key, queued_at) VALUES ($1, 'k2', now() - interval '2 days')`, tn); err != nil {
+	if _, err := d.Admin.Exec(ctx, `INSERT INTO form_file_deletions (tenant_id, storage_key, queued_at) SELECT $1, 'k2', queued_at FROM form_file_deletions`, tn); err != nil {
 		t.Fatal(err)
 	}
 	if again := check(); again != first {
 		t.Errorf("the same trouble is told anew: %s\nthen %s", first, again)
+	}
+	// One that began to wait on a later day is news.
+	if _, err := d.Admin.Exec(ctx, `INSERT INTO form_file_deletions (tenant_id, storage_key, queued_at) VALUES ($1, 'k3', now() - interval '2 days')`, tn); err != nil {
+		t.Fatal(err)
+	}
+	if later := check(); later == first {
+		t.Errorf("a new one is hidden behind the old: %s", later)
 	}
 	run, _ := parseAlarms(nil)
 	var out bytes.Buffer

@@ -10,8 +10,10 @@ test("one line says what waits; a business's own connections are no alarm", () =
   expect(stuckSummary([k({})])).toBe("Nothing waits too long.");
   expect(stuckSummary([k({ count: 1 }), k({ kind: "forms", one: "form not taken in", more: "forms not taken in", count: 3 })])).toBe("1 order not taken in, 3 forms not taken in.");
   expect(stuckSummary([k({ kind: "webhooks", alarm: "none", count: 2 })])).toContain("own connections need a look");
-  for (const kind of ["orders", "forms", "unread", "family", "emails", "kept", "bill_copies", "order_copies", "form_files", "table_keys", "tables", "webhooks", "polls", "own_keys"]) expect(stuckAbout(kind), kind).not.toBe("");
+  for (const kind of ["orders", "forms", "unread", "family", "emails", "kept", "bill_copies", "order_copies", "refunds", "form_files", "table_keys", "tables", "webhooks", "polls", "own_keys"]) expect(stuckAbout(kind), kind).not.toBe("");
   expect(whatWaits("order_copies", "stock")).toBe("the stock");
+  // Every kind of link_orders_due, but refunds: they are a kind of their own.
+  for (const what of ["order", "mirror", "invoice", "receipt", "prices", "credit", "start", "stock", "adjust", "unpaid", "accept", "blocked", "switch"]) expect(whatWaits("order_copies", what), what).toContain(" ");
   expect(whatWaits("webhooks", "paystack@1")).toBeNull();
 });
 

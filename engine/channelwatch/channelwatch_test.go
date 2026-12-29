@@ -92,8 +92,11 @@ func TestAnOutageRaisesAnAlarm(t *testing.T) {
 	w.later("2 minutes")
 	w.rec.Round(ctx, checks)
 	w.is(channelwatch.WhatsApp, channelwatch.Look) // one is a slip
+	w.later("61 seconds")
+	w.rec.Round(ctx, checks) // another scheduler's, of the same two minutes
+	w.is(channelwatch.WhatsApp, channelwatch.Look)
 	w.alarms()
-	w.later("2 minutes")
+	w.later("1 minute")
 	w.rec.Round(ctx, checks)
 	s := w.is(channelwatch.WhatsApp, channelwatch.Down)
 	if s.Since == nil || s.OKAt == nil || !strings.Contains(s.Error, "access token") || strings.Contains(s.Error, "8031234567") {

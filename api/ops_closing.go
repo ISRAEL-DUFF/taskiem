@@ -90,23 +90,35 @@ func (s *Server) opsClosing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"closings": list, "asked": asked})
 }
 
-// closingMoney is why a business's money keeps it from being closed, or its
-// data from being removed: "" when nothing does.
-func (s *Server) closingMoney(ctx context.Context, tenant uuid.UUID) (why string, err error) {
-	var wallet, sending bool
-	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1),
-			EXISTS (SELECT 1 FROM payments WHERE tenant_id = $1 AND status IN ('sending', 'waiting_ok', 'unknown'))
-			OR EXISTS (SELECT 1 FROM receive_money m JOIN runs r ON r.tenant_id = m.tenant_id AND r.workflow_id IN (m.withdraw_workflow_id, m.sweep_workflow_id)
-			            WHERE m.tenant_id = $1 AND r.status IN ('queued', 'running', 'waiting', 'needs_reconciliation'))`, tenant).Scan(&wallet, &sending)
-	}); err != nil {
-		return "", err
+// closingSending is what of its money is on its way out, which keeps a
+// business from being closed: "" when nothing is; and whether it has a
+// wallet.
+func closingSending(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (why string, wallet bool, err error) {
+	var sending bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM receive_money WHERE tenant_id = $1),
+		EXISTS (SELECT 1 FROM payments WHERE tenant_id = $1 AND status IN ('sending', 'waiting_ok', 'unknown'))
+		OR EXISTS (SELECT 1 FROM bill_payments WHERE tenant_id = $1 AND status IN ('pending', 'unknown'))
+		OR EXISTS (SELECT 1 FROM rider_payouts WHERE tenant_id = $1 AND status = 'pending')
+		OR EXISTS (SELECT 1 FROM receive_money m JOIN runs r ON r.tenant_id = m.tenant_id AND r.workflow_id IN (m.withdraw_workflow_id, m.sweep_workflow_id)
+		            WHERE m.tenant_id = $1 AND r.status IN ('queued', 'running', 'waiting', 'needs_reconciliation'))`, tenant).Scan(&wallet, &sending); err != nil {
+		return "", false, err
 	}
 	if sending {
-		return "a payment or withdrawal of its has not ended", nil
+		why = "a payment or withdrawal of its has not ended"
 	}
-	if !wallet {
-		return "", nil
+	return why, wallet, nil
+}
+
+// closingMoney is why a business's money keeps it from being closed, or its
+// data from being removed: "" when nothing does. It asks iswallet, so it is
+// never called in a transaction.
+func (s *Server) closingMoney(ctx context.Context, tenant uuid.UUID) (why string, err error) {
+	var wallet bool
+	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) (err error) {
+		why, wallet, err = closingSending(ctx, tx, tenant)
+		return err
+	}); err != nil || why != "" || !wallet {
+		return why, err
 	}
 	switch available, total, ok := s.receiveBalances(ctx, tenant); {
 	case !ok:
@@ -150,14 +162,32 @@ var opsCloseBusiness = opsRequestKind{title: "Close a business", ask: ops.Busine
 		}
 		return id.String(), t.Name, nil, nil
 	},
+	// Asked days ago: its money is looked at again.
+	look: func(ctx context.Context, s *Server, q ops.Request) error {
+		id, err := uuid.Parse(q.Target)
+		if err != nil {
+			return err
+		}
+		switch why, err := s.closingMoney(ctx, id); {
+		case err != nil:
+			return err
+		case why != "":
+			return refuse("%s", why)
+		}
+		return nil
+	},
 	do: func(s *Server, r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, q ops.Request) (func(map[string]any), error) {
 		ctx, actor := r.Context(), operatorFrom(r.Context()).Actor()
 		id, err := uuid.Parse(q.Target)
 		if err != nil {
 			return nil, err
 		}
-		// Asked days ago: its money is looked at again.
-		switch why, err := s.closingMoney(ctx, id); {
+		// What its wallet holds was asked just before (look); what it sends is
+		// looked at once more here.
+		if err := widen(id); err != nil {
+			return nil, err
+		}
+		switch why, _, err := closingSending(ctx, tx, id); {
 		case err != nil:
 			return nil, err
 		case why != "":
@@ -231,19 +261,22 @@ var opsReopenBusiness = opsRequestKind{title: "Open a closed business again", as
 		if err != nil {
 			return nil, err
 		}
-		var was *bool
+		var was *string // who had suspended it
 		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_closing_reopen($1, $2, $3)`, id, q.Reason, actor).Scan(&was); err != nil {
 			return nil, asRefusal(err)
 		}
 		if was == nil {
 			return nil, refuse("the business is not closed")
 		}
-		detail := map[string]any{"reason": q.Reason, "asked_by": q.AskedBy, "request": q.ID, "still_suspended": *was}
-		if !*was {
+		detail := map[string]any{"reason": q.Reason, "asked_by": q.AskedBy, "request": q.ID, "still_suspended": *was != ""}
+		if *was == "" {
 			if err := opsSuspendTx(r, tx, widen, id, "resume", detail); err != nil {
 				return nil, err
 			}
 		} else if err := widen(id); err != nil {
+			return nil, err
+		} else if _, err := tx.Exec(ctx, `UPDATE tenants SET suspended_by = $2 WHERE id = $1`, id, *was); err != nil {
+			// Its partner's again, if it was: closing it made it ours.
 			return nil, err
 		}
 		if err := tenantAudit(r, tx, id, actor, "tenant.reopen", id.String(), detail); err != nil {
@@ -253,7 +286,7 @@ var opsReopenBusiness = opsRequestKind{title: "Open a closed business again", as
 			return nil, err
 		}
 		return func(map[string]any) {
-			if *was {
+			if *was != "" {
 				return
 			}
 			s.background(ctx, "a business opened again", func(ctx context.Context) {

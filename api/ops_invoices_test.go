@@ -87,7 +87,7 @@ func TestStaffSeeAndChangeTaskiemsInvoices(t *testing.T) {
 	if d := sup.must(200, "GET", path, nil); d["owed"] != true || len(d["plans"].([]any)) != 0 || d["name"] != "Acme" {
 		t.Errorf("support sees: %v", d)
 	}
-	if d := fin.must(200, "GET", path, nil); len(d["plans"].([]any)) == 0 {
+	if d := fin.must(200, "GET", path, nil); len(d["plans"].([]any)) != 6 { // on the website or not
 		t.Errorf("finance has no plan to choose: %v", d)
 	}
 	sup.must(404, "GET", "/v1/ops/invoices/"+uuid.NewString(), nil)

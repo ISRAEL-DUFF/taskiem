@@ -237,6 +237,11 @@ func (s *Server) createEnvironment(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
+			if len(list) > 0 {
+				if err := publishingOn(ctx, tx); err != nil {
+					return err
+				}
+			}
 			by := p.Actor()
 			for _, a := range list {
 				d, err := wd.Load(a.Def)

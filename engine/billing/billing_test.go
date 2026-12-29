@@ -970,7 +970,7 @@ func TestInvoicesAreImmutable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	year := w.clock.Now().Format("2006")
+	year := w.clock.Now().Add(time.Hour).Format("2006") // in Lagos
 	if res.Invoice.Number != "TKM-"+year+"-000001" || res2.Invoice.Number != "TKM-"+year+"-000002" {
 		t.Fatalf("numbers: %s %s", res.Invoice.Number, res2.Invoice.Number)
 	}

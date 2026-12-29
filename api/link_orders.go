@@ -874,7 +874,7 @@ func (s *Server) orderArrived(ctx context.Context, told *links.Told, o *links.Or
 	checked := false
 	if o != nil {
 		var co *links.Order
-		if credit, co = s.creditCheck(ctx, seller, o.OrderReference); co != nil {
+		if credit, co, _ = s.creditCheck(ctx, seller, o.OrderReference); co != nil {
 			checked = true
 		} else {
 			s.creditUnchecked(ctx, seller, *o)

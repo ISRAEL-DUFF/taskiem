@@ -16,6 +16,7 @@ When the console cannot be reached, `taskiem alarms` says the same on the server
 | Requests from families, and emails, not taken in | 10 minutes | The same |
 | Forms begun and not finished, not written down | An hour | The same |
 | Bills and orders not copied between businesses | 5 tries | The same |
+| Refunds not sent back to linked businesses | 5 tries | The same |
 | Files of deleted forms not deleted | A day | The same |
 | Data table keys not renewed | Under 12 days left | The same |
 | Data tables not set up | Half an hour, or at once when it was refused | None: the page only |
@@ -40,6 +41,12 @@ The public pages seal what people send with a key made from `TASKIEM_PUBLIC_KEY`
 ## Copies between businesses
 
 Most often the other business closed, or ended the link: then the copy goes off the list by itself. Otherwise the log says what fails. It is tried again every hour by itself for as long as it takes.
+
+One that fails for good keeps the alarm on. On the single server the line says since when the last one waits, so another that begins to fail on a later day is told again. On Kubernetes, look at the count.
+
+## Refunds to linked businesses
+
+An order that was paid was declined or cancelled, and the money has not gone back to the buyer. It is not one of the seller's payments on hold, nor short of money: those wait on the business and are not here. **Try again now** sends it under the same key as the last try, so it goes once. If it still fails, the log says why.
 
 ## Files of deleted forms
 

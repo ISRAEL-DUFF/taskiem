@@ -49,6 +49,19 @@ func TestStaffGiveSomeOfAnInvoiceBack(t *testing.T) {
 	}
 	fin.change(fk, 409, path+"/credit", "ops.credit.give", inv+"/0/100000", map[string]any{"line": 0, "subtotal_kobo": 1000_00})
 	ends(false)
+	// Nor does one that is free with no end.
+	free := func(status string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE subscriptions SET status = $2, comp_until = NULL WHERE tenant_id = $1`, id, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	free("comped")
+	if g := given(fin); !strings.Contains(g["no_credit"].(string), "free with no end") {
+		t.Errorf("credit for a free plan: %v", g["no_credit"])
+	}
+	fin.change(fk, 409, path+"/credit", "ops.credit.give", inv+"/0/100000", map[string]any{"line": 0, "subtotal_kobo": 1000_00})
+	free("active")
 
 	sup.must(403, "POST", path+"/credit", map[string]any{"subtotal_kobo": 1, "reason": "x"})
 	// A passkey is for the amount it was asked with.

@@ -39,7 +39,7 @@ GRANT SELECT, INSERT ON billing_credits TO taskiem_app;
 GRANT SELECT (id, tenant_id, invoice_id, way, number, line, description, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, issued_at) ON billing_credits TO taskiem_revenue;
 
 -- Credit notes are numbered as invoices are: one after the other, with no
--- gap, each year from 1.
+-- gap, each year (in Lagos) from 1.
 CREATE TABLE billing_note_counters (
   year  int PRIMARY KEY,
   last  bigint NOT NULL
@@ -55,7 +55,7 @@ GRANT SELECT, INSERT, UPDATE ON billing_note_counters TO taskiem_revenue;
 CREATE FUNCTION taskiem_next_credit_note_number(p_prefix text, p_at timestamptz) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE
-  v_year int := extract(year FROM p_at AT TIME ZONE 'UTC')::int;
+  v_year int := extract(year FROM p_at AT TIME ZONE 'Africa/Lagos')::int;
   v_n bigint;
 BEGIN
   PERFORM taskiem_platform_check();
@@ -110,11 +110,23 @@ END $$;
 -- +goose StatementEnd
 
 -- The emails about a plan: what each was, and to how many. Never to whom.
-ALTER TABLE billing_notices ADD COLUMN subject text, ADD COLUMN sent_n int;
-GRANT UPDATE (sent_n) ON billing_notices TO taskiem_app;
+-- One not sent yet has its words, when it is tried next, and who it still
+-- goes to; all three are cleared once it is sent, or given up.
+ALTER TABLE billing_notices ADD COLUMN subject text, ADD COLUMN sent_n int, ADD COLUMN body text, ADD COLUMN send_at timestamptz,
+  ADD COLUMN tries int NOT NULL DEFAULT 0, ADD COLUMN left_to text[];
+GRANT UPDATE (sent_at, sent_n, body, send_at, tries, left_to) ON billing_notices TO taskiem_app;
 CREATE INDEX billing_notices_sent ON billing_notices (sent_at DESC);
+CREATE INDEX billing_notices_waiting ON billing_notices (send_at) WHERE send_at IS NOT NULL;
 CREATE POLICY revenue ON billing_notices FOR SELECT TO taskiem_revenue USING (true);
-GRANT SELECT (tenant_id, kind, ref, subject, sent_n, sent_at) ON billing_notices TO taskiem_revenue;
+GRANT SELECT (tenant_id, kind, ref, subject, sent_n, sent_at, send_at) ON billing_notices TO taskiem_revenue;
+
+-- Whose emails are due to be tried again, for the billing job.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_billing_notices_due(p_now timestamptz, p_limit int)
+RETURNS TABLE (tenant_id uuid) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT n.tenant_id FROM billing_notices n WHERE n.send_at <= p_now GROUP BY n.tenant_id ORDER BY min(n.send_at) LIMIT p_limit
+$$;
+-- +goose StatementEnd
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_billing_emails(p_tenant uuid, p_about text, p_limit int, p_offset int)
 RETURNS TABLE (tenant_id uuid, name text, kind text, subject text, sent_n int, sent_at timestamptz)
@@ -123,7 +135,7 @@ BEGIN
   PERFORM taskiem_platform_check();
   RETURN QUERY SELECT n.tenant_id, t.name, n.kind, n.subject, n.sent_n, n.sent_at
     FROM billing_notices n JOIN tenants t ON t.id = n.tenant_id
-   WHERE (p_tenant IS NULL OR n.tenant_id = p_tenant)
+   WHERE (p_tenant IS NULL OR n.tenant_id = p_tenant) AND (n.send_at IS NULL OR n.sent_n > 0)
      AND CASE p_about WHEN 'reminders' THEN n.kind IN ('past_due', 'degraded', 'orders_soon', 'reminder')
               WHEN 'papers' THEN n.kind IN ('invoice_copy', 'credit_note')
               WHEN 'nobody' THEN n.sent_n = 0
@@ -137,7 +149,8 @@ END $$;
 DO $$
 DECLARE f text;
 BEGIN
-  FOREACH f IN ARRAY ARRAY['taskiem_next_credit_note_number(text, timestamptz)', 'taskiem_ops_billing_emails(uuid, text, int, int)'] LOOP
+  FOREACH f IN ARRAY ARRAY['taskiem_next_credit_note_number(text, timestamptz)', 'taskiem_ops_billing_emails(uuid, text, int, int)',
+    'taskiem_billing_notices_due(timestamptz, int)'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO taskiem_revenue', f);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO taskiem_app', f);
@@ -149,9 +162,11 @@ END $$;
 DROP FUNCTION taskiem_ops_billing_emails(uuid, text, int, int);
 DROP POLICY revenue ON billing_notices;
 REVOKE ALL ON billing_notices FROM taskiem_revenue;
+DROP FUNCTION taskiem_billing_notices_due(timestamptz, int);
+DROP INDEX billing_notices_waiting;
 DROP INDEX billing_notices_sent;
-REVOKE UPDATE (sent_n) ON billing_notices FROM taskiem_app;
-ALTER TABLE billing_notices DROP COLUMN subject, DROP COLUMN sent_n;
+REVOKE UPDATE (sent_at, sent_n, body, send_at, tries, left_to) ON billing_notices FROM taskiem_app;
+ALTER TABLE billing_notices DROP COLUMN subject, DROP COLUMN sent_n, DROP COLUMN body, DROP COLUMN send_at, DROP COLUMN tries, DROP COLUMN left_to;
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_ops_invoices(p_state text, p_from timestamptz, p_to timestamptz, p_number text, p_limit int, p_offset int)
 RETURNS TABLE (id uuid, tenant_id uuid, name text, number text, kind text, plan text, status text, begun boolean, total_kobo bigint, vat_kobo bigint,

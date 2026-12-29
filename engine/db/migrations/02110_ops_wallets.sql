@@ -5,7 +5,6 @@
 -- +goose Up
 GRANT SELECT (created_at) ON receive_money TO taskiem_dispatch;
 GRANT SELECT (failures, last_ok_at) ON money_lookbacks TO taskiem_dispatch;
-CREATE INDEX money_entries_wallets ON money_entries (recorded_at) WHERE channel = 'iswallet/taskiem';
 
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_wallet_health()
@@ -72,6 +71,5 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_wallet_health(), taskiem_ops_wallet_troubl
 DROP FUNCTION taskiem_ops_money_space(uuid);
 DROP FUNCTION taskiem_ops_wallet_trouble();
 DROP FUNCTION taskiem_ops_wallet_health();
-DROP INDEX money_entries_wallets;
 REVOKE SELECT (failures, last_ok_at) ON money_lookbacks FROM taskiem_dispatch;
 REVOKE SELECT (created_at) ON receive_money FROM taskiem_dispatch;

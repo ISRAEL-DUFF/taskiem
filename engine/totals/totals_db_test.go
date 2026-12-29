@@ -2,6 +2,7 @@ package totals_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
+	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/totals"
 )
@@ -162,7 +164,8 @@ func TestTotalsAddUpEveryBusiness(t *testing.T) {
 		}
 	}
 	d = w.day("2027-03-10")
-	w.want("10th, a day on", d.Flows, map[string]int64{totals.Orders: 1, totals.SalesKobo: 200_00, totals.Active: 1, totals.NewBusinesses: 1})
+	// Accepting it was still something the business did that day.
+	w.want("10th, a day on", d.Flows, map[string]int64{totals.Orders: 1, totals.SalesKobo: 200_00, totals.Active: 2, totals.NewBusinesses: 1})
 	w.want("10th, a day on", d.Levels, map[string]int64{totals.Businesses: 3})
 	w.want("11th", w.day("2027-03-11").Levels, map[string]int64{totals.Businesses: 2})
 }
@@ -237,7 +240,7 @@ func TestTotalsTwoSchedulers(t *testing.T) {
 	for range 20 {
 		for range 2 {
 			wg.Go(func() {
-				if err := w.c.Count(context.Background()); err != nil {
+				if err := w.c.Count(context.Background()); err != nil && !errors.Is(err, totals.ErrElsewhere) {
 					t.Error(err)
 				}
 			})
@@ -246,6 +249,29 @@ func TestTotalsTwoSchedulers(t *testing.T) {
 	}
 	if d := w.day("2027-03-10"); d.Counted != 5 {
 		t.Errorf("counted %d", d.Counted)
+	}
+}
+
+// One that hangs elsewhere raises the alarm: a scheduler that left the count
+// to it does not say it was done.
+func TestTotalsLeftToAnotherIsNoRound(t *testing.T) {
+	w := newWorld(t)
+	jobwatch.Began(context.Background(), w.d.App, nil, jobwatch.Totals)
+	w.exec(`UPDATE background_jobs SET last_ok_at = '2020-01-01'`)
+	ctx, stop := context.WithTimeout(context.Background(), time.Second)
+	defer stop()
+	conn, err := w.d.Admin.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	if _, err := conn.Exec(ctx, `SELECT pg_advisory_lock(hashtextextended('taskiem platform totals', 0))`); err != nil {
+		t.Fatal(err)
+	}
+	_ = w.c.Run(ctx)
+	var rounds int
+	if err := w.d.Admin.QueryRow(context.Background(), `SELECT count(*) FROM background_jobs WHERE last_ok_at > '2020-01-01'`).Scan(&rounds); err != nil || rounds != 0 {
+		t.Errorf("a round nobody finished is written down: %d (%v)", rounds, err)
 	}
 }
 
@@ -337,6 +363,13 @@ func TestTotalsActivityOfABusiness(t *testing.T) {
 		w.exec(`INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, status, issued_at, due_at, paid_at)
 			VALUES (gen_random_uuid(), $1, $2, 'subscription', 'starter', 'monthly', now(), now(), '[]', $3::bigint, 0, 0, $3::bigint, 'paid', now(), now(), $4::timestamptz)`, busy, "T-"+uuid.NewString()[:8], kobo, at(30-i*20))
 	}
+	// A school that takes fees and marks scores, and nothing else.
+	school := w.tenant("business", at(90))
+	w.exec(`ALTER TABLE school_receipts DISABLE TRIGGER ALL`)
+	for i, d := range []int{45, 31, 30, 16} {
+		w.exec(`INSERT INTO school_receipts (id, tenant_id, number, term_id, student_id, class_id, invoice_id, part_id, amount_kobo, balance_after_kobo, how, paid_at, token_hash, token, issued_by, issued_at)
+			SELECT gen_random_uuid(), $1, 'RCT-2026T1-000' || $2::int, x, x, x, x, x, 1000, 0, 'exact', now(), sha256(convert_to(x::text, 'UTF8')), '{}', 't', $3::timestamptz FROM gen_random_uuid() x`, school, i, at(d))
+	}
 	if err := w.c.Count(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -360,6 +393,12 @@ func TestTotalsActivityOfABusiness(t *testing.T) {
 	}
 	if read(unanswered); last != lagosDay(30) {
 		t.Errorf("one that answers nobody: %s", last)
+	}
+	if read(school); days != 4 || last != lagosDay(16) || strings.Join(used, ",") != "schools" {
+		t.Errorf("a school: %d %s %v", days, last, used)
+	}
+	if d := w.day(lagosDay(31)); d.Flows[totals.Active] != 1 {
+		t.Errorf("a day a school took fees: %v", d.Flows)
 	}
 	d := w.day(lagosDay(0))
 	if d.Levels["used.orders"] != 2 || d.Levels["used.storefront"] != 2 || d.Levels["area.orders"] < 3 {

@@ -48,7 +48,9 @@ RETURNS void LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg
   ON CONFLICT (channel) DO UPDATE SET
     checked_at      = now(),
     check_ok_at     = COALESCE(EXCLUDED.check_ok_at, c.check_ok_at),
-    check_fails     = CASE WHEN p_error IS NULL THEN 0 ELSE c.check_fails + 1 END,
+    -- Each scheduler asks: two at once are one failure, so no more are
+    -- counted than there were rounds since the first (every two minutes).
+    check_fails     = CASE WHEN p_error IS NULL THEN 0 ELSE LEAST(c.check_fails, floor(extract(epoch FROM now() - c.check_bad_since) / 90)::int) + 1 END,
     check_bad_since = CASE WHEN p_error IS NOT NULL THEN COALESCE(c.check_bad_since, now()) END,
     check_error     = p_error,
     -- What was known of it stands while it does not answer.

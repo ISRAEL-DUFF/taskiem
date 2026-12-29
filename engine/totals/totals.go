@@ -37,7 +37,7 @@ import (
 // What happened on a day: each is counted for every day.
 const (
 	NewBusinesses = "businesses_new"
-	// Active is businesses that sold, ran or moved anything that day.
+	// Active is businesses that did anything that day, with any part.
 	Active     = "businesses_active"
 	NewPeople  = "people_new"
 	SalesKobo  = "sales_kobo"
@@ -64,7 +64,7 @@ const (
 const (
 	Businesses = "businesses" // not closed; suspended ones too
 	Suspended  = "businesses_suspended"
-	// Active30 is businesses that sold, ran or moved anything in 30 days.
+	// Active30 is businesses that did anything in 30 days.
 	Active30 = "businesses_active_30"
 	Shops    = "shops" // pages open to the public
 	People   = "people"
@@ -137,11 +137,14 @@ func (c *Counter) Run(ctx context.Context) error {
 	defer tick.Stop()
 	jobwatch.Began(ctx, c.Pool, c.log(), jobwatch.Totals)
 	for {
-		err := c.Count(ctx)
-		if err != nil && ctx.Err() == nil {
-			c.log().Error("platform totals", "err", err)
+		// One that hangs elsewhere is not a round of ours: it must still
+		// raise the alarm.
+		if err := c.Count(ctx); !errors.Is(err, ErrElsewhere) {
+			if err != nil && ctx.Err() == nil {
+				c.log().Error("platform totals", "err", err)
+			}
+			jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.Totals, err)
 		}
-		jobwatch.Beat(ctx, c.Pool, c.log(), jobwatch.Totals, err)
 		select {
 		case <-ctx.Done():
 			return nil
@@ -159,6 +162,9 @@ type tenant struct {
 	State     string
 }
 
+// ErrElsewhere is that another scheduler is counting.
+var ErrElsewhere = errors.New("totals: another scheduler is counting")
+
 // alone runs fn unless another scheduler is counting.
 func (c *Counter) alone(ctx context.Context, fn func() error) error {
 	conn, err := c.Pool.Acquire(ctx)
@@ -167,8 +173,10 @@ func (c *Counter) alone(ctx context.Context, fn func() error) error {
 	}
 	defer conn.Release()
 	var got bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended('taskiem platform totals', 0))`).Scan(&got); err != nil || !got {
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock(hashtextextended('taskiem platform totals', 0))`).Scan(&got); err != nil {
 		return err
+	} else if !got {
+		return ErrElsewhere
 	}
 	defer func() {
 		// ctx may be over: unlock regardless.
@@ -180,7 +188,7 @@ func (c *Counter) alone(ctx context.Context, fn func() error) error {
 }
 
 // Count counts the last Days days and writes them, unless another
-// scheduler is doing so. A business that cannot be read, twice, is left out
+// scheduler is doing so (ErrElsewhere). A business that cannot be read, twice, is left out
 // and said so (Day.Missed), and the error names it.
 func (c *Counter) Count(ctx context.Context) error {
 	return c.alone(ctx, func() error { return c.count(ctx) })
@@ -244,10 +252,7 @@ func (c *Counter) count(ctx context.Context) error {
 			if !ok {
 				continue
 			}
-			if t.Kind != areas.TenantPersonal && f.busy() {
-				f[Active] = 1
-				lately = lately || d >= activeFrom
-			}
+			lately = lately || f[Active] != 0 && d >= activeFrom
 			day.add(f)
 		}
 		if t.Status == "deleted" {
@@ -333,11 +338,12 @@ func (c *Counter) tenant(ctx context.Context, t tenant, from, to time.Time) (map
 		if err != nil {
 			return err
 		}
+		active(days, used)
 		lately := to.In(lagos).AddDate(0, 0, -activeDays).Format(dayFormat)
 		for _, a := range areas.All {
 			if on.On(a) {
 				there[AreaPrefix+string(a)] = 1
-				if used[a] >= lately {
+				if d := used[a]; len(d) > 0 && slices.Max(d) >= lately {
 					there[UsedPrefix+string(a)] = 1
 				}
 			}

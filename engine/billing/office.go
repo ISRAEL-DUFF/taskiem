@@ -172,6 +172,7 @@ func billingTo(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]string, erro
 	if err != nil {
 		return nil, err
 	}
+	to = slices.DeleteFunc(to, noAddress)
 	var also string
 	err = tx.QueryRow(ctx, `SELECT COALESCE(billing_email, '') FROM subscriptions WHERE tenant_id = $1`, tenant).Scan(&also)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {

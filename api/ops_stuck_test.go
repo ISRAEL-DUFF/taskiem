@@ -64,7 +64,16 @@ func TestStuckWorkSeenAndTriedAgain(t *testing.T) {
 	if n := w.one(t, `SELECT count(*) FROM link_mirrors_due WHERE tenant_id = $1 AND due_at <= now()`, biz); n != 1 {
 		t.Error("it is not due")
 	}
-	if n := w.one(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'stuck.again'`, biz); n != 1 {
+	// Money to send back is counted, and tried again, apart from the copies.
+	w.exec(t, `INSERT INTO link_orders_due (tenant_id, kind, object_id, due_at, tries) SELECT $1, k, gen_random_uuid(), now() + interval '1 hour', 8 FROM unnest('{refund,stock}'::text[]) k`, biz)
+	if r, o := stuckKind(t, eng, "refunds"), stuckKind(t, eng, "order_copies"); r["count"] != 1.0 || o["count"] != 1.0 {
+		t.Errorf("refunds %v, copies %v", r, o)
+	}
+	again(eng, key, 204, "refunds", biz)
+	if n := w.one(t, `SELECT count(*) FROM link_orders_due WHERE tenant_id = $1 AND due_at <= now() AND kind = 'refund'`, biz); n != 1 || w.one(t, `SELECT count(*) FROM link_orders_due WHERE due_at <= now()`) != 1 {
+		t.Error("the refund alone is not due")
+	}
+	if n := w.one(t, `SELECT count(*) FROM audit_log WHERE tenant_id = $1 AND action = 'stuck.again'`, biz); n != 2 {
 		t.Error("the business's log does not say so")
 	}
 	refuses(t, again(eng, key, 409, "forms", biz), "nothing waits here any more")

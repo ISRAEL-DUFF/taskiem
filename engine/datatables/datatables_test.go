@@ -309,6 +309,12 @@ func TestThePlatformsTokenIsWatched(t *testing.T) {
 		t.Errorf("well: %+v", k)
 	}
 	w.now = w.now.Add(11 * 365 * 24 * time.Hour)
+	// One look that fails is a slip; it is looked at again in minutes.
+	look(func(k stuckwatch.Key) bool { return k.BadSince != nil })
+	if k, err := stuckwatch.Keys(ctx, w.DB.App); err != nil || k[0].Down {
+		t.Errorf("one failed look: %+v (%v)", k, err)
+	}
+	w.svc.LookAgain = 10 * time.Millisecond
 	look(func(k stuckwatch.Key) bool { return k.Down && !strings.Contains(k.Error, platformToken) })
 }
 

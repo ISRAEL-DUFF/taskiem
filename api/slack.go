@@ -578,6 +578,10 @@ func (s *Server) slackDecision(ctx context.Context, pl slackPayload, value strin
 		s.slackReplace(ctx, pl, tr(s.chooseLang(ctx, claims.Tenant, addr, "").Tag, "slack.not_linked"))
 		return
 	}
+	// They were here, though they wrote nothing (taskiem_last_used).
+	if err := (&slackDMChannel{s: s, team: pl.Team.ID}).Touch(ctx, addr, true, false, nil); err != nil {
+		s.Logger.Warn("slack: touching a contact", "err", err)
+	}
 	ch := &slackChannel{s: s, tenant: claims.Tenant}
 	if err := s.converse(ctx, &chat{ch: ch, addr: addr, in: whatsapp.Inbound{ID: uuid.NewString(), Type: "interactive", Reply: value}}, user); err != nil {
 		s.Logger.Warn("slack: deciding", "err", err)

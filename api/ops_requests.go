@@ -16,8 +16,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/billing"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // What one of Taskiem's staff asks for and another approves (decision
@@ -40,6 +43,10 @@ type opsRequestKind struct {
 	// logged is the detail as the audit chain keeps it, which is for good.
 	// Nil keeps it whole.
 	logged func(detail json.RawMessage) any
+	// look, if set, looks again just before an approval is carried out at
+	// what only another service can say, and refuses it. It comes before the
+	// transaction, which holds the audit chain that all staff write to.
+	look func(ctx context.Context, s *Server, q ops.Request) error
 	// do does it, in the approval's transaction. What it returns, if
 	// anything, runs once that is committed, and may add to the answer.
 	do func(s *Server, r *http.Request, tx pgx.Tx, widen func(uuid.UUID) error, q ops.Request) (after func(out map[string]any), err error)
@@ -90,7 +97,16 @@ func businessRequest(title, action string) opsRequestKind {
 			if err != nil {
 				return "", "", nil, err
 			}
-			if (action == "suspend") == (t.Status == "suspended") || t.Status != "active" && t.Status != "suspended" {
+			same := (action == "suspend") == (t.Status == "suspended")
+			if same && action == "suspend" {
+				// One its partner suspended may be taken over (opsSuspendTx).
+				if err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
+					return tx.QueryRow(r.Context(), `SELECT suspended_by IS NOT DISTINCT FROM 'operator' FROM tenants WHERE id = $1`, id).Scan(&same)
+				}); err != nil {
+					return "", "", nil, err
+				}
+			}
+			if same || t.Status != "active" && t.Status != "suspended" {
 				return "", "", nil, fmt.Errorf("%w: the organisation is %s", errConflict, t.Status)
 			}
 			return id.String(), t.Name, nil, nil
@@ -249,6 +265,7 @@ func (s *Server) opsAsk(w http.ResponseWriter, r *http.Request) {
 	var q ops.Request
 	var after func(map[string]any)
 	now := goes != nil && *goes == 0
+	// What look would ask, check has just asked.
 	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
 		ask := ops.Request{Kind: req.Kind, Target: target, TargetName: name, Detail: detail, Reason: req.Reason}
 		if k.logged != nil {
@@ -355,10 +372,15 @@ func (s *Server) opsGoes(ctx context.Context, id uuid.UUID) error {
 	}
 	k, link := opsRequestKinds[q.Kind], strings.TrimRight(s.PublicURL, "/")+"/ops/requests"
 	var after func(map[string]any)
-	err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
-		after, err = s.opsDoTx(r, tx, widen, q, o, "")
-		return err
-	})
+	if k.look != nil {
+		err = k.look(ctx, s, q)
+	}
+	if err == nil {
+		err = s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) (err error) {
+			after, err = s.opsDoTx(r, tx, widen, q, o, "")
+			return err
+		})
+	}
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err() // stopping: the next one does it
@@ -385,7 +407,12 @@ func (s *Server) opsGoes(ctx context.Context, id uuid.UUID) error {
 // nothing of any other.
 func opsFault(err error) string {
 	var pe *pgconn.PgError
+	var down *billing.DowngradeError
 	switch {
+	case errors.As(err, &down):
+		return down.Error()
+	case errors.Is(err, billing.ErrInvalid), errors.Is(err, billing.ErrConflict), errors.Is(err, billing.ErrNotFound), errors.Is(err, runtime.ErrRaise), errors.Is(err, runtime.ErrNotFound):
+		return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "conflict: "), "invalid: ")
 	case errors.As(err, &pe) && slices.Contains([]string{"42501", "22023", "P0002", "55000"}, pe.Code):
 		return pe.Message
 	case errors.Is(err, errOpsNotFound), errors.Is(err, errConflict), errors.Is(err, errBadRequest), errors.Is(err, errNotFoundTenant), errors.Is(err, ops.ErrNotFound), errors.Is(err, ops.ErrRolesChanged):
@@ -437,6 +464,12 @@ func (s *Server) opsDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.request."+decision, id.String()) {
 		return
+	}
+	if state == "approved" && q.State == "waiting" && k.look != nil {
+		if err := k.look(ctx, s, q); err != nil {
+			s.opsRequestFail(w, r, err)
+			return
+		}
 	}
 	o := operatorFrom(ctx)
 	var after func(map[string]any)

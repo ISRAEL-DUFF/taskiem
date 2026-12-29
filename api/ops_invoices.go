@@ -273,7 +273,7 @@ func (s *Server) opsInvoice(w http.ResponseWriter, r *http.Request) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		given, err := s.opsGivenOf(ctx, tx, of.Tenant, in, status)
+		given, err := s.opsGivenOf(ctx, tx, of.Tenant, in)
 		if err != nil {
 			return err
 		}
@@ -286,7 +286,7 @@ func (s *Server) opsInvoice(w http.ResponseWriter, r *http.Request) {
 		out["owed"] = owed
 		plans := []opsPlan{}
 		if owed && ops.Can(operatorFrom(ctx).Roles, ops.BillingManage) {
-			all, err := billing.Catalogue(ctx, tx)
+			all, err := billing.ActivePlans(ctx, tx)
 			if err != nil {
 				return err
 			}

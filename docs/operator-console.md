@@ -409,12 +409,12 @@ It does not go through when the business is suspended meanwhile, or the new owne
 
 For a business that has ended ([decision 0090](decisions/0090-close-a-business.md)). Support or Finance asks from its page with a reason, and an Owner agrees.
 
-- **It stops at once**, as when it is [suspended](governance.md#suspended-tenants), its plan is not billed again, and its owners and admins are told, with the day its data goes. They hear once more a week before.
-- **For 30 days it can be opened again**, asked for and agreed to the same way. It is as they left it; one that was suspended before stays suspended. It cannot just be resumed.
+- **It stops at once**, as when it is [suspended](governance.md#suspended-tenants), its plan is not billed again, a payment for it that was on its way is [owed back](#payments-to-taskiem), and its owners and admins are told, with the day its data goes. They hear once more a week before.
+- **For 30 days it can be opened again**, asked for and agreed to the same way. It is as they left it; one that was suspended before stays suspended, by whoever suspended it: us, or its partner. It cannot just be resumed.
 - **Then everything in it is removed for good**: its people's places in it, customers, products, pages, chats, workflows, runs, connections, files it kept with Taskiem and data tables. Nobody has a copy, so whoever wants its records downloads them, or writes to us, before then.
-- **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why.
+- **What stays** is its money records, which the law has a business keep, Taskiem's own record of it, and what it wrote in a chat with another business. No customer's name or number in them can be read any more. [`closing_kept.tsv`](../engine/db/closing_kept.tsv) lists every table and why. What it owed Taskiem is cancelled.
 
-It is refused while its wallet holds money (more than the bank's fee to take it out) or does not say what it holds, while a payment or withdrawal has not ended, while there are businesses under it, and while a legal demand about someone in it is open. The money and the demand are looked at again on the day: its data waits as long as they stand, Owners get an email, and Home counts it. The job goes on every minute or so until a business is done (`ops.tenant.remove` in the platform audit chain). To find them, choose **Closed** in Businesses.
+It is refused while its wallet holds money (more than the bank's fee to take it out) or does not say what it holds, while a payment, a bill's, a rider's pay or a withdrawal has not ended or its end is not known, while there are businesses under it, and while a legal demand about someone in it is open. The money and the demand are looked at again on the day: its data waits as long as they stand, Owners get an email, and Home counts it. The job goes on every minute or so until a business is done (`ops.tenant.remove` in the platform audit chain). To find them, choose **Closed** in Businesses.
 
 ## Review queues
 
@@ -816,7 +816,7 @@ Each has a reason and a passkey, and is in the business's audit log as well; its
 
 An invoice that was paid does not change. What a business should not have paid is **given back** from its page: any of it, or one line, such as WhatsApp messages or AI beyond the plan (**With extra use** lists the invoices that have such lines). The amount is before VAT, and never more than the invoice, or the line, has left.
 
-- **As credit** (Finance, alone): it comes off the business's next invoice, before that one's VAT. No money moves. It is refused for a plan that has ended or is set to end, which gets no next invoice.
+- **As credit** (Finance, alone): it comes off the business's next invoice, before that one's VAT. No money moves. It is refused for a plan that has ended, is set to end, or is free with no end: none of them gets a next invoice.
 - **As money** ([two people](#two-people): Support or Finance ask, Finance or an Owner approves): the business gets a **credit note**, a PDF with a number of its own (`TKM-CN-2026-000001`) and the VAT, and the money goes back [as any refund does](#payments-to-taskiem). If it does not go, the payment is **To send back** again.
 
 The plan goes on either way. The business sees its credit, its credit notes and its refunds on its Billing page, and the reason in its audit log. A credit note's number finds its invoice in the search. An invoice that is **not paid** gets no credit: cancel it for another.
@@ -825,7 +825,7 @@ In code: [`engine/billing/credit.go`](../engine/billing/credit.go), [`api/ops_cr
 
 ## Reminders
 
-**Emails about plans** lists what Taskiem emailed about paying: its own reminders, the end of a trial or a plan, changes staff made, invoices and credit notes sent. It says to how many addresses each went, never which; **Reached nobody** are businesses with no owner who has an email address. Emails from before this was counted say nothing.
+**Emails about plans** lists what Taskiem emailed about paying: its own reminders, the end of a trial or a plan, changes staff made, invoices and credit notes sent. It says to how many addresses each went, never which; **Reached nobody** are businesses with no owner who has an email address. Emails from before this was counted say nothing. An address that fails is tried again alone for two days, so nobody hears twice, and an email that has reached nobody yet is not listed until then. A reminder that is not true any more, such as of an invoice paid meanwhile, is not sent.
 
 From a business's page, or its unpaid invoice, the page shows that business alone and **what a reminder would say now**: that an invoice is not paid (sent with it, and what stops when), that a trial ends, or that the plan has ended. Support and Finance send it with a reason and a passkey, once a day at most, Taskiem's own reminders counted. A business whose plan is in order gets none.
 
@@ -878,7 +878,7 @@ One that Meta has is changed in WhatsApp Manager. The words of the templates are
 
 ## Stuck work
 
-What Taskiem should have done by now for a business and has not: orders and forms not taken in, bills and orders not copied between businesses, files of deleted forms not deleted, webhooks that are lost, data tables, and businesses' own keys. Each has a count, how long the oldest has waited, whose it is, and the kind of what went wrong. What is in them is never shown. Everyone with platform health sees it.
+What Taskiem should have done by now for a business and has not: orders and forms not taken in, bills and orders not copied between businesses, refunds not sent back to linked businesses, files of deleted forms not deleted, webhooks that are lost, data tables, and businesses' own keys. Each has a count, how long the oldest has waited, whose it is, and the kind of what went wrong. What is in them is never shown. Everyone with platform health sees it.
 
 - What waits because of us raises an alarm by itself. What is most often the business's own, such as a connection that ended, is only shown here.
 - **It is tried again by itself.** An Engineer or an Owner can have it done now (a reason and a passkey; `ops.stuck.again` in the record, and `stuck.again` in the business's own audit log). Nothing in it is changed.
@@ -1102,7 +1102,7 @@ The same from the CLI, for good and without a date: `taskiem billing grant` ([bi
 
 Taskiem's own figures are saved a row for each day (`platform_totals`), so a page about the whole platform never reads a business's tables. The scheduler counts every hour ([`engine/totals`](../engine/totals/totals.go)): it reads each business in that business's own scope, as its own pages do, and writes only the sums.
 
-- **What happened on a day**: new businesses, businesses that did anything, new people, sales and orders (as a business's own briefing counts them: `engine/sales`), workflow runs and how many failed, AI tokens, what businesses paid Taskiem (VAT included), and money in and out of Taskiem wallets, with people's own money spaces apart.
+- **What happened on a day**: new businesses, businesses that did anything with any part of Taskiem (customers' orders alone do not count), new people, sales and orders (as a business's own briefing counts them: `engine/sales`), workflow runs and how many failed, AI tokens, what businesses paid Taskiem (VAT included), and money in and out of Taskiem wallets, with people's own money spaces apart.
 - **What there was**: businesses, suspended ones, those that did anything in 30 days, open shops, people, money spaces, and businesses by plan, subscription and part of Taskiem.
 
 A day is a day in Lagos, except that runs are by UTC day, as plans count them. Each round counts the last 62 days again, so an order cancelled later comes off its day, and days the job was down fill in. Failed runs are the exception: they are counted for today and yesterday only. What there was cannot be counted afterwards: it starts the day this first ran, and a day the job was down has none. A business that has closed since is still in the days it traded. One that could not be read is tried once more, then left out, and the day says how many were (`missed`); the scheduler's log names them. A round that missed more than the one before does not replace its figures until they are a day old.

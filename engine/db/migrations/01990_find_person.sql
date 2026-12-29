@@ -22,11 +22,6 @@ LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 $$;
 -- +goose StatementEnd
 
-CREATE INDEX audit_log_account_finds ON audit_log (actor_id, at) WHERE action = 'account.find';
-CREATE INDEX phone_codes_user ON phone_codes (user_id) WHERE user_id IS NOT NULL;
-CREATE INDEX email_verifications_user ON email_verifications (user_id);
-CREATE INDEX member_mfa_user ON member_mfa (user_id);
-
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_find_people(p_number text, p_email text, p_id uuid)
 RETURNS TABLE (person_id uuid, found text, status text, number text, email text, created_at timestamptz, businesses int, owns int)
@@ -135,10 +130,6 @@ END $$;
 DROP FUNCTION taskiem_ops_person(uuid);
 DROP FUNCTION taskiem_ops_find_people(text, text, uuid);
 DROP FUNCTION taskiem_auth_phone_code_went(text, text, text);
-DROP INDEX member_mfa_user;
-DROP INDEX email_verifications_user;
-DROP INDEX phone_codes_user;
-DROP INDEX audit_log_account_finds;
 ALTER TABLE phone_codes DROP COLUMN send_failed_at, DROP COLUMN sent_at;
 REVOKE SELECT (user_id, created_at, expires_at, used_at, failures) ON email_verifications FROM taskiem_dispatch;
 DROP POLICY dispatch ON email_verifications;

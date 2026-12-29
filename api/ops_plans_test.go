@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -84,6 +85,14 @@ func TestStaffChangePlansAndTrials(t *testing.T) {
 	sup.change(sk, 422, path+"/trial", "ops.plan.trial", id+"/15", map[string]any{"days": 15})
 	sup.change(sk, 200, path+"/trial", "ops.plan.trial", id+"/5", map[string]any{"days": 5})
 	w.both(t, id, "ops.plan.trial", "billing.trial.extend")
+	// Finance may choose any plan, on the website or not.
+	offered := map[string]bool{}
+	for _, p := range fin.must(200, "GET", path, nil)["plans"].(map[string]any)["plans"].([]any) {
+		offered[p.(map[string]any)["id"].(string)] = p.(map[string]any)["public"].(bool)
+	}
+	if !maps.Equal(offered, map[string]bool{"shop": false, "shop_plus": false, "starter": true, "growth": true, "business": false, "enterprise": true}) {
+		t.Errorf("what Finance is offered: %v", offered)
+	}
 	if got := sup.must(200, "GET", path, nil)["plans"].(map[string]any)["trial_days"]; got != float64(9) {
 		t.Errorf("days left: %v", got)
 	}

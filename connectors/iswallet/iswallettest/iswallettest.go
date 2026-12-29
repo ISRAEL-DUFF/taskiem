@@ -155,6 +155,9 @@ type Server struct {
 	// Names are the account names a name enquiry answers, by account
 	// number; any other number is "ADA OBI STORES" ("0000000000" none).
 	Names map[string]string
+	// Asked, if set, is called with each request ("GET /v1/…") before it is
+	// answered.
+	Asked func(line string)
 
 	mu         sync.Mutex
 	billers    []Biller
@@ -631,6 +634,9 @@ func (s *Server) deliverLocked(p *Payment) {
 
 // ServeHTTP serves iswallet's API.
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.Asked != nil {
+		s.Asked(r.Method + " " + strings.TrimPrefix(r.URL.Path, "/iwallet"))
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	raw, _ := io.ReadAll(r.Body)

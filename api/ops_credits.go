@@ -45,7 +45,7 @@ type opsGiven struct {
 	Asked  bool   `json:"asked"`
 }
 
-func (s *Server) opsGivenOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in billing.Invoice, planStatus string) (opsGiven, error) {
+func (s *Server) opsGivenOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in billing.Invoice) (opsGiven, error) {
 	out := opsGiven{Credits: []billing.Credit{}, Lines: []int64{}}
 	list, err := billing.CreditsOf(ctx, tx, tenant, in.ID)
 	if err != nil {
@@ -63,17 +63,8 @@ func (s *Server) opsGivenOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in
 		}
 		out.Lines = append(out.Lines, left)
 	}
-	if planStatus == "" || planStatus == billing.StatusCancelled {
-		out.NoCredit = "its plan has ended, so no invoice comes to take it off"
-	} else {
-		// As GiveCreditTx refuses it: a plan that will end gets no next invoice.
-		var ends bool
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(cancel_at_period_end), false) FROM subscriptions WHERE tenant_id = $1`, tenant).Scan(&ends); err != nil {
-			return out, err
-		}
-		if ends {
-			out.NoCredit = "its plan is set to end, so no invoice comes to take it off"
-		}
+	if out.NoCredit, err = billing.NoCreditOf(ctx, tx, tenant); err != nil {
+		return out, err
 	}
 	p, err := billing.PaidFor(ctx, tx, tenant, in, false)
 	switch {
