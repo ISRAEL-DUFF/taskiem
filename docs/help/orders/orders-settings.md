@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/OrderPlaces.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orderCard.ts, web/src/App.tsx, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/door.dart, mobile/lib/kit/open_settings.dart, api/order_queue.go, api/order_auto_accept.go, api/order_batch.go, api/order_card.go, api/order_finish.go, api/order_days.go, api/order_made_daily.go, api/areas.go, api/auth.go, api/whatsapp_approvals.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/queue.go, engine/storefront/made_daily.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01514_auto_accept.sql, engine/db/migrations/01518_order_card.sql]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # Orders settings
@@ -78,7 +78,7 @@ Turning it on also accepts the orders already waiting, within a few seconds. The
 
 You cannot change auto-accept in chat. Use the web or the phone.
 
-**What happens next:** with it on, each new customer's order skips **To accept** and says **Accepted by itself**. The customer is told it is confirmed, or is sent how to pay, as if you had pressed Accept. With it off, new orders wait in **To accept** for someone.
+**What happens next:** with it on, each new order skips **To accept** and says **Accepted by itself**. The customer is told it is confirmed, or is sent how to pay, as if you had pressed Accept. With it off, new orders wait in **To accept** for someone.
 
 **To undo it:** turn the switch the other way. Orders already accepted stay accepted. If you cannot make one, cancel it.
 
@@ -250,10 +250,10 @@ You cannot change it in chat. Use the web or the phone.
 
 ### Auto-accept
 
-- **What it does:** accepts every new customer's order without anyone pressing Accept, at any hour of any day. It does not check whether you have enough stock or enough staff.
+- **What it does:** accepts new orders from customers and from businesses you are connected to, without anyone pressing Accept, at any hour of any day. For a customer's order, it does not check whether you have enough stock or enough staff. A business's order still waits when it goes over the limit you gave them, suggests another price, has an item with no price, or asks for more than you have left.
 - **Choices:** on or off. With several places, each place has its own switch.
 - **Starts as:** off. Every order waits for someone.
-- **When you change it:** turning it on accepts new orders and the ones already waiting in **To accept**, within seconds. The orders say **Accepted by itself**. Turning it off affects only orders that come in after. It never accepts an order from a linked business. That has its own switch on the linked business's page.
+- **When you change it:** turning it on accepts new orders and the ones already waiting in **To accept**, within seconds. The orders say **Accepted by itself**. Turning it off affects only orders that come in after. If you once turned on a switch for one business alone, it stops on the date shown on that business's page. After that, this switch does it for everyone.
 - **Who can change it:** an owner, an admin, or a role of your own that manages the shop.
 - **Where:** web and phone. On the phone, with several places, it is on each place's own page and is called **Accept orders by itself**.
 
@@ -355,7 +355,7 @@ The phone says this when it cannot reach Taskiem. Check your internet, then tap 
 
 ### Auto-accept is on, but an order is still in To accept
 
-- It is from a linked business. Auto-accept does not take those. Its order number starts with P.
+- It is from a business you are connected to; its order number starts with P. A business's order still waits when it goes over the limit you gave them, suggests another price, has an item with no price, or asks for more than you have left. Open the order: it says why it waits.
 - It is at another of your places, where auto-accept is off.
 
 ### My customers do not see how long orders take

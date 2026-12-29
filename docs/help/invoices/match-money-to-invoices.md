@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: e60067596
+verified: 1f6164f47
 ---
 
 # Match money to invoices
@@ -193,7 +193,7 @@ The steps above are in your chat with Taskiem. You cannot do it by typing.
 
 **What happens next:** the money counts on that debt at once. You see "Saved". The rest of the payment, if any, stays to be matched. The customer may be sent a receipt.
 
-**To undo it:** open the debt from **Who owes you** and use **Undo** under **Payments**.
+**To undo it:** open the debt from **Debtors** and use **Undo** under **Payments**.
 
 ### Split a payment across one customer's invoices
 
@@ -677,7 +677,7 @@ Something did not agree, so Taskiem counted nothing. For example, "paid into a c
 
 ## Related
 
-- Who owes you (`invoices/who-owes-you`): recording a payment by hand, and what each customer owes.
+- Debtors (who owes you) (`invoices/who-owes-you`): recording a payment by hand, and what each customer owes.
 - Changing or cancelling an invoice (`invoices/change-or-cancel-an-invoice`): the invoice's page and its payments.
 - When they say they paid (`invoices/they-say-they-paid`): when a customer tells you they sent a transfer.
 - How customers pay an invoice (`invoices/how-customers-pay`): the account number and reference a customer gets.

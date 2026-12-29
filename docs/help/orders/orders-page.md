@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/orderPlaces.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/Areas.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, web/src/pages/ChatOrderDay.tsx, web/src/lib/orderDay.ts, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/tool_sheet.dart, api/order_queue.go, api/order_places.go, api/order_drafts.go, api/areas.go, api/whatsapp_storefront.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_spending.go, api/chat_actions.go, engine/storefront/queue.go, engine/storefront/orders.go, engine/orderqueue/orderqueue.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # The Orders page
@@ -43,7 +43,7 @@ This page is about finding and reading orders. Accepting them, moving them on an
 - **Paid**: the money is in.
 - **Part-paid**: some of the money is in. Web only.
 - **Pay on delivery**: the customer pays when they get it.
-- **On credit** (web) or **Credit** (phone): a linked business will pay later.
+- **On credit** (web) or **Credit** (phone): a linked business you let pay later will pay after it gets the goods.
 - **Not paid**: no money recorded yet. Web only. On the phone, an unpaid order shows no payment word.
 - **I'm on it**, or **Sam is on it**: who is dealing with the order now.
 - **Accepted by itself**: auto-accept took the order. Nobody pressed Accept.
@@ -383,7 +383,7 @@ The tool called **Orders** lists orders from businesses you are linked with. It 
 **On the phone**
 
 1. Open your chat with Taskiem.
-2. Tap the button with four squares beside the message box, then **Orders**.
+2. Tap the button with four squares in the message box, then **Orders**.
 3. Tap an order to see it.
 
 **In chat**

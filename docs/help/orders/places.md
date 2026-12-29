@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderPlaces.tsx, web/src/lib/orderPlaces.ts, web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/PickupAddress.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/Storefront.tsx, web/src/lib/storefront.ts, web/src/pages/PersonTools.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/pickup_address.dart, mobile/lib/chat/discover_settings.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/basket.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/my_chat_tools.dart, mobile/lib/chat/order_sheet.dart, web/src/pages/StorefrontOrders.tsx, api/order_places.go, api/order_auto_accept.go, api/pickup_from.go, api/order_drafts_places.go, api/order_queue.go, api/order_card.go, api/order_days.go, api/customer_door_tools.go, engine/orderqueue/orderqueue.go, engine/publicweb/pickups.go, engine/publicweb/forms.go, engine/storefront/model.go, engine/storefront/actions.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01521_places_fixes.sql, engine/db/migrations/01840_pickup_from.sql]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # Places you sell from
@@ -325,7 +325,7 @@ You choose only when the business has two or more places where you can collect. 
 
 ### Accept orders by itself
 
-- **What it does:** accepts every customer's order at this place without anyone pressing Accept. It does not take orders from linked businesses.
+- **What it does:** accepts orders at this place, from customers and from businesses you are connected to, without anyone pressing Accept. A business's order still waits when it goes over the limit you gave them, suggests another price, has an item with no price, or asks for more than you have left.
 - **Choices:** on or off, for each place.
 - **Starts as:** off.
 - **When you change it:** it is saved at once. Turning it on also accepts the orders already waiting at this place, and their customers are told. That cannot be undone.

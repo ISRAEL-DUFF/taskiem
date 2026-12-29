@@ -1,22 +1,22 @@
 ---
 id: invoices/who-owes-you
-title: Who owes you
+title: Debtors (who owes you)
 area: invoices
-also_called: [debtors, debt book, credit book, people owing me, customers owing, debts, notebook debts, record a debt, sell on credit, reminder, balance, credit terms]
+also_called: [debtors, who owes you, debt book, credit book, people owing me, customers owing, debts, notebook debts, record a debt, sell on credit, reminder, balance, credit terms]
 for: [owner, staff, customer]
 who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatOwing.tsx, web/src/pages/WhoOwes.tsx, web/src/lib/owing.ts, web/src/pages/ChatMenu.tsx, web/src/pages/Money.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TaskiemChat.tsx, mobile/lib/chat/owing.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/invoices_page.dart, api/debtors.go, api/chat_debtors.go, api/chat_actions.go, api/chat_menus.go, api/chat_everyday.go, api/chat_everyday_loose.go, api/chat_everyday_answers.go, api/chat_alerts.go, api/who_search.go, api/receipts.go, api/orders_link.go, api/voice_undo.go, api/invoices.go, api/invoice_chat.go, api/admin.go, api/areas.go, api/money_recognise.go, engine/areas/areas.go, engine/invoicing/owing.go, engine/invoicing/book.go, engine/invoicing/merge.go, engine/invoicing/match.go, engine/invoicing/payplan.go, engine/invoicing/customers.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/moneylog/undo.go, engine/moneylog/moneylog.go, engine/sender/sender.go, engine/publicweb/customer.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/chase-overdue-invoices.json]
-verified: e60067596
+verified: 1f6164f47
 ---
 
-# Who owes you
+# Debtors (who owes you)
 
 ## What it is
 
-**Who owes you** is your debt book. It shows every customer who has not finished paying you, how much each one owes, who is late, and the total. It counts invoices you sent and debts you only wrote down.
+**Debtors** is your debt book, the page that says who owes you. It shows every customer who has not finished paying you, how much each one owes, who is late, and the total. It counts invoices you sent and debts you only wrote down.
 
 From it you can record a payment, send a customer a reminder, and join two records of the same customer. You write down a new debt in your chat with Taskiem.
 
@@ -44,9 +44,9 @@ From it you can record a payment, send a customer a reminder, and join two recor
 
 ## Where to find it
 
-- **Web:** in the menu, choose **Money**, then **Who owes you**. You can also open your chat with Taskiem and type `who owes me`.
+- **Web:** in the menu, choose **Money**, then **Debtors**. You can also open your chat with Taskiem and type `who owes me`.
 - **Phone:** open your chat with Taskiem and type `who owes me`. A card shows the first 4 customers. When more than 4 owe you, tap **See all** and the number, such as **See all 9**, to open the full page.
-- **Chat:** type `who owes me`. Or type `menu` and choose **Who owes you**. You see **Who owes you**, **Someone owes you**, **Someone paid** and **Send a customer their balance**.
+- **Chat:** type `who owes me`. Or type `menu` and choose **Debtors**. You see **Debtors**, **Someone owes you**, **Someone paid** and **Send a customer their balance**.
 
 ## Who can use it
 
@@ -68,7 +68,7 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 **On the web**
 
-1. In the menu, choose **Money**, then **Who owes you**.
+1. In the menu, choose **Money**, then **Debtors**.
 2. Read the total under **Owed to you**. Below it is each customer, when they must pay, and what they owe. Late customers say how late, such as "9 days late".
 3. To see only some of them, press **Late** or **Due soon**. Press **All** to see everyone again.
 4. To put the largest debt at the top, press **Biggest first**.
@@ -89,13 +89,13 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 **What happens next:** nothing changes and no customer is told. The card always shows what is owed now, not what was owed when you asked. When nobody owes you, it says "Nobody owes you anything now."
 
-**To undo it:** there is nothing to undo. To fold the card away in the Taskiem chat, press the ✕ on it. It becomes one line, such as "Who owes you · ₦212,000 · 3 customers". Press **Show** to open it again.
+**To undo it:** there is nothing to undo. To fold the card away in the Taskiem chat, press the ✕ on it. It becomes one line, such as "Debtors · ₦212,000 · 3 customers". Press **Show** to open it again.
 
 ### Find one customer and see what they owe
 
 **On the web**
 
-1. In the menu, choose **Money**, then **Who owes you**.
+1. In the menu, choose **Money**, then **Debtors**.
 2. Type the customer's name in **Search a name or number**. A phone number is found only by its last three or four digits.
 3. Press the customer. You see what they owe in all, each debt with its number and when it is due, and any credit you hold for them.
 
@@ -117,12 +117,12 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 ### Write down that someone owes you
 
-This is done in your chat with Taskiem, on the web or on the phone. There is no button for it on the **Who owes you** page. The customer is not told.
+This is done in your chat with Taskiem, on the web or on the phone. There is no button for it on the **Debtors** page. The customer is not told.
 
 **On the web**
 
 1. Open your chat with Taskiem and type `menu`.
-2. Press **Who owes you**, then **Someone owes you**.
+2. Press **Debtors**, then **Someone owes you**.
 3. Under **Who owes you?**, type the customer's name and press them in the list. If they are not there, press **New customer** with the name you typed. If Taskiem asks "Did you mean" and shows someone else, press **No, a new customer**.
 4. Under **How much?**, type the amount.
 5. Under **For what? (optional)**, write what they took, such as "2 trays of puff puff". To set the day they must pay, add it here in words, such as "fried rice by Friday". There is no separate box for the date.
@@ -133,7 +133,7 @@ This is done in your chat with Taskiem, on the web or on the phone. There is no 
 **On the phone**
 
 1. Open your chat with Taskiem and type `menu`.
-2. Tap **Who owes you**, then **Someone owes you**.
+2. Tap **Debtors**, then **Someone owes you**.
 3. Under **Who owes you?**, type the customer's name and tap them in the list. If they are not there, tap **New customer** with the name you typed.
 4. Under **How much?**, type the amount.
 5. Under **For what? (optional)**, write what they took. To set the day they must pay, add it here in words, such as "rice by Friday". There is no separate box for the date.
@@ -161,11 +161,11 @@ A reminder can reach a customer only if you have their phone number or email. Th
 
 **On the web**
 
-There is no box for this on the **Who owes you** page. Open your chat with Taskiem on the web and type the message described for chat.
+There is no box for this on the **Debtors** page. Open your chat with Taskiem on the web and type the message described for chat.
 
 **On the phone**
 
-There is no box for this on the **Who owes you** page. Open your chat with Taskiem on the phone and type the message described for chat.
+There is no box for this on the **Debtors** page. Open your chat with Taskiem on the phone and type the message described for chat.
 
 **In chat**
 
@@ -211,7 +211,7 @@ Check the name and amount first. When you record a payment, Taskiem may send the
 
 **On the web**
 
-1. In the menu, choose **Money**, then **Who owes you**.
+1. In the menu, choose **Money**, then **Debtors**.
 2. Press the customer, then **Record payment**. Or press **Record payment** at the top and type their name under **Who paid?**.
 3. Under **How much?**, type what they paid.
 4. Under **How did they pay?**, choose **Cash** or **Transfer**.
@@ -236,7 +236,7 @@ Check the name and amount first. When you record a payment, Taskiem may send the
 2. If you did not say how, Taskiem asks. Send `1` for cash or `2` for transfer. For a transfer it asks which account.
 3. Taskiem repeats it and says what the customer will still owe. Reply `yes`, or `cancel` to stop. In chat the oldest debt is always paid first.
 
-**What happens next:** what the customer owes goes down at once. If they paid more than they owe, the rest is kept as their credit. (Money that came in by itself and that you match on **To match** is different: there, what is over can stay in **To match**.) If you recorded it from the Taskiem chat, a card shows **Payment recorded** with **Undo** and **Receipt**. If you recorded it on the **Who owes you** page, you see only a short message. The customer is sent a receipt for each debt it paid, if Taskiem can reach them. For a linked business, the receipt goes into your chat with them.
+**What happens next:** what the customer owes goes down at once. If they paid more than they owe, the rest is kept as their credit. (Money that came in by itself and that you match on **To match** is different: there, what is over can stay in **To match**.) If you recorded it from the Taskiem chat, a card shows **Payment recorded** with **Undo** and **Receipt**. If you recorded it on the **Debtors** page, you see only a short message. The customer is sent a receipt for each debt it paid, if Taskiem can reach them. For a linked business, the receipt goes into your chat with them.
 
 **To undo it:** a cash payment can be undone from the **Payment recorded** card, or on the invoice's own page. A transfer can be undone only on the invoice's own page.
 
@@ -252,7 +252,7 @@ For a cash payment you recorded in the Taskiem chat:
 2. Press **Undo**. It asks "Undo this payment?"
 3. Press **Undo** again. You see "Payment undone".
 
-For a transfer, or a payment you recorded on the **Who owes you** page:
+For a transfer, or a payment you recorded on the **Debtors** page:
 
 1. In the menu, under Money, choose **Invoices**, and open the debt or invoice it paid.
 2. Under **Payments**, press **Undo** beside the payment.
@@ -267,7 +267,7 @@ For a cash payment you recorded in the Taskiem chat:
 2. Tap **Undo**. It asks "Undo this payment?"
 3. Tap **Undo payment**, or **Keep it** if you changed your mind.
 
-For a transfer, or a payment you recorded on the **Who owes you** page:
+For a transfer, or a payment you recorded on the **Debtors** page:
 
 1. Tap the **Wallet** tab, then **Money**, then **Invoices** under **Go to**, and open the debt or invoice it paid.
 2. Under the payment, tap **Undo**, then **Undo payment**.
@@ -286,7 +286,7 @@ A reminder is a message to your customer. It cannot be taken back.
 
 **On the web**
 
-1. In the menu, choose **Money**, then **Who owes you**.
+1. In the menu, choose **Money**, then **Debtors**.
 2. Press the customer, then **Send a reminder**.
 3. Taskiem asks you to be sure and shows what they owe. Press **Send**. You see "Reminder sent to" and the name.
 
@@ -311,7 +311,7 @@ This sends a message to every customer who owes you, including those who are not
 
 **On the web**
 
-1. In the menu, choose **Money**, then **Who owes you**.
+1. In the menu, choose **Money**, then **Debtors**.
 2. Press **Remind all**. It asks, for example, "Send to 3 customers?"
 3. Press **Send**. You see how many were sent, for example "Sent to 2; 1 could not be reached".
 
@@ -479,13 +479,13 @@ Writing down a debt, looking at a balance, and merging two customers send the cu
 
 ## If something goes wrong
 
-### I can't see Who owes you, or a button is missing
+### I can't see Debtors, or a button is missing
 
 - **Remind all**, **Record payment** and **Send a reminder** are missing: your role can look but not change. Ask an owner to change it.
 - **Merge** is missing: only an owner can merge customers.
 - "Money and invoices is not turned on for your business.": an owner turns it on, on the web, in **Settings**, **What your business uses**.
 - **See all** is missing on the card: it shows only when more than 4 customers owe you.
-- "Who owes you did not load" (phone): check your internet and open it again.
+- "Your debtors did not load" (phone): check your internet and open it again.
 - "No one here now." (web) or "Nothing matches" (phone): no customer fits your search or choice. Press **All** and clear the search. For a phone number, type only the last three or four digits.
 
 ### A debt or a payment was not recorded
@@ -523,7 +523,7 @@ One person can be sent at most 5 messages in an hour and 20 in a day.
 - "it was undone already", on a payment recorded as a transfer: the card cannot undo a transfer. Open the invoice it paid and undo it there. On the web, under Money in the menu, choose **Invoices**, open the invoice, and press **Undo** under **Payments**. The money still counts as received. It is kept as the customer's credit, or waits under **To match**. If the transfer never happened at all, there is no button to take the money itself out of your records.
 - "it was paid, matched, sent, counted or changed since; change it where it is kept": the money is already used for something else. Open the invoice it paid.
 - "I can't undo by typing.": use **Undo** on the card or on the invoice's page.
-- There is no **Undo**: the payment was recorded on the **Who owes you** page. Open the invoice it paid and undo it there.
+- There is no **Undo**: the payment was recorded on the **Debtors** page. Open the invoice it paid and undo it there.
 
 ### Two customers cannot be merged
 
@@ -542,7 +542,7 @@ Look at the customer. If no phone number or email shows, Taskiem could not reach
 - It does not send reminders by itself. Each one is sent when you press the button, unless you turn on the automation for overdue invoices.
 - It does not keep what you owe to other people.
 - There is no box for the day a debt is due. You say it in words when you write it down. You cannot change the day on one saved debt. Void it and write it again with the right day, if nothing was paid on it.
-- The **Who owes you** page has no button to write down a debt. Use your chat with Taskiem.
+- The **Debtors** page has no button to write down a debt. Use your chat with Taskiem.
 - You cannot delete a debt. You can void it on its invoice page.
 - You cannot find a customer by a full phone number, only by its last three or four digits.
 - There is no list of customers you merged before.

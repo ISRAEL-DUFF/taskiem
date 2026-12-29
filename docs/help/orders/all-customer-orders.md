@@ -9,7 +9,7 @@ who_can_change: []
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/WaitingOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, api/storefront_orders.go, api/chat_fronts.go, api/chat_order_steps.go, api/whatsapp_storefront.go, api/order_places.go, api/auth.go, api/server.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # All customer orders
@@ -36,6 +36,7 @@ The Orders page is for the work of today. This list is for looking back: an orde
 - **New**: it waits for your answer.
 - **Reference**: the order's number, such as AD-3HZ8YY.
 - **No online payment**: the customer was not asked to pay on the page or in the app, and the order is not marked paid. One marked paid says **Paid in cash** or **Paid**.
+- **Pays before you prepare it · paid** (or **not paid**): an order from a business you are connected to, which pays as soon as you accept.
 - **Waiting for the customer**: orders you sent to a customer, who has not said yes yet.
 
 ### What each row shows

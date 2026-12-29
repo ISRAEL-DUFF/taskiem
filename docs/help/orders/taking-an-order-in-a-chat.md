@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/order_drafts.go, api/order_words.go, api/order_zones.go, api/order_drafts_places.go, api/order_buttons.go, api/order_drafts_engine.go, api/item_units.go, api/voice_customers.go, api/customer_chat.go, api/customer_app.go, api/chat_alerts.go, api/areas.go, engine/orders/read/read.go, engine/storefront/chat.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/CustomerOrders.tsx, web/src/lib/customerorders.ts, web/src/pages/CustomerVoice.tsx, web/src/lib/customervoice.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatAlerts.tsx, mobile/lib/chat/customer_orders.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/voice/voice_customers.dart]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # Taking an order in a chat
@@ -43,7 +43,7 @@ Example: Amaka writes "I want 2 jollof rice and 1 parfait, deliver to 12 Herbert
 - **On this order only**: an item that is not in your products. It was written for this one order.
 - **An order in their words**: a small card under the customer's message, showing what Taskiem read.
 - **A promise to pay, in their words**: the same kind of card, for a parent who says when they will pay.
-- **Confirmed**, **Waiting for payment**, **Paid**, **On the way**, **Delivered**, **Not paid in time**, **Cancelled**: where the order stands after you confirm it.
+- **Confirmed**, **Waiting for payment**, **Paid**, **On the way**, **Delivered**, **Not paid in time**, **Cancelled**: where the order stands after you confirm it. You see these on the order itself.
 
 ## Where to find it
 
@@ -76,13 +76,13 @@ Confirming makes a real order and sends the customer a message. Neither the web 
 2. On the slip, press the arrow to open it.
 3. Compare each line with **They wrote**, then check the address, the delivery fee and the total.
 4. If you typed an address or a fee, press **Save**. What you typed is not on the order until you save it.
-5. Press **Confirm**. You see "Order confirmed", and the slip shows the order number, such as AD-3HZ8YY.
+5. Press **Confirm**. You see "Order confirmed", and the slip leaves the chat. The order is now on the Orders page, and in the customer's **Sales**.
 
 **On the phone**
 
 1. Tap **Chats**, then the customer.
 2. On the slip, tap **See the order** and check every line, the address, the delivery fee and the total.
-3. Tap **Confirm**. If they are picking up and you have more than one shop, the phone asks "Where will they pick it up?" Choose the shop.
+3. Tap **Confirm**. If they are picking up and you have more than one shop, the phone asks "Where will they pick it up?" Choose the shop. The slip then leaves the chat, and the order is in the **Orders** tab.
 
 **In chat**
 
@@ -124,7 +124,7 @@ Use this when Taskiem did not make a slip, or you agreed the order in several me
 **On the web**
 
 1. Open the customer's chat and press **Start an order**, above the box.
-2. Under **Add an item**, choose each thing they want. Press + for more of it.
+2. The slip says **New**. Press **Add items** and choose each thing they want. Press + for more of it.
 3. Under **How they get it**, choose **Delivered** or **They pick it up**, and fill in what it asks.
 4. Under **How they pay**, choose how.
 5. Press **Confirm**. The customer is sent the order.
@@ -132,7 +132,7 @@ Use this when Taskiem did not make a slip, or you agreed the order in several me
 **On the phone**
 
 1. Open the customer's chat and tap **Start an order**, above the box.
-2. Tap **See the order**, then **Add an item**, and choose each thing they want.
+2. The slip says **New**. Tap **Add items** and choose the first thing they want. The whole order then opens, for you to add the rest.
 3. Choose how they get it and how they pay.
 4. Tap **Confirm**. The customer is sent the order.
 

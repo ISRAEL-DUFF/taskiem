@@ -159,7 +159,7 @@ Pressing instead of typing: the topics, and what each one can do.
 | Topic: Suppliers | Screen | The menu, Suppliers | The menu, Suppliers | Type "help suppliers" or "buying" | `chat/menus.md` | To do | `api/chat_actions.go` |
 | Topic: Money | Screen | The menu, Money | The menu, Money | Type "money" or "expenses" | `chat/menus.md` | To do | `api/chat_actions.go` |
 | Topic: Pay | Screen | The menu, Pay | The menu, Pay | Type "help pay", "payments" or "transfers" | `chat/menus.md` | To do | `api/chat_actions.go` |
-| Topic: Who owes you | Screen | The menu, Who owes you | The menu, Who owes you | Type "debts", "debtors" or "credit" | `chat/menus.md` | To do | `api/chat_actions.go` |
+| Topic: Debtors | Screen | The menu, Debtors | The menu, Debtors | Type "debts", "debtors" or "credit" | `chat/menus.md` | To do | `api/chat_actions.go` |
 | Topic: Staff and tasks | Screen | The menu, Staff and tasks | The menu, Staff and tasks | Type "staff", "tasks" or "team" | `chat/menus.md` | To do | `api/chat_actions.go` |
 | Topic: Your lists | Screen | The menu, Your lists | The menu, Your lists | Type "lists", or "help tables" | `chat/menus.md` | To do | `api/chat_actions.go` |
 | Topic: Automations | Screen | The menu, Automations | The menu, Automations | Type "automations" or "workflows" | `chat/menus.md` | To do | `api/chat_actions.go` |

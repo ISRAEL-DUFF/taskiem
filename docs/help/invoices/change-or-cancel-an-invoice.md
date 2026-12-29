@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatOwing.tsx, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/owing.dart, api/invoices.go, api/invoice_words.go, api/schools_fees.go, api/receipts.go, api/bills.go, engine/invoicing/invoicing.go, engine/invoicing/amendments.go, engine/publicweb/invoice.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/schools.md]
-verified: e60067596
+verified: 1f6164f47
 ---
 
 # Changing or cancelling an invoice
@@ -445,8 +445,8 @@ You cannot turn these off or change the words here.
 ### I can't see the invoice, or the buttons
 
 - No **Edit**: only a draft can be edited. For a sent invoice, use **Amend…**.
-- No **Amend…**: the invoice is a draft or void, or your role can look only.
-- No **Void**: it is paid or already void.
+- No **Amend…**: the invoice is a draft or void, or your role can look only. It is also missing on a connected business's invoice that says **Waiting for payment**: its order is not paid yet. Cancel the order and agree a new one.
+- No **Void**: it is paid or already void, or it says **Waiting for payment**. That one goes when its order is cancelled.
 - No buttons at all: your role can look only. Ask an owner to change your role.
 - "You can see invoices, but not change them.": the same.
 - No **Show customer details**: your role cannot see customers' details. An owner can.
@@ -554,6 +554,6 @@ Open the invoice. The receipt's number shows under **Payments**. If the message 
 - Match money to invoices (`invoices/match-money-to-invoices`): counting money that waits in To match.
 - How customers pay an invoice (`invoices/how-customers-pay`): what the customer sees on the invoice's page.
 - When they say they paid (`invoices/they-say-they-paid`): answering a customer who says the money is sent.
-- Who owes you (`invoices/who-owes-you`): everything a customer owes, in one place.
+- Debtors (who owes you) (`invoices/who-owes-you`): everything a customer owes, in one place.
 - Invoice settings (`invoices/invoice-settings`): numbers, fees and part payments for new invoices.
 - One order (`orders/one-order`): payments and refunds on a shop order.

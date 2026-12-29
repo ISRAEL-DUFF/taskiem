@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/due.ts, web/src/lib/areas.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/CustomerCards.tsx, web/src/App.tsx, mobile/lib/main.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/customer_app.dart, api/invoices.go, api/invoice_chat.go, api/invoice_lines.go, api/chat_invoices_list.go, api/chat_actions.go, api/whatsapp_invoices.go, api/sales.go, api/link_credit.go, api/areas.go, engine/invoicing/invoicing.go, engine/invoicing/due.go, engine/invoicing/chat.go, engine/sender/sender.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json]
-verified: e60067596
+verified: 1f6164f47
 ---
 
 # Sending an invoice
@@ -501,7 +501,7 @@ Open the invoice and check what it says was sent. Check their number or email. T
 - Changing or cancelling an invoice (`invoices/change-or-cancel-an-invoice`): adding a change, a discount, or voiding it.
 - How customers pay an invoice (`invoices/how-customers-pay`): what the customer sees and the ways to pay.
 - When they say they paid (`invoices/they-say-they-paid`): answering a customer who says the money is sent.
-- Who owes you (`invoices/who-owes-you`): debts by customer, and debts you write down in chat.
+- Debtors (who owes you) (`invoices/who-owes-you`): debts by customer, and debts you write down in chat.
 - Match money to invoices (`invoices/match-money-to-invoices`): counting money that came in.
 - Invoice settings (`invoices/invoice-settings`): invoice numbers, fees and part payments for every new invoice.
 - One order (`orders/one-order`): sending an invoice for an order.

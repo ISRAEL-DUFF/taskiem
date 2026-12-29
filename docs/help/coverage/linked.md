@@ -112,6 +112,27 @@ The buyer's side of a linked order, on the Stock pages.
 | Say all came, not all came, accept the change, or cancel, on the order's own page | Action | The order to the supplier | The order to the supplier | The order's card, "Accept" and "All came" | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#BuyerActions` `mobile/lib/chat/purchases_page.dart` |
 | Choose where this one order is delivered: a saved place or an address you type | Action | The order, "Delivered to", "Change" | The order, a saved place only | Type `deliver P-7QX4KD to @warehouse` | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/TradeOrders#DeliverToModal` `api:PUT /v1/stock/purchases/{id}/deliver-to` |
 
+## Paying for an order between businesses
+
+An order is paid as soon as the seller accepts it, unless the seller lets that business pay later.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Choose how you will pay: Pay now, or Pay later where the seller gives it | Action | Sending or confirming an order, "How will you pay?" | The same | The buttons "Pay now" and "Pay later" | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/OrderPay#PayHowPick` `web:pages/OrderPay#AskHowSheet` `web:pages/ChatBuySlip#How` `phone:chat/order_pay#askHowToPay` |
+| Confirm an order a seller wrote for you, and pay for it in one go | Action | The order's card, "Confirm" | The order's card, "Confirm" | Open it in Taskiem | `stock/orders-to-a-linked-supplier.md` | To do | `web/src/pages/OrderPay.tsx` `phone:chat/order_pay#confirmQuote` |
+| Pay for an accepted order, from the wallet or by transfer | Action | The order's card or page, "Pay" | The order's card or page, "Pay" | An account number for that order | `stock/orders-to-a-linked-supplier.md` | To do | `web:pages/OrderPay#OrderPaySheet` `web:pages/OrderPay#PayOf` `phone:chat/order_pay#OrderPaySheet` |
+| Mark a refund you sent the buyer yourself as sent | Action | The order's card or page | The order's card or page | No | `linked/orders-from-linked-businesses.md` | To do | `web/src/pages/OrderPay.tsx` `phone:chat/order_pay#markRefundSent` |
+
+## Buying from a business you are not connected to
+
+Ordering from another business's shop at its shop prices, paid once it accepts, with no ask to connect first.
+
+| Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Order from a business you are not connected to | Action | Find a business, the business, "Order from" and its name | The same | Type `order` and what you want, with the shop's name | `linked/buying-without-connecting.md` | To do | `api:POST /v1/explore/{business}/shop` `web/src/pages/Meet.tsx` |
+| Who they are, in the chat: the first order between you, and Connect | Screen | The chat with them | The chat with them | No | `linked/buying-without-connecting.md` | To do | `web/src/pages/Meet.tsx` `phone:chat/meet#LinkFacts` |
+| Block a business that buys from you: what happens to its open orders is said first | Action | Its chat, "Block" | Its chat, "Block" | No | `linked/buying-without-connecting.md` | To do | `api:POST /v1/links/{id}/{answer}` `phone:chat/meet#blockBusiness` |
+
 ## Offers and prices in a chat
 
 Bargaining over an order's price in the conversation, and keeping a price for a customer.
@@ -134,11 +155,15 @@ How one linked business's orders are accepted, invoiced and paid for.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| A linked business's settings, such as "Dangote's orders" | Screen | One of its orders, under the order | One of its orders, under the order | No | `linked/credit-and-settings.md` | To do | `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
-| Raise the invoice: Once the delivery is received, or When I accept an order | Setting | The business's settings, "Raise the invoice" | The business's settings, "Raise the invoice" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
-| Accept their orders by themselves when every item has a price | Setting | The business's settings, "Accept their orders by themselves when every item has a price" | The business's settings, the same words | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
-| Days to pay (0 to 365; empty for your usual) | Setting | The business's settings, "Days to pay" | The business's settings, "Days to pay" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
-| Credit limit (₦) (empty for no limit) | Setting | The business's settings, "Credit limit (₦)" | The business's settings, "Credit limit (₦)" | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/TradeOrders#TradeSettings` `phone:chat/trade_orders_page#_TradeSettings` |
+| Who can pay later: the businesses you let pay after they get the goods, and how much each may owe | Screen | Orders settings, "Who can pay later" | Orders settings, "Who can pay later" | No | `linked/credit-and-settings.md` | To do | `web:pages/PayLater#PayLaterList` `phone:chat/pay_later_page#PayLaterPage` |
+| Let a business pay later | Action | Orders settings, Who can pay later, "Let a business pay later" | The same | No | `linked/credit-and-settings.md` | To do | `web:pages/PayLater#PayLaterList` `phone:chat/pay_later_page#PayLaterPage` |
+| How one linked business pays, such as "Dangote's orders" | Screen | Orders settings, Who can pay later, the business; or one of its orders, under the order | The same | No | `linked/credit-and-settings.md` | To do | `route:/orders/settings/pay-later/:link` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| Can pay later: on, they get the goods first and then pay; off, they pay as soon as you accept | Setting | The business's orders, "Can pay later" | The same | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| Up to how much: A limit (₦), or No limit | Setting | The business's orders, "Up to how much" | The same | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| Days to pay (0 to 365; empty for your usual) | Setting | The business's orders, "Days to pay" | The same | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| Raise the invoice: Once the delivery is received, or When I accept an order | Setting | The business's orders, "Raise the invoice" | The same | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| Accept their orders by themselves: a business's own older switch, which can only be turned off and ends on the day shown; then the switch in Orders settings does it for everyone | Setting | The business's orders, "Accept their orders by themselves" | The same | No | `linked/credit-and-settings.md` | To do | `api:PUT /v1/links/{id}/trade` `web:pages/PayLater#BuyerTerms` `phone:chat/pay_later_page#PayLaterTermsPage` |
+| A business's own accept switch stops soon: the switch in Orders settings does it for everyone | Message | Bell, and a card in the Taskiem chat, "Open Orders settings" | The same | On WhatsApp, Telegram or Slack | `linked/credit-and-settings.md` | To do | `api/link_pay_later.go` |
 | A note on an order that is past their credit limit | Screen | The order, "Past their credit limit" | The order, "Past their credit limit" | No | `linked/credit-and-settings.md` | To do | `web/src/pages/TradeOrders.tsx` `phone:chat/trade_orders_page#TradeOrderPage` |
 | An order is over a credit limit: told to both the seller and the buyer | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/credit-and-settings.md` | To do | `api/link_orders.go` |
 | An order that waited is within the credit limit again, told to the buyer | Message | Bell | Bell | On WhatsApp, Telegram or Slack | `linked/credit-and-settings.md` | To do | `api/link_orders.go` |

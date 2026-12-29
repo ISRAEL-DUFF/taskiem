@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/payment_claims.go, api/matching.go, api/receipts.go, engine/matching/paid_claims.go, engine/matching/approval.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Invoices.tsx, web/src/pages/Conversation.tsx, web/src/pages/Bills.tsx, web/src/lib/invoices.ts, mobile/lib/chat/claims.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/door.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/bills_page.dart, mobile/lib/chat/money_page.dart]
-verified: e60067596
+verified: 1f6164f47
 ---
 
 # When they say they paid
@@ -344,6 +344,6 @@ This can happen in two ways. You confirmed a payment and also matched the bank m
 - How customers pay an invoice (`invoices/how-customers-pay`): the ways that count by themselves.
 - Match money to invoices (`invoices/match-money-to-invoices`): money waiting in To match.
 - Changing or cancelling an invoice (`invoices/change-or-cancel-an-invoice`): undoing a payment.
-- Who owes you (`invoices/who-owes-you`): writing down money a customer paid you.
+- Debtors (who owes you) (`invoices/who-owes-you`): writing down money a customer paid you.
 - Sending an invoice (`invoices/send-an-invoice`): showing the invoice as a card in a customer's chat.
 - Chatting with customers (`orders/chatting-with-customers`): answering the customer.

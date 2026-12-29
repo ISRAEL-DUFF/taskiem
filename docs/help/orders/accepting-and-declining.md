@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/audit.ts, web/src/App.tsx, web/src/pages/Audit.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/areas.go, api/order_batch.go, api/order_auto_accept.go, api/approvals.go, api/whatsapp_approvals.go, api/chat_page_order.go, api/chat_order_steps.go, api/chat_named_find.go, api/chat_alerts.go, api/link_orders.go, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/stock.go, engine/orderqueue/orderqueue.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: 6f1f8d59d
+verified: 1f6164f47
 ---
 
 # Accepting and declining orders
@@ -204,7 +204,7 @@ The web does not ask "are you sure?" when you accept.
 
 If the order comes to you in WhatsApp or Telegram, tap **Accept** or **Decline** under the message. You see "Accepted" or "Declined", the order number, and "They are told."
 
-**What happens next:** the other business gets a notification in Taskiem with your answer, and with your reason if you wrote one.
+**What happens next:** the other business gets a notification in Taskiem with your answer, and with your reason if you wrote one. If you accept, it is asked to pay at once, unless you let it pay later. An order that is not paid in a day cancels itself.
 
 **To undo it:** you cannot take your answer back. You can cancel an order you accepted.
 
@@ -237,7 +237,7 @@ In WhatsApp or Telegram, type `approvals`. Taskiem sends what is waiting for you
 There is nothing to set up for accepting and declining. Two settings on other pages change how it works:
 
 - **Auto-accept**, on the Orders settings page, accepts new orders without anyone pressing Accept. Only someone who may change Orders settings, such as an owner or an admin, can turn it on. Taskiem asks first, because the orders waiting are accepted too.
-- **Accept their orders by themselves when every item has a price**, on a linked business's own page, does the same for that business's orders.
+- **Who can pay later**, on the Orders settings page, is the list of connected businesses that may get the goods first and pay after, and up to how much. Every other business pays as soon as you accept its order. With auto-accept on, an order that goes over a business's limit still waits for you.
 
 ## Messages it sends
 

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/invoicebank.ts, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/invoice_bank.dart, api/invoices.go, api/invoice_bank.go, api/chat_debtors.go, engine/invoicing/invoicing.go, engine/invoicing/book.go, engine/matching/matching.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/matching.md, docs/spec/invoice-bank-account.md]
-verified: e60067596
+verified: 1f6164f47
 ---
 
 # Invoice settings
@@ -415,4 +415,4 @@ That is normal. Settings are for new invoices. A draft can still be changed with
 - How customers pay an invoice (`invoices/how-customers-pay`): what the customer sees, and paying into your bank account.
 - Match money to invoices (`invoices/match-money-to-invoices`): how suggestions work and how to answer them.
 - Changing or cancelling an invoice (`invoices/change-or-cancel-an-invoice`): undoing a wrong match.
-- Who owes you (`invoices/who-owes-you`): debts you write down in chat.
+- Debtors (who owes you) (`invoices/who-owes-you`): debts you write down in chat.

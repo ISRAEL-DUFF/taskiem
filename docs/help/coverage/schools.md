@@ -236,6 +236,7 @@ Recording cash, transfers and POS taken at the school, and seeing what was poste
 | Date paid (any day up to today on the web; Today or Yesterday on the phone) | Setting | Post a payment › Date paid | Record a payment › Paid | No | `schools/payments.md` | To do | `web:pages/SchoolPayments#PostPayment` `phone:school/school_money#CashSheet` |
 | A note on a payment, at most 200 characters | Limit | Post a payment › Note | Record a payment › Note | No | `schools/payments.md` | To do | `web:pages/SchoolPayments#PostPayment` `phone:school/school_money#CashSheet` `engine/schools/cash.go` |
 | Show All, Waiting, Posted or Declined payments | Setting | Schools › Payments › Show | Payments and cash, the chips | No | `schools/payments.md` | To do | `web:pages/SchoolPayments#SchoolPaymentsPage` `phone:school/school_money#PaymentsPage` |
+| One payment as it stands: posted, declined, or who it waits for | Screen | Schools › Payments, its row | School › Payments and cash, the payment | No | `schools/payments.md` | To do | `phone:school/school_money#SchoolPaymentSheet` |
 
 ## Receipts
 
