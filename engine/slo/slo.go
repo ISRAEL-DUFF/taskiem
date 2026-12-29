@@ -221,6 +221,24 @@ var Alerts = []Alert{
 		Expr:        `max by (background_job) (taskiem_job_stopped{money="no"}) > 0`,
 	},
 	{
+		Name: "TaskiemChannelDown", Severity: "page", For: "1m",
+		Summary:     "WhatsApp, texts or email are down",
+		Description: "A service that sign-in codes and most messages go by has not answered for some minutes, refuses what Taskiem sends, or is no longer set up on the server. Message channels in the staff console says which, since when, and what it answers.",
+		Expr:        `max by (channel) (taskiem_channel_down{main="yes"}) > 0`,
+	},
+	{
+		Name: "TaskiemOtherChannelDown", Severity: "ticket", For: "1m",
+		Summary:     "Telegram, Slack, email in or USSD are down",
+		Description: "A service that carries some messages has not answered for some minutes, refuses what Taskiem sends, or is no longer set up on the server. Message channels in the staff console says which, since when, and what it answers.",
+		Expr:        `max by (channel) (taskiem_channel_down{main="no"}) > 0`,
+	},
+	{
+		Name: "TaskiemChannelWarns", Severity: "ticket", For: "10m",
+		Summary:     "A service that carries messages will not work for long",
+		Description: "The money left with a texts provider runs out, Meta warns of the shared WhatsApp number, or message templates wait to be submitted or put right. Message channels in the staff console says what.",
+		Expr:        `max by (channel) (taskiem_channel_warns) > 0`,
+	},
+	{
 		Name: "TaskiemTargetDown", Severity: "ticket", For: "10m",
 		Summary:     "A Taskiem pod's metrics cannot be scraped",
 		Description: "Prometheus cannot scrape a Taskiem pod. If it serves traffic, the API and ingest SLIs miss its requests.",

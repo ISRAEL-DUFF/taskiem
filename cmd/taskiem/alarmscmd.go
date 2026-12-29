@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/api"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
@@ -22,12 +23,13 @@ import (
 
 const alarmsUsage = `usage:
   taskiem alarms
-      the money alarms nobody has dealt with, the background jobs, and the queues behind
+      the money alarms nobody has dealt with, the background jobs, the queues behind,
+      and the message channels that fail
   taskiem alarms close ID --note HOW
       one was dealt with: say how (audited), and its alarm goes
   taskiem alarms check
-      a line for each kind of money alarm, job that stopped, queue behind, and one for
-      data requests due within a week; nothing when there is none (the server's own check)
+      a line for each kind of money alarm, job that stopped, queue behind, message channel
+      that fails, and one for data requests due within a week; nothing when there is none (the server's own check)
 What to do about each: docs/runbooks/money-alarms.md, docs/runbooks/background-jobs.md`
 
 // alarmsCmd is an engineer's view of the money alarms (engine/moneywatch).
@@ -68,11 +70,12 @@ func parseAlarms(args []string) (func(context.Context, *pgxpool.Pool, io.Writer)
 			jobs, err2 := jobwatch.States(ctx, pool)
 			queues, err3 := jobwatch.Queues(ctx, pool)
 			old, err4 := oldRunProblems(ctx, pool, jobs)
+			channels, err6 := channelwatch.States(ctx, pool)
 			due, err5 := api.DataRequestProblems(ctx, pool)
-			for _, l := range slices.Concat(jobwatch.Problems(jobs), jobwatch.QueueProblems(queues), old, due) {
+			for _, l := range slices.Concat(jobwatch.Problems(jobs), jobwatch.QueueProblems(queues), channelwatch.Problems(channels), old, due) {
 				fmt.Fprintln(w, l)
 			}
-			return errors.Join(err, err2, err3, err4, err5)
+			return errors.Join(err, err2, err3, err4, err5, err6)
 		}, nil
 	case len(args) < 2 || args[0] != "close":
 		return nil, usage
@@ -163,7 +166,11 @@ func listAlarms(ctx context.Context, pool *pgxpool.Pool, w io.Writer) error {
 			fmt.Fprintf(w, "%s could not finish: %s\n", j.Name, j.Error)
 		}
 	}
-	for _, l := range jobwatch.QueueProblems(queues) {
+	channels, err := channelwatch.States(ctx, pool)
+	if err != nil {
+		return err
+	}
+	for _, l := range slices.Concat(jobwatch.QueueProblems(queues), channelwatch.Problems(channels)) {
 		fmt.Fprintln(w, l)
 	}
 	return nil

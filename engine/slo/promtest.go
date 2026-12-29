@@ -346,6 +346,24 @@ func RulesTestYAML() ([]byte, error) {
 				},
 			},
 			{
+				Name:     "WhatsApp goes down and it pages; Telegram down is a ticket, as is a texts provider whose money runs out",
+				Interval: "1m",
+				InputSeries: []promSeries{
+					{Series: `taskiem_channel_down{channel="whatsapp",main="yes",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_down{channel="email",main="yes",instance="a"}`, Values: "0x40"},
+					{Series: `taskiem_channel_down{channel="telegram",main="no",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_warns{channel="sms_termii",instance="a"}`, Values: "0x10 1x30"},
+					{Series: `taskiem_channel_warns{channel="email",instance="a"}`, Values: "0x40"},
+				},
+				AlertRuleTests: []promAlertTest{
+					{EvalTime: "9m", Alertname: "TaskiemChannelDown", ExpAlerts: []promAlert{}},
+					{EvalTime: "15m", Alertname: "TaskiemChannelDown", ExpAlerts: []promAlert{expect("TaskiemChannelDown", map[string]string{"severity": "page", "channel": "whatsapp"})}},
+					{EvalTime: "15m", Alertname: "TaskiemOtherChannelDown", ExpAlerts: []promAlert{expect("TaskiemOtherChannelDown", map[string]string{"severity": "ticket", "channel": "telegram"})}},
+					{EvalTime: "15m", Alertname: "TaskiemChannelWarns", ExpAlerts: []promAlert{}},
+					{EvalTime: "30m", Alertname: "TaskiemChannelWarns", ExpAlerts: []promAlert{expect("TaskiemChannelWarns", map[string]string{"severity": "ticket", "channel": "sms_termii"})}},
+				},
+			},
+			{
 				Name: "people chats' storage grows past its line",
 				// A sample every 5 minutes: Prometheus counts a sample as current
 				// for 5 minutes only, so hourly samples would leave the rule

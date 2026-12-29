@@ -133,8 +133,15 @@ var opsPermissions = map[string]ops.Permission{
 	"POST /notes/{kind}/{id}": ops.CaseManage,
 	"POST /note/{id}/remove":  ops.CaseManage,
 
-	"GET /health/jobs":            ops.HealthView, // why one fails, for HealthManage
-	"POST /health/jobs/{job}/off": ops.HealthManage,
+	"GET /health/jobs":                     ops.HealthView, // why one fails, for HealthManage
+	"POST /health/jobs/{job}/off":          ops.HealthManage,
+	"GET /health/channels":                 ops.HealthView, // why one fails, for HealthManage
+	"POST /health/channels/{channel}/off":  ops.HealthManage,
+	"GET /health/numbers":                  ops.HealthView,
+	"POST /health/numbers/{id}/stop":       ops.HealthManage, // on again is asked for (opsRequestKinds)
+	"GET /health/templates":                ops.HealthView,
+	"POST /health/templates/check":         ops.HealthManage,
+	"POST /health/templates/{name}/submit": ops.HealthManage,
 
 	"GET /records":                   ops.MoneyAlarms,
 	"POST /records/check":            ops.MoneyAlarms,

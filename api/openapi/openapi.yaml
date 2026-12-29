@@ -89346,6 +89346,7 @@ components:
       - connected
       - own_app
       - flows_enabled
+      - stopped
       properties:
         connected:
           type: boolean
@@ -89380,6 +89381,12 @@ components:
         flows_key_error:
           type: string
           description: The Flows key could not be uploaded to the number.
+        stopped:
+          type: boolean
+          description: Taskiem's staff switched the number off; none can be connected until they lift it.
+        problem:
+          type: string
+          description: Why the number did not work when Meta was last asked about it.
       additionalProperties: false
     WhatsAppNumberRequest:
       type: object

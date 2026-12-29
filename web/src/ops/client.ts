@@ -2,6 +2,7 @@
 // scoped to /v1/ops; the CSRF header on every request; a passkey step-up
 // on every write.
 
+import type { TemplateView } from "../lib/whatsappTemplates";
 import { ApiError } from "../api";
 import { assertFrom, createFrom, type CreationJSON, type RequestJSON } from "../passkeys";
 import type { Card, Image, Item, Storefront } from "../lib/storefront";
@@ -709,6 +710,55 @@ export interface OpsJobs {
   queues: OpsQueue[];
   clean_up: { on: boolean; runs: number; failing: number; oldest_seconds: number; behind: boolean };
   grafana_url: string;
+}
+
+/** One of the services that carry messages (api/ops_channels.go). */
+export interface OpsChannel {
+  channel: string;
+  label: string;
+  main: boolean;
+  state: "ok" | "look" | "down" | "gone" | "off" | "quiet";
+  since: string | null;
+  sending: boolean;
+  note?: string;
+  balance?: number;
+  currency?: string;
+  balance_low: boolean;
+  checked_at: string | null;
+  ok_at: string | null;
+  sent_at: string | null;
+  came_at: string | null;
+  off_at: string | null;
+  error?: string;
+  off_by?: string | null;
+  off_why?: string | null;
+}
+
+/** A business's own WhatsApp number. */
+export interface OpsWANumber {
+  tenant_id: string;
+  business: string;
+  number: string;
+  own_app: boolean;
+  connected_at: string | null;
+  checked_at: string | null;
+  ok_at: string | null;
+  error: string | null;
+  quality: string | null;
+  status: string | null;
+  approved: number;
+  templates: number;
+  sent: number;
+  stopped_at: string | null;
+  stopped_by: string | null;
+  stop_reason: string | null;
+  asked: boolean;
+}
+
+export interface OpsTemplates {
+  tracked: boolean;
+  whatsapp: boolean;
+  templates: TemplateView[];
 }
 
 /** A payment whose end nobody knows: a person's, or a business's (business). */

@@ -52,9 +52,10 @@ type Graph struct {
 	PhoneNumberID, Token string
 
 	mu      sync.Mutex
-	numbers map[string]string // phone number id -> token
-	display map[string]string // phone number id -> display number
-	keys    map[string]string // phone number id -> Flows public key uploaded
+	numbers map[string]string    // phone number id -> token
+	display map[string]string    // phone number id -> display number
+	health  map[string][2]string // status and quality, by phone number id
+	keys    map[string]string    // phone number id -> Flows public key uploaded
 	sent    []Sent
 	// Fail, when set, answers a send with this Graph error code.
 	Fail int
@@ -334,7 +335,7 @@ func (g *Graph) serveTemplates(w http.ResponseWriter, r *http.Request, waba stri
 			m, _ := c.(map[string]any)
 			if m["type"] == "BODY" {
 				text, _ := m["text"].(string)
-				if n := strings.Count(text, "{{"); n > 0 {
+				if n := variables(text); n > 0 {
 					ex, _ := m["example"].(map[string]any)
 					bt, _ := ex["body_text"].([]any)
 					if len(bt) != 1 {
@@ -404,6 +405,23 @@ func New(t testing.TB, phoneNumberID, token string) *Graph {
 	return g
 }
 
+// SetHealth is how the fake says a number is: its status and quality.
+func (g *Graph) SetHealth(phoneNumberID, status, quality string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.health == nil {
+		g.health = map[string][2]string{}
+	}
+	g.health[phoneNumberID] = [2]string{status, quality}
+}
+
+// Revoke ends a number's token: every call with it is refused.
+func (g *Graph) Revoke(phoneNumberID string) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.numbers[phoneNumberID] = "another"
+}
+
 // AddNumber makes the fake know another phone number (a tenant's own).
 func (g *Graph) AddNumber(phoneNumberID, token, display string) {
 	g.mu.Lock()
@@ -416,6 +434,16 @@ func (g *Graph) FlowsKey(phoneNumberID string) string {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.keys[phoneNumberID]
+}
+
+// variables counts a body's variables, one used twice once.
+func variables(text string) int {
+	seen := map[string]bool{}
+	for _, part := range strings.Split(text, "{{")[1:] {
+		name, _, _ := strings.Cut(part, "}}")
+		seen[name] = true
+	}
+	return len(seen)
 }
 
 func refuse(w http.ResponseWriter, status int, code int, msg string) {
@@ -451,10 +479,13 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 1:
 		g.mu.Lock()
-		d := g.display[pnid]
+		d, h := g.display[pnid], g.health[pnid]
 		g.mu.Unlock()
+		if h[0] == "" {
+			h = [2]string{"CONNECTED", "GREEN"}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"display_phone_number":%q,"verified_name":"Fake","id":%q}`, d, pnid) //nolint:gosec // a test fake answering JSON
+		_, _ = fmt.Fprintf(w, `{"display_phone_number":%q,"verified_name":"Fake","id":%q,"status":%q,"quality_rating":%q}`, d, pnid, h[0], h[1]) //nolint:gosec // a test fake answering JSON
 		return
 	case r.Method == http.MethodPost && len(parts) == 2 && parts[1] == "whatsapp_business_encryption":
 		if err := r.ParseForm(); err != nil || !strings.Contains(r.PostForm.Get("business_public_key"), "PUBLIC KEY") {

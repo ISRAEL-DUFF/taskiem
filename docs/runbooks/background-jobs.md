@@ -2,6 +2,8 @@
 
 For an engineer: something Taskiem does by itself has stopped, a queue is behind, or a backup is late. **Background jobs** in the [operator console](../operator-console.md#background-jobs) shows all of it, and Home counts what is wrong.
 
+WhatsApp, texts, email and the others that carry messages have [their own page](message-channels.md).
+
 ## Who is told
 
 - **On a single server**, the server's own check, every 5 minutes, sends an email or a webhook message to the alert address given at setup (`ALERT_EMAIL`, `ALERT_WEBHOOK`; [the single server](../vm.md)), once, when something new comes up. With neither set, nobody is told: run `taskiem-vps setup` and give one. The check tells of a late backup itself.

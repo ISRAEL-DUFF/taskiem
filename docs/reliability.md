@@ -101,6 +101,9 @@ Planned maintenance spends budget like any outage. During the G4 window a spent 
 | `TaskiemClosedAccountMoney` | ticket | An account was closed with money in its wallet, until it is dealt with | [runbook](#runbook-taskiemclosedaccountmoney) |
 | `TaskiemRecordsDiffer` | ticket | A day of money records does not agree with iswallet's or Paystack's, until it is dealt with | [runbook](#runbook-taskiemrecordsdiffer) |
 | `TaskiemMoneyJobStopped` | page | A job that moves or counts money has finished no round for 15 minutes to an hour | [runbook](#runbook-taskiemmoneyjobstopped) |
+| `TaskiemChannelDown` | page | WhatsApp, a texts provider or email has not answered for some minutes, refuses what we send, or is no longer set up | [runbook](#runbook-taskiemchanneldown) |
+| `TaskiemOtherChannelDown` | ticket | The same of Telegram, Slack, email in or USSD | [runbook](#runbook-taskiemotherchanneldown) |
+| `TaskiemChannelWarns` | ticket | A texts provider's money runs out, Meta warns of the shared WhatsApp number, or message templates wait | [runbook](#runbook-taskiemchannelwarns) |
 | `TaskiemJobStopped` | ticket | Any other background job, or the backup, has finished no round for its time | [runbook](#runbook-taskiemjobstopped) |
 | `TaskiemTargetDown` | ticket | A pod's metrics cannot be scraped for 10 min | [runbook](#runbook-taskiemtargetdown) |
 
@@ -423,6 +426,18 @@ People chats are kept until the people delete them or their account ([decision 0
 ### Runbook: TaskiemMoneyJobStopped
 
 **Background jobs** in the [operator console](operator-console.md#background-jobs) says which job, and why it cannot finish a round if it said. Payments wait, or are not seen, until it runs. The alert goes by itself once a round finishes ([background jobs](runbooks/background-jobs.md#a-job-that-stopped)).
+
+### Runbook: TaskiemChannelDown
+
+Message channels in the staff console says which channel, since when, and what it answers. What to do about each is in [message channels](runbooks/message-channels.md). When it is email that is down, this alarm cannot come by email either.
+
+### Runbook: TaskiemOtherChannelDown
+
+As [TaskiemChannelDown](#runbook-taskiemchanneldown), for a channel that few messages go by. One taken off the server on purpose is said so on the page, and the alert goes ([message channels](runbooks/message-channels.md#no-longer-set-up)).
+
+### Runbook: TaskiemChannelWarns
+
+The page says what is to be done before the channel stops: [message channels](runbooks/message-channels.md#before-it-stops).
 
 ### Runbook: TaskiemJobStopped
 

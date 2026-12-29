@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/moneywatch"
 	"github.com/israel-duff/taskiem/engine/ops"
@@ -253,6 +254,20 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			add(q)
+			channels, err := channelwatch.States(ctx, s.Store.Pool)
+			if err != nil {
+				return err
+			}
+			c := opsNeed{Key: "channels"}
+			for _, x := range channels {
+				if !x.Bad() && !x.Warns() {
+					continue
+				}
+				if c.Count++; x.Since != nil && (c.Oldest == nil || x.Since.Before(*c.Oldest)) {
+					c.Oldest = x.Since
+				}
+			}
+			add(c)
 			// People's details are kept past their time.
 			if slices.ContainsFunc(jobs, func(j jobwatch.State) bool { return j.Name == jobwatch.RunCleanUp && j.Off == nil }) {
 				old, err := jobwatch.OldRuns(ctx, s.Store.Pool)

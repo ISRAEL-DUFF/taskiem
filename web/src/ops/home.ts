@@ -122,6 +122,7 @@ const NEEDS: Record<string, Said> = {
   no_spare: { one: "way to sign in, and no spare", more: "ways to sign in, and no spare", to: "/ops/account", hint: "Add a second passkey or make recovery codes, so that losing one does not lock you out." },
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
   money_alarms: { one: "money alarm open", more: "money alarms open", to: "/ops/money" },
+  channels: { one: "message channel to look at", more: "message channels to look at", to: "/ops/channels" },
   jobs: { one: "background job has stopped", more: "background jobs have stopped", to: "/ops/jobs" },
   old_runs: { one: "old run not deleted in time", more: "old runs not deleted in time", to: "/ops/jobs" },
   queues: { one: "queue of workflow steps is behind", more: "queues of workflow steps are behind", to: "/ops/jobs" },

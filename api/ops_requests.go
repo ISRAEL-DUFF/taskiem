@@ -62,6 +62,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"chat.unlink":      opsChatUnlink,
 	"payment.settle":   opsPaymentSettle, // ops_money.go
 	"payouts.lift":     opsHoldLift,      // ops_holds.go
+	"whatsapp.start":   opsWhatsAppStart, // ops_channels.go
 	"account.unfreeze": opsUnfreeze,      // ops_frozen.go
 	"money.return":     opsMoneyReturn,   // ops_returns.go
 }

@@ -215,6 +215,9 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.contact.stop`, `ops.contact.allow` | `<tenant id>/offers` or `/links` |
 | `ops.signup.stop`, `ops.signup.allow` | `domain/<domain>` or `way/<way in>` |
 | `ops.job.off` | The job's name |
+| `ops.channel.off` | The channel's name |
+| `ops.whatsapp.stop` | the tenant id |
+| `ops.template.submit` | the template's name, or `all` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.tenant.owner_stop` | the tenant id |
@@ -700,6 +703,37 @@ What Taskiem does by itself, for every business, on one page: green while it goe
 **It was switched off on purpose** (an Engineer or an Owner; a reason and a passkey; `ops.job.off` in the record) silences one that stopped, until it runs again. It stops and starts nothing.
 
 What to do about each: [the runbook](runbooks/background-jobs.md). In code: [`engine/jobwatch`](../engine/jobwatch/jobwatch.go) lists every job, [`api/ops_health.go`](../api/ops_health.go), [migration 02240](../engine/db/migrations/02240_background_jobs.sql).
+
+## Message channels
+
+WhatsApp, each texts provider, email, Telegram, Slack, email in and USSD, on one page: whether each works now, when it last answered, when a real message last went or came, and the money left with a texts provider. Everyone with platform health sees it; an Engineer and an Owner also see what a failing one answered.
+
+- **Each is asked every two minutes**, sending nothing to anyone: WhatsApp and Telegram whether our key and number still work, a texts provider what is left, the mail server to sign in, Slack whether it answers, and the mail server that takes email in whether it greets. USSD's callers come to us, so it is only judged by them.
+- **Real messages count too.** One the channel refuses for a reason of its own, such as an account not paid for, is a failure; a wrong number or someone who blocked us is not.
+- **Down** is two failed checks in a row, or three messages refused in a row with none taken since. An alarm goes out by itself, and goes when it works again.
+- **To look at** also has what will stop it: money running out, Meta's warning of the number, message templates refused or not submitted.
+- A channel that was never set up is not listed.
+
+**It was taken off on purpose** (an Engineer or an Owner; a reason and a passkey; `ops.channel.off` in the record) silences one that is no longer on the server, until it is set up again.
+
+### Businesses' own WhatsApp numbers
+
+Under the channels: each number a business connected itself, with what Meta says of it, asked every hour, how many of its templates are approved, and how many it sent this month.
+
+**Switch this number off** is for one that is abused. One person does it, with a reason and a passkey, and it works at once (within 30 seconds everywhere). The business's messages then go from Taskiem's shared number, as they do for a business without its own; it can connect no number until this is lifted, nor can another business connect that one. Its owners and admins are told, without the reason, which they can read in their audit log. To stop the business as a whole, suspend it.
+
+**Switch it on again** takes a second person ([Requests](#two-people)). In the record: `ops.whatsapp.stop`, `ops.whatsapp.start`.
+
+What to do about each: [the runbook](runbooks/message-channels.md). In code: [`engine/channelwatch`](../engine/channelwatch/channelwatch.go), [`api/ops_channels.go`](../api/ops_channels.go), [migration 02250](../engine/db/migrations/02250_channel_health.sql).
+
+## Message templates
+
+WhatsApp takes a message to someone who has not written in 24 hours only as a [template](whatsapp.md#templates) that Meta approved. The page lists those of the shared number, with Meta's reason for each it refused or stopped. Everyone with platform health sees it. An Engineer or an Owner:
+
+- **asks Meta now**, which Taskiem does by itself every hour;
+- **submits** one that Meta does not have, or all of them (a reason and a passkey; `ops.template.submit`).
+
+One that Meta has is changed in WhatsApp Manager. The words of the templates are in the code, never written here. A business's own number has its own templates, which the business submits in its Channels page.
 
 ## Payouts on hold
 

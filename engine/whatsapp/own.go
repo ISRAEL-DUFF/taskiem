@@ -9,12 +9,14 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -172,6 +174,71 @@ func (c *Client) PhoneNumberInfo(ctx context.Context) (NumberInfo, error) {
 		return out, errors.New("whatsapp: unreadable phone number")
 	}
 	return out, nil
+}
+
+// Health is how Meta sees a number.
+type Health struct {
+	// Status is CONNECTED while it can send and receive.
+	Status string `json:"status"`
+	// Quality is what the people it writes to make of it: GREEN, YELLOW or
+	// RED, or that it is not known yet.
+	Quality string `json:"quality_rating"`
+}
+
+// Broken is why the number cannot be used, "" while it can.
+func (h Health) Broken() string {
+	switch s := strings.ToUpper(h.Status); s {
+	case "BANNED", "DELETED", "DISCONNECTED", "MIGRATED", "RESTRICTED", "UNVERIFIED":
+		return "Meta says that the number is " + strings.ToLower(s)
+	}
+	return ""
+}
+
+// Note is what is to be looked at before it stops, "" when nothing is.
+func (h Health) Note() string {
+	switch s := strings.ToUpper(h.Status); {
+	case s == "FLAGGED":
+		return "Meta has flagged the number: too many people block or report it"
+	case s == "RATE_LIMITED":
+		return "Meta slows the number down: it sends too much"
+	case strings.EqualFold(h.Quality, "RED"):
+		return "Meta says that the number's quality is low: too many people block or report it"
+	}
+	return ""
+}
+
+// Health asks Meta how the client's number is, which proves as well that
+// the token still reaches it.
+func (c *Client) Health(ctx context.Context) (Health, error) {
+	var out Health
+	raw, err := c.call(ctx, http.MethodGet, "/"+url.PathEscape(c.PhoneNumberID)+"?fields=status,quality_rating", "", nil)
+	if err != nil {
+		return out, err
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return out, errors.New("whatsapp: unreadable phone number")
+	}
+	if why := out.Broken(); why != "" {
+		return out, errors.New(why)
+	}
+	return out, nil
+}
+
+// checkNumber asks how an own number is, and keeps the answer for the
+// staff console and its business.
+func (p *Platform) checkNumber(ctx context.Context) error {
+	h, failed := p.Client.Health(ctx)
+	var why *string
+	if failed != nil {
+		w := clip(pii.Redact(failed.Error()), 300)
+		why = &w
+	}
+	return db.InTenantTx(ctx, p.Pool, []uuid.UUID{p.Tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE whatsapp_numbers SET checked_at = now(), check_error = $3, check_ok_at = CASE WHEN $3::text IS NULL THEN now() ELSE check_ok_at END,
+			quality = COALESCE(NULLIF($4, ''), quality), meta_status = COALESCE(NULLIF($5, ''), meta_status) WHERE tenant_id = $1 AND phone_number_id = $2`,
+			p.Tenant, p.Client.PhoneNumberID, why, strings.ToLower(clip(h.Quality, 40)), strings.ToLower(clip(h.Status, 40)))
+		return err
+	})
 }
 
 // SetFlowsPublicKey uploads the Flows endpoint's public key to the

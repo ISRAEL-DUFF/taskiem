@@ -49,7 +49,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
-  return q.kind.startsWith("business.") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
+  return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
 export function Requests() {
@@ -169,6 +169,11 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "payouts.lift" && (
         <p>
           {heldWhat(q.detail.scope as PayoutHold["scope"]).replace(/^p/, "P")}, stopped {fmtTime(String(q.detail.held_at))} by {String(q.detail.held_by).replace(/^operator:/, "")}: {String(q.detail.held_for)}
+        </p>
+      )}
+      {q.kind === "whatsapp.start" && (
+        <p>
+          Switched off {fmtTime(String(q.detail.stopped_at))} by {String(q.detail.stopped_by).replace(/^operator:/, "")}: {String(q.detail.stopped_for)}
         </p>
       )}
       {q.kind === "account.unfreeze" && (

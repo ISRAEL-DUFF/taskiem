@@ -24,6 +24,8 @@ import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
+import { Channels } from "./Channels";
+import { Templates } from "./Templates";
 import { Jobs } from "./Jobs";
 import { MyAccount } from "./MyAccount";
 import { InsideAsk, InsideItem, InsideList } from "./Inside";
@@ -172,6 +174,8 @@ export const PAGES: readonly OpsPage[] = [
     menu: { group: "Trust and safety", label: "Connector reviewers", icon: "eye" },
   },
 
+  { path: "/ops/channels", needs: ["health.view"], element: () => <Channels />, menu: { group: "Platform health", label: "Message channels", icon: "chat" } },
+  { path: "/ops/templates", needs: ["health.view"], element: () => <Templates />, menu: { group: "Platform health", label: "Message templates", icon: "templates" } },
   { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
   {

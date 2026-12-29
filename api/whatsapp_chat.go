@@ -22,6 +22,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/ai/understand"
 	"github.com/israel-duff/taskiem/engine/areas"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
@@ -148,6 +149,10 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 	if sts, err := whatsapp.ParseStatuses(body); err == nil && len(sts) > 0 {
 		s.customerStatuses(ctx, hook, sts)
 		s.followupStatuses(ctx, hook, sts)
+		s.waChannel(ctx, hook, sts)
+	}
+	if !hook.Own() && len(msgs) > 0 {
+		s.Channels.Came(ctx, channelwatch.WhatsApp)
 	}
 	for _, m := range msgs {
 		if m.ID == "" {
@@ -187,6 +192,21 @@ func (s *Server) waReceive(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.WriteHeader(http.StatusOK)
+}
+
+// waChannel tells from what became of the shared number's messages whether
+// WhatsApp takes them: it says only here that an account is locked or not
+// paid for, having accepted each at first.
+func (s *Server) waChannel(ctx context.Context, hook *whatsapp.Platform, sts []whatsapp.StatusUpdate) {
+	for _, st := range sts {
+		switch {
+		case hook.Own() || st.PhoneNumberID != hook.Config.PhoneNumberID:
+		case st.Status != "failed":
+			s.Channels.Sent(ctx, channelwatch.WhatsApp, nil)
+		case st.Code != 0 && whatsapp.FaultCode(st.Code):
+			s.Channels.Sent(ctx, channelwatch.WhatsApp, fmt.Errorf("whatsapp (code %d): %s", st.Code, st.Failure))
+		}
+	}
 }
 
 // chat is one inbound message being handled.

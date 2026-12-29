@@ -653,6 +653,65 @@ tests:
   name: a money job stops and it pages, by its name; another job is a ticket, and
     one that runs is neither
 - alert_rule_test:
+  - alertname: TaskiemChannelDown
+    eval_time: 9m
+    exp_alerts: []
+  - alertname: TaskiemChannelDown
+    eval_time: 15m
+    exp_alerts:
+    - exp_annotations:
+        description: A service that sign-in codes and most messages go by has not
+          answered for some minutes, refuses what Taskiem sends, or is no longer set
+          up on the server. Message channels in the staff console says which, since
+          when, and what it answers.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchanneldown
+        summary: WhatsApp, texts or email are down
+      exp_labels:
+        channel: whatsapp
+        severity: page
+  - alertname: TaskiemOtherChannelDown
+    eval_time: 15m
+    exp_alerts:
+    - exp_annotations:
+        description: A service that carries some messages has not answered for some
+          minutes, refuses what Taskiem sends, or is no longer set up on the server.
+          Message channels in the staff console says which, since when, and what it
+          answers.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemotherchanneldown
+        summary: Telegram, Slack, email in or USSD are down
+      exp_labels:
+        channel: telegram
+        severity: ticket
+  - alertname: TaskiemChannelWarns
+    eval_time: 15m
+    exp_alerts: []
+  - alertname: TaskiemChannelWarns
+    eval_time: 30m
+    exp_alerts:
+    - exp_annotations:
+        description: The money left with a texts provider runs out, Meta warns of
+          the shared WhatsApp number, or message templates wait to be submitted or
+          put right. Message channels in the staff console says what.
+        runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchannelwarns
+        summary: A service that carries messages will not work for long
+      exp_labels:
+        channel: sms_termii
+        severity: ticket
+  input_series:
+  - series: taskiem_channel_down{channel="whatsapp",main="yes",instance="a"}
+    values: 0x10 1x30
+  - series: taskiem_channel_down{channel="email",main="yes",instance="a"}
+    values: "0x40"
+  - series: taskiem_channel_down{channel="telegram",main="no",instance="a"}
+    values: 0x10 1x30
+  - series: taskiem_channel_warns{channel="sms_termii",instance="a"}
+    values: 0x10 1x30
+  - series: taskiem_channel_warns{channel="email",instance="a"}
+    values: "0x40"
+  interval: 1m
+  name: WhatsApp goes down and it pages; Telegram down is a ticket, as is a texts
+    provider whose money runs out
+- alert_rule_test:
   - alertname: TaskiemPeopleStorageLarge
     eval_time: 20h
     exp_alerts: []

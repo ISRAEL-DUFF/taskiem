@@ -209,7 +209,8 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
 		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
 		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
-		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
+		s.opsHealthRoutes(r)  // jobs, queues and backups (ops_health.go)
+		s.opsChannelRoutes(r) // WhatsApp, texts, email and the others (ops_channels.go)
 		r.Get("/money/stuck", s.opsStuckPayments)
 		r.Post("/money/stuck/{run}/check", s.opsStuckCheck)
 		r.Get("/data-requests", s.opsDataRequests) // what people asked about their data (ops_data.go)
@@ -759,6 +760,9 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.signup.stop          <way|domain>/<name>, also ops.signup.allow
 //	ops.key.revoke           <key id>
 //	ops.job.off              <job>
+//	ops.channel.off          <channel>
+//	ops.whatsapp.stop        <tenant id>
+//	ops.template.submit      <template>, or all
 var opsStepUpOps = map[string]bool{
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
@@ -783,7 +787,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.note.add": true, "ops.note.remove": true,
 	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
 	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
-	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true,
+	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

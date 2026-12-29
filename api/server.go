@@ -29,6 +29,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
@@ -312,6 +313,9 @@ type Server struct {
 	RetiredAnchorKeys []ed25519.PublicKey
 	// WhatsApp is the platform number (spec 11); nil turns the channel off.
 	WhatsApp *whatsapp.Platform
+	// Channels writes down how WhatsApp, Slack, USSD and the others do
+	// (engine/channelwatch); nil writes nothing.
+	Channels *channelwatch.Recorder
 	// WhatsAppPublic answers numbers bound to no one; nil sends how to link.
 	WhatsAppPublic WhatsAppPublic
 	// Telegram is the platform bot (decision 0035); nil turns the channel off.

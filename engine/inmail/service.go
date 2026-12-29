@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/israel-duff/taskiem/engine/alerts"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
@@ -49,8 +50,10 @@ type Service struct {
 	OwnSenders []string
 	// AppURL is the web app's, for links in owners' notices.
 	AppURL string
-	Logger *slog.Logger
-	Now    func() time.Time
+	// Channels is told that email comes in.
+	Channels *channelwatch.Recorder
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // Limits on what a run gets of a message: the text and HTML are cut
@@ -109,6 +112,9 @@ func (s *Service) Drain(ctx context.Context) error {
 		return err
 	}
 	var errs []error
+	if len(list) > 0 {
+		s.Channels.Came(ctx, channelwatch.EmailIn)
+	}
 	for _, x := range list {
 		if err := s.process(ctx, x); err != nil {
 			errs = append(errs, fmt.Errorf("email %s: %w", x.id, err))

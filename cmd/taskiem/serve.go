@@ -44,6 +44,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/byok"
 	"github.com/israel-duff/taskiem/engine/canary"
 	"github.com/israel-duff/taskiem/engine/catalogue"
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
@@ -795,12 +796,14 @@ type engine struct {
 	stock *stock.Stock
 	// purchases is the shops' suppliers and purchase orders (stock K3).
 	purchases *stock.Purchases
-	cfg       config
-	log       *slog.Logger
-	pool      *pgxpool.Pool
-	store     *runtime.Store
-	vault     *secrets.Vault
-	registry  *connector.Registry
+	// channels writes down how WhatsApp, texts, email and the others are.
+	channels *channelwatch.Recorder
+	cfg      config
+	log      *slog.Logger
+	pool     *pgxpool.Pool
+	store    *runtime.Store
+	vault    *secrets.Vault
+	registry *connector.Registry
 	// connectors loads tenants' own WebAssembly connectors.
 	connectors *wasmconn.Source
 	// wa is the platform WhatsApp number, when configured.
@@ -899,7 +902,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
-	e := &engine{cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	e := &engine{channels: &channelwatch.Recorder{Pool: pool, Log: log}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -942,6 +945,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		// (docs/whatsapp.md#templates).
 		cfg.WhatsApp.Hosts = whatsappHosts(cfg)
 		e.wa = whatsapp.New(pool, *cfg.WhatsApp, &egress.Guard{Logger: log}, log)
+		e.wa.Client.Refused = func(ctx context.Context, err error) { e.channels.Sent(ctx, channelwatch.WhatsApp, err) }
 		// Tenants' own numbers (credentials in their vaults) and template
 		// cost accounting against their plans (spec 11.4, 16).
 		e.wa.Secrets = vault
@@ -959,6 +963,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	}
 	if cfg.Telegram != nil {
 		e.tg = telegram.New(pool, *cfg.Telegram, &egress.Guard{Logger: log}, log)
+		e.tg.Client.Went = func(ctx context.Context, err error) { e.channels.Sent(ctx, channelwatch.Telegram, err) }
 	}
 	// Tell me: on the chat channels this deployment runs, else by email.
 	// Saved files a message sends get a short link, made when it sends.
@@ -1446,6 +1451,12 @@ func serve(ctx context.Context, args []string) error {
 			// Template statuses from Meta, at start and hourly (docs/whatsapp.md#templates).
 			tasks = append(tasks, func(ctx context.Context) error { e.wa.RunTemplatePolls(ctx, time.Hour); return nil })
 		}
+		// Whether WhatsApp, texts, email and the others answer (channels.go).
+		checks, err := e.channelChecks(log)
+		if err != nil {
+			return fmt.Errorf("serve: %w", err)
+		}
+		tasks = append(tasks, func(ctx context.Context) error { e.channels.Run(ctx, checks); return nil })
 		// SMS and email to people outside a tenant (messages.go).
 		if w := cfg.senderWorker(e, alerter.Mailer, log); w != nil {
 			tasks = append(tasks, w.Run)
@@ -1661,6 +1672,16 @@ func serve(ctx context.Context, args []string) error {
 		}
 		return out, err
 	}})
+	_ = prometheus.Register(telemetry.ChannelCollector{Read: func(ctx context.Context) ([]telemetry.ChannelDown, error) {
+		states, err := channelwatch.States(ctx, e.pool)
+		out := make([]telemetry.ChannelDown, 0, len(states))
+		for _, c := range states {
+			if c.State != channelwatch.Off {
+				out = append(out, telemetry.ChannelDown{Name: c.Name, Main: c.Main, Down: c.Bad(), Warns: c.Warns()})
+			}
+		}
+		return out, err
+	}})
 	// Every role serves metrics and a liveness check (/healthz) here, so
 	// roles without the API can be probed too.
 	metrics := http.NewServeMux()
@@ -1839,7 +1860,7 @@ func (c config) alerter(e *engine, log *slog.Logger) (*alerts.Alerter, error) {
 		if c.AlertFrom == "" {
 			return nil, errors.New("TASKIEM_SMTP_URL is set but TASKIEM_ALERT_FROM is not")
 		}
-		a.Mailer = m
+		a.Mailer = sender.WatchMail(m, e.channels)
 	}
 	return a, nil
 }
@@ -1918,6 +1939,7 @@ func (c config) relyingParty() (webauthn.Config, error) {
 // that signs approval buttons when WhatsApp is off.
 func (e *engine) chat(srv *api.Server) {
 	srv.Telegram = e.tg
+	srv.Channels = e.channels
 	srv.Push = e.push
 	if e.cfg.SlackSigningSecret != "" {
 		srv.Slack = &api.SlackApp{SigningSecret: e.cfg.SlackSigningSecret}
@@ -1952,7 +1974,7 @@ func (e *engine) chat(srv *api.Server) {
 	srv.AppGetURL, srv.UpdateChatTemplate = e.cfg.AppGetURL, e.cfg.UpdateChatTemplate
 	// A person's own sign-in code by SMS, through the same providers: no
 	// tenant, no outbox (docs/spec/taskiem-for-everyone.md §5.1).
-	if sms := e.cfg.Messages.smsProviders(e.log); len(sms) > 0 {
+	if sms := e.watchedSMS(e.log); len(sms) > 0 {
 		srv.CodeSMS = &sender.CodeSender{Providers: sms, Countries: e.cfg.Messages.Countries}
 	}
 	if e.cfg.Messages.PhoneCodesToChat {

@@ -89,6 +89,7 @@ const (
 	Reminders     = "reminders"
 	Discover      = "discover"
 	Templates     = "templates"
+	ChannelChecks = "channel_checks"
 	Alerts        = "alerts"
 
 	Forms         = "forms"
@@ -208,6 +209,7 @@ var Jobs = []Job{
 	{Name: Reminders, Group: GroupMessages, What: "sending reminders on saved dates", Late: hour},
 	{Name: Discover, Group: GroupMessages, What: "looking after introductions between people", Late: hour},
 	{Name: Templates, Group: GroupMessages, What: "asking Meta which message templates it approved", Late: 4 * hour},
+	{Name: ChannelChecks, Group: GroupMessages, What: "asking WhatsApp, email and the others whether they answer", Late: 15 * minute},
 	{Name: Alerts, Group: GroupMessages, What: "sending businesses their alerts", Late: 30 * minute},
 
 	{Name: Forms, Group: GroupForms, What: "taking in forms", Late: 15 * minute},

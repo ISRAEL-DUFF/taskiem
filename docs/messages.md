@@ -53,6 +53,7 @@ A bounce that comes back after the mail server took the email is not heard: noth
 | `TASKIEM_SMS_AT_USERNAME`, `TASKIEM_SMS_AT_API_KEY`, `TASKIEM_SMS_AT_SENDER_ID` | — | Africa's Talking, the fallback |
 | `TASKIEM_SMS_TERMII_URL`, `TASKIEM_SMS_AT_URL` | the providers' | Tests only: a fake provider. A loopback address is let through the egress guard for that provider alone |
 | `TASKIEM_SMS_RATE` | `10` | Sends a second, per provider |
+| `TASKIEM_SMS_LOW_BALANCE` | `5000` | What is left with an SMS provider, in its own money, under which staff are told to pay it. 0 tells nobody ([message channels](runbooks/message-channels.md#before-it-stops)) |
 | `TASKIEM_SMS_COUNTRIES` | `234` | Calling codes SMS may go to. International premium routes are where SMS-pumping fraud makes its money, so add a country only when a business needs it |
 | `TASKIEM_MESSAGE_FROM` | `TASKIEM_ALERT_FROM` | The no-reply address emails come from, sent through `TASKIEM_SMTP_URL` |
 | `TASKIEM_MESSAGE_HASH_KEY` | — | 32 bytes, base64 (`openssl rand -base64 32`). Keys the recipient hash the limits count by; required once anything queues messages |

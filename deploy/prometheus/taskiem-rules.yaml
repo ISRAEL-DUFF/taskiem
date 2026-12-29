@@ -822,6 +822,41 @@ groups:
     for: 2m
     labels:
       severity: ticket
+  - alert: TaskiemChannelDown
+    annotations:
+      description: A service that sign-in codes and most messages go by has not answered
+        for some minutes, refuses what Taskiem sends, or is no longer set up on the
+        server. Message channels in the staff console says which, since when, and
+        what it answers.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchanneldown
+      summary: WhatsApp, texts or email are down
+    expr: max by (channel) (taskiem_channel_down{main="yes"}) > 0
+    for: 1m
+    labels:
+      severity: page
+  - alert: TaskiemOtherChannelDown
+    annotations:
+      description: A service that carries some messages has not answered for some
+        minutes, refuses what Taskiem sends, or is no longer set up on the server.
+        Message channels in the staff console says which, since when, and what it
+        answers.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemotherchanneldown
+      summary: Telegram, Slack, email in or USSD are down
+    expr: max by (channel) (taskiem_channel_down{main="no"}) > 0
+    for: 1m
+    labels:
+      severity: ticket
+  - alert: TaskiemChannelWarns
+    annotations:
+      description: The money left with a texts provider runs out, Meta warns of the
+        shared WhatsApp number, or message templates wait to be submitted or put right.
+        Message channels in the staff console says what.
+      runbook_url: https://github.com/israel-duff/taskiem/blob/main/docs/reliability.md#runbook-taskiemchannelwarns
+      summary: A service that carries messages will not work for long
+    expr: max by (channel) (taskiem_channel_warns) > 0
+    for: 10m
+    labels:
+      severity: ticket
   - alert: TaskiemTargetDown
     annotations:
       description: Prometheus cannot scrape a Taskiem pod. If it serves traffic, the

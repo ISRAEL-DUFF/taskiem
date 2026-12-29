@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/reach"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -185,6 +186,7 @@ func (s *Server) tgReceive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fresh {
+		s.Channels.Came(ctx, channelwatch.Telegram)
 		if err := s.tgHandle(ctx, u); err != nil {
 			s.Logger.Error("telegram: handling an update", "update", u.ID, "err", err)
 		}

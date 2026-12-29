@@ -330,6 +330,8 @@ Then:
 
 **Embedded signup** needs a Business Solution Provider decision ([needs people](needs-people.md#phase-3), W3). `POST /channels/whatsapp/embedded-signup` is the hook and answers 501; when built it must bind the signup session to the organisation and admin that started it (single use), exchange the code for a business token server-side, read the phone number and WABA ids from the session, store them as above with `source: embedded_signup` and `own_app: false`, register the number and upload the Flows key.
 
+Meta is asked about each own number every hour; when it does not work, the Channels page says what Meta answered. Taskiem's staff can switch off a number that is abused ([operator console](operator-console.md#message-channels)): its messages then go from the shared number, and the business can connect none until staff lift it.
+
 ## Template costs
 
 Meta charges per template message delivered, by category (marketing, utility, authentication) and the recipient's country; free-form messages and utility templates inside the 24-hour window are free. Taskiem sends a template only outside the window (or when Meta says it has closed), and counts each one sent per organisation, UTC month and category (`whatsapp_template_usage`), against the plan's allowance `whatsapp_templates_monthly` (1,000 by default; [plan limits](operations.md#plan-limits); a sub-tenant inherits its partner's).
