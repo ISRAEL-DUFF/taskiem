@@ -287,6 +287,8 @@ func TestQuoteDeclinedOrLateTellsThem(t *testing.T) {
 	w.changes()
 	closed(ref, "Quote "+ref+" declined by the customer")
 
+	// Its own world: one customer is sent only so many messages an hour.
+	w, _, request = quoteWorld(t)
 	late, _ := request()
 	if _, err := w.orders.Quote(ctx, w.env.Tenant, late, 4500000, "user:ada"); err != nil {
 		t.Fatal(err)
