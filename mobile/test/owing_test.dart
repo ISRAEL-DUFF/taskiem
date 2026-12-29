@@ -8,6 +8,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -249,6 +250,40 @@ void main() {
     expect(accountChannel(' gtbank/shop '), 'gtbank/shop');
     expect(accountChannel('a/b/c'), isNull);
     expect(accountChannel(''), isNull);
+  });
+
+  // For Google Play (mobile/README.md), with STORE_DIR set: customers made
+  // up, no real business shown owing.
+  testWidgets('the Debtors card for the store', skip: Platform.environment['STORE_DIR'] == null, (t) async {
+    phone(t, 1300);
+    final api = _Api();
+    api.routes['GET /v1/debtors'] = (_) => {
+      'debtors': [
+        _debtor('key:1', 'Suleiman', 650000, late: 38, due: '2026-11-09'),
+        _debtor('key:2', 'Bisi Catering', 5500000),
+        _debtor('key:3', 'Mama Ngozi', 2170000, open: 2),
+        _debtor('key:4', 'Tunde Bello', 100000, open: 2, soon: true, due: '2026-12-18'),
+      ],
+      'total_kobo': 8420000,
+      'can_merge': true,
+      'revealed': false,
+      'merges': <Object>[],
+    };
+    final paid = {..._paid, 'name': 'Kemi Stores'};
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: TkPageScreen(
+          title: 'Taskiem',
+          children: [
+            DebtorsChatCard(auth: api.auth(), id: 'm-4', card: const DebtorsCardData(totalKobo: 8420000, count: 4), now: () => _now),
+            DebtPaidChatCard(auth: api.auth(), card: DebtPaidData.parse(jsonEncode(paid))!),
+          ],
+        ),
+      ),
+    );
+    await settle(t);
+    await forStore(t, 'store-who-owes');
   });
 
   testWidgets('the Debtors card: late first, merge, Remind all asked first; the payment card with Undo', (t) async {

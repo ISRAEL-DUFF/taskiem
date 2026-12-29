@@ -144,5 +144,6 @@ Signing). The upload key never goes in git (`key.properties`, `*.jks` and
 **The store listing** (its words, the Data safety answers and the pictures)
 is in [docs/store/google-play](../docs/store/google-play/listing.md). The
 screenshots are the app's own screens, taken by the screenshot tests at a
-phone's sharpness with `STORE_DIR` set, then framed by
-`docs/store/google-play/make.mjs` (its first lines say how).
+phone's sharpness with `STORE_DIR` set, set in 3D scenes by
+`docs/store/google-play/scenes.py` (Blender), and given their words by
+`make.mjs` beside it (its first lines say how).

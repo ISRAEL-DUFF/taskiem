@@ -108,7 +108,7 @@ Your data stays yours: it is kept encrypted, never sold, and never used for ads.
 Taskiem is made in Nigeria, for businesses that run on their phones.
 ```
 
-**Graphics** (all in this folder, made by `make.mjs`):
+**Graphics** (all in this folder). `scenes.py` draws them in 3D with Blender round the app's own screens; `make.mjs` puts the words on (its first lines say how to run both). Every name in them is made up: never picture a real business or customer here.
 
 | Asset | File | Play's rule |
 | --- | --- | --- |
@@ -119,6 +119,8 @@ Taskiem is made in Nigeria, for businesses that run on their phones.
 Tablet screenshots are optional and left out: the app is made for phones.
 
 ## App content
+
+> **To be answered again before production** (29 December 2026): these answers were drafted in November, before the app held a Taskiem wallet, sending money and bills. "Financial features" below still says it is not a wallet, and "Data safety" was drafted then too.
 
 | Section | Answer |
 | --- | --- |
