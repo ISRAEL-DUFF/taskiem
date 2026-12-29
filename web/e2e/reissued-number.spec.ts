@@ -70,6 +70,7 @@ test("it's still mine: a second proof first, asked again after a reload, and the
     second_proof: { required: true, device_proved: false, ways: { passkey: false, email: true, password: false } },
   };
   let signedIn = false;
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => (signedIn ? r.fulfill(json(held)) : r.fulfill(json({ error: "authentication required" }, 401))));
   await page.route("**/v1/auth/phone/mine", (r) => {
     signedIn = true;

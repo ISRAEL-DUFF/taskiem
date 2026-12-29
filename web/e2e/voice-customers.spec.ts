@@ -325,6 +325,7 @@ test("the person's own chat: the notice once, their note with Play, answered at 
     },
     { id: "m3", mine: true, kind: "media", body: "Voice note", attachment: { kind: "voice", type: "audio/ogg", size: 9000 }, read_at: null, created_at: ago(1), voice: { seconds: 5, words: "Abeg I go pay Friday", state: "to_business", kept_until: KEPT, playable: true, answered: "", quiet: "Sent to Ada Stores: they answer this one themselves." } },
   ];
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => json(r, PERSON));
   await page.route("**/v1/me/invitations", (r) => json(r, { invitations: [] }));
   await page.route("**/v1/me/addresses", (r) => json(r, { addresses: [] }));

@@ -491,6 +491,7 @@ for (const width of [390, 360])
     let waiting = 2;
     const asked: string[] = [];
     const posted: { path: string; body: unknown }[] = [];
+    await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
     await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
     await page.route(/\/v1\/me\/orders(\?|$)/, (r) => {
@@ -650,6 +651,7 @@ test("Discover with stand-ins: Near me sends the place in the body only, more re
     can_chat: n !== 2,
     km: n * 0.7,
   });
+  await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
   await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
   await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }, { key: "beauty", name: "Hair and beauty" }] })));
   await page.route("**/v1/discover/search", (r) => {
@@ -777,6 +779,7 @@ for (const width of [390, 360])
   test(`Deleting an account with stand-ins at ${width} px: a business in the way, a wrong password, a new device proving itself first`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const me = { ...PERSON, factors: { passkey: false, totp: false, password: true }, second_proof: { required: false, device_proved: false, ways: { passkey: false, email: false, password: true } } };
+    await page.route("**/v1/me/announcement", (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{}" }));
     await page.route("**/v1/me", (r) => r.fulfill(json(me)));
     let step = 0;
     const bodies: unknown[] = [];
