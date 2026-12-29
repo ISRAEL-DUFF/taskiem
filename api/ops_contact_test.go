@@ -134,7 +134,17 @@ func TestOpsUnwantedAsksBetweenTraders(t *testing.T) {
 		}
 		pushy.must(201, "POST", "/v1/links", map[string]any{"business": tenantOf(t, c), "role": "supplier"})
 		link := c.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
-		c.must(204, "POST", "/v1/links/"+link+"/decline", nil)
+		if i%2 == 0 {
+			c.must(204, "POST", "/v1/links/"+link+"/decline", nil)
+			continue
+		}
+		c.must(200, "POST", "/v1/links/"+link+"/block", nil)
+		// To the one that asked, it is not answered yet, as a decline is.
+		for _, l := range pushy.must(200, "GET", "/v1/links", nil)["links"].([]any) {
+			if l := l.(map[string]any); l["id"] == link && l["state"] != "requested" {
+				t.Errorf("a block shows: %v", l)
+			}
+		}
 	}
 	got := card()
 	if l := got["links"].(map[string]any); l["asked"] != 5.0 || l["refused"] != 5.0 || len(got["stops"].([]any)) != 1 {
