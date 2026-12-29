@@ -114,7 +114,7 @@ const header = (current) => `<header class="top">
     </div>
   </div>
 </header>`;
-const legal = `<a href="/privacy">Privacy</a><a href="/delete-account">Delete your account</a>`;
+const legal = `<a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/delete-account">Delete your account</a>`;
 const footer = `<footer class="foot">
   <div class="wrap">
     <div class="foot-top">

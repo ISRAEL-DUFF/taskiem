@@ -1,0 +1,84 @@
+name: mobile-release
+
+# The app bundle for Google Play, built for the production server and signed
+# with the upload key (mobile/README.md, "Releasing to Google Play"). Started
+# by hand (Actions › mobile-release › Run workflow); it waits for the same
+# approval as a server release, since the key is kept in the "production"
+# environment. The bundle is this run's artifact: upload it in Play Console.
+# Test builds for staging are not made here and need none of this.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version people see, such as 1.0.1"
+        required: true
+      code:
+        description: "Version code: a whole number higher than every one uploaded before"
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  # As in mobile.yml: change them together.
+  FLUTTER_VERSION: 3.47.9
+  TASKIEM_URL: https://app.taskiem.ng
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERSION: ${{ inputs.version }}
+      CODE: ${{ inputs.code }}
+    steps:
+      - name: The version and the key are there
+        env:
+          KEYSTORE: ${{ secrets.TASKIEM_UPLOAD_KEYSTORE }}
+          STORE_PASSWORD: ${{ secrets.TASKIEM_UPLOAD_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.TASKIEM_UPLOAD_KEY_PASSWORD }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.0.1"; exit 1; }
+          [[ "$CODE" =~ ^[1-9][0-9]*$ ]] || { echo "::error::code must be a whole number"; exit 1; }
+          for v in KEYSTORE STORE_PASSWORD KEY_PASSWORD; do
+            [ -n "${!v}" ] || { echo "::error::the production environment has no TASKIEM_UPLOAD_$v secret (mobile/README.md)"; exit 1; }
+          done
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Install Flutter
+        run: |
+          curl -fsSL -o flutter.tar.xz "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
+          echo "25ed8c3c29d51a7353f2a944310b478af8214920639524b19c50a19e6c044c5a  flutter.tar.xz" | sha256sum -c -
+          tar -xJf flutter.tar.xz -C "$RUNNER_TEMP" && rm flutter.tar.xz
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Dart packages
+        working-directory: mobile
+        run: flutter pub get --enforce-lockfile
+      - name: Build and sign the bundle
+        working-directory: mobile
+        env:
+          KEYSTORE: ${{ secrets.TASKIEM_UPLOAD_KEYSTORE }}
+          TASKIEM_UPLOAD_STORE_FILE: ${{ runner.temp }}/upload.jks
+          TASKIEM_UPLOAD_STORE_PASSWORD: ${{ secrets.TASKIEM_UPLOAD_STORE_PASSWORD }}
+          TASKIEM_UPLOAD_KEY_ALIAS: upload
+          TASKIEM_UPLOAD_KEY_PASSWORD: ${{ secrets.TASKIEM_UPLOAD_KEY_PASSWORD }}
+        run: |
+          trap 'rm -f "$TASKIEM_UPLOAD_STORE_FILE"' EXIT
+          base64 -d <<< "$KEYSTORE" > "$TASKIEM_UPLOAD_STORE_FILE"
+          flutter build appbundle --release \
+            --dart-define=TASKIEM_URL="$TASKIEM_URL" \
+            --dart-define=TASKIEM_APP_VERSION="$VERSION" \
+            --build-name="$VERSION" --build-number="$CODE"
+          mkdir -p "$RUNNER_TEMP/out"
+          cp build/app/outputs/bundle/release/app-release.aab "$RUNNER_TEMP/out/taskiem-$VERSION-$CODE.aab"
+      # Play refuses a bundle signed with the debug key; say so here, not there.
+      - name: It is signed with the upload key
+        run: |
+          keytool -printcert -jarfile "$RUNNER_TEMP/out/taskiem-$VERSION-$CODE.aab" | tee cert.txt
+          grep -q "SHA256:" cert.txt
+          ! grep -q "CN=Android Debug" cert.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: taskiem-${{ inputs.version }}-${{ inputs.code }}
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
