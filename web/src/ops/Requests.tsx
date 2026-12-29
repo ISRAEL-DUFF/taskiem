@@ -4,6 +4,7 @@
 import { AnnouncementAsked } from "./AnnouncementAsked";
 import { LegalAsked } from "./LegalAsked";
 import { shutOut } from "./everyday";
+import { PartnerAsked, type PartnerAsk } from "./PartnerAsked";
 import { OwnerAsked } from "./ownerAsked";
 import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
@@ -60,6 +61,8 @@ function Target({ q }: { q: OpsRequest }) {
   if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
   if (q.kind === "announcement.post" && can("announce")) return <Link to="/ops/announcements">{name}</Link>;
   if (q.kind === "legal.publish" && can("legal")) return <Link to="/ops/legal">{name}</Link>;
+  if (q.kind === "partner.set" && can("partners")) return <Link to={`/ops/partners/${q.target}`}>{name}</Link>;
+  if (q.kind === "partner.app.on" && can("partners")) return <Link to={`/ops/partners/${String(q.detail.partner)}`}>{name}</Link>;
   if (q.kind === "app.minimum" && can("app.versions")) return <Link to="/ops/app-versions">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
@@ -206,6 +209,13 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "app.minimum" && (
         <p>
           The lowest version served goes from {String(q.detail.was)} to {String(q.detail.version)}. {shutOut(Number(q.detail.older), Number(q.detail.phones))} Because:
+        </p>
+      )}
+      {q.kind === "partner.set" && <PartnerAsked d={q.detail as unknown as PartnerAsk} />}
+      {q.kind === "partner.app.on" && (
+        <p>
+          Switched off {when(String(q.detail.off_at))} by {String(q.detail.off_by).replace(/^operator:/, "")}: {String(q.detail.off_for)}.{" "}
+          {q.detail.was === "disabled" ? "Its partner has it off as well, so it stays off." : "It works again for everyone using it."} Because:
         </p>
       )}
       {q.kind === "switch.on" && (

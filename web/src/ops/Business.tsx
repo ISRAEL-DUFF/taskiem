@@ -182,6 +182,11 @@ function OneBusiness({ id }: { id: string }) {
           <Link to={`/ops/tenants/${t.id}/inside`}>Look inside, if the owner says yes</Link>
         </p>
       )}
+      {!personal && !t.parent_id && t.status !== "deleted" && can("partners") && (
+        <p>
+          <Link to={`/ops/partners/${t.id}`}>As a partner: what it may do in its own app</Link>
+        </p>
+      )}
       {data.cards && <Cards view={data} cards={data.cards} />}
       {data.limits && <Limits view={data} onDone={reload} />}
       {data.plans && t.status !== "deleted" && <ChangeCard tenant={t.id} name={t.name} side={data.plans} onDone={reload} />}

@@ -31,6 +31,8 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Terms and privacy notice", action: "ops.legal." },
   { label: "Public holidays added or taken off", action: "ops.holiday." },
   { label: "Lowest app version", action: "ops.app." },
+  { label: "Partners and their apps", action: "ops.partner.,ops.embed_app." },
+  { label: "Waiting list and messages followed up", action: "ops.website." },
   { label: "What AI and messages cost", action: "ops.price.", money: true },
   { label: "Airtime and bills: asked again, tokens sent again", action: "ops.purchase.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },

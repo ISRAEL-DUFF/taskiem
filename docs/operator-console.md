@@ -85,6 +85,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Payouts and terminals](#payouts-and-terminals) that cannot be read | Yes | — | Yes | — | — | — | — |
 | [App versions](#app-versions): how many phones use each; lower the lowest one served, or raise it (two people) | Yes | — | — | — | Yes | — | — |
 | [Ready workflows](#ready-workflows): how much each is used, take one down | Yes | — | — | — | Yes | Yes | — |
+| [Partners](#partners) and their apps: look, switch off; make one or change its limits, and switch back on (two people) | Yes | — | — | — | — | — | — |
+| [Moderation figures](#moderation-figures): how much comes, and how fast it is decided | Yes | — | — | — | — | — | — |
+| [Waiting list and messages](#waiting-list-and-messages) from the website: read, mark as followed up | Yes | — | — | — | — | Yes | — |
 | [Terms and privacy](#terms-and-privacy): publish, take back before the day | Yes | — | — | — | — | — | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
@@ -110,6 +113,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
 | Raise the [lowest app version](#app-versions) | Engineer, Owner | Another Engineer, or an Owner |
+| Make a business a [partner](#partners), change its limits, or switch it back on; switch its app back on | Owner | Another Owner |
 | [Close a person's account](#review-queues) for what they did to others | Moderator, Owner | Another Moderator, or an Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
@@ -248,6 +252,9 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.legal.withdraw` | the text's id |
 | `ops.holiday.add`, `ops.holiday.remove` | the day, as 2027-03-10 |
 | `ops.app.lower` | the version |
+| `ops.partner.off` | the business's id |
+| `ops.embed_app.off` | the app's id |
+| `ops.website.done`, `ops.website.undo` | `waiting-list/` or `messages/`, and the row's number |
 | `ops.invoice.send` | the invoice's id |
 | `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>`, with `/-<line>` for each line left out |
 | `ops.invoice.issuer` | `invoices` |
@@ -314,6 +321,9 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Public holidays | [This year's and next year's](#public-holidays) (`GET /v1/ops/holidays`) | Add a day or take one off (`…/{day}/add`, `…/{day}/remove`) |
 | Payouts and terminals | [Those that cannot be read](#payouts-and-terminals), and each payment company (`GET /v1/ops/payout-reads`) | — |
 | App versions | [Phones in use by version](#app-versions), and the lowest served (`GET /v1/ops/app-versions`) | Ask to raise it (`app.minimum` in Requests); lower it (`…/lower`) |
+| Partners | [Businesses that put Taskiem in their own app](#partners) (`GET /v1/ops/partners`, `…/{id}`) | Ask to make, change or switch one on (`partner.set` in Requests); switch it off (`…/off`), or one of its apps (`POST /v1/ops/embed-apps/{id}/off`; back on: `partner.app.on`) |
+| Moderation figures | [Speed and volume of the review queues](#moderation-figures) (`GET /v1/ops/moderation-figures?days=7\|30\|90`) | — |
+| Waiting list, Website messages | [Who joined or wrote from the website](#waiting-list-and-messages) (`GET /v1/ops/website/waiting-list`, `…/messages`) | Say it was followed up, or was not (`…/{row}/done`, `…/undo`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
@@ -997,6 +1007,38 @@ Below **the lowest version served**, the app says "Update Taskiem" and does noth
 Until staff set one here, `TASKIEM_APP_MIN_VERSION` on the server is the lowest; after, the console's stands ([decision 0098](decisions/0098-the-lowest-app-version.md)).
 
 In code: [`api/ops_app_versions.go`](../api/ops_app_versions.go), [`api/devices.go`](../api/devices.go).
+
+## Partners
+
+A partner puts Taskiem in an app of its own, for businesses of its own ([embedding](embedding.md)). An Owner sees each with how many businesses are under it, how much they run against its limits, and its apps: where each is shown, how many people use it, and when one last signed in. Never who they are, nor what a workflow holds.
+
+- **Making a business a partner, or changing what it may do, takes [two people](#two-people)**, who both read what it has and what it would have: the most businesses under it, the most runs a day and a month for all of them together, and two extras (leaving out Taskiem's name; its own web address). Empty means its plan's limit, or none. Only an active business of its own can be one, not a person's space or one under another partner. If it changed meanwhile, the request no longer fits and is asked again.
+- **Switching a partner off takes one Owner, at once.** Its partner API and its apps stop for everyone. The businesses under it keep what they have, their own workflows run on, and the partner's limits still hold for them; suspend one on its own page to stop it. What its server is told about them waits, and is sent once it is on again. Switched on again, it gets back what it had unless the request changes it.
+- **Switching off one app** stops only that app. The partner sees why, and cannot switch it on: two people do. It then has the status its partner last gave it. A partner can still make another app: to stop that, switch the partner off.
+- The business's owners are told each time, with the reason, and its audit log keeps it.
+
+In code: [`api/ops_partners.go`](../api/ops_partners.go), [migration 02370](../engine/db/migrations/02370_partners_website.sql), [decision 0099](decisions/0099-partners-and-website-in-the-console.md).
+
+## Moderation figures
+
+For 7, 30 or 90 days, for each review queue: how many came, how many were decided and how, how long half of them and 9 in 10 took, how many were decided within 4 working hours (support's hours, so nights, Sundays and public holidays do not count), and what waits now. Then how many each reviewer decided, what the automatic checks said, and how many people were warned, limited or suspended. Only an Owner sees them: they are about how staff work.
+
+- What Taskiem decided by itself is counted apart and is in nobody's times.
+- One that came before the period and was decided in it counts as decided, not as came. A page changed again while it waits keeps the time it first came.
+- **A photo has no time of decision**, so photos are only counted.
+- What is deleted leaves the figures: held messages after 90 days, and the reports of a closed business.
+
+In code: [`api/ops_moderation_figures.go`](../api/ops_moderation_figures.go).
+
+## Waiting list and messages
+
+Taskiem's website has two forms, and both are Taskiem's own: its business account keeps them in its tables `waiting_list` and `website_messages` ([the website](../website/site/README.md)). Content staff read them here without signing in to that business, write back by email or WhatsApp, and say what they did. There is no other feedback form: people who use Taskiem write to support, which is [a case](#support-cases).
+
+- **Which business is Taskiem's** is the one that proved a website listed in `TASKIEM_OWN_SITES` ([embed sites](embed-sites.md)). Nothing else names it, so no other business's table can ever be read here. Until then, or without the table, the page says what is missing.
+- A row marked as followed up leaves "To follow up", with who did it, when and what they wrote. The mark is kept by the console; the row in the table is not changed. A row deleted there is gone from here.
+- The record of the mark holds the row's number and what was written about it, never what the person sent.
+
+In code: [`api/ops_website.go`](../api/ops_website.go).
 
 ## Payouts on hold
 

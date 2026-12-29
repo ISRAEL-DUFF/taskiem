@@ -88600,6 +88600,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/AppDomain'
+        stopped:
+          type: string
+          description: Why Taskiem switched the app off. It stays disabled until Taskiem lifts that, and then has the status last asked for.
       additionalProperties: false
     EmbedAppList:
       type: object

@@ -2014,6 +2014,88 @@ export interface OpsAppMinimum {
   at: string;
 }
 
+/** What a partner may (api/ops_partners.go): 0 is no limit of its own. */
+export interface PartnerMay {
+  max_children: number;
+  runs_per_day: number;
+  runs_per_month: number;
+  capabilities: string[];
+}
+
+export interface OpsPartnerRow extends PartnerMay {
+  id: string;
+  name: string;
+  status: string;
+  changed_by: string;
+  changed_at: string;
+  off_at: string | null;
+  off_by: string | null;
+  off_for: string | null;
+  children: number;
+  apps: number;
+  runs_today: number;
+  runs_month: number;
+}
+
+export interface OpsEmbedApp {
+  id: string;
+  name: string;
+  status: "active" | "disabled";
+  origins: string[];
+  domains: string[];
+  headless: boolean;
+  white_label: boolean;
+  created_at: string;
+  people: number;
+  last_used: string | null;
+  off_at: string | null;
+  off_by: string | null;
+  off_for: string | null;
+  was: string | null;
+}
+
+export interface OpsPartnerView {
+  business: { id: string; name: string; status: string; kind: string; parent_id: string | null };
+  partner: OpsPartnerRow | null;
+  apps: OpsEmbedApp[];
+  /** What waits for a second person: the partner's id, or an app's. */
+  asked: string[];
+  children: { id: string; name: string; status: string; created_at: string; runs_today: number; runs_month: number }[];
+  has_more: boolean;
+}
+
+/** How a review queue went (api/ops_moderation_figures.go); times in minutes. */
+export interface OpsQueueFigures {
+  queue: string;
+  came: number;
+  decided: number;
+  itself: number;
+  typical: number;
+  slow: number;
+  in_time: number;
+  outcomes: Record<string, number>;
+  waiting: number;
+  late: number;
+  oldest: string | null;
+}
+
+export interface OpsModerationFigures {
+  days: number;
+  queues: OpsQueueFigures[];
+  people: { who: string; decided: number; typical: number; in_time: number }[];
+  checks: { what: string; verdict: string; count: number }[];
+  actions: { action: string; count: number; lifted: number }[];
+  not_all: boolean;
+}
+
+/** One who joined the waiting list, or wrote from the website (api/ops_website.go). */
+export interface OpsWebsiteRow {
+  id: number;
+  at: string | null;
+  said: { column: string; title: string; value: string }[];
+  done: { note: string; by: string; at: string } | null;
+}
+
 export interface OpsSwitches {
   off: OpsSwitch[];
   past: OpsSwitch[];

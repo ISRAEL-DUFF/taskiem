@@ -224,6 +224,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsHolidayRoutes(r)          // public holidays (ops_holidays.go)
 		s.opsAppVersionRoutes(r)       // the phone app's versions (ops_app_versions.go)
 		r.Get("/payout-reads", s.opsPayoutReads)
+		s.opsPartnerRoutes(r) // partners and their embedded apps (ops_partners.go)
+		s.opsWebsiteRoutes(r) // the waiting list and messages from the website (ops_website.go)
+		r.Get("/moderation-figures", s.opsModerationFigures)
 		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)
 		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
@@ -790,6 +793,9 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.legal.withdraw       <text id>
 //	ops.holiday.add, ops.holiday.remove   <day>
 //	ops.app.lower            <version>
+//	ops.partner.off          <business id>
+//	ops.embed_app.off        <app id>
+//	ops.website.done, ops.website.undo   <list>/<row>
 //	ops.invoice.send         <invoice id>
 //	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
 //	ops.invoice.issuer       invoices
@@ -829,6 +835,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true, "ops.announcement.stop": true,
 	"ops.translation.load": true, "ops.translation.undo": true, "ops.workflow_template.hide": true, "ops.workflow_template.show": true, "ops.legal.withdraw": true,
 	"ops.holiday.add": true, "ops.holiday.remove": true, "ops.app.lower": true,
+	"ops.partner.off": true, "ops.embed_app.off": true, "ops.website.done": true, "ops.website.undo": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

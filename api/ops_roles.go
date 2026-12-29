@@ -179,6 +179,17 @@ var opsPermissions = map[string]ops.Permission{
 	// The phone app's versions (ops_app_versions.go).
 	"GET /app-versions":        ops.AppVersions,
 	"POST /app-versions/lower": ops.AppVersions,
+	// Partners and their embedded apps (ops_partners.go), how the review
+	// queues go (ops_moderation_figures.go), and what came from Taskiem's own
+	// website (ops_website.go).
+	"GET /partners":                   ops.Partners,
+	"GET /partners/{id}":              ops.Partners,
+	"POST /partners/{id}/off":         ops.Partners,
+	"POST /embed-apps/{id}/off":       ops.Partners,
+	"GET /moderation-figures":         ops.ModerationFigures,
+	"GET /website/{list}":             ops.Website,
+	"POST /website/{list}/{row}/done": ops.Website,
+	"POST /website/{list}/{row}/undo": ops.Website,
 
 	"GET /switches":      ops.HealthView,
 	"POST /switches/off": ops.HealthManage, // a service off, and any back on, are asked for (opsRequestKinds)

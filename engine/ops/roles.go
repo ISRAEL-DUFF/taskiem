@@ -158,6 +158,12 @@ const (
 	// AppVersions is which versions of the phone app are used, and the lowest
 	// one served.
 	AppVersions Permission = "app.versions"
+	// Partners is who may put Taskiem in an app of their own, and what each may.
+	Partners Permission = "partners"
+	// ModerationFigures is how much the review queues take, and how fast.
+	ModerationFigures Permission = "moderation.figures"
+	// Website is the waiting list, and what people write from Taskiem's website.
+	Website Permission = "website"
 	// AuditMoney is searching the record of money changes only (MoneyActions).
 	AuditMoney Permission = "audit.money"
 	// Staff is who works here and what they may do: inviting, roles, turning
@@ -217,6 +223,9 @@ var grants = map[Permission][]Role{
 	Holidays:           {Finance},
 	PayoutReads:        {Finance},
 	AppVersions:        {Engineer},
+	Partners:           {},
+	ModerationFigures:  {},
+	Website:            {Content},
 	AuditView:          {},
 	AuditMoney:         {Finance},
 	Staff:              {},

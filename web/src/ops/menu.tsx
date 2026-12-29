@@ -16,6 +16,10 @@ import { Legal } from "./Legal";
 import { Holidays } from "./Holidays";
 import { PayoutReads } from "./PayoutReads";
 import { AppVersions } from "./AppVersions";
+import { Partners } from "./Partners";
+import { Partner } from "./Partner";
+import { ModerationFigures } from "./ModerationFigures";
+import { WebsiteList } from "./Website";
 import { Bills, Purchase, RiderPay } from "./Bills";
 import { ContactStops } from "./Contact";
 import { Keys } from "./Keys";
@@ -83,6 +87,9 @@ export type Permission =
   | "holidays"
   | "payouts.reads"
   | "app.versions"
+  | "partners"
+  | "moderation.figures"
+  | "website"
   | "growth.view"
   | "featured"
   | "home"
@@ -145,6 +152,8 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/tenants/:id/wallet", needs: ["wallet.view"], element: () => <Wallet /> },
   { path: "/ops/tenants/:id/work", needs: ["work.view"], element: () => <Work /> },
   { path: "/ops/accounts", needs: ["person.view"], element: () => <FindPerson />, menu: { group: "Businesses and people", label: "Find a person", icon: "search" } },
+  { path: "/ops/partners", needs: ["partners"], element: () => <Partners />, menu: { group: "Businesses and people", label: "Partners", icon: "connections" } },
+  { path: "/ops/partners/:id", needs: ["partners"], element: () => <Partner /> },
   { path: "/ops/signups", needs: ["person.view"], element: () => <Signups />, menu: { group: "Businesses and people", label: "Sign-ups", icon: "plus" } },
   { path: "/ops/tenants/:id/inside", needs: ["business.inside"], element: () => <InsideAsk /> },
   { path: "/ops/tenants/:id/inside/:part", needs: ["business.inside"], element: () => <InsideList /> },
@@ -183,6 +192,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/people/persons/:id", needs: ["trust"], element: () => <PersonStanding /> },
   { path: "/ops/people/groups/:id", needs: ["trust"], element: () => <GroupSafety /> },
   { path: "/ops/people/appeals", needs: ["trust"], element: () => <Appeals /> },
+  { path: "/ops/moderation-figures", needs: ["moderation.figures"], element: () => <ModerationFigures />, menu: { group: "Trust and safety", label: "Moderation figures", icon: "reports" } },
   { path: "/ops/lawful", needs: ["lawful"], element: () => <LawfulRequests />, menu: { group: "Trust and safety", label: "Lawful requests", icon: "policies" } },
   { path: "/ops/lawful/:id", needs: ["lawful"], element: (me) => <LawfulRequest me={me} /> },
   { path: "/ops/agents", needs: ["trust"], element: () => <Agents />, menu: { group: "Trust and safety", label: "Field agents", icon: "place" } },
@@ -239,11 +249,13 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/translations", needs: ["translate"], element: () => <Translations />, menu: { group: "Growth and content", label: "Translations", icon: "chat" } },
   { path: "/ops/workflow-templates", needs: ["templates"], element: () => <WorkflowTemplates />, menu: { group: "Growth and content", label: "Ready workflows", icon: "templates" } },
   { path: "/ops/legal", needs: ["legal"], element: () => <Legal />, menu: { group: "Growth and content", label: "Terms and privacy", icon: "note" } },
+  { path: "/ops/waiting-list", needs: ["website"], element: () => <WebsiteList key="waiting-list" list="waiting-list" />, menu: { group: "Growth and content", label: "Waiting list", icon: "clock" } },
+  { path: "/ops/website-messages", needs: ["website"], element: () => <WebsiteList key="messages" list="messages" />, menu: { group: "Growth and content", label: "Website messages", icon: "mail" } },
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce", "legal", "app.versions"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce", "legal", "app.versions", "partners"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },
