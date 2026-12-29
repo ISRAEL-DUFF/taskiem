@@ -38,7 +38,9 @@ CREATE FUNCTION taskiem_last_used(p_user uuid)
 RETURNS timestamptz LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
   SELECT GREATEST((SELECT max(GREATEST(s.created_at, s.last_used_at)) FROM sessions s WHERE s.user_id = p_user),
                   (SELECT max(b.last_active_at) FROM whatsapp_bindings b WHERE b.user_id = p_user),
-                  (SELECT max(b.last_active_at) FROM telegram_bindings b WHERE b.user_id = p_user))
+                  (SELECT max(b.last_active_at) FROM telegram_bindings b WHERE b.user_id = p_user),
+                  (SELECT max(c.last_inbound_at) FROM slack_bindings b JOIN slack_contacts c ON c.address = 'sl:' || b.team_id || ':' || b.slack_user_id
+                    WHERE b.user_id = p_user AND b.verified_at IS NOT NULL))
 $$;
 
 -- A business's owners, and when each last used Taskiem.
