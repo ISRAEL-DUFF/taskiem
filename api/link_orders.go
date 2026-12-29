@@ -612,7 +612,7 @@ func (s *Server) cancelLinkedPurchase(w http.ResponseWriter, r *http.Request, id
 			told, err = s.closeToPay(r.Context(), p.TenantID, id, false, actorOf(p), p.Actor(), audit)
 		}
 		if errors.Is(err, links.ErrPaying) {
-			err = fmt.Errorf("%w: your payment for this order is on its way. Once it is paid you can ask to cancel, and the money comes back.", errConflict)
+			err = fmt.Errorf("%w: your payment for this order is on its way. Once it is paid you can ask to cancel, and the money comes back", errConflict)
 		}
 		if err != nil {
 			s.fail(w, r, orderErr(err))

@@ -84,7 +84,7 @@ async function bills(p: Page) {
 
 /** The Taskiem chat with these messages: what is said, and what answers. */
 async function taskiem(p: Page, first: Json[]) {
-  const chat = { messages: first, said: [] as Json[], answer: (_: Json): Json[] => [] };
+  const chat = { messages: first, said: [] as Json[], answer: (() => []) as (said: Json) => Json[] };
   await p.route(/\/v1\/taskiem-chat(\?.*)?$/, async (r) => {
     if (r.request().method() === "POST") {
       const body = r.request().postDataJSON() as Json;
