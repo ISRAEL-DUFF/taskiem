@@ -969,6 +969,13 @@ func (s *Server) saveAIBuildTx(ctx context.Context, tx pgx.Tx, p *Principal, id 
 	if err := json.Unmarshal(prop, &pr); err != nil || len(pr.Definition) == 0 {
 		return wf, 0, nil, nil, fmt.Errorf("%w: the proposal has no definition to save", errConflict)
 	}
+	if templateID != nil {
+		// Taken down since it was drafted: nobody starts from it, saving here
+		// or in a chat.
+		if tpl, ok := templates.Default().Get(*templateID); ok && tpl.Hidden() {
+			return wf, 0, nil, nil, errTemplateDown(tpl)
+		}
+	}
 	doc, err := canonical(pr.Definition)
 	if err != nil {
 		return wf, 0, nil, nil, err

@@ -4087,6 +4087,10 @@
       "text": "Sake gwadawa",
       "reviewed": false
     },
+    "wa.build.template_down": {
+      "text": "Taskiem ya sauke “{name}” na ɗan lokaci don a gyara shi, saboda haka ba a adana komai ba. Sake gwadawa daga baya.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "Wannan ya yi tsayi a gare ni; bayyana shi cikin ƙasa da haruffa {max}.",
       "reviewed": false

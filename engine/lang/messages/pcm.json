@@ -4230,6 +4230,10 @@
       "reviewed": false,
       "same": true
     },
+    "wa.build.template_down": {
+      "text": "Taskiem don comot “{name}” for now make dem fix am, so nothing save. Try again later.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "E too long for me; talk am for less than {max} characters.",
       "reviewed": false

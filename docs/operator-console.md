@@ -961,7 +961,7 @@ In code: [`api/ops_translations.go`](../api/ops_translations.go), [`engine/conte
 
 The [templates](templates.md) a business starts from: how many businesses and workflows use each, how many are live, how many were made in 30 days, and how many of the live ones' runs failed in 7 days. Counts only, never whose. A run can fail through the business's own doing, so one business failing says little; many do.
 
-**Take one down** when it is broken, with a reason: nobody can start from it and the assistant stops suggesting it, within a minute. Workflows made from it go on: if they do harm too, [suspend the business](#one-business) or [switch the connector off](#emergency-switches). One person does either, and **Offer it again** puts it back.
+**Take one down** when it is broken, with a reason: nobody can start from it, or save a draft the assistant made from it, on the web or in a chat, and the assistant stops suggesting it, within a minute. Workflows made from it go on: if they do harm too, [suspend the business](#one-business) or [switch the connector off](#emergency-switches). One person does either, and **Offer it again** puts it back.
 
 In code: [`api/ops_workflow_templates.go`](../api/ops_workflow_templates.go), `Hide` in [`templates`](../templates/templates.go).
 

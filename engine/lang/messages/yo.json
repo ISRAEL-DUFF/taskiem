@@ -4087,6 +4087,10 @@
       "text": "Tún gbìyànjú",
       "reviewed": false
     },
+    "wa.build.template_down": {
+      "text": "Taskiem ti gbé “{name}” kúrò fún ìgbà díẹ̀ láti tún un ṣe, nítorí náà a kò fi ohunkóhun pamọ́. Tún gbìyànjú nígbà mìíràn.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "Ìyẹn ti gùn jù fún mi; ẹ ṣàlàyé rẹ̀ ní ìsàlẹ̀ ohun kikọ {max}.",
       "reviewed": false

@@ -4086,6 +4086,10 @@
       "text": "Nwaa ọzọ",
       "reviewed": false
     },
+    "wa.build.template_down": {
+      "text": "Taskiem ewepụla “{name}” ugbu a ka e dozie ya, ya mere echekwaghị ihe ọ bụla. Nwaa ọzọ ma emechaa.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "Nke ahụ dị ogologo nke ukwuu; kọwaa ya n'ihe na-erughị mkpụrụedemede {max}.",
       "reviewed": false
