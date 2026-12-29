@@ -7,6 +7,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart' show ChatsHead;
 import 'package:taskiem/chat/order_decide.dart';
@@ -287,6 +288,15 @@ void main() {
       await t.pumpWidget(_on(const SizedBox(width: 300, child: TkReceiptLines([('Balance after', '₦2,500,000,000.50'), ('Label', 'Delivery')])), scale));
       expect(_whole(t, '₦2,500,000,000.50'), isTrue, reason: 'at $scale');
       expect(t.takeException(), isNull);
+    }
+  });
+
+  test('a title is DM Sans; one with a letter it lacks is Inter whole', () {
+    for (final s in ['Orders', 'Sade Fabrics', 'Ada’s Kitchen · 3', 'Send ₦5,000?', 'Café Olé']) {
+      expect(tkOpenType(s, size: 22).fontFamily, 'DMSans', reason: s);
+    }
+    for (final s in ['Ṣadé', 'Bọ́láńlé', 'Ƙasimu', 'Ɗan Musa', 'Nwa\u0301']) {
+      expect(tkOpenType(s, size: 22).fontFamily, 'Inter', reason: s);
     }
   });
 }

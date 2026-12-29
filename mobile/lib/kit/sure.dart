@@ -1,6 +1,6 @@
 // The sheet that asks before something is done (docs/spec/mobile-app-look.md,
 // "The open look"): what or whom it is about at the top (a face, or an icon
-// on a pale round), the question in Geologica, what will happen in grey,
+// on a pale round), the question in DM Sans, what will happen in grey,
 // money on a line of its own, one button the sheet's width that says what
 // it does, and the quiet way out under it. As tall as it is, never a title
 // over a paragraph and an empty page. `askSure` (chat/groups.dart) and the

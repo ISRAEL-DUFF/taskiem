@@ -95,8 +95,8 @@ was, on purpose: what is drawn inside a conversation (its cards,
 the Tools tray, the tables tool in it), Linked businesses
 (`links_screen.dart`), the deliveries pages (`deliveries_tab.dart`), a shop with
 its photos and an item's page (`shop.dart`, `business_shop.dart`), the morning
-summary card. It is: no cards at all, large Geologica titles
-and figures (`tkOpenType`), the green edge to edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
+summary card. It is: no cards at all, large DM Sans titles
+and counts (`tkOpenType`), the green edge to edge on a money page (`TkScreen(hero:)`, `TkPageScreen(hero:)`), filters as
 words over a line. A `TkOpen` (`lib/kit/open.dart`) above a screen puts it
 in force and the kit draws itself so; on those, its rules win over the calm
 ones here. Do not put a page in it, or take one out, unless asked; a
