@@ -32,6 +32,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
@@ -320,6 +321,9 @@ type Server struct {
 	WhatsAppPublic WhatsAppPublic
 	// Telegram is the platform bot (decision 0035); nil turns the channel off.
 	Telegram *telegram.Platform
+	// Costs counts sign-in codes sent on Telegram; nil counts nothing (the
+	// other ways count themselves as they send).
+	Costs *costs.Recorder
 	// Slack is Taskiem's Slack app, for approvals in a business's workspace
 	// (decision 0051, slack.go); nil turns the channel off.
 	Slack *SlackApp

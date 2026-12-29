@@ -10,6 +10,7 @@ import (
 
 	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/ai"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/voice"
@@ -47,14 +48,14 @@ func languagesConfig() (LanguagesConfig, error) {
 // channelLanguages builds the API's language and voice settings. The model
 // that routes messages in other languages is the AI builder's provider,
 // when one is configured.
-func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*api.LanguageSettings, *api.VoiceSettings, error) {
+func channelLanguages(c LanguagesConfig, model ai.Config, used *costs.Recorder, log *slog.Logger) (*api.LanguageSettings, *api.VoiceSettings, error) {
 	ls := &api.LanguageSettings{Enabled: c.Enabled}
 	if len(c.Enabled) > 1 {
 		prov, err := ai.New(model)
 		if err != nil {
 			return nil, nil, err
 		}
-		ls.Model = prov
+		ls.Model = costs.WatchAI(prov, used)
 		names := make([]string, len(c.Enabled))
 		for i, t := range c.Enabled {
 			names[i] = string(t)
@@ -70,7 +71,7 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 	if c.Voice.Provider == "" {
 		return ls, nil, nil
 	}
-	o, err := speechProvider(c.Voice, log)
+	o, err := speechProvider(c.Voice, used, log)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -87,7 +88,7 @@ func channelLanguages(c LanguagesConfig, model ai.Config, log *slog.Logger) (*ap
 // speechProvider is the speech service of c, through the egress guard to
 // the one host configured: the API's, and the public host's for the
 // family page's Ask by voice (docs/spec/voice.md §36).
-func speechProvider(c voice.Config, log *slog.Logger) (voice.Hosted, error) {
+func speechProvider(c voice.Config, used *costs.Recorder, log *slog.Logger) (voice.Hosted, error) {
 	host := ""
 	if p, err := voice.New(c, nil); err != nil {
 		return nil, err
@@ -102,5 +103,5 @@ func speechProvider(c voice.Config, log *slog.Logger) (voice.Hosted, error) {
 	if !ok {
 		return nil, fmt.Errorf("TASKIEM_TRANSCRIBE_PROVIDER=%s has no host to reach", c.Provider)
 	}
-	return h, nil
+	return costs.WatchSpeech(h, c.Model, used), nil
 }

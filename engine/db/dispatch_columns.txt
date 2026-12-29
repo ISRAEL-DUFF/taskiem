@@ -2566,3 +2566,34 @@ trigger_polls.failing_since
 trigger_polls.last_error
 trigger_polls.tenant_id
 trigger_polls.trigger_name
+# 02270: how much AI each business used
+ai_interactions.cache_creation_tokens
+ai_interactions.cache_read_tokens
+ai_interactions.created_at
+ai_interactions.input_tokens
+ai_interactions.kind
+ai_interactions.model
+ai_interactions.output_tokens
+ai_interactions.provider
+ai_interactions.tenant_id
+# 02270: what Taskiem used, and its prices: of no business
+platform_prices.country
+platform_prices.currency
+platform_prices.from_day
+platform_prices.item
+platform_prices.kind
+platform_prices.part
+platform_prices.price
+platform_prices.set_at
+platform_prices.set_by
+platform_usage.cache_read
+platform_usage.cache_write
+platform_usage.country
+platform_usage.day
+platform_usage.done
+platform_usage.failed
+platform_usage.item
+platform_usage.kind
+platform_usage.output
+platform_usage.units
+platform_usage.use

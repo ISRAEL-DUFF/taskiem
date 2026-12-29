@@ -164,6 +164,11 @@ func (s *Server) opsHomeNeeds(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		}},
+		{may(ops.CostsManage), func(ctx context.Context) error {
+			n, err := s.opsPricesMissing(ctx)
+			add(opsNeed{Key: "prices", Count: int64(n)})
+			return err
+		}},
 		{may(ops.MoneyAlarms), func(ctx context.Context) error {
 			list, err := moneywatch.Open(ctx, s.Store.Pool)
 			if err != nil {

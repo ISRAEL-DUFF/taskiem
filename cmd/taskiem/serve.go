@@ -47,6 +47,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/desk"
@@ -801,6 +802,7 @@ type engine struct {
 	channels *channelwatch.Recorder
 	// calls counts how the connected services answer.
 	calls    *stuckwatch.Recorder
+	costs    *costs.Recorder
 	cfg      config
 	log      *slog.Logger
 	pool     *pgxpool.Pool
@@ -905,7 +907,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		BYOK:         &byok.Factory{Guard: &egress.Guard{Logger: log}, AllowPrivate: cfg.Keys.AllowPrivate},
 		BYOKCacheTTL: cfg.Keys.CacheTTL, DestroyAfter: cfg.Keys.DestroyAfter,
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
-	e := &engine{channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	e := &engine{channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -952,6 +954,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		// Tenants' own numbers (credentials in their vaults) and template
 		// cost accounting against their plans (spec 11.4, 16).
 		e.wa.Secrets = vault
+		e.wa.Costs = e.costs
 		e.wa.Meter = &whatsapp.UsageMeter{Pool: pool, Allowance: func(ctx context.Context, t uuid.UUID) (int64, error) {
 			l, err := e.store.LimitsFor(ctx, t)
 			return l.WhatsAppTemplatesMonthly, err
@@ -1205,18 +1208,20 @@ func (e *engine) remote() *remote.Reconciler {
 // aiSettings is AI building's model and limits (TASKIEM_AI_*), or nil when
 // no model is configured. Tenants' monthly AI budgets apply wherever it is
 // used (docs/ai.md).
-func aiSettings(c ai.Config) (*api.AISettings, error) {
+func aiSettings(c ai.Config, used *costs.Recorder) (*api.AISettings, error) {
 	prov, err := ai.New(c)
 	if err != nil || prov == nil {
 		return nil, err
 	}
-	out := &api.AISettings{Provider: prov, Effort: c.Effort, MaxTokens: c.MaxTokens, Config: c}
+	out := &api.AISettings{Provider: costs.WatchAI(prov, used), Effort: c.Effort, MaxTokens: c.MaxTokens, Config: c}
 	if c.ModerationModel != "" && c.ModerationModel != c.Model {
 		m := c
 		m.Model = c.ModerationModel
-		if out.Moderation, err = ai.New(m); err != nil {
+		second, err := ai.New(m)
+		if err != nil {
 			return nil, err
 		}
+		out.Moderation = costs.WatchAI(second, used)
 	}
 	return out, nil
 }
@@ -1229,10 +1234,10 @@ func edgeServer(e *engine, cfg config, log *slog.Logger) (*api.Server, error) {
 		Invoices: e.invoices} // invoices from chat, and their customers' buttons
 	e.chat(srv)
 	var err error
-	if srv.AI, err = aiSettings(cfg.AI); err != nil {
+	if srv.AI, err = aiSettings(cfg.AI, e.costs); err != nil {
 		return nil, err
 	}
-	if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, log); err != nil {
+	if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, e.costs, log); err != nil {
 		return nil, err
 	}
 	return srv, nil
@@ -1285,6 +1290,7 @@ func serve(ctx context.Context, args []string) error {
 	}
 	defer e.pool.Close()
 	defer e.connectors.Pool.Close()
+	defer e.costs.Flush()
 	for _, w := range dsnWarnings("TASKIEM_DATABASE_URL", cfg.DSN) {
 		log.Warn(w)
 	}
@@ -1360,7 +1366,7 @@ func serve(ctx context.Context, args []string) error {
 		if len(cfg.ChatSignup.Channels) > 0 {
 			log.Info("sign-up from chat on", "channels", strings.Join(cfg.ChatSignup.Channels, ","), "terms", cfg.Terms.Version, "privacy", cfg.Terms.PrivacyVersion)
 		}
-		if srv.AI, err = aiSettings(cfg.AI); err != nil {
+		if srv.AI, err = aiSettings(cfg.AI, e.costs); err != nil {
 			return err
 		} else if srv.AI != nil {
 			log.Info("AI building on", "provider", srv.AI.Provider.Name(), "model", srv.AI.Provider.Model())
@@ -1394,7 +1400,7 @@ func serve(ctx context.Context, args []string) error {
 			tasks = append(tasks, func(ctx context.Context) error { setTelegramWebhook(ctx, e.tg, cfg.PublicURL, log); return nil })
 		}
 		tasks = append(tasks, e.reachTargets)
-		if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, log); err != nil {
+		if srv.Languages, srv.Voice, err = channelLanguages(cfg.Languages, cfg.AI, e.costs, log); err != nil {
 			return err
 		}
 		srv.Billing = bill
@@ -1648,7 +1654,7 @@ func serve(ctx context.Context, args []string) error {
 				// AI steps (decision 0050): the deployment's model, the
 				// models steps may name, whether the plan has AI, and its
 				// AI overage.
-				w.AI = &runtime.AISteps{Config: cfg.AI}
+				w.AI = &runtime.AISteps{Config: cfg.AI, Costs: e.costs}
 				if cfg.Billing.On {
 					bill, err := e.billingService(ctx, nil)
 					if err != nil {
@@ -1974,6 +1980,7 @@ func (c config) relyingParty() (webauthn.Config, error) {
 func (e *engine) chat(srv *api.Server) {
 	srv.Telegram = e.tg
 	srv.Channels = e.channels
+	srv.Costs = e.costs
 	srv.Push = e.push
 	if e.cfg.SlackSigningSecret != "" {
 		srv.Slack = &api.SlackApp{SigningSecret: e.cfg.SlackSigningSecret}

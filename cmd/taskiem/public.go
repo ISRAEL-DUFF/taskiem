@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/publicweb"
 	"github.com/israel-duff/taskiem/engine/schools"
@@ -224,6 +225,7 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	used := &costs.Recorder{Pool: pool, Log: log.With("server", "public")}
 	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool), Pickups: publicweb.DBPickupPlaces(pool),
 		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool), Receipt: publicweb.DBOrderReceipt(pool),
 		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Taken: publicweb.DBTaken(pool), Booking: publicweb.DBBookingStatus(pool),
@@ -242,7 +244,7 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	// and then, and once more as the server stops (ecommerce §10.5).
 	srv.Visits = publicweb.NewVisits(publicweb.DBWriteVisits(pool), log.With("server", "public"))
 	if v := cfg.Languages.Voice; v.Provider != "" {
-		speech, err := speechProvider(v, log)
+		speech, err := speechProvider(v, used, log)
 		if err != nil {
 			pool.Close()
 			return nil, nil, nil, err
@@ -274,12 +276,13 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if srv.FormHost == "" {
 		log.Warn("no form host: set TASKIEM_PUBLIC_DOMAINS or TASKIEM_PUBLIC_FORM_HOST to serve hosted forms (docs/public-host.md)")
 	}
-	return srv, withVisits(httpTask("public", cfg.Public.Listen, srv.Handler(), log), srv.Visits, cfg.Public.VisitFlush), pool, nil
+	return srv, withVisits(httpTask("public", cfg.Public.Listen, srv.Handler(), log), srv.Visits, cfg.Public.VisitFlush, used), pool, nil
 }
 
 // withVisits runs task with the writer of the visits counted beside it,
-// and writes what is left once the task has stopped serving.
-func withVisits(task func(context.Context) error, v *publicweb.Visits, every time.Duration) func(context.Context) error {
+// and writes what is left, and what was used, once the task has stopped
+// serving.
+func withVisits(task func(context.Context) error, v *publicweb.Visits, every time.Duration, used *costs.Recorder) func(context.Context) error {
 	if v == nil {
 		return task
 	}
@@ -289,6 +292,7 @@ func withVisits(task func(context.Context) error, v *publicweb.Visits, every tim
 		err := task(ctx)
 		close(stop)
 		<-done
+		used.Flush()
 		return err
 	}
 }

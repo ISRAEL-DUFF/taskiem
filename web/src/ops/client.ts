@@ -1806,3 +1806,53 @@ export interface FrozenAccount {
   lifted_at: string | null;
   asked: boolean;
 }
+
+/** What some of what Taskiem pays for came to (api/ops_costs.go). */
+export interface OpsCost {
+  done: number;
+  failed: number;
+  /** Tokens of every kind, seconds, parts of texts, or templates. */
+  units: number;
+  output: number;
+  naira: number;
+  /** False when part of it has no price: naira is then without that part. */
+  whole: boolean;
+}
+
+export type OpsCostKind = "ai" | "speech" | "sms" | "whatsapp" | "telegram" | "rate";
+
+export interface OpsCostThing extends OpsCost {
+  kind: OpsCostKind;
+  item: string;
+  /** A calling code; "" when not known, or it makes no difference. */
+  country: string;
+}
+
+export interface OpsPrice {
+  kind: OpsCostKind;
+  item: string;
+  /** "": any country. */
+  country: string;
+  from: string;
+  currency: "NGN" | "USD";
+  prices: Record<string, number>;
+  by: string;
+  at: string;
+}
+
+export interface OpsCosts {
+  month: string;
+  today: string;
+  naira: number;
+  whole: boolean;
+  /** This month first. */
+  months: { month: string; kinds: Record<string, number>; naira: number; whole: boolean }[];
+  things: OpsCostThing[];
+  codes: ({ way: OpsCostKind; country: string } & OpsCost)[];
+  uses: ({ kind: string } & OpsCost)[];
+  businesses: ({ tenant_id: string; name: string } & OpsCost)[];
+  business_count: number;
+  people: OpsCost;
+  own: OpsCost;
+  prices: OpsPrice[];
+}

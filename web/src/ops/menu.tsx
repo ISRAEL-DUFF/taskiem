@@ -25,6 +25,7 @@ import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
 import { Channels } from "./Channels";
+import { Costs } from "./Costs";
 import { Templates } from "./Templates";
 import { Jobs } from "./Jobs";
 import { Services } from "./Services";
@@ -59,6 +60,8 @@ export type Permission =
   | "data.requests"
   | "featured"
   | "home"
+  | "costs.view"
+  | "costs.manage"
   | "keys"
   | "health.manage"
   | "health.view"
@@ -181,6 +184,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/stuck", needs: ["health.view"], element: () => <Stuck />, menu: { group: "Platform health", label: "Stuck work", icon: "inbox" } },
   { path: "/ops/services", needs: ["health.view"], element: () => <Services />, menu: { group: "Platform health", label: "Connected services", icon: "connections" } },
   { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
+  { path: "/ops/costs", needs: ["costs.view"], element: () => <Costs />, menu: { group: "Platform health", label: "AI and message cost", icon: "reports" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
   {
     path: "/ops/money",

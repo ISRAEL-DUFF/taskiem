@@ -26,6 +26,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/db"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
 	"github.com/israel-duff/taskiem/engine/sender"
@@ -76,7 +77,7 @@ func (s *Server) sendPhoneCode(ctx context.Context, number, via, code string) (s
 	if s.CodeSMS == nil {
 		return "", errSMSUnavailable
 	}
-	if err := s.CodeSMS.SendCode(ctx, number, phoneCodeText(code)); err != nil {
+	if err := s.CodeSMS.SendCode(costs.ForCode(ctx), number, phoneCodeText(code)); err != nil {
 		return "", err
 	}
 	return "sms", nil

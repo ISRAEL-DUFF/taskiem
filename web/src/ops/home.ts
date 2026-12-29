@@ -122,6 +122,7 @@ const NEEDS: Record<string, Said> = {
   no_spare: { one: "way to sign in, and no spare", more: "ways to sign in, and no spare", to: "/ops/account", hint: "Add a second passkey or make recovery codes, so that losing one does not lock you out." },
   requests: { one: "request to approve or refuse", more: "requests to approve or refuse", to: "/ops/requests" },
   money_alarms: { one: "money alarm open", more: "money alarms open", to: "/ops/money" },
+  prices: { one: "thing Taskiem pays for has no full price", more: "things Taskiem pays for have no full price", to: "/ops/costs", hint: "AI, voice notes or messages used this month. Say what each costs." },
   channels: { one: "message channel to look at", more: "message channels to look at", to: "/ops/channels" },
   stuck: { one: "thing has waited too long", more: "things have waited too long", to: "/ops/stuck", hint: "Such as orders or forms not taken in, or copies between businesses that fail." },
   services: { one: "connected service does not answer", more: "connected services do not answer", to: "/ops/services" },

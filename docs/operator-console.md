@@ -65,6 +65,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Voice figures | Yes | View | View | View | View | — | — |
 | [Money alarms](#money-alarms), the [records check](#records-check), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
 | [Background jobs](#background-jobs), queues and backups; why one failed, and marking one as switched off | Yes | View | View | View | Yes | — | — |
+| [AI and message cost](#costs): look; say what each costs | Yes | — | Yes | — | View | — | — |
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
 | [Airtime and bills](#airtime-and-bills), [rider pay](#rider-pay): look, ask iswallet again, send a token again, remind | Yes | Yes | Yes | — | — | — | — |
@@ -219,6 +220,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.whatsapp.stop` | the tenant id |
 | `ops.template.submit` | the template's name, or `all` |
 | `ops.stuck.again` | `<kind>/<tenant id>` |
+| `ops.price.set` | `<kind>/<what>/<calling code>/<first day>` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
 | `ops.tenant.owner_stop` | the tenant id |
@@ -261,6 +263,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Money alarms | [What is wrong with money](#money-alarms), and stuck payments (`/v1/ops/money/alarms`, `/money/stuck`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
 | Background jobs | [Whether each job, queue and backup goes on](#background-jobs) (`GET /v1/ops/health/jobs`) | Mark a stopped one as switched off on purpose, with a reason (`POST /v1/ops/health/jobs/{job}/off`); `taskiem alarms`, `taskiem ran` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
+| AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
 | A business > Its wallet | [One business's wallet](#wallets) (`GET /v1/ops/tenants/{id}/wallet`) | With a reason: ask for its account number again, read payments back (`POST …/wallet/number`, `…/wallet/read-back`) |
@@ -753,6 +756,16 @@ It also has **what the server runs on**: the key that seals every secret, the Xe
 **Voice** has which languages are on, and which model listens.
 
 What to do about each: [the runbook](runbooks/stuck-work.md). In code: [`engine/stuckwatch`](../engine/stuckwatch/stuckwatch.go), [`api/ops_stuck.go`](../api/ops_stuck.go), [migration 02260](../engine/db/migrations/02260_stuck_work.sql).
+
+## Costs
+
+**AI and message cost** is what Taskiem itself uses from others, month by month, for Finance, Engineers and Owners: AI by model, voice notes put into words, texts by provider and country, and WhatsApp templates by kind and country. Sign-in codes are also shown by the way they went (WhatsApp, text, Telegram) and the country, and AI by what it was for and by business. People's own spaces are one line together, never named. What was said is never here.
+
+- **It is counted as each call leaves**, whichever part of Taskiem made it, a day (in Lagos) at a time (`platform_usage`), written down every 20 seconds. What a process counted in its last seconds is lost if it is killed. AI and businesses' texts from before this page are filled in from what was kept; the rest begins with it.
+- **Prices are given here, not on the server.** Finance or an Owner says what a thing costs from a day on, in naira or dollars, with why and a passkey (`ops.price.set` in the record), and the naira rate of the dollar. What was used from that day on is counted at it; earlier months keep the price they had. A country can have its own price; the price for every country holds for the others. Take prices from the provider's list or bill: Taskiem does not know them, and says **no price yet** rather than guess. Home counts what was used this month and has no full price.
+- **It is an estimate.** Calls that failed, email, monthly fees and a business's own WhatsApp number (Meta bills the business) are not in it. A provider may round differently.
+
+In code: [`engine/costs`](../engine/costs/costs.go), [`api/ops_costs.go`](../api/ops_costs.go), [migration 02270](../engine/db/migrations/02270_costs.sql).
 
 ## Payouts on hold
 

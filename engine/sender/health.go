@@ -12,6 +12,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/channelwatch"
+	"github.com/israel-duff/taskiem/engine/costs"
 )
 
 // Balance is what is left with an SMS provider, for the texts to come.
@@ -109,6 +110,22 @@ func (w watchedSMS) Send(ctx context.Context, to, text string) (string, error) {
 	if ctx.Err() == nil && !errors.Is(err, ErrRecipient) {
 		w.rec.Sent(ctx, "sms_"+w.Name(), err)
 	}
+	return ref, err
+}
+
+// CountSMS is p, counting what each message costs Taskiem.
+func CountSMS(p SMSProvider, rec *costs.Recorder) SMSProvider {
+	return countedSMS{p, rec}
+}
+
+type countedSMS struct {
+	SMSProvider
+	rec *costs.Recorder
+}
+
+func (c countedSMS) Send(ctx context.Context, to, text string) (string, error) {
+	ref, err := c.SMSProvider.Send(ctx, to, text)
+	c.rec.Text(ctx, c.Name(), to, Segments(text), err)
 	return ref, err
 }
 

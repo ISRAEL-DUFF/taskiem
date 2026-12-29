@@ -89,7 +89,7 @@ func (e *engine) channelChecks(log *slog.Logger) ([]channelwatch.Check, error) {
 func (e *engine) watchedSMS(log *slog.Logger) []sender.SMSProvider {
 	list := e.cfg.Messages.smsProviders(log)
 	for i, p := range list {
-		list[i] = sender.WatchSMS(p, e.channels)
+		list[i] = sender.CountSMS(sender.WatchSMS(p, e.channels), e.costs)
 	}
 	return list
 }
