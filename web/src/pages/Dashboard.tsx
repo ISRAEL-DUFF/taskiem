@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get } from "../api";
 import { EnvSelect } from "../environments";
+import { dateLabel } from "../lib/invoices";
 import { ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLoad } from "../ui";
 
 interface Day {
@@ -156,8 +157,8 @@ function DailyChart({ days }: { days: Day[] }) {
           <line key={f} className="chart-grid" x1={0} x2={100} y1={h * f} y2={h * f} vectorEffect="non-scaling-stroke" />
         ))}
         {days.map((d, i) => {
-          const x = i * w + w * 0.2;
-          const bw = w * 0.6;
+          const x = i * w + w * 0.34;
+          const bw = w * 0.32;
           let y = h;
           const seg = (n: number, cls: string) => {
             const sh = (n / max) * h;
@@ -176,7 +177,7 @@ function DailyChart({ days }: { days: Day[] }) {
       </svg>
       <div className="chart-days" aria-hidden="true">
         {days.map((d, i) => (
-          <span key={d.day}>{i % every === 0 ? d.day.slice(5) : ""}</span>
+          <span key={d.day}>{i % every === 0 ? dateLabel(d.day).replace(/ \d{4}$/, "") : ""}</span>
         ))}
       </div>
     </div>

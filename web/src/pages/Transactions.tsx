@@ -3,6 +3,7 @@ import { VoiceOrigin } from "./Voice";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get } from "../api";
 import { useAuth } from "../auth";
+import { Icon } from "../icons";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { periodWords } from "../lib/money";
@@ -164,6 +165,7 @@ export function MoneyTransactions() {
       <div className="filters" role="search" aria-label="Filter transactions">
         <label className="search" htmlFor={searchId}>
           <span className="sr-only">Search</span>
+          <Icon name="search" />
           <input id={searchId} type="search" placeholder="Who, reference or amount" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
         </label>
         <label>
@@ -273,7 +275,7 @@ export function MoneyTransactions() {
                     key={m.movement}
                     testid="tx-row"
                     to={pageLink(`/money/transactions/${encodeURIComponent(m.id)}`)}
-                    icon={m.direction === "in" ? "money" : "send"}
+                    icon={m.direction === "in" ? "money-in" : "money-out"}
                     tone={s.tone === "ok" ? undefined : s.tone}
                     title={txTitle(m)}
                     side={<span className={m.direction === "in" ? "tx-in" : undefined}>{txAmount(m)}</span>}

@@ -7,67 +7,105 @@ import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { naira, channelWords } from "../lib/invoices";
 import { TERMINALS_PATH, terminalLine, type ChannelSummary, type TerminalSummary } from "../lib/money";
-import { bucketLong, bucketShort, dayLine, hourWords, linePath, openBucket, type MoneyBucket } from "../lib/moneyChart";
+import { bucketLong, bucketShort, dayChart, hourTotals, lagosHourExact, lagosWeekday, openBucket, versusUsual, type MoneyBucket } from "../lib/moneyChart";
 import { put } from "../api";
 import { Icon } from "../icons";
 import { ErrorBox, Field, Items, Modal, Row, useAction, useCountUp } from "../ui";
 
-/** Home's card: money in today, the day's line, money out and what waits to be matched. */
-export function MoneyCard({ inKobo, payments, outKobo, buckets, toMatch, label = "Money in today", to = "/money" }: {
+/** Home's money, on its green: money in today, against a usual day, its line
+ * through the day, money out and what waits to be matched. */
+export function MoneyCard({ inKobo, payments, outKobo, buckets, usual = null, toMatch, label = "Money in today", to = "/money" }: {
   inKobo: number;
   payments: number;
   outKobo?: number;
   buckets?: MoneyBucket[];
+  /** A usual day like today, hour by hour (usualDay). */
+  usual?: number[] | null;
   toMatch?: number;
   label?: string;
   to?: string;
 }) {
   const shown = useCountUp(inKobo);
-  const line = buckets ? dayLine(buckets) : null;
-  const path = line ? linePath(line.points, 300, 56) : null;
+  const now = new Date();
+  const hour = lagosHourExact(now);
+  const vs = versusUsual(inKobo, usual, hour);
+  const weekday = lagosWeekday(now);
   return (
     <section className="money-card" aria-labelledby="money-card-h">
-      <div className="money-card-top">
-        <h2 id="money-card-h">{label}</h2>
-        <span className="live">Live</span>
+      <div className="money-card-words">
+        <div className="money-card-top">
+          <h2 id="money-card-h">{label}</h2>
+          <span className="live">Live</span>
+        </div>
+        <Link className="money-card-amount" to={to}>
+          {naira(shown)}
+        </Link>
+        {vs && (
+          <p className={`today-trend ${vs.way}`} data-testid="today-trend">
+            {vs.way === "same" ? `About the same as a usual ${weekday}` : `${naira(Math.abs(vs.kobo))} ${vs.way === "up" ? "ahead of" : "behind"} a usual ${weekday}`}
+          </p>
+        )}
+        <p className="money-card-sub">{payments === 1 ? "1 payment" : `${payments} payments`}</p>
+        {(outKobo !== undefined || toMatch !== undefined) && (
+          <dl className="money-card-foot">
+            {outKobo !== undefined && (
+              <div>
+                <dt>Money out</dt>
+                <dd>{naira(outKobo)}</dd>
+              </div>
+            )}
+            {toMatch !== undefined && (
+              <div>
+                <dt>To match</dt>
+                <dd>
+                  <Link to="/invoices/match" className={toMatch > 0 ? "lime" : undefined}>
+                    {toMatch === 1 ? "1 payment" : `${toMatch} payments`}
+                  </Link>
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
       </div>
-      <Link className="money-card-amount" to={to}>
-        {naira(shown)}
-      </Link>
-      <p className="money-card-sub">{payments === 1 ? "1 payment" : `${payments} payments`}</p>
-      {line && path && (
-        <>
-          <svg className="money-line" role="img" aria-label={`Money in through the day, ${naira(line.points[line.points.length - 1] ?? 0)} by ${hourWords(line.end + 1)}`} viewBox="0 0 300 56" preserveAspectRatio="none">
-            <path d={path.area} className="area" />
-            <polyline points={path.line} className="stroke" vectorEffect="non-scaling-stroke" />
-          </svg>
-          <div className="money-line-ends" aria-hidden="true">
-            <span>{hourWords(line.start)}</span>
-            <span>Now</span>
-          </div>
-        </>
-      )}
-      {(outKobo !== undefined || toMatch !== undefined) && (
-        <dl className="money-card-foot">
-          {outKobo !== undefined && (
-            <div>
-              <dt>Money out</dt>
-              <dd>{naira(outKobo)}</dd>
-            </div>
-          )}
-          {toMatch !== undefined && (
-            <div>
-              <dt>To match</dt>
-              <dd>
-                <Link to="/invoices/match" className={toMatch > 0 ? "lime" : undefined}>
-                  {toMatch === 1 ? "1 payment" : `${toMatch} payments`}
-                </Link>
-              </dd>
-            </div>
-          )}
-        </dl>
-      )}
+      {buckets && <DayLine totals={hourTotals(buckets)} usual={usual} hour={hour} weekday={weekday} />}
     </section>
+  );
+}
+
+/** The day's money in as it adds up, to now, over a usual day's dashed line. */
+function DayLine({ totals, usual, hour, weekday }: { totals: number[]; usual: number[] | null; hour: number; weekday: string }) {
+  const c = dayChart(totals, usual, hour, 600, 160);
+  const words = `Money in through the day, ${naira(totals[24] ?? 0)} so far${usual ? `, against a usual ${weekday}` : ""}`;
+  return (
+    <figure className="day-line">
+      <div className="day-line-plot">
+        <svg role="img" aria-label={words} viewBox="0 0 600 160" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="day-line-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="var(--brand-dark)" stopOpacity="0.38" />
+              <stop offset="1" stopColor="var(--brand-dark)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={c.area} className="area" />
+          {c.usual && <path d={c.usual} className="usual" vectorEffect="non-scaling-stroke" />}
+          <path d={c.line} className="stroke" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className="day-line-now" aria-hidden="true" style={{ left: `${c.now.x}%`, top: `${c.now.y}%` }} />
+      </div>
+      <div className="day-line-hours" aria-hidden="true">
+        {c.hours.map((h) => (
+          <span key={h.words} style={{ left: `${h.x}%` }}>
+            {h.words}
+          </span>
+        ))}
+      </div>
+      {usual && (
+        <figcaption className="day-line-key">
+          <span>Today</span>
+          <span className="is-usual">A usual {weekday}, last 4 weeks</span>
+        </figcaption>
+      )}
+    </figure>
   );
 }
 

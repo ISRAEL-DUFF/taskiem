@@ -1,10 +1,9 @@
 import { plainValue, showValue } from "../lib/values";
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import { del, get, post, put, type GitConnection, type GitSync } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
-import { ErrorBox, Field, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
+import { ErrorBox, Field, Item, Items, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
 import { WhatsAppNumber } from "./WhatsAppNumber";
 import { PeopleYouMessage } from "./PeopleYouMessage";
 import { USSDChannels } from "./USSDChannels";
@@ -174,41 +173,19 @@ export function Settings() {
         description="Your environments and the secrets and variables workflows read in each of them."
         actions={<EnvSelect value={env} onChange={setEnv} />}
       />
-      <div className="card" data-testid="settings-saved">
-        <h2 style={{ marginTop: 0 }}>Saved</h2>
-        <p className="hint">Accounts your business pays or shares, saved once and called up by name, like @bayo.</p>
-        <Link className="button" to="/settings/saved">
-          Open saved accounts
-        </Link>
-      </div>
-      <div className="card" data-testid="settings-voice">
-        <h2 style={{ marginTop: 0 }}>Voice</h2>
-        <p className="hint">Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept.</p>
-        <Link className="button" to="/settings/voice">
-          Open voice
-        </Link>
-      </div>
+      <Items label="More settings">
+        <Item testid="settings-saved" to="/settings/saved" icon="bank" title="Saved accounts" sub="Accounts your business pays or shares, saved once and called up by name, like @bayo." />
+        <Item testid="settings-voice" to="/settings/voice" icon="mic" title="Voice" sub="Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept." />
+        {(can("order.handle") || can("storefront.manage")) && (
+          <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />
+        )}
+        {can("storefront.manage") && (
+          <Item testid="settings-discover" to="/settings/discover" icon="search" title="Discover" sub="Whether customers find you in the Taskiem app, and what your listing shows them." />
+        )}
+      </Items>
       {can("member.manage") && <AdvancedSwitch />}
       {can("member.manage") && <ChatToolsSwitch />}
       <AIPhotoReadingSwitch />
-      {(can("order.handle") || can("storefront.manage")) && (
-        <div className="card" data-testid="settings-customer-chats">
-          <h2 style={{ marginTop: 0 }}>Customer chats</h2>
-          <p className="hint">Your chat link and its QR code, whether you take chats, and what happens when nobody answers.</p>
-          <Link className="button" to="/settings/customers">
-            Open customer chats
-          </Link>
-        </div>
-      )}
-      {can("storefront.manage") && (
-        <div className="card" data-testid="settings-discover">
-          <h2 style={{ marginTop: 0 }}>Discover</h2>
-          <p className="hint">Whether customers find you in the Taskiem app, and what your listing shows them.</p>
-          <Link className="button" to="/settings/discover">
-            Open Discover
-          </Link>
-        </div>
-      )}
       {can("member.manage") && <Security />}
       {me?.roles.includes("owner") && <SchoolsSwitch />}
       {advanced && <Environments editable={can("secret.manage")} />}

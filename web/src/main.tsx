@@ -1,11 +1,13 @@
 import { StrictMode, Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
+import "@fontsource-variable/dm-sans";
 import "@fontsource-variable/inter";
 import "@xyflow/react/dist/style.css";
 import "./styles.css";
 import "./motion.css";
 import "./kit.css";
 import "./chat.css";
+import "./open.css";
 import { App } from "./App";
 import { Skeleton } from "./ui";
 import { applyTheme, savedTheme } from "./theme";

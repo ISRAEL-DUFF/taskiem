@@ -172,6 +172,7 @@ export function StorefrontPriceLists() {
                 <Row
                   key={id}
                   letter={nameOf(id)}
+                  thing
                   title={nameOf(id)}
                   sub={<span className="sub">{l.name}</span>}
                 >

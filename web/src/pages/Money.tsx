@@ -249,8 +249,12 @@ export function MoneyOverview() {
       {!problem && !s && !sum.error && <Skeleton rows={3} label="Loading the period's money…" />}
       {s && (
         <>
-          <section className="money-panel" aria-label="The period's money" data-testid="money-totals">
+          <section className="money-hero" aria-label="The period's money" data-testid="money-totals">
             <dl className="money-sum">
+              <div className="net">
+                <dt>Net</dt>
+                <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
+              </div>
               <div data-testid="money-in">
                 <dt>
                   <span className="swatch in" aria-hidden="true" />
@@ -275,10 +279,6 @@ export function MoneyOverview() {
                   {naira(s.out_settled_kobo)}
                   {!!s.out_pending_kobo && <span className="pending">{naira(s.out_pending_kobo)} more pending</span>}
                 </dd>
-              </div>
-              <div className="net">
-                <dt>Net</dt>
-                <dd>{naira(s.in_settled_kobo - s.out_settled_kobo)}</dd>
               </div>
             </dl>
             {s.unit && s.buckets && s.buckets.length > 1 && <MoneyBars key={key} buckets={s.buckets} unit={s.unit} caption={`Money in and out, ${periodWords(p)}`} />}

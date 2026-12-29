@@ -82,6 +82,7 @@ export function StorefrontFronts() {
                 <Row
                   key={f.id}
                   letter={f.name}
+                  thing
                   title={<Link to={`/storefront/fronts/${f.id}`}>{f.name}</Link>}
                   side={
                     <span className={`badge ${f.enabled ? "ok" : "muted"}`}>

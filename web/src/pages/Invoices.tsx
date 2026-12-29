@@ -157,6 +157,7 @@ import { invoicePDF,
   toKobo,
 } from "../lib/invoices";
 import type { LinksView } from "../lib/links";
+import { isLate, owedSub, type DebtorsList } from "../lib/owing";
 import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
@@ -1211,7 +1212,11 @@ export function Invoices() {
     () => get<{ invoices: CustomerInvoice[] | null }>(invoicesPath(status)),
     [status],
   );
-  useLiveRefresh(list.reload);
+  // What is still owed on all of them: the list is a page of the newest, so
+  // its own rows cannot say it. Without the permission it is left out.
+  const owed = useLoad(() => get<DebtorsList>("/v1/debtors").catch(() => undefined), []);
+  const reload = () => (list.reload(), owed.reload());
+  useLiveRefresh(reload);
   const invoices = list.data ? (list.data.invoices ?? []) : undefined;
   const newButton = invoiceAccess(can).manage ? (
     <Link className="button primary" to="/invoices/new">
@@ -1226,6 +1231,16 @@ export function Invoices() {
         actions={newButton}
       />
       <InvoiceTabs />
+      {owed.data && owed.data.total_kobo > 0 && (
+        <section className="hero" aria-label="Owed to you" data-testid="invoices-owed">
+          <div className="hero-top">
+            <span className="hero-label">Owed to you</span>
+            <Link to="/money/owed">See who owes</Link>
+          </div>
+          <div className="hero-amount">{naira(owed.data.total_kobo)}</div>
+          <p className="hero-sub">{owedSub(owed.data.debtors.length, owed.data.debtors.filter(isLate).length)}</p>
+        </section>
+      )}
       <div className="filters" role="search" aria-label="Filter invoices">
         <label>
           Show{" "}
@@ -1244,7 +1259,7 @@ export function Invoices() {
             ))}
           </select>
         </label>
-        <button type="button" onClick={list.reload}>
+        <button type="button" onClick={reload}>
           Refresh
         </button>
       </div>
@@ -1267,15 +1282,7 @@ export function Invoices() {
               testid="invoice"
               to={`/invoices/${encodeURIComponent(x.number)}`}
               icon="invoices"
-              tone={
-                x.status === "overdue"
-                  ? "danger"
-                  : x.status === "paid"
-                    ? "ok"
-                    : x.status === "void" || x.status === "draft"
-                      ? "muted"
-                      : undefined
-              }
+              face={x.customer.name || undefined}
               title={invoiceCustomerLine(x.customer)}
               side={naira(x.total_kobo)}
               sub={

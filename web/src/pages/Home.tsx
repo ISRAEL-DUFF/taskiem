@@ -17,7 +17,9 @@ import type { FormRequest } from "./FormFill";
 import { Decide } from "./Approvals";
 import { MoneyCard } from "./MoneyParts";
 import { channelWords, invoiceAccess, naira, UNMATCHED_PATH, type UnmatchedMoney } from "../lib/invoices";
-import { SUMMARY_PATH, type MoneySummary } from "../lib/money";
+import { SUMMARY_PATH, usualDayPaths, type MoneySummary } from "../lib/money";
+import { bestHour, hourTotals, hourWords, usualDay } from "../lib/moneyChart";
+import { titleClass } from "../lib/face";
 import { subjectWords } from "../lib/approvals";
 import { SignInWayCallout } from "./SignInWay";
 
@@ -51,6 +53,23 @@ export function Home() {
   // Money in today from the money log, for people who may see the business's money.
   const moneyOK = invoiceAccess(can).see && areaOn(me?.areas, "money");
   const day = useLoad(() => (moneyOK ? get<MoneySummary>(SUMMARY_PATH) : none<MoneySummary>()), [moneyOK]);
+  // A usual day like today, under today's line; a week that cannot be read is left out.
+  const usual = useLoad(
+    async () =>
+      moneyOK
+        ? usualDay(
+            await Promise.all(
+              usualDayPaths().map((p) =>
+                get<MoneySummary>(p).then(
+                  (s) => (s.unit === "hour" ? hourTotals(s.buckets ?? []) : []),
+                  () => [],
+                ),
+              ),
+            ),
+          )
+        : null,
+    [moneyOK],
+  );
   const unmatched = useLoad(
     () => (moneyOK ? get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })) : none<{ payments: UnmatchedMoney[] | null }>()),
     [moneyOK],
@@ -61,6 +80,8 @@ export function Home() {
   const [deciding, setDeciding] = useState<Approval | null>(null);
 
   const first = (me?.user?.name || "").split(" ")[0];
+  const hello = `${greeting()}${first ? `, ${first}` : ""}`;
+  const green = moneyOK || shop;
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const money = orders.data ? moneyToday(orders.data.orders) : null;
   const counts = orders.data ? ordersToday(orders.data.orders) : null;
@@ -68,70 +89,35 @@ export function Home() {
   const toMatch = unmatched.data?.payments ?? [];
   const needs = (approvals.data?.approvals.length ?? 0) + (toFill.data?.requests.length ?? 0) + waitingOrders.length + toMatch.length;
   const paymentsToday = day.data?.buckets?.reduce((n, b) => n + b.payments, 0) ?? 0;
+  const best = day.data?.unit === "hour" ? bestHour(day.data.buckets ?? []) : null;
+  const glance = !!counts || !!best || !!week.data || !!workflows.data;
   const setup = onboarding && onboarding.self_serve && !onboarding.complete && !onboarding.dismissed ? onboarding : null;
   const live = workflows.data?.workflows.filter((w) => w.active_version) ?? [];
 
   return (
     <>
-      <div className="greeting">
-        {/* Search everywhere (menus-everywhere.md §6). */}
-        <Link className="head-search greeting-search" to="/search" aria-label="Search everything">
-          <Icon name="search" />
-        </Link>
-        <h1>
-          {greeting()}
-          {first ? `, ${first}` : ""}
-        </h1>
-        <p>
-          {today}
-          {me?.tenant_name ? ` · ${me.tenant_name}` : ""}
-        </p>
+      {/* The green, where there is money to show: whose day it is on it too. */}
+      <div className={green ? "day-hero" : "today-plain"}>
+        <div className="today-head">
+          <div className="greeting grow">
+            <p>
+              {today}
+              {me?.tenant_name ? ` · ${me.tenant_name}` : ""}
+            </p>
+            <h1 className={titleClass(hello)}>{hello}</h1>
+          </div>
+          {/* Search everywhere (menus-everywhere.md §6). */}
+          <Link className="head-search greeting-search" to="/search" aria-label="Search everything">
+            <Icon name="search" />
+          </Link>
+        </div>
+        {day.data ? (
+          <MoneyCard inKobo={day.data.in_settled_kobo} payments={paymentsToday} outKobo={day.data.out_settled_kobo} buckets={day.data.unit === "hour" ? day.data.buckets : undefined} usual={usual.data ?? null} toMatch={unmatched.data ? toMatch.length : undefined} />
+        ) : (
+          money && !(moneyOK && !day.error) && <MoneyCard inKobo={money.kobo} payments={money.count} to="/orders" />
+        )}
       </div>
       <SignInWayCallout to="/account#sign-in-way" />
-
-      <div className={day.data || money ? "home-top" : undefined}>
-        {day.data ? (
-          <MoneyCard inKobo={day.data.in_settled_kobo} payments={paymentsToday} outKobo={day.data.out_settled_kobo} buckets={day.data.unit === "hour" ? day.data.buckets : undefined} toMatch={unmatched.data ? toMatch.length : undefined} />
-        ) : (
-          money && <MoneyCard inKobo={money.kobo} payments={money.count} to="/orders" />
-        )}
-        <section className="stats" aria-label="At a glance">
-          {counts && (
-            <Link className="stat" to="/orders">
-              <span className="stat-label">Orders today</span>
-              <span className="stat-value">
-                <Count value={counts.count} />
-              </span>
-              <span className={counts.waiting > 0 ? "stat-hint strong" : "stat-hint"}>{counts.waiting > 0 ? `${counts.waiting} waiting for you` : "None waiting for you"}</span>
-            </Link>
-          )}
-          {week.data && (
-            <Link className="stat" to="/runs">
-              <span className="stat-label">Jobs done this week</span>
-              <span className="stat-value">
-                <Count value={week.data.runs.total} />
-              </span>
-              {week.data.runs.failed > 0 ? (
-                <span className="stat-hint warn">
-                  <Icon name="alerts" />
-                  {week.data.runs.failed === 1 ? "1 needs a look" : `${week.data.runs.failed} need a look`}
-                </span>
-              ) : (
-                <span className="stat-hint">{week.data.runs.total > 0 ? "All went well" : "Nothing yet"}</span>
-              )}
-            </Link>
-          )}
-          {workflows.data && !counts && (
-            <Link className="stat" to="/workflows">
-              <span className="stat-label">Working for you</span>
-              <span className="stat-value">
-                <Count value={live.length} />
-              </span>
-              <span className="stat-hint">{live.length === 1 ? "workflow is live" : "workflows are live"}</span>
-            </Link>
-          )}
-        </section>
-      </div>
 
       {/* What would you like to do? (menus-everywhere.md §5): the topics
           used most, two rows of tiles; a tile's rows in a sheet, done
@@ -261,6 +247,57 @@ export function Home() {
         </div>
 
         <div className="home-col">
+          {glance && (
+            <section className="panel" aria-labelledby="glance">
+              <div className="panel-head">
+                <h2 id="glance">Today</h2>
+              </div>
+              <div className="stats cross">
+                {counts && (
+                  <Link className="stat" to="/orders">
+                    <span className="stat-label">Orders today</span>
+                    <span className="stat-value">
+                      <Count value={counts.count} />
+                    </span>
+                    <span className={counts.waiting > 0 ? "stat-hint strong" : "stat-hint"}>{counts.waiting > 0 ? `${counts.waiting} waiting for you` : "None waiting for you"}</span>
+                  </Link>
+                )}
+                {best && (
+                  <Link className="stat" to="/money">
+                    <span className="stat-label">Best hour, {hourWords(best.hour)}</span>
+                    <span className="stat-value">{naira(best.kobo)}</span>
+                    <span className="stat-hint">{paymentsToday === 1 ? "1 payment today" : `${paymentsToday} payments today`}</span>
+                  </Link>
+                )}
+                {week.data && (
+                  <Link className="stat" to="/runs">
+                    <span className="stat-label">Jobs done this week</span>
+                    <span className="stat-value">
+                      <Count value={week.data.runs.total} />
+                    </span>
+                    {week.data.runs.failed > 0 ? (
+                      <span className="stat-hint warn">
+                        <Icon name="alerts" />
+                        {week.data.runs.failed === 1 ? "1 needs a look" : `${week.data.runs.failed} need a look`}
+                      </span>
+                    ) : (
+                      <span className="stat-hint">{week.data.runs.total > 0 ? "All went well" : "Nothing yet"}</span>
+                    )}
+                  </Link>
+                )}
+                {workflows.data && !counts && (
+                  <Link className="stat" to="/workflows">
+                    <span className="stat-label">Working for you</span>
+                    <span className="stat-value">
+                      <Count value={live.length} />
+                    </span>
+                    <span className="stat-hint">{live.length === 1 ? "workflow is live" : "workflows are live"}</span>
+                  </Link>
+                )}
+              </div>
+            </section>
+          )}
+
           {setup && (
             <section className="panel" aria-labelledby="setup">
               <div className="panel-head">

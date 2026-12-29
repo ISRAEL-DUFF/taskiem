@@ -211,6 +211,7 @@ export function StorefrontStock() {
                   <Row
                     key={r.id}
                     letter={r.name}
+                    thing
                     title={r.name}
                     side={<span className="badge warn">{rowCount(r)}</span>}
                     sub={<span className="sub">{rowSub(r)}</span>}
@@ -275,6 +276,7 @@ export function StorefrontStock() {
                       <Row
                         key={`g-${x.id}`}
                         letter={x.name}
+                        thing
                         title={x.name}
                         side={
                           <span className={`badge ${x.low ? "warn" : "ok"}`}>
@@ -294,6 +296,7 @@ export function StorefrontStock() {
                       <Row
                         key={x.row.id}
                         letter={x.group ? undefined : x.row.name}
+                        thing
                         icon={x.group ? "tables" : undefined}
                         title={x.row.name}
                         side={
@@ -389,6 +392,7 @@ export function StorefrontStock() {
                   <Row
                     key={m.id}
                     letter={m.item}
+                    thing
                     title={movementTitle(m)}
                     side={<span className="badge muted">{REASON[m.reason]}</span>}
                     sub={<span className="sub">{movementSub(m)}</span>}
@@ -556,6 +560,7 @@ function SalesToday({
               <Row
                 key={u.entry_id}
                 letter="₦"
+                thing
                 title={formatPrice(u.amount_kobo)}
                 sub={
                   <span className="sub">On the terminal · {fmtTime(u.at)}</span>
@@ -589,6 +594,7 @@ function SalesToday({
               <Row
                 key={x.id}
                 letter={x.lines[0]?.item ?? "₦"}
+                thing
                 title={saleTitle(x)}
                 side={
                   <span

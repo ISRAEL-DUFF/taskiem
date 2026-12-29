@@ -789,6 +789,13 @@ export function periodWords(p: Period): string {
 
 export const summaryPath = (p: Period) => `${SUMMARY_PATH}?${periodQuery(p)}`;
 
+/** The same weekday, each of the last four weeks: what a usual day like today is made of. */
+export const usualDayPaths = (now = new Date()): string[] =>
+  [1, 2, 3, 4].map((w) => {
+    const d = addDays(lagosDate(now), -7 * w);
+    return summaryPath({ from: d, to: d });
+  });
+
 export type ExportKind = "log" | "invoices" | "journal";
 
 export const EXPORTS: { kind: ExportKind; label: string; help: string }[] = [
