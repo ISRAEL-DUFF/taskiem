@@ -3,7 +3,7 @@
 Asked for by the founder, 29 December 2026: the dashboard should be as
 beautiful as the phone app, modern, and **designed for a desktop**, not the
 old pages in new colours. This is the plan; the founder said yes to phase 1 the same day, and to phase 2 after it.
-Phases 0 and 1 are built. Each phase is recorded here as it lands.
+Phases 0 to 4 are built. Each phase is recorded here as it lands.
 
 ## What is wrong today
 
@@ -122,7 +122,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | **1. The frame** (built) | Side menu, top bar, search with Ctrl K, New, full width; a list with the open one beside it, first on Transactions | All |
 | **2. Home and Orders** (built) | The designs above | Home, Orders, one order, orders from linked businesses |
 | **3. Money** (built) | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
-| **4. Selling** | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
+| **4. Selling** (built) | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
 | **5. People and work** | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
 | **6. Build, Settings and You** | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
 | **7. The last pass** | Every page looked at once more, the guide finished | All |
@@ -237,3 +237,34 @@ both themes) and `web/src/lib/orderBoard.test.ts`. The first test of
 
 Tests: `web/e2e/desktop-money.spec.ts` (at 1440 px, by keyboard, empty, axe in
 both themes) and `web/src/lib/frame.test.ts`.
+
+## Phase 4: Selling (29 December 2026)
+
+`web/src/pages/StorefrontStock.tsx`, `BookingWeek.tsx`,
+`StorefrontBookings.tsx`, `Storefront.tsx`, `Look.tsx`, `StorefrontFronts.tsx`,
+`StorefrontRiders.tsx`, `Dispatch.tsx`, `StorefrontSuppliers.tsx`,
+`PriceLists.tsx`, `lib/bookingWeek.ts`, the shared parts in `frame.tsx`
+(`TabGroups`, `RowTable`, `SectionIndex`, `Face`) and `desk.css`.
+
+- **The Storefront's tabs** are in three named groups: Your page, Customers,
+  Goods. A phone keeps them in one line, in the old order.
+- **Stock** as drawn. What is counted is a table from 1,100 px, searched by
+  item, what it is sold as, category or supplier. A row opens the item: its
+  actions, facts and history, beside the table from 1,360 px and as a page of
+  its own under that (`/storefront/stock?item=…`).
+- **Bookings** are a week from 1,100 px, moved through a week at a time, with
+  the open booking (Move, Cancel) beside it. The list is one press away, and
+  the one chosen is remembered.
+- **The storefront's editor** keeps the preview, Save draft and Publish in view
+  beside every part of the page; from 1,360 px the parts are listed on the
+  left. The Look has its preview beside it too, and one front has its settings
+  beside its items and forms.
+- **Riders, suppliers and price lists** are tables with the open one beside
+  them from 1,360 px; **deliveries** are a table from 1,100 px, with the order
+  beside it from 1,360 px.
+- Mended on the way: Fronts said only "not found" before the storefront was
+  made, and an order a rider completed showed the rider's id as who decided it.
+- **The phone is as it was**, and every address still works.
+
+Tests: `web/e2e/desktop-selling.spec.ts` (at 1440 px, by keyboard, axe in both
+themes), `web/src/lib/bookingWeek.test.ts` and `stock.test.ts`.

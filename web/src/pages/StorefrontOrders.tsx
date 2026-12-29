@@ -49,6 +49,7 @@ import {
   whatsappLink,
   type Customer,
   type Order,
+  deciderWords,
 } from "../lib/orders";
 import { timeSpan, whenLabel } from "../lib/bookings";
 import type { Front, FrontsView } from "../lib/fronts";
@@ -738,7 +739,7 @@ export function StorefrontOrder({ of, moved = 0, onChanged, answer }: { of?: str
                       <dt>Decided</dt>
                       <dd>
                         {fmtTime(o.decided_at)}
-                        {o.decided_by && ` by ${o.decided_by}`}
+                        {o.decided_by && deciderWords(o.decided_by)}
                       </dd>
                     </>
                   )}

@@ -355,7 +355,7 @@ export function MoneyTransactions({ openId, beside }: { openId?: string; /** In 
  * its transaction, by the link that names it. */
 function TxTable({ days, to, openId }: { days: { day: string; rows: Movement[] }[]; to: (m: Movement) => string; openId?: string }) {
   return (
-    <div className="tx-table">
+    <div className="row-table">
       <table>
         <caption className="sr-only">Transactions, newest first</caption>
         <thead>
@@ -379,7 +379,7 @@ function TxTable({ days, to, openId }: { days: { day: string; rows: Movement[] }
               </th>
             </tr>
             {g.rows.map((m) => (
-              <tr key={m.movement} data-testid="tx-row" className={m.id === openId ? "is-open" : undefined}>
+              <tr key={m.movement} data-testid="tx-row" className={m.id === openId ? "open-row is-open" : "open-row"}>
                 <th scope="row">
                   <span className="tx-what">
                     <Icon name={m.direction === "in" ? "money-in" : "money-out"} />

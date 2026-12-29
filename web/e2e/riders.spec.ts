@@ -92,7 +92,7 @@ test("an owner sets how orders are offered and opens riders' pay", async ({ page
   await signUp(page);
   await page.goto("/storefront/deliveries");
   await expect(page.getByRole("heading", { name: "Deliveries", exact: true })).toBeVisible();
-  await expect(page.getByText("No deliveries that day.")).toBeVisible();
+  await expect(page.getByText("No deliveries today.")).toBeVisible();
   await axeBoth(page, "/storefront/deliveries");
 
   // No page yet: the Deliveries page says to set one up first.

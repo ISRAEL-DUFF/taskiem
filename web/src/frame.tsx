@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { Bell, type BellCount } from "./Bell";
 import { Icon } from "./icons";
+import { faceClass, faceLetters } from "./lib/face";
 import { useMediaQuery } from "./kit";
 import { NEW_PARAM, SPLIT_FROM, asksSearch, newThings, searchKeys } from "./lib/frame";
 import { SearchEverything, useSearchActions } from "./pages/SearchEverywhere";
@@ -224,5 +225,152 @@ export function Split({ head, list, open, rest, label, closed, at, className }: 
         )}
       </div>
     </>
+  );
+}
+
+/** An area's pages as tabs, in groups with a name each (Money's, the
+ * Storefront's), on a computer. A phone has them in one row to slide along. */
+export function TabGroups({ label, groups }: { label: string; groups: { name: string; links: ReactNode[] }[] }) {
+  const id = useId();
+  return (
+    <nav className="tabs tab-groups" aria-label={label}>
+      {groups.map((g, i) =>
+        g.links.some(Boolean) ? (
+          <div key={g.name} role="group" aria-labelledby={`${id}-${i}`}>
+            <span id={`${id}-${i}`} className="tab-group-name">
+              {g.name}
+            </span>
+            <span className="tab-group-links">{g.links}</span>
+          </div>
+        ) : null,
+      )}
+    </nav>
+  );
+}
+
+/** The parts of a long page, listed beside it: each goes to its part, and
+ * the one being read is marked. Read from the page itself, so a part that
+ * comes or goes is listed as it is. */
+export function SectionIndex({ of }: { of: RefObject<HTMLElement | null> }) {
+  const [parts, setParts] = useState<{ id: string; label: string }[]>([]);
+  const [at, setAt] = useState("");
+  useEffect(() => {
+    const box = of.current;
+    if (!box) return;
+    const heads = () => Array.from(box.children).flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(":scope > h2[id], :scope > .toolbar > h2[id]")));
+    const read = () => setParts(heads().map((h) => ({ id: h.id, label: h.textContent ?? "" })));
+    const mark = () => {
+      const all = heads();
+      const line = window.innerHeight * 0.3;
+      const end = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const past = all.filter((h) => h.getBoundingClientRect().top <= line);
+      setAt((end ? all[all.length - 1] : (past[past.length - 1] ?? all[0]))?.id ?? "");
+    };
+    read();
+    mark();
+    const seen = new MutationObserver(() => {
+      read();
+      mark();
+    });
+    seen.observe(box, { childList: true });
+    window.addEventListener("scroll", mark, { passive: true });
+    return () => {
+      seen.disconnect();
+      window.removeEventListener("scroll", mark);
+    };
+  }, [of]);
+  return (
+    <nav className="section-index" aria-label="On this page">
+      {parts.map((p) => (
+        <a
+          key={p.id}
+          href={`#${p.id}`}
+          aria-current={p.id === at ? "true" : undefined}
+          onClick={(e) => {
+            const h = document.getElementById(p.id);
+            if (!h || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            // No new address: Back goes to the page before, not up this one.
+            e.preventDefault();
+            h.tabIndex = -1;
+            h.focus({ preventScroll: true });
+            h.scrollIntoView({ block: "start" });
+          }}
+        >
+          {p.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+/** A table's column after its first: figures to the right, and the width of
+ * the list under which it is left out (with one open beside it). */
+export interface RowTableCol {
+  label: string;
+  num?: boolean;
+  under?: 560 | 700 | 860;
+}
+
+/** A list of people or things with figures as a table on a computer. Each row
+ * opens by the link that names it; in a Split, beside the list. */
+export function RowTable({
+  caption,
+  first,
+  cols,
+  rows,
+}: {
+  caption: string;
+  first: string;
+  cols: RowTableCol[];
+  rows: { id: string; to: string; title: ReactNode; sub?: ReactNode; lead?: ReactNode; cells: ReactNode[]; current?: boolean; testid?: string }[];
+}) {
+  const cls = (c: RowTableCol | undefined) => [c?.num ? "num" : "", c?.under ? `under-${c.under}` : ""].filter(Boolean).join(" ") || undefined;
+  return (
+    <div className="row-table">
+      <table>
+        <caption className="sr-only">{caption}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{first}</th>
+            {cols.map((c) => (
+              <th key={c.label} scope="col" className={cls(c)}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id} data-testid={r.testid} className={r.current ? "open-row is-open" : "open-row"}>
+              <th scope="row">
+                <span className="tx-what">
+                  {r.lead}
+                  <span className="grow">
+                    <Link to={r.to} className="split-row" aria-current={r.current ? "true" : undefined}>
+                      {r.title}
+                    </Link>
+                    {r.sub && <span className="sub">{r.sub}</span>}
+                  </span>
+                </span>
+              </th>
+              {r.cells.map((x, i) => (
+                <td key={cols[i]?.label ?? i} className={cls(cols[i])}>
+                  {x}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Whose a row or a panel is: their letters on their colour. */
+export function Face({ name, thing }: { name: string; thing?: boolean }) {
+  return (
+    <span className={`list-icon ${faceClass(name, thing)}`} aria-hidden="true">
+      {faceLetters(name)}
+    </span>
   );
 }

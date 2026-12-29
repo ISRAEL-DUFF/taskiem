@@ -120,6 +120,7 @@ const OWNER_FILES = [
   "lib/left.ts",
   "pages/StorefrontFronts.tsx",
   "pages/FrontItems.tsx",
+  "pages/BookingWeek.tsx",
   "pages/StorefrontBookings.tsx",
   "pages/StorefrontOrders.tsx",
   // Waiting for the customer, above the Orders list.

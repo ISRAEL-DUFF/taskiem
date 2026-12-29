@@ -1,11 +1,12 @@
 import { AreaPageTabs } from "./AreaPageTabs";
 import { thingsOnly } from "../lib/things";
-import { useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useState } from "react";
 import { ReceiveMoneyCard } from "./ReceiveMoney";
 import { SavedFill } from "./SavedFill";
 import { Link, NavLink, Navigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
+import { TabGroups } from "../frame";
 import { useMediaQuery } from "../kit";
 import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, useAction, useLiveRefresh, useLoad } from "../ui";
@@ -120,7 +121,6 @@ const MONEY_GROUPS = ["Your money", "Owed and lost", "Add by hand", "Set up"] as
 export function MoneyTabs() {
   const { can } = useAuth();
   const desk = useMediaQuery(DESK_FROM);
-  const id = useId();
   // Someone who may see stock but not the money: Things we have only.
   if (thingsOnly(can))
     return (
@@ -164,23 +164,10 @@ export function MoneyTabs() {
     );
   }
   return (
-    <nav className="tabs tab-groups" aria-label="Money">
-      {MONEY_GROUPS.map((name, g) => {
-        const mine = tabs.filter((t) => t.group === g);
-        if (mine.length === 0) return null;
-        return (
-          <div key={name} role="group" aria-labelledby={`${id}-${g}`}>
-            <span id={`${id}-${g}`} className="tab-group-name">
-              {name}
-            </span>
-            <span className="tab-group-links">
-              {mine.map(link)}
-              {g === 0 && own}
-            </span>
-          </div>
-        );
-      })}
-    </nav>
+    <TabGroups
+      label="Money"
+      groups={MONEY_GROUPS.map((name, g) => ({ name, links: [...tabs.filter((t) => t.group === g).map(link), g === 0 && <Fragment key="own">{own}</Fragment>] }))}
+    />
   );
 }
 

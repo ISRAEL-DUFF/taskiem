@@ -1,7 +1,7 @@
 import { FoodHoursCard, LineNotesCard } from "./FoodHours";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { del, get, patch, post } from "../api";
+import { ApiError, del, get, patch, post } from "../api";
 import {
   EmptyState,
   ErrorBox,
@@ -45,6 +45,8 @@ export function StorefrontFronts() {
   const [adding, setAdding] = useState(false);
   const act = useAction();
   const v = view.data;
+  // Before the storefront is made, the server has no fronts to list.
+  const none = !v && view.error instanceof ApiError && view.error.status === 404;
   const published = (sf.data?.published_version ?? 0) > 0;
   const base = sf.data ? pageURL(sf.data) : "";
   return (
@@ -65,7 +67,13 @@ export function StorefrontFronts() {
         }
       />
       <StorefrontTabs />
-      <ErrorBox error={view.error ?? sf.error ?? act.error} />
+      {none ? (
+        <EmptyState icon="storefront">
+          You have no storefront yet. <Link to="/storefront">Create your storefront</Link> first, then add fronts here.
+        </EmptyState>
+      ) : (
+        <ErrorBox error={view.error ?? sf.error ?? act.error} />
+      )}
       {!v && !view.error && <Skeleton rows={3} label="Loading your fronts…" />}
       {v && (
         <section className="card" aria-labelledby="fronts-list">
@@ -278,7 +286,8 @@ export function StorefrontFront() {
       {!view.data && !view.error && <Skeleton rows={3} label="Loading the front…" />}
       {view.data && !f && <EmptyState icon="storefront">This front is not there any more.</EmptyState>}
       {f && form && (
-        <>
+        <div className="front-desk">
+          <div>
           <section className="card" aria-labelledby="front-about">
             <h2 id="front-about" style={{ marginTop: 0 }}>
               About this front
@@ -344,6 +353,8 @@ export function StorefrontFront() {
           {(f.kind === "food" || f.kind === "shop") && (
             <LineNotesCard key={`notes-${JSON.stringify(f.settings)}`} front={f} onSaved={view.reload} />
           )}
+          </div>
+          <div>
           {f.kind === ONE_PRODUCT ? null : home ? (
             <section className="card" aria-labelledby="front-items">
               <h2 id="front-items" style={{ marginTop: 0 }}>
@@ -431,7 +442,8 @@ export function StorefrontFront() {
               </button>
             </div>
           )}
-        </>
+          </div>
+        </div>
       )}
     </>
   );

@@ -1,5 +1,6 @@
-import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useRef, useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Face, RowTable, Split, useSplit } from "../frame";
 import { ApiError, del, get, patch, post, put, whenOff } from "../api";
 import { useAuth } from "../auth";
 import {
@@ -29,10 +30,14 @@ import {
   useLoad,
 } from "../ui";
 import {
+  STATUS,
   limitInput,
   limitRequest,
+  purchaseSub,
+  reachedLine,
   supplierProblem,
   supplierSub,
+  type Purchase,
   type Supplier,
   type SupplierForm,
   type SuppliersView,
@@ -74,6 +79,172 @@ export function StorefrontSuppliers() {
   const owed = (s: Supplier) =>
     s.link_id ? (owedByLink.get(s.link_id) ?? 0) : s.owed_kobo;
   const off = view.error instanceof ApiError && view.error.status === 503;
+  // Wide enough, the suppliers are a table with the open one beside it.
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const open = v?.suppliers.find((x) => x.id === params.get("supplier"));
+  /** What can be done to a supplier: small on their row, plain beside the
+   * list, where what is bought from them is already open. */
+  const actions = (s: Supplier, at: string = "small") =>
+    !retired && (
+      <>
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={() => setEditing(s)}
+        >
+          Change<span className="sr-only"> {s.name}</span>
+        </button>
+        {at !== "" && (
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={() => setItems(s)}
+        >
+          What you buy
+          <span className="sr-only"> from {s.name}</span>
+        </button>
+        )}
+        {s.link_id && (
+          <Link
+            className={`button ${at}`}
+            to={`/storefront/suppliers/${s.link_id}/prices`}
+          >
+            Prices
+            <span className="sr-only"> from {s.name}</span>
+          </Link>
+        )}
+        {s.link_id && !s.unconnected && (
+          <Link
+            className={`button ${at}`}
+            to={`/links/${s.link_id}/statement`}
+          >
+            Statement
+            <span className="sr-only"> with {s.name}</span>
+          </Link>
+        )}
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={() => setLinking(s)}
+        >
+          On Taskiem
+          <span className="sr-only"> for {s.name}</span>
+        </button>
+        {s.reached === "sms" && (
+          <button
+            type="button"
+            className={at || undefined}
+            disabled={act.busy}
+            onClick={() =>
+              void act.run(
+                async () => (
+                  await post(
+                    `/v1/stock/suppliers/${s.id}/invite`,
+                  ),
+                  view.reload()
+                ),
+                `Link sent to ${s.name}`,
+              )
+            }
+          >
+            Send the link again
+            <span className="sr-only"> to {s.name}</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={`${at} danger`}
+          disabled={act.busy}
+          onClick={() =>
+            confirm(
+              `Retire ${s.name}? Their orders stay, and you can add them again.`,
+            ) &&
+            void act.run(
+              async () => (
+                await post(
+                  `/v1/stock/suppliers/${s.id}/retire`,
+                ),
+                view.reload()
+              ),
+              `${s.name} retired`,
+            )
+          }
+        >
+          Retire<span className="sr-only"> {s.name}</span>
+        </button>
+      </>
+    );
+  const list = v && (
+    <section className="card" aria-labelledby="suppliers-list">
+      <div className="toolbar" style={{ marginBottom: 6 }}>
+        <h2 id="suppliers-list" className="grow" style={{ margin: 0 }}>
+          {retired ? "Retired suppliers" : "Your suppliers"}
+        </h2>
+        <button
+          type="button"
+          className="small"
+          onClick={() => setRetired(!retired)}
+        >
+          {retired ? "Show current suppliers" : "Show retired suppliers"}
+        </button>
+      </div>
+      {v.suppliers.length === 0 ? (
+        <EmptyState icon="members">
+          {retired
+            ? "No retired suppliers."
+            : "No suppliers yet. Add who you buy from, and the items they supply."}
+        </EmptyState>
+      ) : (
+        split ? (
+          <RowTable
+            caption={retired ? "Retired suppliers" : "Your suppliers"}
+            first="Supplier"
+            cols={[
+              { label: "Orders reach them", under: 700 },
+              { label: "Open orders", num: true, under: 560 },
+              { label: "You owe", num: true },
+            ]}
+            rows={v.suppliers.map((x) => ({
+              id: x.id,
+              to: `/storefront/suppliers?supplier=${encodeURIComponent(x.id)}`,
+              lead: <Face name={x.name} />,
+              title: x.name,
+              sub: x.phone,
+              current: x.id === open?.id,
+              testid: "supplier",
+              cells: [REACHED[x.reached], x.open || "–", owed(x) > 0 ? <span className="badge warn">{formatPrice(owed(x))}</span> : "–"],
+            }))}
+          />
+        ) : (
+        <Items label={retired ? "Retired suppliers" : "Your suppliers"}>
+          {v.suppliers.map((s) => (
+            <Row
+              key={s.id}
+              letter={s.name}
+              title={s.name}
+              side={
+                owed(s) > 0 && (
+                  <span className="badge warn">
+                    Owed {formatPrice(owed(s))}
+                  </span>
+                )
+              }
+              sub={
+                <span className="sub">
+                  {supplierSub({ ...s, owed_kobo: owed(s) })}
+                </span>
+              }
+              testid="supplier"
+            >
+              {actions(s)}
+            </Row>
+          ))}
+        </Items>
+        )
+      )}
+    </section>
+  );
   return (
     <>
       <PageHeader
@@ -105,140 +276,20 @@ export function StorefrontSuppliers() {
       )}
       {v && (
         <>
-          <section className="card" aria-labelledby="suppliers-list">
-            <div className="toolbar" style={{ marginBottom: 6 }}>
-              <h2 id="suppliers-list" className="grow" style={{ margin: 0 }}>
-                {retired ? "Retired suppliers" : "Your suppliers"}
-              </h2>
-              <button
-                type="button"
-                className="small"
-                onClick={() => setRetired(!retired)}
-              >
-                {retired ? "Show current suppliers" : "Show retired suppliers"}
-              </button>
-            </div>
-            {v.suppliers.length === 0 ? (
-              <EmptyState icon="members">
-                {retired
-                  ? "No retired suppliers."
-                  : "No suppliers yet. Add who you buy from, and the items they supply."}
-              </EmptyState>
-            ) : (
-              <Items label={retired ? "Retired suppliers" : "Your suppliers"}>
-                {v.suppliers.map((s) => (
-                  <Row
-                    key={s.id}
-                    letter={s.name}
-                    title={s.name}
-                    side={
-                      owed(s) > 0 && (
-                        <span className="badge warn">
-                          Owed {formatPrice(owed(s))}
-                        </span>
-                      )
-                    }
-                    sub={
-                      <span className="sub">
-                        {supplierSub({ ...s, owed_kobo: owed(s) })}
-                      </span>
-                    }
-                    testid="supplier"
-                  >
-                    {!retired && (
-                      <>
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setEditing(s)}
-                        >
-                          Change<span className="sr-only"> {s.name}</span>
-                        </button>
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setItems(s)}
-                        >
-                          What you buy
-                          <span className="sr-only"> from {s.name}</span>
-                        </button>
-                        {s.link_id && (
-                          <Link
-                            className="button small"
-                            to={`/storefront/suppliers/${s.link_id}/prices`}
-                          >
-                            Prices
-                            <span className="sr-only"> from {s.name}</span>
-                          </Link>
-                        )}
-                        {s.link_id && !s.unconnected && (
-                          <Link
-                            className="button small"
-                            to={`/links/${s.link_id}/statement`}
-                          >
-                            Statement
-                            <span className="sr-only"> with {s.name}</span>
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          className="small"
-                          onClick={() => setLinking(s)}
-                        >
-                          On Taskiem
-                          <span className="sr-only"> for {s.name}</span>
-                        </button>
-                        {s.reached === "sms" && (
-                          <button
-                            type="button"
-                            className="small"
-                            disabled={act.busy}
-                            onClick={() =>
-                              void act.run(
-                                async () => (
-                                  await post(
-                                    `/v1/stock/suppliers/${s.id}/invite`,
-                                  ),
-                                  view.reload()
-                                ),
-                                `Link sent to ${s.name}`,
-                              )
-                            }
-                          >
-                            Send the link again
-                            <span className="sr-only"> to {s.name}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="small danger"
-                          disabled={act.busy}
-                          onClick={() =>
-                            confirm(
-                              `Retire ${s.name}? Their orders stay, and you can add them again.`,
-                            ) &&
-                            void act.run(
-                              async () => (
-                                await post(
-                                  `/v1/stock/suppliers/${s.id}/retire`,
-                                ),
-                                view.reload()
-                              ),
-                              `${s.name} retired`,
-                            )
-                          }
-                        >
-                          Retire<span className="sr-only"> {s.name}</span>
-                        </button>
-                      </>
-                    )}
-                  </Row>
-                ))}
-              </Items>
-            )}
-          </section>
-          {!retired && (
-            <LimitCard initial={limitInput(v.settings)} onSaved={view.reload} />
+          {split ? (
+            <Split
+              list={list}
+              open={
+                open && (
+                  <SupplierOpen key={open.id} supplier={open} owed={owed(open)} retired={retired} actions={actions(open, "")} />
+                )
+              }
+              label={open?.name ?? "The supplier"}
+              closed="/storefront/suppliers"
+              at={open?.id ?? ""}
+            />
+          ) : (
+            list
           )}
         </>
       )}
@@ -266,8 +317,13 @@ export function StorefrontSuppliers() {
       {items && (
         <SupplierItemsModal supplier={items} onClose={() => setItems(null)} />
       )}
-      <LinkedSuppliersOwed />
-      <DeliverTo />
+      <div className="card-pairs">
+        {v && !retired && (
+          <LimitCard initial={limitInput(v.settings)} onSaved={view.reload} />
+        )}
+        <LinkedSuppliersOwed />
+        <DeliverTo />
+      </div>
     </>
   );
 }
@@ -668,13 +724,7 @@ function LinkedSuppliersOwed() {
  * buys §6): each one's treatment, stock item and label, changed here for
  * orders drafted after, or forgotten (its next order asks again). A linked
  * supplier's are its item links; another's, its items by name. */
-function SupplierItemsModal({
-  supplier,
-  onClose,
-}: {
-  supplier: Supplier;
-  onClose: () => void;
-}) {
+function SupplierItems({ supplier }: { supplier: Supplier }) {
   const { can } = useAuth();
   const manage = can("storefront.manage");
   const path = supplier.link_id
@@ -722,7 +772,7 @@ function SupplierItemsModal({
       `Forgot ${m.name}`,
     );
   return (
-    <Modal title={`What you buy from ${supplier.name}`} onClose={onClose}>
+    <>
       <p className="hint">
         How each item is treated when it comes, and its label. A change is for
         orders made after it; nothing already received moves.
@@ -801,11 +851,68 @@ function SupplierItemsModal({
           )}
         </Items>
       )}
+    </>
+  );
+}
+
+/** The same, over the page, from a supplier's row. */
+function SupplierItemsModal({ supplier, onClose }: { supplier: Supplier; onClose: () => void }) {
+  return (
+    <Modal title={`What you buy from ${supplier.name}`} onClose={onClose}>
+      <SupplierItems supplier={supplier} />
       <div className="toolbar">
         <button type="button" onClick={onClose}>
           Close
         </button>
       </div>
     </Modal>
+  );
+}
+
+/** Where a supplier's orders go, in the table's few words. */
+const REACHED: Record<Supplier["reached"], string> = { whatsapp: "WhatsApp", telegram: "Telegram", sms: "Text message", link: "Taskiem" };
+
+/** One supplier beside the list: what is owed, what can be done, the latest
+ * orders to them and what is bought from them. */
+function SupplierOpen({ supplier: s, owed, retired, actions }: { supplier: Supplier; owed: number; retired: boolean; actions: ReactNode }) {
+  const orders = useLoad(() => get<{ purchases: Purchase[] }>("/v1/stock/purchases").catch(() => ({ purchases: [] })), [s.id]);
+  const theirs = (orders.data?.purchases ?? []).filter((p) => p.supplier_id === s.id).slice(0, 5);
+  return (
+    <div className="open-one" data-testid="supplier-open">
+      <h2>{s.name}</h2>
+      <p className="open-state">
+        {retired ? "Retired" : owed > 0 ? <span className="badge sf-status warn">You owe {formatPrice(owed)}</span> : "Nothing owed"}
+      </p>
+      {actions && <div className="toolbar">{actions}</div>}
+      <dl className="kv">
+        <dt>Phone</dt>
+        <dd>{s.phone || "–"}</dd>
+        <dt>Orders</dt>
+        <dd>{reachedLine(s)}</dd>
+        <dt>Open orders</dt>
+        <dd>{s.open || "None"}</dd>
+      </dl>
+      {theirs.length > 0 && (
+        <>
+          <h3>Latest orders</h3>
+          <Items label={`Latest orders to ${s.name}`}>
+            {theirs.map((p) => (
+              <Item
+                key={p.id}
+                to={`/purchases/${p.id}`}
+                icon="orders"
+                title={p.reference}
+                side={formatPrice(p.total_kobo)}
+                sub={purchaseSub(p)}
+                sideSub={<span className={`badge ${STATUS[p.status].tone}`}>{STATUS[p.status].label}</span>}
+                testid="supplier-order"
+              />
+            ))}
+          </Items>
+        </>
+      )}
+      <h3>What you buy</h3>
+      <SupplierItems supplier={s} />
+    </div>
   );
 }
