@@ -183,18 +183,25 @@ Play asks why some are needed; these are the answers to give where it asks.
 
 ### Precise location reason
 
-Play asks why approximate location is not enough. The app targets Android 16 (API level 36), so its question about the location button does not apply yet. The answer:
+**Which features require precise location:** tick **One-time location sharing** (a place sent in a chat) and **Location tagging by user** (a location on a form or tool). Not Search nearby or Personalisation: Discover works with approximate location, which Google's rules say is enough for it.
 
-> Taskiem is a chat and business app used by shops, riders and field staff in Nigeria. Precise location is needed when a person chooses to give an exact place:
+**Why approximate location, or the location button, is not enough:**
+
+> Taskiem is a chat and business app used by shops, riders and field staff in Nigeria. Two features need precise location:
 >
-> 1. Sharing a place in a chat. The person taps to send where they are, sees the coordinates and their accuracy, and taps Send. It is used to guide a rider or customer to a gate, shop or meeting point. Many addresses here have no clear street number, so the shared point is often the only way to find them.
-> 2. Filling in a location on a form or tool a business uses, for example to record where a visit or delivery took place. It is read only when the person taps that field.
+> 1. One-time location sharing. In a chat, the person taps to send where they are, sees the coordinates and their accuracy, and taps Send. It guides a rider or customer to a gate, shop or meeting point. Many addresses here have no clear street number, so the shared point is often the only way to find them.
 >
-> Approximate location can be off by a kilometre or more. It would send a rider to the wrong street and could not show that a visit happened at the right place.
+> 2. Location tagging by user. On a form or tool a business uses, the person taps a location field to record, for example, where a visit or delivery took place.
 >
-> The app also uses location to show how far businesses are in Discover. This works with approximate location.
+> Why approximate location is not sufficient: it can be off by a kilometre or more. It would send a rider to the wrong street and could not show that a visit happened at the right place.
 >
-> Location is read once each time, only while the app is in use. It is never read in the background and never used for advertising. The app does not request background location. If the person allows only approximate location, or refuses, the rest of the app keeps working.
+> Location button: the app currently targets Android 16 (API level 36), so it uses the standard permission request. We plan to use the location button for these features when the app targets Android 17.
+>
+> The app also shows how far businesses are in Discover. This works with approximate location.
+>
+> Location is read once each time, only while the app is in use. It is never read in the background and never used for advertising. If the person allows only approximate location, or refuses, the rest of the app keeps working.
+
+**When the app targets Android 17 (API level 37),** Google requires its [location button](https://support.google.com/googleplay/android-developer/answer/17033915?hl=en) for one-time uses like these, from 27 January 2027.
 
 ## For the reviewers (App access)
 

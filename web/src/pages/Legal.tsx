@@ -12,7 +12,7 @@ import { get } from "../api";
 import { useLoad } from "../ui";
 
 /** When the words below last changed, as the pages say it. */
-export const LEGAL_UPDATED = "20 November 2026";
+export const LEGAL_UPDATED = "29 December 2026";
 
 /** Where people write to Taskiem (TASKIEM_SUPPORT_EMAIL), when it is set. */
 function useSupportEmail(): string | undefined {
@@ -92,7 +92,8 @@ export function PrivacyPage() {
             form. We use them to answer and do not keep them.
           </li>
           <li>
-            <b>Where you are, only when you share it:</b> a place you send in a chat. We do not follow where you are.
+            <b>Where you are, only while you use the app:</b> a place you send in a chat, a location you give on a form or tool, and how far businesses are
+            from you in Discover. We do not follow where you are.
           </li>
           <li>
             <b>Your phones:</b> each phone's notification address and an identifier for it, so notifications reach you and your account stays safe. We
