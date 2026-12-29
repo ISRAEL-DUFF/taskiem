@@ -97,6 +97,8 @@ func TestOpsSwitchesOffAndOn(t *testing.T) {
 	id = off("publishing")
 	says(owner.must(423, "POST", "/v1/workflows/"+later+"/versions/1/publish", nil), switches.Code)
 	says(owner.must(423, "POST", "/v1/workflows/"+live+"/promote", map[string]any{"from": "dev", "to": "staging"}), switches.Code)
+	says(owner.must(423, "POST", "/v1/environments", map[string]any{"name": "live2"}), switches.Code) // puts what is active there
+	owner.must(201, "POST", "/v1/environments", map[string]any{"name": "later", "promotion_from": "dev"})
 	says(owner.must(423, "POST", "/v1/pages/desk/publish", nil), switches.Code)
 	says(owner.must(423, "POST", "/v1/storefront/publish", nil), switches.Code)
 	owner.must(201, "POST", "/v1/workflows/"+live+"/runs", map[string]any{"input": map[string]any{}}, "Idempotency-Key", "one")
