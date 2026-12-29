@@ -368,6 +368,23 @@ func TestLinkCreditCheckFailingLeavesTheOrderForAPerson(t *testing.T) {
 	if note, _ := o["seller_note"].(string); !strings.Contains(note, "could not check") {
 		t.Fatalf("the order does not say why it waits: %v", o)
 	}
+	// The worker's check that cannot be made stays due, with why.
+	if _, err := c.w.env.DB.Admin.Exec(ctx, `INSERT INTO link_orders_due (tenant_id, kind, object_id) SELECT tenant_id, 'credit', order_id FROM link_orders`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.w.env.DB.Admin.Exec(ctx, `REVOKE SELECT ON customer_invoices FROM taskiem_app`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.w.srv.LinkOrdersTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.w.env.DB.Admin.Exec(ctx, `GRANT SELECT ON customer_invoices TO taskiem_app`); err != nil {
+		t.Fatal(err)
+	}
+	var why *string
+	if err := c.w.env.DB.Admin.QueryRow(ctx, `SELECT last_error FROM link_orders_due WHERE kind = 'credit'`).Scan(&why); err != nil || why == nil || !strings.Contains(*why, "customer_invoices") {
+		t.Fatalf("a credit check that failed keeps no reason: %v (%v)", why, err)
+	}
 	// A person accepts it.
 	if o := c.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/accept", map[string]any{})["order"].(map[string]any); o["status"] != "accepted" {
 		t.Fatalf("accepted by a person: %v", o)
