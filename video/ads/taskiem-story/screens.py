@@ -23,7 +23,7 @@ C, S, W = X.C, X.S, 1170
 CLOCK = {"nneka": "08:12", "orders-a": "08:12", "orders-b": "08:12", "matched": "08:13", "stock-12": "08:12", "stock-11": "08:13", "settings": "07:30", "phones": "10:34",
          "phones-money": "10:34", "owing": "09:00", "kitchen": "07:00", "smarto": "13:10", "boss": "15:16", "night": "21:40", "leaks": "21:41"}
 PAID = 276  # the picture where her transfer lands: a minute later
-WALL = "today team payroll bookings riders school wallet invoices tasks suppliers smarto-one places transactions".split()
+WALL = "today team payroll bookings riders school wallet invoices tasks smarto-one places transactions".split()
 
 
 def phone(clock):

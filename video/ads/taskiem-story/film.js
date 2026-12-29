@@ -270,7 +270,7 @@ scene.boss = async (s, t) => {
   const v = s.v, k = (K.boss ??= (() => { const w = stage(), ph = new Phone(), l = new Line(0.012, 0.5), g = glow(), d = bead(0.04); w.add(ph, l, g, d); return { w, ph, l, g, d }; })());
   look(Math.sin(t * 0.4) * 0.06, 0.02, 5.4, 0, 0, 0);
   const inn = up(t, 0, 1.2), open = v.big[0] + 0.9, yes = v.nothing[1] + 0.35, thru = glide(t, yes + 0.75, 1.5);
-  k.ph.put(0, -0.02 - (1 - inn) * 0.5, 0, 0.05 + Math.sin(t * 0.5) * 0.05, 1.14).lit(inn); await k.ph.show("boss", t < open ? 2 + cl(t, 0, 1.2) * 30 : t < yes ? 45 + cl(t - open, 0, 2.6) * 30 : 135 + cl(t - yes, 0, 1.6) * 30); press(k.ph, 253, 383, t, open); press2(k.ph, t, open, yes);
+  k.ph.put(0, -0.02 - (1 - inn) * 2.6, 0, 0.05 + Math.sin(t * 0.5) * 0.05, 1.14).lit(1); await k.ph.show("boss", t < open ? 2 + cl(t, 0, 1.2) * 30 : t < yes ? 45 + cl(t - open, 0, 2.6) * 30 : 135 + cl(t - yes, 0, 1.6) * 30); press(k.ph, 253, 383, t, open); press2(k.ph, t, open, yes);
   const come = glide(t, v.big[0] - 0.5, 1.3), y = 0.32; k.l.along([V3(-3.6, y, -0.2), V3(3.6, y, -0.2)], false).lit(0, lerp(come * 0.3, 1, thru), 1, 0.16);
   const px = lerp(lerp(-3.6, -1.36, come), 3.2, thru); k.g.position.set(px, y, -0.25); k.g.scale.setScalar(2.6 + 0.2 * Math.sin(t * 3)); k.g.material.opacity = 0.55 * come; k.d.position.set(px, y, -0.2); show(k.d, false);
   bg({ pine: 1 }); R.render(k.w, cam);
@@ -290,7 +290,7 @@ scene.night = async (s, t) => {
   [["What came in", "₦412,800", "in", "#fff"], ["What went out", "₦136,500", "went", "#fff"], ["What doesn’t add up", "₦19,700", "add", "#ffb65c"]].forEach(([a, b, q, c], n) => { const u = up(t, v[q][0], 0.8); const e = el("nr" + n, "row", `${a}<b style="color:${c}">${b}</b>`, 134, 420 + n * 118 + (1 - u) * 24, u); e.style.display = u > 0.003 ? "flex" : "none"; });
 };
 
-const WALL = [["team", "Your staff"], ["payroll", "Your pay day"], ["bookings", "Your bookings"], ["school", "Your school"], ["wallet", "Even your own wallet"]], REST = ["today", "tasks", "suppliers", "smarto-one", "invoices", "places", "transactions", "riders", "payroll", "team", "wallet", "bookings", "school", "today", "invoices", "suppliers", "tasks", "riders", "transactions", "smarto-one", "places", "today", "wallet", "team"];
+const WALL = [["team", "Your staff"], ["payroll", "Your pay day"], ["bookings", "Your bookings"], ["school", "Your school"], ["wallet", "Even your own wallet"]], REST = ["today", "tasks", "bookings", "smarto-one", "invoices", "places", "transactions", "riders", "payroll", "team", "wallet", "bookings", "school", "today", "invoices", "school", "tasks", "riders", "transactions", "smarto-one", "places", "today", "wallet", "team"];
 scene.wall = async (s, t) => {
   const v = s.v, marks = ["staff", "payday", "book", "school", "wallet"].map((q) => v[q][0]), k = (K.wall ??= (() => { const w = stage({ fog: [0x0a2c22, 8, 17] }), hero = WALL.map(() => new Phone()), rest = REST.map(() => new Phone()), g = new THREE.Group(); g.add(...rest); w.add(...hero, g); return { w, hero, rest, g }; })());
   const all = glide(t, v.one[0] - 0.7, 2.2); look(lerp(0, 0, all), lerp(0.1, 0.0, all), lerp(5.8, 9.4, all), 0, 0, 0);
@@ -322,9 +322,11 @@ scene.end = async (s, t) => {
 };
 
 const DIP = { hand: [0.9, 0.5], sale: [0.6, 0], under: [0, 0.4], kinds: [0.4, 0], phones: [0, 0], bulk: [0, 0], kitchen: [0, 0], smarto: [0, 0], boss: [0, 0], night: [0.5, 0.4], wall: [0.4, 0], end: [0.35, 0.9] };
+const LEAVES = ["kinds", "phones", "bulk", "smarto"]; // the ground stays, and what stands on it goes softly
 window.seek = async (id, t) => {
   used = new Set(); const s = SC[id]; await scene[id](s, t);
   const [a, b] = DIP[id], d = Math.max(a ? 1 - soft(span(t, 0, a)) : 0, b ? soft(span(t, s.dur - b, b - 1 / 30)) : 0); dip.style.opacity = d;
+  const o = LEAVES.includes(id) ? 1 - soft(span(t, s.dur - 0.45, 0.45 - 1 / 30)) : 1; small.canvas.style.opacity = o; document.getElementById("ui").style.opacity = o;
   for (const k in pool) if (!used.has(k)) pool[k].style.display = "none";
   small.clearRect(0, 0, W, H); small.drawImage(R.domElement, 0, 0, W, H);
 };
@@ -332,6 +334,7 @@ window.seek = async (id, t) => {
 window.cover = async () => {
   await window.seek("sale", SC.sale.v.receipt[0] + 1.75); for (const k in pool) if (k !== "side") pool[k].style.display = "none";
   head("cv", 112, 270, 122, ["One sale.", "Seven jobs.", "<b>All done.</b>"], 9, 0);
+  const e = el("brand", "", window.WORDMARK, 118, 912, 1); e.firstElementChild.style.cssText = "height:64px;width:auto;display:block";
 };
 const small = document.getElementById("gl").getContext("2d"); small.imageSmoothingQuality = "medium"; // the 3D is drawn twice as large, and made small here
 window.ready = (async () => { start(document.createElement("canvas")); await Promise.all(["500 40px Geologica", "400 40px Inter", "500 40px Inter", "600 40px Inter", "700 40px Inter", "600 40px Caveat"].map((f) => document.fonts.load(f, "Aa₦0—’"))); })();

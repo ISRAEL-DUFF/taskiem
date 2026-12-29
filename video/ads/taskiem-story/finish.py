@@ -17,7 +17,7 @@ lst = Path(OUT).with_suffix(".txt")
 lst.write_text("".join(f"file '{f}'\nduration {1 / T['fps']:.8f}\n" for f in files))
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-r", str(T["fps"]), "-f", "concat", "-safe", "0", "-i", str(lst), "-i", WAV, "-map", "0:v", "-map", "1:a",
                 "-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p", "-r", str(T["fps"]), "-af", "loudnorm=I=-15:TP=-1.5:LRA=11,aresample=48000",
-                "-c:v", "libx264", "-preset", "medium", "-crf", "19", "-maxrate", "12M", "-bufsize", "24M", "-profile:v", "high", "-g", "60",
+                "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-aq-mode", "3", "-maxrate", "16M", "-bufsize", "32M", "-profile:v", "high", "-g", "60",
                 "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
                 "-c:a", "aac", "-b:a", "224k", "-movflags", "+faststart", "-t", f"{len(files) / T['fps']:.4f}", OUT], check=True)
 lst.unlink()
