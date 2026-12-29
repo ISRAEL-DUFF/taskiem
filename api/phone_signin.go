@@ -393,6 +393,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		NewToMe bool       `json:"new_to_me"`
 		Bearer  bool       `json:"bearer"`
 		Device  *deviceReq `json:"device"`
+		termsShown
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -412,6 +413,13 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	case !req.Terms:
 		s.fail(w, r, fmt.Errorf("%w: agree to the terms and privacy notice to make an account", errBadRequest))
+		return
+	}
+	// Before the ticket is used: it is still good for the answer to the
+	// terms now in force.
+	terms := s.terms()
+	if !terms.shown(req.termsShown.Terms, req.Privacy, termsStoodJoining) {
+		s.termsChangedOut(w)
 		return
 	}
 	ctx := r.Context()
@@ -458,8 +466,8 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_signup_source($1, $2, $3)`, user, number, phoneCodeSegments()).Scan(&kept); err != nil {
 			return err
 		}
-		if s.terms().On() {
-			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.terms().Version, s.terms().PrivacyVersion, channel); err != nil {
+		if terms.On() {
+			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, terms.Version, terms.PrivacyVersion, channel); err != nil {
 				return err
 			}
 		}

@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -92,7 +93,7 @@ func TestChatSignupOnWhatsApp(t *testing.T) {
 	}
 	// No to the terms makes nothing; nor does cancel later on.
 	terms := w.press(t, other, "su:start")
-	if len(terms) != 1 || !strings.Contains(terms[0].Text, testTerms.URL) || fmt.Sprint(buttonIDs(terms[0].Buttons)) != "[su:yes su:no]" {
+	if len(terms) != 1 || !strings.Contains(terms[0].Text, testTerms.URL) || !regexp.MustCompile(`^\[su:yes:[0-9a-f]{12} su:no\]$`).MatchString(fmt.Sprint(buttonIDs(terms[0].Buttons))) {
 		t.Fatalf("terms: %+v", terms)
 	}
 	if got := w.say(t, other, "no"); !strings.Contains(got, "Nothing was made") {

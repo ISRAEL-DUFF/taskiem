@@ -32890,6 +32890,14 @@ paths:
                   type: boolean
                 terms:
                   type: boolean
+                terms_version:
+                  type: string
+                  description: The version of the terms that was shown (`terms` on GET /v1/signup). When others are in force
+                    by now nothing is made, the ticket stays good, and the answer is 409 with `terms_changed` and `terms`, the
+                    ones to read. Left out, agreeing is taken only when the versions in force have stood for an hour.
+                privacy_version:
+                  type: string
+                  description: The version of the privacy notice that was shown.
                 new_to_me:
                   type: boolean
                   description: The answer "Yes, it's new to me" to `ask_new`.
@@ -50113,7 +50121,9 @@ paths:
       summary: Agree to the terms, or not now
       description: The signed-in person's answer to the current terms and privacy notice (`terms` on GET /v1/me).
         Agreeing is recorded with its versions; not now is recorded as asked, and these versions are not asked
-        again (docs/onboarding.md).
+        again (docs/onboarding.md). `terms_version` and `privacy_version` are those that were shown, as GET /v1/me gave
+        them. When others are in force by now nothing is recorded, and the answer is 409 with `terms`, the ones to read.
+        Left out, the answer is taken only when the versions in force have stood for a day.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -50129,6 +50139,12 @@ paths:
               properties:
                 accept:
                   type: boolean
+                terms_version:
+                  type: string
+                  description: The version of the terms that was shown.
+                privacy_version:
+                  type: string
+                  description: The version of the privacy notice that was shown.
         required: true
       responses:
         '200':
@@ -50142,6 +50158,12 @@ paths:
                 properties:
                   accepted:
                     type: boolean
+        '409':
+          description: The terms changed since they were shown, or none are asked here
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TermsChanged'
         '403':
           description: An API key.
           content:
@@ -69690,6 +69712,19 @@ components:
         slack:
           type: string
           description: Where Add to Slack starts, when a business can be made in Slack instead (GET /v1/slack/install).
+    TermsChanged:
+      type: object
+      description: An answer to versions of the terms that are no longer in force. Nothing was recorded.
+      required:
+      - error
+      properties:
+        error:
+          type: string
+        terms_changed:
+          type: boolean
+          description: True when it was refused because they changed; ask the person again with `terms`.
+        terms:
+          $ref: '#/components/schemas/TermsAsked'
     TermsAsked:
       type: object
       description: The terms and privacy notice the deployment asks people to agree to (TASKIEM_TERMS_VERSION,
@@ -69737,6 +69772,14 @@ components:
           type: boolean
           description: The person agrees to the terms and privacy notice (`terms` on GET /v1/signup). Required
             true when the deployment has them.
+        terms_version:
+          type: string
+          description: The version of the terms that was shown (`terms` on GET /v1/signup). When others are in force by now
+            nothing is made, and the answer is 409 with `terms_changed` and `terms`, the ones to read. Left out, agreeing is
+            taken only when the versions in force have stood for an hour.
+        privacy_version:
+          type: string
+          description: The version of the privacy notice that was shown.
         kinds:
           type: array
           description: What the business does. Each kind switches on the parts of Taskiem that go with it (shop - the online shop, orders, stock, money and linked businesses; service - money and linked businesses; delivery - a rider, orders and linked businesses, with the chat tools on and the profile saying it delivers; school - schools, with money). An empty list is just workflows - every part off. Left out, the business has every part. 400 for any other word. The owner changes them later with PUT /v1/settings/areas.

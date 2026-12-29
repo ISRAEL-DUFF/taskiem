@@ -9009,6 +9009,11 @@
       "reviewed": true,
       "context": "Button, at most 20 characters: agree to the terms"
     },
+    "terms.changed": {
+      "text": "The terms or the privacy notice changed since then, so your answer was not recorded.",
+      "reviewed": true,
+      "context": "Said before asking again: the person agreed to a version of the terms that is no longer in force. What is in force follows, with its button"
+    },
     "terms.thanks": {
       "text": "Thank you: your agreement is recorded.",
       "reviewed": true,

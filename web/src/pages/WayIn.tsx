@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, get, post, type Business, type Me, type ProofWays, type TermsAsked } from "../api";
 import { afterPhone, codeDigits, codeProblem, countdown, NOT_A_PHONE, plainly, sentWords, signedInTo, testModeVia, toE164 } from "../lib/phone";
 import { safeNext } from "../lib/safePath";
+import { termsChanged, termsShown } from "../lib/terms";
 import { ErrorBox, Field, useAction } from "../ui";
 import { EmailSignup } from "./EmailSignup";
 import { AskNew, HELD_WHY, NoWay } from "./Reissued";
@@ -430,10 +431,15 @@ export function WayIn() {
           if (done) return;
           once(async () => {
             try {
-              await post("/v1/auth/phone/create", { ticket, name: name.trim(), adult, terms: agree, ...(newToMe ? { new_to_me: true } : {}) });
+              await post("/v1/auth/phone/create", { ticket, name: name.trim(), adult, terms: agree, ...termsShown(terms), ...(newToMe ? { new_to_me: true } : {}) });
             } catch (err) {
               // The code ran out while the name was typed: a new code, from the number.
               if (err instanceof ApiError && err.status === 401) return again("Your code has expired: ask for a new one.");
+              const now = termsChanged(err);
+              if (now) {
+                setTerms(now);
+                setAgree(false);
+              }
               throw new Error(codeProblem(err), { cause: err });
             }
             await land();

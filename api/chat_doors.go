@@ -411,6 +411,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	var outcome string
+	terms := s.terms()
 	err = pgx.BeginFunc(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_chat_bind_telegram($1, $2, $3)`, owner, sc.tg.FromID, sc.tg.Username).Scan(&outcome); err != nil || outcome != "ok" {
 			return err
@@ -418,7 +419,7 @@ func (s *Server) chatNumberDoor(ctx context.Context, sc *signupChat, st *signupS
 		if _, err := tx.Exec(ctx, `SELECT taskiem_chat_telegram_number($1, $2)`, owner, number); err != nil {
 			return err
 		}
-		return s.termsAcceptTx(ctx, tx, uuid.Nil, owner, "telegram", st.Agreed)
+		return s.termsAcceptTx(ctx, tx, terms, uuid.Nil, owner, "telegram", st.Agreed)
 	})
 	if err != nil {
 		return true, err

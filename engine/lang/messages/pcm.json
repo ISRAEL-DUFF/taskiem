@@ -7893,6 +7893,10 @@
       "reviewed": false,
       "same": true
     },
+    "terms.changed": {
+      "text": "The terms or the privacy notice don change since then, so we never record your answer.",
+      "reviewed": false
+    },
     "terms.thanks": {
       "text": "Thank you: we don record say you agree.",
       "reviewed": false

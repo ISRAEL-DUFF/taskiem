@@ -153,11 +153,26 @@ type signupReq struct {
 	// AcceptTerms is the person agreeing to the terms and privacy notice,
 	// needed when the deployment has them (TASKIEM_TERMS_VERSION).
 	AcceptTerms bool `json:"accept_terms,omitempty"`
+	termsShown
 	// Kinds is what the business says it does: shop, service, school, any
 	// number, or none for "just workflows". Each switches on the parts of
 	// Taskiem that go with it (docs/spec/business-areas.md). Left out, the
 	// business has every part, as before the question was asked.
 	Kinds *[]string `json:"kinds,omitempty"`
+}
+
+// termsShown are the versions of the terms an answer is to: those that were
+// on the screen. A client from before this sends none (chat_signup.go).
+type termsShown struct {
+	Terms   string `json:"terms_version,omitempty"`
+	Privacy string `json:"privacy_version,omitempty"`
+}
+
+// termsChangedOut answers an answer to other versions than those in force:
+// nothing was recorded, and here are the ones to read.
+func (s *Server) termsChangedOut(w http.ResponseWriter) {
+	writeJSON(w, http.StatusConflict, map[string]any{"error": "Our terms or privacy notice changed while this was open. Read them, then answer again.",
+		"terms_changed": true, "terms": s.termsOut()})
 }
 
 // signupOptions tells the web app whether to offer signup: enabled is the
@@ -252,6 +267,12 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		refuse("no_terms", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
 		return
 	}
+	terms := s.terms()
+	if !terms.shown(req.Terms, req.Privacy, termsStoodJoining) {
+		s.signupTried(r.Context(), "signup", "terms_changed", who)
+		s.termsChangedOut(w)
+		return
+	}
 	var start areas.State
 	if req.Kinds != nil {
 		var err error
@@ -287,7 +308,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		if _, err := tx.Exec(r.Context(), `INSERT INTO tenant_onboarding (tenant_id, source, signed_up_by) VALUES ($1, 'signup', $2)`, tenant, user); err != nil {
 			return err
 		}
-		if err := s.termsAcceptTx(r.Context(), tx, tenant, user, "web", nil); err != nil {
+		if err := s.termsAcceptTx(r.Context(), tx, terms, tenant, user, "web", nil); err != nil {
 			return err
 		}
 		// What the business said it does decides which parts it starts with.
@@ -645,32 +666,43 @@ func (s *Server) meTerms(ctx context.Context, user uuid.UUID) map[string]any {
 }
 
 // answerTerms records the signed-in person's answer to the current terms:
-// agreed, or not now (asked once: not asked again for these versions).
+// agreed, or not now (asked once: not asked again for these versions). An
+// answer to versions no longer in force is 409 with those that are.
 func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.EndUser != nil || p.KeyID != uuid.Nil {
 		writeErr(w, http.StatusForbidden, "the terms are agreed to by a person, not an API key")
 		return
 	}
-	if !s.terms().On() {
+	t := s.terms()
+	if !t.On() {
 		s.fail(w, r, fmt.Errorf("%w: this deployment asks no terms", errConflict))
 		return
 	}
 	var req struct {
 		Accept bool `json:"accept"`
+		termsShown
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	if !t.shown(req.Terms, req.Privacy, termsStoodPage) {
+		s.termsChangedOut(w)
+		return
+	}
+	channel := "web"
+	if p.Device {
+		channel = "app"
+	}
 	var err error
 	switch {
 	case req.Accept && p.TenantID == uuid.Nil:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, 'web')`, p.UserID, s.terms().Version, s.terms().PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, $4)`, p.UserID, t.Version, t.PrivacyVersion, channel)
 	case req.Accept:
-		err = s.tx(r, func(tx pgx.Tx) error { return s.termsAcceptTx(r.Context(), tx, p.TenantID, p.UserID, "web", nil) })
+		err = s.tx(r, func(tx pgx.Tx) error { return s.termsAcceptTx(r.Context(), tx, t, p.TenantID, p.UserID, channel, nil) })
 	default:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, 'web')`, p.UserID, s.terms().Version, s.terms().PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, $4)`, p.UserID, t.Version, t.PrivacyVersion, channel)
 	}
 	if err != nil {
 		s.fail(w, r, err)

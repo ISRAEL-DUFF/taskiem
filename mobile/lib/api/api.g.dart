@@ -119,6 +119,12 @@ class TaskiemApi {
     return PhoneSignin.fromJson(j as Map<String, dynamic>);
   }
 
+  /// Agree to the terms, or not now (`POST /v1/me/terms`)
+  Future<AnswerTermsResponse> answerTerms({required AnswerTermsRequest body}) async {
+    final j = await _t.send('POST', '/v1/me/terms', body: body.toJson());
+    return AnswerTermsResponse.fromJson(j as Map<String, dynamic>);
+  }
+
   /// Say a long unused number is still yours (`POST /v1/auth/phone/mine`)
   Future<PhoneSignin> phoneStillMine({required PhoneStillMineRequest body}) async {
     final j = await _t.send('POST', '/v1/auth/phone/mine', body: body.toJson());
@@ -3932,7 +3938,7 @@ class TermsAsked {
 }
 
 class SignupRequest {
-  const SignupRequest({this.acceptTerms, this.bearer, this.device, required this.email, this.kinds, this.name, required this.password, required this.tenant, this.website});
+  const SignupRequest({this.acceptTerms, this.bearer, this.device, required this.email, this.kinds, this.name, required this.password, this.privacyVersion, required this.tenant, this.termsVersion, this.website});
 
   /// The person agrees to the terms and privacy notice (`terms` on GET
   /// /v1/signup). Required true when the deployment has them.
@@ -3953,8 +3959,15 @@ class SignupRequest {
   /// The person's name.
   final String? name;
   final String password;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
   /// The organisation's name.
   final String tenant;
+  /// The version of the terms that was shown (`terms` on GET /v1/signup). When
+  /// others are in force by now nothing is made, and the answer is 409 with
+  /// `terms_changed` and `terms`, the ones to read. Left out, agreeing is taken
+  /// only when the versions in force have stood for an hour.
+  final String? termsVersion;
   /// The form's hidden field. Leave it out; anything in it is refused.
   final String? website;
 
@@ -3966,7 +3979,9 @@ class SignupRequest {
         kinds: j['kinds'] == null ? null : (j['kinds'] as List).map((e) => e as String).toList(),
         name: j['name'] == null ? null : j['name'] as String,
         password: j['password'] as String,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
         tenant: j['tenant'] as String,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
         website: j['website'] == null ? null : j['website'] as String,
       );
 
@@ -3978,7 +3993,9 @@ class SignupRequest {
         'kinds': ?kinds?.map((e) => e).toList(),
         'name': ?name,
         'password': password,
+        'privacy_version': ?privacyVersion,
         'tenant': tenant,
+        'terms_version': ?termsVersion,
         'website': ?website,
       };
 }
@@ -4549,7 +4566,7 @@ class SecondProofWays {
 }
 
 class PhoneCreateRequest {
-  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, this.newToMe, required this.terms, required this.ticket});
+  const PhoneCreateRequest({required this.adult, this.bearer, this.device, required this.name, this.newToMe, this.privacyVersion, required this.terms, this.termsVersion, required this.ticket});
 
   final bool adult;
   final bool? bearer;
@@ -4557,7 +4574,15 @@ class PhoneCreateRequest {
   final String name;
   /// The answer "Yes, it's new to me" to `ask_new`.
   final bool? newToMe;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
   final bool terms;
+  /// The version of the terms that was shown (`terms` on GET /v1/signup). When
+  /// others are in force by now nothing is made, the ticket stays good, and the
+  /// answer is 409 with `terms_changed` and `terms`, the ones to read. Left
+  /// out, agreeing is taken only when the versions in force have stood for an
+  /// hour.
+  final String? termsVersion;
   final String ticket;
 
   factory PhoneCreateRequest.fromJson(Map<String, dynamic> j) => PhoneCreateRequest(
@@ -4566,7 +4591,9 @@ class PhoneCreateRequest {
         device: j['device'] == null ? null : DeviceRequest.fromJson(j['device'] as Map<String, dynamic>),
         name: j['name'] as String,
         newToMe: j['new_to_me'] == null ? null : j['new_to_me'] as bool,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
         terms: j['terms'] as bool,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
         ticket: j['ticket'] as String,
       );
 
@@ -4576,8 +4603,46 @@ class PhoneCreateRequest {
         'device': ?device?.toJson(),
         'name': name,
         'new_to_me': ?newToMe,
+        'privacy_version': ?privacyVersion,
         'terms': terms,
+        'terms_version': ?termsVersion,
         'ticket': ticket,
+      };
+}
+
+class AnswerTermsRequest {
+  const AnswerTermsRequest({required this.accept, this.privacyVersion, this.termsVersion});
+
+  final bool accept;
+  /// The version of the privacy notice that was shown.
+  final String? privacyVersion;
+  /// The version of the terms that was shown.
+  final String? termsVersion;
+
+  factory AnswerTermsRequest.fromJson(Map<String, dynamic> j) => AnswerTermsRequest(
+        accept: j['accept'] as bool,
+        privacyVersion: j['privacy_version'] == null ? null : j['privacy_version'] as String,
+        termsVersion: j['terms_version'] == null ? null : j['terms_version'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accept': accept,
+        'privacy_version': ?privacyVersion,
+        'terms_version': ?termsVersion,
+      };
+}
+
+class AnswerTermsResponse {
+  const AnswerTermsResponse({required this.accepted});
+
+  final bool accepted;
+
+  factory AnswerTermsResponse.fromJson(Map<String, dynamic> j) => AnswerTermsResponse(
+        accepted: j['accepted'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'accepted': accepted,
       };
 }
 

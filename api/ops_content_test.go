@@ -257,6 +257,13 @@ func TestTermsArePublishedByTwoFromADay(t *testing.T) {
 	if n := now(); n["terms"] != inDays(-1) || n["privacy"] != inDays(0) || n["url"] != "https://app.taskiem.test/terms" {
 		t.Errorf("both are, and people are asked for %v", n)
 	}
+	// They came into force today: an answer that names no versions may be to
+	// the ones before.
+	ada := w.tenant(t, "Ada Stores", "ada@stores.test")
+	if st, out := ada.do("POST", "/v1/me/terms", map[string]any{"accept": true}); st != 409 || out["terms_changed"] != true {
+		t.Errorf("no versions, on the day: %d %v", st, out)
+	}
+	ada.must(200, "POST", "/v1/me/terms", map[string]any{"accept": true, "terms_version": inDays(-1), "privacy_version": inDays(0)})
 	code, html, _ := page(t, w.base+"/terms")
 	if code != 200 || !strings.Contains(html, "<h2>Who we are</h2>") || !strings.Contains(html, "<strong>your</strong>") || !strings.Contains(html, `href="/privacy"`) ||
 		strings.Contains(html, "<script") || strings.Contains(html, "javascript:") {

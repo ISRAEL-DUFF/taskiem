@@ -26,6 +26,7 @@ const OUTCOMES: Record<string, string> = {
   bad_name: "A name that is too long, too short or has a link in it",
   bad_password: "A password that is too short, or their email",
   no_terms: "Did not agree to the terms",
+  terms_changed: "The terms changed while the form was open",
   invalid: "Something filled in wrongly",
   blocked_domain: "A throwaway email, or a domain staff blocked",
   paused: "Staff paused this way in",
