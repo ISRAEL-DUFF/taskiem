@@ -10,7 +10,7 @@ Status: **draft for the founder** (19 November 2026). Paste each part into Play 
 | Free or paid | Free (businesses pay for plans on the web; nothing is sold in the app) |
 | Contact email | (the support address) |
 | Website | `https://taskiem.ng` |
-| Privacy policy | `https://taskiem.ng/privacy`, which forwards to the app's page (web/src/pages/Legal.tsx; `SITE_APP`, website/experiment-2/README.md) |
+| Privacy policy | `https://app.taskiem.ng/privacy` (web/src/pages/Legal.tsx); `https://taskiem.ng/privacy` forwards there |
 
 ## Main store listing
 
@@ -108,21 +108,23 @@ Your data stays yours: it is kept encrypted, never sold, and never used for ads.
 Taskiem is made in Nigeria, for businesses that run on their phones.
 ```
 
-**Graphics** (all in this folder, made by `make.mjs`):
+**Graphics** (all in this folder). They follow the website's look: the app's own screens on phones, one deep green, lime kept for what matters. `scenes.py` draws the phones in 3D with Blender; `make.mjs` puts the ground, the light and the words on (its first lines say how to run both). Every name in them is made up: never picture a real business or customer here.
 
 | Asset | File | Play's rule |
 | --- | --- | --- |
 | App icon | `icon-512.png` | 512 × 512, 32-bit PNG, up to 1 MB; Play rounds the corners |
 | Feature graphic | `feature-1024x500.png` | 1024 × 500, JPEG or 24-bit PNG, no transparency |
-| Phone screenshots | `phone-1.png` … `phone-8.png`, in that order | 2 to 8, 1080 × 1920 (9:16) |
+| Phone screenshots | `phone-1.png` … `phone-8.png`, in that order | 2 to 8, 9:16; these are 2160 × 3840, the largest Play takes, up to 8 MB each |
 
 Tablet screenshots are optional and left out: the app is made for phones.
 
 ## App content
 
+> **To be answered again before production** (29 December 2026): these answers were drafted in November, before the app held a Taskiem wallet, sending money and bills. "Financial features" below still says it is not a wallet, and "Data safety" was drafted then too.
+
 | Section | Answer |
 | --- | --- |
-| **Privacy policy** | `https://taskiem.ng/privacy`; the account deletion page is `https://taskiem.ng/delete-account` (Data safety asks for it) |
+| **Privacy policy** | `https://app.taskiem.ng/privacy`; the account deletion page is `https://app.taskiem.ng/delete-account` (Data safety asks for it) |
 | **App access** | Restricted: sign-in needed. Give reviewers a test account that does not need a WhatsApp or SMS code: an email and password, with a demo business that has orders, money and stock (see "For the reviewers" below) |
 | **Ads** | No ads |
 | **Content rating** | Questionnaire: category "Utility, Productivity, Communication or Other"; users can communicate with each other (yes: chats); shares location (yes: a person can share a place in a chat); no violence, sexual content, gambling or drugs. Expected rating: Everyone / PEGI 3, with "Users Interact" |
@@ -141,7 +143,7 @@ Draft from the code and [PC5](../../needs-people.md) ("App-store privacy labels 
 
 **Overview:**
 - Data is encrypted in transit: **yes** (HTTPS only).
-- People can ask for their data to be deleted: **yes**, in the app (You › Settings › Delete your account) and on the web page `https://taskiem.ng/delete-account`.
+- People can ask for their data to be deleted: **yes**, in the app (You › Settings › Delete your account) and on the web page `https://app.taskiem.ng/delete-account`.
 - Shared with third parties: **no**. Firebase (Google) delivers notifications and the business's payment provider processes payments, as service providers acting for Taskiem, which Play does not count as sharing.
 - Ads, analytics or crash reporting libraries: **none**.
 
@@ -183,7 +185,7 @@ Play asks why some are needed; these are the answers to give where it asks.
 
 Google's reviewers cannot receive a WhatsApp or SMS code. Before production:
 
-1. Make a reviewers' account on the production server with an **email and password**, and a demo business (Ada's Kitchen, as the tests' data) with products, orders, invoices and stock, so every screen in the screenshots can be seen.
+1. Make a reviewers' account on the production server (`https://app.taskiem.ng`) with an **email and password**, and a demo business (Ada's Kitchen, as the tests' data) with products, orders, invoices and stock, so every screen in the screenshots can be seen.
 2. In Play Console › App content › App access: "All or some functionality is restricted", with the email, the password and these words: "Choose Sign in with email. The account belongs to a demo business with sample orders, money and stock."
 3. Keep the account working: Play re-reviews every update.
 
@@ -192,6 +194,6 @@ Google's reviewers cannot receive a WhatsApp or SMS code. Before production:
 | Track | Build | Server |
 | --- | --- | --- |
 | Internal testing | 1.0.0 (1), `taskiem-1.0.0-1-staging.aab` | Staging (`staging.ispend.name.ng`) |
-| Production | 1.0.x, a higher version code | Production (when it is up) |
+| Internal testing, then Production | 1.0.1 (2), from Actions › mobile-release | Production (`app.taskiem.ng`) |
 
 Each upload needs a version code higher than any before (`--build-number`; mobile/README.md, "Releasing to Google Play").

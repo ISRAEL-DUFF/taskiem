@@ -338,7 +338,8 @@ export function ChatPage() {
     "all" | "unread" | "starred" | "archived"
   >("all");
   // The messages this person starred, when that view is chosen (again: a
-  // star may have changed since).
+  // star may have changed since), and when a star is saved: the view may have
+  // been opened, and read, before that.
   const [starTick, setStarTick] = useState(0);
   const starredMsgs = useLoad(
     () =>
@@ -1111,6 +1112,7 @@ export function ChatPage() {
             onBack={() => setParams({})}
             onChanged={reloadConvs}
             onLinks={view.reload}
+            onStarred={() => setStarTick((n) => n + 1)}
             focus={params.get("msg") ?? undefined}
             link={view.data?.links.find((l) => l.id === open.link)}
             onEndLink={

@@ -1558,6 +1558,7 @@ export function ConversationPane({
   onBack,
   onChanged,
   onLinks,
+  onStarred,
   others = [],
   roles = {},
   link,
@@ -1569,6 +1570,8 @@ export function ConversationPane({
   onChanged: () => void;
   /** The links themselves changed (an ask to connect made or answered). */
   onLinks?: () => void;
+  /** A star was put on or taken off, and the server has saved it. */
+  onStarred?: () => void;
   /** How we trade with each linked business, by link (the picker's lines). */
   roles?: Record<string, LinkRole>;
   /** The link with this business, for the contact panel. */
@@ -2220,6 +2223,7 @@ export function ConversationPane({
         if (starring.current.get(m.id)?.on === on)
           starring.current.set(m.id, { on, savedAt: Date.now() });
         mark(on);
+        onStarred?.();
       },
       (e: unknown) => {
         starring.current.delete(m.id);
