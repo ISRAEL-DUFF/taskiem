@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontStock.tsx, web/src/lib/stock.ts, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/lib/tools.ts, web/src/pages/Storefront.tsx, web/src/pages/Tables.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/stock_items.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/table_tool.dart, api/stock.go, api/stock_counted.go, api/stock_variants.go, api/whatsapp_stock.go, api/whatsapp_storefront.go, api/chat_tables_files.go, api/server.go, engine/stock/items.go, engine/stock/stock.go, engine/stock/words.go, engine/storefront/store.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Items you count
@@ -83,7 +83,7 @@ You can also add it from the **Stock** tool in your chat with Taskiem. That shor
 1. Type how many, the unit and the name, such as `add 20 yards of ankara fabric`. Add what you paid for one if you like: `add 50 cartons of Milo at 8,500`.
 2. Taskiem asks "Do you sell it?" Choose **Yes, I sell it**, **No, I don't** or **Cancel**.
 3. If you sell it, set the price: `price milo 9500`, then `yes`. An owner or an admin does this.
-4. A product added this way stays off your shop page even after it has a price. Type `show milo`, then `yes`, to put it there.
+4. It shows on your shop page once it has a price.
 
 **What happens next:** the item is on your Stock page, and its first number is written in its history as goods received. No customer or supplier is told. The cost is not recorded as money spent.
 
@@ -109,7 +109,7 @@ On the web, a box you empty for a price, **Reorder at** or **Order up to** keeps
 
 **In chat**
 
-You can change only two things in chat. To change the selling price, type `price jollof rice 3600`, then `yes`. To change the cost, type it when goods come in: `add 10 cartons of milo at 9,000`.
+You can change only two things in chat. To change the selling price, type `price jollof rice 3600`, then `yes`. An owner or an admin does this. To change the cost, type it when goods come in: `add 10 cartons of milo at 9,000`.
 
 **What happens next:** you see "Saved". A new name or selling price shows on your shop page. Customers are not told. Old lines in the history keep the old name.
 
@@ -242,8 +242,8 @@ On WhatsApp or Telegram, send the file and choose **Add to table**. This does no
 - **What it does:** the price customers pay for one. Only items you sell have it.
 - **Choices:** an amount in naira, or empty when you add the item.
 - **Starts as:** empty.
-- **When you change it:** your shop page shows the new price. If you added the item without a price, it stays off your shop page even after you give it one. Turn on **Show on your storefront** in Products, or type `show milo`.
-- **Who can change it:** owner, admin, shift manager, cashier, builder.
+- **When you change it:** your shop page shows the new price. An item you added without a price goes on your shop page when you give it one. An item you hid stays hidden.
+- **Who can change it:** owner and admin. Others who add an item can leave the price for them.
 - **Where:** Stock, when you add or change an item. In chat, `price milo 9500`, for an owner or an admin.
 
 ### Reorder at (web), Low at (phone)
@@ -296,7 +296,8 @@ Adding or changing an item sends nothing to customers or suppliers. If the chat 
 | "Order up to more than the reorder level." On the phone, "Order up to more than the low level." | The number to buy up to is not bigger than the low number. | Make it bigger. |
 | "Dangote is not one of your suppliers yet: add them on the Suppliers page first" | No supplier of yours has that name. | Add the supplier first, or leave the box empty. |
 | "Write the selling price. To stop selling it, take it off your storefront." on the phone | You emptied the price of something you sell. | Put the price back, or hide the product. |
-| You set a price but the shop page says "Unavailable" | The product was added with no price, so it was hidden. | Turn on **Show on your storefront** in Products, or type `show` and its name. |
+| "An owner or an admin changes what things sell for." | Your role can count stock but not set selling prices. | Ask an owner or an admin. |
+| The shop page says "Unavailable" | The product is hidden, or it has no price. | Give it a price, or turn on **Show on your storefront** in Products, or type `show` and its name. |
 | You cleared a number on the web, it said "Saved", and the old number is still there | The web does not clear prices or the two low numbers. | Clear it on the phone, or type a new number. |
 | "No data table matches..." after typing `add jollof rice 5` | The number must come first. | Type `add 5 plates of jollof rice`. |
 | "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." | Only an owner or an admin can change a price or hide a product by typing. | Ask one of them. |

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [web/src/pages/Money.tsx, web/src/lib/money.ts, mobile/lib/chat/money_page.dart, api/money.go, api/invoices.go, api/chat_leaks.go, engine/leaks/leaks.go, engine/access/access.go]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Fees

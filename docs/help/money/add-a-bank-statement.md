@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/moneylog.go, engine/moneylog/undo.go, engine/access/access.go, api/debtors.go, api/chat_debtors.go, api/chat_money_in_card.go, web/src/pages/Money.tsx, web/src/lib/money.ts, web/src/pages/Transactions.tsx, mobile/lib/chat/money_page.dart]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Add a bank statement

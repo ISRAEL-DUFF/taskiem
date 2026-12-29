@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/ChatLeakCard.tsx, web/src/pages/StockCounts.tsx, web/src/pages/Dispatch.tsx, web/src/lib/money.ts, web/src/lib/chatleak.ts, mobile/lib/chat/money_page.dart, mobile/lib/chat/leak_card.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/storefront_orders_page.dart, api/money.go, api/chat_leaks.go, api/invoices.go, engine/leaks/leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Leaks

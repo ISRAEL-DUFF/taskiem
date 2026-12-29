@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [stock, links]
 on: [web, phone, chat]
 sources: [web/src/pages/PriceLists.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/ChatDeal.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/pricelists.ts, web/src/lib/deals.ts, web/src/lib/tools.ts, mobile/lib/chat/price_lists_page.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/service_form.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/deal.dart, mobile/lib/chat/tool_sheet.dart, api/price_lists.go, api/trade_deals.go, api/link_orders.go, api/areas.go, engine/links/prices.go, engine/links/deals.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Price lists
@@ -98,7 +98,7 @@ You cannot make a list by typing. Use the web or the phone.
 
 **In chat**
 
-On the web, open the **Price lists** tool in the chat with Taskiem and press the list to change prices already on it. You cannot add a product there. If the list has lower prices for more, do not use this tool, because saving there removes them. Use **Items** on the **Price lists** page.
+On the web, open the **Price lists** tool in the chat with Taskiem and press the list to change prices already on it. You cannot add a product there. It keeps the lower prices for more, but you change those under **Items** on the **Price lists** page.
 
 **What happens next:** you see "Saved. The businesses it is shared with see it now." They get no message about it. Orders already sent keep their prices. Your shop page prices do not change, and changing a shop page price does not change the list.
 
@@ -177,7 +177,7 @@ You cannot set this by typing. Use the web or the phone.
 
 **What happens next:** only that business sees the price. It pays that price for any number it buys, so lower prices for more no longer apply to it for that product. All sizes and colours of the product cost it the same. It gets no message.
 
-If you agreed an offer and kept its price for some days, that price also shows here. Saving this window keeps that price until you clear it, not only for the days you chose. Clear the box if you do not want that.
+If you agreed an offer and kept its price for some days, that price also shows here, with the day it ends: "Until Fri, 20 Nov, then the list's." Saving leaves it to end on that day. If you type another price there, that one stays until you change it.
 
 **To undo it:** open **Their prices** again, clear the box, and save.
 
@@ -244,7 +244,7 @@ Use the card. The steps are the same as on the web.
 
 You cannot do this by typing. Use the web or the phone.
 
-**What happens next:** hiding or removing a product on your shop page does not take it off your price lists. Businesses can still order it until you do the steps here. When you delete a list, the businesses see your shop page prices. Open orders keep their prices.
+**What happens next:** businesses cannot order it from that list any more. You can also turn off **Show on your storefront** for the product: it then leaves your shop page and every price list together, and comes back with its prices when you turn it on. A product you remove for good leaves your price lists too. When you delete a list, the businesses see your shop page prices. Open orders keep their prices.
 
 **To undo it:** turn **Available** on again. A deleted list cannot be brought back. Make it again.
 
@@ -346,7 +346,7 @@ You cannot do this by typing. Use the web or the phone.
 | "Jollof rice needs a price and a whole number for “At least”." | Fill in both boxes. Save stays off until you do. |
 | "Each price is lower than the one before it." or "Each quantity is more than the one before it." | Correct the steps under that product. The first step must also be below the main price. |
 | "Bayo Rice Mills does not buy from you on Taskiem" | You are linked with them only as your supplier. Take the tick off to save the others. |
-| "\"3\" is not one of your items" | You are saving in the **Price lists** tool, and a product on the list is no longer one of your products. Open **Items** on the **Price lists** page and save there. That takes it off. |
+| "Not offered: it does not show on your storefront." | The product is hidden, so businesses do not see it on this list. Turn on **Show on your storefront** for it. |
 | "No linked businesses yet. Link with them on the Chat page." | Link with a business first, then share. |
 | "Keep your stock on Taskiem first: its items are what a price list sells." | Start keeping stock, then add your products. |
 | "A whole number from 1 to 90." | The discount limit has another number or a sign in it. Type only the number, or leave it empty. |
@@ -375,7 +375,7 @@ You cannot do this by typing. Use the web or the phone.
 
 **I changed the price on my shop page. Must I change the list too?** Yes, if you want it changed there. They are separate.
 
-**I hid a product but a business still ordered it. Why?** Hiding it only changes your shop page. Turn off **Available** on the price list too.
+**I hid a product. Can a business still order it?** No. Hiding it takes it off your price lists too. A product with no shop page price, sold only from a price list, stays on the list: turn off **Available** there.
 
 **Can my cashier see the lowest price?** Not on any page. If they send back a price that is too low, the answer tells them the limit.
 

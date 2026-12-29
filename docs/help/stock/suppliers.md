@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TreatLine.tsx, web/src/pages/Storefront.tsx, web/src/lib/purchases.ts, web/src/lib/treat.ts, web/src/lib/tools.ts, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/supplier_items.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/api/transport.dart, api/server.go, api/stock_purchases.go, api/whatsapp_purchases.go, api/chat_actions.go, api/areas.go, engine/stock/purchases.go, engine/stock/purchases_lines.go, engine/stock/purchaselines.go, engine/publicweb/reach.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Suppliers
@@ -84,7 +84,7 @@ You need their mobile number. It cannot be changed later, so check it first.
 1. Type `add supplier Mama Nkechi Foods 0803 123 4567`. To name what they supply, add it at the end, like `for rice, zobo`. Only things you count in stock can be named there.
 2. Taskiem asks if you want to add them. Reply **Yes**.
 
-**What happens next:** they are on your list. Your Taskiem says "added; the link is on its way by SMS". The items you ticked now name them as the supplier, so **Order what is low** knows who to order from.
+**What happens next:** they are on your list. Your Taskiem says "added; the link is on its way by SMS". If your text messages for the month are used up, it says the link was not sent. Press **Send the link again** once you have more. The items you ticked now name them as the supplier, so **Order what is low** knows who to order from.
 
 **To undo it:** retire the supplier. The text message has gone and cannot be taken back.
 
@@ -323,7 +323,7 @@ There is nothing to set up about the list of suppliers itself. The Suppliers pag
 - **To a new supplier, by text message:** "Ada's Kitchen added you as a supplier. Tap to get their orders on WhatsApp and confirm them with one tap:" and the link, with your business's name. It goes when you add them and when you press **Send the link again**. You cannot turn it off or change the words.
 - Changing a name, retiring a supplier or changing an item sends nothing to anyone.
 
-If your text messages are used up, the link does not go, though the screen still says it is on its way. Ask the supplier if it came.
+If your text messages are used up, the link does not go, and Taskiem tells you so.
 
 ## If something goes wrong
 
@@ -337,6 +337,7 @@ If your text messages are used up, the link does not go, though the screen still
 | "is not a mobile number Taskiem can reach (like 0803 123 4567)" | Check the number. It must be a Nigerian mobile number. |
 | "a supplier's name is 1 to 80 characters" | Make the name shorter. |
 | "another supplier is called Dangote Depot" | You are changing a name to one that is taken. Choose another. |
+| "the link was not sent: your text messages for this month are used up" | Nothing went to the supplier. Call them, or press **Send the link again** once you have more text messages. |
 | "wait a few minutes before sending it again" | The link went less than 10 minutes ago. Try again later. |
 | "Bayo Rice Mills is that business already" | Another supplier on your list is already set as that business on Taskiem. Use that one. |
 | "that is not one of your linked businesses" | The link with that business has ended, or it does not supply you. |

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/moneyincard.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/StorefrontOrders.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/storefront_orders_page.dart, api/matching.go, api/money_unmatched.go, api/chat_money_in_card.go, api/chat_alerts.go, api/chat_order_paid.go, api/whatsapp_matching.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/unmatched.go, engine/storefront/matched.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Match money to orders

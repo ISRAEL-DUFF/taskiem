@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/order_drafts.go, api/order_words.go, api/order_zones.go, api/order_drafts_places.go, api/order_buttons.go, api/order_drafts_engine.go, api/item_units.go, api/voice_customers.go, api/customer_chat.go, api/customer_app.go, api/chat_alerts.go, api/areas.go, engine/orders/read/read.go, engine/storefront/chat.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/CustomerOrders.tsx, web/src/lib/customerorders.ts, web/src/pages/CustomerVoice.tsx, web/src/lib/customervoice.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatAlerts.tsx, mobile/lib/chat/customer_orders.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/voice/voice_customers.dart]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Taking an order in a chat

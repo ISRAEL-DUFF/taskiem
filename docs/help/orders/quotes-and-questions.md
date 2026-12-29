@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders, storefront]
 on: [web, phone, chat]
 sources: [api/chat_fronts.go, api/storefront_orders.go, api/chat_alerts.go, api/server.go, engine/storefront/quotes.go, engine/storefront/orders.go, engine/storefront/bookings.go, engine/storefront/answers.go, engine/storefront/matched.go, engine/storefront/paystack.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, web/src/pages/StorefrontOrders.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/orders.ts, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/approve.dart]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Quotes, questions and call-backs

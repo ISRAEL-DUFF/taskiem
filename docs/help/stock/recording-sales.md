@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, cashier, builder, operator, auditor, 
 who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
-sources: [web/src/pages/StorefrontStock.tsx, web/src/pages/ChatStaff.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatSaleCard.tsx, web/src/lib/stock.ts, web/src/lib/staff.ts, web/src/App.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/sell_sheet.dart, mobile/lib/chat/sale_page.dart, mobile/lib/chat/sale_card.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tool_sheet.dart, api/stock_sales.go, api/stock_sale_card.go, api/stock.go, api/whatsapp_stock.go, api/stock_words.go, api/chat_briefing.go, api/chat_everyday_answers.go, api/chat_debtors.go, api/money_sale.go, api/voice_undo.go, engine/stock/sales.go, engine/stock/salewords.go, engine/stock/undo.go, engine/stock/evening.go, engine/stock/mirror.go, engine/moneydigest/moneydigest.go, engine/invoicing/match.go, engine/leaks/leaks.go, api/chat_leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+sources: [web/src/pages/StorefrontStock.tsx, web/src/pages/ChatStaff.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatSaleCard.tsx, web/src/lib/stock.ts, web/src/lib/staff.ts, web/src/App.tsx, mobile/lib/chat/stock_page.dart, mobile/lib/chat/sell_sheet.dart, mobile/lib/chat/sale_page.dart, mobile/lib/chat/sale_card.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tool_sheet.dart, api/stock_sales.go, api/stock_sale_card.go, api/stock.go, api/whatsapp_stock.go, api/stock_words.go, api/chat_briefing.go, api/chat_everyday_answers.go, api/chat_debtors.go, api/money_sale.go, api/voice_undo.go, api/stock_undo.go, engine/stock/sales.go, engine/stock/salewords.go, engine/stock/undo.go, engine/stock/evening.go, engine/stock/mirror.go, engine/moneydigest/moneydigest.go, engine/invoicing/match.go, engine/leaks/leaks.go, api/chat_leaks.go, engine/access/access.go, engine/lang/messages/en.json]
+verified: 128473e87
 ---
 
 # Recording sales
@@ -60,8 +60,6 @@ The **Stock** part of Taskiem must be on. WhatsApp and Telegram may not be on ye
 
 ### Record a sale
 
-A sale you type or record on a form cannot be undone. Check it before you save.
-
 **On the web**
 
 1. Open the Stock page and press **Record a sale**.
@@ -90,7 +88,7 @@ For a special price, a different total or a note, use the longer form: open the 
 1. Type `sold`, how many, the item, the amount and how it was paid: `sold 3 bags of rice 45,000 cash`. End with `cash`, `transfer` or `pos`. If you do not say, Taskiem takes it as cash.
 2. Leave the amount out to use your usual price: `sold 2 jollof rice cash`.
 3. For several items, use commas or "and", with one amount for all, or a price for every one. A price for every one: `sold 2 parfait 5k and 3 jollof rice 9k transfer`. One amount for all: put it at the end, with "for": `sold 2 parfait and 3 jollof rice for 14,000 transfer`.
-4. Do not add the customer's name to a sale that is paid. `transfer to Musa` is read as cash.
+4. For a sale of another day, add the day: `sold 2 jollof rice yesterday 7000 cash`. Taskiem says the day in its question. Only chat can do this.
 5. Taskiem repeats it, such as "Sold 2 plates Jollof rice for ₦7,000, in cash?" Reply `yes`, or `cancel`.
 
 Read what Taskiem repeats. If the item, the amount or how it was paid is wrong, reply `cancel` and send it again.
@@ -102,7 +100,7 @@ Read what Taskiem repeats. If the item, the amount or how it was paid is wrong, 
 - **Transfer or terminal:** the sale waits. If a bank account or terminal connected to Taskiem reports money of the same amount, within 12 hours before or after the sale, the two are joined and the sale says "money came in". Until then no money is counted for it.
 - **The customer:** nothing is sent to them.
 
-**To undo it:** you cannot undo it. See "Correct a wrong sale" on this page. Only a sale you recorded by speaking to Taskiem has an **Undo**, in your list of voice notes. Speaking to Taskiem may not be on yet for every business.
+**To undo it:** see "Undo a wrong sale" on this page.
 
 ### Sell on credit
 
@@ -119,13 +117,14 @@ There is no button for it. Open your chat with Taskiem and type it.
 **In chat**
 
 1. Type `sold 3 bags of rice on credit to Femi Ade`. To give a price, add it after the item: `sold 3 bags of rice 45,000 on credit to Femi Ade`.
-2. If they paid a part in cash, add it: `sold 5 moi moi on credit to Femi Ade, paid 1000 cash`. The part must be less than the price. If it is the same or more, Taskiem leaves it out and writes the whole price as a debt.
-3. **Check the name in the answer.** Taskiem says who will owe, such as "Femi Ade will owe ₦5,000 in all." It picks the nearest name it knows, and that can be a different customer.
-4. Reply `yes` if the name and the amount are right. If not, reply `cancel`.
+2. If they paid a part in cash, add it: `sold 5 moi moi on credit to Femi Ade, paid 1000 cash`. If they paid the whole price, it is written as a paid sale and nobody owes. If you type more than the price, nothing is written, and Taskiem tells you what to send.
+3. If the name is close to one or more customers you have, Taskiem asks which of them it is, or if it is someone new. Reply with the number.
+4. Check the name in the answer, such as "Femi Ade will owe ₦5,000 in all."
+5. Reply `yes` if the name and the amount are right. If not, reply `cancel`.
 
 **What happens next:** the stock goes down, and the amount becomes a debt with its own number, such as INV-0004. You see it on your **Debtors** page. If they paid a part in cash, the debt goes down by it and a receipt is made. If you say they paid a part by transfer, the debt stays whole. When the money is in your account, type `Femi Ade paid 1000 transfer`.
 
-**To undo it:** you can void the debt on its invoice page. That does not put the goods back in your stock, and the sale stays in **Sold today**. To put the goods back, see "Correct a wrong sale" on this page.
+**To undo it:** undo the sale, as in "Undo a wrong sale" on this page. The goods go back into your stock and the debt is taken off. If they paid some of the debt after, undo that payment first.
 
 ### Say what was sold in a card payment
 
@@ -150,7 +149,7 @@ Type the sale with the same amount, ending with `pos`: `sold 3 parfait 7,500 pos
 
 **What happens next:** the items come off your stock, and the payment leaves the list. The amount stays what the terminal reported. No new money is written, because the payment is in your money already.
 
-**To undo it:** open the payment in **Transactions** and choose **Undo** beside the sale. The payment goes back to **Terminal sales with no items**. The sale you wrote stays, waiting for its money, and the stock does not come back. So use this only when the payment was for a different sale. If only the items were wrong, correct the stock instead.
+**To undo it:** open the payment in **Transactions** and choose **Undo** beside the sale. The payment goes back to **Terminal sales with no items**, the sale is undone and its stock comes back. Then say again what was sold.
 
 ### Give a customer a receipt
 
@@ -182,12 +181,14 @@ You cannot ask for a receipt by typing. Use the button on the card.
 
 1. Open the Stock page. The total is at the top.
 2. Go down to **Sold today**. Each line has the items, the amount, the time, how it was paid and the sale's number.
-3. If a sale says "by voice", press **What was said** to see the words.
+3. For another day's sales, change **Day**.
+4. If a sale says "by voice", press **What was said** to see the words.
 
 **On the phone**
 
 1. Open the Stock page. The total is at the top, with a bar for each hour.
 2. Go down to **Sold today** and tap a sale to see its items and how it was paid. For a sale recorded by voice, it also shows **What was said**.
+3. For another day's sales, tap **Another day** and choose it.
 
 **In chat**
 
@@ -200,33 +201,33 @@ You cannot ask for a receipt by typing. Use the button on the card.
 
 **To undo it:** nothing to undo when you look.
 
-### Correct a wrong sale
+### Undo a wrong sale
 
-No button changes or deletes a sale. You can put the count and the money right. The wrong sale still shows in the day's sales total.
+Use this for a sale recorded by mistake. It cannot be reversed, but you can record the right sale after. An owner, an admin, a shift manager, a cashier or a builder can do it. A sale on credit needs an owner, an admin or a shift manager.
 
 **On the web**
 
-1. On the Stock page, press **Record stock** beside the item.
-2. Choose **Some were spoilt, lost or found**, then **Add them**.
-3. Type **How many** to put back. Under **Why**, write the sale's number, then press **Record**.
-4. If you gave cash back, write it in **Money** as an expense.
-5. If the sale was on credit, open the debt under **Invoices** and choose **Void**.
-6. If the right sale is still missing, record it.
+1. On the Stock page, find the sale under **Sold today** and press **Undo** beside it. For a sale of another day, change **Day** first.
+2. Read what it says, then press **Undo the sale**. **Keep it** leaves it.
+3. If the right sale is still missing, record it.
+
+If the sale has a card in your chat with Taskiem, you can also press **See the sale** on it, then **Undo this sale**.
 
 **On the phone**
 
-1. On the Stock page, tap the item, then **Record stock**.
-2. Choose **Spoilt, lost or found**, then **Add them**.
-3. Set how many to put back. Under **Why**, write the sale's number, then tap **Add**.
-4. If you gave cash back, write it in Money as an expense. If the sale was on credit, void the debt on its invoice page.
+1. On the Stock page, find the sale under **Sold today** and tap it. For a sale of another day, tap **Another day** first and choose the day.
+2. Tap **Recorded by mistake? Undo this sale**.
+3. Tap **Undo the sale**.
 
 **In chat**
 
-You cannot undo a sale by typing. Taskiem answers "I can't undo by typing." and says where records are kept. The Stock page has no undo for sales either.
+You cannot undo by typing. Taskiem answers "I can't undo by typing." and says where to do it.
 
-**What happens next:** the count is right again, and the item's history shows both changes. The customer is not told.
+**What happens next:** what was sold goes back into your stock. Cash you recorded for it comes out of your money, and a debt made for it is taken off. The sale stays in your records, marked undone, and counts in no figure. The customer is not told.
 
-**To undo it:** record another change to the stock.
+If its money has come in and is matched to it, undo the match first: open that money in **Transactions**. If the item was counted on the shelf after the sale, the sale cannot be undone. Your count is right already, so correct only the money.
+
+**To undo it:** you cannot. Record the sale again.
 
 ## Every setting
 
@@ -297,6 +298,11 @@ Customers are sent nothing when you record a sale.
 | In chat: "Jollof rice is counted in plates. How many plates is 1 carton?" | You sold it in another unit. | Answer as it shows, such as `1 carton of Jollof rice is 40 plates`, then send the sale again. |
 | In chat: "Write it like *sold 3 bags of rice 45,000 cash*" | Taskiem could not read the sale. Often only some of the items had a price. | Give one amount for all, or a price for every item. |
 | In chat: "That is more Moi moi than Taskiem counts on your shelf: the count goes to 0, and the sale is kept." | You sold more than was counted. | The sale is fine. Count that item on the shelf when you can. |
+| In chat: "Not recorded: ₦5,000 is more than the ₦2,500 for 1 plate Parfait." | You typed a part paid that is more than the sale. | Send the sale again with the right amount. Record what they pay toward an older debt apart: `Femi Ade paid 2500 cash`. |
+| In chat: "Which day was it?" | The words name no one day, such as "last week". | Send it again with `yesterday` or `on Monday`, or with no day for today. |
+| "its money has come in and is matched to it" | You are undoing a sale whose transfer or card payment came. | Open that money in **Transactions** and undo the match, then undo the sale. |
+| "was counted after this sale, so putting it back would make the count wrong" | Somebody counted that item after the sale. | Leave the sale. Correct only the money. |
+| "the debt for it was paid or changed since" | The customer has paid some of the debt. | Undo that payment first, then undo the sale. |
 | "On credit to whom?" | You did not say who owes. | Send the whole sale again, ending with `on credit to` and the name. |
 | The sale still says "waiting for the transfer" or "waiting for the terminal's report" | The money has not been reported, the amount is different, or your bank or terminal is not connected. | See if the money is in **To match**. If the sale is offered there, an owner, an admin or a shift manager presses **This is it**. |
 | "that terminal sale counts for something else already, or is not of that amount" | Somebody already said what that card payment was. | Load the page again. |
@@ -305,11 +311,12 @@ Customers are sent nothing when you record a sale.
 
 ## What it does not do
 
-- It does not undo, change or delete a sale you typed or recorded on a form.
+- It does not change a sale. Undo it and record the right one.
+- It does not remove an undone sale from your records.
 - It does not take the customer's money. You take it, then write the sale down.
 - It does not keep the customer's name, except for a sale on credit.
 - It does not ask for the day a customer will pay a sale on credit.
-- You cannot give the sale another date. It is recorded for now. Do not write "yesterday" in the sale: Taskiem reads it as part of the item's name.
+- The forms and the **Sell** tool record a sale for now. Only in chat can you say another day, such as "yesterday" or "on Monday".
 - It does not send receipts by itself.
 - One sale holds at most 50 different items, and at most 1,000,000 of each.
 
@@ -319,9 +326,11 @@ Customers are sent nothing when you record a sale.
 
 **My terminal is not connected. Can I still choose Terminal?** Yes. The stock goes down, but the sale stays "waiting for the terminal's report", because nothing reports the money.
 
+**Can I undo a sale from last week?** Yes. On the Stock page, under **Sold today**, choose the day (**Day** on the web, **Another day** on the phone). Then undo it.
+
 **Can I record a sale if I do not keep stock?** Yes, in chat. The money is recorded and no stock is counted.
 
-**Can my cashier change the price?** Yes, on the Stock page or by typing the amount in chat. The Sell tool does not allow it.
+**Can my cashier change the price?** For one sale, yes: on the Stock page's form or by typing the amount in chat. The Sell tool does not allow it. Your product's own price is changed only by an owner or an admin.
 
 **Does Taskiem stop me selling what is finished?** No. It warns you and keeps the sale.
 

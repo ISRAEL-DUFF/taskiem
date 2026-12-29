@@ -9,7 +9,7 @@ who_can_change: [owner, admin, cashier, shift_manager, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/TreatLine.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/PriceLists.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/pages/StockPurchases.tsx, web/src/lib/treat.ts, mobile/lib/chat/treat_line.dart, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/purchase_view.dart, mobile/lib/chat/order_sheet.dart, mobile/lib/chat/supplier_items.dart, api/chat_purchase_treat.go, api/supplier_lines.go, api/stock.go, api/stock_purchases.go, engine/stock/purchaselines.go, engine/stock/purchases_lines.go, engine/spend/purchase.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # How to treat something you buy

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontStock.tsx, web/src/lib/stock.ts, web/src/pages/Storefront.tsx, web/src/App.tsx, web/src/pages/Areas.tsx, web/src/pages/SearchEverywhere.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, mobile/lib/chat/stock_page.dart, mobile/lib/chat/stock_items.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/search_everywhere.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, api/stock.go, api/stock_stockitems.go, api/whatsapp_stock.go, api/chat_briefing.go, api/chat_actions.go, api/stock_variants.go, api/areas.go, api/server.go, web/src/lib/buyer.ts, engine/storefront/oneproduct.go, engine/storefront/store.go, engine/stock/stock.go, engine/stock/items.go, engine/stock/words.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # The Stock page

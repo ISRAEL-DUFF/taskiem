@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/SizesForms.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/ChatTools.tsx, web/src/lib/variants.ts, web/src/lib/tools.ts, mobile/lib/chat/sizes_forms.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/stock_items.dart, mobile/lib/chat/tool_sheet.dart, api/stock_variants.go, api/stock_group.go, api/stock_counted.go, api/whatsapp_sizes.go, api/whatsapp_stock.go, engine/variants/variants.go, engine/productstock/productstock.go, engine/access/access.go]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Sizes and colours
@@ -85,7 +85,7 @@ You cannot set this up by typing. Use the web or the phone.
 
 **What happens next:** each size and colour has its own count, and the product itself keeps none. The count you had moves into the sizes. On your shop page the product says **Choose**, and a finished colour says "(none left)". On a price list, the sizes come with the product.
 
-**To undo it:** stop selling the product in sizes and colours. Its total does not go back by itself, so count it again.
+**To undo it:** stop selling the product in sizes and colours. What is left of the sizes is added together as the product's count.
 
 ### Add or change a size or colour
 
@@ -95,7 +95,7 @@ You cannot set this up by typing. Use the web or the phone.
 2. To add a size, type it at the end of **Its values**, then type how many you have.
 3. To correct a size, change it in its place in the list. It stays the same size, with its count and history.
 4. To stop selling one size and colour, empty its box.
-5. Look through all the boxes. One you never sold can show 0 again. Empty it again, or it goes on sale.
+5. A box left empty stays empty: that size and colour is not sold. For a new size, the box starts at 0, which is on sale but finished.
 6. Press **Save changes**.
 
 **On the phone**
@@ -103,7 +103,7 @@ You cannot set this up by typing. Use the web or the phone.
 1. Open the product in the **Products** tool. Beside **Sizes and colours**, tap **Change**.
 2. Tap **Change** beside the choice to add or correct its values.
 3. Change the numbers under **How many of each**. Empty a box to stop selling that one.
-4. Look through all the boxes. One you never sold can show 0 again. Empty it again.
+4. A box left empty stays empty: that size and colour is not sold.
 5. Save.
 
 **In chat**
@@ -187,7 +187,7 @@ You cannot do this by typing. Use the web or the phone.
 
 You cannot do this by typing. Use the web or the phone.
 
-**What happens next:** the product stays on your shop page as one thing, at its own price. It has no count until you set one, so customers can go on ordering it even when you have none.
+**What happens next:** the product stays on your shop page as one thing, at its own price. What is left of its sizes and colours is added together as its count.
 
 **To undo it:** press **Set up** beside **Sizes and colours**, type the same sizes, and type how many of each. They come back with their history. Type any price of their own again.
 
@@ -289,7 +289,7 @@ Setting up or changing sizes and colours sends no message to anyone. A line abou
 | "the catalogue holds at most 500 items, each size and colour counted" | You have too many products. Remove some, or use fewer sizes. |
 | "Sold in sizes and colours: each is counted by its own" | You cannot change **Counted by** for this product. |
 
-**A size I do not sell is back on my shop page.** Open **Sizes and colours**, empty its box, and save. This can happen after someone else saved a change there.
+**A size I do not sell is back on my shop page.** Open **Sizes and colours**, empty its box, and save.
 
 **My count dropped when I set up sizes.** The boxes came to less than your old count, and the rest was recorded as missing. Open **Sizes and colours** and type the right numbers.
 

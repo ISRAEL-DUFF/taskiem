@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, web/src/pages/MoneyIn.tsx, web/src/pages/Voice.tsx, web/src/lib/transactions.ts, web/src/lib/moneyIn.ts, mobile/lib/chat/transactions_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/today_tab.dart, api/money_transactions.go, api/money_entries.go, api/money_reports.go, api/money_statement.go, api/money_sale.go, api/chat_everyday_answers.go, api/chat_office_find.go, engine/moneyreport/movements.go, engine/moneyreport/payees.go, engine/moneylog/moneylog.go, engine/access/access.go]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Transactions

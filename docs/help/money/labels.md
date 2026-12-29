@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/MoneyLabels.tsx, web/src/pages/Money.tsx, web/src/pages/TreatLine.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/lib/treat.ts, mobile/lib/chat/labels_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/treat_line.dart, mobile/lib/chat/expense_card.dart, api/money_labels.go, api/chat_expense.go, engine/spend/labels.go, engine/moneyreport/spending.go, engine/access/access.go]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Labels

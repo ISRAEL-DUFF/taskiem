@@ -8,8 +8,8 @@ who_can_see: [owner, admin, cashier, shift_manager, builder, operator, auditor, 
 who_can_change: [owner, admin, cashier, shift_manager, builder]
 needs: [stock]
 on: [web, phone, chat]
-sources: [web/src/pages/StockPurchases.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/ChatStockCard.tsx, web/src/lib/purchases.ts, web/src/lib/tools.ts, web/src/lib/treat.ts, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tools.dart, api/server.go, api/stock_purchases.go, api/datatables_rows.go, api/whatsapp_purchases.go, api/supplier_lines.go, api/chat_order_send.go, api/chat_actions.go, api/saved_deliver.go, engine/stock/purchases.go, engine/stock/watch.go, engine/links/orders.go, engine/spend/purchase.go, engine/moneylog/undo.go, engine/alerts/alerts.go, engine/alerts/people.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+sources: [web/src/pages/StockPurchases.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/ChatStockCard.tsx, web/src/lib/purchases.ts, web/src/lib/tools.ts, web/src/lib/treat.ts, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tools.dart, api/server.go, api/stock_purchases.go, api/datatables_rows.go, api/whatsapp_purchases.go, api/supplier_lines.go, api/chat_order_send.go, api/chat_actions.go, api/saved_deliver.go, engine/stock/purchases.go, engine/stock/watch.go, engine/links/orders.go, engine/spend/purchase.go, engine/moneylog/undo.go, engine/alerts/alerts.go, engine/alerts/people.go, engine/access/access.go, engine/lang/messages/en.json, api/stock_undo.go, engine/stock/undo.go, web/src/lib/onceKey.ts]
+verified: 128473e87
 ---
 
 # Orders to suppliers
@@ -66,7 +66,7 @@ The **Stock** part of Taskiem must be on for your business. An owner turns it on
 
 Taskiem writes one order for each supplier. Each order asks for enough to reach the item's order-up-to level. Nothing goes to a supplier yet.
 
-First check that each item has a supplier and a cost price. An item with no cost price goes on the order at ₦0. You cannot change a price on an order, and you cannot record a payment on an order of ₦0.
+First check that each item has a supplier and a cost price. An item with no cost price goes on the order at ₦0, and nothing is owed for it until you give it one. See "Set a price that was missing" on this page.
 
 **On the web**
 
@@ -93,7 +93,12 @@ First check that each item has a supplier and a cost price. An item with no cost
 
 **On the web**
 
-This does not work now. **New order** opens a form, but when you press **Draft the order** it says "Idempotency-Key is 1 to 255 letters, digits, dashes and underscores" and nothing is written. It is not something you did wrong. Order in chat instead.
+1. On the Stock page, go to **Orders to suppliers** and press **New order**.
+2. Choose the **Supplier**. Only suppliers who are not on Taskiem are listed.
+3. Type **What 1**, **How many 1** and **Price of one 1 (₦)**. It can be something you do not count, such as diesel.
+4. For another item, press **Add another**.
+5. Under **How should we treat each?**, choose what happens when it comes: **Just record it**, **Add to stock** or **Keep track of it**.
+6. Press **Draft the order**. You see "Order drafted". Then approve and send it, as in the next steps.
 
 **On the phone**
 
@@ -105,7 +110,7 @@ There is no form for this on the phone. Order in chat instead.
 2. Check the items and the total. The price is the cost price you keep for each item.
 3. Press **Send order** to send it to the supplier.
 
-Only an owner or an admin can do this. Only things you count in stock can be on it. For anything else Taskiem says "Not counted yet, so not on the order", with its name. So something you do not count, such as diesel or a freezer, cannot be ordered here from a supplier who is not on Taskiem. Buy it, then write it under Expenses (`money/expenses`) or Things we have (`money/things-we-have`).
+Only an owner or an admin can do this. Only things you count in stock can be on it. For anything else Taskiem says "Not counted yet, so not on the order", with its name. To order something you do not count, such as diesel or a freezer, use **New order** on the web.
 
 **What happens next:** the supplier gets the order. If you press **Cancel** here instead, the order is not sent, but it stays in your list as a **Draft**. Cancel it there too if you do not want it.
 
@@ -131,6 +136,8 @@ This sends the order to the supplier at once. You cannot call it back, and you c
 
 **What happens next:** the order becomes **Sent**, and you see that it was sent to the supplier. They get it on WhatsApp or Telegram if they joined there, or else as a text message.
 
+If your text messages for the month are used up, the order is approved but the supplier is not told. Taskiem says so: "Dangote Depot was not told". The words stay on the order. Call the supplier with it, then press **Mark confirmed**.
+
 **To undo it:** you can cancel the order in Taskiem. The supplier is not told, so call them.
 
 ### Send an order that is above the limit
@@ -154,6 +161,30 @@ If your business set a limit, the person who drafted a bigger order cannot send 
 **What happens next:** the order goes to the supplier.
 
 **To undo it:** cancel the order and tell the supplier yourself.
+
+### Set a price that was missing
+
+Use this when an item was ordered with no cost price. The order says "No price yet for Pepper, so nothing is owed for it." An owner or an admin does this. It works only for a supplier who is not on Taskiem.
+
+**On the web**
+
+1. In **Orders to suppliers**, open the order.
+2. Beside the item, press **Set the price**.
+3. Type **Price of one (₦)** and press **Set the price**.
+
+**On the phone**
+
+1. Open **Supplies** and tap the order.
+2. Under the item, tap **Set the price**.
+3. Type **Price of one** and tap **Set the price**.
+
+**In chat**
+
+You cannot do this by typing. Use the web or the phone.
+
+**What happens next:** you see "Price set". The order's total goes up, and you owe for what has come. The supplier is not told.
+
+**To undo it:** you cannot change a price once it is set. Check it before you save.
 
 ### Mark an order confirmed
 
@@ -206,7 +237,7 @@ If no open order from that supplier has the item, Taskiem offers to add the good
 
 ### Record what you paid a supplier
 
-Taskiem does not send the money. You pay the supplier first, then record it here. Check the amount: a payment you record here cannot be taken out again.
+Taskiem does not send the money. You pay the supplier first, then record it here. For a linked supplier who bills you on Taskiem, pay the bill in **Bills** instead. The button does not show on those orders.
 
 **On the web**
 
@@ -231,7 +262,7 @@ Taskiem picks the supplier's oldest unpaid order that the amount fits. In chat y
 
 **What happens next:** what you owe goes down. The payment goes into your money record as an expense. If the items on the order have different labels, the payment is shared between those labels. The supplier is not told.
 
-**To undo it:** you cannot. The expense has no button to take it out.
+**To undo it:** open **Money**, then **Transactions**, and open the payment. Press **Added by mistake? Take it out**. The whole payment comes out, with every part of it, and you owe it again. Then record the right one. An owner, an admin or a shift manager can do this.
 
 ### Cancel an order
 
@@ -341,7 +372,7 @@ If you are the only owner or admin, nobody else can send an order above the limi
 - By text message, when they have not joined: "Order P-7QX4KD: 50 cartons Indomie, 20 bags Rice. Tap to confirm it on WhatsApp:" and a link.
 - Nothing when you mark an order confirmed, record goods, record a payment or cancel.
 
-If your text messages are used up, the order does not go, though it shows as **Sent**. Call the supplier if you do not hear from them.
+If your text messages are used up, the order does not go, and Taskiem says the supplier was not told. Call them.
 
 **To the owners, in the bell**
 
@@ -355,7 +386,8 @@ Admins, cashiers and shift managers do not get these.
 
 | What you see | What it means and what to do |
 | --- | --- |
-| "Idempotency-Key is 1 to 255 letters, digits, dashes and underscores" | **New order** on the web does not work now. Order in chat instead. |
+| "was not told: your text messages for this month are used up" | The order is approved, but nothing went to the supplier. Call them with it. |
+| "No price yet for Pepper, so nothing is owed for it" | It was ordered with no cost price. Open the order and use **Set the price**. |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role cannot do this step. Ask an owner or an admin. |
 | "Suppliers and orders at Ada's Kitchen are kept by its owners and admins." (chat) | The same, in chat. |
 | "P-7QX4KD is above your limit of ₦500,000, and you drafted it" | Another owner or admin must send it. |
@@ -363,7 +395,7 @@ Admins, cashiers and shift managers do not get these.
 | "only 1 of Vegetable oil are still to come on P-7QX4KD; record 1 here, and the rest as goods received on their own" | You typed more than was ordered. Record the number it says. Then, on the Stock page, use **Record stock** on the item and **Goods came in** for the extra. |
 | "all the Vegetable oil on P-7QX4KD has come already; record more as goods received on their own" | The order is complete for that item. Add the extra on the Stock page. |
 | "only ₦88,000 is left to pay on P-7QX4KD" | You typed more than is left on this order. Record the rest on another order. |
-| "P-7QX4KD is paid in full already" | Nothing is left to pay on it. An order of ₦0 says this too. |
+| "P-7QX4KD is paid in full already" | Nothing is left to pay on it. An order of ₦0 says this too: set the price of its items first. |
 | "P-7QX4KD is a draft" | Send it first. |
 | "P-7QX4KD is part received; goods came in on it" | It is too late to cancel. |
 | "P-7QX4KD is to a supplier who is not linked: tell them where in your message to them" | **Delivered to** on a draft works only for suppliers on Taskiem. Tell the supplier your address yourself. |
@@ -382,9 +414,9 @@ Admins, cashiers and shift managers do not get these.
 
 ## What it does not do
 
-- It cannot change the items, numbers or prices on an order, even a draft.
+- It cannot change the items, numbers or prices on an order, even a draft. Only a price that was missing can be set.
 - It does not pay the supplier. You pay them yourself, then record it.
-- It cannot undo goods or a payment you recorded.
+- It cannot undo goods you recorded.
 - It does not tell a supplier that you cancelled.
 - It cannot send an order to a delivery address for a supplier who is not on Taskiem. `deliver P-7QX4KD to @warehouse` works only for linked suppliers.
 - An order holds 1 to 50 items and at most ₦100,000,000.

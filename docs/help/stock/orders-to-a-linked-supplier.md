@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [links]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatBuyer.tsx, web/src/pages/ChatDeal.tsx, web/src/pages/BusinessShop.tsx, web/src/pages/Conversation.tsx, web/src/pages/OrderPay.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/PriceLists.tsx, web/src/pages/StockPurchases.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/lib/tradeorders.ts, web/src/lib/orderpay.ts, mobile/lib/chat/order_sheet.dart, mobile/lib/chat/business_shop.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/purchase_view.dart, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pay.dart, mobile/lib/chat/deal.dart, mobile/lib/chat/cards.dart, mobile/lib/chat/conversation.dart, api/link_orders.go, api/link_checkout.go, api/link_pay_now.go, api/price_lists.go, api/price_lists_chat.go, api/trade_deals.go, api/deliver_words.go, api/chat_shop_find.go, api/mentions.go, api/areas.go, engine/links/orders.go, engine/links/deals.go, engine/links/checkout.go, engine/links/paynow.go, engine/stock/pay_how.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d0eac6019
+verified: 128473e87
 ---
 
 # Orders to a linked supplier
@@ -78,7 +78,7 @@ The supplier must be linked with you, and the **Linked businesses** part must be
 2. Press **Their shop** at the top.
 3. Press an item to see its price, the fewest you can order, and any lower price for more.
 
-You can also open **Storefront**, then **Suppliers**, and press **Prices** beside the supplier. Use that page to read prices. To order, use **Their shop**.
+You can also open **Storefront**, then **Suppliers**, and press **Prices** beside the supplier. That page can draft an order too. To pay, or to choose sizes and delivery, use **Their shop**.
 
 **On the phone**
 
@@ -125,7 +125,7 @@ This sends the order to the supplier. Check the numbers first.
 2. If Taskiem asks how to treat it or how you will pay, press a button.
 3. Read the order, then press **Send order**.
 
-Order one item at a time in chat, and write its name without a comma. For several items, or for sizes and colours, use **Their shop**.
+For more than one item, put "and" or a comma between them: `order 10 basmati rice and 5 brown rice from Bayo Rice Mills`. Taskiem asks about each item it does not know yet. For sizes and colours, use **Their shop**.
 
 **What happens next:** the supplier is told and the order shows in their business. In your chat with them it says **Placed**. You are told when they accept, change or decline. If you chose **Pay now**, you pay only after they accept.
 
@@ -302,7 +302,7 @@ You cannot pay by typing. The buttons are on the order's card in your chat with 
 
 **What happens next:** the order says you paid and the supplier is preparing it. If nobody pays within the day, the order cancels itself and nobody owes anything.
 
-If you chose **Pay later**, there is nothing to pay yet. The supplier's bill comes to **Bills**, and you pay it there. Do not also press **Record a payment** on the Stock page for that order. It writes the money as spent a second time, and the bill stays open.
+If you chose **Pay later**, there is nothing to pay yet. The supplier's bill comes to **Bills**, and you pay it there. That is why **Record a payment** does not show on that order.
 
 **To undo it:** you cannot take a payment back yourself. Ask the supplier to cancel. If they agree, the money comes back.
 
@@ -477,8 +477,7 @@ When a supplier's count is taken by itself after a day, you are not told.
 | "This offer lapsed: nothing to answer" | 48 hours passed. Send a new order or offer. |
 | "has reached the supplier already: tell them in your conversation with them" | It is too late to change the address in the order. Write to them. |
 | "you said what came of P-7QX4KD already" | You, or someone in your business, has answered. The answer cannot be changed. |
-| "Idempotency-Key is 1 to 255 letters, digits, dashes and underscores" | **Draft the order** on the supplier's **Prices** page did not go through. Nothing was ordered. Order from **Their shop** in the chat with them. |
-| "✓ Sent to Bayo Rice Mills." (chat, after you typed an order) | Your words went to them as a message, not as an order. Order from **Their shop**, or type one item at a time without a comma. |
+| "✓ Sent to Bayo Rice Mills." (chat, after you typed an order) | Your words went to them as a message, because Taskiem did not read them as an order. Start with `order` and a number, or order from **Their shop**. |
 | "More than one supplier matches bags of rice" (chat) | Several of their items fit. Send it again with more of the item's name. |
 | "Suppliers and orders at Ada's Kitchen are kept by its owners and admins." (chat) | Your role cannot order. Ask an owner or an admin. |
 
