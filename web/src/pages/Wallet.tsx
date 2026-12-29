@@ -21,7 +21,7 @@ import { ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime
 import { naira } from "../lib/invoices";
 import { PIN_DIGITS } from "../lib/pin";
 import { periodFor, periodProblem, periodWords, type Period } from "../lib/money";
-import { txAmount, txExportName, txExportPath, txPath, txStatus, txSub, txTitle, type Movement, type MovementPage, type TxFilter } from "../lib/transactions";
+import { TX_ALL, WALLET_CHANNEL, txAmount, txExportName, txExportPath, txPath, txStatus, txSub, txTitle, type Movement, type MovementPage } from "../lib/transactions";
 import type { Balance, ReceiveMoney } from "../lib/receiveMoney";
 import { receiveHero } from "../lib/receiveMoney";
 import {
@@ -306,17 +306,16 @@ export function AddMoney({ number, bank, name }: { number: string; bank?: string
   );
 }
 
-const ALL: TxFilter = { period: "all", from: "", to: "", direction: "", status: "", channel: "", matched: "", q: "" };
-
 /** The latest movements, with See all (Transactions). */
-export function RecentMovements({ seeAll, count = 8 }: { seeAll: string; count?: number }) {
-  const list = useLoad(() => get<MovementPage>(txPath(ALL)), []);
+export function RecentMovements({ seeAll, count = 8, channel = "" }: { seeAll: string; count?: number; channel?: string }) {
+  const list = useLoad(() => get<MovementPage>(txPath({ ...TX_ALL, channel })), [channel]);
+  const all = channel ? `${seeAll}?period=all&channel=${encodeURIComponent(channel)}` : seeAll;
   const rows = list.data?.entries.slice(0, count);
   return (
     <section className="card" aria-labelledby="recent-h" data-testid="wallet-recent">
       <div className="card-head">
         <h2 id="recent-h">Latest movements</h2>
-        <Link to={seeAll} data-testid="wallet-see-all">
+        <Link to={all} data-testid="wallet-see-all">
           See all
         </Link>
       </div>
@@ -348,14 +347,15 @@ export function RecentMovements({ seeAll, count = 8 }: { seeAll: string; count?:
 }
 
 /** The statement: the dates, then a PDF to send or print, or a CSV. */
-export function StatementCard() {
+export function StatementCard({ channel = "" }: { channel?: string }) {
+  const of = { ...TX_ALL, channel };
   const month = useMemo(() => periodFor("month"), []);
   const [p, setP] = useState<Period>(month);
   const problem = periodProblem(p);
   return (
     <section className="card" aria-labelledby="statement-h" data-testid="wallet-statement">
       <h2 id="statement-h">Statement</h2>
-      <p className="hint">Every movement between two days: a PDF to send or print (a landlord, a visa), or a CSV for a spreadsheet.</p>
+      <p className="hint">{channel ? "Every movement of the wallet" : "Every movement"} between two days: a PDF to send or print (a landlord, a visa), or a CSV for a spreadsheet.</p>
       <div className="row statement-days">
         <Field label="From">
           <input type="date" value={p.from} max={p.to || undefined} onChange={(e) => setP({ ...p, from: e.target.value })} data-testid="statement-from" />
@@ -372,10 +372,10 @@ export function StatementCard() {
         <>
           <p className="hint">{periodWords(p)}</p>
           <div className="toolbar">
-            <a className="button primary" href={apiHref(txExportPath(ALL, p, "pdf"))} download={txExportName(p, "pdf")} data-testid="statement-pdf">
+            <a className="button primary" href={apiHref(txExportPath(of, p, "pdf"))} download={txExportName(p, "pdf")} data-testid="statement-pdf">
               PDF statement
             </a>
-            <a className="button" href={apiHref(txExportPath(ALL, p, "csv"))} download={txExportName(p, "csv")} data-testid="statement-csv">
+            <a className="button" href={apiHref(txExportPath(of, p, "csv"))} download={txExportName(p, "csv")} data-testid="statement-csv">
               CSV spreadsheet
             </a>
           </div>
@@ -386,7 +386,7 @@ export function StatementCard() {
 }
 
 /** Send, Withdraw, Bills: the page's actions under the hero. */
-function WalletActions({ send, withdraw, onBills, onAdd, adding }: { send: string; withdraw: string; onBills: (r: DOMRect) => void; onAdd?: () => void; adding?: boolean }) {
+function WalletActions({ send, withdraw, onBills, onAdd, adding }: { send?: string; withdraw?: string; onBills?: (r: DOMRect) => void; onAdd?: () => void; adding?: boolean }) {
   return (
     <div className="toolbar wallet-actions" data-testid="wallet-actions">
       {onAdd && (
@@ -394,15 +394,21 @@ function WalletActions({ send, withdraw, onBills, onAdd, adding }: { send: strin
           <Icon name="plus" /> Add money
         </button>
       )}
-      <Link className={`button${onAdd ? "" : " primary"}`} to={send} data-testid="wallet-send">
-        <Icon name="send" /> Send
-      </Link>
-      <Link className="button" to={withdraw} data-testid="wallet-withdraw">
-        <Icon name="money" /> Withdraw
-      </Link>
-      <button type="button" onClick={(e) => onBills(e.currentTarget.getBoundingClientRect())} data-testid="wallet-bills">
-        <Icon name="phone" /> Airtime and bills
-      </button>
+      {send && (
+        <Link className={`button${onAdd ? "" : " primary"}`} to={send} data-testid="wallet-send">
+          <Icon name="send" /> Send
+        </Link>
+      )}
+      {withdraw && (
+        <Link className="button" to={withdraw} data-testid="wallet-withdraw">
+          <Icon name="money" /> Withdraw
+        </Link>
+      )}
+      {onBills && (
+        <button type="button" onClick={(e) => onBills(e.currentTarget.getBoundingClientRect())} data-testid="wallet-bills">
+          <Icon name="phone" /> Airtime and bills
+        </button>
+      )}
     </div>
   );
 }
@@ -843,7 +849,7 @@ export function YouPayLimitPage() {
 /** /money/wallet: the business's Taskiem wallet (receive money with
  * Taskiem), on the same page as a person's. */
 export function BusinessWalletPage() {
-  const { me } = useAuth();
+  const { me, can } = useAuth();
   const navigate = useNavigate();
   const r = useLoad(() => get<ReceiveMoney>("/v1/settings/receive-money"), []);
   const on = !!r.data?.on;
@@ -883,10 +889,10 @@ export function BusinessWalletPage() {
             bank={acct?.bank_name}
             name={acct?.account_name}
           />
-          <WalletActions send={pageLink("/payments")} withdraw="/settings/payments#withdraw" onBills={setBills} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
+          <WalletActions send={can("money.pay") ? pageLink("/payments") : undefined} withdraw={can("run.start") ? "/settings/payments#withdraw" : undefined} onBills={can("money.pay") ? setBills : undefined} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
           {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
-          <RecentMovements seeAll="/money/transactions" />
-          <StatementCard />
+          <RecentMovements seeAll="/money/transactions" channel={WALLET_CHANNEL} />
+          <StatementCard channel={WALLET_CHANNEL} />
           <p className="hint">
             <button type="button" className="link" onClick={() => navigate("/settings/payments#withdraw")}>
               Where withdrawals go, and who approves them

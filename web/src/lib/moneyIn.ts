@@ -28,11 +28,16 @@ export interface QuickWords {
 }
 
 export interface MoneyReasons {
+  /** Of one payment (?entry=): whether Taskiem knows who paid. */
+  payer?: boolean;
   reasons: MoneyReason[] | null;
   words: QuickWords[] | null;
 }
 
 export const REASONS_PATH = "/v1/money/reasons";
+
+/** The reasons one payment can be, or any money. */
+export const reasonsPath = (entry?: string) => (entry ? `${REASONS_PATH}?entry=${encodeURIComponent(entry)}` : REASONS_PATH);
 
 /** Other, as the server words it. */
 export const OTHER_REASON: MoneyReason = { reason: "other", label: "Other", meaning: "Anything else, in your own words; counted as other income", account: "Other income" };
@@ -64,6 +69,12 @@ export function fixedReasons(list: MoneyReason[] | null | undefined): MoneyReaso
   const from = list && list.length ? list : REASONS.filter((r) => r.reason !== "settlement");
   return from.filter((r) => r.reason !== "other");
 }
+
+/** What cash entered by hand can be: not a payout of sales, nor money sent by mistake. */
+export const cashReasons = (r: MoneyReasons | undefined): MoneyReasons | undefined => ({
+  words: r?.words ?? [],
+  reasons: (r?.reasons?.length ? r.reasons : REASONS).filter((x) => x.reason !== "settlement" && x.reason !== "not_ours"),
+});
 
 /** Other as the list words it. */
 export function otherReason(list: MoneyReason[] | null | undefined): MoneyReason {
@@ -215,11 +226,14 @@ export interface ToSendBack extends MoneyExplanation {
   offered_payout?: string;
 }
 
-/** What To match says once money is explained. */
-export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason" | "sale" | "rule">): string {
+/** What To match says once money is explained. leftKobo: what was left of
+ * the payment before; a part of it leaves the rest in To match. */
+export function explainedLine(x: Pick<MoneyExplanation, "amount_kobo" | "what_it_was" | "reason" | "sale" | "rule">, leftKobo?: number | null): string {
+  const rest = (leftKobo ?? 0) - x.amount_kobo;
+  const gone = rest > 0 ? `The other ${naira(rest)} stays in To match.` : "It has left To match.";
   if (x.rule) return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. Money from this payer will be marked the same way from now on; stop it in Money settings. Undo this one on the transaction's page.`;
-  if (x.sale) return `${naira(x.amount_kobo)} recorded as sale ${x.sale.reference} (${x.sale.items}): the stock went down. It has left To match. Undo it on the transaction's page.`;
-  const where = x.reason === "not_ours" ? "It is listed under To send back until you send it back." : "It has left To match.";
+  if (x.sale) return `${naira(x.amount_kobo)} recorded as sale ${x.sale.reference} (${x.sale.items}): the stock went down. ${gone} Undo it on the transaction's page.`;
+  const where = x.reason === "not_ours" ? `It is listed under To send back until you send it back.${rest > 0 ? ` ${gone}` : ""}` : gone;
   return `${naira(x.amount_kobo)} marked as ${x.what_it_was}. ${where} Undo it on the transaction's page.`;
 }
 

@@ -95,12 +95,20 @@ export function Approvals() {
               </dl>
             )}
             <div className="approval-actions">
-              <button className="danger" onClick={() => setDeciding({ a, decision: "rejected" })}>
-                Reject
-              </button>
-              <button className="primary" onClick={() => setDeciding({ a, decision: "approved" })}>
-                Approve
-              </button>
+              {a.not_yours ? (
+                <span className="hint" data-testid="not-yours">
+                  {a.not_yours}
+                </span>
+              ) : (
+                <>
+                  <button className="danger" onClick={() => setDeciding({ a, decision: "rejected" })}>
+                    Reject
+                  </button>
+                  <button className="primary" onClick={() => setDeciding({ a, decision: "approved" })}>
+                    Approve
+                  </button>
+                </>
+              )}
               <span className="grow" />
               <span className="hint">
                 {a.role && `For the ${a.role} role`}

@@ -388,6 +388,11 @@ type Imported struct {
 	OutLines int       `json:"out_lines"`
 	InKobo   int64     `json:"in_kobo"`
 	OutKobo  int64     `json:"out_kobo"`
+	// AlsoIn is another account whose statement has AlsoLines of these
+	// lines already (half of them or more): the same account under two
+	// names, most likely, and then counted twice.
+	AlsoIn    string `json:"also_in,omitempty"`
+	AlsoLines int    `json:"also_lines,omitempty"`
 }
 
 // ImportStatement adds a statement's lines to the log as statement
@@ -414,7 +419,7 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 			d := ln.Date
 			e := Entry{Direction: dir, Kind: "statement", Status: "settled", Channel: channel, Reference: ln.Reference, AmountKobo: &amount,
 				OccurredAt: &d, Source: "upload", Description: ln.Description, EnteredBy: by, UploadID: &out.UploadID}
-			if e.Reference == "" {
+			if e.words = e.Reference == ""; e.words {
 				// The key needs something: the line's own words.
 				e.Reference = clip(ln.Description, 200)
 			}
@@ -425,6 +430,9 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 		}
 		plan, err := l.pair(ctx, tx, tenant, channel, entries)
 		if err != nil {
+			return err
+		}
+		if out.AlsoIn, out.AlsoLines, err = alsoIn(ctx, tx, tenant, channel, entries, plan); err != nil {
 			return err
 		}
 		for i, e := range entries {
@@ -460,6 +468,46 @@ func (l *Log) ImportStatement(ctx context.Context, tenant uuid.UUID, channel, by
 		return err
 	})
 	return out, err
+}
+
+// alsoIn is the other account whose uploaded statements have half or more
+// of the new lines: the day, the way, the amount and the reference alike.
+func alsoIn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string, entries []Entry, plan []linePlan) (string, int, error) {
+	var days, ways, refs []string
+	var amounts []int64
+	for i, e := range entries {
+		if !plan[i].skip {
+			days, ways = append(days, e.OccurredAt.Format("2006-01-02")), append(ways, e.Direction)
+			amounts, refs = append(amounts, *e.AmountKobo), append(refs, e.Reference)
+		}
+	}
+	if len(days) == 0 {
+		return "", 0, nil
+	}
+	var other string
+	var n int
+	err := tx.QueryRow(ctx, `SELECT e.channel, count(DISTINCT x.n)::int FROM unnest($3::text[], $4::text[], $5::bigint[], $6::text[]) WITH ORDINALITY AS x (day, way, amount, ref, n)
+		JOIN money_entries e ON e.tenant_id = $1 AND e.source = 'upload' AND e.channel <> $2 AND e.direction = x.way AND e.amount_kobo = x.amount AND e.reference = x.ref
+		 AND to_char(e.occurred_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM-DD') = x.day
+		WHERE NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id AND c.status = 'reversed')
+		GROUP BY e.channel ORDER BY 2 DESC, 1 LIMIT 1`, tenant, channel, days, ways, amounts, refs).Scan(&other, &n)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && n*2 < len(days) {
+		return "", 0, nil
+	}
+	return other, n, err
+}
+
+// Ahead lists the lines dated after now's day: a slip, or the day and the
+// month read the wrong way round.
+func Ahead(lines []Line, now time.Time) []Problem {
+	today := now.In(lagos).Format("2006-01-02")
+	var out []Problem
+	for _, l := range lines {
+		if d := l.Date.Format("2006-01-02"); d > today && len(out) < 20 {
+			out = append(out, Problem{Row: l.Row, Why: "the day " + d + " has not come yet; the day comes before the month"})
+		}
+	}
+	return out
 }
 
 // StatementColumns is the columns last used for a channel's statements
@@ -543,7 +591,7 @@ func (l *Log) EnterTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by strin
 	if in.When.IsZero() {
 		in.When = l.now()
 	}
-	if in.When.After(l.now().Add(24 * time.Hour)) {
+	if in.When.In(lagos).Format("2006-01-02") > l.now().In(lagos).Format("2006-01-02") {
 		return uuid.Nil, false, fmt.Errorf("%w: the date is in the future", ErrInvalid)
 	}
 	ref := in.Key

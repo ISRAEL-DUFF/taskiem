@@ -217,7 +217,7 @@ function MergeModal({
       >
         <Field
           label="Into"
-          hint={`All spending under ${label.name}, past and to come, shows under the label you choose. ${label.name} is not offered again.`}
+          hint={`All spending under ${label.name}, past and to come, shows under the label you choose. ${label.name} is not offered again. This cannot be undone.`}
         >
           <select value={into} onChange={(e) => setInto(e.target.value)}>
             {others.map((l) => (

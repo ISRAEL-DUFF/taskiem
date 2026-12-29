@@ -26,6 +26,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
@@ -538,6 +539,16 @@ func Close(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, status string, 
 	if len(note) > 500 {
 		return Leak{}, fmt.Errorf("%w: the note is at most 500 characters", ErrInvalid)
 	}
+	if recoveredKobo != nil {
+		var amount int64
+		err := tx.QueryRow(ctx, `SELECT amount_kobo FROM money_leaks WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&amount)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Leak{}, err
+		}
+		if err == nil && amount > 0 && *recoveredKobo > amount {
+			return Leak{}, fmt.Errorf("%w: the leak was %s, so no more than that was recovered", ErrInvalid, invoicing.Naira(amount))
+		}
+	}
 	l, err := change(ctx, tx, tenant, id, func() (string, []any) {
 		return `status = $3, recovered_kobo = $4, note = NULLIF($5, ''), closed_at = $6, closed_by = $7`, []any{status, recoveredKobo, note, now, by}
 	})
@@ -659,6 +670,16 @@ func FeeRates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]FeeRate, erro
 		out = []FeeRate{}
 	}
 	return out, err
+}
+
+// RemoveFeeRate takes the fee agreed for a connection away: its fees are
+// no longer checked, and its open leaks of fees close at the next look.
+func RemoveFeeRate(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, channel string) error {
+	tag, err := tx.Exec(ctx, `DELETE FROM money_fee_rates WHERE tenant_id = $1 AND channel = $2`, tenant, channel)
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
 }
 
 // SetFeeRate sets the fee agreed for a connection.

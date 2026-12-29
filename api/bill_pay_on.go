@@ -222,7 +222,7 @@ func (s *Server) ensureBillPayTx(r *http.Request, tx pgx.Tx, ch billPayChange, a
 		if fourEyes, err = publishNeedsApproval(ctx, tx, g, nil); err != nil {
 			return have, false, err
 		}
-		made, _, err := s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Pay bills from linked suppliers", Template: payLinkedBillTemplate, What: "how bills are paid"},
+		made, _, err := s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Pay bills from linked suppliers", Template: payLinkedBillTemplate, What: "how bills are paid", Kept: true},
 			doc, have.WorkflowID, fourEyes)
 		if err != nil {
 			return have, false, err

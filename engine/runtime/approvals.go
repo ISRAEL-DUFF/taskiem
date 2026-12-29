@@ -280,7 +280,7 @@ func (s *Store) vote(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v 
 			if kept {
 				return fmt.Errorf("you asked for this, so another owner approves it: %w", ErrNotAllowed)
 			}
-			return fmt.Errorf("the maker of a run or workflow cannot approve it, nor can someone acting for them: %w", ErrNotAllowed)
+			return fmt.Errorf("you asked for this, or made the steps it runs, so someone else must decide it: %w", ErrNotAllowed)
 		}
 	}
 	// One voice per person per level, whether they vote or someone votes

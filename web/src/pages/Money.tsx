@@ -5,7 +5,7 @@ import { ReceiveMoneyCard } from "./ReceiveMoney";
 import { SavedFill } from "./SavedFill";
 import { useConfirm } from "./ConfirmSheet";
 import { Link, NavLink, Navigate, useLocation, useSearchParams } from "react-router-dom";
-import { ApiError, get, post, postOnce, put } from "../api";
+import { ApiError, del, get, post, postOnce, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { Icon } from "../icons";
@@ -13,9 +13,11 @@ import { MoneyBars, MoneyMoved, MoneySources, MoneyTerminals } from "./MoneyPart
 import { LastPayoutLine } from "./MoneyPayouts";
 import { LastTerminalDayLine } from "./MoneyTerminals";
 import { SpendingCard } from "./MoneySpending";
+import { LabelPick, useLabels } from "./TreatLine";
 import { MoneyInByKind, ReasonPicker, useReasons } from "./MoneyIn";
-import { explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
-import { transactionsLink } from "../lib/transactions";
+import { cashReasons, explainProblem, explainRequest, kindLink, newExplainForm, refusedPlainly, type CountedTwice, type ExplainForm, type MoneyExplanation, type ToSendBack } from "../lib/moneyIn";
+import { TX_ALL, transactionsLink, txPath, type MovementPage } from "../lib/transactions";
+import { labelChoices } from "../lib/treat";
 import { UNMATCHED_PATH, channelWords, dateLabel, naira, newRequestKey, plainMessage, type UnmatchedMoney } from "../lib/invoices";
 import {
   CLOSE_CHOICES,
@@ -32,11 +34,14 @@ import {
   STATEMENTS_PATH,
   WAITING_PATH,
   addedLine,
+  alsoInLine,
+  askAgainPath,
   bpToPercent,
   collectedForLine,
   riderDayLine,
   channelProblem,
   closeProblem,
+  closeUndoable,
   closeRequest,
   closedLine,
   columnsForm,
@@ -76,6 +81,7 @@ import {
   onlyOptionalMissing,
   removeStatementPath,
   takenOutLine,
+  today,
   uploadWords,
   type StatementUpload,
   rateWords,
@@ -149,9 +155,10 @@ export function MoneyTabs() {
 function useKnownChannels(): string[] {
   const rates = useLoad(() => get<{ fee_rates: FeeRate[] | null }>(FEE_RATES_PATH).catch(() => ({ fee_rates: [] })), []);
   const waiting = useLoad(() => get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })), []);
+  const moved = useLoad(() => get<MovementPage>(txPath(TX_ALL)).catch(() => undefined), []);
   return useMemo(
-    () => knownChannels((rates.data?.fee_rates ?? []).map((r) => r.channel), (waiting.data?.payments ?? []).map((p) => p.channel)),
-    [rates.data, waiting.data],
+    () => knownChannels((rates.data?.fee_rates ?? []).map((r) => r.channel), (waiting.data?.payments ?? []).map((p) => p.channel), moved.data?.channels ?? []),
+    [rates.data, waiting.data, moved.data],
   );
 }
 
@@ -598,7 +605,7 @@ function LeakCard({
   const s = leakStatus(l.status);
   const open = l.status === "open";
   const kind = leakKindWords(l.kind);
-  const problem = closeProblem(form) || (asking && !dontKnow ? explainProblem(what, 0, false).replace("Choose what the money was.", "Say what the money was, or choose I don't know yet.") || null : null);
+  const problem = closeProblem(form, l.amount_kobo) || (asking && !dontKnow ? explainProblem(what, 0, false).replace("Choose what the money was.", "Say what the money was, or choose I don't know yet.") || null : null);
   // Whom a leak can be given to: the members listed, else the signed-in person.
   const choices = people.length > 0 ? people.map((m) => ({ id: m.user_id, name: m.name || m.email })) : me ? [me] : [];
   if (l.assigned_to && !choices.some((c) => c.id === l.assigned_to)) choices.push({ id: l.assigned_to, name: whoWords(l.assigned_to, names, me?.id) });
@@ -651,6 +658,23 @@ function LeakCard({
           </>
         )}
       </dl>
+      {manage && closeUndoable(l) && (
+        <div className="toolbar">
+          <button
+            type="button"
+            disabled={act.busy}
+            data-testid="leak-undo"
+            onClick={() =>
+              void act.run(async () => {
+                await plainly(post(leakPath(l.id, "reopen"), {}));
+                onDone(`${kind} is open again.`);
+              }, false)
+            }
+          >
+            Undo: open it again
+          </button>
+        </div>
+      )}
       {manage && open && (
         <div className="leak-actions">
           <form
@@ -804,6 +828,7 @@ export function MoneyStatements() {
   const [cols, setCols] = useState<ColumnsForm | null>(null);
   const [refusal, setRefusal] = useState<StatementRefusal | null>(null);
   const [said, setSaid] = useState("");
+  const [twice, setTwice] = useState("");
   const [tried, setTried] = useState(false);
   const act = useAction();
   const fileProblem = !file ? "Choose the statement file." : file.size > MAX_STATEMENT_BYTES ? "The file is larger than 5 MB; upload it in parts." : null;
@@ -833,6 +858,7 @@ export function MoneyStatements() {
   const uploads = useLoad(() => get<{ statements: StatementUpload[] | null }>(STATEMENTS_PATH).catch(() => ({ statements: [] })), []);
   const done = (r: StatementAdded) => {
     setSaid(addedLine(r));
+    setTwice(alsoInLine(r));
     uploads.reload();
     if (r.waiting) waiting.reload();
     setCols(null);
@@ -846,6 +872,7 @@ export function MoneyStatements() {
     act.run(async () => {
       if (!file) return;
       setSaid("");
+      setTwice("");
       setRefusal(null);
       const text = await file.text();
       try {
@@ -893,6 +920,7 @@ export function MoneyStatements() {
       <MoneyTabs />
       <div role="status" data-testid="statement-status">
         {said && <div className="notice">{said}</div>}
+        {twice && <div className="warning">{twice}</div>}
       </div>
       <WaitingLines lines={waiting.data?.lines ?? []} reload={waiting.reload} />
       <form
@@ -987,6 +1015,7 @@ export function MoneyStatements() {
         list={uploads.data?.statements ?? []}
         onTakenOut={(line) => {
           setSaid(line);
+          setTwice("");
           uploads.reload();
           waiting.reload();
         }}
@@ -1031,10 +1060,19 @@ function Uploads({ list, onTakenOut }: { list: StatementUpload[]; onTakenOut: (l
 /** Statement lines that may be a transfer someone entered by hand in chat ("Ada paid 2,000 transfer"): each waits for Same money or Different money. */
 function WaitingLines({ lines, reload }: { lines: WaitingLine[]; reload: () => void }) {
   const act = useAction();
-  if (lines.length === 0) return null;
-  const decide = (id: string, entry: string | null) =>
+  // The last answer, to take back at once: a wrong press counts money twice, or not at all.
+  const [last, setLast] = useState<{ entry: string; said: string } | null>(null);
+  if (lines.length === 0 && !last) return null;
+  const decide = (l: WaitingLine, entry: string | null) =>
     act.run(async () => {
-      await plainly(post(waitingPath(id), waitingDecision(entry)));
+      const r = await plainly(post<{ entry_id: string }>(waitingPath(l.id), waitingDecision(entry)));
+      setLast({ entry: r.entry_id, said: `${naira(l.amount_kobo)} on ${dateLabel(l.occurred_at)} is ${entry ? "the same money: counted once." : "different money: added."}` });
+      reload();
+    }, false);
+  const takeBack = (entry: string) =>
+    act.run(async () => {
+      await plainly(post(askAgainPath(entry), {}));
+      setLast(null);
       reload();
     }, false);
   return (
@@ -1043,6 +1081,16 @@ function WaitingLines({ lines, reload }: { lines: WaitingLine[]; reload: () => v
       <p className="hint">
         These lines of your statement may be money someone already recorded by hand. Same money counts it once; Different money adds it as new money.
       </p>
+      <div role="status">
+        {last && (
+          <div className="notice row" data-testid="waiting-said">
+            <span>{last.said}</span>
+            <button type="button" className="small" disabled={act.busy} onClick={() => void takeBack(last.entry)}>
+              Undo
+            </button>
+          </div>
+        )}
+      </div>
       <ErrorBox error={act.error} />
       <Items label="Transfers to confirm">
         {lines.map((l) => (
@@ -1050,18 +1098,19 @@ function WaitingLines({ lines, reload }: { lines: WaitingLine[]; reload: () => v
             key={l.id}
             icon="money"
             tone="warn"
-            title={`${naira(l.amount_kobo)} on ${dateLabel(l.occurred_at)}`}
+            title={`${naira(l.amount_kobo)} ${l.direction === "out" ? "out" : "in"} on ${dateLabel(l.occurred_at)}`}
             side={<span className="hint">{l.channel}</span>}
             sub={<span className="sub">{l.description || "No description"}</span>}
             testid="waiting-line"
           >
             {l.candidates.map((c) => (
-              <button key={c.entry_id} type="button" disabled={act.busy} onClick={() => void decide(l.id, c.entry_id)}>
+              <button key={c.entry_id} type="button" disabled={act.busy} onClick={() => void decide(l, c.entry_id)}>
                 Same money: {naira(c.amount_kobo)} on {dateLabel(c.occurred_at)}
                 {c.description ? `, ${c.description}` : ""}
+                {c.channel && c.channel !== l.channel ? `, written down as ${c.channel}` : ""}
               </button>
             ))}
-            <button type="button" disabled={act.busy} onClick={() => void decide(l.id, null)}>
+            <button type="button" disabled={act.busy} onClick={() => void decide(l, null)}>
               Different money
             </button>
           </Row>
@@ -1082,6 +1131,8 @@ export function MoneyEntries() {
   // Money taken out because it was wrong comes back here to be put right.
   const again = (useLocation().state as { again?: EntryForm } | null)?.again;
   const [form, setForm] = useState<EntryForm>(() => again ?? emptyEntry());
+  const reasons = useReasons();
+  const labels = useLabels(manage);
   const [added, setAdded] = useState("");
   // One key per form: sending it again (a double click, a retry) adds nothing twice.
   const [key, setKey] = useState(newRequestKey);
@@ -1145,10 +1196,23 @@ export function MoneyEntries() {
             <input inputMode="decimal" value={form.amount} onChange={(e) => set({ amount: e.target.value })} placeholder="12000" />
           </Field>
           <Field label="Date">
-            <input type="date" value={form.date} onChange={(e) => set({ date: e.target.value })} />
+            <input type="date" max={today()} value={form.date} onChange={(e) => set({ date: e.target.value })} />
           </Field>
         </div>
-        <Field label="Description" hint="What it was for: diesel for the generator, the day's cash sales.">
+        {form.kind === "cash_in" && (
+          <>
+            <p className="hint">Leave out sales at the counter and orders paid in cash: they are counted already.</p>
+            <ErrorBox error={reasons.error} />
+            <ReasonPicker
+              reasons={cashReasons(reasons.data)}
+              form={form.was}
+              legend="What was the cash?"
+              onChange={(was) => set({ was, toMatch: false })}
+              unknown={{ checked: form.toMatch, onPick: () => set({ toMatch: true }), label: "A payment for an invoice or an order", meaning: "It waits in To match, where you match it" }}
+            />
+          </>
+        )}
+        <Field label="Description" hint={form.kind === "cash_in" ? "Such as: Mama Bisi, for change in the till." : "What it was for: diesel for the generator, the driver's fare."}>
           <input value={form.description} maxLength={ENTRY_LIMITS.description} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         {form.kind === "expense" && (
@@ -1156,11 +1220,9 @@ export function MoneyEntries() {
             <Field label="Vendor (optional)" hint="Who was paid.">
               <input value={form.vendor} maxLength={ENTRY_LIMITS.vendor} onChange={(e) => set({ vendor: e.target.value })} />
             </Field>
-            <Field label="Category (optional)" hint="Such as fuel, rent or supplies.">
-              <input value={form.category} maxLength={ENTRY_LIMITS.category} onChange={(e) => set({ category: e.target.value })} />
-            </Field>
           </div>
         )}
+        {form.kind === "expense" && <LabelPick item={form.description.trim() || "it"} value={form.category} picks={labelChoices(labels.data, undefined)} onChange={(category) => set({ category })} />}
         <Field label="Account (optional)" hint="Where the money moved. Leave it empty for cash; or name an account, such as gtbank/current.">
           <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} onChange={(e) => set({ channel: e.target.value })} placeholder="cash" />
         </Field>
@@ -1192,8 +1254,19 @@ export function MoneyFees() {
   const set = (patch: Partial<FeeForm>) => setForm((f) => ({ ...f, ...patch }));
   const problem = feeProblem(form);
   const list = rates.data ? (rates.data.fee_rates ?? []) : undefined;
+  const { confirm, node } = useConfirm();
+  const remove = async (r: FeeRate) =>
+    (await confirm({ title: "Remove this fee?", body: `Fees on ${r.channel} are no longer checked against it. You can add it again.`, ok: "Remove", cancel: "Keep it" })) &&
+    act.run(async () => {
+      await plainly(del(`${FEE_RATES_PATH}?channel=${encodeURIComponent(r.channel)}`));
+      setSaid(`Fee for ${r.channel} removed.`);
+      setForm(emptyFee());
+      setEditing(false);
+      rates.reload();
+    }, false);
   return (
     <>
+      {node}
       <PageHeader title="Fees" description="The fee you agreed with each payments connection: a percent of the amount, a flat fee, or both, up to a cap." />
       <MoneyTabs />
       <p className="notice">A fee above the agreed rate becomes a leak, so you can claim the difference back.</p>
@@ -1230,6 +1303,16 @@ export function MoneyFees() {
                   {r.cap_kobo !== undefined && r.cap_kobo !== null ? naira(r.cap_kobo) : <span className="hint">None</span>}
                 </td>
                 <td data-label="">
+                  {manage && (
+                    <button
+                      type="button"
+                      disabled={act.busy}
+                      aria-label={`Remove the fee for ${r.channel}`}
+                      onClick={() => void remove(r)}
+                    >
+                      Remove
+                    </button>
+                  )}{" "}
                   {manage && (
                     <button
                       type="button"
@@ -1273,6 +1356,11 @@ export function MoneyFees() {
             <input value={form.channel} list={listId} autoComplete="off" spellCheck={false} readOnly={editing} onChange={(e) => set({ channel: e.target.value })} placeholder="paystack/main" />
           </Field>
           <Channels id={listId} list={channels} />
+          {!editing && !channelProblem(form.channel) && channels.length > 0 && !channels.includes(form.channel.trim()) && (
+            <p className="warning" role="note" data-testid="fee-unknown">
+              No money has come through {form.channel.trim()} yet. Check the spelling: a fee for a name Taskiem does not know checks nothing.
+            </p>
+          )}
           <div className="row">
             <Field label="Percent of the amount" hint="Such as 1.5.">
               <input inputMode="decimal" value={form.percent} onChange={(e) => set({ percent: e.target.value })} />

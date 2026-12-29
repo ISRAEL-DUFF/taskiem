@@ -41,7 +41,7 @@ func (l *Log) UndoEnteredTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.U
 		return uuid.Nil, fmt.Errorf("%w: only money a person entered is undone; money the bank reported stays", ErrNotUndoable)
 	}
 	var later bool
-	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries WHERE tenant_id = $1 AND corrects = $2)`, tenant, entry).Scan(&later); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT NOT `+asEntered+` FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, entry).Scan(&later); err != nil {
 		return uuid.Nil, err
 	}
 	if later {
@@ -84,7 +84,7 @@ func (l *Log) UndoEnteredTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.U
 // counting for nothing but what someone said it was. What a sale, an
 // order, a delivery or a supplier's order wrote is undone there.
 const removableSQL = `e.corrects IS NULL AND (e.source = 'entered' AND e.kind IN ('cash', 'expense') AND starts_with(e.reference, 'entered:') OR e.source = 'upload' AND e.kind = 'statement')
-	AND NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = e.tenant_id AND c.corrects = e.id)
+	AND ` + asEntered + `
 	AND NOT EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)
 	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons r WHERE r.entry_id = e.id AND r.sent_back_at IS NOT NULL)
 	AND taskiem_money_entry_counted(e.id) = COALESCE((SELECT sum(r.amount_kobo) FROM money_entry_reasons r WHERE r.entry_id = e.id AND r.undoes IS NULL
@@ -129,7 +129,7 @@ func (l *Log) RemoveTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, 
 func (l *Log) whyNotRemovable(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) error {
 	var source, reference string
 	var later, counted bool
-	err := tx.QueryRow(ctx, `SELECT e.source, e.reference, e.corrects IS NOT NULL OR EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id),
+	err := tx.QueryRow(ctx, `SELECT e.source, e.reference, e.corrects IS NOT NULL OR NOT `+asEntered+`,
 			taskiem_money_entry_counted(e.id) > 0 OR EXISTS (SELECT 1 FROM money_entry_customers c WHERE c.entry_id = e.id)
 		FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, entry).Scan(&source, &reference, &later, &counted)
 	switch {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -45,6 +46,13 @@ type approvalItem struct {
 	// FirstPayment: the subject names a bank account this business has not
 	// paid before (prod only; docs/money-log.md#accounts-paid).
 	FirstPayment bool `json:"first_payment,omitempty"`
+	// NotYours says why the caller cannot decide it, though it is listed
+	// for their role: they asked for it, or made what it runs. "" when they
+	// can.
+	NotYours string `json:"not_yours,omitempty"`
+	// maker: the caller asked for it or made what it runs, so whether they
+	// can decide it is asked (CheckVote).
+	maker bool
 }
 
 // listApprovals is the caller's inbox: open approvals for a role they hold
@@ -88,6 +96,16 @@ func (s *Server) listApprovals(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for i, a := range out {
+		if !a.maker {
+			continue
+		}
+		err := s.Store.CheckVote(r.Context(), runtime.RunRef{ID: a.RunID, TenantID: p.TenantID}, a.StepID,
+			runtime.Vote{UserID: p.UserID, Roles: p.Roles, Decision: "approved", Channel: "web"})
+		if errors.Is(err, runtime.ErrNotAllowed) {
+			out[i].NotYours = upperFirst(strings.TrimSuffix(err.Error(), ": "+runtime.ErrNotAllowed.Error()))
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"approvals": nonNil(out)})
 }
@@ -179,7 +197,9 @@ func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Princi
 			     AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 			     AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner')) ORDER BY g.created_at LIMIT 1) END,
 			COALESCE((a.constraints->>'forbid_sole_approver')::boolean, false) = false AND taskiem_sole_approver(a.role, $2),
-			a.requested_at, a.timeout_at, a.subject, ($3 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
+			a.requested_at, a.timeout_at, a.subject, ($3 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`),
+			COALESCE($2::text IN (taskiem_actor_human(r.started_by), taskiem_actor_human(wv.created_by), taskiem_actor_human(wv.published_by::text))
+			  OR $2::text = ANY (wv.makers::text[]), false)
 		FROM approvals a JOIN runs r ON r.id = a.run_id JOIN workflows w ON w.id = r.workflow_id
 		JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
 		WHERE a.status = 'open' AND (a.role IS NULL OR a.role = ANY ($1) OR 'owner' = ANY ($1) OR ($3 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
@@ -203,7 +223,7 @@ func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Princi
 		var subj []byte
 		var shop bool
 		if err := rows.Scan(&it.RunID, &it.StepID, &it.StepName, &it.Workflow, &it.Environment, &it.Role, &it.Required, &it.Approvals,
-			&it.Level, &it.Levels, &it.StepUp, &it.Policy, &it.OnBehalfOf, &it.SoleApprover, &it.RequestedAt, &it.TimeoutAt, &subj, &shop); err != nil {
+			&it.Level, &it.Levels, &it.StepUp, &it.Policy, &it.OnBehalfOf, &it.SoleApprover, &it.RequestedAt, &it.TimeoutAt, &subj, &shop, &it.maker); err != nil {
 			return nil, nil, err
 		}
 		// A delegation needs approval.decide; a business role decides

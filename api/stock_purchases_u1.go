@@ -235,7 +235,55 @@ func (s *Server) addThing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"thing": t})
 }
 
-// patchThing is PATCH /v1/things/{id}: status (have, sold, broken, given,
+// removeThing is DELETE /v1/things/{id}: one added by hand by mistake. One
+// that came on an order or was sold with a price stays (409).
+func (s *Server) removeThing(w http.ResponseWriter, r *http.Request) {
+	id, err := idParam(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := stock.RemoveThingTx(r.Context(), tx, p.TenantID, id, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "thing.remove", id.String(), nil)
+	}); err != nil {
+		s.purchaseFail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// thingSuppliers is GET /v1/things/suppliers: the names of the business's
+// suppliers, for From whom, for everyone who may change Things we have
+// (the suppliers themselves, their numbers and accounts, stay with those
+// who manage them).
+func (s *Server) thingSuppliers(w http.ResponseWriter, r *http.Request) {
+	type row struct {
+		ID   uuid.UUID `json:"id"`
+		Name string    `json:"name"`
+	}
+	list := []row{}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT id, name FROM suppliers WHERE tenant_id = $1 AND retired_at IS NULL ORDER BY lower(name), id LIMIT 2000`, principalFrom(r.Context()).TenantID)
+		if err != nil {
+			return err
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[row])
+		if got != nil {
+			list = got
+		}
+		return err
+	}); err != nil {
+		s.purchaseFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"suppliers": list})
+}
+
+// patchThing is PATCH /v1/things/{id}: name, cost_kobo, received_at, status (have, sold, broken, given,
 // gone), serial, warranty_until, note, label_id (clear_label to take it
 // off), supplier_id (clear_supplier to take it off). Sold with sale_price_kobo (sale_paid_how cash or transfer) is
 // money in, "Sale of things we had": it needs invoice.manage too, and is

@@ -13,9 +13,11 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/alerts"
 	"github.com/israel-duff/taskiem/engine/leaks"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/spend"
 )
 
 // Leaks, statements, cash and expenses (decision 0045, T6; docs/leaks.md,
@@ -32,16 +34,19 @@ func (s *Server) moneyRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/money/leaks/{id}/reopen", s.reopenLeak) // chat_leaks.go
 	r.With(read).Get("/money/fee-rates", s.listFeeRates)
 	r.With(manage, s.tenantWide).Put("/money/fee-rates", s.putFeeRate)
+	r.With(manage, s.tenantWide).Delete("/money/fee-rates", s.deleteFeeRate)
 	r.With(read).Get("/money/statement-format", s.getStatementFormat)
 	r.With(manage, s.tenantWide).Post("/money/statements", s.uploadStatement)
 	r.With(read).Get("/money/statements", s.listStatements)
 	r.With(manage, s.tenantWide).Post("/money/statements/{id}/remove", s.removeStatement)
 	r.With(manage, s.tenantWide).Post("/money/entries/{id}/remove", s.removeMoney)
+	r.With(manage, s.tenantWide).Post("/money/entries/{id}/ask-again", s.askAgain)
 	r.With(read).Get("/money/statement-waiting", s.listStatementWaiting)
 	r.With(manage, s.tenantWide).Post("/money/statement-waiting/{id}", s.decideStatementLine)
 	r.With(read).Get("/money/entries", s.listMoneyEntries)
 	r.With(read).Get("/money/entries/{id}", s.getMoneyEntry)
 	r.With(manage, s.tenantWide).Post("/money/entries", s.enterMoney)
+	r.With(manage, s.tenantWide).Put("/money/entries/{id}/label", s.labelMoney)
 }
 
 func (s *Server) moneyLog() *moneylog.Log {
@@ -126,12 +131,27 @@ func (s *Server) assignLeak(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return leakErr(err)
 		}
+		if err := s.tellAssigned(r, tx, l, member); err != nil {
+			return err
+		}
 		return auditTx(r, tx, "money.leak_assigned", id.String(), map[string]any{"member": req.Member})
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, l)
+}
+
+// tellAssigned tells the person a leak is given to, in the bell and on the
+// chat they linked, unless they took it themselves.
+func (s *Server) tellAssigned(r *http.Request, tx pgx.Tx, l leaks.Leak, member uuid.UUID) error {
+	p := principalFrom(r.Context())
+	if member == uuid.Nil || p.UserID == member {
+		return nil
+	}
+	_, _, err := alerts.TellPeople(r.Context(), tx, p.TenantID, []uuid.UUID{member}, alerts.Alert{Kind: "leak_assigned", Dedup: l.ID.String() + ":" + uuid.NewString(),
+		Title: "A leak for you to follow up: " + leakTitle(l.Kind, l.AmountKobo), Body: l.Detail, Link: "/money/leaks"})
+	return err
 }
 
 func (s *Server) closeLeak(w http.ResponseWriter, r *http.Request) {
@@ -235,6 +255,22 @@ func (s *Server) putFeeRate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, req)
 }
 
+// deleteFeeRate serves DELETE /v1/money/fee-rates?channel=: the fee agreed
+// with a connection is no longer checked. Audited.
+func (s *Server) deleteFeeRate(w http.ResponseWriter, r *http.Request) {
+	channel := r.URL.Query().Get("channel")
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := leaks.RemoveFeeRate(r.Context(), tx, principalFrom(r.Context()).TenantID, channel); err != nil {
+			return leakErr(err)
+		}
+		return auditTx(r, tx, "money.fee_rate_removed", channel, nil)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) getStatementFormat(w http.ResponseWriter, r *http.Request) {
 	channel := r.URL.Query().Get("channel")
 	var cols moneylog.StatementFormat
@@ -287,13 +323,18 @@ func (s *Server) uploadStatement(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if ahead := moneylog.Ahead(lines, time.Now()); len(ahead) > 0 {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": "some lines are dated after today; nothing was added", "code": "statement_unreadable", "problems": ahead})
+		return
+	}
 	got, err := s.moneyLog().ImportStatement(r.Context(), p.TenantID, req.Channel, p.Actor(), cols, lines)
 	if err != nil {
 		s.fail(w, r, leakErr(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channel": req.Channel, "added": got.Added, "skipped": got.Skipped, "paired": got.Paired,
-		"waiting": got.Waiting, "columns": cols, "upload_id": got.UploadID, "in_lines": got.InLines, "out_lines": got.OutLines, "in_kobo": got.InKobo, "out_kobo": got.OutKobo})
+		"waiting": got.Waiting, "columns": cols, "upload_id": got.UploadID, "in_lines": got.InLines, "out_lines": got.OutLines, "in_kobo": got.InKobo, "out_kobo": got.OutKobo,
+		"also_in": got.AlsoIn, "also_lines": got.AlsoLines})
 }
 
 // listStatements serves GET /v1/money/statements: the statements uploaded
@@ -369,6 +410,71 @@ func (s *Server) removeMoney(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"entry_id": id, "removed": true})
 }
 
+// labelMoney serves PUT /v1/money/entries/{id}/label {label} or
+// {label_id}: what an expense was for, given or changed afterwards. The log
+// keeps what was written before. 409 for money that is not an expense, or
+// that no longer counts. Audited.
+func (s *Server) labelMoney(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var req struct {
+		LabelID *uuid.UUID `json:"label_id"`
+		Label   string     `json:"label"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	p := principalFrom(r.Context())
+	var l *spend.Label
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if l, err = expenseLabel(r, tx, "expense", req.LabelID, req.Label); err != nil {
+			return err
+		}
+		if l == nil {
+			return fmt.Errorf("%w: say the label", errBadRequest)
+		}
+		if err := s.moneyLog().LabelTx(r.Context(), tx, p.TenantID, id, l.ID, l.Name, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "money.labelled", id.String(), map[string]any{"label_id": l.ID})
+	}); err != nil {
+		s.fail(w, r, removeErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entry_id": id, "label_id": l.ID, "label": l.Name})
+}
+
+// askAgain serves POST /v1/money/entries/{id}/ask-again: a statement line
+// was said to be this money, or this line to be money of its own, and that
+// was wrong. The line waits again under GET /v1/money/statement-waiting.
+// 409 for any other money. Audited.
+func (s *Server) askAgain(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		// The money a line confirms is the one it was said to be.
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(corrects, id) FROM money_entries WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&id); err != nil {
+			return err
+		}
+		if err := s.moneyLog().AskAgainTx(r.Context(), tx, p.TenantID, id, p.Actor(), unsayMoney(r.Context(), tx, p)); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "money.statement_line_asked_again", id.String(), nil)
+	}); err != nil {
+		s.fail(w, r, removeErr(err))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entry_id": id, "waiting": true})
+}
+
 // unsayMoney undoes what someone said money was, before it is taken out.
 func unsayMoney(ctx context.Context, tx pgx.Tx, p *Principal) func(uuid.UUID) error {
 	return func(entry uuid.UUID) error {
@@ -442,6 +548,9 @@ func (s *Server) enterMoney(w http.ResponseWriter, r *http.Request) {
 		moneylog.Entered
 		OccurredAt string `json:"occurred_at"`
 		Label      string `json:"label"`
+		// Explain: what cash in was, when it is not for an invoice or an
+		// order. Without it the cash waits in To match.
+		Explain *matching.Explain `json:"explain"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -462,6 +571,13 @@ func (s *Server) enterMoney(w http.ResponseWriter, r *http.Request) {
 	var id uuid.UUID
 	var fresh bool
 	err := s.tx(r, func(tx pgx.Tx) error {
+		if req.Explain != nil && (req.Kind != "cash" || req.Direction != "in") {
+			return fmt.Errorf("%w: only cash in says what it was", errBadRequest)
+		}
+		// A category is a label of that name.
+		if req.Kind == "expense" && req.LabelID == nil && strings.TrimSpace(req.Label) == "" {
+			req.Label = req.Category
+		}
 		l, err := expenseLabel(r, tx, req.Kind, req.LabelID, req.Label)
 		if err != nil {
 			return err
@@ -471,8 +587,18 @@ func (s *Server) enterMoney(w http.ResponseWriter, r *http.Request) {
 			req.LabelID, req.Category = &l.ID, l.Name
 		}
 		id, fresh, err = s.moneyLog().EnterTx(r.Context(), tx, p.TenantID, p.Actor(), req.Entered)
-		return err
+		if err != nil || !fresh || req.Explain == nil {
+			return err
+		}
+		x, err := matching.ExplainTx(r.Context(), tx, p.TenantID, id, *req.Explain, p.Actor(), time.Now())
+		if err != nil {
+			return invoiceErr(err)
+		}
+		return auditExplained(r, tx, x)
 	})
+	if explainRefused(w, err) {
+		return
+	}
 	if err != nil {
 		s.fail(w, r, leakErr(err))
 		return

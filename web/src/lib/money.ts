@@ -8,7 +8,7 @@
 
 import { dateLabel, koboInput, naira, plainMessage, toKobo } from "./invoices";
 import type { MoneyBucket } from "./moneyChart";
-import type { InByKind } from "./moneyIn";
+import { explainProblem, explainRequest, newExplainForm, type ExplainBody, type ExplainForm, type InByKind } from "./moneyIn";
 
 export type LeakKind =
   | "unmatched"
@@ -99,6 +99,9 @@ export interface StatementAdded {
   out_lines?: number;
   in_kobo?: number;
   out_kobo?: number;
+  /** Another account that has also_lines of these lines already: most likely the same account under two names. */
+  also_in?: string;
+  also_lines?: number;
   columns: StatementColumns;
 }
 
@@ -135,12 +138,14 @@ export interface WaitingCandidate {
   occurred_at: string;
   description?: string;
   entered_by?: string;
+  channel?: string;
 }
 
 /** A statement line waiting for Same money or Different money (GET /v1/money/statement-waiting). */
 export interface WaitingLine {
   id: string;
   channel: string;
+  direction?: "in" | "out";
   occurred_at: string;
   amount_kobo: number;
   description?: string;
@@ -166,6 +171,10 @@ export const FEE_RATES_PATH = "/v1/money/fee-rates";
 export const STATEMENTS_PATH = "/v1/money/statements";
 export const ENTRIES_PATH = "/v1/money/entries";
 export const WAITING_PATH = "/v1/money/statement-waiting";
+/** Takes back Same money or Different money: the line waits again. */
+/** An expense's label, given or changed after (PUT). */
+export const entryLabelPath = (id: string) => `/v1/money/entries/${encodeURIComponent(id)}/label`;
+export const askAgainPath = (id: string) => `/v1/money/entries/${encodeURIComponent(id)}/ask-again`;
 export const waitingPath = (id: string) => `${WAITING_PATH}/${encodeURIComponent(id)}`;
 
 /** The decision for a waiting line: the transfer it is, or money of its own. */
@@ -260,6 +269,10 @@ export function reopenedLine(l: Pick<MoneyLeak, "status" | "reopened_at" | "reop
   return by ? `Reopened by ${by}` : "Reopened";
 }
 
+/** A person's close can be undone for 24 hours; one that closed by itself cannot. */
+export const closeUndoable = (l: Pick<MoneyLeak, "status" | "closed_at">, now = Date.now()): boolean =>
+  l.status !== "open" && l.status !== "resolved" && !!l.closed_at && now - Date.parse(l.closed_at) < 24 * 3600 * 1000;
+
 /** Close a leak, as the form holds it. */
 export interface CloseForm {
   status: CloseStatus | "";
@@ -278,12 +291,13 @@ export const CLOSE_CHOICES: { value: CloseStatus; label: string; help: string }[
 export const NOTE_LIMIT = 500;
 
 /** Why closing would be refused, or null. */
-export function closeProblem(f: CloseForm): string | null {
+export function closeProblem(f: CloseForm, leakKobo?: number): string | null {
   if (!f.status) return "Choose how it was closed.";
   if (f.status === "recovered") {
     const k = toKobo(f.recovered);
     if (k === undefined) return "Say how much was recovered.";
     if (!Number.isFinite(k) || k <= 0) return "The amount recovered is a number of naira, such as 25000 or 25000.50.";
+    if (leakKobo !== undefined && k > leakKobo) return `That is more than the ${naira(leakKobo)} this leak was.`;
   }
   if (f.note.trim().length > NOTE_LIMIT) return `The note is at most ${NOTE_LIMIT} characters.`;
   return null;
@@ -466,10 +480,16 @@ export function statementRefusal(status: number, body: Record<string, unknown> |
 
 const lines = (n: number) => `${n} ${n === 1 ? "line" : "lines"}`;
 
+/** What to look at when another account's statement has these lines already, or "". */
+export function alsoInLine(r: Pick<StatementAdded, "channel" | "also_in" | "also_lines">): string {
+  if (!r.also_in || !r.also_lines) return "";
+  return `${lines(r.also_lines)} of this file ${r.also_lines === 1 ? "is" : "are"} already under ${r.also_in}. If ${r.also_in} and ${r.channel} are one account, take this statement out below: its money is counted twice.`;
+}
+
 /** What an upload did, in words. */
 export function addedLine(r: Pick<StatementAdded, "added" | "skipped" | "paired" | "waiting" | "in_lines" | "out_lines" | "in_kobo" | "out_kobo">): string {
   let s = `Added ${lines(r.added)}, skipped ${r.skipped} already in the log.`;
-  if (r.paired) s += ` ${lines(r.paired)} confirmed ${r.paired === 1 ? "a transfer" : "transfers"} entered by hand.`;
+  if (r.paired) s += ` ${lines(r.paired)} confirmed money written down by hand.`;
   if (r.waiting) s += ` ${lines(r.waiting)} ${r.waiting === 1 ? "waits" : "wait"} for you below.`;
   // Read the wrong way round, a file shows it here.
   if (r.in_lines !== undefined && r.out_lines !== undefined)
@@ -495,6 +515,10 @@ export interface EntryForm {
   vendor: string;
   category: string;
   channel: string;
+  /** Cash in: what it was, when it is not for an invoice or an order. */
+  was: ExplainForm;
+  /** Cash in: it pays an invoice or an order, matched after in To match. */
+  toMatch: boolean;
 }
 
 /** Today in the browser's time zone as YYYY-MM-DD. */
@@ -503,12 +527,13 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-export const emptyEntry = (now = new Date()): EntryForm => ({ kind: "expense", amount: "", date: today(now), description: "", vendor: "", category: "", channel: "" });
+export const emptyEntry = (now = new Date()): EntryForm => ({ kind: "expense", amount: "", date: today(now), description: "", vendor: "", category: "", channel: "", was: newExplainForm(0), toMatch: false });
 
 /** Money taken out because it was wrong, as the form again, to put right. */
 export function entryAgain(m: { kind: string; direction: string; amount_kobo?: number; when: string; description?: string; vendor?: string; category?: string; channel?: string }): EntryForm | null {
   if (m.kind !== "expense" && m.kind !== "cash") return null;
   return {
+    ...emptyEntry(),
     kind: m.kind === "expense" ? "expense" : m.direction === "in" ? "cash_in" : "cash_out",
     amount: m.amount_kobo ? koboInput(m.amount_kobo) : "",
     date: today(new Date(m.when)),
@@ -529,10 +554,14 @@ export function entryProblem(f: EntryForm, now = new Date()): string | null {
   if (!f.description.trim()) return "Say what it was for.";
   if (f.description.trim().length > ENTRY_LIMITS.description) return `The description is at most ${ENTRY_LIMITS.description} characters.`;
   if (f.date && !/^\d{4}-\d{2}-\d{2}$/.test(f.date)) return "The date does not look right.";
-  if (f.date && f.date > today(new Date(now.getTime() + 24 * 3600 * 1000))) return "The date is in the future.";
+  if (f.date && f.date > today(now)) return "The date is in the future.";
+  if (f.kind === "cash_in" && !f.toMatch) {
+    const p = explainProblem({ ...f.was, note: "" }, 0, false);
+    if (p) return p.replace("Choose what the money was.", "Say what the cash was.");
+  }
   if (f.kind === "expense") {
     if (f.vendor.trim().length > ENTRY_LIMITS.vendor) return `The vendor is at most ${ENTRY_LIMITS.vendor} characters.`;
-    if (f.category.trim().length > ENTRY_LIMITS.category) return `The category is at most ${ENTRY_LIMITS.category} characters.`;
+    if (f.category.trim().length > ENTRY_LIMITS.category) return `The label is at most ${ENTRY_LIMITS.category} characters.`;
   }
   return channelProblem(f.channel, true);
 }
@@ -546,6 +575,8 @@ export interface EntryRequest {
   vendor?: string;
   category?: string;
   channel?: string;
+  /** What cash in was, as To match's Not for an invoice says it. */
+  explain?: ExplainBody;
 }
 
 /** The POST /v1/money/entries body. Call it once entryProblem is null. */
@@ -556,6 +587,7 @@ export function entryRequest(f: EntryForm): EntryRequest {
     if (f.vendor.trim()) r.vendor = f.vendor.trim();
     if (f.category.trim()) r.category = f.category.trim();
   }
+  if (f.kind === "cash_in" && !f.toMatch && f.was.reason) r.explain = explainRequest({ ...f.was, note: "" }, 0, false);
   if (f.channel.trim()) r.channel = f.channel.trim();
   return r;
 }
@@ -564,7 +596,7 @@ export function entryRequest(f: EntryForm): EntryRequest {
 export function enteredLine(f: EntryForm, created: boolean): string {
   const what = ENTRY_KINDS.find((k) => k.value === f.kind)?.label ?? "Entry";
   const amount = naira(toKobo(f.amount) ?? 0);
-  return created ? `${what} of ${amount} added to the money log.` : `${what} of ${amount} was already in the money log; nothing was added twice.`;
+  return created ? `${what} of ${amount} added to the money log.${f.kind === "cash_in" && f.toMatch ? " Match it to its invoice or order in To match." : ""}` : `${what} of ${amount} was already in the money log; nothing was added twice.`;
 }
 
 // --- fees ---

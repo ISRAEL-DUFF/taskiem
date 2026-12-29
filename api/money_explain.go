@@ -65,13 +65,30 @@ func explainAlways(w http.ResponseWriter, r *http.Request, always bool) bool {
 // listMoneyReasons serves GET /v1/money/reasons: the reasons and Other,
 // each with its words and journal account (a payout of our sales only
 // where the log has sales it could be of), and the business's own
-// words for Other, most used first.
+// words for Other, most used first. ?entry= asks for one payment: a payout
+// of our sales only when there are sales that payment could be of, and
+// payer, whether Taskiem knows who paid (so Always can be said of them).
 func (s *Server) listMoneyReasons(w http.ResponseWriter, r *http.Request) {
 	var words []matching.Words
 	var reasons []matching.Reason
+	var entry uuid.UUID
+	if q := r.URL.Query().Get("entry"); q != "" {
+		var err error
+		if entry, err = uuid.Parse(q); err != nil {
+			s.fail(w, r, pgx.ErrNoRows)
+			return
+		}
+	}
+	out := map[string]any{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if reasons, err = matching.ReasonsFor(r.Context(), tx, principalFrom(r.Context()).TenantID); err != nil {
+		tenant := principalFrom(r.Context()).TenantID
+		if entry == uuid.Nil {
+			reasons, err = matching.ReasonsFor(r.Context(), tx, tenant)
+		} else if reasons, err = matching.ReasonsOf(r.Context(), tx, tenant, entry); err == nil {
+			out["payer"], err = s.matcher().PayerKnown(r.Context(), tx, tenant, entry)
+		}
+		if err != nil {
 			return err
 		}
 		words, err = matching.QuickWords(r.Context(), tx, principalFrom(r.Context()).TenantID, 20)
@@ -80,7 +97,8 @@ func (s *Server) listMoneyReasons(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reasons": reasons, "words": words})
+	out["reasons"], out["words"] = reasons, words
+	writeJSON(w, http.StatusOK, out)
 }
 
 // explainMoney serves POST /v1/money/entries/{id}/explain: what is left of

@@ -71,7 +71,7 @@ export function PaymentsSettings() {
         </div>
       )}
       {!r.data ? (
-        <Skeleton rows={3} label="Loading your payments settings…" />
+        !r.error && <Skeleton rows={3} label="Loading your payments settings…" />
       ) : r.data.on ? (
         <>
           <ReceiveHero r={r.data} owner={owner} onDone={r.reload} />
@@ -393,7 +393,7 @@ function SweepToBank({
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<SweepMode>(s?.mode ?? "off");
   const [day, setDay] = useState(s?.day ?? "friday");
-  const [time, setTime] = useState(s?.time ?? "17:00");
+  const [time, setTime] = useState(s?.time ?? "18:00");
   const [above, setAbove] = useState(
     s?.above_kobo ? String(s.above_kobo / 100) : "",
   );

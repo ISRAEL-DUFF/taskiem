@@ -46,6 +46,8 @@ type Filter struct {
 	// sale it counts towards) and, when it reads as an amount ("4,500",
 	// "₦4500.50"), movements of exactly that amount.
 	Search string
+	// Payers are movements Search finds too: those the searched name paid.
+	Payers []uuid.UUID
 	// Status: the movement's latest status, one of Statuses.
 	Status string
 	// Movement is one movement alone (an entry's own page).
@@ -350,6 +352,9 @@ func later(f Filter, args []any) (string, []any, error) {
 				said = append(said, "r.amount IS NULL AND t.amount_kobo = "+arg(k))
 			}
 			or = append(or, "EXISTS (SELECT 1 FROM "+f.Payees.payeeSQL()+" t WHERE "+strings.Join(said, " OR ")+")")
+		}
+		if len(f.Payers) > 0 {
+			or = append(or, "r.movement = ANY ("+arg(f.Payers)+")")
 		}
 		where = append(where, "("+strings.Join(or, " OR ")+")")
 	}

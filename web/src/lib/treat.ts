@@ -47,6 +47,8 @@ export interface LabelSuggestion {
   name: string;
   /** The business's own label; none for a new name. */
   label_id?: string;
+  /** Whether it goes with the thing: false for a label that is only often used. */
+  fits?: boolean;
 }
 
 export interface LabelsView {
@@ -207,12 +209,17 @@ export function suggestChoice(
   suggestions: LabelSuggestion[] | undefined,
 ): Choice {
   const k = key(name);
-  const label = suggestions?.[0]?.name ?? "";
+  const label = fitting(suggestions);
   const item = stockItems?.find((s) => !s.retired && key(s.name) === k);
   if (item) return { treatment: "stock", stockItemId: item.id, label };
   if (tracked?.some((t) => key(t) === k)) return { treatment: "track", label };
   return { treatment: "record", label };
 }
+
+/** The label filled in for a new thing: the first suggestion, when it goes
+ * with the thing (the server says when it does not: your most used label is
+ * offered, never filled in). */
+export const fitting = (s: LabelSuggestion[] | undefined): string => (s?.[0] && s[0].fits !== false ? s[0].name : "");
 
 /** The labels to pick from: the business's, most used first, then the
  * suggestions it does not have, at most `most` in all. */

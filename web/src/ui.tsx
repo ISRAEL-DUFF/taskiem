@@ -45,10 +45,16 @@ export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** A refusal in words: the server names the permission missing ("requires invoice.read"), which says nothing to the person reading. */
+function plainRefusal(e: ApiError | null, error: unknown): string {
+  if (e?.status === 403 && /^requires [a-z_]+\.[a-z_]+/.test(e.message)) return "You do not have access to this. An owner can give it to you, under Team.";
+  return e ? e.message : error instanceof Error ? error.message : String(error);
+}
+
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error instanceof ApiError ? error : null;
-  const msg = e ? e.message : error instanceof Error ? error.message : String(error);
+  const msg = plainRefusal(e, error);
   return (
     <div className="error" role="alert" id={typeof error === "object" ? anchors.get(error) : undefined}>
       {msg}

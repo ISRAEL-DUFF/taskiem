@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -90,6 +91,9 @@ func (s *Server) listMovements(w http.ResponseWriter, r *http.Request) {
 	tenant := principalFrom(r.Context()).TenantID
 	out := map[string]any{}
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		if f.Payers, err = s.paidBy(r, tx, f); err != nil {
+			return err
+		}
 		list, next, err := moneyreport.Movements(r.Context(), tx, tenant, f, after, limit)
 		if err != nil {
 			return err
@@ -113,6 +117,56 @@ func (s *Server) listMovements(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// maxPayersRead is how many payments a search by the payer's name reads,
+// the newest first.
+const maxPayersRead = 3000
+
+// paidBy is the money in, in the filter's days, of a payer whose name has
+// the words searched for: names are kept sealed, so they are read here.
+// Only for those who may see who paid (pii.reveal): for others a search
+// would tell them.
+func (s *Server) paidBy(r *http.Request, tx pgx.Tx, f moneyreport.Filter) ([]uuid.UUID, error) {
+	p := principalFrom(r.Context())
+	q := strings.ToLower(strings.Join(strings.Fields(f.Search), " "))
+	if len([]rune(q)) < 2 || !strings.ContainsFunc(q, unicode.IsLetter) || s.Store.PII == nil || !p.Can(PermPIIReveal) || f.Direction == "out" {
+		return nil, nil
+	}
+	rows, err := tx.Query(r.Context(), `SELECT COALESCE(e.corrects, e.id), e.payer FROM money_entries e
+		WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.payer IS NOT NULL
+		  AND ($2::timestamptz IS NULL OR COALESCE(e.occurred_at, e.recorded_at) >= $2) AND ($3::timestamptz IS NULL OR COALESCE(e.occurred_at, e.recorded_at) < $3)
+		ORDER BY e.recorded_at DESC LIMIT $4`, p.TenantID, f.From, f.To, maxPayersRead)
+	if err != nil {
+		return nil, err
+	}
+	type paid struct {
+		id    uuid.UUID
+		payer map[string]any
+	}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (x paid, err error) {
+		err = row.Scan(&x.id, &x.payer)
+		return x, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	var out []uuid.UUID
+	for _, x := range list {
+		v, err := s.Store.PII.OpenTx(r.Context(), tx, p.TenantID, x.payer)
+		if errors.Is(err, pii.ErrErased) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		m, _ := v.(map[string]any)
+		name, _ := m["name"].(string)
+		if strings.Contains(strings.ToLower(strings.Join(strings.Fields(name), " ")), q) {
+			out = append(out, x.id)
+		}
+	}
+	return out, nil
+}
+
 // getMoneyEntry serves GET /v1/money/entries/{id}: one movement of the
 // log on its own (any of its entries finds it), with every status it had,
 // what it counts towards, and who paid as the rail said, masked unless
@@ -131,7 +185,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	var d moneyreport.Detail
 	var payer, account string
 	var explained []matching.Explanation
-	var removable bool
+	var removable, asked, canLabel bool
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var found bool
 		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id, payeesFor(principalFrom(r.Context()))); err != nil {
@@ -141,6 +195,12 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 			return pgx.ErrNoRows
 		}
 		if removable, err = moneylog.Removable(r.Context(), tx, tenant, d.MovementID); err != nil {
+			return err
+		}
+		if canLabel, err = moneylog.CanLabel(r.Context(), tx, tenant, d.MovementID); err != nil {
+			return err
+		}
+		if asked, err = moneylog.Asked(r.Context(), tx, tenant, d.MovementID); err != nil {
 			return err
 		}
 		// What it was, when someone said it was not for an invoice.
@@ -172,7 +232,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	if !reveal {
 		payer, account = maskName(payer), maskAccount(account)
 	}
-	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal, "removable": removable}
+	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal, "removable": removable, "ask_again": asked, "can_label": canLabel}
 	if payer != "" {
 		out["payer"] = payer
 	}

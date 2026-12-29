@@ -157,6 +157,15 @@ func checkDate(s string) (*string, error) {
 	return &s, nil
 }
 
+// checkCame refuses a day a thing came that is after today (in Lagos).
+func checkCame(at *time.Time) error {
+	wat := time.FixedZone("WAT", 3600)
+	if at != nil && at.In(wat).Format("2006-01-02") > time.Now().In(wat).Format("2006-01-02") {
+		return fmt.Errorf("%w: the day it came is not after today", ErrPurchase)
+	}
+	return nil
+}
+
 func checkThingText(serial, note string) error {
 	if len([]rune(serial)) > 100 {
 		return fmt.Errorf("%w: a serial number is up to 100 characters", ErrPurchase)
@@ -199,6 +208,9 @@ func AddThingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in NewThing, a
 	if in.CostKobo != nil && (*in.CostKobo < 0 || *in.CostKobo > MaxPurchaseKobo) {
 		return Thing{}, fmt.Errorf("%w: what it cost is from ₦0 to ₦100,000,000", ErrPurchase)
 	}
+	if err := checkCame(in.ReceivedAt); err != nil {
+		return Thing{}, err
+	}
 	in.Serial, in.Note = strings.TrimSpace(in.Serial), strings.TrimSpace(in.Note)
 	if err := checkThingText(in.Serial, in.Note); err != nil {
 		return Thing{}, err
@@ -225,10 +237,35 @@ func AddThingTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in NewThing, a
 	return ThingTx(ctx, tx, tenant, id)
 }
 
+// RemoveThingTx takes a thing added by mistake off Things we have. One that
+// came on an order stays (it is part of what the order brought: mark what
+// happened to it), and so does one sold with a price, whose money counts.
+func RemoveThingTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor string) error {
+	t, err := ThingTx(ctx, tx, tenant, id)
+	if err != nil {
+		return err
+	}
+	switch {
+	case t.PurchaseOrderID != nil:
+		return fmt.Errorf("%w: %s came on an order, so it stays; mark what happened to it instead", ErrPurchase, t.Name)
+	case t.SaleEntryID != nil:
+		return fmt.Errorf("%w: the sale of %s was recorded with its money, so it stays", ErrPurchase, t.Name)
+	}
+	if _, err := tx.Exec(ctx, `DELETE FROM kept_things WHERE tenant_id = $1 AND id = $2`, tenant, id); err != nil {
+		return err
+	}
+	return stockAudit(ctx, tx, tenant, "thing.removed", t.Name, map[string]any{"thing_id": id, "by": actor, "cost_kobo": t.CostKobo})
+}
+
 // ThingChange is what changes on a row; nil leaves a field as it is (an
 // empty serial, warranty or note clears it; ClearLabel takes its label
 // off).
 type ThingChange struct {
+	// Name, what it cost and the day it came. The cost of a thing that came
+	// on an order is the order's.
+	Name          *string     `json:"name"`
+	CostKobo      *int64      `json:"cost_kobo"`
+	ReceivedAt    *time.Time  `json:"received_at"`
 	Status        *KeptStatus `json:"status"`
 	Serial        *string     `json:"serial"`
 	WarrantyUntil *string     `json:"warranty_until"`
@@ -309,6 +346,22 @@ func ChangeThingTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, c Thing
 	if c.Note != nil {
 		*c.Note = strings.TrimSpace(*c.Note)
 	}
+	if c.Name != nil {
+		if *c.Name = strings.Join(strings.Fields(*c.Name), " "); *c.Name == "" || len([]rune(*c.Name)) > 200 {
+			return t, fmt.Errorf("%w: say what it is, up to 200 characters", ErrPurchase)
+		}
+	}
+	if c.CostKobo != nil && (t.CostKobo == nil || *c.CostKobo != *t.CostKobo) {
+		if t.PurchaseOrderID != nil {
+			return t, fmt.Errorf("%w: what %s cost is on the order it came on", ErrPurchase, t.Name)
+		}
+		if *c.CostKobo < 0 || *c.CostKobo > MaxPurchaseKobo {
+			return t, fmt.Errorf("%w: what it cost is from ₦0 to ₦100,000,000", ErrPurchase)
+		}
+	}
+	if err := checkCame(c.ReceivedAt); err != nil {
+		return t, err
+	}
 	if err := checkThingText(deref(c.Serial), deref(c.Note)); err != nil {
 		return t, err
 	}
@@ -368,14 +421,20 @@ func ChangeThingTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, c Thing
 			return t, err
 		}
 		entry = &e
+		// What it is, is known: not money to match to an invoice or order.
+		if _, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'matched', $3) ON CONFLICT (entry_id) DO NOTHING`,
+			e, tenant, now); err != nil {
+			return t, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE kept_things SET status = COALESCE($3, status), serial = CASE WHEN $4 THEN NULLIF($5, '') ELSE serial END,
 		warranty_until = CASE WHEN $6 THEN $7::date ELSE warranty_until END, note = CASE WHEN $8 THEN NULLIF($9, '') ELSE note END,
 		label_id = CASE WHEN $10 THEN NULL WHEN $11::uuid IS NOT NULL THEN $11 ELSE label_id END, sale_entry_id = COALESCE($12, sale_entry_id),
 		sale_key = CASE WHEN $12::uuid IS NOT NULL THEN $13 ELSE sale_key END,
-		supplier_id = CASE WHEN $14 THEN NULL WHEN $15::uuid IS NOT NULL THEN $15 ELSE supplier_id END
+		supplier_id = CASE WHEN $14 THEN NULL WHEN $15::uuid IS NOT NULL THEN $15 ELSE supplier_id END,
+		name = COALESCE($16, name), cost_kobo = COALESCE($17, cost_kobo), received_at = COALESCE($18, received_at)
 		WHERE tenant_id = $1 AND id = $2`, tenant, id, c.Status, c.Serial != nil, deref(c.Serial), c.WarrantyUntil != nil, warranty, c.Note != nil, deref(c.Note),
-		c.ClearLabel, c.LabelID, entry, key, c.ClearSupplier, c.SupplierID); err != nil {
+		c.ClearLabel, c.LabelID, entry, key, c.ClearSupplier, c.SupplierID, c.Name, c.CostKobo, c.ReceivedAt); err != nil {
 		return t, err
 	}
 	detail := map[string]any{"thing_id": id, "by": actor}
@@ -386,6 +445,15 @@ func ChangeThingTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, c Thing
 		// From whom it came, changed: the one before and the one now.
 		detail["supplier_before"] = t.SupplierID
 		detail["supplier_id"] = c.SupplierID
+	}
+	if c.Name != nil && *c.Name != t.Name {
+		detail["name_before"], detail["name"] = t.Name, *c.Name
+	}
+	if c.CostKobo != nil {
+		detail["cost_before"], detail["cost_kobo"] = t.CostKobo, *c.CostKobo
+	}
+	if c.ReceivedAt != nil {
+		detail["received_before"], detail["received_at"] = t.ReceivedAt, *c.ReceivedAt
 	}
 	if entry != nil {
 		detail["sale_entry_id"], detail["sale_kobo"] = *entry, *c.SalePriceKobo

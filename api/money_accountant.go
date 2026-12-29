@@ -62,6 +62,7 @@ func (s *Server) moneyAccountantRoutes(r chi.Router) {
 	read, manage := s.need(PermInvoiceRead), s.need(PermInvoiceManage)
 	r.With(read).Get("/money/accountant", s.getMoneyAccountant)
 	r.With(manage, s.tenantWide).Put("/money/accountant", s.putMoneyAccountant)
+	r.With(manage, s.tenantWide).Delete("/money/accountant", s.deleteMoneyAccountant)
 	r.With(read).Post("/money/accountant/send", s.sendMoneyAccountant)
 }
 
@@ -143,6 +144,26 @@ func (s *Server) putMoneyAccountant(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// deleteMoneyAccountant serves DELETE /v1/money/accountant: none is saved
+// any more, so nothing can be sent. What was sent before stays kept. Audited.
+func (s *Server) deleteMoneyAccountant(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(r.Context(), `DELETE FROM money_accountants WHERE tenant_id = $1`, p.TenantID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return pgx.ErrNoRows
+		}
+		return auditTx(r, tx, "money.accountant_removed", "money", nil)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // nilUser is a person's id, or nil for a key with no person.
 func nilUser(u uuid.UUID) *uuid.UUID {
 	if u == uuid.Nil {
@@ -218,7 +239,7 @@ func accountantEmail(business, sender, accountant string, from, to time.Time, fi
 	for _, f := range files {
 		fmt.Fprintf(&b, "- %s\n", accountantFileWords[f])
 	}
-	b.WriteString("\nCustomers' names are left out. Times are Lagos time.\n")
+	b.WriteString("\nCustomers' names are left out of the invoices. The bank's own words on a payment may still name who paid. Times are Lagos time.\n")
 	if sender != "" {
 		fmt.Fprintf(&b, "\nReply to this email to answer %s.\n", sender)
 	}

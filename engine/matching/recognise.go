@@ -164,6 +164,13 @@ func (m *Matcher) payerOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUI
 	return name, account, nil
 }
 
+// PayerKnown reports whether Taskiem knows who paid an entry: a rule
+// (Always) can only be made of a payer it can tell again.
+func (m *Matcher) PayerKnown(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (bool, error) {
+	account, name, err := m.entryKeys(ctx, tx, tenant, entry)
+	return account != "" || name != "", err
+}
+
 // entryKeys are an entry's payer keys: kept when matching looked at it,
 // else worked out from its payer now (money looked at before phase 4).
 func (m *Matcher) entryKeys(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (accountKey, nameKey string, err error) {

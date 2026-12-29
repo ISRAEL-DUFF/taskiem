@@ -154,7 +154,8 @@ func FindOrMakeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, name, actor 
 // what a picker offers.
 func ListTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Label, error) {
 	rows, err := tx.Query(ctx, `WITH uses AS (
-			SELECT label_id FROM money_entries WHERE tenant_id = $1 AND label_id IS NOT NULL
+			SELECT label_id FROM money_entries e WHERE tenant_id = $1 AND label_id IS NOT NULL
+			  AND NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = COALESCE(e.corrects, e.id) AND c.label_id IS NOT NULL AND c.recorded_at > e.recorded_at)
 			UNION ALL SELECT label_id FROM purchase_lines WHERE tenant_id = $1 AND label_id IS NOT NULL
 		), counted AS (
 			SELECT COALESCE(l.merged_into, l.id) AS kept, count(*)::int AS n FROM uses u JOIN spend_labels l ON l.tenant_id = $1 AND l.id = u.label_id GROUP BY 1
@@ -180,6 +181,10 @@ func ListTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Label, error) {
 type Suggestion struct {
 	Name    string     `json:"name"`
 	LabelID *uuid.UUID `json:"label_id,omitempty"`
+	// Fits says it goes with the item: a label sharing a word with it, or
+	// the new name made from it. One offered only because it is used often
+	// is not to be filled in for the person.
+	Fits bool `json:"fits"`
 }
 
 // Suggest is what to offer for an item (§5.4: the business's past labels
@@ -219,7 +224,7 @@ func Suggest(list []Label, item, category string, n int) []Suggestion {
 	for _, l := range ordered {
 		have[strings.ToLower(l.Name)] = true
 		if len(out) < n {
-			out = append(out, Suggestion{Name: l.Name, LabelID: &l.ID})
+			out = append(out, Suggestion{Name: l.Name, LabelID: &l.ID, Fits: shares(l)})
 		}
 	}
 	fresh := NameFrom(category)
@@ -232,7 +237,7 @@ func Suggest(list []Label, item, category string, n int) []Suggestion {
 		if len(out) == n {
 			out = out[:n-1]
 		}
-		out = append(out, Suggestion{Name: fresh})
+		out = append(out, Suggestion{Name: fresh, Fits: true})
 	}
 	return out
 }
@@ -263,7 +268,31 @@ func RenameTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, name string)
 		return l, err
 	}
 	if taken {
-		return l, fmt.Errorf("%w: there is a label called %s already; merge the two instead", ErrLabel, name)
+		// The name of one merged away is not in the list, so it cannot be
+		// merged again. Merged into this very label, the two swap names.
+		var other uuid.UUID
+		var kept string
+		err := tx.QueryRow(ctx, `SELECT m.id, k.name FROM spend_labels m JOIN spend_labels k ON k.tenant_id = m.tenant_id AND k.id = m.merged_into
+			WHERE m.tenant_id = $1 AND lower(m.name) = lower($2)`, tenant, name).Scan(&other, &kept)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return l, fmt.Errorf("%w: there is a label called %s already; merge the two instead", ErrLabel, name)
+		case err != nil:
+			return l, err
+		case kept != l.Name:
+			return l, fmt.Errorf("%w: %s was merged into %s, and still stands for it when typed; choose another name", ErrLabel, name, kept)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE spend_labels SET name = $3 WHERE tenant_id = $1 AND id = $2`, tenant, other, other.String()); err != nil {
+			return l, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE spend_labels SET name = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, name); err != nil {
+			return l, err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE spend_labels SET name = $3 WHERE tenant_id = $1 AND id = $2`, tenant, other, l.Name); err != nil {
+			return l, err
+		}
+		l.Name = name
+		return l, nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE spend_labels SET name = $3 WHERE tenant_id = $1 AND id = $2`, tenant, id, name); err != nil {
 		var pe *pgconn.PgError

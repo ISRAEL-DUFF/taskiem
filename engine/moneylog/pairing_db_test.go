@@ -145,3 +145,138 @@ func counts(x moneylog.Imported) moneylog.Imported {
 func lineCounts(x moneylog.Imported) moneylog.Imported {
 	return moneylog.Imported{Added: x.Added, Skipped: x.Skipped, Paired: x.Paired, Waiting: x.Waiting}
 }
+
+// Money out pairs with an expense written down on that account, and waits
+// for a person when it was written down as cash; two payments of a day
+// alike in every word are both added; a pair or an answer that was wrong is
+// asked about again; and the same lines under another account's name are
+// said.
+func TestStatementPairsExpensesAndAsksAgain(t *testing.T) {
+	e := rt.New(t)
+	log := &moneylog.Log{Pool: e.DB.App, PII: e.Vault}
+	in := func(fn func(pgx.Tx) error) error { return db.InTenantTx(ctx, e.DB.App, []uuid.UUID{e.Tenant}, fn) }
+	enter := func(x moneylog.Entered) uuid.UUID {
+		t.Helper()
+		id, _, err := log.Enter(ctx, e.Tenant, "user:owner", x)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	when := time.Date(2026, 10, 20, 12, 0, 0, 0, lagos)
+	rent := enter(moneylog.Entered{Kind: "expense", AmountKobo: 30_000_000, Description: "Shop rent", Channel: "gtbank/current", When: when, Key: "rent"})
+	diesel := enter(moneylog.Entered{Kind: "expense", AmountKobo: 1_200_000, Description: "Diesel", When: when, Key: "diesel"})
+	cols := moneylog.CommonColumns
+	upload := func(channel, csv string) moneylog.Imported {
+		t.Helper()
+		lines, err := moneylog.ParseStatement(strings.NewReader("date,description,amount,reference\n"+csv), cols)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := log.ImportStatement(ctx, e.Tenant, channel, "user:owner", cols, lines)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	file := "21/10/2026,TRF TO LANDLORD,-300000,\n21/10/2026,POS TOTAL,-12000,\n21/10/2026,TRF FROM BOLA,12500,\n21/10/2026,TRF FROM BOLA,12500,\n"
+	if got := lineCounts(upload("gtbank/current", file)); got != (moneylog.Imported{Added: 2, Paired: 1, Waiting: 1}) {
+		t.Fatalf("uploaded: %+v", got)
+	}
+	if got := lineCounts(upload("gtbank/current", file)); got != (moneylog.Imported{Skipped: 4}) {
+		t.Fatalf("again: %+v", got)
+	}
+	// What the movements come to: kind, direction and amount settled.
+	sums := func() (in, out int64) {
+		t.Helper()
+		if err := e.DB.Admin.QueryRow(ctx, `WITH m AS (SELECT DISTINCT ON (COALESCE(corrects, id)) * FROM money_entries WHERE tenant_id = $1 ORDER BY COALESCE(corrects, id), recorded_at DESC, id DESC)
+			SELECT COALESCE(sum(amount_kobo) FILTER (WHERE direction = 'in'), 0)::bigint, COALESCE(sum(amount_kobo) FILTER (WHERE direction = 'out'), 0)::bigint FROM m WHERE status = 'settled'`, e.Tenant).Scan(&in, &out); err != nil {
+			t.Fatal(err)
+		}
+		return in, out
+	}
+	if i, o := sums(); i != 2_500_000 || o != 31_200_000 {
+		t.Fatalf("in %d, out %d", i, o)
+	}
+	waits := func(n int) []moneylog.Waiting {
+		t.Helper()
+		var list []moneylog.Waiting
+		if err := in(func(tx pgx.Tx) (err error) { list, err = moneylog.WaitingLines(ctx, tx, e.Tenant, 10); return err }); err != nil || len(list) != n {
+			t.Fatalf("waiting: %+v %v", list, err)
+		}
+		return list
+	}
+	w := waits(1)
+	if w[0].Direction != "out" || len(w[0].Candidates) != 1 || w[0].Candidates[0].EntryID != diesel || w[0].Candidates[0].Channel != "cash" {
+		t.Fatalf("waiting: %+v", w)
+	}
+	again := func(id uuid.UUID) error {
+		return in(func(tx pgx.Tx) error {
+			return log.AskAgainTx(ctx, tx, e.Tenant, id, "user:owner", func(uuid.UUID) error { return nil })
+		})
+	}
+	if err := again(diesel); !errors.Is(err, moneylog.ErrNotUndoable) {
+		t.Fatalf("nothing decided: %v", err)
+	}
+	// Different money, then the same after all, then different again.
+	own, err := log.Decide(ctx, e.Tenant, w[0].ID, false, uuid.Nil, "user:owner")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, o := sums(); o != 32_400_000 {
+		t.Fatalf("different: out %d", o)
+	}
+	if err := again(own); err != nil {
+		t.Fatal(err)
+	}
+	if w = waits(1); len(w[0].Candidates) != 1 || w[0].Candidates[0].EntryID != diesel {
+		t.Fatalf("asked again: %+v", w)
+	}
+	if got := lineCounts(upload("gtbank/current", file)); got != (moneylog.Imported{Skipped: 4}) {
+		t.Fatalf("while asked again: %+v", got)
+	}
+	if _, err := log.Decide(ctx, e.Tenant, w[0].ID, true, diesel, "user:owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, o := sums(); o != 31_200_000 {
+		t.Fatalf("same: out %d", o)
+	}
+	var kind, channel string
+	if err := e.DB.Admin.QueryRow(ctx, `SELECT kind, channel FROM money_entries WHERE corrects = $1 ORDER BY recorded_at DESC LIMIT 1`, diesel).Scan(&kind, &channel); err != nil || kind != "expense" || channel != "gtbank/current" {
+		t.Fatalf("the expense: %s %s %v", kind, channel, err)
+	}
+	for range 2 {
+		if err := again(diesel); err != nil {
+			t.Fatal(err)
+		}
+		if w = waits(1); w[0].Description != "POS TOTAL" {
+			t.Fatalf("the line's words: %+v", w)
+		}
+		if _, err := log.Decide(ctx, e.Tenant, w[0].ID, true, diesel, "user:owner"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The rent's pair was wrong: it stands as written, and can be taken out.
+	if err := again(rent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.Decide(ctx, e.Tenant, waits(1)[0].ID, false, uuid.Nil, "user:owner"); err != nil {
+		t.Fatal(err)
+	}
+	if _, o := sums(); o != 61_200_000 {
+		t.Fatalf("rent and another: out %d", o)
+	}
+	if err := in(func(tx pgx.Tx) error {
+		return log.RemoveTx(ctx, tx, e.Tenant, rent, "user:owner", func(uuid.UUID) error { return nil })
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, o := sums(); o != 31_200_000 {
+		t.Fatalf("rent taken out: out %d", o)
+	}
+	// The same account under another name.
+	if got := upload("gtb/main", file); got.AlsoIn != "gtbank/current" || got.AlsoLines < 3 {
+		t.Fatalf("another name: %+v", got)
+	}
+}

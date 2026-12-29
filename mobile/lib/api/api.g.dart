@@ -6072,7 +6072,7 @@ class ChatAlert {
 
 /// An approval waiting for the caller.
 class Approval {
-  const Approval({required this.approvals, required this.environment, this.firstPayment, required this.level, required this.levels, this.onBehalfOf, this.policy, required this.requestedAt, required this.required, this.role, required this.runId, required this.soleApprover, required this.stepId, required this.stepName, this.stepUp, this.subject, this.timeoutAt, required this.workflow});
+  const Approval({required this.approvals, required this.environment, this.firstPayment, required this.level, required this.levels, this.notYours, this.onBehalfOf, this.policy, required this.requestedAt, required this.required, this.role, required this.runId, required this.soleApprover, required this.stepId, required this.stepName, this.stepUp, this.subject, this.timeoutAt, required this.workflow});
 
   /// Approvals the current level has.
   final int approvals;
@@ -6084,6 +6084,9 @@ class Approval {
   /// The current level, from 1.
   final int level;
   final int levels;
+  /// Why the caller cannot decide it, though it is listed for their role, as
+  /// when they asked for it themselves. Absent when they can.
+  final String? notYours;
   /// The email of whoever delegated the role, when the caller decides by
   /// delegation.
   final Object? onBehalfOf;
@@ -6115,6 +6118,7 @@ class Approval {
         firstPayment: j['first_payment'] == null ? null : j['first_payment'] as bool,
         level: (j['level'] as num).toInt(),
         levels: (j['levels'] as num).toInt(),
+        notYours: j['not_yours'] == null ? null : j['not_yours'] as String,
         onBehalfOf: j['on_behalf_of'],
         policy: j['policy'],
         requestedAt: DateTime.parse(j['requested_at'] as String),
@@ -6136,6 +6140,7 @@ class Approval {
         'first_payment': ?firstPayment,
         'level': level,
         'levels': levels,
+        'not_yours': ?notYours,
         'on_behalf_of': ?onBehalfOf,
         'policy': ?policy,
         'requested_at': requestedAt.toUtc().toIso8601String(),
@@ -28636,18 +28641,24 @@ class SpendLabel {
 }
 
 class ListSpendLabelsResponseSuggestionsItem {
-  const ListSpendLabelsResponseSuggestionsItem({this.labelId, required this.name});
+  const ListSpendLabelsResponseSuggestionsItem({this.fits, this.labelId, required this.name});
 
+  /// It goes with the item (a label sharing a word with it, or the new name
+  /// made from it), so it can be filled in; false for one offered only because
+  /// it is used often.
+  final bool? fits;
   /// The business's own label; none for a new name.
   final String? labelId;
   final String name;
 
   factory ListSpendLabelsResponseSuggestionsItem.fromJson(Map<String, dynamic> j) => ListSpendLabelsResponseSuggestionsItem(
+        fits: j['fits'] == null ? null : j['fits'] as bool,
         labelId: j['label_id'] == null ? null : j['label_id'] as String,
         name: j['name'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'fits': ?fits,
         'label_id': ?labelId,
         'name': name,
       };
@@ -28867,13 +28878,17 @@ class AddThingResponse {
 }
 
 class PatchThingRequest {
-  const PatchThingRequest({this.clearLabel, this.clearSupplier, this.labelId, this.note, this.salePaidHow, this.salePriceKobo, this.serial, this.status, this.supplierId, this.warrantyUntil});
+  const PatchThingRequest({this.clearLabel, this.clearSupplier, this.costKobo, this.labelId, this.name, this.note, this.receivedAt, this.salePaidHow, this.salePriceKobo, this.serial, this.status, this.supplierId, this.warrantyUntil});
 
   final bool? clearLabel;
   /// Takes its supplier off (not said)
   final bool? clearSupplier;
+  final int? costKobo;
   final String? labelId;
+  final String? name;
   final String? note;
+  /// The day it came, not after today
+  final DateTime? receivedAt;
   final String? salePaidHow;
   final int? salePriceKobo;
   final String? serial;
@@ -28886,8 +28901,11 @@ class PatchThingRequest {
   factory PatchThingRequest.fromJson(Map<String, dynamic> j) => PatchThingRequest(
         clearLabel: j['clear_label'] == null ? null : j['clear_label'] as bool,
         clearSupplier: j['clear_supplier'] == null ? null : j['clear_supplier'] as bool,
+        costKobo: j['cost_kobo'] == null ? null : (j['cost_kobo'] as num).toInt(),
         labelId: j['label_id'] == null ? null : j['label_id'] as String,
+        name: j['name'] == null ? null : j['name'] as String,
         note: j['note'] == null ? null : j['note'] as String,
+        receivedAt: j['received_at'] == null ? null : DateTime.parse(j['received_at'] as String),
         salePaidHow: j['sale_paid_how'] == null ? null : j['sale_paid_how'] as String,
         salePriceKobo: j['sale_price_kobo'] == null ? null : (j['sale_price_kobo'] as num).toInt(),
         serial: j['serial'] == null ? null : j['serial'] as String,
@@ -28899,8 +28917,11 @@ class PatchThingRequest {
   Map<String, dynamic> toJson() => {
         'clear_label': ?clearLabel,
         'clear_supplier': ?clearSupplier,
+        'cost_kobo': ?costKobo,
         'label_id': ?labelId,
+        'name': ?name,
         'note': ?note,
+        'received_at': ?receivedAt?.toUtc().toIso8601String(),
         'sale_paid_how': ?salePaidHow,
         'sale_price_kobo': ?salePriceKobo,
         'serial': ?serial,
@@ -29208,8 +29229,15 @@ class MoneyTotals {
 }
 
 class GetMoneyEntryResponse {
-  const GetMoneyEntryResponse({required this.entry, this.explanations, this.payer, this.payerAccount, this.removable, required this.revealed});
+  const GetMoneyEntryResponse({this.askAgain, this.canLabel, required this.entry, this.explanations, this.payer, this.payerAccount, this.removable, required this.revealed});
 
+  /// A statement line was said to be this money, or this line to be money of
+  /// its own, and can be asked about again (POST
+  /// /v1/money/entries/{id}/ask-again).
+  final bool? askAgain;
+  /// An expense a person wrote down, whose label can be given or changed (PUT
+  /// /v1/money/entries/{id}/label).
+  final bool? canLabel;
   final GetMoneyEntryResponseEntry entry;
   /// What its money was said to be when not for an invoice, undone ones too
   /// (with undone_at), oldest first.
@@ -29224,6 +29252,8 @@ class GetMoneyEntryResponse {
   final bool revealed;
 
   factory GetMoneyEntryResponse.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponse(
+        askAgain: j['ask_again'] == null ? null : j['ask_again'] as bool,
+        canLabel: j['can_label'] == null ? null : j['can_label'] as bool,
         entry: GetMoneyEntryResponseEntry.fromJson(j['entry'] as Map<String, dynamic>),
         explanations: j['explanations'] == null ? null : (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
         payer: j['payer'] == null ? null : j['payer'] as String,
@@ -29233,6 +29263,8 @@ class GetMoneyEntryResponse {
       );
 
   Map<String, dynamic> toJson() => {
+        'ask_again': ?askAgain,
+        'can_label': ?canLabel,
         'entry': entry.toJson(),
         'explanations': ?explanations?.map((e) => e.toJson()).toList(),
         'payer': ?payer,

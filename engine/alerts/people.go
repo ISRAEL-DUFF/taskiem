@@ -173,9 +173,10 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 		var wf, env string
 		var startedBy *string
 		var publishedBy *uuid.UUID
-		err := tx.QueryRow(ctx, `SELECT w.id, w.name, r.environment, r.started_by, wv.published_by FROM runs r
+		var template string
+		err := tx.QueryRow(ctx, `SELECT w.id, w.name, r.environment, r.started_by, wv.published_by, COALESCE(wv.template_id, '') FROM runs r
 			JOIN workflows w ON w.id = r.workflow_id JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version
-			WHERE r.id = $1`, o.run).Scan(&wfID, &wf, &env, &startedBy, &publishedBy)
+			WHERE r.id = $1`, o.run).Scan(&wfID, &wf, &env, &startedBy, &publishedBy, &template)
 		if errors.Is(err, pgx.ErrNoRows) {
 			_, err = tx.Exec(ctx, `DELETE FROM run_outcomes WHERE run_id = $1 AND status = $2`, o.run, o.status)
 			return err
@@ -226,6 +227,17 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 			n = notices.Notice{Kind: notices.RunFinished, Level: notices.Success, Title: "Your run of " + wf + " finished", Body: "In " + env + ".",
 				Link: link, Group: "finished:" + o.run.String(), Run: &o.run}
 			al = Alert{Kind: "run_completed", Dedup: "outcome:" + o.run.String(), Title: "Your run of " + wf + " finished in " + env, Link: a.link(link), Detail: detail}
+			// A run that ends well may have paid nothing.
+			title, body, paid, err := paidNothing(ctx, tx, o.run, template)
+			if err != nil {
+				return err
+			}
+			if title != "" {
+				n.Title, n.Body, al.Title, al.Body = title, body, title, body
+				if !paid {
+					n.Level = notices.Problem
+				}
+			}
 		}
 		if err := notices.AddTx(ctx, tx, o.tenant, users, n); err != nil {
 			return err
@@ -277,6 +289,34 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 		}
 	}
 	return nil
+}
+
+// paidNothing says how a withdrawal went, whose run finishes whether the
+// bank paid it or not: title is "" for any other run, or one it cannot
+// tell.
+func paidNothing(ctx context.Context, tx pgx.Tx, run uuid.UUID, template string) (title, body string, paid bool, err error) {
+	if template != "withdraw-to-bank" {
+		return "", "", false, nil
+	}
+	var approval, last, status string
+	err = tx.QueryRow(ctx, `SELECT COALESCE((SELECT a.status FROM approvals a WHERE a.run_id = $1 ORDER BY a.requested_at DESC LIMIT 1), ''), COALESCE(x.type, ''), COALESCE(x.payload->'output'->>'status', '')
+		FROM (SELECT 1) one LEFT JOIN LATERAL (SELECT type, payload FROM run_events e WHERE e.run_id = $1 AND e.step_id IN ('withdraw', 'settle') AND e.type IN ('StepCompleted', 'StepFailed')
+			ORDER BY e.seq DESC LIMIT 1) x ON true`, run).Scan(&approval, &last, &status)
+	switch {
+	case err != nil:
+		return "", "", false, err
+	case approval == "rejected":
+		return "Your withdrawal was not approved", "Nothing was paid, and the money is still in your wallet.", false, nil
+	case approval == "expired":
+		return "Your withdrawal was not approved in time", "Nothing was paid, and the money is still in your wallet. Ask again.", false, nil
+	case last == "StepFailed" || last == "StepCompleted" && status == "failed":
+		return "Your withdrawal failed", "The bank did not pay it. Check that the balance covers the amount and the bank's fee, then ask again.", false, nil
+	case last == "StepCompleted" && status == "reversed":
+		return "Your withdrawal came back", "The bank returned the money to your wallet.", false, nil
+	case last == "StepCompleted" && status == "settled":
+		return "Your withdrawal was paid", "The money is in your bank account.", true, nil
+	}
+	return "", "", false, nil
 }
 
 // recordQuiet records an alert once per kind and dedup key, with no

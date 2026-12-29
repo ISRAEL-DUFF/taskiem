@@ -209,6 +209,12 @@ export function thingRequest(f: ThingForm, labelId?: string) {
   return out;
 }
 
+/** The suppliers' names, for everyone who may change Things we have. */
+export const THING_SUPPLIERS_PATH = `${THINGS_PATH}/suppliers`;
+
+/** Whether a thing can be taken off: added by hand, and never sold for money. */
+export const thingRemovable = (t: Pick<Thing, "purchase_order_id" | "purchase_line_id" | "sale_entry_id">) => !t.purchase_order_id && !t.purchase_line_id && !t.sale_entry_id;
+
 // --- changing a row ---
 
 /** PATCH /v1/things/{id} for a status: sold with a price (in naira, typed)
@@ -269,10 +275,17 @@ export function statusSaid(name: string, status: ThingStatus, priceKobo?: number
 /** PATCH /v1/things/{id} for its details: only what changed (an empty
  * warranty clears it). */
 export function detailsRequest(
-  t: Pick<Thing, "serial" | "warranty_until" | "note" | "supplier_id">,
-  f: { serial: string; warranty: string; note: string; supplierId?: string },
+  t: Pick<Thing, "serial" | "warranty_until" | "note" | "supplier_id"> & Partial<Pick<Thing, "name" | "cost_kobo" | "received_at" | "created_at">>,
+  f: { serial: string; warranty: string; note: string; supplierId?: string; name?: string; cost?: string; came?: string },
 ): Record<string, unknown> {
   const out: Record<string, unknown> = {};
+  const name = f.name?.trim().replace(/\s+/g, " ");
+  if (name && name !== t.name) out.name = name;
+  if (f.cost !== undefined) {
+    const k = f.cost.trim() ? feeKobo(f.cost) : 0;
+    if (k !== (t.cost_kobo ?? 0)) out.cost_kobo = k;
+  }
+  if (f.came && t.created_at && f.came !== cameOn({ received_at: t.received_at, created_at: t.created_at })) out.received_at = `${f.came}T12:00:00+01:00`;
   if (f.serial.trim() !== (t.serial ?? "")) out.serial = f.serial.trim();
   if (f.warranty !== (t.warranty_until ?? "").slice(0, 10)) out.warranty_until = f.warranty;
   if (f.note.trim() !== (t.note ?? "")) out.note = f.note.trim();
@@ -336,6 +349,8 @@ export function spendingLine(l: SpendingLabel): string {
   if (l.running_costs_kobo) parts.push(`${naira(l.running_costs_kobo)} running costs`);
   if (l.bought_to_sell_kobo) parts.push(`${naira(l.bought_to_sell_kobo)} bought to sell or make with`);
   if (l.bought_to_keep_kobo) parts.push(`${naira(l.bought_to_keep_kobo)} bought to keep`);
+  // All of one sort: its amount is the label's, beside it already.
+  if (parts.length === 1) return l.running_costs_kobo ? "Running costs" : l.bought_to_sell_kobo ? "Bought to sell or make with" : "Bought to keep";
   return parts.join(" · ");
 }
 

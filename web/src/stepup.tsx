@@ -5,8 +5,9 @@ import { passkeysSupported, stepUpAssert } from "./passkeys";
 import { ErrorBox, Field, Modal, useAction } from "./ui";
 import { NoVoice } from "./voice";
 
-/** What a step-up is given: a passkey assertion or an authenticator code. */
-export type StepUpProof = { passkey?: Awaited<ReturnType<typeof stepUpAssert>>; totp?: string };
+/** What a step-up is given: a passkey assertion, an authenticator code, or
+ * the PIN where the server takes one (money leaving the wallet). */
+export type StepUpProof = { pin?: string; passkey?: Awaited<ReturnType<typeof stepUpAssert>>; totp?: string };
 
 interface Pending {
   title: string;
@@ -60,10 +61,10 @@ export function useStepUp(): { request: <T>(title: string, send: (p: StepUpProof
 
 function Confirm({ p, onClose, onDone }: { p: Pending; onClose: () => void; onDone: (v: unknown) => void }) {
   const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
   const act = useAction();
   const send = (proof: StepUpProof) => act.run(async () => onDone(await p.send(proof)), false);
-  // A PIN is the phone's: here only a passkey or a code can confirm.
-  const none = !p.methods.some((m) => m === "passkey" || m === "totp");
+  const none = !p.methods.some((m) => m === "pin" || m === "passkey" || m === "totp");
   return (
     <Modal title={`Confirm: ${p.title}`} onClose={onClose}>
       {/* A code is asked: no microphone while it shows (§8, VF4). */}
@@ -74,6 +75,23 @@ function Confirm({ p, onClose, onDone }: { p: Pending; onClose: () => void; onDo
         </p>
       ) : (
         <p>Confirm it is you. The confirmation is good for this change only.</p>
+      )}
+      {p.methods.includes("pin") && (
+        <form
+          className="row"
+          style={{ alignItems: "flex-end" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send({ pin }).then(() => setPin(""));
+          }}
+        >
+          <Field label="Your PIN">
+            <input type="password" inputMode="numeric" autoComplete="off" maxLength={6} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))} data-testid="stepup-pin" />
+          </Field>
+          <button className="primary" type="submit" disabled={act.busy || pin.length < 4}>
+            Confirm
+          </button>
+        </form>
       )}
       {p.methods.includes("passkey") && passkeysSupported() && (
         <p>

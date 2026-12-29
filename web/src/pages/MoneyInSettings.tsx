@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { del, get, put } from "../api";
 import { useAuth } from "../auth";
+import { useConfirm } from "./ConfirmSheet";
 import { refusedPlainly } from "../lib/moneyIn";
 import {
   OWN_ACCOUNTS_PATH,
@@ -266,9 +267,11 @@ function PayerRules({ change, reveal: mayReveal }: { change: boolean; reveal: bo
   const r = useLoad(() => get<{ rules: InRule[] | null; revealed: boolean }>(rulesPath({ stopped, reveal })), [stopped, reveal]);
   const { names, me } = useMemberNames();
   const act = useAction();
+  const { confirm, node } = useConfirm();
   const rules = rulesShown(r.data?.rules, stopped);
   return (
     <section className="card" aria-labelledby="payer-rules-h" data-testid="payer-rules">
+      {node}
       <div className="money-settings-head">
         <h2 id="payer-rules-h">Payers we always treat the same way</h2>
         <div className="toggles">
@@ -315,10 +318,17 @@ function PayerRules({ change, reveal: mayReveal }: { change: boolean; reveal: bo
                   disabled={act.busy}
                   aria-label={`Stop: ${x.what_it_was}, ${rulePayer(x)}`}
                   onClick={() =>
-                    void act.run(async () => {
-                      await refusedPlainly(del(stopRulePath(x.id)));
-                      r.reload();
-                    }, stoppedLine(x))
+                    void (async () =>
+                      (await confirm({
+                        title: "Stop this rule?",
+                        body: `Money from ${rulePayer(x)} is no longer marked as ${x.what_it_was} on its own. What was marked already stays. To start it again, tick Always on their next payment.`,
+                        ok: "Stop",
+                        cancel: "Keep it",
+                      })) &&
+                      act.run(async () => {
+                        await refusedPlainly(del(stopRulePath(x.id)));
+                        r.reload();
+                      }, stoppedLine(x)))()
                   }
                 >
                   Stop

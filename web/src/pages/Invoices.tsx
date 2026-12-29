@@ -435,7 +435,7 @@ function WaitingCard({
                 onClick={() =>
                   void act.run(async () => {
                     const x = await refusedPlainly(post<MoneyExplanation>(explainPath(p.entry_id), recognisedRequest(rec)));
-                    onDone(explainedLine(x));
+                    onDone(explainedLine(x, p.left_kobo ?? p.amount_kobo));
                   }, false)
                 }
               >
@@ -644,7 +644,7 @@ function WaitingCard({
           onClose={() => setExplaining(false)}
           onDone={(x) => {
             setExplaining(false);
-            onDone(explainedLine(x));
+            onDone(explainedLine(x, p.left_kobo ?? p.amount_kobo));
           }}
         />
       )}
@@ -698,6 +698,10 @@ function HandSplit({
                 }),
               ),
             );
+            // The rest waits: a form with these parts still in it reads as if they had not gone.
+            setRows((was) => was.map((x) => ({ ...x, picked: false, amount: "" })));
+            setRestForm(newRest());
+            setTried(false);
             onDone(heldMatchLine(r) ?? splitLine(r));
           }, false);
         }}

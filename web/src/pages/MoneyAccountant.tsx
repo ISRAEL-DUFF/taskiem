@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { get, post, put } from "../api";
+import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
 import {
   ACCOUNTANT_FILES,
@@ -14,6 +14,7 @@ import {
 } from "../lib/moneyweek";
 import type { TaskiemMessage } from "../lib/taskiemchat";
 import { toast } from "../toast";
+import { useConfirm } from "./ConfirmSheet";
 import { ErrorBox, Field, Modal, Skeleton, useAction, useLoad } from "../ui";
 
 // Your accountant (api/money_accountant.go): a name, an email and the
@@ -145,6 +146,14 @@ export function AccountantSettings() {
   }, [r.data, f]);
   const act = useAction();
   const problem = f ? accountantProblem(f) : "";
+  const { confirm, node } = useConfirm();
+  const remove = async () =>
+    (await confirm({ title: "Remove your accountant?", body: `Nothing more can be sent to ${r.data?.name ?? "them"} from here. What was sent stays with them.`, ok: "Remove", cancel: "Keep" })) &&
+    act.run(async () => {
+      await del(ACCOUNTANT_PATH);
+      setF(undefined);
+      r.reload();
+    }, "Your accountant is removed.");
   return (
     <section className="card" aria-labelledby="accountant-h" data-testid="accountant">
       <h2 id="accountant-h">Your accountant</h2>
@@ -170,6 +179,12 @@ export function AccountantSettings() {
               <button type="submit" className="primary" disabled={act.busy || !!problem || !accountantChanged(r.data, f)} data-testid="accountant-save">
                 {act.busy ? "Saving…" : "Save"}
               </button>
+              {r.data?.saved && (
+                <button type="button" disabled={act.busy} onClick={() => void remove()} data-testid="accountant-remove">
+                  Remove
+                </button>
+              )}
+              {node}
             </div>
           ) : (
             <p className="hint">Only someone who manages money can change your accountant.</p>

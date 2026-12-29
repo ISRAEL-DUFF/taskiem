@@ -634,6 +634,8 @@ export interface ConnectorInfo {
 }
 
 export interface Approval {
+  /** Why the person cannot decide it themselves (they asked for it). */
+  not_yours?: string;
   run_id: string;
   step_id: string;
   workflow: string;

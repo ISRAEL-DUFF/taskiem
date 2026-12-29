@@ -320,6 +320,10 @@ func TestApprovalsSeparationOfDuties(t *testing.T) {
 		t.Errorf("carol lacks the role but sees %d approvals", n)
 	}
 
+	if strings.Contains(toJSON(inbox), "not_yours") {
+		t.Errorf("alice may decide it: %v", inbox)
+	}
+
 	vic.must(403, "POST", path, map[string]any{"decision": "approved"})   // no approval.decide
 	carol.must(403, "POST", path, map[string]any{"decision": "approved"}) // wrong role
 	owner.must(403, "POST", path, map[string]any{"decision": "approved"}) // maker (and no role)

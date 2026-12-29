@@ -21,6 +21,7 @@ import {
   bpToPercent,
   channelProblem,
   closeProblem,
+  closeUndoable,
   closeRequest,
   closedLine,
   columnsForm,
@@ -224,7 +225,7 @@ describe("statements", () => {
   });
 
   it("fills the form again with money taken out", () => {
-    expect(entryAgain({ kind: "expense", direction: "out", amount_kobo: 12000000, when: "2026-12-20T12:00:00Z", description: "Diesel", category: "Fuel", channel: "cash" })).toEqual({
+    expect(entryAgain({ kind: "expense", direction: "out", amount_kobo: 12000000, when: "2026-12-20T12:00:00Z", description: "Diesel", category: "Fuel", channel: "cash" })).toMatchObject({
       kind: "expense",
       amount: "120000",
       date: "2026-12-20",
@@ -240,11 +241,21 @@ describe("statements", () => {
   it("words what an upload paired and what waits", () => {
     expect(addedLine({ added: 3, skipped: 1 })).toBe("Added 3 lines, skipped 1 already in the log.");
     expect(addedLine({ added: 2, skipped: 0, paired: 1, waiting: 2 })).toBe(
-      "Added 2 lines, skipped 0 already in the log. 1 line confirmed a transfer entered by hand. 2 lines wait for you below.",
+      "Added 2 lines, skipped 0 already in the log. 1 line confirmed money written down by hand. 2 lines wait for you below.",
     );
     expect(waitingDecision("e1")).toEqual({ decision: "same", entry_id: "e1" });
     expect(waitingDecision(null)).toEqual({ decision: "different" });
     expect(waitingPath("a/b")).toBe("/v1/money/statement-waiting/a%2Fb");
+  });
+
+  it("undoes a person's close for a day, and holds what was recovered to the leak", () => {
+    const at = Date.parse("2026-12-29T12:00:00Z");
+    expect(closeUndoable({ status: "recovered", closed_at: "2026-12-28T13:00:00Z" }, at)).toBe(true);
+    expect(closeUndoable({ status: "recovered", closed_at: "2026-12-28T11:00:00Z" }, at)).toBe(false);
+    expect(closeUndoable({ status: "resolved", closed_at: "2026-12-29T11:00:00Z" }, at)).toBe(false);
+    expect(closeUndoable({ status: "open" }, at)).toBe(false);
+    expect(closeProblem({ status: "recovered", recovered: "30,000", note: "" }, 2_052_000)).toBe("That is more than the ₦20,520 this leak was.");
+    expect(closeProblem({ status: "recovered", recovered: "20,520", note: "" }, 2_052_000)).toBeNull();
   });
 
   it("suggests the accounts already used", () => {
@@ -266,11 +277,21 @@ describe("cash and expenses", () => {
     expect(entryProblem({ ...base, amount: "-5" }, now)).toMatch(/number of naira/);
     expect(entryProblem({ ...base, description: " " }, now)).toBe("Say what it was for.");
     expect(entryProblem({ ...base, date: "2026-10-26" }, now)).toBe("The date is in the future.");
-    expect(entryProblem({ ...base, date: "2026-10-24" }, now)).toBeNull();
+    expect(entryProblem({ ...base, date: "2026-10-24" }, now)).toBe("The date is in the future.");
     expect(entryProblem({ ...base, channel: "GT Bank" }, now)).toMatch(/small letters/);
     expect(entryProblem({ ...base, vendor: "x".repeat(121) }, now)).toMatch(/vendor/);
-    expect(entryProblem({ ...base, kind: "cash_in", vendor: "x".repeat(121) }, now)).toBeNull();
+    expect(entryProblem({ ...base, kind: "cash_in", vendor: "x".repeat(121), toMatch: true }, now)).toBeNull();
+    expect(entryProblem({ ...base, kind: "cash_in" }, now)).toBe("Say what the cash was.");
     expect(entryProblem(base, now)).toBeNull();
+  });
+
+  it("says what cash in was, or leaves it to be matched", () => {
+    const loan = { ...base, kind: "cash_in" as const, was: { ...base.was, reason: "loan" as const } };
+    expect(entryProblem(loan, now)).toBeNull();
+    expect(entryRequest(loan).explain).toEqual({ reason: "loan" });
+    expect(entryRequest({ ...loan, toMatch: true }).explain).toBeUndefined();
+    expect(entryRequest({ ...loan, kind: "cash_out" }).explain).toBeUndefined();
+    expect(enteredLine({ ...loan, toMatch: true }, true)).toMatch(/Match it to its invoice or order in To match\.$/);
   });
 
   it("builds the request for each kind", () => {

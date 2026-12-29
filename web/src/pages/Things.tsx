@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ApiError, get, patch, post, sendWith } from "../api";
+import { ApiError, del, get, patch, post, sendWith } from "../api";
 import { useAuth } from "../auth";
-import { dateLabel, naira } from "../lib/invoices";
+import { dateLabel, koboInput, naira } from "../lib/invoices";
 import { lagosDate } from "../lib/money";
-import type { SuppliersView } from "../lib/purchases";
 import {
   STATUSES,
+  THING_SUPPLIERS_PATH,
   THINGS_PATH,
   byLabel,
   cameOn,
@@ -24,6 +24,7 @@ import {
   statusWords,
   thingLine,
   thingProblem,
+  thingRemovable,
   thingRequest,
   thingsCount,
   thingsPath,
@@ -33,6 +34,7 @@ import {
   type ThingsView,
 } from "../lib/things";
 import {
+  fitting,
   knownLabel,
   labelChoices,
   type LabelSuggestion,
@@ -52,6 +54,7 @@ import {
   useAction,
   useLoad,
 } from "../ui";
+import { useConfirm } from "./ConfirmSheet";
 import { MoneyTabs } from "./Money";
 import { LabelPick, useLabels } from "./TreatLine";
 import { VoiceTextarea } from "../voiceType";
@@ -237,7 +240,7 @@ export function ThingsPage() {
 /** The business's suppliers, for From whom. */
 function useSuppliers() {
   return useLoad(
-    () => get<SuppliersView>("/v1/stock/suppliers").then((v) => v.suppliers, () => []),
+    () => get<{ suppliers: { id: string; name: string }[] }>(THING_SUPPLIERS_PATH).then((v) => v.suppliers, () => []),
     [],
   );
 }
@@ -293,7 +296,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
         : Promise.resolve(undefined),
     [named],
   );
-  const first = sugg.data?.[0]?.name ?? "";
+  const first = fitting(sugg.data);
   useEffect(() => {
     if (!touched.current) setF((x) => ({ ...x, label: first }));
   }, [first]);
@@ -376,6 +379,15 @@ export function ThingPage() {
     [read, id],
   );
   const [editing, setEditing] = useState(false);
+  const { confirm, node } = useConfirm();
+  const removing = useAction();
+  const navigate = useNavigate();
+  const remove = async (x: Thing) =>
+    (await confirm({ title: `Take ${x.name} off?`, body: "It is gone from Things we have, its history too. For one you had and no longer have, choose Sold, Broken, Given away or Gone instead.", ok: "Take it off", cancel: "Keep it" })) &&
+    removing.run(async () => {
+      await del(`${THINGS_PATH}/${encodeURIComponent(x.id)}`).catch(plain);
+      navigate("/money/things");
+    }, `${x.name} is off Things we have`);
   const t = view.data?.thing;
   const edit = can("table.edit");
   if (!read)
@@ -444,10 +456,19 @@ export function ThingPage() {
                 <dd>{t.note || "None"}</dd>
             </dl>
             {edit && (
-              <button type="button" onClick={() => setEditing(true)}>
-                Change the details
-              </button>
+              <div className="toolbar">
+                <button type="button" onClick={() => setEditing(true)}>
+                  Change the details
+                </button>
+                {thingRemovable(t) && (
+                  <button type="button" disabled={removing.busy} onClick={() => void remove(t)} data-testid="thing-remove">
+                    Added by mistake? Take it off
+                  </button>
+                )}
+              </div>
             )}
+            <ErrorBox error={removing.error} />
+            {node}
           </section>
           {edit ? (
             <StatusCard key={`${t.status}-${t.sale_entry_id ?? ""}`} thing={t} onSaved={view.reload} />
@@ -575,7 +596,7 @@ function StatusCard({ thing: t, onSaved }: { thing: Thing; onSaved: () => void }
           Save
         </button>
         {t.sale_entry_id && (
-          <button type="button" onClick={() => navigate("/money/entries")}>
+          <button type="button" onClick={() => navigate(`/money/transactions/${encodeURIComponent(t.sale_entry_id!)}`)}>
             See money in
           </button>
         )}
@@ -584,9 +605,15 @@ function StatusCard({ thing: t, onSaved }: { thing: Thing; onSaved: () => void }
   );
 }
 
-/** Its serial, warranty, note and label. */
+/** Its name, what it cost, when it came, its serial, warranty, note and label. */
 function DetailsModal({ thing: t, onClose, onSaved }: { thing: Thing; onClose: () => void; onSaved: () => void }) {
+  const today = lagosDate(new Date());
+  // What one that came on an order cost is the order's.
+  const byHand = !t.purchase_order_id;
   const [f, setF] = useState({
+    name: t.name,
+    cost: t.cost_kobo !== undefined ? koboInput(t.cost_kobo) : "",
+    came: cameOn(t),
     serial: t.serial ?? "",
     warranty: (t.warranty_until ?? "").slice(0, 10),
     note: t.note ?? "",
@@ -597,13 +624,15 @@ function DetailsModal({ thing: t, onClose, onSaved }: { thing: Thing; onClose: (
   const suppliers = useSuppliers();
   const act = useAction();
   const set = (p: Partial<typeof f>) => setF((x) => ({ ...x, ...p }));
+  const problem = thingProblem(f, today);
   return (
     <Modal title={`Change ${t.name}`} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          if (problem) return;
           void act.run(async () => {
-            const body = detailsRequest(t, f);
+            const body = detailsRequest(t, byHand ? f : { ...f, cost: undefined });
             if (f.label.trim() !== (t.label ?? "")) {
               const id = await labelIdOf(f.label, labels.data);
               if (id) body.label_id = id;
@@ -614,6 +643,19 @@ function DetailsModal({ thing: t, onClose, onSaved }: { thing: Thing; onClose: (
           }, "Saved");
         }}
       >
+        <Field label="What is it?">
+          <input value={f.name} maxLength={200} onChange={(e) => set({ name: e.target.value })} />
+        </Field>
+        {byHand ? (
+          <Field label="What it cost" hint="In naira, like 250,000">
+            <input inputMode="decimal" value={f.cost} onChange={(e) => set({ cost: e.target.value })} />
+          </Field>
+        ) : (
+          <p className="hint">What it cost is the order's: change it there.</p>
+        )}
+        <Field label="When it came">
+          <input type="date" value={f.came} max={today} onChange={(e) => set({ came: e.target.value })} />
+        </Field>
         <LabelPick
           item={t.name}
           value={f.label}
@@ -632,9 +674,14 @@ function DetailsModal({ thing: t, onClose, onSaved }: { thing: Thing; onClose: (
         <Field label="Note">
           <VoiceTextarea value={f.note} maxLength={500} rows={2} onChange={(e) => set({ note: e.target.value })} />
         </Field>
+        {problem && (
+          <div className="error" role="alert">
+            {problem}
+          </div>
+        )}
         <ErrorBox error={act.error} />
         <div className="toolbar">
-          <button type="submit" className="primary" disabled={act.busy}>
+          <button type="submit" className="primary" disabled={act.busy || !!problem}>
             Save
           </button>
           <button type="button" onClick={onClose}>

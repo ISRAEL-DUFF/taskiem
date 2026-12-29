@@ -73,6 +73,10 @@ export interface MovementAnswer {
   revealed: boolean;
   /** Money a person added by mistake: Take it out (lib/money removeEntryPath). */
   removable?: boolean;
+  /** A bank line was said to be this money, or this line money of its own: it can be asked again (lib/money askAgainPath). */
+  ask_again?: boolean;
+  /** An expense written down by hand: its label can be given or changed (lib/money entryLabelPath). */
+  can_label?: boolean;
   /** What its money was said to be when not for an invoice, undone ones too. */
   explanations?: MoneyExplanation[] | null;
 }
@@ -140,6 +144,12 @@ export const SALES = [
 
 /** What Every sale shows, in words. */
 export const SALES_WORDS = "Every sale: counter sales, card and cash takings, and money marked as a sale with no invoice.";
+
+/** No filter: all the money, whenever it moved. */
+export const TX_ALL: TxFilter = { period: "all", from: "", to: "", direction: "", status: "", channel: "", matched: "", q: "" };
+
+/** The Taskiem wallet's own money, as the money log names it. */
+export const WALLET_CHANNEL = "iswallet/taskiem";
 
 /** The filters in the page's address; This month unless it says. */
 export function txFilter(p: URLSearchParams): TxFilter {

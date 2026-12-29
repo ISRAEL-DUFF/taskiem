@@ -129,8 +129,9 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 	if err := rows.Err(); err != nil {
 		return out, err
 	}
-	// Each movement's first entry carries the label; a later status
-	// (a reversal) says whether it still counts.
+	// Each movement's first entry carries the label, unless it was given
+	// one, or another, after; a later status (a reversal) says whether it
+	// still counts.
 	type move struct {
 		entry  uuid.UUID
 		kind   string
@@ -141,7 +142,7 @@ func SpendingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.
 		label  *uuid.UUID
 	}
 	rows, err = tx.Query(ctx, `SELECT m.movement, m.kind, m.reference, m.amount, `+paidWith+`,
-			EXISTS (SELECT 1 FROM bill_payments p WHERE p.tenant_id = $1 AND p.payout_ref = m.reference), (SELECT f.label_id FROM money_entries f WHERE f.tenant_id = $1 AND f.id = m.movement)
+			EXISTS (SELECT 1 FROM bill_payments p WHERE p.tenant_id = $1 AND p.payout_ref = m.reference), COALESCE(m.label_id, (SELECT f.label_id FROM money_entries f WHERE f.tenant_id = $1 AND f.id = m.movement))
 		FROM (`+latest+`) m WHERE m.currency = 'NGN' AND m.direction = 'out' AND m.status = 'settled'
 		AND m.kind IN ('expense', 'payout', 'refund') AND (m.kind = 'expense' OR NOT `+ownOrOwed+`)
 		ORDER BY m.first_at, m.movement`, tenant, from, to)

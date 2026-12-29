@@ -231,6 +231,9 @@ describe("H2: Things we have for stock only, searched, and its supplier", () => 
     const t = { serial: "", note: "", supplier_id: "s1" };
     const f = { serial: "", warranty: "", note: "" };
     expect(detailsRequest(t, { ...f, supplierId: "s1" })).toEqual({});
+    const w = { name: "Genarator", cost_kobo: 100, created_at: "2026-11-02T10:00:00Z", serial: "", note: "" };
+    expect(detailsRequest(w, { serial: "", warranty: "", note: "", name: " Generator ", cost: "2", came: "2026-11-01" })).toEqual({ name: "Generator", cost_kobo: 200, received_at: "2026-11-01T12:00:00+01:00" });
+    expect(detailsRequest(w, { serial: "", warranty: "", note: "", name: "Genarator", cost: "1", came: "2026-11-02" })).toEqual({});
     expect(detailsRequest(t, { ...f, supplierId: "s2" })).toEqual({ supplier_id: "s2" });
     expect(detailsRequest(t, { ...f, supplierId: "" })).toEqual({ clear_supplier: true });
     expect(detailsRequest({ serial: "", note: "" }, { ...f, supplierId: "" })).toEqual({});

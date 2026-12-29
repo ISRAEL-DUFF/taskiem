@@ -13,6 +13,7 @@ import {
   choiceProblem,
   billLineOf,
   choiceWords,
+  fitting,
   fromLine,
   knownLabel,
   labelChoices,
@@ -205,7 +206,7 @@ export function TreatQuestion({
     if (memory || value || seeded.current || !data.ready || !sugg.data) return;
     seeded.current = true;
     seed.current = suggested
-      ? { ...suggested, label: suggested.label || (sugg.data[0]?.name ?? "") }
+      ? { ...suggested, label: suggested.label || fitting(sugg.data) }
       : suggestChoice(item, data.stockItems, data.tracked, sugg.data);
     onChange(seed.current, true);
   }, [memory, value, suggested, data.ready, data.stockItems, data.tracked, sugg.data, item, onChange]);

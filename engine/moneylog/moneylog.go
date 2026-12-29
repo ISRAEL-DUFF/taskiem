@@ -77,6 +77,9 @@ type Entry struct {
 	Credit string `json:"-"`
 	// UploadID is the statement upload a line came with (UndoUploadTx).
 	UploadID *uuid.UUID `json:"-"`
+	// words says a statement line has no reference of its own, so its key
+	// is its words: the same line twice in a file is then two payments.
+	words bool
 	// key is the entry's key when it is not the one its fields make: a
 	// line added again after it was taken out, and its taking out.
 	key string

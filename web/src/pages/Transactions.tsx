@@ -1,12 +1,14 @@
 import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { get, post } from "../api";
+import { get, post, put } from "../api";
 import { useConfirm } from "./ConfirmSheet";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
-import { entryAgain, periodWords, removeEntryPath } from "../lib/money";
+import { askAgainPath, entryAgain, entryLabelPath, periodWords, removeEntryPath } from "../lib/money";
+import { labelChoices } from "../lib/treat";
+import { LabelPick, useLabels } from "./TreatLine";
 import {
   DIRECTIONS,
   MATCHED,
@@ -44,6 +46,7 @@ import {
   whereWords,
   type Movement,
   type MovementAnswer,
+  type MovementDetail,
   type MovementPage,
   type TxFilter,
   type TxPeriod,
@@ -341,6 +344,7 @@ export function MoneyTransaction() {
     }, `Sale ${c.number} waits for its money again`);
   const go = useNavigate();
   const [again, setAgain] = useState(false);
+  const [labelling, setLabelling] = useState(false);
   const a = one.data;
   const m = a?.entry;
   // Money someone added by mistake: a slip in the amount, the wrong file.
@@ -357,6 +361,19 @@ export function MoneyTransaction() {
       setAgain(!!entryAgain(m));
       setSaid("Taken out. It counts in no figure any more.");
       one.reload();
+    }, false);
+  // A bank line said to be this money, or money of its own, wrongly.
+  const askAgain = async () =>
+    m &&
+    (await confirm({
+      title: "Ask again about the bank line?",
+      body: "The line of your statement waits again on Upload a statement, to be marked Same money or Different money. It is counted once you have marked it.",
+      ok: "Ask me again",
+      cancel: "Leave it",
+    })) &&
+    undoing.run(async () => {
+      await post(askAgainPath(m.id), {});
+      go("/money/statements");
     }, false);
   const hero = m ? txHero(m) : undefined;
   const who = a?.payer || m?.vendor || "";
@@ -414,13 +431,24 @@ export function MoneyTransaction() {
           )}
           {!!undoing.error && <ErrorBox error={undoing.error} />}
           {confirmNode}
+          {labelling && (
+            <LabelModal
+              m={m}
+              onClose={() => setLabelling(false)}
+              onDone={(label) => {
+                setLabelling(false);
+                setSaid(`Now under ${label}.`);
+                one.reload();
+              }}
+            />
+          )}
           {explaining && (
             <ExplainSheet
               payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when, kind: m.kind, hasPayer: !!(a?.payer || a?.payer_account) }}
               onClose={() => setExplaining(false)}
               onDone={(x) => {
                 setExplaining(false);
-                setSaid(explainedLine(x).replace(" Undo it on the transaction's page.", " Undo it under What it was."));
+                setSaid(explainedLine(x, m.left_kobo ?? m.amount_kobo).replace(" Undo it on the transaction's page.", " Undo it under What it was."));
                 one.reload();
               }}
             />
@@ -506,6 +534,20 @@ export function MoneyTransaction() {
                 {fmtTime(m.recorded_at)} · {sourceWords(m.source)}
               </dd>
             </dl>
+            {!you && a?.can_label && explainAccess(can).act && (
+              <p className="toolbar tx-take-out">
+                <button type="button" disabled={undoing.busy} onClick={() => setLabelling(true)} data-testid="tx-label">
+                  {m.category ? "Change its label" : "Give it a label"}
+                </button>
+              </p>
+            )}
+            {!you && a?.ask_again && explainAccess(can).act && (
+              <p className="toolbar tx-take-out">
+                <button type="button" disabled={undoing.busy} onClick={() => void askAgain()} data-testid="tx-ask-again">
+                  Bank line matched wrongly? Ask me again
+                </button>
+              </p>
+            )}
             {!you && a?.removable && explainAccess(can).act && (
               <p className="toolbar tx-take-out">
                 <button type="button" disabled={undoing.busy} onClick={() => void takeOut()} data-testid="tx-take-out">
@@ -571,5 +613,39 @@ export function MoneyTransaction() {
         </>
       )}
     </>
+  );
+}
+
+/** An expense's label, given or changed after it was written down. */
+function LabelModal({ m, onClose, onDone }: { m: MovementDetail; onClose: () => void; onDone: (label: string) => void }) {
+  const labels = useLabels();
+  const [label, setLabel] = useState(m.category ?? "");
+  const act = useAction();
+  const name = label.trim();
+  return (
+    <Modal title="What was it for?" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!name) return;
+          void act.run(async () => {
+            const r = await put<{ label: string }>(entryLabelPath(m.id), { label: name });
+            onDone(r.label);
+          }, false);
+        }}
+      >
+        <LabelPick item={m.description || "it"} value={label} picks={labelChoices(labels.data, undefined)} onChange={setLabel} />
+        <p className="hint">Your reports move it to this label. What was written before stays in its history.</p>
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" className="primary" disabled={act.busy || !name || name === (m.category ?? "")}>
+            Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }

@@ -2566,12 +2566,19 @@ paths:
       tags:
       - Invoices
       summary: What money in can be when it is not for an invoice
-      description: "The reasons and Other (docs/spec/money-in-not-for-an-invoice.md 1), each with its words, its line of meaning and the journal account it credits, and the business's own words for Other, most used first, offered as quick choices. A payout of our sales (settlement) is among them only where the money log has sales it could be of."
+      description: "The reasons and Other (docs/spec/money-in-not-for-an-invoice.md 1), each with its words, its line of meaning and the journal account it credits, and the business's own words for Other, most used first, offered as quick choices. A payout of our sales (settlement) is among them only where the money log has sales it could be of. With entry, the reasons one payment can be, and payer."
       security:
       - sessionCookie: []
       - sessionToken: []
       - apiKey: []
       x-taskiem-permission: invoice.read
+      parameters:
+      - name: entry
+        in: query
+        description: The payment being explained
+        schema:
+          type: string
+          format: uuid
       responses:
         '200':
           description: The reasons and the business's words
@@ -2581,6 +2588,9 @@ paths:
                 type: object
                 required: [reasons, words]
                 properties:
+                  payer:
+                    type: boolean
+                    description: With entry, whether Taskiem knows who paid, so always can be said of them.
                   reasons:
                     type: array
                     items:
@@ -3270,6 +3280,24 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMoneyAccountant
+      tags:
+      - Invoices
+      summary: Remove your accountant
+      description: "No accountant is saved any more, so nothing can be sent. 404 when none was saved. Audited (money.accountant_removed)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      responses:
+        '204':
+          description: Removed
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/accountant/send:
     post:
       operationId: sendMoneyAccountant
@@ -3716,6 +3744,12 @@ paths:
                 properties:
                   revealed:
                     type: boolean
+                  ask_again:
+                    type: boolean
+                    description: A statement line was said to be this money, or this line to be money of its own, and can be asked about again (POST /v1/money/entries/{id}/ask-again).
+                  can_label:
+                    type: boolean
+                    description: An expense a person wrote down, whose label can be given or changed (PUT /v1/money/entries/{id}/label).
                   removable:
                     type: boolean
                     description: Someone who manages money may take it out (POST /v1/money/entries/{id}/remove), for money a person added by mistake.
@@ -3838,6 +3872,96 @@ paths:
                             can_undo:
                               type: boolean
                               description: A sale's match with this money may be taken back (POST /v1/money/sales/{id}/undo, id the sale's)
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/entries/{id}/label:
+    put:
+      operationId: labelMoneyEntry
+      tags:
+      - Invoices
+      summary: Give an expense its label
+      description: "What an expense a person wrote down was for, given or changed afterwards: a label by name (made when the business has none of that name) or by id. The log keeps what was written before. 409 for money that is not such an expense, or was taken out. Audited."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                label:
+                  type: string
+                  maxLength: 60
+                label_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Labelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, label_id, label]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  label_id:
+                    type: string
+                    format: uuid
+                  label:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/money/entries/{id}/ask-again:
+    post:
+      operationId: askStatementLineAgain
+      tags:
+      - Invoices
+      summary: Take back what was said of a statement line
+      description: "A line of an uploaded statement was said (by a person, or by Taskiem) to be money written down by hand, or to be money of its own, and that was wrong. The line waits again under GET /v1/money/statement-waiting, and the money written down by hand stands as it was. id is either money. 409 for any other money, and for a line of its own that counts for an invoice, an order or a sale. Audited."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The line waits again
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [entry_id, waiting]
+                properties:
+                  entry_id:
+                    type: string
+                    format: uuid
+                  waiting:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/money/entries/{id}/remove:
@@ -4913,6 +5037,30 @@ paths:
                 $ref: '#/components/schemas/MoneyFeeRate'
         default:
           $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteMoneyFeeRate
+      tags:
+      - Invoices
+      summary: Remove the fee agreed with a connection
+      description: "Its fees are no longer checked. 404 when no fee was agreed for the connection."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: channel
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Removed
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/statement-format:
     get:
       operationId: getMoneyStatementFormat
@@ -5095,6 +5243,12 @@ paths:
                   out_kobo:
                     type: integer
                     format: int64
+                  also_in:
+                    type: string
+                    description: Another account whose uploaded statements have half or more of these lines already, "" when none has. Most likely the same account under two names, whose money is then counted twice.
+                  also_lines:
+                    type: integer
+                    description: How many of these lines that account has already
                   columns:
                     $ref: '#/components/schemas/MoneyStatementFormat'
         default:
@@ -5105,7 +5259,7 @@ paths:
       tags:
       - Invoices
       summary: Statement lines waiting to be paired
-      description: "Money-in lines of an uploaded statement that may be a transfer someone entered by hand (in chat, \"Ada paid 2,000 transfer\"): several such transfers fit, or one of another amount. They are not in the money log until a person decides."
+      description: "Lines of an uploaded statement that may be money someone entered by hand: a transfer in (in chat, \"Ada paid 2,000 transfer\") where several fit, or one of another amount; money out of the amount of an expense written down as cash. They are not in the money log until a person decides."
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -5272,7 +5426,7 @@ paths:
       - name: q
         in: query
         required: false
-        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), who a payout paid and what for (paid_to, paid_for), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
+        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), who a payout paid and what for (paid_to, paid_for), or an amount in naira ("4,500") matched exactly. The name of who paid is found too, for those who may see it (pii.reveal), among the newest 3,000 payments in.
         schema:
           type: string
           maxLength: 100
@@ -5411,7 +5565,25 @@ paths:
                 category:
                   type: string
                   maxLength: 60
-                  description: Free words for an expense with no label; with a label, the label's name is the category.
+                  description: What an expense was for. With no label given it is the label, by name; with one, the label's name is the category.
+                explain:
+                  type: object
+                  description: "What cash in was, when it is not for an invoice or an order, as POST /v1/money/entries/{id}/explain takes it. Without it the cash waits in To match."
+                  properties:
+                    reason:
+                      type: string
+                      enum: [owner_money, loan, own_transfer, settlement, sale, not_ours, other]
+                    words:
+                      type: string
+                      maxLength: 60
+                    note:
+                      type: string
+                      maxLength: 120
+                    amount_kobo:
+                      type: integer
+                    payout:
+                      type: string
+                      format: uuid
                 label:
                   type: string
                   maxLength: 60
@@ -5584,6 +5756,9 @@ paths:
                           type: string
                           format: uuid
                           description: The business's own label; none for a new name.
+                        fits:
+                          type: boolean
+                          description: It goes with the item (a label sharing a word with it, or the new name made from it), so it can be filled in; false for one offered only because it is used often.
         default:
           $ref: '#/components/responses/Error'
     post:
@@ -27930,7 +28105,66 @@ paths:
                     $ref: '#/components/schemas/Thing'
         default:
           $ref: '#/components/responses/Error'
+  /v1/things/suppliers:
+    get:
+      operationId: listThingSuppliers
+      tags:
+      - Stock
+      summary: Suppliers' names, for From whom
+      description: 'The names of the business''s suppliers, for everyone who may change Things we have. Their numbers and accounts are under /v1/stock/suppliers.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      responses:
+        '200':
+          description: The suppliers, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suppliers]
+                properties:
+                  suppliers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name]
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/things/{id}:
+    delete:
+      operationId: removeThing
+      tags:
+      - Stock
+      summary: Take a thing added by mistake off Things we have
+      description: 'Only one added by hand. One that came on an order, or was sold with a price, stays (400). Audited.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Taken off
+        default:
+          $ref: '#/components/responses/Error'
     get:
       operationId: getThing
       tags:
@@ -27967,7 +28201,7 @@ paths:
       tags:
       - Stock
       summary: Change one of Things we have
-      description: 'Its status (sold, broken, given away, gone, or had again), serial, warranty, note or label. Sold with sale_price_kobo is money in, labelled Sale of things we had, recorded once: it needs invoice.manage too (403 without). The same sale again with the same Idempotency-Key and price (a retry) answers 200 with the row as it is; another is 400, recorded already.'
+      description: 'Its name, what it cost (not one that came on an order: the order says), the day it came, its status (sold, broken, given away, gone, or had again), serial, warranty, note or label. Sold with sale_price_kobo is money in, labelled Sale of things we had, recorded once: it needs invoice.manage too (403 without). The same sale again with the same Idempotency-Key and price (a retry) answers 200 with the row as it is; another is 400, recorded already.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -27999,6 +28233,16 @@ paths:
                 status:
                   type: string
                   enum: [have, sold, broken, given, gone]
+                name:
+                  type: string
+                  maxLength: 200
+                cost_kobo:
+                  type: integer
+                  minimum: 0
+                received_at:
+                  type: string
+                  format: date-time
+                  description: The day it came, not after today
                 serial:
                   type: string
                   maxLength: 100
@@ -80898,6 +81142,9 @@ components:
           format: uuid
         channel:
           type: string
+        direction:
+          type: string
+          enum: [in, out]
         occurred_at:
           type: string
           format: date-time
@@ -80926,6 +81173,9 @@ components:
                 type: string
               entered_by:
                 type: string
+              channel:
+                type: string
+                description: The account it was written down on
     MoneyStatementFormat:
       type: object
       properties:
@@ -87179,6 +87429,9 @@ components:
         sole_approver:
           type: boolean
           description: Nobody else can decide it, so the caller may approve it even if they made the run or workflow; the vote is recorded as self-approved. False when a policy sets `allow_sole_approver` to false.
+        not_yours:
+          type: string
+          description: Why the caller cannot decide it, though it is listed for their role, as when they asked for it themselves. Absent when they can.
         first_payment:
           type: boolean
           description: The subject names a bank account (`account_number`, `nuban` or `account`, with `bank_code` when known) that this business has never paid in prod. Absent otherwise, and outside prod

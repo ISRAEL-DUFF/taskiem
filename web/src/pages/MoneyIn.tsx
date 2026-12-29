@@ -14,7 +14,7 @@ import { stockLine, type StockItem, type StockView } from "../lib/stock";
 import {
   MAX_NOTE,
   MAX_WORDS,
-  REASONS_PATH,
+  reasonsPath,
   canRecordSale,
   canUndo,
   explainPath,
@@ -82,8 +82,8 @@ export function useMemberNames(): { names: Map<string, string>; me?: string } {
 }
 
 /** The reasons and the business's own words (GET /v1/money/reasons). */
-export function useReasons() {
-  return useLoad(() => get<MoneyReasons>(REASONS_PATH), []);
+export function useReasons(entry?: string) {
+  return useLoad(() => get<MoneyReasons>(reasonsPath(entry)), [entry]);
 }
 
 /** The reasons as one group of choices: the five, each with its line of
@@ -100,7 +100,7 @@ export function ReasonPicker({
   form: ExplainForm;
   onChange: (f: ExplainForm) => void;
   legend?: string;
-  unknown?: { checked: boolean; onPick: () => void };
+  unknown?: { checked: boolean; onPick: () => void; label?: string; meaning?: string };
 }) {
   const name = useId();
   const wordsId = useId();
@@ -151,8 +151,8 @@ export function ReasonPicker({
         <label className="reason-choice">
           <input type="radio" name={name} checked={unknown.checked} onChange={unknown.onPick} />
           <span>
-            <span className="reason-label">I don't know yet</span>
-            <span className="hint">Close the leak; the money stays in To match</span>
+            <span className="reason-label">{unknown.label ?? "I don't know yet"}</span>
+            <span className="hint">{unknown.meaning ?? "Close the leak; the money stays in To match"}</span>
           </span>
         </label>
       )}
@@ -186,7 +186,7 @@ function useSaleStock(currency?: string) {
 /** Not for an invoice…: the sheet that says what money in was. Where
  * stock is kept, A sale with no invoice can record what was sold. */
 export function ExplainSheet({ payment: p, onClose, onDone }: { payment: ExplainTarget; onClose: () => void; onDone: (x: MoneyExplanation) => void }) {
-  const reasons = useReasons();
+  const reasons = useReasons(p.entry_id);
   const left = p.left_kobo ?? p.amount_kobo ?? 0;
   // Money in another currency is explained whole: its amounts are not naira.
   const withAmount = !p.currency && left > 0;
@@ -198,10 +198,12 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
   // The sale's Idempotency-Key: asked again with the same one only after no answer, a 429 or a 5xx.
   const [key, setKey] = useState(newSaleKey);
   const act = useAction();
-  const { me } = useAuth();
+  // A refusal is about what was asked then: another answer takes it away.
+  const change = (f: ExplainForm) => (act.clear(), setForm(f));
+  const { me, can } = useAuth();
   const [always, setAlways] = useState(false);
   const asSale = !!stockItems && form.reason === "sale" && recording && left > 0;
-  const offerAlways = !asSale && alwaysOffered({ owner: isOwner(me?.roles), currency: p.currency, kind: p.kind, hasPayer: p.hasPayer });
+  const offerAlways = !asSale && alwaysOffered({ owner: isOwner(me?.roles), currency: p.currency, kind: p.kind, hasPayer: reasons.data?.payer ?? p.hasPayer });
   const problem = asSale ? (explainProblem(form, left, false) || moneySaleProblem(stockItems, sale, left, form.note)) : explainProblem(form, left, withAmount);
   const money = p.currency ? otherMoney(left, p.currency) : naira(left);
   return (
@@ -236,7 +238,7 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
         </p>
         <p className="hint">Say what it was and it leaves To match. You can undo it on the transaction's page.</p>
         <ErrorBox error={reasons.error} />
-        <ReasonPicker reasons={reasons.data} form={form} onChange={setForm} />
+        <ReasonPicker reasons={reasons.data} form={form} onChange={change} />
         {stockItems && form.reason === "sale" && left > 0 && (
           <label className="reason-choice record-sale" data-testid="record-sale">
             <input type="checkbox" checked={recording} onChange={(e) => setRecording(e.target.checked)} />
@@ -246,13 +248,18 @@ export function ExplainSheet({ payment: p, onClose, onDone }: { payment: Explain
             </span>
           </label>
         )}
+        {!can("table.edit") && areaOn(me?.areas, "stock") && form.reason === "sale" && !p.currency && (
+          <p className="hint" data-testid="record-sale-why">
+            Someone who may change your stock can also record what was sold, so the stock goes down.
+          </p>
+        )}
         {asSale && stockItems && <SaleLines items={stockItems} form={sale} onChange={setSale} left={left} />}
         <Field label="Note (optional)" hint={`Up to ${MAX_NOTE} characters, like Loan from Mama Bisi`}>
-          <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+          <input value={form.note} onChange={(e) => change({ ...form, note: e.target.value })} />
         </Field>
         {withAmount && !asSale && (
           <Field label="Amount (₦)" hint={`All that is left is ${naira(left)}. Make it smaller to say what only part of it was.`}>
-            <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+            <input inputMode="decimal" value={form.amount} onChange={(e) => change({ ...form, amount: e.target.value })} />
           </Field>
         )}
         {offerAlways && (

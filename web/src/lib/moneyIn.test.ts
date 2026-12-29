@@ -117,6 +117,7 @@ describe("the sheet", () => {
       "₦40,000 marked as A loan: From Mama Bisi. It has left To match. Undo it on the transaction's page.",
     );
     expect(explainedLine({ amount_kobo: 100, what_it_was: "Not ours: to send back", reason: "not_ours" })).toMatch(/To send back/);
+    expect(explainedLine({ amount_kobo: 100_000, what_it_was: "A loan", reason: "loan" }, 550_000)).toBe("₦1,000 marked as A loan. The other ₦4,500 stays in To match. Undo it on the transaction's page.");
   });
 });
 
