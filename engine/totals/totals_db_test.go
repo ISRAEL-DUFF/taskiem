@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/israel-duff/taskiem/engine/db/dbtest"
-	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/totals"
 )
 

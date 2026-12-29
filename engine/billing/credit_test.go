@@ -346,7 +346,7 @@ func TestAPaymentForAClosedBusinessGoesBack(t *testing.T) {
 		}
 		refs = append(refs, res.Reference)
 	}
-	if _, err := w.e.DB.Admin.Exec(ctx, `INSERT INTO tenant_closings (tenant_id, reason, closed_by, was_suspended, remove_at, try_at) VALUES ($1, 'x', 'x', false, now() - interval '1 day', now() - interval '1 day')`, tenant); err != nil {
+	if _, err := w.e.DB.Admin.Exec(ctx, `INSERT INTO tenant_closings (tenant_id, reason, closed_by, remove_at, try_at) VALUES ($1, 'x', 'x', now() - interval '1 day', now() - interval '1 day')`, tenant); err != nil {
 		t.Fatal(err)
 	}
 	w.settled(t, refs[0], in.TotalKobo)
