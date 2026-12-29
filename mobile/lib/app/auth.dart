@@ -431,10 +431,11 @@ class Auth extends ChangeNotifier {
   }
 
   /// A personal account on a new number: its name, 18 or over, the terms.
-  /// [newToMe] answers "Is this a new number for you?" with yes.
-  Future<void> createPersonal(String ticket, String name, {bool newToMe = false}) async {
+  /// [newToMe] answers "Is this a new number for you?" with yes; [terms] are
+  /// those that were shown.
+  Future<void> createPersonal(String ticket, String name, {bool newToMe = false, TermsAsked? terms}) async {
     final r = await api.phoneCreate(
-      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
+      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, termsVersion: terms?.termsVersion, privacyVersion: terms?.privacyVersion, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
     );
     // A new account: Set your PIN is offered before the app opens.
     offerPin = true;

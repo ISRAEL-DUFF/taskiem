@@ -85,6 +85,7 @@ import 'screens/forgot_password.dart';
 import 'screens/sign_in.dart';
 import 'screens/switcher.dart' show showSwitcher;
 import 'screens/sign_up.dart';
+import 'screens/terms.dart' show TermsLine;
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
@@ -950,7 +951,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
-      news: AnnouncementLine(told: _told),
+      news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

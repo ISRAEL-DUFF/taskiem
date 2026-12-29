@@ -12,6 +12,7 @@ import '../kit/mobile.dart' show TkListRow, TkPanel;
 import '../kit/open_pages.dart' show TkGroupHead;
 import '../kit/open_pay.dart' show TkTaskRing;
 import 'sign_in.dart';
+import 'terms.dart' show termsChanged;
 
 /// What a business says it does, in its own words (as the web's SIGNUP_KINDS),
 /// and its row's shorter words and icon (as drawn).
@@ -97,6 +98,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
           email: _email.text.trim(),
           password: _password.text,
           acceptTerms: _accept,
+          termsVersion: _terms?.termsVersion,
+          privacyVersion: _terms?.privacyVersion,
           kinds: _kind == 'workflows' ? const [] : [_kind!],
           bearer: true,
           device: await a.store.device(),
@@ -105,6 +108,11 @@ class _SignUpScreenState extends State<SignUpScreen> {
       await a.signedInWith(r.token);
     } on ApiError catch (e) {
       _error = e.message;
+      // Others came into force meanwhile: those are read and ticked.
+      if (termsChanged(e) case final terms?) {
+        _terms = terms;
+        _accept = false;
+      }
     } on Offline {
       _error = 'You’re offline. Check your connection and try again.';
     } catch (_) {

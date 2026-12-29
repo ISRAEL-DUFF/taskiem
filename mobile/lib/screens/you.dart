@@ -80,6 +80,7 @@ import 'you_account.dart';
 import '../chat/composer.dart' show Pickers;
 import '../app/route.dart' show youRouteOf;
 import 'switcher.dart';
+import 'terms.dart' show TermsLine;
 import 'test_code.dart';
 import '../voice/voice_sign_out.dart' show signOutAsking;
 
@@ -530,7 +531,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     count: () => _chats.unread,
     counted: _chats,
     offline: widget.auth.transport.offline,
-    news: AnnouncementLine(told: _told),
+    news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
     onShow: (i) {
       if (i == youTabOrders) _ordersShown.value++;
       if (i == youTabWallet) _walletShown.value++;

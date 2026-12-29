@@ -240,6 +240,7 @@ pushed from an open screen is not under its `TkOpen`.
 | A bar of shares (`TkSplitBar(legend: false)`) | One family of green (`tkOpenShares`), its key the rows under it (`TkSection(lead:)`) or a line each (`TkKeyLines`) |
 | A page's fixed foot (`TkPageScreen(foot:)`) | A line over it, in line with the page's words |
 | The bottom bar | Flat, a line over it; the open tab darker, its icon tinted, no pill; the microphone in the middle: pine with a lime microphone in the light, lime in the dark (the founder, 27 December 2026); held over the green sheet, lime in both |
+| News from Taskiem | One quiet line over the bottom bar, on both sides: a grey icon and the words; a tap opens a sheet. New terms to agree to (`screens/terms.dart`: Read them, Not now, I agree) before an announcement (`screens/announcement.dart`) |
 
 ## The look: calm, as WhatsApp's (December 2026)
 

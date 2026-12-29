@@ -971,7 +971,7 @@ What people agree to when they join. An Owner pastes the lawyer's text (Markdown
 
 - **A text and its day are published together.** The day is the version: the words of a version never change.
 - **From its day** it is at `/terms` or `/privacy`, with every earlier version. HTML in it is left out, and so is a link that runs something.
-- **People are asked for it** once both the terms and the privacy notice are in force here: when they join, and once each if they are here already ([the terms](onboarding.md#the-terms)). Before that, `/privacy` is the notice that comes with the web app, and people are asked for what the server was set up with.
+- **People are asked for it** once both the terms and the privacy notice are in force here: when they join, and once each if they are here already, on the web, in the phone app and in chat, also when only one of the two changed ([the terms](onboarding.md#the-terms)). Before that, `/privacy` is the notice that comes with the web app, and people are asked for what the server was set up with.
 - **Before its day**, one Owner can take it back. After it, publish another.
 - The page shows how many people agreed to each version.
 

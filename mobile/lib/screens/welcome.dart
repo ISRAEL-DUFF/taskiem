@@ -20,6 +20,7 @@ import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'second_proof.dart';
 import 'sign_in.dart';
+import 'terms.dart' show termsChanged;
 import 'test_code.dart';
 
 /// Where the phone way in is.
@@ -241,8 +242,15 @@ class _WelcomeScreenState extends State<WelcomeScreen> with AuthActing {
     }
     act(() async {
       try {
-        await a.createPersonal(ticket, name, newToMe: _newToMe);
+        await a.createPersonal(ticket, name, newToMe: _newToMe, terms: _termsAsked);
       } on ApiError catch (e) {
+        // Others came into force meanwhile: those are read and ticked.
+        if (termsChanged(e) case final terms? when mounted) {
+          setState(() {
+            _termsAsked = terms;
+            _terms = false;
+          });
+        }
         if (!_expired(e)) rethrow;
       }
     });
