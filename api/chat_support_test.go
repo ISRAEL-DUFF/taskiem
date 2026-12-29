@@ -117,6 +117,26 @@ func TestTalkToAPerson(t *testing.T) {
 		t.Fatalf("after the answer: %v", m)
 	}
 
+	// A long answer is whole, with what staff wrote as they wrote it; the
+	// link and the button come in a short message after it.
+	was = len(w.graph.Sent(ada))
+	long := "Write to pay@shop.test or call 08031234567, ref 0123456789.\n" + strings.Repeat("And then this. ", 100) + "The end."
+	sup.caseDo(sk, 200, n, "reply", fmt.Sprint(n), map[string]any{"text": long})
+	w.srv.WaitBackground()
+	if ans = w.graph.Sent(ada)[was:]; len(ans) != 2 || !strings.HasSuffix(ans[0].Text, long) || len(ans[0].Buttons) != 0 ||
+		!strings.Contains(ans[1].Text, fmt.Sprintf("/you/help/%d", n)) || !slices.Contains(buttons(ans[1]), add) {
+		t.Fatalf("a long answer: %+v", ans)
+	}
+
+	// After 20 messages in an hour, that is what is said.
+	for range 20 {
+		owner.do("POST", fmt.Sprintf("/v1/me/support/%d", n), map[string]any{"text": "Hello?"})
+	}
+	w.press(t, ada, add)
+	if got := w.say(t, ada, "Anyone?"); !strings.Contains(got, "many messages in an hour") {
+		t.Fatalf("too fast: %q", got)
+	}
+
 	// Five open at most; the sixth is refused in words.
 	for i := range 5 {
 		ng.do("POST", "/v1/me/support", map[string]any{"text": fmt.Sprintf("Question %d", i)})

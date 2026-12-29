@@ -717,11 +717,24 @@ func (s *Server) sendCaseReply(ctx context.Context, id int64, c *opsCaseFull, te
 		sent = append(sent, "app")
 	}
 	tpl := whatsapp.TplAlert
-	msg := whatsapp.Message{Text: "Taskiem support, about “" + whatsapp.SafeText(c.Subject) + "”:\n\n" + whatsapp.SafeText(text) + "\n\nTo answer: " + link, Template: &tpl,
-		Vars: map[string]string{"tenant": "Taskiem", "title": "Taskiem support answered you", "link": link},
-		// Their next words are added to it (chat_support.go).
-		Buttons: []whatsapp.Button{{ID: supportPrefix + strconv.FormatInt(id, 10), Title: "Answer"}}}
-	sent = append(sent, s.sendOwnChats(ctx, person, msg)...)
+	// What staff wrote goes as they wrote it: an email, a number or an
+	// amount in it is part of the answer.
+	said, how := "Taskiem support, about “"+whatsapp.SafeText(c.Subject)+"”:\n\n"+text, "To answer: "+link
+	msg := whatsapp.Message{Text: said + "\n\n" + how, Template: &tpl,
+		Vars: map[string]string{"tenant": "Taskiem", "title": "Taskiem support answered you", "link": link}}
+	// Their next words are added to it (chat_support.go).
+	buttons := []whatsapp.Button{{ID: supportPrefix + strconv.FormatInt(id, 10), Title: "Answer"}}
+	long := len([]rune(msg.Text)) > whatsapp.MaxButtonText
+	if long { // a message with a button would cut it
+		msg.Text = said
+	} else {
+		msg.Buttons = buttons
+	}
+	ways := s.sendOwnChats(ctx, person, msg)
+	if long && len(ways) > 0 {
+		s.sendOwnChats(ctx, person, whatsapp.Message{Text: how, Buttons: buttons})
+	}
+	sent = append(sent, ways...)
 	if a, err := s.opsPersonBrief(ctx, person); err != nil {
 		s.Logger.Warn("a support reply's email", "case", id, "err", err)
 	} else if a.EmailConfirmed && realEmail(a.Email) != "" {

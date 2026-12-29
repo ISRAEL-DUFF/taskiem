@@ -183,6 +183,9 @@ func (s *Server) supportTold(ctx context.Context, c *chat, id int64, text string
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
 		}
+		if added { // too many messages in the hour, not questions
+			return c.say(ctx, s, c.t("support.too_fast"))
+		}
 		return c.say(ctx, s, c.t("support.too_many"))
 	}
 	if err != nil {

@@ -14347,6 +14347,10 @@
       "text": "Kana da tambayoyi 5 a buɗe a wurinmu. Ce *talk to a person* ka ƙara a ɗaya daga cikinsu.",
       "reviewed": false
     },
+    "support.too_fast": {
+      "text": "Ka rubuta saƙonni da yawa cikin awa ɗaya, don haka ba a aika wannan ba. Sauran suna wurinmu, za mu amsa. Ka sake rubutawa daga baya.",
+      "reviewed": false
+    },
     "support.too_long": {
       "text": "Ya yi tsayi da yawa don aikawa. Faɗe shi a kalmomi kaɗan, ko aika shi ta Help a yanar gizo.",
       "reviewed": false

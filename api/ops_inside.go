@@ -230,7 +230,7 @@ func (s *Server) askOwners(ctx context.Context, tenant, id uuid.UUID, name, part
 		return
 	}
 	words := func(l lang.Tag) (string, string) {
-		return tr(l, "access.title", "business", t.Name), tr(l, "access.ask", "name", whatsapp.SafeText(name), "part", tr(l, "access.part."+part), "reason", whatsapp.SafeText(reason))
+		return tr(l, "access.title", "business", t.Name), tr(l, "access.ask", "name", whatsapp.SafeText(name), "part", tr(l, "access.part."+part), "reason", reason) // as staff wrote it
 	}
 	var owners []uuid.UUID
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {

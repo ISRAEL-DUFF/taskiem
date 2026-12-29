@@ -544,7 +544,7 @@ There is no live chat, no calls and no rating.
 
 ### Talk to a person
 
-In the Taskiem chat (a business's, and one's own on You), on WhatsApp and on Telegram, "talk to a person", or the same in one's own words or language, asks what happened; the next message, word for word, opens the case. A message Taskiem did not understand has a **Talk to a person** button, and the menu has it under Your account. With a case open already, they choose between adding to it and something else. A staff answer on WhatsApp or Telegram has an **Answer** button: what is written after it goes into that case.
+In the Taskiem chat (a business's, and one's own on You), on WhatsApp and on Telegram, "talk to a person", or the same in one's own words or language, asks what happened; the next message, word for word, opens the case. A message Taskiem did not understand has a **Talk to a person** button, and the menu has it under Your account. With a case open already, they choose between adding to it and something else. A staff answer on WhatsApp or Telegram is sent whole, as it was written, and has an **Answer** button: what is written after it goes into that case.
 
 What happened is asked for in words, so a photo, a file or a voice note is not taken; *cancel* stops it, and 30 minutes later it is no longer waited for. The chat gives the link to Help instead on a business's own Meta app and in Slack, where others may read what is written, when said aloud, and to someone in no business, in a suspended one, or whose number no account has (with the support email, when `TASKIEM_SUPPORT_EMAIL` is set).
 

@@ -51,7 +51,7 @@ func TestLookInside(t *testing.T) {
 	base := "/v1/ops/tenants/" + w.biz.String()
 	ask := func(c *opsClient, k *webauthntest.Authenticator, want int, part string) map[string]any {
 		t.Helper()
-		return c.must(want, "POST", base+"/access", map[string]any{"part": part, "reason": "case 12: her order was not sent", "step_up": c.stepUp(k, "ops.inside.ask", w.biz.String()+"/"+part)})
+		return c.must(want, "POST", base+"/access", map[string]any{"part": part, "reason": "case 12: her order was not sent, she wrote from 08031120031", "step_up": c.stepUp(k, "ops.inside.ask", w.biz.String()+"/"+part)})
 	}
 	state := func(id string) map[string]any {
 		t.Helper()
@@ -84,7 +84,7 @@ func TestLookInside(t *testing.T) {
 	before = len(w.graph.Sent(mama))
 	first = ask(sup, sk, 201, "orders")["id"].(string)
 	w.srv.WaitBackground()
-	if sent = w.graph.Sent(mama)[before:]; len(sent) != 1 || !strings.Contains(sent[0].Text, "case 12") || len(sent[0].Buttons) != 2 || sent[0].Buttons[0].ID != "access:yes:"+first {
+	if sent = w.graph.Sent(mama)[before:]; len(sent) != 1 || !strings.Contains(sent[0].Text, "case 12: her order was not sent, she wrote from 08031120031") || len(sent[0].Buttons) != 2 || sent[0].Buttons[0].ID != "access:yes:"+first {
 		t.Fatalf("the owner is asked in the chat: %+v", sent)
 	}
 	sup.must(403, "GET", base+"/inside/orders", nil)

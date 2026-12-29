@@ -14348,6 +14348,10 @@
       "text": "O ti ní ìbéèrè 5 tó ṣì wà ní ṣíṣí lọ́dọ̀ wa. Sọ *talk to a person* kí o sì fi kún ọ̀kan nínú wọn.",
       "reviewed": false
     },
+    "support.too_fast": {
+      "text": "O ti kọ ọ̀pọ̀lọpọ̀ ìfiránṣẹ́ láàrin wákàtí kan, nítorí náà a kò fi èyí ránṣẹ́. Àwọn yòókù wà lọ́dọ̀ wa, a ó sì dáhùn. Kọ̀wé lẹ́ẹ̀kan sí i tó bá yá.",
+      "reviewed": false
+    },
     "support.too_long": {
       "text": "Ó ti gùn jù láti fi ránṣẹ́. Sọ ọ́ ní ọ̀rọ̀ díẹ̀, tàbí fi ránṣẹ́ nínú Help lórí wẹ́ẹ̀bù.",
       "reviewed": false
