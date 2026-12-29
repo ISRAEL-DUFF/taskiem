@@ -559,7 +559,7 @@ function Decline({ count, onCancel, onDecline }: { count: number; onCancel: () =
   return (
     <Modal title={`Decline ${what}?`} onClose={onCancel}>
       <p>The customer is told. This cannot be undone.</p>
-      <Field label="Why (if you want to say)" hint="Sent with each order declined.">
+      <Field label="Why (if you want to say)" hint="Kept with the order for your team. The customer is told it is declined, not why.">
         <textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
       <div className="row-actions">

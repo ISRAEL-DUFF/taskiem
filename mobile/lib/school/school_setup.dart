@@ -1789,9 +1789,9 @@ class _WordingSheetState extends State<_WordingSheet> {
         children: [
           TkKitField(
             label: 'What it says',
-            count: '${_c.text.length} of 1,000',
+            count: '${_c.text.length} of 600',
             hint: '{child}, {balance}, {due_date}, {account_number} and {link} are filled in for each family.',
-            child: TkTextBox(controller: _c, lines: 6, max: 1000),
+            child: TkTextBox(controller: _c, lines: 6, max: 600),
           ),
         ],
       ),

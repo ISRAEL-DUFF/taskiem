@@ -453,5 +453,9 @@ func (s *Server) undoOrderPayment(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, invoiceErr(err))
 		return
 	}
+	// Confirmed paid in cash from a chat: its card no longer says so.
+	if err := s.tx(r, func(tx pgx.Tx) error { return s.draftCashUndoneTx(r.Context(), tx, p.TenantID, o.Reference, p.Actor()) }); err != nil {
+		s.Logger.Warn("orders: the chat's order after its cash was undone", "reference", o.Reference, "err", err)
+	}
 	s.writeMatchedOrder(w, r, o)
 }

@@ -59,7 +59,7 @@ func (s *Server) priceWords(ctx context.Context, d *statusData, site Site, ref, 
 			d.Lines = append(d.Lines, line)
 		}
 	} else {
-		d.Lines = []string{d.Business + "'s prices changed; the new total was sent to you by SMS."}
+		d.Lines = []string{d.Business + "'s prices changed; the new total was sent to you in a message."}
 	}
 	quote := o.Kind == "quote"
 	if quote {

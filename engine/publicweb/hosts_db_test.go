@@ -155,6 +155,8 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		// A published shop's pickup places, for its customers to choose where they collect (busy day phase 7).
 		"taskiem_public_pickup_places(uuid)":                      true,
 		"taskiem_public_submit(uuid,text,text,bytea,bytea,bytea)": true, "taskiem_public_order_status(text,bytea)": true, "taskiem_public_order_money(text,bytea)": true,
+		// Whether that order is to be collected and its customer was told it is ready: a yes or no, by its status key.
+		"taskiem_public_order_ready(text,bytea)": true,
 		// An order's lines, how it is had and its front, for its status page; nothing of the customer (shopping plan P5).
 		"taskiem_public_order_receipt(text,bytea)": true,
 		// Bookings (S4): the services and free time, holding a slot, a booking's status and the customer's changes.

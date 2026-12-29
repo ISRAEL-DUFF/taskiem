@@ -36,7 +36,7 @@ import {
   type OrderStaff,
   type PlaceForm,
 } from "../lib/orderPlaces";
-import { SETTINGS_PATH, autoAcceptLine, placePath, showWaitLine, type OrderPlace, type OrderSettingsView } from "../lib/orderSettings";
+import { AUTO_ACCEPT_ASK, SETTINGS_PATH, autoAcceptLine, placePath, showWaitLine, type OrderPlace, type OrderSettingsView } from "../lib/orderSettings";
 import { hoursErrors, hoursFromForm, hoursToForm, type HoursForm } from "../lib/storefront";
 import { ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, useLoad } from "../ui";
 import { HoursEditor } from "./Storefront";
@@ -269,6 +269,7 @@ function PlaceEditor({ place, places: start, zones, staff }: { place?: OrderPlac
 
   const flip = async (field: "auto_accept" | "show_wait", on: boolean) => {
     if (!place) return;
+    if (field === "auto_accept" && on && !confirm(AUTO_ACCEPT_ASK)) return;
     setBusy(true);
     setError(undefined);
     setNotice("");
@@ -327,7 +328,7 @@ function PlaceEditor({ place, places: start, zones, staff }: { place?: OrderPlac
               Name and address
             </h2>
             <Field label="Name">
-              <input value={form.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} required data-testid="place-name" />
+              <input value={form.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} required data-testid="place-name" />
             </Field>
             <Field label="Address" hint="Shown to customers who pick up here.">
               <input value={form.address} maxLength={200} onChange={(e) => set({ address: e.target.value })} data-testid="place-address" />
@@ -365,7 +366,7 @@ function PlaceEditor({ place, places: start, zones, staff }: { place?: OrderPlac
             </h3>
             {areas.length === 0 ? (
               <p className="hint">
-                Your shop has no delivery areas yet. Add them in <Link to="/settings/areas">Delivery areas</Link>.
+                Your shop has no delivery areas yet. Add them to your order form, on your <Link to="/storefront">Storefront</Link> page.
               </p>
             ) : (
               <>
@@ -494,7 +495,7 @@ function PlaceEditor({ place, places: start, zones, staff }: { place?: OrderPlac
       </div>
       {closing && place && (
         <Modal title={`Close ${placeName(now)}?`} onClose={() => setClosing(false)} hold={busy}>
-          <p>{closeLine(places)}</p>
+          <p>{closeLine(places)} Customers who chose to collect here are not told: message them first.</p>
           <div className="row-actions">
             <button type="button" autoFocus disabled={busy} onClick={() => setClosing(false)}>
               Cancel

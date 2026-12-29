@@ -98,8 +98,18 @@ func TestZoneStaffChoiceKept(t *testing.T) {
 	}
 	// No area for the new place: none, and no fee.
 	r = change(r, draftChange{Address: str("Plot 5, Wuse 2, Abuja")})
-	if r.Zone != "" || r.DeliveryKobo != 0 {
-		t.Errorf("an area for no place: %q %d", r.Zone, r.DeliveryKobo)
+	if r.Zone != "" || r.DeliveryKobo != 0 || !r.FeeAsk {
+		t.Errorf("an area for no place: %q %d, asked %v", r.Zone, r.DeliveryKobo, r.FeeAsk)
+	}
+	if why := (draftRow{status: "open", body: r}).ready(); why == "" {
+		t.Error("ready with no fee")
+	}
+	// 0, said by staff, is free; a new address in an area takes its fee.
+	if x := change(r, draftChange{DeliveryKobo: fee(0)}); x.FeeAsk || x.DeliveryKobo != 0 {
+		t.Errorf("free: %+v", x)
+	}
+	if x := change(r, draftChange{Address: str("12 Admiralty Way, Lekki Phase 1")}); x.FeeAsk || x.DeliveryKobo != 300000 {
+		t.Errorf("back in an area: %+v", x)
 	}
 }
 

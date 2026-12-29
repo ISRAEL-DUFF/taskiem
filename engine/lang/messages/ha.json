@@ -3097,7 +3097,7 @@
       "reviewed": false
     },
     "wa.booking.denied": {
-      "text": "Canza ajiyar lokaci yana bukatar izinin shago (storefront.manage).",
+      "text": "Canza ajiyar lokaci yana bukatar izinin shago.",
       "reviewed": false
     },
     "wa.booking.left": {
@@ -5167,7 +5167,7 @@
       "reviewed": false
     },
     "wa.shop.denied": {
-      "text": "Matsayinka a {org} bai haɗa da sarrafa shago ba (storefront.manage).",
+      "text": "Matsayinka a {org} bai haɗa da sarrafa shago ba.",
       "reviewed": false
     },
     "wa.shop.denied_table": {
@@ -5393,6 +5393,14 @@
     },
     "wa.shop.ready_sent": {
       "text": "Ana gaya wa abokin ciniki cewa odar {ref} ta shirya. Amsa *order {ref} delivered* idan an karɓa.",
+      "reviewed": false
+    },
+    "wa.shop.someone_else": {
+      "text": "Wani",
+      "reviewed": false
+    },
+    "wa.shop.held": {
+      "text": "{name} yana aiki a kan odar {ref}, don haka ba a canza komai ba. Ka ce ya gama ko ya bari.",
       "reviewed": false
     },
     "wa.shop.reopens": {
@@ -12782,6 +12790,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was cancelled"
     },
+    "wa.named.done_cancel_refund": {
+      "text": "An soke odar {ref}. Kwastoma ya riga ya biya, don haka za a mayar masa da {paid}. Ka mayar, ko ka amsa *refund {ref}*.",
+      "reviewed": false
+    },
     "wa.named.done_got": {
       "text": "Odar {ref} tana kan hanya.",
       "reviewed": false,
@@ -12861,6 +12873,10 @@
       "text": "An nuna odar {ref} ta shirya. Amsa *order {ref} delivered* da zarar abokin ciniki ya karɓa.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.shop.ready_to_go": {
+      "text": "An nuna odar {ref} a shirye take. Idan za ta tafi, ka ba mai kai kaya, ko ka amsa *order {ref} on the way* idan kai da kanka za ka kai.",
+      "reviewed": false
     },
     "wa.own.hours_which": {
       "text": "Waɗanne ranaku da lokuta kuke buɗewa? Faɗa kamar haka: we open 8 to 6 on weekdays.",

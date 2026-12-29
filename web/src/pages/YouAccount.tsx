@@ -62,7 +62,7 @@ export function YouPhoto() {
       <ChatAvatar name={name} logo={photo?.url} className="chat-link-avatar" />
       <div className="grow">
         <strong>Photo</strong>
-        <div className="sub">{photo ? "Only you see it." : "No photo yet."} Businesses you chat with or order from never see your photo: they see your name and phone number.</div>
+        <div className="sub">{photo ? "Your contacts see it." : "No photo yet."} Businesses you chat with or order from never see your photo: they see your name and phone number.</div>
         <div className="row-actions">
           <label className="button small you-photo-pick">
             <input
@@ -280,7 +280,7 @@ export function YouPrivacyPage() {
               <Row icon="bell" title="Your phone number" sub={<span className="sub">{p.shown_to_businesses.phone ? showPhone(p.shown_to_businesses.phone) : "No phone yet"}</span>} testid="privacy-phone" />
             </Items>
             <p className="hint" data-testid="privacy-photo">
-              {p.shown_to_businesses.photo ? "Your photo is shown to them." : "Not your photo: only you see it."} With an order, they also see the address you gave for it.
+              {p.shown_to_businesses.photo ? "Your photo is shown to them." : "Not your photo."} With an order, they also see the address you gave for it.
             </p>
           </section>
           <section className="card" aria-labelledby="privacy-holders" data-testid="privacy-businesses">

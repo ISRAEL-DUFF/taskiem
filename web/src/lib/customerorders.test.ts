@@ -1,3 +1,4 @@
+import { unsavedDetails } from "./customerorders";
 import { describe, expect, it } from "vitest";
 import {
   lastConfirmed,
@@ -210,5 +211,22 @@ describe("Pick up from on an order from a chat", () => {
     expect(confirmBody(d({ fulfilment: "pickup", pickup_place_id: "p1" }), { pickup_places: SHOPS })).toEqual({ version: 4, pickup_place_id: "p1" });
     expect(confirmBody(d({ fulfilment: "pickup" }), { pickup_places: SHOPS })).toEqual({ version: 4 });
     expect(confirmBody(d({ fulfilment: "delivery", pickup_place_id: "p1" }), { pickup_places: SHOPS })).toEqual({ version: 4 });
+  });
+});
+
+describe("the address and fee typed and not saved", () => {
+  const d = { address: "14 Allen Avenue", delivery_kobo: 150000 };
+  it("nothing typed, nothing to save", () => {
+    expect(unsavedDetails(d, "14 Allen Avenue", "1500")).toBeNull();
+  });
+  it("saves what is typed", () => {
+    expect(unsavedDetails(d, "16 Allen Avenue", "2000")).toEqual({ op: "details", address: "16 Allen Avenue", delivery_kobo: 200000 });
+    expect(unsavedDetails(d, "14 Allen Avenue", "")).toEqual({ op: "details", address: "14 Allen Avenue", delivery_kobo: 0 });
+  });
+  it("a fee asked for: empty is no answer, 0 is free", () => {
+    const asked = { address: "Ibadan", delivery_kobo: 0, fee_ask: true };
+    expect(unsavedDetails(asked, "Ibadan", "")).toBeNull();
+    expect(unsavedDetails(asked, "Ibadan, Bodija", "")).toEqual({ op: "details", address: "Ibadan, Bodija" });
+    expect(unsavedDetails(asked, "Ibadan", "0")).toEqual({ op: "details", address: "Ibadan", delivery_kobo: 0 });
   });
 });

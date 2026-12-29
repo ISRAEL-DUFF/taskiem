@@ -940,7 +940,7 @@ function SettingsTab({
           </select>
         </Field>
       )}
-      {t.type === "webhook" && !advanced && <p className="hint">Another system starts it at its web address (under Web addresses). Turn on Advanced in Settings to change how.</p>}
+      {t.type === "webhook" && !advanced && <p className="hint">Another system starts it at its web address (under Where it starts). Turn on Advanced in Settings to change how.</p>}
       {t.type === "webhook" && advanced && (
         <>
           <WebhookTriggerSettings wdId={def.id} config={cfg} onChange={setCfg} />

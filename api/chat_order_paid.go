@@ -233,12 +233,13 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 }
 
 // cashUndoPattern is the money log reference an Undo takes back: the
-// payment its button named, or, typed with none, the order's latest.
+// payment its button named, or, typed with none, the order's latest (one
+// confirmed paid in cash has no nonce: paidInCashTx).
 func cashUndoPattern(ref, nonce string) string {
 	if nonce != "" {
 		return orderCashRef(ref, nonce)
 	}
-	return "order-cash:" + ref + ":%"
+	return "order-cash:" + ref + "%"
 }
 
 // waOrderCashUndo takes back the last cash an order was marked paid with
@@ -276,6 +277,9 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref, nonce string
 			return err
 		}
 		if _, err := s.moneyLog().UndoEnteredTx(ctx, tx, c.tenant.ID, entry, c.p.Actor(), false); err != nil {
+			return err
+		}
+		if err := s.draftCashUndoneTx(ctx, tx, c.tenant.ID, ref, c.p.Actor()); err != nil {
 			return err
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_paid_cash_undone", ref, nil)

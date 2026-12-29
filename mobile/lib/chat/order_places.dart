@@ -123,6 +123,16 @@ String toAcceptWords(int n) => n == 0 ? 'none' : '$n to accept';
 
 // --- the list ---
 
+/// Asked before auto-accept is turned on: the orders waiting go too
+/// (orderSettings.ts AUTO_ACCEPT_ASK).
+Future<bool> askAutoAccept(BuildContext context) => askSure(
+      context,
+      title: 'Turn on auto-accept?',
+      body: 'Orders waiting now are accepted too, and each customer is told and sent how to pay.',
+      ok: 'Turn on',
+      icon: 'b-bolt',
+    );
+
 class PlacesPage extends StatefulWidget {
   const PlacesPage({super.key, required this.auth});
   final Auth auth;
@@ -483,13 +493,18 @@ class _PlacePageState extends State<PlacePage> {
     }
   }
 
+  Future<void> _autoAccept(bool on) async {
+    if (on && (!await askAutoAccept(context) || !mounted)) return;
+    await _switch('auto_accept', on, on ? 'Auto-accept on' : 'Auto-accept off');
+  }
+
   Future<void> _close() async {
     final main = mainPlace(widget.places);
     final name = _str(widget.place?['name']);
     final yes = await askSure(
       context,
       title: 'Close $name?',
-      body: main == null ? null : 'Its open orders move to ${_str(main['name'])}.',
+      body: main == null ? null : 'Its open orders move to ${_str(main['name'])}. Customers who chose to collect here are not told: message them first.',
       ok: 'Close it',
       danger: true,
       icon: 'b-store',
@@ -539,7 +554,7 @@ class _PlacePageState extends State<PlacePage> {
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80, voice: false, title: 25, hint: 'Lekki shop')),
+            TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 60, voice: false, title: 25, hint: 'Lekki shop')),
             TkKitField(label: 'Address', child: TkTextBox(controller: _address, max: 200, voice: false, hint: '4 Admiralty Way, Lekki Phase 1')),
           ],
         ),
@@ -617,7 +632,7 @@ class _PlacePageState extends State<PlacePage> {
                 trailing: TkSwitch(
                   label: 'Accept orders by itself',
                   on: place['auto_accept'] == true,
-                  onChanged: _switching ? null : (v) => unawaited(_switch('auto_accept', v, v ? 'Auto-accept on' : 'Auto-accept off')),
+                  onChanged: _switching ? null : (v) => unawaited(_autoAccept(v)),
                 ),
               ),
               TkListRow(

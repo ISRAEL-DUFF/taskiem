@@ -9693,7 +9693,7 @@ class ItemOptionChoicesItem {
 }
 
 class OrderDraft {
-  const OrderDraft({this.address, this.askedAt, required this.byReader, this.cashPaymentId, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, this.pickupPlace, this.pickupPlaceId, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
+  const OrderDraft({this.address, this.askedAt, required this.byReader, this.cashPaymentId, this.changedSinceSent, required this.chatId, required this.createdAt, this.customerName, required this.deliveryKobo, this.feeAsk, this.fulfilment, required this.id, required this.itemsKobo, required this.lines, this.messageId, this.notSold, this.note, this.orderStatus, this.pay, this.pickupPlace, this.pickupPlaceId, required this.questions, required this.ready, this.reference, required this.status, this.toConfirm, required this.totalKobo, required this.updatedAt, required this.version, this.waits, this.when, this.zone});
 
   final String? address;
   final DateTime? askedAt;
@@ -9710,6 +9710,9 @@ class OrderDraft {
   /// Who it is for (GET /v1/order-drafts only).
   final String? customerName;
   final int deliveryKobo;
+  /// Its address is in none of the business's delivery areas; set the delivery
+  /// fee (0 when it is free) before it goes to the customer.
+  final bool? feeAsk;
   final String? fulfilment;
   final String id;
   final int itemsKobo;
@@ -9759,6 +9762,7 @@ class OrderDraft {
         createdAt: DateTime.parse(j['created_at'] as String),
         customerName: j['customer_name'] == null ? null : j['customer_name'] as String,
         deliveryKobo: (j['delivery_kobo'] as num).toInt(),
+        feeAsk: j['fee_ask'] == null ? null : j['fee_ask'] as bool,
         fulfilment: j['fulfilment'] == null ? null : j['fulfilment'] as String,
         id: j['id'] as String,
         itemsKobo: (j['items_kobo'] as num).toInt(),
@@ -9793,6 +9797,7 @@ class OrderDraft {
         'created_at': createdAt.toUtc().toIso8601String(),
         'customer_name': ?customerName,
         'delivery_kobo': deliveryKobo,
+        'fee_ask': ?feeAsk,
         'fulfilment': ?fulfilment,
         'id': id,
         'items_kobo': itemsKobo,

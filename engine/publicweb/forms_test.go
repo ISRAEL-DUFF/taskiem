@@ -411,8 +411,8 @@ func TestStatusPage(t *testing.T) {
 			[]string{`href="https://checkout.paystack.test/dep" rel="noopener noreferrer">Pay ₦1,350.60</a>`}, false},
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200}, []string{"preparing your payment"}, true},
 		{OrderState{Status: "awaiting_payment", Kind: "order", TotalKobo: 450200, PaymentURL: "javascript:alert(1)"}, []string{"preparing your payment"}, true},
-		{OrderState{Status: "received", Kind: "order", TotalKobo: 450200}, []string{"Order received", "Ada&#39;s &lt;Kitchen&gt; will confirm by SMS", "₦4,502"}, false},
-		{OrderState{Status: "paid", Kind: "order"}, []string{"Order received", "will confirm by SMS"}, false},
+		{OrderState{Status: "received", Kind: "order", TotalKobo: 450200}, []string{"Order received", "Ada&#39;s &lt;Kitchen&gt; will send you a message to confirm", "₦4,502"}, false},
+		{OrderState{Status: "paid", Kind: "order"}, []string{"Order received", "will send you a message to confirm"}, false},
 		{OrderState{Status: "accepted", Kind: "order"}, []string{"accepted"}, false},
 		{OrderState{Status: "declined", Kind: "order"}, []string{"declined"}, false},
 		{OrderState{Status: "completed", Kind: "order"}, []string{"complete"}, false},
@@ -423,6 +423,12 @@ func TestStatusPage(t *testing.T) {
 		{OrderState{Status: "accepted", Kind: "order", Payment: "after_accept"}, []string{"will send you a way to pay here, or contact you about paying"}, true},
 		{OrderState{Status: "expired", Kind: "order", Payment: "after_accept"}, []string{"accepted it, but it was not paid for in time"}, false},
 		{OrderState{Status: "cancelled", Kind: "order"}, []string{"cancelled"}, false},
+		// Told it is ready to collect; paid back; marked as not come: each
+		// says so, never "will be in touch".
+		{OrderState{Status: "accepted", Kind: "order", Payment: "after_accept", Ready: true}, []string{"Your order is ready to collect"}, false},
+		{OrderState{Status: "paid", Kind: "order", Ready: true}, []string{"Your order is ready to collect"}, false},
+		{OrderState{Status: "refunded", Kind: "order"}, []string{"Your payment was refunded"}, false},
+		{OrderState{Status: "no_show", Kind: "booking"}, []string{"marked as not coming"}, false},
 		{OrderState{Status: "refund_due", Kind: "order"}, []string{"refunded"}, false},
 		// Paid in parts (fronts F5): what is paid of what it costs, and a
 		// later step's own page for what is asked now.

@@ -182,7 +182,7 @@ type Order struct {
 	PaymentURL   string     `json:"payment_url,omitempty"`
 	PaidAt       *time.Time `json:"paid_at"`
 	// PaidBy is how it was paid: card (its Paystack checkout page),
-	// transfer (into the account number given for it, N3), other (money
+	// transfer (into the account number given for it, N3), cash, other (money
 	// matched to it, or a manual match), or "" while unpaid. Only a card payment is refunded
 	// through Paystack; the others by hand.
 	PaidBy    string     `json:"paid_by,omitempty"`
@@ -280,6 +280,8 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	COALESCE(zone, ''), COALESCE(delivery_kobo, 0), COALESCE(action_id, '00000000-0000-0000-0000-000000000000'::uuid), front_id, extra_kobo, paid_kobo, pay_to_kobo, pay_step_kobo, pay_seq, returned_at, instalments, waitlist,
 	CASE WHEN paid_at IS NULL THEN ''
 	  WHEN EXISTS (SELECT 1 FROM customer_invoice_accounts x WHERE x.order_id = storefront_orders.id AND x.status = 'paid') THEN 'transfer'
+	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p JOIN money_entries e ON e.id = p.entry_id WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
+	    AND e.channel = 'cash' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'cash'
 	  WHEN EXISTS (SELECT 1 FROM storefront_order_payments p WHERE p.order_id = storefront_orders.id AND p.undoes IS NULL
 	    AND p.by NOT LIKE 'system:paystack/%' AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)) THEN 'other'
 	  WHEN payment_ref IS NOT NULL THEN 'card'
@@ -1760,7 +1762,7 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 			switch ord.Status {
 			case "cancelled", "expired":
 				next = ord.Status
-			case "received", "accepted", "awaiting_payment", "dispatched", "on_the_way", "arrived", "proposed", "changed":
+			case "received", "accepted", "awaiting_payment", "price_changed", "dispatched", "on_the_way", "arrived", "proposed", "changed":
 				next = "cancelled"
 				if ord.PaidAt != nil || ord.PaidKobo > 0 {
 					next = "refund_due"

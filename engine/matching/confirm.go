@@ -838,7 +838,8 @@ func OrderTarget(reference string) string { return TargetOrder + ":" + reference
 // refused when the order went on to be fulfilled (storefront.Orders.UndoPayment).
 // The money goes back to be matched (invoicing.ReopenPart): the
 // suggestion that led to the match is not offered again, the payment's
-// other suggestions are; the other parts of a split stay.
+// other suggestions are; the other parts of a split stay. Cash recorded
+// for the order is taken out of the money log instead.
 func (m *Matcher) UndoOrderPayment(ctx context.Context, tenant, payment uuid.UUID, by string) (storefront.Order, error) {
 	var ord storefront.Order
 	orders, err := m.orders()
@@ -850,6 +851,18 @@ func (m *Matcher) UndoOrderPayment(ctx context.Context, tenant, payment uuid.UUI
 		var err error
 		if ord, entry, err = orders.UndoPayment(ctx, tx, tenant, payment, by); err != nil {
 			return orderErr(err)
+		}
+		// Cash a person recorded for this order alone ("paid in cash" in
+		// the chat or on a new order) is no money waiting for another
+		// order: the record is undone with it.
+		var cash bool
+		if err := tx.QueryRow(ctx, `SELECT source = 'entered' AND channel = 'cash' AND starts_with(COALESCE(reference, ''), 'order-cash:') FROM money_entries
+			WHERE tenant_id = $1 AND id = $2`, tenant, entry).Scan(&cash); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		if cash && m.Invoices.MoneyLog != nil {
+			_, err := m.Invoices.MoneyLog.UndoEnteredTx(ctx, tx, tenant, entry, by, false)
+			return err
 		}
 		return invoicing.ReopenPart(ctx, tx, tenant, moneylog.OrderParts, moneylog.Part{ID: payment, Entry: &entry})
 	})

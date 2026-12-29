@@ -29,6 +29,7 @@ import {
   sentState,
   type OrdersOfChat,
   confirmBody,
+  unsavedDetails,
   draftPickup,
   type PickItem,
 } from "../lib/customerorders";
@@ -237,13 +238,25 @@ function OrderCard({
         }
       }, done)
       .then(() => undefined);
+  // An address or fee typed and not saved goes with the order: it is saved
+  // before the order is confirmed or sent, so what goes is what is shown.
+  const typed = useRef<Record<string, unknown> | null>(null);
   const step = (path: string, done: string) =>
     void act
       .run(async () => {
         try {
+          let version = d.version;
+          if (typed.current && (path === "confirm" || path === "ask")) {
+            const now = await put<OrderDraft>(base, { version, ...typed.current });
+            if (now && !now.ready && path === "confirm") {
+              onChanged();
+              throw new Error(now.waits ?? "This order can't be confirmed yet.");
+            }
+            version = now?.version ?? version;
+          }
           const out = await post<{ told?: boolean; told_error?: string }>(
             `${base}/${path}`,
-            path === "confirm" ? confirmBody(d, data) : { version: d.version },
+            path === "confirm" ? { ...confirmBody(d, data), version } : { version },
           );
           if (path === "confirm")
             onTold(d.id, out?.told === false ? out.told_error : undefined);
@@ -325,7 +338,7 @@ function OrderCard({
             </p>
           )}
           <AddItem items={data.items} busy={act.busy} change={change} />
-          <Details d={d} data={data} busy={act.busy} change={change} />
+          <Details d={d} data={data} busy={act.busy} change={change} typed={typed} />
           <fieldset className="customer-order-pay">
             <legend>How they pay</legend>
             {payChoices(d, data.pay_page).map((p) => (
@@ -795,11 +808,14 @@ function Details({
   data,
   busy,
   change,
+  typed,
 }: {
   d: OrderDraft;
   data: OrdersOfChat;
   busy: boolean;
   change: Change;
+  /** What is typed and not saved, for the card's Confirm to save first. */
+  typed: { current: Record<string, unknown> | null };
 }) {
   const ids = useId();
   // Pick up from: shown once the order is a pickup, with two or more shops.
@@ -816,9 +832,13 @@ function Details({
     () => setFee(d.delivery_kobo ? String(d.delivery_kobo / 100) : ""),
     [d.delivery_kobo],
   );
-  const dirty =
-    address !== (d.address ?? "") ||
-    Math.round(Number(fee || 0) * 100) !== d.delivery_kobo;
+  const unsaved = unsavedDetails(d, address, fee);
+  useEffect(() => {
+    typed.current = getBy === "delivery" ? unsaved : null;
+    return () => {
+      typed.current = null;
+    };
+  });
   return (
     <div className="customer-order-details">
       <fieldset>
@@ -901,20 +921,20 @@ function Details({
             id={`${ids}-fee`}
             inputMode="decimal"
             value={fee}
+            aria-describedby={d.fee_ask ? `${ids}-fee-ask` : undefined}
             onChange={(e) => setFee(e.target.value.replace(/[^\d.]/g, ""))}
           />
-          {dirty && (
+          {d.fee_ask && (
+            <p className="hint" id={`${ids}-fee-ask`}>
+              Not in your delivery areas. Set the fee, 0 if it is free.
+            </p>
+          )}
+          {unsaved && (
             <button
               type="button"
               className="small"
               disabled={busy}
-              onClick={() =>
-                change({
-                  op: "details",
-                  address,
-                  delivery_kobo: Math.round(Number(fee || 0) * 100),
-                })
-              }
+              onClick={() => change(unsaved)}
             >
               Save
             </button>

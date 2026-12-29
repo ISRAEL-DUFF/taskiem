@@ -11,6 +11,7 @@ import { useAuth } from "../auth";
 import {
   SETTINGS_PATH,
   STAGE_ROWS,
+  AUTO_ACCEPT_ASK,
   autoAcceptLine,
   autoAcceptNotice,
   autoAcceptTitle,
@@ -91,6 +92,7 @@ function AutoAccept({ places, setPlaces, onNotice }: Places) {
   const base = useId();
   const flip = async (p: OrderPlace, on: boolean) => {
     const title = autoAcceptTitle(p, places.length);
+    if (on && !confirm(AUTO_ACCEPT_ASK)) return;
     setBusy(p.id);
     setError(undefined);
     // Shown at once; put back when the server refuses.

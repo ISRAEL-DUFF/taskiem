@@ -77,6 +77,8 @@ export interface OrderDraft {
   updated_at: string;
   /** Things asked for that the business does not sell: told with the order. */
   not_sold?: string[];
+  /** The address is in none of the delivery areas: staff set the fee. */
+  fee_ask?: boolean;
   /** Asked: the whole order went to the customer to confirm; their yes
    *  confirms it. */
   to_confirm?: boolean;
@@ -139,6 +141,20 @@ export function confirmBody(
 ): { version: number; pickup_place_id?: string } {
   const { chosen } = draftPickup(d, data);
   return chosen ? { version: d.version, pickup_place_id: chosen.id } : { version: d.version };
+}
+
+/** The address and fee as typed on the card, as the change that saves them;
+ *  null when nothing is unsaved. A fee left empty where one is asked for
+ *  (fee_ask) is no answer: "0" says it is free. */
+export function unsavedDetails(
+  d: Pick<OrderDraft, "address" | "delivery_kobo" | "fee_ask">,
+  address: string,
+  fee: string,
+): { op: "details"; address: string; delivery_kobo?: number } | null {
+  const kobo = Math.round(Number(fee || 0) * 100);
+  const waits = d.fee_ask === true;
+  if (address === (d.address ?? "") && kobo === d.delivery_kobo && !(waits && fee !== "")) return null;
+  return { op: "details", address, ...(waits && fee === "" ? {} : { delivery_kobo: kobo }) };
 }
 
 /** The order being worked on (one at a time), if any. */

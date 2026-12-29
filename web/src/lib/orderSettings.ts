@@ -60,6 +60,10 @@ export function autoAcceptLine(on: boolean): string {
   return on ? "Every order is accepted the moment it comes in" : "Every order waits for someone";
 }
 
+/** Asked before auto-accept is turned on: the orders waiting go too. */
+export const AUTO_ACCEPT_ASK =
+  "Turn on auto-accept? Orders waiting now are accepted too, and each customer is told and sent how to pay.";
+
 /** What is said once an auto-accept switch has been saved. */
 export function autoAcceptNotice(on: boolean, title: string, count: number): string {
   const what = on ? "Auto-accept on" : "Auto-accept off";

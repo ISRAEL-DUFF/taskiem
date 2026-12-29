@@ -362,7 +362,7 @@ function ChooseAccount({ name, current, onClose, onPick }: { name: string; curre
       {!items && !list.error && <Skeleton rows={3} label="Loading the saved accounts…" />}
       {items && items.length === 0 && (
         <EmptyState icon="money">
-          No bank accounts saved yet. <Link to="/saved">Save theirs under Saved</Link>, then link it here.
+          No bank accounts saved yet. <Link to="/settings/saved">Save theirs under Saved</Link>, then link it here.
         </EmptyState>
       )}
       {items && items.length > 0 && (

@@ -104,7 +104,7 @@
         "config": {
           "role": "{{approver_role}}",
           "count": 1,
-          "timeout": "72h",
+          "timeout": "8760h",
           "subject": {
             "enquiry": "=trigger.body.reference",
             "action": "Open Storefront > Orders to see it; approve once answered"
@@ -124,6 +124,21 @@
         "input": {
           "reference": "=trigger.body.reference",
           "decision": "complete"
+        }
+      },
+      {
+        "id": "dismiss",
+        "type": "connector",
+        "name": "Close it",
+        "connector": "storefront@1",
+        "action": "decide",
+        "needs": [
+          "answered"
+        ],
+        "when": "=steps.answered.output.decision != 'approved'",
+        "input": {
+          "reference": "=trigger.body.reference",
+          "decision": "decline"
         }
       }
     ],

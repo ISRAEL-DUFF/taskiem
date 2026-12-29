@@ -365,7 +365,7 @@ describe("sending, voiding and undoing", () => {
   it("needs a reason to void", () => {
     expect(voidProblem("  ")).toMatch(/Say why/);
     expect(voidProblem("Wrong amount")).toBeNull();
-    expect(voidProblem("x".repeat(501))).toMatch(/500 characters/);
+    expect(voidProblem("x".repeat(301))).toMatch(/300 characters/);
   });
 
   it("lists payments, an undone one with its undoing", () => {

@@ -184,7 +184,7 @@ export interface InvoiceSettings {
 }
 
 /** The limits the server holds an invoice to (engine/invoicing, openapi InvoiceDraft). */
-export const INVOICE_LIMITS = { name: 120, description: 200, note: 500, lines: 50, prefix: 12 } as const;
+export const INVOICE_LIMITS = { name: 120, description: 200, note: 500, voided: 300, lines: 50, prefix: 12 } as const;
 
 // --- money ---
 
@@ -414,7 +414,7 @@ export function lineNote(l: InvoiceLine): string {
 /** Why a void would be refused here, or null. */
 export function voidProblem(reason: string): string | null {
   if (!reason.trim()) return "Say why it is void. The customer's page shows the reason.";
-  if (reason.trim().length > INVOICE_LIMITS.note) return `The reason is at most ${INVOICE_LIMITS.note} characters.`;
+  if (reason.trim().length > INVOICE_LIMITS.voided) return `The reason is at most ${INVOICE_LIMITS.voided} characters.`;
   return null;
 }
 

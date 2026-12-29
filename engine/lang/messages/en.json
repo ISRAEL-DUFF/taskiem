@@ -3465,7 +3465,7 @@
       "context": "Reminder while a booking change waits for yes"
     },
     "wa.booking.denied": {
-      "text": "Changing bookings needs the storefront permission (storefront.manage).",
+      "text": "Your role does not include this. Ask an owner or an admin.",
       "reviewed": true,
       "context": "Refusal: the person may not see or change storefront bookings"
     },
@@ -5960,7 +5960,7 @@
       "context": "After the set-up's last answer"
     },
     "wa.shop.denied": {
-      "text": "Your role in {org} does not include managing the storefront (storefront.manage).",
+      "text": "Your role in {org} does not include this. Ask an owner or an admin.",
       "reviewed": true,
       "context": "A storefront command without storefront.manage"
     },
@@ -6243,6 +6243,16 @@
       "text": "The customer is being told that order {ref} is ready. Reply *order {ref} delivered* once it is collected.",
       "reviewed": true,
       "context": "Done: the customer is told an order is ready; keep the command words in English"
+    },
+    "wa.shop.someone_else": {
+      "text": "Someone else",
+      "reviewed": true,
+      "context": "In place of a name, when it is not known: Someone else is on order AD-…"
+    },
+    "wa.shop.held": {
+      "text": "{name} is on order {ref}, so nothing was changed. Ask them to finish it or let go.",
+      "reviewed": true,
+      "context": "Refused: someone else said I'm on it for this order; {name} is their first name"
     },
     "wa.shop.reopens": {
       "text": "It opens again by itself on {time}.",
@@ -14669,6 +14679,11 @@
       "reviewed": true,
       "context": "Done: an order was cancelled"
     },
+    "wa.named.done_cancel_refund": {
+      "text": "Order {ref} is cancelled. The customer had paid, so {paid} is due back to them. Send it back, or reply *refund {ref}*.",
+      "reviewed": true,
+      "context": "Done: a paid order was cancelled; keep the command words in English"
+    },
     "wa.named.done_got": {
       "text": "Order {ref} is on its way.",
       "reviewed": true,
@@ -14748,6 +14763,11 @@
       "text": "Order {ref} is marked ready. Reply *order {ref} delivered* once the customer has it.",
       "reviewed": true,
       "context": "Done: an order was marked ready with no message to the customer"
+    },
+    "wa.shop.ready_to_go": {
+      "text": "Order {ref} is marked ready. When it leaves, give it to a rider, or reply *order {ref} on the way* if you take it yourself.",
+      "reviewed": true,
+      "context": "Done: an order for delivery is marked ready; keep the command words in English"
     },
     "wa.own.hours_which": {
       "text": "Which days and times do you open? Say it like: we open 8 to 6 on weekdays.",

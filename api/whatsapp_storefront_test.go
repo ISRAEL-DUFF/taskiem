@@ -102,7 +102,7 @@ func TestWhatsAppMakeMyPage(t *testing.T) {
 	}
 
 	// Who may: storefront.manage; help says so.
-	if r := w.say(t, vn, "make my page"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "make my page"); !strings.Contains(r, "does not include") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, vn, "help"); strings.Contains(r, "*make my page*") {
@@ -192,7 +192,7 @@ func TestWhatsAppMakeMyPage(t *testing.T) {
 	}
 
 	// Products: typed, or a photo with a caption; shown, then added on yes.
-	if r := w.say(t, vn, "add product Zobo 300"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "add product Zobo 300"); !strings.Contains(r, "does not include") {
 		t.Errorf("viewer add: %q", r)
 	}
 	if r := w.say(t, an, "add product Jollof rice"); !strings.Contains(r, "*add product Jollof rice 2000*") {
@@ -443,7 +443,7 @@ func TestWhatsAppShopOrders(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if r := w.say(t, vn, "orders"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "orders"); !strings.Contains(r, "does not include") {
 		t.Errorf("viewer: %q", r)
 	}
 	r := w.say(t, on, "orders")

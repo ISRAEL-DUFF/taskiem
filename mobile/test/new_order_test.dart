@@ -39,6 +39,11 @@ class _Shop {
   String? fulfilment;
   String address = '';
   int fee = 0;
+
+  /// The fee the address's area gives (the server's own), and whether the
+  /// address is in none, so the fee is asked for.
+  int? areaFee;
+  bool feeAsk = false;
   String note = '';
   String? pay;
   bool started = false;
@@ -109,7 +114,7 @@ class _Shop {
 
   int get itemsKobo => lines.fold(0, (n, l) => n + ((l['price_kobo'] as int?) ?? 0) * (l['quantity'] as int));
   int get feeShown => fulfilment == 'delivery' ? fee : 0;
-  bool get ready => lines.isNotEmpty && lines.every((l) => l['price_kobo'] != null) && fulfilment != null && (fulfilment != 'delivery' || address.isNotEmpty);
+  bool get ready => lines.isNotEmpty && lines.every((l) => l['price_kobo'] != null) && fulfilment != null && (fulfilment != 'delivery' || address.isNotEmpty) && !feeAsk;
 
   Map<String, dynamic> draft({String chatId = 'C1'}) => {
     'id': 'OD1',
@@ -126,6 +131,7 @@ class _Shop {
     'pay': ?pay,
     'pickup_place_id': ?pickupPlace,
     'delivery_kobo': feeShown,
+    if (feeAsk) 'fee_ask': true,
     'items_kobo': itemsKobo,
     'total_kobo': itemsKobo + feeShown,
     'created_at': '2026-11-12T10:00:00Z',
@@ -226,7 +232,14 @@ class _Shop {
           case 'details':
             if (b.containsKey('fulfilment')) fulfilment = b['fulfilment'] as String;
             if (b.containsKey('address')) address = b['address'] as String;
-            if (b.containsKey('delivery_kobo')) fee = b['delivery_kobo'] as int;
+            if (b.containsKey('address') && areaFee != null) {
+              fee = areaFee!;
+              feeAsk = areaFee == 0;
+            }
+            if (b.containsKey('delivery_kobo')) {
+              fee = b['delivery_kobo'] as int;
+              feeAsk = false;
+            }
             if (b.containsKey('note')) note = b['note'] as String;
             if (b.containsKey('pay')) pay = b['pay'] as String;
             if (b.containsKey('pickup_place_id')) pickupPlace = b['pickup_place_id'] as String;
@@ -459,6 +472,25 @@ void main() {
     return shop;
   }
 
+  testWidgets('the delivery fee: its area’s shown and in the total, never put back to nothing; none for the address, asked', (t) async {
+    final shop = await openOrder(t, with_: _Shop()..areaFee = 150000);
+    await tap(t, find.bySemanticsLabel('Add Eggs, crate of 30'));
+    expect(shop.fee, 150000, reason: 'the empty box sent no fee');
+    expect(find.text('₦5,700'), findsOneWidget, reason: '₦4,200 + the area’s ₦1,500');
+    // In none of the areas: asked, and 0 typed says it is free.
+    shop.areaFee = 0;
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('address')), matching: find.byType(EditableText)), 'Plot 5, Wuse 2, Abuja');
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(find.text('Not in your delivery areas. Set the fee, 0 if free.'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('fee')), matching: find.byType(EditableText)), '0');
+    await t.pump(const Duration(seconds: 1));
+    await settle(t);
+    expect(shop.feeAsk, isFalse);
+    expect(shop.changes.last, 'PUT /v1/order-drafts/OD1 {"delivery_kobo":0,"op":"details"}');
+    expect(find.text('Not in your delivery areas. Set the fee, 0 if free.'), findsNothing);
+  });
+
   testWidgets('the order: lines added and stepped, sizes, delivery and its fee, the total', (t) async {
     final shop = await openOrder(t);
     expect(find.text('New order'), findsOneWidget);
@@ -499,7 +531,7 @@ void main() {
     expect(shop.address, 'Shop 14, Bodija market, Ibadan');
     expect(shop.fee, 250000);
     expect(shop.changes, containsAllInOrder([
-      'PUT /v1/order-drafts/OD1 {"address":"Shop 14, Bodija market, Ibadan","delivery_kobo":0,"fulfilment":"delivery","op":"details"}',
+      'PUT /v1/order-drafts/OD1 {"address":"Shop 14, Bodija market, Ibadan","fulfilment":"delivery","op":"details"}',
       'PUT /v1/order-drafts/OD1 {"item_id":"eggs","op":"add","quantity":1}',
       'PUT /v1/order-drafts/OD1 {"line":0,"op":"quantity","quantity":2}',
       'PUT /v1/order-drafts/OD1 {"item_id":"shirt-m","op":"add","quantity":1}',

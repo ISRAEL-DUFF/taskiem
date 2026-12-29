@@ -374,6 +374,14 @@ func TestEnquiryAndTheConnectorsBoundaries(t *testing.T) {
 		t.Fatalf("%+v", o)
 	}
 
+	// One turned down is closed, never left New for good.
+	no := w.submit("enquiry", "none", 0)
+	w.drain()
+	w.decide(no, "answered", "rejected")
+	if o := w.order(no); o.Status != "declined" {
+		t.Fatalf("a question turned down: %+v", o)
+	}
+
 	// The connector acts only inside a run, and only for the run's tenant.
 	conn := sfconn.New(w.orders)
 	in := map[string]any{"reference": ref, "decision": "cancel"}

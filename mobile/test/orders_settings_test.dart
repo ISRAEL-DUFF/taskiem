@@ -217,7 +217,14 @@ void main() {
     await looks(t, 'places');
     await tap(t, find.text('Ikeja branch'));
     expect(find.text('Every order waits for someone'), findsOneWidget);
+    // Asked first: the orders waiting are accepted too.
+    final before = s.sent.length;
     await tap(t, find.bySemanticsLabel('Accept orders by itself'));
+    expect(find.text('Turn on auto-accept?'), findsOneWidget);
+    await tap(t, find.text('Not now'));
+    expect(s.sent.length, before, reason: 'nothing turned on');
+    await tap(t, find.bySemanticsLabel('Accept orders by itself'));
+    await tap(t, find.text('Turn on'));
     expect(s.sent.last, 'PUT /v1/order-places/$_ikeja {"auto_accept":true}');
     expect(find.text('Auto-accept on'), findsOneWidget);
     expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
@@ -280,7 +287,7 @@ void main() {
     await tap(t, find.text('Lekki shop'));
     await tap(t, find.bySemanticsLabel(RegExp('^Close this place')));
     expect(find.text('Close Lekki shop?'), findsOneWidget);
-    expect(find.text('Its open orders move to Main.'), findsOneWidget);
+    expect(find.textContaining('Its open orders move to Main. Customers who chose to collect here are not told'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Close it'));
     expect(s.sent.last, 'DELETE /v1/order-places/$_lekki ');
     expect(find.text('Lekki shop'), findsNothing);
@@ -391,6 +398,7 @@ void main() {
     final s = _Server()..refusePlace = true;
     await show(t, OrdersSettingsPage(auth: auth(s)));
     await tap(t, find.bySemanticsLabel('Accept every order by itself'));
+    await tap(t, find.text('Turn on'));
     expect(s.sent.single, 'PUT /v1/order-places/$_main {"auto_accept":true}');
     expect(find.text('You can’t change this place.'), findsOneWidget);
     expect(find.text('Every order waits for someone'), findsOneWidget);

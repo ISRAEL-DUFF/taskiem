@@ -458,7 +458,7 @@ export function HandoverSheet({
             <VoiceTextarea
               rows={2}
               value={note}
-              maxLength={500}
+              maxLength={300}
               onChange={(e) => setNote(e.target.value)}
               placeholder="The freezer is making a noise"
             />

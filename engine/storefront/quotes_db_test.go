@@ -16,14 +16,12 @@ import (
 	"github.com/israel-duff/taskiem/templates"
 )
 
-// Quotes (docs/spec/fronts.md §6, F7): a request with nothing in the
-// basket starts its workflow; the owner prices it once, which puts it
-// before the customer as a changed price with the deposit to pay;
-// accepting it on the status page takes the deposit, and the balance is
-// left for later.
-func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
+// quoteWorld is a business with a quote form and its workflow; request
+// sends one request for a price through it.
+func quoteWorld(t *testing.T) (w *world, told *toldOwner, request func() (string, string)) {
+	t.Helper()
 	ctx := context.Background()
-	w := newMatchWorld(t).world
+	w = newMatchWorld(t).world
 	var action uuid.UUID
 	w.in(func(tx pgx.Tx) error {
 		f, err := storefront.CreateFront(ctx, tx, w.env.Tenant, storefront.NewFront{Name: "Tailoring", Kind: "quotes"})
@@ -37,7 +35,7 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 		_, err = tx.Exec(ctx, `UPDATE storefront_actions SET enabled = true WHERE id = $1`, action)
 		return err
 	})
-	told := &toldOwner{}
+	told = &toldOwner{}
 	if err := w.env.Registry.Register(notify.New(told)); err != nil {
 		t.Fatal(err)
 	}
@@ -51,23 +49,39 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 		VALUES ($1, $2, $3, 1, 'prod', 'storefront', 'quote', $4)`, uuid.New(), w.env.Tenant, wf, action); err != nil {
 		t.Fatal(err)
 	}
+	return w, told, func() (string, string) {
+		t.Helper()
+		// The request: plain answers, no basket, nothing to pay yet.
+		ref := storefront.NewReference("ada-kitchen")
+		key, hash := storefront.NewStatusKey()
+		w.keys[ref] = key
+		sub := storefront.Submission{Kind: "quote", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"},
+			Answers: map[string]any{"details": "Aso ebi for 6, green lace", "needed_by": "2026-12-20"}, Channel: "direct", Submitted: time.Now(), StatusKey: key}
+		ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		idem := make([]byte, 32)
+		copy(idem, ref)
+		if _, err := w.env.DB.PublicPool(t, 1).Exec(ctx, `SELECT taskiem_public_submit_action($1, $2, $3, $4, $5)`, action, ref, idem, hash, ct); err != nil {
+			t.Fatal(err)
+		}
+		w.drain()
+		return ref, key
+	}
+}
+
+// Quotes (docs/spec/fronts.md §6, F7): a request with nothing in the
+// basket starts its workflow; the owner prices it once, which puts it
+// before the customer as a changed price with the deposit to pay;
+// accepting it on the status page takes the deposit, and the balance is
+// left for later.
+func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
+	ctx := context.Background()
+	w, told, request := quoteWorld(t)
 
 	// The request: plain answers, no basket, nothing to pay yet.
-	ref := storefront.NewReference("ada-kitchen")
-	key, hash := storefront.NewStatusKey()
-	w.keys[ref] = key
-	sub := storefront.Submission{Kind: "quote", Customer: storefront.Customer{Name: "Bola", Phone: "+2348031234567"},
-		Answers: map[string]any{"details": "Aso ebi for 6, green lace", "needed_by": "2026-12-20"}, Channel: "direct", Submitted: time.Now(), StatusKey: key}
-	ct, err := storefront.SealSubmission(w.key, w.sf.ID, ref, sub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	idem := make([]byte, 32)
-	copy(idem, ref)
-	if _, err := w.env.DB.PublicPool(t, 1).Exec(ctx, `SELECT taskiem_public_submit_action($1, $2, $3, $4, $5)`, action, ref, idem, hash, ct); err != nil {
-		t.Fatal(err)
-	}
-	w.drain()
+	ref, key := request()
 	if len(told.msgs) != 1 || !strings.Contains(told.msgs[0].Text, "Aso ebi for 6, green lace (needed by 2026-12-20). Reply: quote "+ref) {
 		t.Fatalf("the owner told: %+v", told.msgs)
 	}
@@ -104,7 +118,7 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 	if _, err := w.orders.Quote(ctx, w.env.Tenant, ref, 50, "user:ada"); !errors.Is(err, storefront.ErrInvalid) {
 		t.Fatalf("below ₦1: %v", err)
 	}
-	o, err = w.orders.Quote(ctx, w.env.Tenant, ref, 4500000, "user:ada")
+	o, err := w.orders.Quote(ctx, w.env.Tenant, ref, 4500000, "user:ada")
 	if err != nil || o.Status != "price_changed" || o.PriceChange == nil || o.PriceChange.TotalKobo != 4500000 || o.PriceChange.DepositKobo != 2250000 ||
 		o.ExpiresAt == nil || o.ExpiresAt.Before(time.Now().Add(6*24*time.Hour)) {
 		t.Fatalf("quoted: %+v %v", o, err)
@@ -231,4 +245,58 @@ func (r *toldOwner) Tell(_ context.Context, m notify.Message) (notify.Result, er
 func (r *toldOwner) Text(context.Context, notify.Text) (bool, error) { return false, nil }
 func (r *toldOwner) Message(context.Context, notify.Outside) (notify.Delivery, error) {
 	return notify.Delivery{}, nil
+}
+
+// TestQuoteDeclinedOrLateTellsThem: a price the customer declines, or lets
+// pass its last day, closes at once: the customer is told, the owner is
+// told, and its workflow ends, never left waiting on a payment.
+func TestQuoteDeclinedOrLateTellsThem(t *testing.T) {
+	ctx := context.Background()
+	w, _, request := quoteWorld(t)
+	count := func(q string, args ...any) (n int) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, q, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var run uuid.UUID
+	closed := func(ref, title string) {
+		t.Helper()
+		w.env.Drain(t)
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT run_id FROM storefront_orders WHERE reference = $1`, ref).Scan(&run); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(`SELECT count(*) FROM run_events WHERE run_id = $1 AND type = 'StepCompleted' AND step_id = 'tell_expired'`, run); n != 1 {
+			var why string
+			_ = w.env.DB.Admin.QueryRow(ctx, `SELECT string_agg(type || ' ' || COALESCE(step_id, '') || ' ' || left(COALESCE(payload::text, ''), 200), E'\n' ORDER BY seq) FROM run_events WHERE run_id = $1`, run).Scan(&why)
+			t.Fatalf("%s: the customer told it closed %d times\n%s", ref, n, why)
+		}
+		if n := count(`SELECT count(*) FROM alerts WHERE tenant_id = $1 AND title = $2`, w.env.Tenant, title); n != 1 {
+			t.Fatalf("%s: the owner told %d times", ref, n)
+		}
+	}
+	ref, key := request()
+	if _, err := w.orders.Quote(ctx, w.env.Tenant, ref, 4500000, "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Drain(t)
+	if got := w.change(ref, key, "price_decline", 0, storefront.Item{ID: "x", Name: "x", DurationMinutes: 30}, time.Time{}); got != "ok" {
+		t.Fatalf("decline: %s", got)
+	}
+	w.changes()
+	closed(ref, "Quote "+ref+" declined by the customer")
+
+	late, _ := request()
+	if _, err := w.orders.Quote(ctx, w.env.Tenant, late, 4500000, "user:ada"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Drain(t)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET expires_at = now() - interval '1 minute' WHERE reference = $1`, late); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.orders.CheckBookings(ctx); err != nil {
+		t.Fatal(err)
+	}
+	closed(late, "Quote "+late+" closed: no answer in time")
 }

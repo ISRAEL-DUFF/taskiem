@@ -3096,7 +3096,7 @@
       "reviewed": false
     },
     "wa.booking.denied": {
-      "text": "Ịgbanwe ndebanye oge chọrọ ikike ụlọ ahịa (storefront.manage).",
+      "text": "Ịgbanwe ndebanye oge chọrọ ikike ụlọ ahịa.",
       "reviewed": false
     },
     "wa.booking.left": {
@@ -5166,7 +5166,7 @@
       "reviewed": false
     },
     "wa.shop.denied": {
-      "text": "Ọrụ gị na {org} anaghị agụnye ijikwa ụlọ ahịa (storefront.manage).",
+      "text": "Ọrụ gị na {org} anaghị agụnye ijikwa ụlọ ahịa.",
       "reviewed": false
     },
     "wa.shop.denied_table": {
@@ -5392,6 +5392,14 @@
     },
     "wa.shop.ready_sent": {
       "text": "A na-agwa onye ahịa na ọda {ref} adịla njikere. Zaa *order {ref} delivered* ozugbo anatara ya.",
+      "reviewed": false
+    },
+    "wa.shop.someone_else": {
+      "text": "Onye ọzọ",
+      "reviewed": false
+    },
+    "wa.shop.held": {
+      "text": "{name} na-arụ ọrụ na ọda {ref}, ya mere ọ nweghị ihe gbanwere. Gwa ya ka o mechaa ma ọ bụ hapụ ya.",
       "reviewed": false
     },
     "wa.shop.reopens": {
@@ -12782,6 +12790,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was cancelled"
     },
+    "wa.named.done_cancel_refund": {
+      "text": "Akagbuola ọda {ref}. Onye ahịa akwụọlarị ụgwọ, ya mere a ga-akwụghachi ya {paid}. Kwụghachi ya, ma ọ bụ zaa *refund {ref}*.",
+      "reviewed": false
+    },
     "wa.named.done_got": {
       "text": "Ọda {ref} nọ n'ụzọ.",
       "reviewed": false,
@@ -12861,6 +12873,10 @@
       "text": "Akaala na ọda {ref} adịla njikere. Zaghachi *order {ref} delivered* mgbe onye ahịa nwetara ya.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.shop.ready_to_go": {
+      "text": "E gosila na ọda {ref} dị njikere. Mgbe ọ ga-apụ, nye ya onye nnyefe, ma ọ bụ zaa *order {ref} on the way* ma ọ bụrụ na gị onwe gị ga-ebuga ya.",
+      "reviewed": false
     },
     "wa.own.hours_which": {
       "text": "Kedu ụbọchị na oge ị na-emepe? Kwuo ya otú a: we open 8 to 6 on weekdays.",

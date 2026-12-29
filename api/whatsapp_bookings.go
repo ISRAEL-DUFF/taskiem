@@ -211,7 +211,7 @@ func (s *Server) waBookingAsk(ctx context.Context, c *chat, b *chatBooking) erro
 }
 
 func bookingButtons(c *chat) []whatsapp.Button {
-	return []whatsapp.Button{{ID: "yes", Title: c.t("button.yes_save")}, {ID: "cancel", Title: c.t("button.cancel")}}
+	return []whatsapp.Button{{ID: "yes", Title: c.t("button.yes")}, {ID: "cancel", Title: c.t("button.cancel")}}
 }
 
 // waBookingApply makes the confirmed change. Moves and cancels reach the

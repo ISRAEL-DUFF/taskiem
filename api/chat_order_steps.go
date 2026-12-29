@@ -132,6 +132,14 @@ func (s *Server) shopOrderStep(ctx context.Context, c *chat, step, ref string) e
 	if why != "" {
 		return c.say(ctx, s, c.t("wa.named.not_done", "ref", ref, "why", why))
 	}
+	if step == "cancel" {
+		// Paid already: its money is due back, said with how.
+		if now, ok, err := s.shopGetOrder(ctx, c, ref); err != nil {
+			return err
+		} else if ok && now.Status == "refund_due" {
+			return c.say(ctx, s, c.t("wa.named.done_cancel_refund", "ref", ref, "paid", storefront.FormatNaira(now.RefundKobo())))
+		}
+	}
 	return c.say(ctx, s, c.t("wa.named.done_"+step, "ref", ref))
 }
 

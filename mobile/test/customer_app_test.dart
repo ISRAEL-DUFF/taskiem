@@ -513,9 +513,16 @@ void main() {
     expect(shared, ['Chat with Mama’s Kitchen on Taskiem: https://app.taskiem.com/m/k7m2q9x4pz']);
     await t.enterText(find.byType(EditableText).last, 'Small chops, 20% off this weekend');
     await t.pump();
+    // Asked first: it goes to every customer who said yes to offers.
     await press(t, find.text('Send the offer'));
+    expect(find.text('Send this offer?'), findsOneWidget);
+    await press(t, find.text('Not now'));
+    expect(api.sent('POST', '/v1/customer-chats/offers'), isEmpty);
+    await press(t, find.text('Send the offer'));
+    await press(t, find.text('Send offer'));
     expect(find.text('Bad gateway'), findsOneWidget);
     await press(t, find.text('Send the offer'));
+    await press(t, find.text('Send offer'));
     final sent = api.sent('POST', '/v1/customer-chats/offers');
     expect(sent, hasLength(2));
     expect(api.body(sent[1])['text'], 'Small chops, 20% off this weekend');

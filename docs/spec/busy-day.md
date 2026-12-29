@@ -245,7 +245,11 @@ Each person chooses, per business (`GET`/`PUT /v1/order-notices`,
 |---|---|---|---|
 | Every order | each, at once | no | yes |
 | Summaries when busy (the default) | each, except while busy | yes | yes |
-| Only what needs me | none | no | no |
+| Only what needs me | none, unless nobody else would hear of the order (owners) | no | no |
+
+When everyone who works an order's place chose "Only what needs me", its
+request to accept goes to the owners all the same (`heardByNobodyTx`):
+otherwise nobody would know of it, and it would be declined after 24 hours.
 
 The choice is for the people who work the orders; an approver who does not
 (a delegate, an approver role without the orders) gets every request as

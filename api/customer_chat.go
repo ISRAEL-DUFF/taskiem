@@ -1627,6 +1627,10 @@ func (s *Server) searchCustomerChats(w http.ResponseWriter, r *http.Request) {
 				}
 				return -1
 			}, q)
+			// "0803…" as people here say it, kept as +234803….
+			if len(digits) >= 4 {
+				digits = strings.TrimPrefix(digits, "0")
+			}
 			if strings.Contains(strings.ToLower(v.Name), q) || (len(digits) >= 4 && strings.Contains(phones, digits)) {
 				chats = append(chats, v)
 			}

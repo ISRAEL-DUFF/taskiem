@@ -282,6 +282,10 @@ func draftZoneChange(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b *draftB
 	if c.Zone != nil || feeSet {
 		b.ZoneBy = zoneByStaff
 	}
+	// Any fee sent for an address waiting for one is staff's answer: 0 too.
+	if c.Zone != nil || c.DeliveryKobo != nil && (feeSet || from.FeeAsk) {
+		b.FeeAsk = false
+	}
 	picked := c.Zone != nil && b.Zone != "" && b.Zone != from.Zone
 	moved := c.Address != nil && b.Address != from.Address && c.Zone == nil && b.Fulfilment != "pickup"
 	if !picked && !moved {
@@ -320,6 +324,7 @@ func draftZoneChange(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, b *draftB
 		return err
 	}
 	b.Zone, b.DeliveryKobo, b.ZoneBy = z.Name, z.FeeKobo, zoneByReader
+	b.FeeAsk = !ok && len(zones) > 0 && b.Address != "" && c.DeliveryKobo == nil
 	if !ok {
 		b.Zone, b.DeliveryKobo = "", 0
 	}

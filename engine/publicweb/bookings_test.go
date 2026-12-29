@@ -609,7 +609,7 @@ func TestPriceChanged(t *testing.T) {
 	// service is gone can only be cancelled.
 	e.inbox.states[ref] = OrderState{Status: "price_changed", Kind: "booking"}
 	c.offer = nil
-	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "the new total was sent to you by SMS") || !strings.Contains(body, "Confirm new total") {
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "the new total was sent to you in a message") || !strings.Contains(body, "Confirm new total") {
 		t.Fatalf("no offer: %s", body)
 	}
 	c.offer = &PriceOffer{Gone: []string{"Haircut"}}
@@ -701,7 +701,7 @@ func TestQuoteOnTheStatusPage(t *testing.T) {
 	loc := bookOne(t, e, at(20, 10, 0))
 	ref := refOf(loc)
 	e.inbox.states[ref] = OrderState{Status: "received", Kind: "quote"}
-	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "Your request was sent") || !strings.Contains(body, "will send you a price by SMS") {
+	if body := get(e.h, "GET", sfHost, loc).Body.String(); !strings.Contains(body, "Your request was sent") || !strings.Contains(body, "will send you a price in a message") {
 		t.Fatalf("waiting for a price: %s", body)
 	}
 	e.inbox.states[ref] = OrderState{Status: "price_changed", Kind: "quote"}

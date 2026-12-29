@@ -668,7 +668,7 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
                       ),
                       TkKitField(
                         label: 'A note for the next shift (optional)',
-                        child: TkTextBox(controller: _note, lines: 2, hint: 'The freezer is making a noise', max: 500),
+                        child: TkTextBox(controller: _note, lines: 2, hint: 'The freezer is making a noise', max: 300),
                       ),
                     ],
                   ),

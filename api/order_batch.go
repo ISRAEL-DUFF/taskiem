@@ -522,7 +522,7 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 			return s.subCall(r, s.tradeOrderStep, map[string]string{"id": ref, "step": action}, body)
 		}
 		if o.run == nil || !s.approvalOpen(ctx, p.TenantID, *o.run, "decide") {
-			return "It has no request to " + action + "; open it."
+			return s.decideNoRequest(r, p, ref, action, note, o.run)
 		}
 		body := map[string]any{"decision": "approved"}
 		if action == "decline" {
@@ -679,6 +679,79 @@ func (s *Server) heldWords(r *http.Request, by uuid.UUID) string {
 		return w + " is on it."
 	}
 	return "Someone else is on it."
+}
+
+// startWait is how long a new order may take to get its request; one
+// without it after that will not get one.
+const startWait = 2 * time.Minute
+
+// decideNoRequest accepts or declines an order that has no request to
+// answer and will get none (no workflow took it, or its workflow broke or
+// ended), so it is never stuck in To accept: the order moves, and its
+// customer is told what its workflow would have said.
+func (s *Server) decideNoRequest(r *http.Request, p *Principal, ref, action, note string, run *uuid.UUID) string {
+	ctx := r.Context()
+	var o storefront.Order
+	var over bool
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if o, err = s.Orders.GetOrder(ctx, tx, p.TenantID, ref); err != nil {
+			return err
+		}
+		if run == nil {
+			over = time.Since(o.CreatedAt) > startWait
+			return nil
+		}
+		return tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM runs WHERE id = $1 AND status NOT IN ('completed', 'failed', 'cancelled', 'needs_reconciliation'))`, *run).Scan(&over)
+	}); err != nil {
+		return batchWhy(err)
+	}
+	if !over {
+		return "It is still being set up. Try again in a minute."
+	}
+	if _, err := s.Orders.Decide(ctx, p.TenantID, ref, action, note, p.Actor()); err != nil {
+		return batchWhy(err)
+	}
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if o, err = s.Orders.GetOrder(ctx, tx, p.TenantID, ref); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "storefront.order_"+action, ref, map[string]any{"no_request": true})
+	}); err != nil {
+		return batchWhy(err)
+	}
+	say, args := "order_confirmed_pickup", []string{"reference", ref}
+	switch {
+	case action == "decline" && o.Status == "refund_due":
+		say, args = "order_declined_refund", append(args, "total", storefront.FormatNaira(o.RefundKobo()))
+	case action == "decline":
+		say = "order_declined"
+	case o.Kind == "booking" && o.StartsAt != nil:
+		var link string
+		if err := s.tx(r, func(tx pgx.Tx) (err error) {
+			link, err = s.Orders.ChatStatusLink(ctx, tx, p.TenantID, o)
+			return err
+		}); err != nil {
+			s.Logger.Warn("orders: a booking's link", "reference", ref, "err", err)
+		}
+		say, args = "booking_confirmed", append(args, "service", o.ServiceName, "when", storefront.When(*o.StartsAt), "link", link)
+	case o.Payment == "after_accept" && o.Payable() >= 100:
+		link, err := s.Orders.PaymentLink(ctx, p.TenantID, ref, 0)
+		if err != nil {
+			s.Logger.Warn("orders: a payment link for an order with no request", "reference", ref, "err", err)
+			break // told it is taken; paying is agreed with them
+		}
+		url, _ := link["url"].(string)
+		total, _ := link["total"].(string)
+		say, args = "order_pay", append(args, "total", total, "url", url)
+	case o.Fulfilment == "delivery":
+		say = "order_confirmed_delivery"
+	}
+	if _, err := s.Orders.NotifySay(ctx, p.TenantID, ref, say, "decided:"+action+":"+ref, args...); err != nil {
+		s.Logger.Warn("orders: telling a customer of an order with no request", "reference", ref, "err", err)
+	}
+	return ""
 }
 
 // approvalOpen reports whether the run's approval step is waiting.

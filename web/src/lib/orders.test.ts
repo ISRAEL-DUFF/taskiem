@@ -409,6 +409,11 @@ describe("an order as the list reads it", () => {
     expect(paymentSummary({ kind: "enquiry", payment: "after_accept" })).toBe(
       "No online payment",
     );
+    const paid_at = "2026-12-20T12:00:00Z";
+    expect(paymentSummary({ kind: "order", payment: "none", paid_at, paid_by: "cash" })).toBe("Paid in cash");
+    expect(paymentSummary({ kind: "order", payment: "none", paid_at, paid_by: "transfer" })).toBe("Paid");
+    expect(refundLine(500000, "cash")).toContain("They paid in cash");
+    expect(refundLine(500000, "other")).not.toContain("bank transfer");
   });
 
   it("treats an order made in the app or in a chat as any order", () => {

@@ -346,7 +346,7 @@ func (s *Server) cancelStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := s.Orders.Decide(r.Context(), p.TenantID, ref, decision, req.Reason, p.Actor()); err != nil {
 		if errors.Is(err, storefront.ErrDecision) {
-			err = fmt.Errorf("%w: %s", errConflict, "This order can't be cancelled now: it is "+o.Status+".")
+			err = fmt.Errorf("%w: %s", errConflict, "This order can't be cancelled now: it is "+strings.ReplaceAll(o.Status, "_", " ")+".")
 		}
 		s.fail(w, r, err)
 		return

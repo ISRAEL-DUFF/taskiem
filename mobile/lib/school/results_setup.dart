@@ -784,7 +784,7 @@ class _SubjectSheetState extends State<_SubjectSheet> with TkSending {
         TkFormGroup(
           children: [
             TkTwoFields(
-              TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 80, hint: 'Basic Science')),
+              TkKitField(label: 'Name', child: TkTextBox(controller: _name, max: 60, hint: 'Basic Science')),
               TkKitField(label: 'Short name', child: TkTextBox(controller: _short, max: 20, hint: 'B.Sc')),
               wide: 1.7,
             ),

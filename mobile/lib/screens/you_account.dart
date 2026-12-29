@@ -131,7 +131,7 @@ class _MyPhotoCardState extends State<MyPhotoCard> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final has = myPhotoUrl(widget.auth.me) != null;
-    const note = 'Only you see your photo. Businesses never do.';
+    const note = 'Your contacts see your photo. Businesses never do.';
     // Calm (docs/spec/mobile-app-look.md, Settings), as WhatsApp's profile
     // row: the face, the name and the phone, the photo's words as green
     // links under them, the QR at the end.
@@ -404,7 +404,7 @@ class _YouPrivacyPageState extends State<YouPrivacyPage> {
             children: [
               seen('b-person', 'Your name', p.shownToBusinesses.name.isEmpty ? 'No name yet' : p.shownToBusinesses.name),
               seen('b-phone', 'Your phone', phone is String && phone.isNotEmpty ? showPhone(phone) : 'No phone on your account'),
-              seen('b-image', 'Your photo', 'Never. Only you see it.'),
+              seen('b-image', 'Your photo', 'Never shown to a business'),
             ],
           ),
           const TkQuiet('A business sees these when you chat with it or order from it.'),

@@ -94,11 +94,11 @@ Widget orderActions(List<OrderAct> acts) {
   );
 }
 
-/// StorefrontOrders.tsx DecideWhere: accepting and declining are in the
-/// approval request, not here (the web's Approvals page is, in the app,
-/// the approval cards in the conversation with Taskiem).
+/// StorefrontOrders.tsx DecideWhere: where orders and bookings are accepted
+/// and declined (the web's Approvals page is, in the app, the approval
+/// cards in the conversation with Taskiem).
 const decideWhere =
-    'You accept or decline each one in the approval request Taskiem sends you in WhatsApp or Telegram, or in your conversation with Taskiem.';
+    'Accept or decline on Orders, in your conversation with Taskiem, or in the request Taskiem sends you in WhatsApp or Telegram.';
 
 /// orders.ts ORDER_FILTERS: the list's filter.
 const orderFilters = [
@@ -231,13 +231,16 @@ String paymentSummary(Map<String, dynamic> o) {
   final paid = _str(o['paid_at']).isNotEmpty ? 'paid' : 'not paid';
   final payment = _str(o['payment']);
   if (o['kind'] == 'booking') {
-    if (payment == 'none') return 'Pays at the appointment';
+    if (payment == 'none') return paid == 'paid' ? 'Pays at the appointment · paid' : 'Pays at the appointment';
     final when = payment == 'at_order' ? 'Pays when booking' : 'Pays after you confirm';
     final deposit = _int(o['deposit_kobo']) > 0 ? ' · deposit ${naira(_int(o['deposit_kobo']))}' : '';
     return '$when$deposit · $paid';
   }
   if (isShopOrder(o['kind']) && payment == 'on_delivery') return 'Pays at the door · $paid';
-  if (!isShopOrder(o['kind']) || payment == 'none') return 'No online payment';
+  if (!isShopOrder(o['kind']) || payment == 'none') {
+    if (paid != 'paid') return 'No online payment';
+    return o['paid_by'] == 'cash' ? 'Paid in cash' : 'Paid';
+  }
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
 }
 
@@ -249,9 +252,15 @@ String payShort(Map<String, dynamic> o) {
 }
 
 /// orders.ts refundLine.
-String refundLine(int kobo, String? paidBy) => paidBy != null && paidBy.isNotEmpty && paidBy != 'card'
-    ? '${naira(kobo)} is due back to the customer. They paid by bank transfer, so send it back from your bank, then mark it refunded.'
-    : '${naira(kobo)} is due back to the customer. Refund it here through Paystack, or refund it yourself in Paystack.';
+String refundLine(int kobo, String? paidBy) {
+  final how = switch (paidBy) {
+    'cash' => 'They paid in cash, so give it back or send it to their bank, then mark it refunded.',
+    'transfer' => 'They paid by bank transfer, so send it back from your bank, then mark it refunded.',
+    'other' => 'They did not pay by card here, so send it back yourself, then mark it refunded.',
+    _ => 'Refund it here through Paystack, or refund it yourself in Paystack.',
+  };
+  return '${naira(kobo)} is due back to the customer. $how';
+}
 
 /// A phone number to read: a Nigerian 0803… in fours and threes
 /// ("0803 412 7821"), +234… as the chat says it; anything else as it is.

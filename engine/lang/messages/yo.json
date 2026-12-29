@@ -3097,7 +3097,7 @@
       "reviewed": false
     },
     "wa.booking.denied": {
-      "text": "Láti yí ìfiṣúra padà, ó nílò ààyè ṣọ́ọ̀bù (storefront.manage).",
+      "text": "Láti yí ìfiṣúra padà, ó nílò ààyè ṣọ́ọ̀bù.",
       "reviewed": false
     },
     "wa.booking.left": {
@@ -5167,7 +5167,7 @@
       "reviewed": false
     },
     "wa.shop.denied": {
-      "text": "Ipò rẹ ní {org} kò ní ìṣàkóso ṣọ́ọ̀bù (storefront.manage).",
+      "text": "Ipò rẹ ní {org} kò ní ìṣàkóso ṣọ́ọ̀bù.",
       "reviewed": false
     },
     "wa.shop.denied_table": {
@@ -5393,6 +5393,14 @@
     },
     "wa.shop.ready_sent": {
       "text": "A ń sọ fún oníbàárà pé ìbéèrè {ref} ti ṣetán. Fèsì *order {ref} delivered* nígbà tí wọ́n bá gbà á.",
+      "reviewed": false
+    },
+    "wa.shop.someone_else": {
+      "text": "Ẹlòmíràn",
+      "reviewed": false
+    },
+    "wa.shop.held": {
+      "text": "{name} ń ṣiṣẹ́ lórí ìbéèrè {ref}, nítorí náà kò sí ohun tí ó yí padà. Sọ fún un kí ó parí rẹ̀ tàbí kí ó fi sílẹ̀.",
       "reviewed": false
     },
     "wa.shop.reopens": {
@@ -12783,6 +12791,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was cancelled"
     },
+    "wa.named.done_cancel_refund": {
+      "text": "A ti fagi lé ìbéèrè {ref}. Oníbàárà ti sanwó, nítorí náà {paid} gbọ́dọ̀ padà sí ọwọ́ rẹ̀. Dá a padà, tàbí fèsì *refund {ref}*.",
+      "reviewed": false
+    },
     "wa.named.done_got": {
       "text": "Ìbéèrè {ref} ti wà lọ́nà.",
       "reviewed": false,
@@ -12862,6 +12874,10 @@
       "text": "A ti sàmì pé ìbéèrè {ref} ti ṣetán. Fèsì *order {ref} delivered* nígbà tí oníbàárà bá ti gbà á.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.shop.ready_to_go": {
+      "text": "A ti fi hàn pé ìbéèrè {ref} ti ṣetán. Nígbà tí ó bá ń lọ, fún agbéjáde, tàbí fèsì *order {ref} on the way* bí ìwọ fúnra rẹ bá máa gbé e lọ.",
+      "reviewed": false
     },
     "wa.own.hours_which": {
       "text": "Ọjọ́ àti àkókò wo ni ẹ máa ń ṣí? Sọ ọ́ báyìí: we open 8 to 6 on weekdays.",

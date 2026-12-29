@@ -377,6 +377,12 @@ func (o *Orders) applyChange(ctx context.Context, c change) error {
 	case "price_accept":
 		return o.carryOn(ctx, c.tenant, ord, slug, connection, ord.Customer, key)
 	case "price_decline":
+		if ord.Kind == "quote" {
+			if err := o.quoteClosed(ctx, c.tenant, ord.Reference); err != nil {
+				return err
+			}
+			return o.tellOwner(ctx, c.tenant, c.id, "Quote "+ord.Reference+" declined by the customer", "They did not take your price. Call them if you want to agree another; they can send a new request.")
+		}
 		return nil
 	case "cancel":
 		text := ""
@@ -513,6 +519,17 @@ func (o *Orders) tellOwner(ctx context.Context, tenant, dedup uuid.UUID, title, 
 	})
 }
 
+// quoteClosed tells the run waiting for a quote's payment that none is
+// coming (the customer declined the price, or let its days pass), so the
+// customer is told now that it closed, and the run ends.
+func (o *Orders) quoteClosed(ctx context.Context, tenant uuid.UUID, reference string) error {
+	if o.Signal == nil {
+		return nil
+	}
+	_, _, err := o.Signal(ctx, tenant, "prod", PaymentSignal, reference, "expired:"+reference, map[string]any{"reference": reference, "status": "expired"})
+	return err
+}
+
 // --- the sweeper ---
 
 // CheckBookings applies changes, expires what waited too long (a booking
@@ -589,6 +606,16 @@ func (o *Orders) sweepTenant(ctx context.Context, tenant uuid.UUID) error {
 	}
 	var errs []error
 	for _, g := range gone {
+		if g.kind == "quote" {
+			if err := o.quoteClosed(ctx, tenant, g.reference); err != nil {
+				errs = append(errs, err)
+			}
+			if err := o.tellOwner(ctx, tenant, uuid.NewSHA1(tenant, []byte("quote-expired:"+g.reference)), "Quote "+g.reference+" closed: no answer in time",
+				"The customer did not accept your price before its last day. They can send a new request."); err != nil {
+				errs = append(errs, err)
+			}
+			continue
+		}
 		if g.kind != "booking" {
 			continue
 		}

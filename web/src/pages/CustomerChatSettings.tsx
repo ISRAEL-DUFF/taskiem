@@ -230,8 +230,8 @@ function WhenNobodyAnswers({ editable }: { editable: boolean }) {
                 save({ closed_words: (words ?? s.closed_words).trim() });
               }}
             >
-              <Field label="Your words" hint="Leave it empty for ours: We're closed now. We open at 9:00 and will answer then.">
-                <VoiceTextarea rows={2} maxLength={500} value={words ?? s.closed_words} disabled={!editable} onChange={(e) => setWords(e.target.value)} data-testid="closed-words" />
+              <Field label="Your words" hint="Leave it empty for ours: We're closed now. We open at 09:00 and will answer then.">
+                <VoiceTextarea rows={2} maxLength={300} value={words ?? s.closed_words} disabled={!editable} onChange={(e) => setWords(e.target.value)} data-testid="closed-words" />
               </Field>
               {editable && (
                 <button type="submit" disabled={act.busy || words === undefined}>

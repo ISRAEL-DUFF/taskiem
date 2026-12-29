@@ -222,7 +222,8 @@ func TestOrderNotices(t *testing.T) {
 		t.Fatalf("every order, no summary: %v", got)
 	}
 
-	// Only what needs them: nothing.
+	// Only what needs them: nothing in a summary. Nobody else here would
+	// hear of the order, so its request still comes.
 	if got := w.ada.must(200, "PUT", "/v1/order-notices", map[string]any{"mode": "needs"}); got["mode"] != "needs" {
 		t.Fatalf("needs: %v", got)
 	}
@@ -231,7 +232,7 @@ func TestOrderNotices(t *testing.T) {
 	if err := w.srv.ApprovalBellTick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h, s := held(); h != 7 || s != 1 {
+	if h, s := held(); h != 6 || s != 2 {
 		t.Fatalf("only what needs them: %d held, %d sent", h, s)
 	}
 	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(12*time.Minute)); err != nil {
@@ -242,8 +243,7 @@ func TestOrderNotices(t *testing.T) {
 	}
 
 	// Back to summaries while still busy: what is held from now on is told
-	// in the next summary, once its five minutes are up; the requests set
-	// aside for one who heard only what needed them are never told.
+	// in the next summary, once its five minutes are up.
 	w.ada.must(200, "PUT", "/v1/order-notices", map[string]any{"mode": "busy"})
 	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(18*time.Minute)); err != nil {
 		t.Fatal(err)
@@ -256,7 +256,7 @@ func TestOrderNotices(t *testing.T) {
 	if err := w.srv.ApprovalBellTick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if h, s := held(); h != 8 || s != 1 {
+	if h, s := held(); h != 7 || s != 2 {
 		t.Fatalf("busy again: %d held, %d sent", h, s)
 	}
 	if _, err := w.srv.OrderSummariesTick(ctx, now.Add(2*time.Minute)); err != nil {

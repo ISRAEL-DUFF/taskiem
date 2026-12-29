@@ -564,7 +564,7 @@ export function SchoolGatePage() {
   if (!me?.schools) return <PageHeader title="The gate" />;
   return (
     <>
-      <PageHeader title="The gate" description="The screen the person at the gate sees: a name, a tap, cleared or see the bursar, and never an amount. Give someone the Gate role under Members & keys and this is all they get." actions={<Link to="/schools/clearance">Clearance list</Link>} />
+      <PageHeader title="The gate" description="The screen the person at the gate sees: a name, a tap, cleared or see the bursar, and never an amount. Give someone the Gate role under Team and this is all they get." actions={<Link to="/schools/clearance">Clearance list</Link>} />
       <SchoolTabs />
       <GateScreen />
     </>

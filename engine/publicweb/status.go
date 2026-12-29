@@ -584,7 +584,7 @@ func bookingWords(d *statusData, b BookingState) {
 		price = ""
 	default:
 		d.Headline = "Your booking " + d.Reference
-		d.Lines = []string{what, bn + " will be in touch by SMS."}
+		d.Lines = []string{what, bn + " will be in touch."}
 	}
 	if price != "" {
 		d.Lines = append(d.Lines, price)
@@ -606,7 +606,7 @@ func statusWords(d *statusData, o OrderState) {
 			d.Lines = []string{"Contact " + b + " directly if you still need an answer."}
 		default:
 			d.Headline = "Your question was sent"
-			d.Lines = []string{b + " has your question and will reply by SMS or a call, to the number you gave.", "Keep this page: it says when they have answered."}
+			d.Lines = []string{b + " has your question and will reply with a message or a call.", "Keep this page: it says when they have answered."}
 		}
 		return
 	case "quote":
@@ -618,7 +618,7 @@ func statusWords(d *statusData, o OrderState) {
 			return
 		case "received":
 			d.Headline = "Your request was sent"
-			d.Lines = []string{b + " will send you a price by SMS, with a link to accept it here."}
+			d.Lines = []string{b + " will send you a price in a message, with a link to accept it here."}
 			return
 		case "declined", "cancelled", "expired":
 			d.Headline = "Your request was closed"
@@ -697,13 +697,13 @@ func statusWords(d *statusData, o OrderState) {
 		}
 	case "received", "paid":
 		d.Headline = "Order received"
-		d.Lines = []string{b + " will confirm by SMS."}
+		d.Lines = []string{b + " will send you a message to confirm."}
 		if o.Status == "paid" {
 			d.Lines = append([]string{"Your payment has been received."}, d.Lines...)
 		}
 	case "accepted":
 		d.Headline = "Your order was accepted"
-		d.Lines = []string{b + " is preparing it and will be in touch by SMS."}
+		d.Lines = []string{b + " is preparing it and will send you a message."}
 		if o.Payment == "after_accept" {
 			// Its way to pay is on its way (the page updates itself), or
 			// the business could not send one: they tell the customer how.
@@ -715,7 +715,7 @@ func statusWords(d *statusData, o OrderState) {
 		d.Lines = []string{b + " could not take this order. Contact them directly if you have questions."}
 	case "dispatched":
 		d.Headline = "A rider has your order"
-		d.Lines = []string{"You will get an SMS when it is on its way."}
+		d.Lines = []string{"You will get a message when it is on its way."}
 	case "on_the_way":
 		d.Headline = "Your order is on its way"
 		d.Lines = []string{"The rider will be at your door soon."}
@@ -723,7 +723,7 @@ func statusWords(d *statusData, o OrderState) {
 		d.Headline = "Your rider is at the door"
 		d.Lines = []string{"Collect your order from the rider."}
 		if o.Payment == "on_delivery" {
-			d.Lines = []string{"Pay the rider's account number by transfer (it is in your SMS too), or pay in cash, then collect your order."}
+			d.Lines = []string{"Pay the rider's account number by transfer (it is in your message too), or pay in cash, then collect your order."}
 		}
 	case "completed":
 		d.Headline = "Your order is complete"
@@ -749,9 +749,19 @@ func statusWords(d *statusData, o OrderState) {
 		if o.Kind == "hire" || o.Kind == "space" {
 			d.Lines = []string{"Your " + heldWord(o.Kind) + " was cancelled, so your payment is being returned."}
 		}
+	case "refunded":
+		d.Headline = "Your payment was refunded"
+		d.Lines = []string{b + " has sent your money back. If you do not see it, contact them directly."}
+	case "no_show":
+		d.Headline = "You were marked as not coming"
+		d.Lines = []string{"Contact " + b + " directly if this is a mistake."}
 	default:
 		d.Headline = "Your order " + d.Reference
-		d.Lines = []string{b + " will be in touch by SMS."}
+		d.Lines = []string{b + " will be in touch."}
+	}
+	if o.Ready && (o.Status == "accepted" || o.Status == "paid") {
+		d.Headline, d.Refresh = "Your order is ready to collect", false
+		d.Lines = []string{"Show this order's number, " + d.Reference + ", when you come for it."}
 	}
 	if total != "" && d.PayURL == "" && o.Status != "processing" && (o.Status != "awaiting_payment" || !d.transferOnly()) {
 		d.Lines = append(d.Lines, "Total: "+total)

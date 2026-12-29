@@ -102,11 +102,11 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
       await decideApprovalAt(widget.auth, a.runId, a.stepId, decision, passkey: passkey);
       if (mounted) setState(() => _decided = decision);
     } on _NeedsMore {
-      if (mounted) showTkToast(context, 'This needs a code from your authenticator app. Decide it in Approvals.', error: true);
+      if (mounted) showTkToast(context, 'This needs a code from your authenticator app. Decide it on the web, in Approvals.', error: true);
     } on PasskeyCancelled {
       // Closed the passkey sheet: it waits.
     } on ApiError catch (e) {
-      if (mounted) showTkToast(context, e.body['step_up'] is String ? 'This needs your passkey or a code. Decide it in Approvals.' : e.message, error: true);
+      if (mounted) showTkToast(context, e.body['step_up'] is String ? 'This needs your passkey or a code. Decide it on the web, in Approvals.' : e.message, error: true);
     } on Offline {
       if (mounted) showTkToast(context, 'You’re offline. Try again when you’re back online.', error: true);
     } finally {

@@ -68,6 +68,9 @@ void main() {
     expect(paymentSummary({'kind': 'order', 'payment': 'on_delivery'}), 'Pays at the door · not paid');
     expect(paymentSummary({'kind': 'booking', 'payment': 'after_accept', 'deposit_kobo': 200000}), 'Pays after you confirm · deposit ₦2,000 · not paid');
     expect(orderWhat(_order()), '2 × Jollof rice, 1 × Chapman');
+    expect(paymentSummary({'kind': 'order', 'payment': 'none'}), 'No online payment');
+    expect(paymentSummary({'kind': 'order', 'payment': 'none', 'paid_at': '2026-12-20T12:00:00Z', 'paid_by': 'cash'}), 'Paid in cash');
+    expect(refundLine(650000, 'cash'), startsWith('₦6,500 is due back to the customer. They paid in cash'));
     expect(refundLine(650000, 'transfer'), startsWith('₦6,500 is due back to the customer. They paid by bank transfer'));
     expect(whatsappLink('0803 123 4567'), 'https://wa.me/2348031234567');
     expect(whatsappLink('•••4567'), isNull);
@@ -1273,11 +1276,11 @@ void main() {
     expect(find.text('Sales to Ngozi'), findsNothing);
     await t.tap(find.text('About this page'));
     await t.pumpAndSettle();
-    expect(find.textContaining('You accept or decline each one'), findsOneWidget);
+    expect(find.textContaining('Accept or decline on Orders'), findsOneWidget);
     await looks(t, 'about-page');
     await t.tap(find.bySemanticsLabel('Close').last);
     await t.pumpAndSettle();
-    expect(find.textContaining('You accept or decline each one'), findsNothing);
+    expect(find.textContaining('Accept or decline on Orders'), findsNothing);
   });
 }
 

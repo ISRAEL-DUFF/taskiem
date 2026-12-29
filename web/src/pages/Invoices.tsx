@@ -1892,7 +1892,7 @@ export function InvoicePage() {
                 <VoiceTextarea
                   value={reason}
                   rows={2}
-                  maxLength={INVOICE_LIMITS.note}
+                  maxLength={INVOICE_LIMITS.voided}
                   onChange={(e) => setReason(e.target.value)}
                   autoFocus
                 />

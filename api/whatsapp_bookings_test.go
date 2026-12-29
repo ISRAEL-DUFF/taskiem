@@ -97,10 +97,10 @@ func TestWhatsAppBookings(t *testing.T) {
 	if r := w.say(t, on, "help all"); !strings.Contains(r, "*bookings*") {
 		t.Errorf("help: %q", r)
 	}
-	if r := w.say(t, vn, "bookings"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "bookings"); !strings.Contains(r, "does not include") {
 		t.Errorf("viewer: %q", r)
 	}
-	if r := w.say(t, vn, "booking "+first+" cancel"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "booking "+first+" cancel"); !strings.Contains(r, "does not include") {
 		t.Errorf("viewer cancel: %q", r)
 	}
 	r := w.say(t, on, "bookings")

@@ -1991,6 +1991,9 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	if !isOrder(o) || o.Status != "accepted" && o.Status != "paid" {
 		return c.say(ctx, s, c.t("wa.shop.not_ready_now", "ref", ref, "status", c.t("wa.shop.status."+o.Status)))
 	}
+	if held, err := s.shopHeld(ctx, c, o); held || err != nil {
+		return err
+	}
 	sf, err := s.shopOf(ctx, c)
 	if err != nil {
 		return err
@@ -2022,10 +2025,43 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	}); err != nil {
 		return err
 	}
+	if storefront.TakenOut(o) {
+		// For delivery it goes out next: "delivered" is refused till then.
+		return c.say(ctx, s, c.t("wa.shop.ready_to_go", "ref", ref))
+	}
 	if !storefront.StepTold(o, storefront.StepReady) {
 		return c.say(ctx, s, c.t("wa.shop.ready_quiet", "ref", ref))
 	}
 	return c.say(ctx, s, c.t("wa.shop.ready_sent", "ref", ref))
+}
+
+// shopHeld says who is on an order someone else is working on, so nothing
+// is said or moved as if it were done; false when nobody else is.
+func (s *Server) shopHeld(ctx context.Context, c *chat, o storefront.Order) (bool, error) {
+	var by *uuid.UUID
+	var name string
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		set, err := orderqueue.SettingsTx(ctx, tx, c.tenant.ID)
+		if err != nil {
+			return err
+		}
+		if by = set.Holder(o.TakenBy, o.TakenActiveAt, time.Now()); by == nil || *by == c.p.UserID {
+			by = nil
+			return nil
+		}
+		err = tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, *by).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}); err != nil || by == nil {
+		return false, err
+	}
+	who := whatsapp.SafeText(firstWord(name))
+	if who == "" {
+		who = c.t("wa.shop.someone_else")
+	}
+	return true, c.say(ctx, s, c.t("wa.shop.held", "ref", o.Reference, "name", who))
 }
 
 func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
@@ -2064,6 +2100,9 @@ func (s *Server) shopComplete(ctx context.Context, c *chat, ref string) error {
 func (s *Server) shopOnTheWay(ctx context.Context, c *chat, ref string) error {
 	o, ok, err := s.shopGetOrder(ctx, c, ref)
 	if !ok || err != nil {
+		return err
+	}
+	if held, err := s.shopHeld(ctx, c, o); held || err != nil {
 		return err
 	}
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {

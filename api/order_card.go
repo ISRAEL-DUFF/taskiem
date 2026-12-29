@@ -217,7 +217,7 @@ func (s *Server) liveOrderCardsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 			continue
 		}
 		n, rated := stars[x.id]
-		live := &orderCardLive{Stage: x.stage, Name: set.Name(x.stage), Removed: removed[x.id], Rated: rated, Stars: n}
+		live := &orderCardLive{Stage: x.stage, Name: set.Name(set.Shown(x.stage)), Removed: removed[x.id], Rated: rated, Stars: n}
 		switch x.stage {
 		case orderqueue.Cancelled:
 			live.Name = cancelledName(x.status)

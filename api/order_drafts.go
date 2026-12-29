@@ -53,6 +53,9 @@ type draftBody struct {
 	// followed when the address changes) or "staff" (never changed by
 	// the reader); "" on drafts from before it was kept.
 	ZoneBy string `json:"zone_by,omitempty"`
+	// FeeAsk: the address is in none of the business's delivery areas and
+	// nobody has set its fee, so staff are asked (0 says it is free).
+	FeeAsk bool   `json:"fee_ask,omitempty"`
 	Pay    string `json:"pay,omitempty"`
 	// Priced are the lines whose price staff set: kept when the catalogue's
 	// change.
@@ -129,6 +132,9 @@ type orderDraftView struct {
 	// NotSold are the things asked for that the business does not sell,
 	// told to the customer with the order.
 	NotSold []string `json:"not_sold,omitempty"`
+	// FeeAsk: its address is in none of the business's delivery areas, so
+	// staff set the fee (0 when free) before it goes.
+	FeeAsk bool `json:"fee_ask,omitempty"`
 	// CustomerName is who the order is for, on the business's list of
 	// orders sent to customers to confirm (GET /v1/order-drafts).
 	CustomerName string `json:"customer_name,omitempty"`
@@ -259,6 +265,7 @@ func (d draftRow) view() orderDraftView {
 	if d.body.Fulfilment != "delivery" {
 		v.DeliveryKobo = 0
 	}
+	v.FeeAsk = d.body.FeeAsk && d.body.Fulfilment == "delivery" && (d.status == "open" || d.status == "asked")
 	if d.status == "asked" {
 		v.ToConfirm = d.body.ToConfirm
 		v.ChangedSinceSent = d.changedSinceSent()
@@ -300,6 +307,8 @@ func (d draftRow) ready() string {
 		return "say whether it is delivered or picked up"
 	case b.Fulfilment == "delivery" && b.Address == "" && b.Zone == "":
 		return "say where to deliver it"
+	case b.Fulfilment == "delivery" && b.FeeAsk:
+		return "this address is in none of your delivery areas: set the delivery fee, 0 if it is free"
 	}
 	for _, l := range b.Lines {
 		if l.Out {
@@ -552,6 +561,8 @@ func (s *Server) draftFromSaid(ctx context.Context, tenant, chat, message uuid.U
 				return err
 			} else if ok {
 				d.body.Zone, d.body.DeliveryKobo = z.Name, z.FeeKobo
+			} else {
+				d.body.FeeAsk = len(zones) > 0
 			}
 		}
 		return s.insertDraftTx(ctx, tx, &d, "reader")
@@ -1774,7 +1785,7 @@ func (s *Server) tellChatOrder(ctx context.Context, tenant uuid.UUID, senderID, 
 	var b strings.Builder
 	b.WriteString(t("customer.chat_order", "reference", d.reference))
 	for _, x := range d.body.Lines {
-		fmt.Fprintf(&b, "\n%d × %s  %s", x.Quantity, x.Name, storefront.FormatNaira(x.PriceKobo*x.Quantity))
+		fmt.Fprintf(&b, "\n%d × %s  %s", x.Quantity, storefront.Line{Name: x.Name, Options: x.Options}.LineName(), storefront.FormatNaira(x.PriceKobo*x.Quantity))
 	}
 	if d.body.Fulfilment == "delivery" && d.body.DeliveryKobo > 0 {
 		fmt.Fprintf(&b, "\n%s  %s", t("customer.chat_delivery"), storefront.FormatNaira(d.body.DeliveryKobo))
@@ -1814,6 +1825,26 @@ func (s *Server) tellChatOrder(ctx context.Context, tenant uuid.UUID, senderID, 
 	_, _, err := s.sendCustomer(ctx, tenant, d.chat.String(), customerSend{Text: b.String(), ClientID: "order:" + d.reference,
 		SenderID: senderID, SenderName: senderName})
 	return err
+}
+
+// draftCashUndoneTx takes the cash off the chat's order that reference was
+// confirmed from, once it was undone by another road (the chat's "undo
+// cash", the order's Undo the match): no longer said as paid in cash.
+func (s *Server) draftCashUndoneTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference, by string) error {
+	var id uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT id FROM order_drafts WHERE tenant_id = $1 AND reference = $2 AND status = 'confirmed'`, tenant, reference).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	d, err := s.draftTx(ctx, tx, tenant, id.String(), true)
+	if err != nil || d.body.CashPayment == nil {
+		return err
+	}
+	d.body.Pay, d.body.CashPayment, d.body.CashEntry = storefront.ChatPayLater, nil, nil
+	return s.saveDraftTx(ctx, tx, &d, by)
 }
 
 // undoDraftCash answers POST /v1/order-drafts/{id}/cash/undo: an order

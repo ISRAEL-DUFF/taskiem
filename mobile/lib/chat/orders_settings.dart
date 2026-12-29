@@ -26,7 +26,7 @@ import '../kit/sheet.dart' show TkKitField;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'order_places.dart' show PlacesPage;
+import 'order_places.dart' show PlacesPage, askAutoAccept;
 
 const orderSettingsApi = '/v1/order-settings';
 
@@ -93,7 +93,10 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   }
 
   /// A place's auto-accept, saved at once; refused, the switch goes back.
-  Future<void> _autoAccept(Map<String, dynamic> place, bool on) => _placeSwitch(place, 'auto_accept', on, on ? 'Auto-accept on' : 'Auto-accept off');
+  Future<void> _autoAccept(Map<String, dynamic> place, bool on) async {
+    if (on && (!await askAutoAccept(context) || !mounted)) return;
+    await _placeSwitch(place, 'auto_accept', on, on ? 'Auto-accept on' : 'Auto-accept off');
+  }
 
   /// Whether a place's customers see how long its orders usually take,
   /// saved at once; refused, the switch goes back.

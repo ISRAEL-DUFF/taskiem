@@ -570,7 +570,11 @@ class _Work extends ChangeNotifier {
   /// As typed: "1,500" and "₦1500" are amounts (orders.ts feeKobo); empty,
   /// none; not one, -1.
   int get feeKobo => fee.text.trim().isEmpty ? 0 : (stock.feeKobo(fee.text) ?? -1);
-  bool get dirty => address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']);
+  bool get dirty => address.text != _str(d['address']) || feeKobo != _int(d['delivery_kobo']) || (feeAsk && fee.text.trim().isNotEmpty);
+
+  /// Its address is in none of the business's delivery areas: the fee is
+  /// asked for, and an empty box is no answer ("0" is free).
+  bool get feeAsk => d['fee_ask'] == true;
 
   String get _base => '/v1/order-drafts/${Uri.encodeComponent(_str(d['id']))}';
 
@@ -595,7 +599,7 @@ class _Work extends ChangeNotifier {
   }
 
   /// The address and fee as typed, saved.
-  Future<void> saveDetails() => change({'op': 'details', 'address': address.text, 'delivery_kobo': feeKobo});
+  Future<void> saveDetails() => change({'op': 'details', 'address': address.text, if (!feeAsk || fee.text.trim().isNotEmpty) 'delivery_kobo': feeKobo});
 
   /// Before the order goes to them: an address or fee typed and not saved is
   /// saved first, so what is confirmed is what is on the slip. False: it
@@ -1168,7 +1172,11 @@ class _WholeOrderState extends State<_WholeOrder> {
     );
     final fee = TkSlipField(
       label: 'Delivery fee, ₦',
-      error: w.feeKobo < 0 ? 'Enter an amount, like 1500.' : '',
+      error: w.feeKobo < 0
+          ? 'Enter an amount, like 1500.'
+          : w.feeAsk && w.fee.text.trim().isEmpty
+              ? 'Not in your areas. Set it, 0 if free.'
+              : '',
       child: TkTextBox(controller: w.fee, money: true, bare: true),
     );
     // Side by side, one over the other in large text.

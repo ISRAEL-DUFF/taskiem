@@ -169,7 +169,7 @@ func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targe
 	if err != nil {
 		return err
 	}
-	modes, err := orderNoticeModesTx(ctx, tx, tenant, users)
+	modes, err := orderNoticeModesTx(ctx, tx, tenant, append(users, handlers...))
 	if err != nil {
 		return err
 	}
@@ -222,6 +222,39 @@ func heldOrderRequestsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targe
 			targets[i].held, targets[i].quiet = true, true
 		case noticeBusy:
 			targets[i].held = busy
+		}
+	}
+	return heardByNobodyTx(ctx, tx, tenant, targets, handlers, modes, places, elsewhere)
+}
+
+// heardByNobodyTx lets an order to accept through to the owners when
+// everyone who works its place hears only what needs them: it then does
+// need them, or nobody would know of it and it would be declined in time.
+func heardByNobodyTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, targets []approvalTarget, handlers []uuid.UUID, modes map[uuid.UUID]string,
+	places map[uuid.UUID]*uuid.UUID, elsewhere map[uuid.UUID]map[uuid.UUID]bool) error {
+	var owners []uuid.UUID
+	for i, t := range targets {
+		if !t.orderStep || t.step != "decide" || !t.quiet || modes[t.user] != noticeNeeds {
+			continue
+		}
+		away := map[uuid.UUID]bool{}
+		if p := places[t.run]; p != nil {
+			away = elsewhere[*p]
+		}
+		if away[t.user] || slices.ContainsFunc(handlers, func(u uuid.UUID) bool { return !away[u] && modes[u] != noticeNeeds }) {
+			continue
+		}
+		if owners == nil {
+			rows, err := tx.Query(ctx, `SELECT user_id FROM memberships WHERE tenant_id = $1 AND role = 'owner'`, tenant)
+			if err != nil {
+				return err
+			}
+			if owners, err = pgx.CollectRows(rows, pgx.RowTo[uuid.UUID]); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(owners, t.user) {
+			targets[i].held, targets[i].quiet = false, false
 		}
 	}
 	return nil

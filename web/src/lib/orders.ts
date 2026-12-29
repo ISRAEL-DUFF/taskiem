@@ -156,7 +156,7 @@ export interface Order {
   payment_url?: string;
   paid_at?: string | null;
   /** How it was paid: card (its Paystack page), transfer (the account number given for it), other (money matched to it). */
-  paid_by?: "card" | "transfer" | "other";
+  paid_by?: "card" | "transfer" | "cash" | "other";
   run_id?: string | null;
   note?: string;
   decided_by?: string;
@@ -680,10 +680,10 @@ export function priceChangeLine(pc: PriceChange | null | undefined): string {
 /** How the customer pays, and whether they have. */
 export function paymentSummary(
   o: Pick<Order, "payment" | "paid_at" | "kind"> &
-    Partial<Pick<Order, "deposit_kobo">>,
+    Partial<Pick<Order, "deposit_kobo" | "paid_by">>,
 ): string {
   if (o.kind === "booking") {
-    if (o.payment === "none") return "Pays at the appointment";
+    if (o.payment === "none") return o.paid_at ? "Pays at the appointment · paid" : "Pays at the appointment";
     const when =
       o.payment === "at_order" ? "Pays when booking" : "Pays after you confirm";
     const deposit = o.deposit_kobo
@@ -692,18 +692,25 @@ export function paymentSummary(
     return `${when}${deposit} · ${o.paid_at ? "paid" : "not paid"}`;
   }
   if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
-  if (!isShopOrder(o.kind) || o.payment === "none") return "No online payment";
+  if (!isShopOrder(o.kind) || o.payment === "none") {
+    if (!o.paid_at) return "No online payment";
+    return o.paid_by === "cash" ? "Paid in cash" : "Paid";
+  }
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
   return `${when} · ${o.paid_at ? "paid" : "not paid"}`;
 }
 
-/** The line a refund_due order carries. */
 /** What is owed back on an order whose refund is due. */
 export const refundDue = (o: Pick<Order, "refund_due_kobo" | "deposit_kobo" | "total_kobo">) => o.refund_due_kobo ?? o.deposit_kobo ?? o.total_kobo;
 
+/** The line a refund_due order carries. */
 export const refundLine = (totalKobo: number, paidBy?: Order["paid_by"]) =>
-  paidBy && paidBy !== "card"
+  paidBy === "cash"
+    ? `${formatPrice(totalKobo)} is due back to the customer. They paid in cash, so give it back or send it to their bank, then mark it refunded.`
+    : paidBy === "other"
+    ? `${formatPrice(totalKobo)} is due back to the customer. They did not pay by card here, so send it back yourself, then mark it refunded.`
+    : paidBy === "transfer"
     ? `${formatPrice(totalKobo)} is due back to the customer. They paid by bank transfer, so send it back from your bank, then mark it refunded.`
     : `${formatPrice(totalKobo)} is due back to the customer. Refund it here through Paystack, or refund it yourself in Paystack.`;
 

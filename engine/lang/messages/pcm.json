@@ -3203,7 +3203,7 @@
       "reviewed": false
     },
     "wa.booking.denied": {
-      "text": "To change booking, you need storefront permission (storefront.manage).",
+      "text": "To change booking, you need storefront permission.",
       "reviewed": false
     },
     "wa.booking.left": {
@@ -5312,7 +5312,7 @@
       "reviewed": false
     },
     "wa.shop.denied": {
-      "text": "Your role for {org} no include to manage di storefront (storefront.manage).",
+      "text": "Your role for {org} no include to manage di storefront.",
       "reviewed": false
     },
     "wa.shop.denied_table": {
@@ -5543,6 +5543,14 @@
     },
     "wa.shop.ready_sent": {
       "text": "We dey tell di customer say order {ref} don ready. Reply *order {ref} delivered* when dem collect am.",
+      "reviewed": false
+    },
+    "wa.shop.someone_else": {
+      "text": "Another person",
+      "reviewed": false
+    },
+    "wa.shop.held": {
+      "text": "{name} dey on order {ref}, so nothing change. Tell am make e finish am or leave am.",
       "reviewed": false
     },
     "wa.shop.reopens": {
@@ -13053,6 +13061,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was cancelled"
     },
+    "wa.named.done_cancel_refund": {
+      "text": "Order {ref} don cancel. Di customer don pay before, so you go return {paid}. Send am back, or reply *refund {ref}*.",
+      "reviewed": false
+    },
     "wa.named.done_got": {
       "text": "Order {ref} dey road.",
       "reviewed": false,
@@ -13132,6 +13144,10 @@
       "text": "Order {ref} don dey marked ready. Reply *order {ref} delivered* once di customer get am.",
       "reviewed": false,
       "context": "Draft, not reviewed: Done: an order was marked ready with no message to the customer"
+    },
+    "wa.shop.ready_to_go": {
+      "text": "Order {ref} don ready. When e dey go, give am to rider, or reply *order {ref} on the way* if na you wan carry am.",
+      "reviewed": false
     },
     "wa.own.hours_which": {
       "text": "Which days and time you dey open? Talk am like: we open 8 to 6 on weekdays.",

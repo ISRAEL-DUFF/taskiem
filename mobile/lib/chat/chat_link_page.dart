@@ -431,6 +431,16 @@ class _SendOfferState extends State<SendOffer> {
   Future<void> _send() async {
     final words = _text.text.trim();
     if (words.isEmpty || _busy) return;
+    // It goes to every customer who said yes to offers, and cannot be
+    // called back: asked first.
+    final yes = await askSure(
+      context,
+      title: 'Send this offer?',
+      body: 'It goes to every customer who said yes to offers. It cannot be taken back.',
+      ok: 'Send offer',
+      icon: 'b-send',
+    );
+    if (!yes || !mounted || _busy) return;
     if (words != _clientFor) {
       _client = 'offer-${uuid4()}';
       _clientFor = words;

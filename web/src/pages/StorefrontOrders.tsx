@@ -140,13 +140,13 @@ const header = (
   />
 );
 
-/** Accepting and declining happen in the approval request, not here. */
+/** Where orders and bookings are accepted and declined. */
 function DecideWhere() {
   return (
     <p className="hint sf-links">
-      You accept or decline each one in the approval request Taskiem sends you
-      in WhatsApp or Telegram, or on the <Link to="/approvals">Approvals</Link>{" "}
-      page.
+      Accept or decline on <Link to="/orders">Orders</Link>, on the{" "}
+      <Link to="/approvals">Approvals</Link> page, or in the request Taskiem
+      sends you in WhatsApp or Telegram.
     </p>
   );
 }
@@ -489,6 +489,8 @@ export function StorefrontOrder() {
             <div className="sf-refund-note" role="status">
               {refundLine(refundDue(o), o.paid_by)}
               {o.note && <div className="hint">{o.note}</div>}
+              {!can("storefront.manage") && <div className="hint">An owner or an admin gives it back.</div>}
+              {can("storefront.manage") && (
               <div className="toolbar">
                 {(!o.paid_by || o.paid_by === "card") && (
                   <button
@@ -550,6 +552,7 @@ export function StorefrontOrder() {
                   Mark refunded
                 </button>
               </div>
+              )}
               <ErrorBox error={refund.error} />
               {payBack && (
                 <PaySheet
@@ -561,8 +564,9 @@ export function StorefrontOrder() {
                   from="tools"
                   lead={
                     <p className="hint" data-testid="refund-pay-lead">
-                      Their account number and bank: the bank's name for it is
-                      checked before you confirm. Then mark the order refunded.
+                      Write their account number and choose their bank. You see the
+                      account's name before you confirm. When it goes through, the
+                      order is marked refunded and the customer is told.
                     </p>
                   }
                   onClose={() => setPayBack(false)}
@@ -683,13 +687,15 @@ export function StorefrontOrder() {
                   <dt>Decided</dt>
                   <dd>
                     {fmtTime(o.decided_at)}
-                    {o.decided_by && ` by ${o.decided_by}`}
+                    {o.decided_by && !o.decided_by.includes(":") && ` by ${o.decided_by}`}
                   </dd>
                 </>
               )}
               <dt>Workflow</dt>
               <dd>
-                {o.run_id ? (
+                {o.run_id && !can("run.read") ? (
+                  <span className="hint">Started</span>
+                ) : o.run_id ? (
                   <Link to={`/runs/${o.run_id}`}>
                     See where the workflow is
                   </Link>

@@ -39,7 +39,7 @@ func TestChatFronts(t *testing.T) {
 	}
 	an, bn, cn, dn := admins[0], admins[1], admins[2], admins[3]
 
-	if r := w.say(t, vn, "fronts"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "fronts"); !strings.Contains(r, "does not include this") {
 		t.Errorf("viewer: %q", r)
 	}
 	if r := w.say(t, on, "fronts"); !strings.Contains(r, "no page yet") {
@@ -114,7 +114,7 @@ func TestChatFronts(t *testing.T) {
 	if r := w.say(t, an, "add item Zobo 300"); !strings.Contains(r, "Say which front") || !strings.Contains(r, "*Snacks*") {
 		t.Errorf("which front: %q", r)
 	}
-	if r := w.say(t, vn, "add dish Akara 200"); !strings.Contains(r, "storefront.manage") {
+	if r := w.say(t, vn, "add dish Akara 200"); !strings.Contains(r, "does not include this") {
 		t.Errorf("viewer dish: %q", r)
 	}
 

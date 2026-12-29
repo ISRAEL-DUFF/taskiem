@@ -126,7 +126,7 @@ String lineNote(Map<String, dynamic> l) => [
 /// invoices.ts voidProblem.
 String? voidProblem(String reason) {
   if (reason.trim().isEmpty) return 'Say why it is void. The customer’s page shows the reason.';
-  if (reason.trim().length > 500) return 'The reason is at most 500 characters.';
+  if (reason.trim().length > 300) return 'The reason is at most 300 characters.';
   return null;
 }
 
@@ -1172,7 +1172,7 @@ class _VoidSheetState extends State<_VoidSheet> with TkSending {
               TkKitField(
                 label: 'Reason',
                 error: _tried ? voidProblem(_reason.text) : null,
-                child: TkTextBox(controller: _reason, lines: 2, max: 500),
+                child: TkTextBox(controller: _reason, lines: 2, max: 300),
               ),
             ),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 14), child: TkErrorBox(error!)),

@@ -35,7 +35,7 @@ import 'customer_orders.dart' show priceKobo, priceProblem;
 import 'option_groups.dart' show pickChoices, pickedOf;
 import 'shop.dart' show bagItemOf, bagLineKey, bagPicksOf;
 import 'saved_fill.dart' show SavedButton, pickSavedPlace;
-import 'stock_page.dart' as stock show feeKobo;
+import 'stock_page.dart' as stock show feeInput, feeKobo;
 import 'storefront_orders_page.dart' show relativeAge;
 import 'words.dart' show naira;
 
@@ -347,6 +347,9 @@ class _NewOrderPageState extends State<NewOrderPage> {
   final _q = TextEditingController();
   final _address = TextEditingController();
   final _fee = TextEditingController();
+
+  /// The fee the server gave for the address's area, as put in the box.
+  String _areaFee = '';
   final _note = TextEditingController();
   bool _picking = false;
   bool _busy = false;
@@ -489,12 +492,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
       }
     }
     final delivery = _getBy == 'delivery';
-    final fee = delivery ? stock.feeKobo(_fee.text) : null;
+    // An empty box is no answer: the fee its area gives stays ("0" is free).
+    final fee = delivery && _fee.text.trim().isNotEmpty ? stock.feeKobo(_fee.text) : null;
     final address = _norm(_address.text);
     final note = _norm(_note.text);
     final getBy = d.fulfilment != _getBy;
     final where = delivery && address != (d.address ?? '');
-    final paid = fee != null && fee != d.deliveryKobo;
+    final paid = fee != null && (fee != d.deliveryKobo || d.feeAsk == true);
     final said = note != (d.note ?? '');
     final shop = !delivery && _pickupPlaces.isNotEmpty && _pickupPlace != null && _pickupPlace != d.pickupPlaceId;
     if (!getBy && !where && !paid && !said && !shop) return null;
@@ -513,6 +517,13 @@ class _NewOrderPageState extends State<NewOrderPage> {
   /// added takes what was asked of it, any other new one (put on
   /// elsewhere) its own count; lines gone are forgotten.
   void _took(OrderDraft d) {
+    // The fee its address's area gives, put in the box, unless one was
+    // typed: seen before the order goes, and in the total.
+    if (d.deliveryKobo != (_d?.deliveryKobo ?? 0) && (_fee.text.trim().isEmpty || _fee.text == _areaFee)) {
+      final fee = d.deliveryKobo > 0 ? stock.feeInput(d.deliveryKobo) : '';
+      _areaFee = fee;
+      if (_fee.text != fee && mounted) _fee.text = fee;
+    }
     _d = d;
     _pickupPlace ??= d.pickupPlaceId;
     final ids = <String>{};
@@ -904,7 +915,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
     bool found(String name) => q.isEmpty || name.toLowerCase().contains(q);
     final shown = _shown(d, list);
     final delivery = _getBy == 'delivery';
-    final fee = delivery ? (stock.feeKobo(_fee.text) ?? 0) : 0;
+    final fee = !delivery
+        ? 0
+        : _fee.text.trim().isEmpty
+            ? d.deliveryKobo
+            : stock.feeKobo(_fee.text) ?? 0;
     final on = [for (final s in shown) if (s.qty > 0) s];
     final total = on.fold<int>(0, (n, s) => n + s.qty * (s.price ?? 0)) + fee;
     final unpriced = on.any((s) => s.price == null);
@@ -1112,7 +1127,11 @@ class _NewOrderPageState extends State<NewOrderPage> {
               TkKitField(
                 key: const ValueKey('fee'),
                 label: 'Delivery fee',
-                error: feeBad ? 'Enter an amount, like 1500.' : null,
+                error: feeBad
+                    ? 'Enter an amount, like 1500.'
+                    : d.feeAsk == true && _fee.text.trim().isEmpty
+                        ? 'Not in your delivery areas. Set the fee, 0 if free.'
+                        : null,
                 child: TkTextBox(controller: _fee, money: true, prefix: '₦', hint: '0'),
               ),
             ],
