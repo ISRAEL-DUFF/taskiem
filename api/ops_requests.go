@@ -16,8 +16,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/israel-duff/taskiem/engine/billing"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // What one of Taskiem's staff asks for and another approves (decision
@@ -382,7 +384,12 @@ func (s *Server) opsGoes(ctx context.Context, id uuid.UUID) error {
 // nothing of any other.
 func opsFault(err error) string {
 	var pe *pgconn.PgError
+	var down *billing.DowngradeError
 	switch {
+	case errors.As(err, &down):
+		return down.Error()
+	case errors.Is(err, billing.ErrInvalid), errors.Is(err, billing.ErrConflict), errors.Is(err, billing.ErrNotFound), errors.Is(err, runtime.ErrRaise), errors.Is(err, runtime.ErrNotFound):
+		return strings.TrimPrefix(strings.TrimPrefix(err.Error(), "conflict: "), "invalid: ")
 	case errors.As(err, &pe) && slices.Contains([]string{"42501", "22023", "P0002", "55000"}, pe.Code):
 		return pe.Message
 	case errors.Is(err, errOpsNotFound), errors.Is(err, errConflict), errors.Is(err, errBadRequest), errors.Is(err, errNotFoundTenant), errors.Is(err, ops.ErrNotFound), errors.Is(err, ops.ErrRolesChanged):
