@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "dependencies": { "esbuild": "0.24.0", "marked": "15.0.7", "three": "0.170.0" } }

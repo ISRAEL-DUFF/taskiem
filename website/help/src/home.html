@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taskiem help</title>
+<meta name="claude:search" content="The Taskiem help site, in private draft: {{count}} step by step guides to orders, invoices, money and stock, for the web, the phone app and chat, with a search box and the app shown on 3D phones. Dark green and white.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@300..700&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css"></head>
+<body class="home">
+{{top}}
+<main id="home">
+<div class="stage pine"><div class="wrap"><div class="sky" aria-hidden="true"><canvas id="gl"></canvas></div></div>
+<section class="hero"><h1 aria-label="How do I do this in Taskiem?">How do I<span id="ask"></span></h1>
+<form class="find" id="ff" role="search"><input id="q" type="search" autocomplete="off" placeholder="Type what you want to do" aria-label="Search the guides"><button aria-label="Search"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"><circle cx="8.500" cy="8.500" r="5.500"/><path d="M13 13l4.500 4.500"/></svg></button><div class="hits" id="hits" hidden></div></form></section>
+<div id="chs"></div></div>
+<section class="all" id="guides"><header><h2>Every guide</h2><p>{{count}} guides so far. The rest of Taskiem is being written, one area at a time.</p></header><div id="list">{{list}}</div></section>
+</main>
+{{foot}}
+<script src="stage.js"></script><script src="app.js"></script>
+</body></html>

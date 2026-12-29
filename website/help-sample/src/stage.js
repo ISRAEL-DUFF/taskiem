@@ -48,7 +48,7 @@ export function stage(canvas,files,opt){
    g.scale.setScalar(gs);
    const al=mix(1-ss(2.3,2.95,a),1-ss(.9,1.05,a),Math.min(1,e*2.2)),dim=mix(1-Math.min(a,3)*.23,1,e);
    g.visible=al>.004;for(const m of g.userData.mats)m.opacity=al;g.userData.sheen.opacity=al;
-   g.userData.sm.color.setScalar(g.userData.on?dim:.1);g.userData.mats[0].color.setHex(0xc3ccc6).multiplyScalar(dim);g.renderOrder=-a});
+   g.userData.sm.color.setScalar(g.userData.on?dim:.012);g.userData.mats[0].color.setHex(0xc3ccc6).multiplyScalar(dim);g.renderOrder=-a});
   r.render(sc,cam);if(!still||dirty||pos!==target){dirty=0;go()}}
  const go=()=>{if(!raf&&seen)raf=requestAnimationFrame(frame)};
  new IntersectionObserver(x=>{seen=x[0].isIntersecting;go()}).observe(canvas);
