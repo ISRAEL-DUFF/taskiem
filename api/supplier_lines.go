@@ -50,7 +50,8 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 			counted++
 		}
 	}
-	if counted == 0 {
+	order := orderWordRe.MatchString(text[:strings.Index(text, m[1])])
+	if counted == 0 && !order {
 		return false, nil
 	}
 	list, err := s.chatSuppliers(ctx, c)
@@ -58,9 +59,12 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 		return true, err
 	}
 	sup, names, err := stock.FindSupplier(list, m[2])
-	if err != nil && len(names) == 0 && !orderWordRe.MatchString(text[:strings.Index(text, m[1])]) {
-		// "get 2 bags of rice from the market": no supplier is named, so
-		// it is no order to one.
+	if counted == 0 && (err == nil || len(names) > 0) {
+		return false, nil
+	}
+	if err != nil && len(names) == 0 && (counted == 0 || !order) && !s.orderNamesShop(ctx, c, text) {
+		// "get 2 bags of rice from the market": no supplier is named, nor
+		// a business on Taskiem, so it is no order to one.
 		return false, nil
 	}
 	if !c.p.Can(PermStorefrontManage) {
@@ -69,6 +73,10 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	if err != nil {
 		if len(names) > 0 {
 			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(names, ", "))))
+		}
+		if counted == 0 {
+			// "order tissue from Dangote Stores": how many is asked.
+			return true, c.say(ctx, s, c.t("wa.order.how_many", "name", whatsapp.SafeText(m[1]), "supplier", whatsapp.SafeText(m[2])))
 		}
 		// No supplier of ours: a business on Taskiem of that name, its shop.
 		link, said, err := s.shopNamed(ctx, c, m[2], text)

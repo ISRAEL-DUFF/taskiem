@@ -3315,6 +3315,11 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 					miss = append(miss, n)
 				}
 			}
+			if said[0].ID == "buying.order" && s.orderNamesShop(ctx, c, j.words) {
+				// No supplier of ours, but a business on Taskiem: its
+				// shop's order, as typed (shopNamed), never "which supplier?".
+				return "waiting", "buying.order", 0, voiceReading{}
+			}
 			half := engineReading{Action: said[0].ID, Values: values, Missing: miss, Unsure: unsure, forwarded: j.forwarded}
 			bare := false
 			if voiceAtOnce[said[0].ID] && !j.forwarded {

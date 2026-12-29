@@ -69,10 +69,10 @@ func (s *Server) shopNamed(ctx context.Context, c *chat, name, text string) (lin
 	}
 	var exact, near []links.ExploreCard
 	for _, x := range cards {
-		switch n := strings.ToLower(strings.TrimSpace(x.Name)); {
-		case n == want:
+		switch {
+		case strings.ToLower(strings.TrimSpace(x.Name)) == want:
 			exact = append(exact, x)
-		case strings.HasPrefix(n, want+" ") || strings.Contains(n, " "+want+" ") || strings.HasSuffix(n, " "+want):
+		case shopNameFits(x.Name, want):
 			near = append(near, x)
 		}
 	}
@@ -106,6 +106,32 @@ func (s *Server) shopNamed(ctx context.Context, c *chat, name, text string) (lin
 		pick.Called = pick.Shops[0].Name
 	}
 	return uuid.Nil, true, s.askShop(ctx, c, pick)
+}
+
+// shopNameFits reports whether a business's name is the one said (its
+// shopKey), or has it as whole words.
+func shopNameFits(name, want string) bool {
+	return want != "" && strings.Contains(" "+strings.ToLower(strings.TrimSpace(name))+" ", " "+want+" ")
+}
+
+// orderNamesShop reports whether an order's words name a business on
+// Taskiem ("order 5 packs of tissue from Dangote Stores"), a supplier of
+// ours or not. "Buy" and "get" are said of the market too, so with them the
+// name is the business's whole name.
+func (s *Server) orderNamesShop(ctx context.Context, c *chat, text string) bool {
+	m := orderLinesRe.FindStringSubmatch(text)
+	if m == nil {
+		return false
+	}
+	want, order := shopKey(m[2]), orderWordRe.MatchString(text[:strings.Index(text, m[1])])
+	cards, err := s.shopsCalled(ctx, c, want)
+	if err != nil {
+		s.Logger.Warn("chat: the shop an order names", "err", err)
+		return false
+	}
+	return slices.ContainsFunc(cards, func(x links.ExploreCard) bool {
+		return strings.EqualFold(strings.TrimSpace(x.Name), want) || order && shopNameFits(x.Name, want)
+	})
 }
 
 // shopsCalled are the businesses on Taskiem a name could be.
