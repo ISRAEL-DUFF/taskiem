@@ -606,6 +606,16 @@ func (s *Server) opsTenantRow(ctx context.Context, id uuid.UUID) (opsTenantRow, 
 	return list[0].opsTenantRow, nil
 }
 
+// opsBusinessRow is opsTenantRow of a business: a person's own money space
+// is none.
+func (s *Server) opsBusinessRow(ctx context.Context, id uuid.UUID) (opsTenantRow, error) {
+	t, err := s.opsTenantRow(ctx, id)
+	if err == nil && t.Kind == "personal" {
+		err = errNotFoundTenant
+	}
+	return t, err
+}
+
 // opsTenant is a business's page: its plan, subscription, limits, usage and
 // pool, and a card for each part of it (opsBusinessCards). A person's own
 // money space has none of that: only what is needed to hold it (suspend).

@@ -81,12 +81,17 @@ type querier interface {
 // Requests lists requests: those waiting, oldest first, or those that are
 // not, newest first; at most 300.
 func Requests(ctx context.Context, q querier, waiting bool) ([]Request, error) {
-	return requests(ctx, q, &waiting, nil)
+	return requests(ctx, q, &waiting, nil, nil, nil)
+}
+
+// RequestsFor is Requests of those by asked for, and those of kinds.
+func RequestsFor(ctx context.Context, q querier, waiting bool, by uuid.UUID, kinds []string) ([]Request, error) {
+	return requests(ctx, q, &waiting, nil, &by, kinds)
 }
 
 // OneRequest is the request id, or ErrNotFound.
 func OneRequest(ctx context.Context, q querier, id uuid.UUID) (Request, error) {
-	list, err := requests(ctx, q, nil, &id)
+	list, err := requests(ctx, q, nil, &id, nil, nil)
 	if err != nil {
 		return Request{}, err
 	}
@@ -96,9 +101,9 @@ func OneRequest(ctx context.Context, q querier, id uuid.UUID) (Request, error) {
 	return list[0], nil
 }
 
-func requests(ctx context.Context, q querier, waiting *bool, id *uuid.UUID) ([]Request, error) {
+func requests(ctx context.Context, q querier, waiting *bool, id, by *uuid.UUID, kinds []string) ([]Request, error) {
 	rows, err := q.Query(ctx, `SELECT id, kind, target, target_name, detail, reason, asked_by, asked_by_id, asked_by_active, asked_by_roles, asked_at, expires_at,
-		state, decided_by, decided_at, note, goes_at, fault FROM taskiem_ops_requests($1, $2)`, waiting, id)
+		state, decided_by, decided_at, note, goes_at, fault FROM taskiem_ops_requests($1, $2, $3, $4)`, waiting, id, by, kinds)
 	if err != nil {
 		return nil, err
 	}

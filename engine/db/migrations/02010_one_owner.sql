@@ -94,8 +94,9 @@ $$;
 -- +goose StatementEnd
 
 DROP FUNCTION taskiem_ops_requests(boolean, uuid);
+-- With p_by, only what they asked for and what is of one of p_kinds.
 -- +goose StatementBegin
-CREATE FUNCTION taskiem_ops_requests(p_waiting boolean, p_id uuid)
+CREATE FUNCTION taskiem_ops_requests(p_waiting boolean, p_id uuid, p_by uuid, p_kinds text[])
 RETURNS TABLE (id uuid, kind text, target text, target_name text, detail jsonb, reason text, asked_by text, asked_by_id uuid, asked_by_active boolean, asked_by_roles text[],
                asked_at timestamptz, expires_at timestamptz, state text, decided_by text, decided_at timestamptz, note text, goes_at timestamptz, fault text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
@@ -105,6 +106,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
          CASE WHEN q.now_state <> 'waiting' OR taskiem_ops_alone(q.asked_by) THEN q.goes_at END, q.fault
     FROM q JOIN operators a ON a.id = q.asked_by LEFT JOIN operators d ON d.id = q.decided_by
    WHERE (p_id IS NULL OR q.id = p_id) AND (p_waiting IS NULL OR (q.now_state = 'waiting') = p_waiting)
+     AND (p_by IS NULL OR q.asked_by = p_by OR q.kind = ANY (p_kinds))
    ORDER BY CASE WHEN q.now_state = 'waiting' THEN q.asked_at END, q.asked_at DESC LIMIT 300
 $$;
 -- +goose StatementEnd
@@ -299,20 +301,20 @@ $$;
 ALTER FUNCTION taskiem_ops_alone(uuid) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_standing(uuid) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_request_add(text, text, text, jsonb, text, uuid, interval) OWNER TO taskiem_dispatch;
-ALTER FUNCTION taskiem_ops_requests(boolean, uuid) OWNER TO taskiem_dispatch;
+ALTER FUNCTION taskiem_ops_requests(boolean, uuid, uuid, text[]) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_requests_due() OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_request_fault(uuid, text) OWNER TO taskiem_dispatch;
 ALTER FUNCTION taskiem_ops_lawful_alone() OWNER TO taskiem_safety;
 REVOKE EXECUTE ON FUNCTION taskiem_ops_alone(uuid),
   taskiem_ops_standing(uuid),
   taskiem_ops_request_add(text, text, text, jsonb, text, uuid, interval),
-  taskiem_ops_requests(boolean, uuid),
+  taskiem_ops_requests(boolean, uuid, uuid, text[]),
   taskiem_ops_requests_due(),
   taskiem_ops_request_fault(uuid, text),
   taskiem_ops_lawful_alone() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_ops_standing(uuid),
   taskiem_ops_request_add(text, text, text, jsonb, text, uuid, interval),
-  taskiem_ops_requests(boolean, uuid),
+  taskiem_ops_requests(boolean, uuid, uuid, text[]),
   taskiem_ops_requests_due(),
   taskiem_ops_request_fault(uuid, text),
   taskiem_ops_lawful_alone() TO taskiem_app;
@@ -442,7 +444,7 @@ BEGIN
 END
 $$;
 -- +goose StatementEnd
-DROP FUNCTION taskiem_ops_requests(boolean, uuid);
+DROP FUNCTION taskiem_ops_requests(boolean, uuid, uuid, text[]);
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_requests(p_waiting boolean, p_id uuid)
 RETURNS TABLE (id uuid, kind text, target text, target_name text, detail jsonb, reason text, asked_by text, asked_by_id uuid, asked_by_active boolean, asked_by_roles text[],

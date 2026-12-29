@@ -641,7 +641,7 @@ taskiem_ops_recovery_left(uuid)	@ISRAEL-DUFF (operator-console; to review)	How m
 taskiem_ops_recovery_use(text,bytea)	@ISRAEL-DUFF (operator-console; to review)	Spends a recovery code of an active Owner, by the whole code and their email (02020)
 taskiem_ops_staff_reset(uuid,uuid)	@ISRAEL-DUFF (operator-console; to review)	Ends the lost passkeys and the sessions of an operator, for another who is an Owner (02020)
 taskiem_ops_request_decide(uuid,text,uuid,text)	@ISRAEL-DUFF (operator-console; to review)	Decides a request once: never by who asked for it, nor after it lapsed, and staff changes by an Owner only (01940)
-taskiem_ops_requests(boolean,uuid)	@ISRAEL-DUFF (operator-console; to review)	Requests of Taskiem's own staff, with who asked and who decided; the API shows each to those it concerns (01940)
+taskiem_ops_requests(boolean,uuid,uuid,text[])	@ISRAEL-DUFF (operator-console; to review)	Requests of Taskiem's own staff, with who asked and who decided; the API shows each to those it concerns (01940)
 taskiem_ops_requests_settle(uuid)	@ISRAEL-DUFF (operator-console; to review)	Ends what waits about one business when an operator suspends or resumes it (01940)
 taskiem_ops_people_in_business(uuid)	@ISRAEL-DUFF (people; to review)	Moderators: whether a person owns a business or has a role in one, which keeps their account from being closed; not which (01910)
 taskiem_people_closure_wait(uuid,boolean)	@ISRAEL-DUFF (people; to review)	The safety job: writes down why a due closure cannot be carried out, and whether that is new (01910)

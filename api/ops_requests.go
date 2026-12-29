@@ -151,12 +151,24 @@ func aboutThem(kind, target, email string) bool {
 // opsRequests lists what waits for a second person, or what was decided:
 // what the operator asked for, and what they may decide.
 func (s *Server) opsRequests(w http.ResponseWriter, r *http.Request) {
-	list, err := ops.Requests(r.Context(), s.Store.Pool, r.URL.Query().Get("state") != "decided")
+	o, waiting := operatorFrom(r.Context()), r.URL.Query().Get("state") != "decided"
+	var list []ops.Request
+	var err error
+	if ops.Can(o.Roles, ops.AuditView) {
+		list, err = ops.Requests(r.Context(), s.Store.Pool, waiting)
+	} else { // of theirs alone, or others' would fill the 300
+		kinds := []string{}
+		for name, k := range opsRequestKinds {
+			if k.approve != "" && ops.Can(o.Roles, k.approve) {
+				kinds = append(kinds, name)
+			}
+		}
+		list, err = ops.RequestsFor(r.Context(), s.Store.Pool, waiting, o.ID, kinds)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	o := operatorFrom(r.Context())
 	st, err := ops.StandingOf(r.Context(), s.Store.Pool, o.ID)
 	if err != nil {
 		s.fail(w, r, err)
