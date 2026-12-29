@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
-sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatOwing.tsx, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/owing.dart, api/invoices.go, api/invoice_words.go, api/schools_fees.go, api/receipts.go, api/bills.go, engine/invoicing/invoicing.go, engine/invoicing/amendments.go, engine/publicweb/invoice.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/schools.md]
-verified: 1f6164f47
+sources: [api/invoice_changes.go, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatOwing.tsx, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/owing.dart, api/invoices.go, api/invoice_words.go, api/schools_fees.go, api/receipts.go, api/bills.go, engine/invoicing/invoicing.go, engine/invoicing/amendments.go, engine/publicweb/invoice.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/schools.md]
+verified: debd03645
 ---
 
 # Changing or cancelling an invoice
@@ -114,7 +114,7 @@ You cannot edit a draft from chat.
 
 ### Add a line to a sent invoice
 
-Use this when you left something out. The customer is not sent a message about the change, so tell them yourself or send the invoice again.
+Use this when you left something out. The customer is sent a message with the new total, so check it first.
 
 **On the web**
 
@@ -142,7 +142,7 @@ You cannot amend an invoice from chat.
 
 ### Give a discount on a sent invoice
 
-The customer is not sent a message about it, so tell them yourself or send the invoice again.
+The customer is sent a message with the new total, so check it first.
 
 **On the web**
 
@@ -170,7 +170,7 @@ In a school, a big discount waits for a second person to approve it. The invoice
 
 ### Take a line out of a sent invoice
 
-The customer is not sent a message about it, so tell them yourself or send the invoice again.
+The customer is sent a message with the new total, so check it first.
 
 **On the web**
 
@@ -198,7 +198,7 @@ In a school, taking out a big line waits for a second person to approve it.
 
 ### Cancel an invoice
 
-Taskiem calls this voiding. **It cannot be undone.** The customer is not told, so tell them yourself. If they have paid part of it, read "What happens next" before you start.
+Taskiem calls this voiding. **It cannot be undone.** If the invoice was sent, the customer gets a message that it was cancelled. The message does not say why. If they have paid part of it, read "What happens next" before you start.
 
 **On the web**
 
@@ -222,15 +222,15 @@ You can also press the button with four squares, then **Invoices**, and tap the 
 **What happens next:**
 
 - The invoice stays in your list as **Void**. Nothing more is asked for on it, and it takes no new payment.
-- If the customer opens its page, they see "This invoice was cancelled."
-- A linked business sees it as **Cancelled** in its bills.
+- If you had sent it, the customer gets a message that it was cancelled and need not be paid. If they paid part, the message tells them to ask you about that money. Its page says "This invoice was cancelled."
+- A linked business gets a notice and a card in your chat with it, and sees the bill as **Cancelled**.
 - Money already paid on it is not given back and does not move by itself. It stays on the void invoice. To use it for another invoice, press **Undo** on the payment. The money then goes to **To match**, where you can count it on another invoice. To give it back, send it yourself.
 
 **To undo it:** a void invoice cannot be opened again. Make a new invoice.
 
 ### Record a payment the customer gave you
 
-Use this when a customer paid you in cash, or by a transfer Taskiem does not see. The customer may get a receipt by message. If the invoice shows **They say they paid** for the same money, use **Confirm received** there instead, or it can be counted twice.
+Use this when a customer paid you in cash, or by a transfer Taskiem does not see. The customer may get a receipt by message. If the invoice shows **They say they paid** for the same money, use **Confirm received** there instead.
 
 **On the web**
 
@@ -274,7 +274,7 @@ If the customer was sent a receipt, they are told it was voided. This does not s
 
 **In chat**
 
-There are two kinds of card with an **Undo** button. For a cash payment you recorded by typing it to Taskiem, it is on the **Payment recorded** card, and it asks first. For a payment you matched from a card, it is beside "Matched to" and the invoice's number, and it is undone at once. For a payment you recorded as a transfer, or any other payment, use the invoice's page.
+There are two kinds of card with an **Undo** button. For a payment you recorded in your chat with Taskiem, in cash or by transfer, it is on the **Payment recorded** card, and it asks first. For a payment you matched from a card, it is beside "Matched to" and the invoice's number, and it is undone at once. For any other payment, use the invoice's page.
 
 **What happens next:**
 
@@ -414,7 +414,7 @@ Open the same link on your phone and read it the same way.
 
 If you were told that a receipt was voided, the business took that payment off the invoice, perhaps to put it on another one. Ask them. It does not mean money was sent back to you.
 
-**What happens next:** you are not sent a message when an invoice is changed or cancelled, so open the link again before you pay.
+**What happens next:** the business's message tells you when an invoice was changed or cancelled. A message can fail to arrive, so open the link again before you pay.
 
 **To undo it:** you cannot change the invoice yourself. Ask the business.
 
@@ -431,10 +431,11 @@ If you were told that a receipt was voided, the business took that payment off t
 
 ## Messages it sends
 
-- **When you amend an invoice:** nothing is sent. The customer sees the change if they open the link.
-- **When you void an invoice:** nothing is sent. The customer sees "This invoice was cancelled." if they open the link. They do not see your reason there. A linked business sees **Cancelled** in its bills, but gets no notification.
+- **When you amend an invoice you sent:** the customer is told, such as "Invoice INV-0042 was changed. It is now ₦45,000, with ₦30,000 still to pay.", with the link.
+- **When you void an invoice you sent:** the customer is told, such as "Invoice INV-0042 for ₦45,000 was cancelled. You do not need to pay it." They are not told your reason.
+- **Where these two go:** the Taskiem app, if the invoice is a card in their chat with you there. If not, text message and email, and WhatsApp or Telegram if they asked for your updates there. A linked business gets a notice and a card in your chat with it. For a draft, or a debt you only recorded, nothing is sent.
 - **When you press Send again or Send reminder:** the customer gets the invoice's text message and email again, and WhatsApp or Telegram if they asked for your updates there.
-- **When a payment is counted:** the customer gets a receipt. It says how much you received, what is still to pay and the receipt's number. It may not always arrive, so tell them yourself if it matters.
+- **When a payment is counted:** the customer gets a receipt. It says how much you received, what is still to pay and the receipt's number.
 - **When you undo a payment:** the customer is told "Receipt RCT-2026-0003 was voided: the payment was undone." It goes where the receipt goes: the Taskiem app, WhatsApp or Telegram, or else text message and email.
 - **When you settle a query:** the linked business gets a notification and a message in your chat with them.
 
@@ -481,7 +482,7 @@ In a school, you may see that the change "waits for a second person to approve i
 
 | What it says | What to do |
 | --- | --- |
-| "Say why it is void. The customer's page shows the reason." | Write a reason. The page the customer opens says only that it was cancelled, so tell them why yourself. |
+| "Say why it is void. The reason is for you and your staff." | Write a reason. The customer does not see it. |
 | "say why the invoice is void (up to 300 characters)" | Your reason is too long. Shorten it. |
 | "is paid; refund the customer instead" | A paid invoice cannot be voided. If the payment was counted by mistake, undo it first. Then you can void. |
 
@@ -521,7 +522,7 @@ Open the invoice. The receipt's number shows under **Payments**. If the message 
 - It cannot delete an invoice, not even a draft. You can void a draft.
 - It cannot open a void invoice again.
 - It cannot delete an amendment. You add another one that goes the other way.
-- It does not tell the customer when you amend or void. Tell them yourself.
+- It does not tell the customer why you voided an invoice. Tell them yourself.
 - It does not send money back. You send a refund yourself.
 - It cannot change the due date, the customer or the note after the invoice is sent.
 - In chat, you cannot amend, give a discount or change a draft.
@@ -532,9 +533,9 @@ Open the invoice. The receipt's number shows under **Payments**. If the message 
 
 **Can I change the due date after sending?** No. Void it and make a new one with the right date.
 
-**Will the customer know I changed it?** Not by message. They see each change and its reason when they open the link. Press **Send again** if you want them to look.
+**Will the customer know I changed it?** Yes. They get a message with the new total. They see each change and its reason when they open the link.
 
-**Will the customer know why I cancelled?** No. Their page says only "This invoice was cancelled." Tell them yourself.
+**Will the customer know why I cancelled?** No. They are told only that it was cancelled. Tell them why yourself.
 
 **I voided the wrong invoice. Can I bring it back?** No. Make a new one.
 

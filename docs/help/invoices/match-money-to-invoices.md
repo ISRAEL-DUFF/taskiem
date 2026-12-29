@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
-sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 1f6164f47
+sources: [api/money_sale.go, mobile/lib/chat/transactions_page.dart, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
+verified: debd03645
 ---
 
 # Match money to invoices
@@ -257,7 +257,7 @@ You cannot split a payment by hand in chat. Use **To match** on the web or the p
 
 If you record sales in your stock, a payment may show **May be this sale** (on the phone, **May be for** and the sale). Taskiem shows a sale of the same day and the same amount that is still waiting for its money.
 
-Be sure first. This cannot be undone. Money matched to a sale cannot be moved to an invoice.
+Taskiem may also match a transfer or a card payment to a sale by itself, when the amount is the same and it came near the time of the sale. It never does that with money whose words name an invoice or an order.
 
 **On the web**
 
@@ -276,7 +276,7 @@ You cannot do this in chat. Use **To match** on the web or the phone.
 
 **What happens next:** Taskiem says, for example, "₦13,000 matched to sale S-ZW3P8E. It has left To match." An invoice for the same money still shows as not paid.
 
-**To undo it:** you cannot.
+**To undo it:** under Money, open **Transactions** (on the phone, tap **Wallet**, then **Money**, then **Transactions**) and open the payment. Under **What it paid for**, choose **Undo** beside the sale. Confirm with **Undo** on the web, or **Undo the match** on the phone. The money goes back to **To match**, where you can match it to an invoice. The sale waits for its money again, and Taskiem does not put the same two together again by itself.
 
 ### Say that money was not for an invoice
 

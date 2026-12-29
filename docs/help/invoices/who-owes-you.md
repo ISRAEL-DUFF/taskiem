@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatOwing.tsx, web/src/pages/WhoOwes.tsx, web/src/lib/owing.ts, web/src/pages/ChatMenu.tsx, web/src/pages/Money.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TaskiemChat.tsx, mobile/lib/chat/owing.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/invoices_page.dart, api/debtors.go, api/chat_debtors.go, api/chat_actions.go, api/chat_menus.go, api/chat_everyday.go, api/chat_everyday_loose.go, api/chat_everyday_answers.go, api/chat_alerts.go, api/who_search.go, api/receipts.go, api/orders_link.go, api/voice_undo.go, api/invoices.go, api/invoice_chat.go, api/admin.go, api/areas.go, api/money_recognise.go, engine/areas/areas.go, engine/invoicing/owing.go, engine/invoicing/book.go, engine/invoicing/merge.go, engine/invoicing/match.go, engine/invoicing/payplan.go, engine/invoicing/customers.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/moneylog/undo.go, engine/moneylog/moneylog.go, engine/sender/sender.go, engine/publicweb/customer.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/chase-overdue-invoices.json]
-verified: 1f6164f47
+verified: debd03645
 ---
 
 # Debtors (who owes you)
@@ -238,7 +238,7 @@ Check the name and amount first. When you record a payment, Taskiem may send the
 
 **What happens next:** what the customer owes goes down at once. If they paid more than they owe, the rest is kept as their credit. (Money that came in by itself and that you match on **To match** is different: there, what is over can stay in **To match**.) If you recorded it from the Taskiem chat, a card shows **Payment recorded** with **Undo** and **Receipt**. If you recorded it on the **Debtors** page, you see only a short message. The customer is sent a receipt for each debt it paid, if Taskiem can reach them. For a linked business, the receipt goes into your chat with them.
 
-**To undo it:** a cash payment can be undone from the **Payment recorded** card, or on the invoice's own page. A transfer can be undone only on the invoice's own page.
+**To undo it:** use **Undo** on the **Payment recorded** card, or on the invoice's own page. Cash and transfers both work.
 
 ### Undo a payment you recorded
 
@@ -520,7 +520,7 @@ One person can be sent at most 5 messages in an hour and 20 in a day.
 
 ### Undo does not work
 
-- "it was undone already", on a payment recorded as a transfer: the card cannot undo a transfer. Open the invoice it paid and undo it there. On the web, under Money in the menu, choose **Invoices**, open the invoice, and press **Undo** under **Payments**. The money still counts as received. It is kept as the customer's credit, or waits under **To match**. If the transfer never happened at all, there is no button to take the money itself out of your records.
+- "it was undone already": somebody undid this payment before you. There is nothing more to do.
 - "it was paid, matched, sent, counted or changed since; change it where it is kept": the money is already used for something else. Open the invoice it paid.
 - "I can't undo by typing.": use **Undo** on the card or on the invoice's page.
 - There is no **Undo**: the payment was recorded on the **Debtors** page. Open the invoice it paid and undo it there.

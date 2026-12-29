@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, a payment company or a bank account to pay into]
 on: [web, phone, chat]
 sources: [engine/publicweb/invoice.go, engine/publicweb/invoicepay.go, engine/publicweb/customer.go, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/clean/invoice.html, engine/invoicing/accounts.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/invoicing/receipts.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, api/invoice_chat.go, api/invoice_bank.go, api/customer_invoice_transfer.go, api/pay_unavailable.go, api/receipts.go, web/src/pages/PayByTransfer.tsx, web/src/pages/WalletPay.tsx, web/src/pages/Invoices.tsx, web/src/lib/paybytransfer.ts, web/src/lib/invoicebank.ts, web/src/App.tsx, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/door.dart, mobile/lib/chat/cards.dart, mobile/lib/chat/invoices_page.dart]
-verified: 1f6164f47
+verified: debd03645
 ---
 
 # How customers pay an invoice
@@ -306,6 +306,7 @@ There is nothing to set on the invoice's page. These choices are made somewhere 
 - In WhatsApp or Telegram, after **Pay by transfer**: the account number, bank, account name, amount and "Valid until" with the time.
 - A receipt after each payment is counted. It goes to their chat with you in the Taskiem app, or to WhatsApp or Telegram if they asked for your updates there. If they use none of these, it goes by text message and email.
 - A linked business gets its receipt in your chat with it.
+- If you change or cancel an invoice you sent, a message says so: the new total and what is left, or that they need not pay it.
 
 **To the business**
 

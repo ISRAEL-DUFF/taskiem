@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
-sources: [api/payment_claims.go, api/matching.go, api/receipts.go, engine/matching/paid_claims.go, engine/matching/approval.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Invoices.tsx, web/src/pages/Conversation.tsx, web/src/pages/Bills.tsx, web/src/lib/invoices.ts, mobile/lib/chat/claims.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/door.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/bills_page.dart, mobile/lib/chat/money_page.dart]
-verified: 1f6164f47
+sources: [api/payment_claims.go, api/matching.go, api/receipts.go, engine/matching/paid_claims.go, engine/matching/approval.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Invoices.tsx, web/src/pages/Conversation.tsx, web/src/pages/ConfirmClaim.tsx, web/src/lib/claims.ts, engine/schools/cash.go, web/src/pages/Bills.tsx, web/src/lib/invoices.ts, mobile/lib/chat/claims.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/door.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/bills_page.dart, mobile/lib/chat/money_page.dart]
+verified: debd03645
 ---
 
 # When they say they paid
@@ -33,6 +33,8 @@ Nothing counts towards the invoice until you confirm it. The customer saying so 
 - **They say they paid**: payments a customer says they made on this invoice, waiting for your answer.
 - **Confirm received**: you have the money. It is counted on the invoice.
 - **I didn't get it**: you do not have the money. The customer is told, and nothing is counted.
+- **It's the same payment**: this money is counted already, so nothing more is counted.
+- **It's another payment**: this is new money, not the payment Taskiem found.
 - **not received**: you already said you did not get this one.
 - **It came after all: confirm**: the money came later, so count it now.
 - **To match**: money that came into your bank account and is not yet counted on any invoice.
@@ -63,32 +65,38 @@ A customer who has only the invoice's link, or only WhatsApp, Telegram, text mes
 
 First check that the money is really in your bank account, or in your hand. A picture of a transfer is not the money.
 
-Before you confirm a transfer, also look in **Invoices**, then **To match**. If the money is listed there, it must be counted only once.
+Sometimes the money is in Taskiem already: it came into your bank and waits in **To match**, or somebody recorded it. Taskiem looks for it and asks you, so that it is counted only once.
 
 **On the web**
 
-The web counts the exact amount and the way the customer said, with today's date. You cannot change them there. If the amount, the day or the way is wrong, use the phone.
+1. Open the invoice and find **They say they paid**.
+2. Press **Confirm received**. A form opens. Nothing is counted yet.
+3. If it asks **Which money is it?**, choose one:
+   - **It's the same payment**: the money it names was counted already, and it is this one. Nothing more is counted. Press **Close it** and stop here.
+   - **Use the money waiting**: the money it names is waiting in To match, and it is this one.
+   - **It's another payment**, or **Record it apart**: this is different money.
+4. Check **How much came in?**, **How did they pay?** and **Which day?** Change any that is wrong.
+5. Read the line that says how much is left after this.
+6. Press **Count** and the amount.
 
-1. If the money is in **To match**, press **Match** beside this invoice there, and do not press **Confirm received**.
-2. If it is not, open the invoice and find **They say they paid**.
-3. Read the amount and how they said they paid.
-4. Press **Confirm received**. It is counted at once, with no question.
-
-For a linked business you can also do it in your chat with it: press **Confirm** and the amount **received** on the card, then press **Count** and the amount.
+For a linked business you can also start in your chat with it: press **Confirm** and the amount **received** on the card. The same form opens.
 
 **On the phone**
 
 1. Open the invoice, or your chat with the customer, and tap **Confirm received**.
-2. Check **Received**, **How** and **On**. Tap **Change** beside any that is wrong.
-3. If the sheet says money came into your bank and is waiting in To match, choose **Use this payment** when it is the same money. Choose **Record it apart** only when it is different money.
-4. Read the line that says how much is left after this.
-5. Tap **Count** and the amount.
+2. If it says a payment was counted already, choose **It's the same payment** or **It's another payment**. If it is the same, tap **Close it: counted already** and stop here. Nothing more is counted.
+3. Check **Received**, **How** and **On**. Tap **Change** beside any that is wrong.
+4. If it says money came into your bank and is waiting in To match, choose **Use this payment** when it is the same money. Choose **Record it apart** only when it is different money.
+5. Read the line that says how much is left after this.
+6. Tap **Count** and the amount.
 
 **In chat**
 
 You cannot do this by typing to Taskiem. Use the web or the phone.
 
 **What happens next:** the invoice becomes **Paid**, or **Part-paid** when some is left. A receipt goes to the customer. The payment is listed under **Payments** on the invoice, with who confirmed it. If the amount is more than what was left, the rest is kept as the customer's credit.
+
+In a school, cash and transfers at or above the amount the school set are not counted yet. You see "Sent for a second person to approve. Nothing is counted until they do". Somebody else approves it under **Approvals**, and then it is counted.
 
 **To undo it:** open the invoice, find the payment under **Payments** and choose **Undo**, then **Undo payment**. The receipt is voided, and the customer is told. The money then waits in **To match**. The customer's line does not come back under **They say they paid**.
 
@@ -125,15 +133,17 @@ Use this when you already said you didn't get it, and now you have it.
 
 **On the web**
 
-1. Look in **Invoices**, then **To match**. If the money is listed there, press **Match** beside this invoice and stop.
-2. If it is not, open the invoice and find **They say they paid**.
-3. Press **It came after all: confirm**. It is counted at once, with no question.
+1. Open the invoice and find **They say they paid**.
+2. Press **It came after all: confirm**.
+3. If it asks **Which money is it?**, choose the right one.
+4. Check the amount, the way and the day, and change what is wrong.
+5. Press **Count** and the amount.
 
 **On the phone**
 
 1. Open the invoice, or your chat with the customer, and tap **It came after all: confirm**.
-2. Check **Received**, **How** and **On**, and change what is wrong.
-3. If it shows money waiting in To match, choose **Use this payment** when it is the same money.
+2. If it says a payment was counted already, or shows money waiting in To match, say if it is the same money.
+3. Check **Received**, **How** and **On**, and change what is wrong.
 4. Tap **Count** and the amount.
 
 **In chat**
@@ -197,7 +207,7 @@ You cannot do this by typing to Taskiem. Use the web or the phone.
 
 ## Every setting
 
-There is nothing to set up. These are the choices on the phone when you confirm a payment.
+There is nothing to set up. These are the choices when you confirm a payment. The phone and the web use different words for some of them.
 
 ### Received
 
@@ -206,7 +216,7 @@ There is nothing to set up. These are the choices on the phone when you confirm 
 - **Starts as:** the amount the customer said.
 - **When you change it:** that amount is counted. If it is less than what is left, the invoice is **Part-paid**. If it is more, the rest is kept as the customer's credit.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** phone only, on **Confirm payment**. The web counts the amount the customer said.
+- **Where:** on **Confirm payment**. The web calls it **How much came in?**
 
 ### How
 
@@ -215,7 +225,7 @@ There is nothing to set up. These are the choices on the phone when you confirm 
 - **Starts as:** what the customer said.
 - **When you change it:** the payment and its receipt show the way you chose.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** phone only, on **Confirm payment**.
+- **Where:** on **Confirm payment**. The web calls it **How did they pay?**
 
 ### On
 
@@ -224,7 +234,16 @@ There is nothing to set up. These are the choices on the phone when you confirm 
 - **Starts as:** today.
 - **When you change it:** the payment is recorded on that day.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** phone only, on **Confirm payment**.
+- **Where:** on **Confirm payment**. The web calls it **Which day?**
+
+### It's the same payment, or It's another payment
+
+- **What it does:** says whether this is the same money as a payment counted already for this customer.
+- **Choices:** **It's the same payment** counts nothing more and closes what the customer said. **It's another payment** counts it as new money.
+- **Starts as:** nothing chosen. You cannot count it until you choose. It shows only when Taskiem finds a payment that could be the same one.
+- **When you change it:** with **It's the same payment**, no new receipt goes out.
+- **Who can change it:** an owner, an admin, a shift manager and an operator.
+- **Where:** on **Confirm payment**, on the web and on the phone.
 
 ### Use this payment, or Record it apart
 
@@ -233,7 +252,7 @@ There is nothing to set up. These are the choices on the phone when you confirm 
 - **Starts as:** **Use this payment**. It shows only when money of the same amount came in within 7 days of the day they told you and is not matched yet.
 - **When you change it:** with **Record it apart**, the waiting money can still be matched later. If it is really the same money, it is then counted twice.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** phone only, on **Confirm payment**.
+- **Where:** on **Confirm payment**. The web calls the first one **Use the money waiting**.
 
 ### What they get
 
@@ -289,11 +308,15 @@ Notices in WhatsApp and Telegram, and phone notifications, may not be on yet for
 | "that money is counted already; record this payment apart" | Someone matched the waiting money. Check it was not for this invoice before you record another. |
 | "only" an amount "of that money is left to count" | Lower **Received**, or choose **Record it apart**. |
 | "the invoice is voided" | A cancelled invoice takes no payment. Send a new invoice if you need one. |
+| It "was counted on" an invoice "already. Say if this is the same payment or another one" | Somebody recorded a payment while your page was open. Open **Confirm received** again and choose. |
+| It "is waiting in To match and could be this payment" | The money came in while your page was open. Open **Confirm received** again and choose. |
+| "that payment is not counted for this customer any more" | Somebody undid it. Open **Confirm received** again. |
+| "this payment was confirmed and waits for a second person's approval" | In a school, somebody else must approve it under **Approvals**. |
 | "no such claim on this invoice" | The page is old. Open the invoice again. |
 
-### In a school: "Something went wrong on our side"
+### In a school: I confirmed it, but it is not counted
 
-In a school, cash and transfers at or above the amount the school set wait for a second person. A payment that large on a student's invoice cannot be confirmed here. Nothing is counted when you see this message. On the web, open **Schools**, then **Payments**, then **Post a payment**. On the phone, open the student's page, tap **Record cash**, and choose how it was paid, such as **Transfer**. A second person then approves it.
+In a school, cash and transfers at or above the amount the school set wait for a second person. The invoice then says "confirmed, waiting for a second person to approve", and the buttons go away. Ask somebody else who may approve to open **Approvals** and approve it. You cannot approve your own. If they turn it down, nothing is counted and the buttons come back.
 
 ### I confirmed the wrong amount, or the wrong payment
 
@@ -301,7 +324,7 @@ Open the invoice, find it under **Payments** and choose **Undo**, then **Undo pa
 
 ### The same money is counted twice
 
-This can happen in two ways. You confirmed a payment and also matched the bank money for it. Or you recorded the payment yourself in your chat with Taskiem, and then someone pressed **Confirm received** too. Recording it yourself does not clear the customer's line under **They say they paid**, so do only one of the two. Open the invoice, find the two payments under **Payments**, and choose **Undo** on one of them. The one you undo waits in **To match**. Do not match it again.
+This can happen when somebody chose **It's another payment** or **Record it apart** for money that was really the same. Open the invoice, find the two payments under **Payments**, and choose **Undo** on one of them. The one you undo waits in **To match**. Do not match it again.
 
 ### If you are a customer: the invoice still shows money to pay
 
@@ -315,7 +338,6 @@ This can happen in two ways. You confirmed a payment and also matched the bank m
 - It does not tell you whether a transfer receipt is real.
 - It does not count anything until you confirm it.
 - It does not let the customer take back what they said.
-- You cannot change the amount, the way or the day on the web.
 - You cannot do it by typing in chat, or in WhatsApp or Telegram.
 - In a school, it is not the place for families who press "I have paid" on the family page. Those are answered with the school's payments.
 
@@ -327,15 +349,15 @@ This can happen in two ways. You confirmed a payment and also matched the bank m
 
 **Is the customer told when I confirm?** Yes. They get a receipt.
 
-**Can I confirm only part of what they said?** Yes, on the phone. Change **Received** before you count it.
+**Can I confirm only part of what they said?** Yes. Change the amount before you count it.
 
 **Can my cashier confirm a payment?** No. A cashier can only look.
 
-**Can I confirm the same payment twice by mistake?** Pressing **Confirm received** again does not count it again. But if you also recorded or matched the same money another way, it is counted twice.
+**Can I confirm the same payment twice by mistake?** Pressing **Confirm received** again does not count it again. If the same money was recorded or matched another way, Taskiem shows you that payment and asks if it is the same one.
 
-**They said ₦10,000 but only ₦8,000 came. Can I fix it on my computer?** Not when you confirm. Use the phone and change **Received** to 8000.
+**They said ₦10,000 but only ₦8,000 came. Can I fix it on my computer?** Yes. Press **Confirm received** and change **How much came in?** to 8000 before you press **Count**.
 
-**The customer paid cash but did not press anything. Can I still record it?** Yes, but not here. In your chat with Taskiem, type the customer's name, the word paid and the amount, such as `Femi Ade paid 2000 cash`. If they did press the button, use **Confirm received** instead, or it can be counted twice.
+**The customer paid cash but did not press anything. Can I still record it?** Yes, but not here. In your chat with Taskiem, type the customer's name, the word paid and the amount, such as `Femi Ade paid 2000 cash`. If they did press the button, use **Confirm received** instead. If you recorded it already, press **Confirm received** and choose **It's the same payment**.
 
 **Does the customer pay a fee to tell me?** No. It only sends you a message.
 
