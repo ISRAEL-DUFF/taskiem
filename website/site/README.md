@@ -64,6 +64,9 @@ Every page loads Vercel Web Analytics (`/_vercel/insights/script.js`; decided 21
 
 - **The owner's problem first.** An article answers something a business owner would search for, and is useful to someone who never uses Taskiem. Taskiem comes last, in `<aside class="us">`, and says only what the product does today.
 - **The founder's name is on it**, so nothing is told as their own experience unless they said it.
+- **Every article has a picture**: `<!--art ground-->…<!--/art-->` after the first line, on a `pine`, `deep`, `lime`, `amber` or `mint` ground, drawn in HTML with sizes in `cqw` so the front page, the cards and the article share it.
+- **Not a wall of text.** Set the parts that matter as scenes: `.rule`, `.signs`, `.slow` (steps beside a chat), `.poster`, `.todo` (its ticks stay on the reader's device).
+- `"soon": true` is a planned article with a picture and no words: seen only with `--drafts`, and the build refuses it otherwise.
 - **`{{JOIN}}`** is the waiting-list button (or Start free, once the app is open); the sign-up's `source` is then the article's address.
 
 The build also writes `/sitemap.xml` and `/robots.txt` for search engines, and pages name `https://www.taskiem.ng` as their address, since `taskiem.ng` redirects there.

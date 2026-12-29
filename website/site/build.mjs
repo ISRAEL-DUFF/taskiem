@@ -108,8 +108,11 @@ for (const f of (await readdir(path.join(here, "blog"))).filter((f) => f.endsWit
   const p = JSON.parse(m[1]);
   for (const k of ["title", "description", "date", "topic", "author"]) if (!p[k]) throw new Error(`blog/${f}: no ${k}`);
   if (p.draft && !drafts) continue;
-  const words = src.slice(m[0].length);
-  posts.push({ ...p, path: `/blog/${f.slice(0, -5)}`, words, minutes: Math.max(1, Math.round(words.replace(/<[^>]*>/g, " ").split(/\s+/).length / 220)) });
+  if (p.soon && !drafts) throw new Error(`blog/${f}: "soon" has no words yet; it can only be a draft`);
+  const art = src.match(/<!--art (\w+)-->([\s\S]*?)<!--\/art-->\n?/);
+  if (!art) throw new Error(`blog/${f}: no <!--art ground-->…<!--/art--> picture`);
+  const words = src.slice(m[0].length).replace(art[0], "");
+  posts.push({ ...p, art: `<div class="art g-${art[1]}" aria-hidden="true"><div>${art[2]}</div></div>`, path: `/blog/${f.slice(0, -5)}`, words, minutes: Math.max(1, Math.round(words.replace(/<[^>]*>/g, " ").split(/\s+/).length / 220)) });
 }
 posts.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
 
@@ -289,28 +292,38 @@ for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWi
 // ---------- the blog's pages ----------
 if (posts.length) await mkdir(path.join(dist, "blog"), { recursive: true });
 const by = (p) => `<span>${esc(p.author)}</span><time datetime="${p.date}">${day(p.date)}</time><span>${p.minutes} minute read</span>`;
-for (const p of posts) {
-  const join = `<a class="btn btn-lime btn-big" href="${webFrom(p.path)}">${startWords}</a>`;
+const card = (p) => `<li class="${p.soon ? "soon" : ""}"><${p.soon ? "div" : `a href="${p.path}"`}>${p.art}<small>${esc(p.topic)}</small><b>${esc(p.card || p.title)}</b><span>${esc(p.description)}</span>${p.soon ? "<em>Being written</em>" : ""}</${p.soon ? "div" : "a"}></li>`;
+const face = (n) => esc(n.split(" ").map((w) => w[0]).join("").slice(0, 2));
+for (const p of posts.filter((x) => !x.soon)) {
+  const join = `<a class="btn btn-lime btn-big mag" href="${webFrom(p.path)}">${startWords} <span class="arr">→</span></a>`;
   const more = posts.filter((x) => x !== p).sort((a, b) => (b.topic === p.topic) - (a.topic === p.topic)).slice(0, 3);
+  const share = `https://wa.me/?text=${encodeURIComponent(`${p.title}\n${SITE}${p.path}`)}`;
   const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, author: { "@type": "Person", name: p.author }, publisher: { "@type": "Organization", name: "Taskiem", url: SITE }, mainEntityOfPage: SITE + p.path };
   await writeFile(path.join(dist, `${p.path.slice(1)}.html`), page({ title: `${p.title} · Taskiem`, description: p.description, path: p.path, post: true, ld }, "", `${header("/blog")}
-<main class="post">
+<main><i class="read" id="read" aria-hidden="true"></i>
   <article>
-    <header class="wrap"><p class="label"><a href="/blog">Blog</a> · ${esc(p.topic)}</p><h1>${esc(p.title)}</h1><p class="lead">${esc(p.description)}</p><p class="by">${by(p)}</p></header>
-    <div class="prose">${p.words.replace("{{JOIN}}", join)}</div>
+    <header class="hero phero posth"><div class="hero-bleed" id="hero"><div class="wrap"><div class="hero-panel"><div class="hero-copy"><p class="label"><a href="/blog">Blog</a> · ${esc(p.topic)}</p><h1>${esc(p.title)}</h1><p class="lede">${esc(p.description)}</p><p class="by"><i>${face(p.author)}</i><span><b>${esc(p.author)}</b><time datetime="${p.date}">${day(p.date)}</time> · ${p.minutes} minute read</span></p></div>${p.art}</div></div></div></header>
+    <div class="prose">${p.words.replace("{{JOIN}}", join)}
+<p class="share"><b>Know someone who needs this?</b><a class="btn btn-main" href="${share}">Send it on WhatsApp</a></p></div>
   </article>
-  ${more.length ? `<section class="wrap more"><h2>Read next</h2><ul class="posts">${more.map(card).join("")}</ul></section>` : ""}
+  ${more.length ? `<section class="wrap more"><h2 class="h2">Read next</h2><ul class="posts">${more.map(card).join("")}</ul></section>` : ""}
 </main>
 ${footer}`));
   console.log(`dist${p.path}.html`);
 }
-function card(p) { return `<li><a href="${p.path}"><small>${esc(p.topic)}</small><b>${esc(p.title)}</b><span>${esc(p.description)}</span><em>${by(p)}</em></a></li>`; }
-if (posts.length) await writeFile(path.join(dist, "blog.html"), page({ title: "Blog · Taskiem", description: "Plain, useful writing for people who run a business in Nigeria: getting paid, stock, staff, selling on WhatsApp and running a school.", path: "/blog" }, "", `${header("/blog")}
-<main class="post"><div class="wrap"><header><h1>For people who run a business.</h1><p class="lead">Getting paid, stock, staff and selling in the chat. Plain advice you can use today.</p></header><ul class="posts all">${posts.map(card).join("")}</ul></div></main>
+if (posts.length) {
+  const [lead, ...rest] = [...posts].sort((a, b) => !!a.soon - !!b.soon);
+  await writeFile(path.join(dist, "blog.html"), page({ title: "Blog · Taskiem", description: "Plain, useful writing for people who run a business in Nigeria: getting paid, stock, staff, selling on WhatsApp and running a school.", path: "/blog" }, "", `${header("/blog")}
+<main>
+  <section class="hero phero blogh"><div class="hero-bleed" id="hero"><div class="wrap"><h1>For people who <em>run a business.</em></h1><p class="lede">Getting paid, stock, staff and selling in the chat. Plain advice you can use today.</p>
+    <a class="top1" href="${lead.path}">${lead.art}<div><small>${esc(lead.topic)}</small><b>${esc(lead.title)}</b><span>${esc(lead.description)}</span><p class="by"><i>${face(lead.author)}</i><span><b>${esc(lead.author)}</b>${day(lead.date)} · ${lead.minutes} minute read</span></p></div></a></div></div></section>
+  ${rest.length ? `<section class="wrap more"><ul class="posts">${rest.map(card).join("")}<li><div class="next"><b>What should we write about next?</b><span>Tell us what is giving you trouble in your business. The best questions become articles.</span><a class="btn btn-main" href="/contact">Ask us</a></div></li></ul></section>` : ""}
+</main>
 ${footer}`));
+}
 
 // For search engines: every page of the site, and where the list is.
-const listed = [...(await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => (f === "index.html" ? "/" : `/${f.slice(0, -5)}`)).sort().map((u) => [u]), ...posts.map((p) => [p.path, p.updated || p.date])];
+const listed = [...(await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => (f === "index.html" ? "/" : `/${f.slice(0, -5)}`)).sort().map((u) => [u]), ...posts.filter((p) => !p.soon).map((p) => [p.path, p.updated || p.date])];
 await writeFile(path.join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map(([u, d]) => `<url><loc>${SITE}${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
 await writeFile(path.join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 
