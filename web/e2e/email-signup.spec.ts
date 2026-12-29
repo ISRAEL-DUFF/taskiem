@@ -10,7 +10,7 @@ import { axe, describe } from "./a11y";
 test.use({ bypassCSP: true });
 
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
-const terms = { url: "https://taskiem.test/terms", terms_version: "2026-10", privacy_version: "2026-10" };
+const terms = { url: "https://taskiem.test/terms", terms_version: "2026-11", privacy_version: "2026-10" };
 
 for (const scheme of ["light", "dark"] as const)
   test(`the phone first, Sign up your business with email beside it, ${scheme} theme`, async ({ page }) => {
@@ -47,6 +47,8 @@ for (const scheme of ["light", "dark"] as const)
       password: "correct horse battery",
       kinds: ["shop"],
       accept_terms: true,
+      terms_version: "2026-11", // what was on the screen
+      privacy_version: "2026-10",
     });
   });
 
