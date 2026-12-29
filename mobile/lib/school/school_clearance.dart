@@ -29,7 +29,7 @@ import '../theme/look.dart';
 import '../chat/words.dart' show CardTone;
 import '../theme/theme.dart';
 import 'school_chasing.dart' show shareCsv;
-import 'school_tab.dart' show pushSchool, said;
+import 'school_tab.dart' show pushSchool;
 import 'school_words.dart';
 import 'students_page.dart' show SchoolClasses, StudentPage;
 
@@ -83,16 +83,6 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
       if (mounted && n == _asked) setState(() => (_r = r, _error = null));
     } on Object catch (e) {
       if (mounted && n == _asked) setState(() => _error = errorWords(e));
-    }
-  }
-
-  Future<void> _withdraw(Map<String, dynamic> o) async {
-    try {
-      await _auth.transport.send('POST', '$schoolApi/clearance-overrides/${str(o['id'])}/withdraw', body: const {});
-      if (mounted) said(context, 'Override withdrawn');
-      await _load();
-    } on Object catch (e) {
-      if (mounted) said(context, errorWords(e), error: true);
     }
   }
 
@@ -166,28 +156,20 @@ class _ClearancePageState extends State<_ClearancePageOpen> with SchoolClasses {
     final o = mapOf(s['override']);
     final reason = str(s['reason']);
     final left = kobo(s['balance_kobo']);
-    final sub = [
-      studentLine(s),
-      if (o != null)
-        '${str(o['reason'])} · until ${dayWords(str(o['ends_on']), weekday: false)}'
-      // Why they are cleared, when it is not that they paid.
-      else if (st == 'cleared' && reason != 'paid')
-        clearanceReasons[reason] ?? reason,
-      if (str(s['student_status']).isNotEmpty && str(s['student_status']) != 'active') '${str(s['student_status'])[0].toUpperCase()}${str(s['student_status']).substring(1)}',
-    ].join('\n');
+    final gone = str(s['student_status']);
     return TkListRow(
       title: nameOr(s),
-      sub: sub,
-      subLines: 5,
       amountKobo: left > 0 ? left : null,
-      amountSub: st == 'cleared' ? (o != null ? 'By override' : 'Cleared') : null,
-      amountSubColor: TkLook.of(context).accent,
-      status: st == 'cleared' ? null : (clearanceWords[st] ?? st),
-      statusTone: st == 'partly_paid' ? CardTone.warn : CardTone.danger,
-      // Withdraw in red words under the row, never in the middle of it.
-      foot: o != null && o['in_force'] == true && _auth.schoolApprove
-          ? TkInWords(label: 'Withdraw the clearance', semantics: 'Withdraw the clearance of ${nameOr(s)}', size: 15, danger: true, room: const EdgeInsets.only(left: 2, top: 6), onTap: () => _withdraw(o))
-          : null,
+      // An override's reason and Withdraw are on the student's page.
+      two: TkTwoLines(
+        state: st == 'cleared' ? (o != null ? 'By override' : 'Cleared') : (clearanceWords[st] ?? st),
+        tone: st == 'cleared' ? CardTone.lime : (st == 'partly_paid' ? CardTone.warn : CardTone.danger),
+        line: [str(s['class']), if (gone.isNotEmpty && gone != 'active') '${gone[0].toUpperCase()}${gone.substring(1)}', str(s['admission_number'])].where((x) => x.isNotEmpty).join(' · '),
+        end: o != null
+            ? 'until ${dayWords(str(o['ends_on']), weekday: false)}'
+            // Why they are cleared, when it is not that they paid.
+            : (st == 'cleared' ? switch (reason) { 'plan' => 'On a plan', 'no_fees' => 'Nothing to pay', _ => '' } : ''),
+      ),
       onTap: () => pushSchool<void>(context, StudentPage(auth: _auth, id: str(s['student_id']))).then((_) => _load()),
     );
   }

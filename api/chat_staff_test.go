@@ -28,6 +28,7 @@ func TestCashierShift(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const ownerOn, cashOn = "+2348010000911", "+2348010000912"
 	w.bind(t, seller, ownerOn)
 	w.say(t, ownerOn, "links")

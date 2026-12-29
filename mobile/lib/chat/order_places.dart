@@ -37,6 +37,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'discover_settings.dart' show DiscoverHoursSheet;
 import 'groups.dart' show askSure, pickOneOf;
+import 'orders_settings.dart' show businessWaitsWords;
 
 const orderPlacesApi = '/v1/order-places';
 const orderStaffApi = '/v1/order-staff';
@@ -626,7 +627,7 @@ class _PlacePageState extends State<PlacePage> {
               TkListRow(
                 title: 'Accept orders by itself',
                 titleLines: 3,
-                sub: place['auto_accept'] == true ? 'Every order is accepted the moment it comes in' : 'Every order waits for someone',
+                sub: place['auto_accept'] == true ? 'Customers and businesses' : 'Every order waits for someone',
                 subLines: 4,
                 icon: 'b-bolt',
                 trailing: TkSwitch(
@@ -635,6 +636,7 @@ class _PlacePageState extends State<PlacePage> {
                   onChanged: _switching ? null : (v) => unawaited(_autoAccept(v)),
                 ),
               ),
+              if (place['auto_accept'] == true) const Padding(padding: EdgeInsets.fromLTRB(0, 14, 0, 10), child: TkQuiet(businessWaitsWords)),
               TkListRow(
                 title: 'Show customers the usual wait',
                 titleLines: 3,

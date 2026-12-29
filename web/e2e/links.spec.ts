@@ -81,8 +81,9 @@ test("two businesses find each other and link", async ({ browser }) => {
   await expect(ada.getByTestId("link-blind")).toContainText("Send a link request to 0803…4567");
   // A word that names no business found, though it could be an address, is
   // not offered as a request: it says nothing was found.
-  await ada.getByTestId("link-search").fill("zzqx");
-  await expect(ada.getByTestId("link-results")).toContainText("No business found for “zzqx”");
+  // Letters no stamp has: the time once spelled "zzqx" in the other's name.
+  await ada.getByTestId("link-search").fill("jjhf");
+  await expect(ada.getByTestId("link-results")).toContainText("No business found for “jjhf”");
   await expect(ada.getByTestId("link-blind")).toHaveCount(0);
   await ada.getByTestId("link-search").fill("");
 

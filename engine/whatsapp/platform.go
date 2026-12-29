@@ -201,8 +201,9 @@ type Message struct {
 	// Tenant is whom a template is counted against (spec 16); uuid.Nil
 	// counts nothing (replies to unbound numbers are text only).
 	Tenant uuid.UUID
-	// Link is a button that opens a page, where a channel has one
-	// (Telegram); elsewhere the link is in Text.
+	// Link is a button that opens a page: on Telegram and Slack, and on
+	// WhatsApp where nothing else is a button (its call-to-action button
+	// stands alone); elsewhere the link is in Text.
 	Link *LinkButton
 	// MoreLinks are more such buttons, after Link (Telegram): a receipt's
 	// "Your orders with …" under its View receipt.
@@ -292,6 +293,11 @@ func (p *Platform) send(ctx context.Context, number string, m Message) (string, 
 			id, err = p.Client.SendList(ctx, number, m.Text, *m.List)
 		case len(m.Buttons) > 0:
 			id, err = p.Client.SendButtons(ctx, number, m.Text, m.Buttons)
+		case m.Link != nil && strings.HasPrefix(m.Link.URL, "https://"):
+			id, err = p.Client.SendLink(ctx, number, m.Text, *m.Link)
+		case m.Link != nil:
+			// A page with no https (a server on this computer) has no button.
+			id, err = p.Client.SendTextReply(ctx, number, m.Text+"\n"+m.Link.URL, m.ReplyTo)
 		default:
 			id, err = p.Client.SendTextReply(ctx, number, m.Text, m.ReplyTo)
 		}

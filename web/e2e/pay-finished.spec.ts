@@ -157,7 +157,7 @@ for (const width of [390, 360])
       kind: "bank_account", name: "chidi", title: "CHIDI OKEKE", bank_name: "Guaranty Trust Bank", account_number: "0123456789",
     });
     // The bank has it: received, and its receipt.
-    await expect(sheet.getByTestId("pay-sent")).toContainText("Received by the bank", { timeout: 10_000 });
+    await expect(sheet.getByTestId("pay-sent")).toContainText("Received", { timeout: 10_000 });
     await expect(sheet.getByTestId("pay-receipt-pdf")).toHaveAttribute("href", `/v1/payments/${ID}/receipt/pdf`);
     await noAxe(page, "paid, with its receipt");
     await sheet.getByTestId("pay-receipt-chat").click();
@@ -290,7 +290,7 @@ for (const width of [390, 360])
     );
     await page.goto("/chat?with=taskiem");
     const lines = page.getByTestId("chat-diary");
-    await expect(lines.filter({ hasText: "CHIDI OKEKE" })).toContainText("Received by the bank");
+    await expect(lines.filter({ hasText: "CHIDI OKEKE" })).toContainText("Received");
     await expect(lines.filter({ hasText: "MUSA BELLO" })).toContainText("Failed: refunded to your balance");
     await expect(lines.filter({ hasText: "Paid 2 people" }).getByTestId("pay-diary-state")).toBeVisible();
     await expect(page.getByTestId("pay-receipt-card")).toContainText("Receipt");

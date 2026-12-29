@@ -35,6 +35,9 @@ describe("orders from linked businesses", () => {
   });
   it("says what needs the seller", () => {
     expect(sellerAsk(order)).toBe("Accept it, change it, or decline it.");
+    expect(sellerAsk({ ...order, later: { not_given: true }, waits: { why: "later" } })).toBe(
+      "You have not let them pay later. Accept it and they get the goods first, then pay you. Or change it, or decline it.",
+    );
     expect(sellerAsk({ ...order, status: "accepted", cancel_asked_at: "x" })).toContain("asks to cancel it");
     expect(sellerAsk({ ...order, status: "accepted" })).toBe("");
   });

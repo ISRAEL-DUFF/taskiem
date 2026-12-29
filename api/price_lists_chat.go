@@ -39,6 +39,9 @@ func (s *Server) chatSupplierPrices(ctx context.Context, c *chat, name string) (
 	}); err != nil {
 		return nil, nil, err
 	}
+	if _, ok := c.shops[shopKey(name)]; ok {
+		return nil, nil, nil // picked already: its shop (shopNamed)
+	}
 	want := strings.ToLower(strings.TrimSpace(name))
 	var hits []links.SupplierPrices
 	for _, p := range got {
@@ -117,7 +120,36 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		if len(names) > 1 {
 			return c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[3]), "list", whatsapp.SafeText(strings.Join(names, ", "))))
 		}
-		return c.say(ctx, s, c.t("wa.prices.none", "name", whatsapp.SafeText(m[3])))
+		// No price list shared with us: a business on Taskiem of that name,
+		// at its shop's prices.
+		link, said, err := s.shopNamed(ctx, c, m[3], c.in.Text)
+		if said || err != nil {
+			return err
+		}
+		if link == uuid.Nil {
+			return c.say(ctx, s, c.t("wa.prices.none", "name", whatsapp.SafeText(m[3])))
+		}
+		p = &links.SupplierPrices{LinkID: link}
+	}
+	var l links.Link
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		l, err = links.GetTx(ctx, tx, p.LinkID)
+		return err
+	}); err != nil {
+		return err
+	}
+	if !l.Connected || p.Business == "" {
+		var closed bool
+		if p, l, closed, err = s.shopPrices(ctx, c, l.ID); err != nil {
+			return err
+		}
+		switch {
+		case closed:
+			return c.say(ctx, s, c.t("wa.order.shop_closed", "name", whatsapp.SafeText(l.Name)))
+		case p == nil:
+			return c.say(ctx, s, c.t("wa.prices.none", "name", whatsapp.SafeText(l.Name)))
+		}
 	}
 	hits, sized, notSold := pricedSizes(p.Items, m[2])
 	if sized != nil && notSold != "" {
@@ -148,6 +180,9 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		return c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(list, ", "))))
 	}
 	it := hits[0]
+	if err := s.shopSupplier(ctx, c, l); err != nil {
+		return s.purchaseChatFail(ctx, c, err)
+	}
 	_, items, ok, err := s.stockChatItems(ctx, c)
 	if !ok || err != nil {
 		return err
@@ -222,7 +257,7 @@ func (s *Server) waOrderItem(ctx context.Context, c *chat, m []string) error {
 		return err
 	}
 	// Asked how to treat it, unless remembered; then shown for Yes.
-	return s.orderAsk(ctx, c, []uuid.UUID{x.ID})
+	return s.orderAsk(ctx, c, []uuid.UUID{x.ID}, orderNote{})
 }
 
 // linkReason is a links error's words, without the package's prefix.

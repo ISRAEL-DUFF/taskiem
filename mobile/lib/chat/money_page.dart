@@ -768,7 +768,11 @@ class _MoneyState extends State<_Money> with Polling {
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [sides[0], const SizedBox(height: 14), sides[1]])
         else
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sides[0]), const SizedBox(width: 12), Expanded(child: sides[1])]),
-        if (bars) ...[
+        if (bars && !buckets.any(moneyMoved)) ...[
+          // Nothing to chart: said in a line.
+          const SizedBox(height: 22),
+          Text(noMoneyWords(_choice), style: soft),
+        ] else if (bars) ...[
           const SizedBox(height: 22),
           Row(
             children: [
@@ -913,7 +917,7 @@ class _ExportsState extends State<_Exports> {
 
 /// MoneyBars: a period's money in and out, a pair of bars a day (or an
 /// hour); pressing one shows its figures. Up to 14 can be pressed; more
-/// are drawn, the figures in the list under them.
+/// are drawn. Every figure is a press away, on a sheet ([MoneyFigures]).
 class MoneyBars extends StatefulWidget {
   const MoneyBars({super.key, required this.buckets, required this.unit, required this.now});
   final List<Map<String, dynamic>> buckets;
@@ -931,7 +935,6 @@ class MoneyBars extends StatefulWidget {
 
 class _MoneyBarsState extends State<MoneyBars> {
   late int _picked = openBucket(widget.buckets, widget.now);
-  bool _figures = false;
 
   @override
   Widget build(BuildContext context) {
@@ -1010,8 +1013,8 @@ class _MoneyBarsState extends State<MoneyBars> {
           ),
         ),
         const SizedBox(height: 14),
-        // Under the chart, in grey: the bar picked, and the figures in
-        // words a press away (calm, as drawn).
+        // Under the chart, in grey: the bar picked, and all the figures a
+        // press away.
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
@@ -1026,23 +1029,12 @@ class _MoneyBarsState extends State<MoneyBars> {
                     )
                   : const SizedBox.shrink(),
             ),
-            Semantics(
-              expanded: _figures,
-              child: TkInWords(label: _figures ? 'Hide the figures' : 'See the figures', onTap: () => setState(() => _figures = !_figures)),
+            TkInWords(
+              label: 'See the figures',
+              onTap: () => showTkOpenSheet<void>(context, (_) => MoneyFigures(buckets: b, unit: widget.unit, now: widget.now)),
             ),
           ],
         ),
-        if (_figures)
-          for (final x in b)
-            MergeSemantics(
-              child: Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  '${bucketLong(_str(x['from']), widget.unit, widget.now)}: in ${naira(_int(x['in_settled_kobo']))}, out ${naira(_int(x['out_settled_kobo']))}, ${counted(_int(x['payments']), 'payment')}',
-                  style: tkText(size: 14, color: t.text),
-                ),
-              ),
-            ),
       ],
     );
   }
@@ -1064,6 +1056,144 @@ class _MoneyBarsState extends State<MoneyBars> {
               bar(_int(x['in_settled_kobo']), MoneyBars.inColor, w),
               SizedBox(width: math.min(5, box.maxWidth * 0.1)),
               bar(_int(x['out_settled_kobo']), MoneyBars.outColor, w),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Whether any money moved in a bucket.
+bool moneyMoved(Map<String, dynamic> x) => _int(x['in_settled_kobo']) != 0 || _int(x['out_settled_kobo']) != 0 || _int(x['payments']) != 0;
+
+/// A period with no money in or out, in place of its chart.
+String noMoneyWords(String choice) => switch (choice) {
+  'today' => 'No money in or out yet today',
+  'yesterday' => 'No money in or out yesterday',
+  'week' => 'No money in or out yet this week',
+  'month' => 'No money in or out yet this month',
+  _ => 'No money in or out on these days',
+};
+
+/// Under the figures: how many hours (or days) of the period had none, those
+/// still to come left out.
+String quietWords(List<Map<String, dynamic>> buckets, String unit, DateTime now) {
+  final begun = buckets.where((x) => !(DateTime.tryParse(_str(x['from']))?.isAfter(now) ?? false));
+  final quiet = begun.where((x) => !moneyMoved(x)).length;
+  if (quiet == 0) return '';
+  final what = quiet == 1 ? 'the other ${unit == 'hour' ? 'hour' : 'day'}' : 'the other $quiet ${unit == 'hour' ? 'hours' : 'days'}';
+  return 'No money moved in $what${begun.length < buckets.length ? ' so far' : ''}.';
+}
+
+/// A period's money by the hour or the day, only those that had any, the
+/// newest first, as a small table with its total; the quiet ones in a line.
+class MoneyFigures extends StatelessWidget {
+  const MoneyFigures({super.key, required this.buckets, required this.unit, required this.now});
+  final List<Map<String, dynamic>> buckets;
+  final String unit;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final hour = unit == 'hour';
+    final some = buckets.where(moneyMoved).toList().reversed.toList();
+    int sum(String k) => some.fold(0, (a, x) => a + _int(x[k]));
+    final inAll = sum('in_settled_kobo'), outAll = sum('out_settled_kobo');
+    final quiet = quietWords(buckets, unit, now);
+    final head = tkText(size: 14, lineHeight: 1.35, color: t.muted);
+    final amount = tkOpenAmount(color: t.text);
+    // As wide as the most each holds, the total; with large text or large
+    // figures, both under the hour instead, whole.
+    final scaler = MediaQuery.textScalerOf(context);
+    double wide(int k) {
+      final p = TextPainter(text: TextSpan(text: naira(k), style: amount), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+      final w = p.width + 1;
+      p.dispose();
+      return w;
+    }
+
+    String name(Map<String, dynamic> x) {
+      final w = bucketLong(_str(x['from']), unit, now).replaceAll(' to ', ' – ');
+      return w[0].toUpperCase() + w.substring(1);
+    }
+
+    return TkSheet(
+      title: hour ? 'Hour by hour' : 'Day by day',
+      fit: true,
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final a = math.max(wide(inAll), scaler.scale(40)), b = math.max(wide(outAll), scaler.scale(40));
+          const gap = 18.0;
+          final under = box.maxWidth - 40 - a - b - 2 * gap < scaler.scale(hour ? 112 : 96);
+          Widget money(int k, Color color, double width) => SizedBox(
+            width: width,
+            child: Text(k == 0 ? '–' : naira(k), textAlign: TextAlign.right, maxLines: 1, softWrap: false, style: tkOpenAmount(color: k == 0 ? t.muted : color)),
+          );
+          Widget line(Widget first, int into, int out, String said) => Semantics(
+            container: true,
+            label: '$said: in ${naira(into)}, out ${naira(out)}',
+            excludeSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: under
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        first,
+                        const SizedBox(height: 3),
+                        Wrap(
+                          spacing: 16,
+                          children: [
+                            for (final (w, k, c) in [('In', into, look.accent), ('Out', out, t.text)])
+                              if (k != 0) Text.rich(TextSpan(text: '$w ', style: head, children: [TextSpan(text: naira(k), style: tkOpenAmount(color: c))])),
+                          ],
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [Expanded(child: first), const SizedBox(width: gap), money(into, look.accent, a), const SizedBox(width: gap), money(out, t.text, b)],
+                    ),
+            ),
+          );
+          return ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 26),
+            children: [
+              if (!under)
+                ExcludeSemantics(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text(hour ? 'Hour' : 'Day', style: head)),
+                        SizedBox(width: a, child: Text('In', textAlign: TextAlign.right, style: head)),
+                        SizedBox(width: gap + b, child: Text('Out', textAlign: TextAlign.right, style: head)),
+                      ],
+                    ),
+                  ),
+                ),
+              for (final x in some) ...[
+                const TkOpenLine(),
+                line(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(name(x), style: tkText(size: 16, weight: 500, lineHeight: 1.35, color: t.text)),
+                      Text(counted(_int(x['payments']), 'payment'), style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                    ],
+                  ),
+                  _int(x['in_settled_kobo']),
+                  _int(x['out_settled_kobo']),
+                  '${bucketLong(_str(x['from']), unit, now)}, ${counted(_int(x['payments']), 'payment')}',
+                ),
+              ],
+              const TkOpenLine(dashed: true),
+              line(Text('Total', style: tkText(size: 16, weight: 600, lineHeight: 1.35, color: t.text)), inAll, outAll, 'Total'),
+              if (quiet.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(quiet, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
             ],
           );
         },

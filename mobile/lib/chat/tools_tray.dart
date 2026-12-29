@@ -1256,8 +1256,8 @@ class _ToolsFindState extends State<ToolsFind> {
     final q = c.query;
     final items = [...widget.of.built(q: q), ...widget.of.yours(q: q)];
     final scale = MediaQuery.textScalerOf(context).scale(10) / 10;
-    // From the message box's own side.
-    const left = 64.0;
+    // By the words in the message box.
+    const left = boxWordsAt - 13;
     final room = MediaQuery.sizeOf(context).width - left - 10;
     return OverBox(left: left, width: math.min(room, 252 * math.max(1, scale)), child: _slip(context, q, items));
   }

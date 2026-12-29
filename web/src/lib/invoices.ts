@@ -13,7 +13,7 @@ import { formatPrice } from "./storefront";
 import { parseNaira } from "./forms";
 import type { Tone } from "./orders";
 
-export type InvoiceStatus = "draft" | "recorded" | "sent" | "part_paid" | "paid" | "overdue" | "void";
+export type InvoiceStatus = "draft" | "recorded" | "sent" | "part_paid" | "paid" | "overdue" | "void" | "awaiting_payment";
 export type FeePaidBy = "business" | "customer";
 
 export interface InvoiceCustomer {
@@ -125,6 +125,8 @@ export interface CustomerInvoice {
   due_on?: string;
   /** The time of that day (HH:MM, Lagos); left out for its end. */
   due_time?: string;
+  /** An order's invoice to be paid now: until when, or both cancel themselves. */
+  pay_by?: string;
   note?: string;
   connection: string;
   fee_paid_by: FeePaidBy;
@@ -215,6 +217,8 @@ export const INVOICE_STATUS: Record<InvoiceStatus, { label: string; tone: Tone }
   paid: { label: "Paid", tone: "ok" },
   overdue: { label: "Overdue", tone: "danger" },
   void: { label: "Void", tone: "muted" },
+  // An order paid as soon as it is accepted: not a debt while it waits.
+  awaiting_payment: { label: "Waiting for payment", tone: "warn" },
 };
 
 /** A status as a pill shows it. */
@@ -348,10 +352,11 @@ export function invoiceActions(status: InvoiceStatus | string, can: (perm: strin
     edit: manage && status === "draft",
     send: manage && (status === "draft" || status === "recorded"),
     sendAgain: manage && (status === "sent" || status === "part_paid" || status === "overdue"),
-    void: manage && status !== "paid" && status !== "void",
+    // An order's invoice still to be paid ends with its order, never by hand.
+    void: manage && status !== "paid" && status !== "void" && status !== "awaiting_payment",
     undo: manage,
     reveal: can("pii.reveal"),
-    amend: manage && status !== "draft" && status !== "void",
+    amend: manage && status !== "draft" && status !== "void" && status !== "awaiting_payment",
   };
 }
 

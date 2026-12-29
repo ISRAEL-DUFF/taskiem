@@ -32,6 +32,7 @@ import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/open.dart' show TkOpen;
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/list.dart' show TkEmpty;
 import '../kit/load_more.dart';
 import '../kit/mobile.dart';
@@ -1844,7 +1845,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                                 : m.offer == true && c?.offers == 'yes'
                                 ? Padding(padding: const EdgeInsets.only(top: 2), child: TkLink(label: 'Stop offers from $name', bold: true, onTap: _stopOffers))
                                 : null,
-                            stamp: Row(
+                            stamp: StampInk(meta: meta, builder: (meta) => Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (m.line == 'whatsapp') LineMark(line: m.line, color: meta),
@@ -1852,7 +1853,7 @@ class _MyChatScreenState extends State<MyChatScreen> with Polling {
                                 Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
                                 if (m.mine) ...[const SizedBox(width: 4), x.failed ? const NotSentMark() : DoorTicks(sending: x.local, read: m.readAt != null, meta: meta)],
                               ],
-                            ),
+                            )),
                           ))),
                         );
                         if (transfer == null && paidLine == null) return shownBubble;

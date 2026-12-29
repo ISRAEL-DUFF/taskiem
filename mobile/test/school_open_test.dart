@@ -30,6 +30,9 @@ typedef _Sent = ({String method, String path, Object? body});
 
 http.Response _j(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
 
+/// S1 cleared by hand, for the tests that ask.
+bool held = false;
+
 /// What the drawings hold beyond the shared stand-in.
 Future<http.Response?> _more(http.Request r) async {
   if (r.method == 'POST' && r.url.path == '/v1/schools/students/import') {
@@ -37,8 +40,12 @@ Future<http.Response?> _more(http.Request r) async {
     if ('${body['csv']}'.contains('Ngozi,')) return _j({'hash': 'h7', 'added': 2, 'updated': 1, 'students': [{}, {}, {}], 'families': [{'guardians': [{'name': 'Ngozi Eze'}], 'students': ['Ada Eze', 'Obi Eze'], 'existing': false}, {'guardians': [{'name': 'Musa Bello'}], 'students': ['Kamal Musa'], 'existing': true}]});
     return http.Response(jsonEncode({'error': 'Nothing was saved: 2 lines to fix.', 'total': 2, 'problems': [{'row': 3, 'why': 'No class called “JSS 9A”.'}, {'row': 7, 'why': 'The guardian’s phone number is not a Nigerian mobile number.'}]}), 422, headers: {'content-type': 'application/json'});
   }
+  if (r.method == 'POST' && r.url.path == '/v1/schools/clearance-overrides/O/withdraw') return _j({});
   if (r.method != 'GET') return null;
   final p = r.url.path;
+  if (held && p == '/v1/schools/students/S1/clearance') {
+    return _j({'clearance': {'status': 'cleared', 'reason': 'override', 'balance_kobo': 9600000}, 'overrides': [{'id': 'O', 'reason': 'Scholarship letter coming', 'ends_on': '2026-12-04', 'in_force': true}]});
+  }
   Future<Map<String, dynamic>> base() async => jsonDecode((await schoolServer(r))!.body) as Map<String, dynamic>;
   if (p == '/v1/schools/overview') {
     final o = await base();
@@ -204,6 +211,48 @@ void main() {
     await tap(t, find.text('Decline it'));
     expect(sent.single.path, '/v1/schools/approvals/P1');
     expect(sent.single.body, {'decision': 'declined', 'reason': 'No slip'});
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('payments: one decided opens on who recorded it, who decided, when and why', (t) async {
+    final sent = await open(t, (c) => PaymentsPage(auth: c.auth));
+    await tap(t, find.text('Dami Ogun'));
+    expect(find.text('bisi@greenfield.ng'), findsOneWidget);
+    expect(find.text('Declined by'), findsOneWidget);
+    expect(find.text('Mrs Bello'), findsOneWidget);
+    expect(find.text('Why declined'), findsOneWidget);
+    expect(find.text('no slip'), findsOneWidget);
+    expect(find.text('Decline'), findsNothing);
+    await looks(t, 'school-payment-declined');
+    await expectPressable(t);
+    await tap(t, find.bySemanticsLabel('Close'));
+    await tap(t, find.text('Efe Martins'));
+    expect(find.descendant(of: find.byType(SchoolPaymentSheet), matching: find.text('Posted')), findsOneWidget);
+    expect(find.text('Approved by'), findsOneWidget);
+    expect(find.text('R-00431'), findsOneWidget);
+    await looks(t, 'school-payment-posted');
+    await tap(t, find.text('Open the student’s page'));
+    expect(find.byType(StudentPage), findsOneWidget);
+    expect(find.byType(SchoolPaymentSheet), findsNothing);
+    expect(sent.where((s) => s.path != '/v1/schools/accounts/issue'), isEmpty);
+  });
+
+  testWidgets('a clearance given by hand is withdrawn on the student’s page, asked first', (t) async {
+    held = true;
+    addTearDown(() => held = false);
+    final sent = await open(t, (c) => StudentPage(auth: c.auth, id: 'S1'), height: 2400);
+    final withdraw = find.text('Withdraw the clearance');
+    expect(find.textContaining('Scholarship letter coming'), findsOneWidget);
+    await looks(t, 'school-student-cleared');
+    await expectPressable(t);
+    await tap(t, withdraw);
+    await tap(t, find.text('Keep it'));
+    expect(sent.where((s) => s.path.endsWith('/withdraw')), isEmpty);
+    await tap(t, withdraw);
+    held = false;
+    await tap(t, find.text('Withdraw it'));
+    expect(sent.where((s) => s.path.endsWith('/withdraw')).single.path, '/v1/schools/clearance-overrides/O/withdraw');
+    expect(withdraw, findsNothing, reason: 'read again');
     await t.pump(const Duration(seconds: 6));
   });
 

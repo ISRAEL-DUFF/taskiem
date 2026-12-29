@@ -230,6 +230,17 @@ String priceChangeLine(Map<String, dynamic>? pc) {
 String paymentSummary(Map<String, dynamic> o) {
   final paid = _str(o['paid_at']).isNotEmpty ? 'paid' : 'not paid';
   final payment = _str(o['payment']);
+  // A linked business's order to be paid now (Order.trade_pay).
+  switch (o['trade_pay']) {
+    case null || '':
+      break;
+    case 'to_pay':
+      return 'Pays before you prepare it · not paid';
+    case 'refunded':
+      return 'Paid, and refunded';
+    default:
+      return 'Pays before you prepare it · paid';
+  }
   if (o['kind'] == 'booking') {
     if (payment == 'none') return paid == 'paid' ? 'Pays at the appointment · paid' : 'Pays at the appointment';
     final when = payment == 'at_order' ? 'Pays when booking' : 'Pays after you confirm';
@@ -247,9 +258,23 @@ String paymentSummary(Map<String, dynamic> o) {
 /// [paymentSummary] in a list, where the state is at the row's end: "Paid",
 /// or how they will.
 String payShort(Map<String, dynamic> o) {
+  if (_str(o['trade_pay']).isNotEmpty) return const {'to_pay': 'Not paid yet', 'refunded': 'Refunded'}[o['trade_pay']] ?? 'Paid';
   if (_str(o['paid_at']).isEmpty) return paymentSummary(o).replaceFirst(' · not paid', '');
   return _int(o['deposit_kobo']) > 0 ? 'Deposit ${naira(_int(o['deposit_kobo']))} paid' : 'Paid';
 }
+
+/// orders.ts refundWaits: an order whose refund waits for someone here. A
+/// linked business's goes back from the wallet by itself, so only one short
+/// of money, or sent by hand, does.
+bool refundWaits(Map<String, dynamic> o) => o['status'] == 'refund_due' && const {'', 'refund_short', 'refund_by_hand'}.contains(_str(o['trade_pay']));
+
+/// orders.ts tradeRefundLine: never through Paystack, and never marked here
+/// (the order's own page does).
+String tradeRefundLine(int kobo, String pay) => switch (pay) {
+  'refund_short' => '${naira(kobo)} goes back to them by itself once your wallet has enough.',
+  'refund_by_hand' => 'Send ${naira(kobo)} back to them yourself, then mark it sent on the order’s own page.',
+  _ => '${naira(kobo)} is on its way back to them from your wallet.',
+};
 
 /// orders.ts refundLine.
 String refundLine(int kobo, String? paidBy) {
@@ -590,7 +615,7 @@ class _StorefrontOrdersPageState extends State<StorefrontOrdersPage> with Pollin
                     status: st.label,
                     statusTone: _pillTone(st.tone),
                     // StorefrontOrders.tsx WAITING: the dot.
-                    waiting: const {'received', 'awaiting_payment', 'price_changed', 'refund_due'}.contains(o['status']),
+                    waiting: const {'received', 'awaiting_payment', 'price_changed'}.contains(o['status']) || refundWaits(o),
                     onTap: () async {
                       await Navigator.of(context).push(
                         TkRoute<void>(
@@ -1080,7 +1105,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
   /// green once paid; not paid, the whole of it is About this order's
   /// Payment.
   ({String words, bool paid}) _paid(Map<String, dynamic> o) {
-    final paid = _str(o['paid_at']).isNotEmpty || _str(o['status']) == 'refund_due';
+    final trade = _str(o['trade_pay']);
+    if (trade == 'to_pay') return (words: 'Not paid yet', paid: false);
+    final paid = trade.isNotEmpty || _str(o['paid_at']).isNotEmpty || _str(o['status']) == 'refund_due';
     if (!paid) {
       return (
         words: switch (o['payment']) {
@@ -1116,13 +1143,14 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     final starts = _str(o['starts_at']);
     final refundKobo = o['refund_due_kobo'] != null ? _int(o['refund_due_kobo']) : _int(o['deposit_kobo']) > 0 ? _int(o['deposit_kobo']) : _int(o['total_kobo']);
     final paidBy = o['paid_by'] as String?;
+    final trade = _str(o['trade_pay']);
     final card = paidBy == null || paidBy.isEmpty || paidBy == 'card';
     final delivery = o['fulfilment'] == 'delivery';
     final manage = _auth.can('storefront.manage');
     // Amber waits, red is owed back; else as the page's other headings.
     final ink = switch (status) {
       'received' || 'awaiting_payment' || 'price_changed' => look.orangeInk,
-      'refund_due' => look.redInk,
+      'refund_due' => refundWaits(o) ? look.redInk : t.text,
       _ => t.text,
     };
     var title = st.label;
@@ -1143,7 +1171,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         ? '${refused ? 'declined' : 'accepted'} ${lagosTime(decided)}'
         : ordered;
     // The rest of when, under it, where the steps do not say it.
-    final line = status == 'refund_due'
+    final line = status == 'refund_due' && trade.isNotEmpty
+        ? tradeRefundLine(refundKobo, trade)
+        : status == 'refund_due'
         ? (manage ? 'The customer is owed ${naira(refundKobo)} back.' : refundLine(refundKobo, paidBy))
         : trailing == ordered
         ? ''
@@ -1166,6 +1196,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     final out = const {'dispatched', 'on_the_way', 'arrived', 'completed'}.contains(status);
     String at(String k) => _str(o[k]).isEmpty ? '' : lagosTime(_str(o[k]));
     final refund = <OrderAct>[
+      if (trade.isNotEmpty)
+        (label: 'Open the order', semantics: null, primary: true, onTap: () => openTradeOrder(context, _auth, _str(o['reference'])))
+      else ...[
       if (card)
         (
           label: 'Refund through Paystack',
@@ -1229,6 +1262,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
                 await _run(() => _auth.transport.send('POST', '/v1/storefront/orders/$_ref/refunded', body: const {}), 'Marked refunded');
               },
       ),
+      ],
     ];
     final sub = tkText(size: 15, lineHeight: 1.4, color: t.muted);
     Widget pad(Widget c) => Padding(padding: const EdgeInsets.symmetric(horizontal: 4), child: c);

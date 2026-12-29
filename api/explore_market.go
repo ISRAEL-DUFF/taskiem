@@ -179,6 +179,10 @@ func (s *Server) exploreHome(w http.ResponseWriter, r *http.Request) {
 type exploreItemPage struct {
 	discoverItemPage
 	Connect string `json:"connect"`
+	// Connected: we buy from them at our own prices. TakesOrders: their shop
+	// takes orders of ours now, connected or not.
+	Connected   bool `json:"connected"`
+	TakesOrders bool `json:"takes_orders"`
 }
 
 // exploreItem is GET /v1/explore/{business}/items/{item}?kind=: an item's
@@ -219,7 +223,7 @@ func (s *Server) exploreItem(w http.ResponseWriter, r *http.Request) {
 		if len(cards) == 0 {
 			return links.ErrNotFound
 		}
-		out.Connect = cards[0].State
+		out.Connect, out.Connected, out.TakesOrders = cards[0].State, cards[0].State == links.Active, cards[0].TakesOrders
 		return nil
 	})
 	if err != nil {

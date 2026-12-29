@@ -21,8 +21,10 @@ import '../kit/notice.dart' show showTkToast;
 import '../kit/slip.dart';
 import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
+import 'buy_slip.dart' show BuyFrom;
 import 'alerts.dart' show subjectWords;
 import 'approve.dart' show decideApprovalAt;
+import 'order_pay_words.dart' show laterIn;
 import 'words.dart' show clock, naira;
 
 /// Lagos keeps West Africa Time all year: UTC+1, no summer time.
@@ -71,8 +73,34 @@ String _day(String v) {
   return d == null ? v : '${d.day} ${_months[d.month - 1]} ${d.year}';
 }
 
+/// How a supplier's order among automatic reorders is paid: "Pay later: 14
+/// days, ₦620,000 left", "You pay once they accept".
+String reorderPays(TaskiemApprovalReorderOrdersItem o) {
+  final days = o.termsDays ?? 0;
+  if (o.pay == 'now') return 'You pay once they accept';
+  if (o.pay != 'later') return '';
+  final terms = [if (days > 0) days == 1 ? '1 day' : '$days days', if (o.leftKobo != null) '${naira(o.leftKobo!)} left'].join(', ');
+  return terms.isEmpty ? 'Pay later' : 'Pay later: $terms';
+}
+
+/// What became of one, once decided: "sent, paid in 14 days".
+String reorderStands(TaskiemApprovalReorderOrdersItem o, {required bool approved}) {
+  if (!approved) return 'not sent, ${naira(o.totalKobo)}';
+  final pays = o.pay == 'now' ? ', paid once they accept' : (o.pay == 'later' ? ', paid ${laterIn(o.termsDays).replaceFirst('later, ', '')}' : '');
+  return switch (o.status) {
+    'declined' => 'they declined it',
+    'cancelled' => 'cancelled',
+    null => 'going now$pays',
+    'drafted' => 'waits for a second person to send it',
+    _ => 'sent$pays',
+  };
+}
+
 class ApprovalChatCard extends StatefulWidget {
-  const ApprovalChatCard({super.key, required this.auth, required this.m, required this.now});
+  const ApprovalChatCard({super.key, required this.auth, required this.m, required this.now, this.onDone});
+
+  /// Decided here: read again, for what becomes of it (the orders sent).
+  final Future<void> Function()? onDone;
   final Auth auth;
   final TaskiemMessage m;
   final DateTime now;
@@ -85,6 +113,13 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
   /// Decided here: approved or rejected, until the chat is read again.
   String? _decided;
   String? _busy;
+  Timer? _later;
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    super.dispose();
+  }
 
   TaskiemApproval get _a => widget.m.approval!;
 
@@ -101,6 +136,8 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
       }
       await decideApprovalAt(widget.auth, a.runId, a.stepId, decision, passkey: passkey);
       if (mounted) setState(() => _decided = decision);
+      // Its orders go out in a moment: said once they have.
+      if (a.reorder != null && widget.onDone != null) _later = Timer(const Duration(seconds: 4), () => unawaited(widget.onDone!()));
     } on _NeedsMore {
       if (mounted) showTkToast(context, 'This needs a code from your authenticator app. Decide it on the web, in Approvals.', error: true);
     } on PasskeyCancelled {
@@ -114,8 +151,92 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
     }
   }
 
+  TkSlipAnswers get _answers => TkSlipAnswers([
+    slipAnswer(_busy == 'rejected' ? 'Rejecting…' : 'Reject', _busy == null ? () => unawaited(_decide('rejected')) : null, quiet: true),
+    slipAnswer(_busy == 'approved' ? 'Approving…' : 'Approve', _busy == null ? () => unawaited(_decide('approved')) : null),
+  ]);
+
+  /// Automatic reorders (business-links.md §16.13; drawn 28 December 2026):
+  /// each supplier's order and how it is paid, before it is approved; then
+  /// what became of each, a line each.
+  Widget _reorder(BuildContext context, TaskiemApprovalReorder r) {
+    final t = TkTheme.tokens(context);
+    final paper = TkPaperLook.of(context);
+    final a = _a;
+    final state = _decided ?? a.state;
+    final n = r.orders.length;
+    final when = r.when ?? a.workflow;
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    final missing = r.notListed ?? '';
+    final time = Text(clock(widget.m.createdAt), style: tkText(size: 11.5, lineHeight: 1.6, color: t.muted));
+    final List<Widget> body;
+    if (state == 'open') {
+      body = [
+        TkSlipLabel(n == 1 ? 'Approve this order?' : 'Approve these orders?', when),
+        TkSlipHead(figure: naira(r.totalKobo), line: 'Reorder from your suppliers · ${r.items} low ${r.items == 1 ? 'item' : 'items'}'),
+        for (final o in r.orders) ...[
+          const TkSlipRule(),
+          BuyFrom(name: o.business, line: [for (final l in o.lines) '${l.quantity} × ${l.name}'].join('\n'), kobo: o.totalKobo),
+          if (reorderPays(o) case final w when w.isNotEmpty) ...[const SizedBox(height: 3), TkSlipSmall(w, size: 14)],
+        ],
+        const TkSlipRule(),
+        if (missing.isNotEmpty) TkSlipSmall('No supplier for $missing', size: 14, ink: paper.warn),
+        if (a.soleApprover == true) const TkSlipSmall('Only you can approve', size: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [Expanded(child: a.expiresAt == null ? const SizedBox.shrink() : TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14)), const SizedBox(width: 10), time],
+        ),
+        _answers,
+        const SizedBox(height: 3),
+      ];
+    } else {
+      final approved = state == 'approved';
+      final stands = [
+        for (final o in r.orders) '${o.business}: ${reorderStands(o, approved: approved)}',
+        if (missing.isNotEmpty) 'No supplier for $missing',
+        if (state == 'closed') 'No longer waiting for you',
+      ];
+      body = [
+        TkSlipHead(
+          label: when,
+          figure: '$n ${n == 1 ? 'order' : 'orders'}, ${naira(r.totalKobo)}',
+          title: true,
+          beside: true,
+          end: switch (state) {
+            'approved' => TkStamp('Approved', lands: _decided != null),
+            'rejected' => TkStamp('Rejected', tone: TkStampTone.bad, lands: _decided != null),
+            _ => const TkStamp('Closed', tone: TkStampTone.quiet),
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 7, bottom: 4),
+          child: Semantics(
+            liveRegion: _decided != null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (i, l) in stands.indexed)
+                  i < stands.length - 1
+                      ? Text(l, style: quiet)
+                      : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: Text(l, style: quiet)), const SizedBox(width: 10), time]),
+              ],
+            ),
+          ),
+        ),
+      ];
+    }
+    return TkSlipFrame(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: TkSlipGrow(child: TkSlip(torn: true, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_a.reorder case final r? when r.orders.isNotEmpty) return _reorder(context, r);
     final t = TkTheme.tokens(context);
     final paper = TkPaperLook.of(context);
     final a = _a;
@@ -178,10 +299,7 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
                 if (lines.isNotEmpty) ...[const TkSlipRule(), ...lines],
                 if (facts.isNotEmpty) ...[const TkSlipRule(), ...facts],
                 if (done == null) ...[
-                  TkSlipAnswers([
-                    slipAnswer(_busy == 'rejected' ? 'Rejecting…' : 'Reject', _busy == null ? () => unawaited(_decide('rejected')) : null, quiet: true),
-                    slipAnswer(_busy == 'approved' ? 'Approving…' : 'Approve', _busy == null ? () => unawaited(_decide('approved')) : null),
-                  ]),
+                  _answers,
                   Align(alignment: Alignment.centerRight, child: time),
                   const SizedBox(height: 3),
                 ] else

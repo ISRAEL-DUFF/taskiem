@@ -53,6 +53,8 @@ String dateLabel(String? d) {
   'paid' => (label: 'Paid', tone: CardTone.lime),
   'overdue' => (label: 'Overdue', tone: CardTone.warn),
   'void' => (label: 'Void', tone: CardTone.plain),
+  // An order paid as soon as it is accepted: not a debt while it waits.
+  'awaiting_payment' => (label: 'Waiting for payment', tone: CardTone.warn),
   _ => (label: s.replaceAll('_', ' '), tone: CardTone.plain),
 };
 
@@ -107,7 +109,13 @@ String billState(Map<String, dynamic> b) {
   final paid = amount > 0 ? (paidKobo / amount).clamp(0.0, 1.0) : 0.0;
   return switch (billState(b)) {
     'sent' => (label: 'Paid', kobo: amount, sub: 'Waiting for ${_str(b['supplier_name'])} to confirm it', paid: 1.0),
-    'void' => (label: 'Cancelled', kobo: amount, sub: '${_str(b['supplier_name'])} cancelled this invoice', paid: paid),
+    'void' => (
+      label: 'Cancelled',
+      kobo: amount,
+      // An order's, not paid in time or cancelled before it was.
+      sub: _str(b['pay_by']).isNotEmpty ? 'The order was cancelled. Nobody owes anything.' : '${_str(b['supplier_name'])} cancelled this invoice',
+      paid: paid,
+    ),
     'paid' => (label: 'Paid in full', kobo: amount, sub: 'Nothing left to pay', paid: 1.0),
     _ => (label: 'To pay', kobo: _int(b['due_kobo']), sub: 'of ${naira(amount)} · ${naira(paidKobo)} paid', paid: paid),
   };

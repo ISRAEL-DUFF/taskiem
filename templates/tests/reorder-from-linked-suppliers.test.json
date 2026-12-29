@@ -29,7 +29,12 @@
                     "quantity": 10,
                     "price_kobo": 4500000
                   }
-                ]
+                ],
+                "total": "₦450,000",
+                "pay": "later",
+                "paid": "to pay in 14 days",
+                "terms_days": 14,
+                "left_kobo": 62000000
               },
               {
                 "business": "Mama Oil",
@@ -44,7 +49,10 @@
                     "quantity": 30,
                     "price_kobo": 3000000
                   }
-                ]
+                ],
+                "total": "₦900,000",
+                "pay": "now",
+                "paid": "to pay once they accept"
               }
             ]
           }
@@ -54,7 +62,10 @@
             "reference": "P-7QX4KD",
             "business": "Dangote Stores",
             "status": "sent",
-            "total_kobo": 45000000
+            "total_kobo": 45000000,
+            "total": "₦450,000",
+            "pay": "later",
+            "paid": "to pay in 14 days"
           }
         },
         "send[1].order": {
@@ -63,7 +74,8 @@
             "business": "Mama Oil",
             "status": "drafted",
             "total_kobo": 90000000,
-            "reason": "P-K2M9PA is above your limit"
+            "reason": "P-K2M9PA is above your limit",
+            "total": "₦900,000"
           }
         },
         "tell": {
@@ -95,7 +107,7 @@
             ]
           },
           "tell": {
-            "message": "Ordered: P-7QX4KD from Dangote Stores, P-K2M9PA from Mama Oil (waiting for a second person to send it)"
+            "message": "Sent 1 order: Dangote Stores ₦450,000, to pay in 14 days. Waiting for a second person to send: Mama Oil ₦900,000 (P-K2M9PA)."
           }
         }
       }
@@ -124,7 +136,12 @@
                     "quantity": 10,
                     "price_kobo": 4500000
                   }
-                ]
+                ],
+                "total": "₦450,000",
+                "pay": "later",
+                "paid": "to pay in 14 days",
+                "terms_days": 14,
+                "left_kobo": 62000000
               }
             ]
           }
@@ -151,7 +168,7 @@
         "status": "completed",
         "inputs": {
           "tell": {
-            "message": "Ordered: . Not ordered: Dangote Stores (Rice 50kg is not available now)"
+            "message": "Not sent: Dangote Stores (Rice 50kg is not available now)."
           }
         }
       }
@@ -180,7 +197,12 @@
                     "quantity": 10,
                     "price_kobo": 4500000
                   }
-                ]
+                ],
+                "total": "₦450,000",
+                "pay": "later",
+                "paid": "to pay in 14 days",
+                "terms_days": 14,
+                "left_kobo": 62000000
               }
             ]
           }

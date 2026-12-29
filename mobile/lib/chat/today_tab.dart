@@ -36,7 +36,7 @@ import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'bookings_page.dart' show addDays;
 import 'money_page.dart' show MoneyPage, hourWords, lagosDate;
 import 'order_pickers.dart' show refundKoboOf;
-import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
+import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage, refundWaits;
 import 'pages_page.dart' show pinnedPageRows;
 import 'team_pages.dart' show StaffPage, TasksPage;
 import 'transactions_page.dart' show MoneyTransactionsPage;
@@ -100,7 +100,7 @@ bool _sameLagosDay(String iso, DateTime now) {
   return (kobo: kobo, count: count);
 }
 
-bool _orderWaits(Map<String, dynamic> o) => const {'received', 'price_changed', 'refund_due'}.contains(o['status']);
+bool _orderWaits(Map<String, dynamic> o) => const {'received', 'price_changed'}.contains(o['status']) || refundWaits(o);
 
 /// home.ts ordersToday.
 ({int count, int waiting}) ordersToday(List<Map<String, dynamic>> orders, DateTime now) =>

@@ -324,7 +324,10 @@ func TestPurchaseQuestionInTheTaskiemChat(t *testing.T) {
 	if b := buttons(l); len(b) != 5 || b["Machines"] == "" || b["Another"] == "" || b["No label"] == "" {
 		t.Fatalf("the label, as buttons: %v", l)
 	}
-	if c := press(l, "Machines"); !strings.Contains(c["text"].(string), "*Generator*: Keep track of it · Machines.") || !strings.Contains(c["text"].(string), "Send it to them?") {
+	// What was saved is said on its own, the order a slip of its own
+	// (chat_order_slip.go).
+	if c := taskiemAll(t, buyer, map[string]any{"text": "Machines", "reply": buttons(l)["Machines"]}); len(c) != 2 || !strings.Contains(c[0]["text"].(string), "*Generator*: Keep track of it · Machines.") ||
+		!strings.Contains(c[1]["text"].(string), "Send it to them?") || c[1]["purchase"] == nil {
 		t.Fatalf("then the order: %v", c)
 	}
 	f.treated(t, "Generator", "track", "Machines")
@@ -452,7 +455,7 @@ func TestPurchaseQuestionOnTelegram(t *testing.T) {
 	if !strings.Contains(c.Text, "Keep track of it · Machines.") || !strings.Contains(c.Text, "Send it to them?") {
 		t.Fatalf("then the order: %+v", c)
 	}
-	if r := press(c, "Yes"); !strings.Contains(r.Text, "Sent P-") {
+	if r := press(c, "Send order"); !strings.Contains(r.Text, "Sent P-") {
 		t.Fatalf("sent: %+v", r)
 	}
 	if po := f.treated(t, "Singer heavy-duty sewing machine", "track", "Machines"); po["status"] != "sent" {

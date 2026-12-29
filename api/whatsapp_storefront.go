@@ -323,11 +323,18 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 			c.note = c.t("wa.shop.left_order", "ref", sh.Reference)
 			return s.waCommand(ctx, c)
 		}
-		ask := c.t("wa.shop.confirm_reminder")
+		remind, buttons := "wa.shop.confirm_reminder", shopButtons(c, sh.Action)
+		if pc := c.asksOrder(); pc != nil {
+			buttons = orderAskButtons(c, pc)
+			if pc.Choose {
+				remind = "wa.order.choose_reminder"
+			}
+		}
+		ask := c.t(remind)
 		if sh.Ask != "" {
 			ask = sh.Ask + "\n\n" + ask
 		}
-		return c.say(ctx, s, ask, shopButtons(c, sh.Action)...)
+		return c.say(ctx, s, ask, buttons...)
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err

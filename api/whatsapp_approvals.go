@@ -664,6 +664,10 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 				return err
 			}
 		}
+		reorder := reorderOf(v)
+		if m, ok := v.(map[string]any); ok && reorder != nil {
+			delete(m, reordersField) // said beside them as words (chat_approval_reorder.go)
+		}
 		lines := whatsapp.SummaryLines(v, func(env map[string]any) (any, error) { return s.Store.PII.OpenTx(ctx, tx, tenant.ID, env) }, 10)
 		notice := uuid.New()
 		tokens := map[string]string{}
@@ -693,6 +697,9 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 			text += "\n\n" + tr(l, "wa.approval.sole")
 		}
 		text += "\n\n" + tr(l, "wa.approval.expires", "time", exp.In(lagos()).Format("2 Jan 15:04"))
+		if reorder != nil {
+			text = wa.Prefix(tenant.Name) + reorderText(l, reorder, sole, exp)
+		}
 		summary := strings.Join(lines, "; ")
 		if summary == "" {
 			summary = "No details."

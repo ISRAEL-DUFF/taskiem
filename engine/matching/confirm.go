@@ -103,6 +103,11 @@ func MatchedTx(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID) error 
 	return matched(ctx, tx, tenant, entryID, time.Now())
 }
 
+// DecidedTx marks an entry decided: all of it is counted.
+func DecidedTx(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID) error {
+	return matched(ctx, tx, tenant, entryID, time.Now())
+}
+
 // matched marks an entry decided: its open suggestions close.
 func matched(ctx context.Context, tx pgx.Tx, tenant, entryID uuid.UUID, now time.Time) error {
 	if _, err := tx.Exec(ctx, `UPDATE money_suggestions SET status = 'closed', decided_at = $3 WHERE tenant_id = $1 AND entry_id = $2 AND status = 'open'`,

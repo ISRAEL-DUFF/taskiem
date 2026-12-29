@@ -157,6 +157,8 @@ for (const [size, viewport] of [
     expect(sent.find((x) => x.path.endsWith("/order"))?.body).toEqual({
       lines: [{ seller_item_id: "p1", quantity: 3, treatment: "stock", stock_item_id: "si1" }],
       note: "Before Friday, please",
+      // Pay now comes first (docs/spec/business-links.md).
+      pay: "now",
     });
     expect(sent.some((x) => x.path === "/v1/stock/purchases/u2/send")).toBe(true);
 
@@ -332,7 +334,7 @@ test("a supplier added from the link once, with no phone number, a retry that do
   expect(sent.find((x) => x.path === "/v1/stock/suppliers")?.body).toEqual({ name, link_id: link });
 });
 
-test("a buyer that keeps no stock yet is told first, and starts keeping it from the order", async ({ browser }) => {
+test("a buyer that keeps no stock orders all the same; to add to stock, it starts keeping it from the order", async ({ browser }) => {
   test.setTimeout(120_000);
   const { buyer, link, name } = await linked(browser, { width: 360, height: 780 });
   const sent = await trade(buyer, link, name);
@@ -348,15 +350,19 @@ test("a buyer that keeps no stock yet is told first, and starts keeping it from 
   await buyer.goto(`/chat?with=${link}`);
   const order = buyer.getByTestId("order-sheet");
   await openOrder(buyer);
-  // Told on opening, before anything is picked.
   const first = order.getByTestId("order-stock-off");
-  await expect(first).toContainText("First, keep your stock on Taskiem");
-  await expect(first).toContainText(`What you order from ${name} is added to your stock when it comes`);
-  await axeBoth(buyer, "the order sheet, no stock kept yet");
   await order.getByRole("button", { name: "One more Rice, 50kg bag" }).click();
   await order.getByRole("button", { name: "One more Rice, 50kg bag" }).click();
   await order.getByRole("button", { name: "Review order" }).click();
-  await expect(order).toContainText("Start keeping your stock on Taskiem to place the order.");
+  // Only recorded, nothing stops it; added to stock, stock is kept first.
+  await order.getByText("Just record it").click();
+  await expect(order.getByRole("button", { name: "Place order" })).toBeEnabled();
+  await expect(first).toHaveCount(0);
+  await order.getByText("Add to stock").click();
+  await expect(first).toContainText("First, keep your stock on Taskiem");
+  await expect(first).toContainText(`What you add to stock from ${name} is counted in when it comes`);
+  await expect(order).toContainText("Start keeping your stock on Taskiem to add to it.");
+  await axeBoth(buyer, "the order sheet, no stock kept yet");
   await expect(order.getByRole("button", { name: "Place order" })).toBeDisabled();
   await order.getByRole("button", { name: "Start keeping my stock" }).click();
   await expect(first).toHaveCount(0);

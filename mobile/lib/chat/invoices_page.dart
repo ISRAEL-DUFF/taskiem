@@ -225,7 +225,7 @@ String fmtTime(String iso) {
 /// grey (null).
 ({Color fill, Color ink})? invoiceAccent(TkLook look, String status) => switch (status) {
   'overdue' => (fill: look.red, ink: look.redInk),
-  'part_paid' => (fill: look.orange, ink: look.orangeInk),
+  'part_paid' || 'awaiting_payment' => (fill: look.orange, ink: look.orangeInk),
   'sent' || 'recorded' => (fill: look.blue, ink: look.blueInk),
   'paid' => (fill: look.lime, ink: look.limeInk),
   _ => null,
@@ -233,7 +233,7 @@ String fmtTime(String iso) {
 
 CardTone _tone(String status) => switch (status) {
   'paid' => CardTone.lime,
-  'overdue' || 'part_paid' => CardTone.warn,
+  'overdue' || 'part_paid' || 'awaiting_payment' => CardTone.warn,
   _ => CardTone.plain,
 };
 
@@ -409,11 +409,11 @@ class _InvoicesPageState extends State<_InvoicesPageOpen> with Polling {
         ? [('', list ?? const <Map<String, dynamic>>[])]
         : [
             ('Overdue', list.where((x) => x['status'] == 'overdue').toList()),
-            ('Waiting for payment', list.where((x) => const {'sent', 'part_paid', 'recorded'}.contains(x['status'])).toList()),
+            ('Waiting for payment', list.where((x) => const {'sent', 'part_paid', 'recorded', 'awaiting_payment'}.contains(x['status'])).toList()),
             ('Drafts', list.where((x) => x['status'] == 'draft').toList()),
             ('Paid', list.where((x) => x['status'] == 'paid').toList()),
             ('Void', list.where((x) => x['status'] == 'void').toList()),
-            ('Other', list.where((x) => !const {'overdue', 'sent', 'part_paid', 'recorded', 'draft', 'paid', 'void'}.contains(x['status'])).toList()),
+            ('Other', list.where((x) => !const {'overdue', 'sent', 'part_paid', 'recorded', 'awaiting_payment', 'draft', 'paid', 'void'}.contains(x['status'])).toList()),
           ];
     return TkPageScreen(
       title: 'Invoices',

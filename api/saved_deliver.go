@@ -100,7 +100,7 @@ func (s *Server) waDeliverToSaved(ctx context.Context, c *chat, text string) (bo
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
 		}
-		said = c.t("wa.order.sent", "reference", sent.Reference, "supplier", whatsapp.SafeText(sent.Supplier)) + "\n" + said
+		said = c.orderSentWords(sent) + "\n" + said
 	}
 	return true, c.say(ctx, s, said)
 }

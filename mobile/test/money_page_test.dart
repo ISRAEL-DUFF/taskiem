@@ -723,6 +723,64 @@ void main() {
       drive: settle,
     );
   });
+
+  testWidgets('See the figures: only the hours with money, a small table on a sheet; a day with none says so, with no chart', (t) async {
+    const at = {8: (1250000, 0, 2), 9: (4500000, 500000, 5), 10: (0, 1850000, 1), 12: (12640000, 320000, 6)};
+    Map<String, dynamic> day(bool some, {int by = 1}) => {
+      ..._summary,
+      'in_settled_kobo': some ? 18390000 * by : 0,
+      'out_settled_kobo': some ? 2670000 * by : 0,
+      'buckets': [
+        for (var h = 0; h < 24; h++)
+          {
+            'from': DateTime.utc(2026, 11, 11, 23 + h).toIso8601String(),
+            'in_settled_kobo': some ? (at[h]?.$1 ?? 0) * by : 0,
+            'out_settled_kobo': some ? (at[h]?.$2 ?? 0) * by : 0,
+            'payments': some ? at[h]?.$3 ?? 0 : 0,
+          },
+      ],
+    };
+    Future<void> see(Map<String, dynamic> s) async {
+      await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), gets: {'/v1/money/summary': s}, height: 844);
+      await settle(t);
+    }
+
+    await see(day(false));
+    expect(find.text('No money in or out yet today'), findsOneWidget);
+    expect(find.byType(MoneyBars), findsNothing);
+    expect(find.text('See the figures'), findsNothing);
+
+    await see(day(true));
+    await t.ensureVisible(find.text('See the figures'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('See the figures'));
+    await t.pumpAndSettle();
+    expect(find.text('Noon – 1 pm'), findsOneWidget);
+    expect(find.text('9 am – 10 am'), findsOneWidget);
+    expect(find.text('11 am – noon'), findsNothing, reason: 'nothing moved');
+    expect(t.getTopLeft(find.text('Noon – 1 pm')).dy, lessThan(t.getTopLeft(find.text('9 am – 10 am')).dy), reason: 'the newest first');
+    expect(find.bySemanticsLabel(RegExp('^9 am to 10 am, 5 payments: in ₦45,000, out ₦5,000')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Total: in ₦183,900, out ₦26,700')), findsOneWidget);
+    expect(find.text('No money moved in the other 10 hours so far.'), findsOneWidget);
+    await looks(t, 'money-figures');
+
+    // Billions: whole, under the hour.
+    await see(day(true, by: 90000));
+    await t.ensureVisible(find.text('See the figures'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('See the figures'));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(MoneyFigures), matching: find.textContaining('In ₦16,551,000,000', findRichText: true)), findsOneWidget);
+    await looks(t, 'money-figures-large');
+    expect(t.takeException(), isNull);
+  });
+
+  test('the quiet hours in words', () {
+    Map<String, dynamic> b(int h, int kobo) => {'from': DateTime.utc(2026, 11, 12, h).toIso8601String(), 'in_settled_kobo': kobo, 'out_settled_kobo': 0, 'payments': kobo > 0 ? 1 : 0};
+    expect(quietWords([b(9, 100), b(10, 0), b(11, 0), b(14, 0)], 'hour', _now), 'No money moved in the other 2 hours so far.');
+    expect(quietWords([b(9, 100), b(10, 0)], 'day', _now), 'No money moved in the other day.');
+    expect(quietWords([b(9, 100)], 'hour', _now), '');
+  });
 }
 
 Future<void> settle(WidgetTester t) async {

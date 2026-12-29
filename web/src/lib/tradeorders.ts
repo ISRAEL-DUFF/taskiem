@@ -5,8 +5,9 @@
 
 import { answersDelivery, type Purchase } from "./purchases";
 import type { SaidLine } from "./ridervoice";
+import { byWords, draftPays, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 
-export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
+export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "awaiting_payment" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
 /** The order is a delivery for the linked business, by a rider that is a
  * business on Taskiem (docs/spec/chat-riders.md): where to pick up, the
@@ -50,6 +51,9 @@ export interface TradeLine {
 }
 
 export interface TradeOrder {
+  /** False: the buyer trades with us without a connection (one order read
+   * by itself says so). */
+  connected?: boolean;
   /** The storefront order's: a linked order is on the Orders page with
    * every order, under order_reference (the buyer's reference unless
    * another order had it). */
@@ -92,6 +96,15 @@ export interface TradeOrder {
   short_agreed_at?: string;
   invoice_id?: string;
   invoice_at: "accepted" | "delivered";
+  /** Paid right after we accept (absent: paid later, on our terms). */
+  pay?: OrderPay;
+  /** Paid later: on what terms, how far it is over their limit, and what
+   * goes back for what did not come. */
+  later?: OrderLater;
+  /** The place it is at accepts every order by itself; and why this one
+   * still waits for us. */
+  place_accepts?: boolean;
+  waits?: OrderWaits;
   /** Its orders are accepted by themselves when they arrive priced. */
   auto_accept: boolean;
   /** We drafted it for the buyer: proposed until it confirms. */
@@ -111,8 +124,9 @@ export interface TradeOrder {
 
 type Tone = "ok" | "warn" | "info" | "muted" | "danger";
 
-/** An order's status in a word or two, with its tone, as either side says it. */
-export function tradeStatus(s: TradeStatus): { label: string; tone: Tone } {
+/** An order's status in a word or two, with its tone, as either side says it;
+ * paid: one the buyer pays for right after it is accepted, once paid. */
+export function tradeStatus(s: TradeStatus, paid = false): { label: string; tone: Tone } {
   switch (s) {
     case "proposed":
       return { label: "Waiting for them", tone: "info" };
@@ -121,7 +135,9 @@ export function tradeStatus(s: TradeStatus): { label: string; tone: Tone } {
     case "changed":
       return { label: "Change asked", tone: "info" };
     case "accepted":
-      return { label: "Accepted", tone: "info" };
+      return paid ? { label: "Paid", tone: "ok" } : { label: "Accepted", tone: "info" };
+    case "awaiting_payment":
+      return { label: "Waiting for payment", tone: "warn" };
     case "ready":
       return { label: "Ready", tone: "info" };
     case "dispatched":
@@ -140,6 +156,7 @@ export function tradeStatus(s: TradeStatus): { label: string; tone: Tone } {
 /** The steps the seller may take on an order in its status. */
 export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "short_at" | "short_agreed_at">) {
   const live = o.status === "accepted" || o.status === "ready" || o.status === "dispatched" || o.status === "arrived";
+  const unpaid = o.status === "awaiting_payment";
   return {
     accept: o.status === "received",
     change: o.status === "received" || o.status === "changed",
@@ -147,7 +164,7 @@ export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "
     ready: o.status === "accepted",
     dispatched: o.status === "accepted" || o.status === "ready",
     delivered: live,
-    cancel: live || o.status === "proposed",
+    cancel: live || unpaid || o.status === "proposed",
     keep: live && !!o.cancel_asked_at,
     agree: o.status === "delivered" && !!o.short_at && !o.short_agreed_at,
   };
@@ -155,17 +172,38 @@ export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "
 
 /** What still needs the seller, in words; empty when nothing does. */
 export function sellerAsk(o: TradeOrder): string {
-  if (o.status === "received") return "Accept it, change it, or decline it.";
-  if (o.cancel_asked_at) return `${o.buyer_name} asks to cancel it. Cancel it, or keep it.`;
-  if (o.status === "delivered" && o.short_at && !o.short_agreed_at) return `${o.buyer_name} says not all of it came. Agree their count, or talk to them.`;
+  // To be paid later by a business we do not let: what accepting it means.
+  if (o.status === "received" && o.later?.not_given)
+    return "You have not let them pay later. Accept it and they get the goods first, then pay you. Or change it, or decline it.";
+  if (o.status === "received")
+    // Past their limit: its own note says why it waits.
+    return `${o.waits && !o.over_limit_at ? `It waits for you: ${waitsWords(o.waits, true)}. ` : ""}Accept it, change it, or decline it.`;
+  // Their count first, where money for what did not come went already.
+  const count = o.status === "delivered" && !!o.short_at && !o.short_agreed_at;
+  const back = refundOf(o);
+  if (back && !count) return `${refundLine(back, true, o.buyer_name)}.`;
+  if (o.pay?.unpaid) return `${o.buyer_name} did not pay in time, so it cancelled itself. Nobody owes anything.`;
+  if (o.status === "awaiting_payment")
+    return `Prepare it once ${o.buyer_name} pays.${o.pay?.by ? ` They have until ${byWords(o.pay.by)}, or it cancels itself.` : ""}`;
+  if (o.cancel_asked_at)
+    return o.pay?.paid_at
+      ? `${o.buyer_name} asks to cancel it, and has paid. Cancel it and the money goes back to them, or keep it.`
+      : `${o.buyer_name} asks to cancel it. Cancel it, or keep it.`;
+  if (count) return `${o.buyer_name} says not all of it came. Agree their count, or talk to them.`;
   if (o.status === "changed") return `Waiting for ${o.buyer_name} to accept your change.`;
   if (o.status === "proposed") return `You drafted it for ${o.buyer_name}: waiting for them to confirm it.`;
   return "";
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at">): string {
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways"> & { status?: string }): string {
   if (!p.link_id) return "";
+  // Written, and not sent: how it is paid once it is.
+  if (p.status === "drafted" && !p.seller_status) return draftPays(p.pay_ways);
+  const back = refundOf(p);
+  if (back) return `${refundLine(back, false, p.supplier)}.`;
+  if (p.pay?.unpaid) return "It was not paid in time, so it cancelled itself. Nobody owes anything.";
+  if (orderToBePaid(p)) return `${p.supplier} accepted it. Pay by ${byWords(p.pay?.by ?? "")}, or it cancels itself.`;
   switch (p.seller_status) {
     case undefined:
     case null:
@@ -177,7 +215,8 @@ export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "lin
     case "changed":
       return `${p.supplier} asks to change it.`;
     case "accepted":
-      return p.cancel_asked_at ? `You asked ${p.supplier} to cancel it.` : `${p.supplier} accepted it.`;
+    case "awaiting_payment":
+      return p.cancel_asked_at ? `You asked ${p.supplier} to cancel it.` : p.pay?.paid_at ? `You paid, and ${p.supplier} is preparing it.` : `${p.supplier} accepted it.`;
     case "ready":
       return `${p.supplier} has it ready.`;
     case "dispatched":

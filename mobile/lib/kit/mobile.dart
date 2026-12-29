@@ -889,6 +889,31 @@ class TkPanel extends StatelessWidget {
   }
 }
 
+/// What a [TkListRow] says in exactly two lines, the same on every row of a
+/// list (docs/spec/mobile-app-look.md, "Two lines a row"): the title with
+/// the amount at its end, then how it stands in coloured words, a few facts,
+/// and when at the end. What is not said here is on what the row opens.
+class TkTwoLines {
+  const TkTwoLines({this.state = '', this.tone = CardTone.plain, this.line = '', this.end = '', this.rated = '', this.cut = false});
+
+  /// How it stands, first and in [tone]'s colour (Waiting, Partly paid);
+  /// lime is the accent, plain grey.
+  final String state;
+  final CardTone tone;
+
+  /// The facts, joined by " · ", the most telling first: the last are left
+  /// out whole where there is no room; with [cut] the line ends in "…"
+  /// instead (a rider's areas).
+  final String line;
+  final bool cut;
+
+  /// At the end of the second line: when, or what is left.
+  final String end;
+
+  /// Their rating, a star before it, right after the title.
+  final String rated;
+}
+
 /// A compact row: its round tile (letters or an icon), the title and one
 /// line under it, each on one line; the amount and the status at its end.
 class TkListRow extends StatelessWidget {
@@ -946,7 +971,13 @@ class TkListRow extends StatelessWidget {
     this.iconColor,
     this.waits = false,
     this.stateUp = false,
+    this.two,
   });
+
+  /// Exactly two lines, in place of [sub], [status] and [amountSub]. Large
+  /// text, or an amount that would take most of the row, runs onto more
+  /// lines with nothing cut.
+  final TkTwoLines? two;
 
   /// The open look: [status] on the title's own line, so the line under it
   /// has the row's whole width (Saved's Checked).
@@ -1114,6 +1145,88 @@ class TkListRow extends StatelessWidget {
   final VoidCallback? alsoTaps;
   final String? semanticsLabel;
 
+  /// The same row with [two]'s words wrapped, for large text.
+  TkListRow _wrapped(TkTwoLines w, TkLook look) => TkListRow(
+    title: title,
+    titleLines: titleLines ?? 3,
+    sub: [if (w.rated.isNotEmpty) 'Rated ${w.rated}', if (w.line.isNotEmpty) w.line].join(' · '),
+    subLines: 12,
+    letters: letters,
+    icon: icon,
+    tone: tone,
+    face: face,
+    leading: leading,
+    amount: amount,
+    amountKobo: amountKobo,
+    amountStruck: amountStruck,
+    amountSub: w.end.isEmpty ? null : w.end,
+    status: w.state.isEmpty ? null : w.state,
+    statusAccent: w.tone == CardTone.lime ? (fill: look.lime, ink: look.accent) : null,
+    statusTone: w.tone,
+    waiting: waiting,
+    trailing: trailing,
+    chevron: chevron,
+    merge: merge,
+    under: under,
+    underGap: underGap,
+    foot: foot,
+    semanticsLabel: semanticsLabel,
+    onTap: onTap,
+    alsoTaps: alsoTaps,
+  );
+
+  /// [two]'s lines at the usual text size: a title or a line too long gives
+  /// way to what is at its end.
+  Widget _lines(BuildContext context, TkTwoLines w, String? figure, TextStyle figureStyle) {
+    final t = TkTheme.tokens(context);
+    final look = TkLook.of(context);
+    final small = tkText(size: 14, lineHeight: 1.35, color: t.muted);
+    final ink = switch (w.tone) {
+      CardTone.danger => look.redInk,
+      CardTone.warn => look.orangeInk,
+      CardTone.lime => look.accent,
+      CardTone.blue => look.blueInk,
+      CardTone.plain => t.muted,
+    };
+    Widget pair(Widget words, String? end, TextStyle style) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(child: words),
+        if ((end ?? '').isNotEmpty) ...[const SizedBox(width: 12), Text(end!, maxLines: 1, softWrap: false, style: style)],
+      ],
+    );
+    final name = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 16.5, weight: 500, lineHeight: 1.3, color: t.text));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        pair(
+          w.rated.isEmpty
+              ? name
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Flexible(child: name),
+                    const SizedBox(width: 8),
+                    ExcludeSemantics(
+                      // It has no baseline, so it is set from the line's top.
+                      child: Padding(padding: const EdgeInsets.only(top: 4), child: TkIcon('b-star', size: 13, fill: true, color: t.star)),
+                    ),
+                    const SizedBox(width: 3),
+                    Text(w.rated, semanticsLabel: 'Rated ${w.rated} of 5', style: small),
+                  ],
+                ),
+          figure,
+          figureStyle,
+        ),
+        const SizedBox(height: 2),
+        pair(_MoneyLine(state: w.state.isEmpty ? null : w.state, stateStyle: tkText(size: 14, weight: 500, lineHeight: 1.35, color: ink), line: w.line, cut: w.cut, style: small), w.end, small),
+        if (under != null) Padding(padding: EdgeInsets.only(top: underGap), child: under!),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
@@ -1166,6 +1279,8 @@ class TkListRow extends StatelessWidget {
       decorationColor: t.muted,
     );
     final whole = amountKobo == null ? amount : naira(amountKobo!);
+    final asTwo = two != null && MediaQuery.textScalerOf(context).scale(10) <= 12 && (whole == null || tkAmountFits(context, whole, amountStyle, share: 0.55));
+    if (two != null && !asTwo) return _wrapped(two!, look);
     final shown = amountKobo != null && summary && (TkShortFigures.of(context) || !tkAmountFits(context, whole!, amountStyle))
         ? nairaShort(amountKobo!)
         : whole;
@@ -1245,7 +1360,7 @@ class TkListRow extends StatelessWidget {
           ),
         );
     final Widget Function(Widget) wrap = merge ? (c) => MergeSemantics(child: c) : (c) => Semantics(container: true, explicitChildNodes: true, child: c);
-    final said = [
+    final said = asTwo ? [Expanded(child: _lines(context, two!, whole, amountStyle))] : [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1416,10 +1531,14 @@ class TkListRow extends StatelessWidget {
 }
 
 /// One movement of money, as a bank app's list draws it (docs/spec/
-/// mobile-app-look.md, "Money pages"): a round icon tinted by which way it
-/// went (green in, grey out), who or what, its line (type · time), the
-/// signed amount at the end, money in green, always whole; its state only
-/// when it is not plain success (Pending, Failed, To match), amber or red.
+/// mobile-app-look.md, "Money pages"): which way it went as an icon (green
+/// in, grey out), and two lines, the same on every row (the founder, 27
+/// December 2026): who or what with the signed amount at its end, then what
+/// it was for with the time at its end. Long words end in "…": the
+/// movement's own page has them whole. The amount is always whole, money in
+/// green, one that failed grey; its state only when it is not plain success
+/// (Pending, Failed, To match), amber or red, before what it was for. Large
+/// text runs onto more lines, nothing cut.
 class TkMoneyRow extends StatelessWidget {
   const TkMoneyRow({
     super.key,
@@ -1436,10 +1555,13 @@ class TkMoneyRow extends StatelessWidget {
     this.when,
   });
 
-  /// When it moved, where [sub] starts with it: under the amount in the open
-  /// look, so the line says only what it was.
+  /// When it moved, where [sub] starts with it: at the end of the second
+  /// line, so the line says only what it was.
   final String? when;
   final String title;
+
+  /// Its line, the parts joined by " · ", the most telling first: the last
+  /// are left out whole where there is no room, none cut short.
   final String sub;
 
   /// Signed, whole ("+₦25,000", "−₦3,456").
@@ -1464,7 +1586,8 @@ class TkMoneyRow extends StatelessWidget {
     final look = TkLook.of(context);
     final open = TkOpen.on(context);
     final ink = into && green ? look.accent : t.text;
-    final amountStyle = tkText(size: 16, weight: 600, color: ink).copyWith(fontFeatures: tkTabular);
+    final failed = statusTone == CardTone.danger && status != null;
+    final amountStyle = tkText(size: 16, weight: 600, color: failed ? t.muted : ink).copyWith(fontFeatures: tkTabular);
     final small = tkText(size: 14, lineHeight: 1.35, color: t.muted);
     final titleStyle = tkText(size: open ? 16.5 : 16, weight: 500, lineHeight: 1.3, color: t.text);
     // In the open look, what is at the end leaves the name's longest word
@@ -1476,10 +1599,33 @@ class TkMoneyRow extends StatelessWidget {
     // Beside a long amount there is no room under it, and a long when would
     // take the name's: the line keeps it.
     final at = open && !below && when != null && tkAmountFits(context, when!, small) && besides(math.max(amountWide, tkWordsWide(context, when!, small))) ? when : null;
-    final line = at != null && sub.startsWith('$at · ') ? sub.substring(at.length + 3) : sub;
-    final state = status == null
-        ? null
-        : Text(status!, maxLines: 1, style: tkText(size: 13, weight: 500, color: statusTone == CardTone.danger ? look.redInk : (statusTone == CardTone.plain ? t.muted : look.orangeInk)));
+    String without(String? w) => w != null && sub.startsWith('$w · ') ? sub.substring(w.length + 3) : (w == sub ? '' : sub);
+    final line = without(at);
+    final stateInk = statusTone == CardTone.danger ? look.redInk : (statusTone == CardTone.plain ? t.muted : look.orangeInk);
+    final state = status == null ? null : Text(status!, maxLines: 1, style: tkText(size: 13, weight: 500, color: stateInk));
+    final mark = ExcludeSemantics(
+      child: open
+          ? SizedBox(width: 28, height: 28, child: Center(child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 26, stroke: 1.7, duo: true, color: into ? look.accent : t.muted)))
+          : Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(color: into ? look.chipOn : look.soft, shape: BoxShape.circle),
+              alignment: Alignment.center,
+              child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 20, stroke: 2, color: into ? look.accent : look.icon),
+            ),
+    );
+    // Two lines at the usual text size, unless the amount alone would take
+    // most of the row (billions, with kobo).
+    final two = MediaQuery.textScalerOf(context).scale(10) <= 12 && tkAmountFits(context, amount, amountStyle, share: 0.55);
+    Widget pair(Widget words, String end, TextStyle style) => Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(child: words),
+        const SizedBox(width: 12),
+        Text(end, maxLines: 1, softWrap: false, style: style),
+      ],
+    );
     final figure = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: amountStyle));
     return MergeSemantics(
       child: Semantics(
@@ -1489,27 +1635,28 @@ class TkMoneyRow extends StatelessWidget {
           onTap: onTap,
           scale: 0.985,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: open ? 15 : 12),
+            padding: EdgeInsets.symmetric(horizontal: 4, vertical: two ? (open ? 14 : 11) : (open ? 15 : 12)),
             child: Row(
               children: [
-                ExcludeSemantics(
-                  child: open
-                      ? SizedBox(width: 28, height: 28, child: Center(child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 26, stroke: 1.7, duo: true, color: into ? look.accent : t.muted)))
-                      : Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(color: into ? look.chipOn : look.soft, shape: BoxShape.circle),
-                    alignment: Alignment.center,
-                    child: TkIcon(icon ?? (into ? 'b-money-in' : 'b-money-out'), size: 20, stroke: 2, color: into ? look.accent : look.icon),
-                  ),
-                ),
+                mark,
                 SizedBox(width: open ? 16 : 14),
+                if (two)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        pair(Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: titleStyle), amount, amountStyle),
+                        const SizedBox(height: 2),
+                        pair(_MoneyLine(state: status, stateStyle: tkText(size: 14, weight: 500, lineHeight: 1.35, color: stateInk), line: without(when), style: small), when ?? '', small),
+                      ],
+                    ),
+                  )
+                else
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Whole, in as many lines as they need, never cut with
-                      // "…" (the review, 22 December 2026).
+                      // Large text: whole, in as many lines as it needs.
                       Text(title, maxLines: 4, style: titleStyle),
                       Text(line, maxLines: 4, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: t.muted)),
                       if (below) ...[
@@ -1519,7 +1666,7 @@ class TkMoneyRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!below) ...[
+                if (!two && !below) ...[
                   const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
@@ -1533,6 +1680,42 @@ class TkMoneyRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A row's second line ([TkMoneyRow], [TkTwoLines]): its [state], then as
+/// many of the parts of [line] (joined by " · ") as there is room for,
+/// whole; the first, alone too long, ends in "…".
+class _MoneyLine extends StatelessWidget {
+  const _MoneyLine({required this.state, required this.stateStyle, required this.line, required this.style, this.cut = false});
+
+  /// Every part kept, the line's end giving way with "…".
+  final bool cut;
+  final String? state;
+  final TextStyle stateStyle;
+  final String line;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final first = state == null ? 0.0 : tkWordsWide(context, '$state · ', stateStyle);
+      var parts = line.isEmpty ? <String>[] : line.split(' · ');
+      while (!cut && parts.length > 1 && first + tkWordsWide(context, parts.join(' · '), style) > box.maxWidth) {
+        parts = parts.sublist(0, parts.length - 1);
+      }
+      return Text.rich(
+        TextSpan(
+          children: [
+            if (state != null) TextSpan(text: parts.isEmpty ? state : '$state · ', style: stateStyle),
+            TextSpan(text: parts.join(' · ')),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    },
+  );
 }
 
 /// About how wide what stands at a row's end is ([TkListRow.trailing]), at

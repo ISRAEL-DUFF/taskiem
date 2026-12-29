@@ -14,6 +14,7 @@ import 'package:flutter/widgets.dart';
 import '../app/auth.dart';
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../theme/theme.dart';
 import 'attachments.dart' show PickedFile;
 
@@ -142,7 +143,7 @@ class NotSentMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      Semantics(label: 'Not sent', child: Text('!', style: tkText(size: 11, weight: 700, lineHeight: 16 / 11, color: TkTheme.tokens(context).danger)));
+      Semantics(label: 'Not sent', child: Text('!', style: tkText(size: 11, weight: 700, lineHeight: 16 / 11, color: TkPhotoInk.danger(context))));
 }
 
 /// A message that did not go, with Retry and Delete under it.

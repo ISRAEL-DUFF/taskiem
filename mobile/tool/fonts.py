@@ -10,7 +10,7 @@ Run from the repository root after `pnpm install`, with fontTools and brotli
 (a tool only; nothing of it ships):
 
     python3 mobile/tool/fonts.py
-    python3 mobile/tool/fonts.py path/to/@fontsource-variable/geologica
+    python3 mobile/tool/fonts.py path/to/@fontsource-variable/dm-sans
 """
 
 import glob
@@ -24,25 +24,25 @@ SUBSETS = ["latin", "latin-ext", "vietnamese", "greek", "greek-ext", "cyrillic",
 OUT = "mobile/assets/fonts"
 
 
-# Geologica (the open look's titles and figures), as the web does not use it:
-# unpack `npm pack @fontsource-variable/geologica@5.3.1` beside the
-# repository's own node_modules, or pass its folder as the first argument.
-GEOLOGICA = ["latin", "latin-ext", "vietnamese"]
+# DM Sans (the open look's titles and counts), as the web does not use it:
+# unpack `npm pack @fontsource-variable/dm-sans@6.0.1` and pass its folder as
+# the first argument.
+DM_SANS = ["latin", "latin-ext"]
 
 
-def geologica(src: str) -> None:
-    for s in GEOLOGICA:
-        f = TTFont(os.path.join(src, "files", f"geologica-{s}-wght-normal.woff2"))
+def dm_sans(src: str) -> None:
+    for s in DM_SANS:
+        f = TTFont(os.path.join(src, "files", f"dm-sans-{s}-wght-normal.woff2"))
         f.flavor = None
-        f.save(os.path.join(OUT, f"Geologica-{s}.ttf"))
-    with open(os.path.join(src, "LICENSE"), encoding="utf-8") as r, open(os.path.join(OUT, "LICENSE-Geologica-OFL.txt"), "w", encoding="utf-8") as w:
+        f.save(os.path.join(OUT, f"DMSans-{s}.ttf"))
+    with open(os.path.join(src, "LICENSE"), encoding="utf-8") as r, open(os.path.join(OUT, "LICENSE-DMSans-OFL.txt"), "w", encoding="utf-8") as w:
         w.write(r.read())
-    print("wrote", len(GEOLOGICA), "fonts from", src)
+    print("wrote", len(DM_SANS), "fonts from", src)
 
 
 def main() -> int:
     if len(sys.argv) > 1:
-        geologica(sys.argv[1])
+        dm_sans(sys.argv[1])
         return 0
     if len(SRC) != 1:
         print("fonts.py: expected one @fontsource-variable/inter in node_modules, found", SRC, file=sys.stderr)

@@ -6,6 +6,8 @@ export interface Ask {
   title: string;
   body?: string;
   ok: string;
+  /** What not agreeing says (else Cancel). */
+  cancel?: string;
   danger?: boolean;
 }
 
@@ -35,7 +37,7 @@ export function useConfirm(): {
       {ask.body && <p>{ask.body}</p>}
       <div className="row-actions">
         <button type="button" autoFocus onClick={() => close(false)}>
-          Cancel
+          {ask.cancel ?? "Cancel"}
         </button>
         <button
           type="button"

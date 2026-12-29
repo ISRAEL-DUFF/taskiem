@@ -59,6 +59,7 @@ import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersP
 import '../api/api.g.dart' show AskOrderDraftRequest, OrderDraft;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords;
 import 'groups.dart' show askSure, pickAction;
+import 'order_pay_words.dart' show orderToBePaid;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -80,6 +81,8 @@ bool purchaseWaiting(Map<String, dynamic> p) =>
     p['status'] == 'drafted' ||
     p['seller_status'] == 'proposed' ||
     p['seller_status'] == 'changed' ||
+    // Accepted, and to be paid now.
+    orderToBePaid(p) ||
     (p['seller_status'] == 'delivered' && _str(p['short_at']).isEmpty && p['status'] != 'received' && p['status'] != 'cancelled');
 
 /// Done ones (delivered, received, cancelled, declined) are not shown in

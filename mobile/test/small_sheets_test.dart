@@ -47,7 +47,7 @@ void main() {
 
   testWidgets('an answer: its amount on top, a row for each name', (t) async {
     var chat = 0;
-    await open(t, (c, a) => unawaited(showActionAnswer(c, a, 'Who owes you', [says('2 customer(s) owe you ₦61,500:\n1. Tola: ₦55,000\n2. Bisi: ₦6,500')], onOpenChat: () => chat++)));
+    await open(t, (c, a) => unawaited(showActionAnswer(c, a, 'Debtors', [says('2 customer(s) owe you ₦61,500:\n1. Tola: ₦55,000\n2. Bisi: ₦6,500')], onOpenChat: () => chat++)));
     expect(find.text('2 customers owe you'), findsOneWidget);
     expect(find.text('₦61,500'), findsOneWidget);
     expect(find.text('Tola'), findsOneWidget);

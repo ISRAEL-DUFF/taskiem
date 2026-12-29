@@ -2,6 +2,7 @@ import { atClock, DUE_TIME_FIRST } from "../lib/due";
 import { voiceAboutPath } from "../lib/voice";
 import { Fragment, useCallback, useState } from "react";
 import { VoiceOrigin } from "./Voice";
+import { byWords } from "../lib/orderpay";
 import {
   Link,
   NavLink,
@@ -1988,9 +1989,9 @@ export function InvoicePage() {
               <dd>
                 <StatusPill status={x.status} />
               </dd>
-              <dt>Due</dt>
+              <dt>{x.status === "awaiting_payment" && x.pay_by ? "Pay by" : "Due"}</dt>
               <dd>
-                {dueLong(x.due_on, x.due_time) || <span className="hint">None</span>}
+                {(x.status === "awaiting_payment" && x.pay_by ? byWords(x.pay_by) : dueLong(x.due_on, x.due_time)) || <span className="hint">None</span>}
               </dd>
               <dt>Made</dt>
               <dd>{fmtTime(x.created_at)}</dd>
@@ -2146,9 +2147,11 @@ function InvoiceHero({ invoice: x }: { invoice: CustomerInvoice }) {
           <dd>{x.customer.name || "—"}</dd>
         </div>
         <div>
-          <dt>Due</dt>
+          <dt>{x.status === "awaiting_payment" && x.pay_by ? "Pay by" : "Due"}</dt>
           <dd>
-            {x.due_on
+            {x.status === "awaiting_payment" && x.pay_by
+              ? byWords(x.pay_by)
+              : x.due_on
               ? `${x.status === "overdue" ? "Was due " : ""}${dateLabel(x.due_on)}${atClock(x.due_time)}`
               : "No date set"}
           </dd>

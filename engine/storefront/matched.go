@@ -100,6 +100,9 @@ func (x Order) Matchable() bool {
 		}
 		return true
 	}
+	if x.Kind == "trade" && x.Status == "awaiting_payment" {
+		return false // paid through its invoice (trade_pay.go)
+	}
 	if x.PaidAt != nil || x.Kind == "enquiry" || x.Kind == "callback" || x.Payable() < 100 {
 		return false
 	}
@@ -118,7 +121,7 @@ func (x Order) Matchable() bool {
 }
 
 // matchableSQL is Matchable in SQL.
-const matchableSQL = `(pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
+const matchableSQL = `(kind <> 'trade' OR status <> 'awaiting_payment') AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
 	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
 	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted')
 	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived')))`

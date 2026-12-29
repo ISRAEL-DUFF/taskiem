@@ -30,6 +30,7 @@ func TestChatTrade(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	seller.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
 	buyer.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
 	diary := func(c *client) []string {

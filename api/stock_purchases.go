@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
 
@@ -61,15 +62,23 @@ func (s *Server) purchaseFail(w http.ResponseWriter, r *http.Request, err error)
 		err = pgx.ErrNoRows
 	case errors.Is(err, stock.ErrNoSupplier), errors.Is(err, stock.ErrNoPurchase):
 		err = pgx.ErrNoRows
+	case errors.Is(err, stock.ErrNotTaken):
+		err = fmt.Errorf("%w: %s", errConflict, msg+".")
 	case errors.Is(err, stock.ErrPurchase):
 		err = fmt.Errorf("%w: %s", errBadRequest, msg)
 	case errors.Is(err, stock.ErrKeyUsed):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": strings.TrimPrefix(err.Error(), stock.ErrKeyUsed.Error()+": "), "code": "key_used"})
 		return
-	case errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrTooSoon), errors.Is(err, stock.ErrSecondApproval):
+	case errors.Is(err, stock.ErrSecondApproval):
+		// Told apart from an order refused: it is drafted, for someone else
+		// to send.
+		writeJSON(w, http.StatusConflict, map[string]any{"error": msg, "code": "second_approval"})
+		return
+	case errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrTooSoon):
 		err = fmt.Errorf("%w: %s", errConflict, msg)
 	case errors.Is(err, stock.ErrLinked):
 		err = fmt.Errorf("%w: the order is with a linked business: record what came with All came or Not all came once it is delivered", errConflict)
+	case errors.Is(err, errConflict):
 	default:
 		s.stockFail(w, r, err)
 		return
@@ -105,6 +114,9 @@ func (s *Server) listSuppliers(w http.ResponseWriter, r *http.Request) {
 		if out.Suppliers, err = s.Purchases.SuppliersTx(r.Context(), tx, p.TenantID, r.URL.Query().Get("retired") == "true"); err != nil {
 			return err
 		}
+		if err := unconnectedTx(r.Context(), tx, out.Suppliers); err != nil {
+			return err
+		}
 		out.Settings, err = stock.SettingsTx(r.Context(), tx, p.TenantID)
 		return err
 	})
@@ -117,6 +129,25 @@ func (s *Server) listSuppliers(w http.ResponseWriter, r *http.Request) {
 		out.Suppliers = slices.DeleteFunc(out.Suppliers, func(x stock.Supplier) bool { return x.LinkID == nil })
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// unconnectedTx marks the suppliers we buy from without being connected.
+func unconnectedTx(ctx context.Context, tx pgx.Tx, list []stock.Supplier) error {
+	if !slices.ContainsFunc(list, func(x stock.Supplier) bool { return x.LinkID != nil }) {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT id FROM taskiem_links_of() WHERE NOT connected`)
+	if err != nil {
+		return err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for i := range list {
+		list[i].Unconnected = list[i].LinkID != nil && slices.Contains(ids, *list[i].LinkID)
+	}
+	return nil
 }
 
 // addSupplier is POST /v1/stock/suppliers: a name and phone, and the
@@ -350,6 +381,13 @@ func (s *Server) listPurchases(w http.ResponseWriter, r *http.Request) {
 		if len(list) > page {
 			list, next = list[:page], f.Offset+page
 		}
+		drafts := make([]*stock.Purchase, len(list))
+		for i := range list {
+			drafts[i] = &list[i]
+		}
+		if err := stock.WaysTx(r.Context(), tx, p.TenantID, drafts...); err != nil {
+			return err
+		}
 		if !linkedBuyingOnly(r.Context()) {
 			return nil
 		}
@@ -483,7 +521,10 @@ func (s *Server) draftPurchase(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		x, err = stock.DraftTx(r.Context(), tx, p.TenantID, stock.DraftIn{Supplier: in.SupplierID, Lines: lines, Note: in.Note, Actor: p.Actor(), Key: "api-" + key})
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, p.TenantID, &x)
 	}); err != nil {
 		if errors.Is(err, errNoItem) {
 			s.stockFail(w, r, err)
@@ -546,7 +587,10 @@ func (s *Server) getPurchase(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		x, err = stock.PurchaseTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id, false)
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x)
 	}); err != nil {
 		s.purchaseFail(w, r, err)
 		return
@@ -585,8 +629,19 @@ func (s *Server) purchaseStep(w http.ResponseWriter, r *http.Request, action str
 	return true
 }
 
-// sendPurchase is POST /v1/stock/purchases/{id}/send: approved and sent.
+// sendPurchase is POST /v1/stock/purchases/{id}/send {pay?}: approved and
+// sent; pay is how an order to a business on Taskiem is paid, now or later
+// (unsaid, as stock.SettlePayTx has it).
 func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Pay string `json:"pay"`
+	}
+	if r.ContentLength != 0 {
+		if err := decodeBody(r, &in); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	// Sent now, not before (a send again answers the same): a diary line.
 	var drafted bool
 	var x stock.Purchase
@@ -596,6 +651,9 @@ func (s *Server) sendPurchase(w http.ResponseWriter, r *http.Request) {
 			return was, err
 		}
 		drafted = was.Status == stock.Drafted
+		if err := links.SetPurchasePayTx(ctx, tx, tenant, id, in.Pay); err != nil {
+			return was, orderErr(err)
+		}
 		x, err = s.Purchases.SendTx(ctx, tx, tenant, id, actor)
 		return x, err
 	})

@@ -42,7 +42,7 @@ describe("auto-accept rows", () => {
     expect(autoAcceptNotice(true, "Yaba kitchen", 2)).toBe("Auto-accept on for Yaba kitchen");
   });
   it("says what happens", () => {
-    expect(autoAcceptLine(true)).toBe("Every order is accepted the moment it comes in");
+    expect(autoAcceptLine(true)).toBe("Customers and businesses");
     expect(autoAcceptLine(false)).toBe("Every order waits for someone");
   });
   it("the queue's empty To accept", () => {
