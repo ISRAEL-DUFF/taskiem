@@ -22,6 +22,7 @@ import screens as X  # noqa: E402
 C, S, W = X.C, X.S, 1170
 CLOCK = {"nneka": "08:12", "orders-a": "08:12", "orders-b": "08:12", "matched": "08:13", "stock-12": "08:12", "stock-11": "08:13", "settings": "07:30", "phones": "10:34",
          "phones-money": "10:34", "owing": "09:00", "kitchen": "07:00", "smarto": "13:10", "boss": "15:16", "night": "21:40", "leaks": "21:41"}
+PAID = 276  # the picture where her transfer lands: a minute later
 WALL = "today team payroll bookings riders school wallet invoices tasks suppliers smarto-one places transactions".split()
 
 
@@ -32,13 +33,15 @@ def phone(clock):
 
 
 for film, clock in CLOCK.items():
-    phone(clock)
     src, out = FILMS / f"story-{film}", OUT / film
     meta = json.loads((src / "cues.json").read_text())
     out.mkdir(parents=True, exist_ok=True)
     X.G.update(src=src, out=out, cues=meta["cues"])
-    with mp.get_context("fork").Pool(4) as pool:
-        pool.map(X.one, range(meta["frames"]) if meta["frames"] > 5 else [0], chunksize=10)
+    n = meta["frames"] if meta["frames"] > 5 else 1
+    for clock, part in [("08:12", range(PAID)), ("08:13", range(PAID, n))] if film == "nneka" else [(clock, range(n))]:
+        phone(clock)
+        with mp.get_context("fork").Pool(4) as pool:
+            pool.map(X.one, part, chunksize=10)
     print(film, meta["frames"], flush=True)
 
 # The wall: drawn from the top of the page, so the space behind the clock is its first row, drawn on up.

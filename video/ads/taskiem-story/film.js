@@ -101,7 +101,7 @@ const SAY = [["A message<br>comes in", "Nneka wants the<br>gold dress, size 12."
 const SHOWS = [
   (p, w) => p.show("nneka", 18 + cl(w + 0.4, 0, 1.8) * 30), (p, w) => p.show(w < 0.45 ? "orders-a" : "orders-b", 0),
   (p, w) => p.show("nneka", 126 + cl(w, 0, 4.6) * 30 + (w > 0 ? 24 : 0)), (p, w) => p.show("matched", 0), (p, w) => p.show("nneka", 432 + cl(w + 0.2, 0, 1.9) * 30),
-  (p, w) => p.show(w < 0.75 ? "stock-12" : "stock-11", 0), (p, w) => p.show("nneka", 352 + cl(w + 0.1, 0, 2.6) * 30),
+  (p, w) => p.show(w < 0.75 ? "stock-12" : "stock-11", 0), (p, w) => p.show("nneka", 398 + cl(w - 0.1, 0, 1.1) * 30),
 ];
 function track(u) { // the line on the floor, in front of the phones; it comes from far left and goes on
   const pts = []; for (let i = 0; i < N; i++) pts.push(spot(i, u).add(V3(0, 0.012, 0.42)));
@@ -125,10 +125,10 @@ scene.sale = async (s, t) => {
   await Promise.all(k.ph.map(async (p, n) => {
     const c = k.pp[n], q = spot(n, row), w = t - v[SALES[n]][0], began = t > v.wants[0] - 1.5;
     const flip = began ? 1 : glide(t, sweep + 2.6 * inv(cl((xs(n) - 0.1) / 0.84)) - 0.15, 0.7), on = began ? lerp(n > i ? cl(1.15 - (n - i) * 1.35) : cl(1.2 - (i - n) * 0.55, 0.22, 1), 1, row > 0.5 && t > v.rider[0] ? row : 0) : 0.25 + 0.75 * flip;
-    const gone = span(t, v.wants[0] - 1.5, 0.75), wait = n >= i + 0.85 && t < v.rider[1]; show(p, flip > 0.5 && !(began && wait && gone >= 1)); show(c, flip <= 0.5);
+    const gone = span(t, v.wants[0] - 1.5, 0.95), wait = n >= i + 0.85 && t < v.rider[1]; show(p, flip > 0.5 && !(began && wait && gone >= 1)); show(c, flip <= 0.5);
     const y = 1.17 + Math.sin(t * 0.8 + n) * 0.012, ry = -0.2 * (1 - row) + Math.sin(t * 0.45 + n) * 0.03;
-    p.put(q.x, y, q.z, ry + (flip < 1 ? (1 - flip) * Math.PI : 0), 1); c.put(q.x, c.h / 2 + 0.12, q.z, flip * Math.PI, 0.86); c.lit(0.8 + 0.4 * flip);
-    p.lit(began && wait ? 1 - soft(gone) : on); await SHOWS[n](p, began ? w : n === 0 ? -9 : 9);
+    p.put(q.x, y, q.z - (began && wait ? 22 * gone * gone : 0), ry + (flip < 1 ? (1 - flip) * Math.PI : 0), 1); c.put(q.x, c.h / 2 + 0.12, q.z, flip * Math.PI, 0.86); c.lit(0.8 + 0.4 * flip);
+    p.lit(began && wait ? 1 - 0.8 * gone : on); await SHOWS[n](p, began && !(wait && gone < 1) ? w : n === 0 ? -9 : 9);
     if (n === 2) press(p, 82, 504, t, v.bill[0] + 0.55 + 2.2 / 30);
     reflect(k.pm[n]);
   }));
@@ -166,11 +166,12 @@ scene.under = async (s, t) => {
   const v = s.v, k = saleWorld(), q = (K.under ??= (() => { const c = chain(); k.w.add(c); const drops = STEP.map(() => new Line(0.01, 0.2)); drops.forEach((d) => k.w.add(d)); const ph = new Phone(); k.w.add(ph); return { c, drops, ph }; })());
   const DEEP = -2.75, down = glide(t, v.look[0] - 0.5, 2.6), whole = glide(t, v.flow[0] - 1.3, 2.2), once = glide(t, v.once[0] - 0.9, 1.7) * (1 - glide(t, v.every[0] - 0.7, 1.5));
   // along the steps, two at a time
-  const f = walk(t, [[0, 0.5], [v.w2[0] - 0.8, 2.5, 1.5], [v.w3[0] - 0.7, 4, 1.4]]), x = (f - 2.5) * 2.08, [bx, by] = breathe(t);
+  const f = walk(t, [[0, 0.5], [v.w2[0] - 0.8, 2.5, 1.5], [v.w3[0] - 0.7, 4.45, 1.4]]), x = (f - 2.5) * 2.08, [bx, by] = breathe(t);
   const a = V3(0, 2.0, 13.2), l = V3(0, 0.95, 0); a.lerp(V3(x * 0.96, DEEP + 0.35, 6.6), down); l.lerp(V3(x, DEEP, 0), down); a.lerp(V3(0, DEEP + 0.35, 16), whole); l.lerp(V3(0, DEEP - 0.12, 0), whole); a.lerp(V3(0, DEEP - 1.2, 15), once); l.lerp(V3(0, DEEP - 1.75, 0), once); look(a.x + bx, a.y + by, a.z, l.x, l.y, l.z);
   k.w.fog.near = 14; k.w.fog.far = 40; k.line.along(track(1)).lit(0, 1, 1); show(k.dot, false); show(k.pool, false); k.pp.forEach((c) => show(c, false)); const away = lerp(1, 0.2, down) * (1 - once * 0.6);
-  await Promise.all(k.ph.map(async (p, n) => { const o = ROW(n); show(p, true).put(o.x, 1.17 + Math.sin(t * 0.8 + n) * 0.012, o.z, Math.sin(t * 0.45 + n) * 0.03, 1).lit(lerp(1, 0.32, down)); if (p.ring) show(p.ring, false); await SHOWS[n](p, 9); reflect(k.pm[n]); show(k.pm[n], down < 0.6); }));
-  k.f.material.opacity = lerp(0.84, 0, cl(down * 1.6)); show(k.f, down < 0.62);
+  await Promise.all(k.ph.map(async (p, n) => { const o = ROW(n); show(p, true).put(o.x, 1.17 + Math.sin(t * 0.8 + n) * 0.012, o.z, Math.sin(t * 0.45 + n) * 0.03, 1).lit(lerp(1, 0.32, down)); if (p.ring) show(p.ring, false); await SHOWS[n](p, 9); reflect(k.pm[n]); show(k.pm[n], down < 0.16); }));
+  // the floor closes over what it mirrors, then clears to show what is under it
+  k.f.material.opacity = down < 0.16 ? lerp(0.84, 1, down / 0.16) : 1 - soft(cl((down - 0.16) / 0.34)); show(k.f, down < 0.5);
   // the steps light up as they are said; afterwards the light goes round and round
   const lights = [v.w1[0] + 0.1, v.w1[0] + 1.45, v.w2[0] + 0.1, v.w2[0] + 1.35, v.w3[0] + 0.35, v.w3[0] + 1.65];
   q.c.position.y = DEEP;
