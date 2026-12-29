@@ -408,7 +408,6 @@ A message that has gone cannot be taken back. If you moved the wrong order on, c
 - An order's page does not list which messages were sent, or show that a text was delivered.
 - It does not tell a customer that their order has come in. Only their order page says so.
 - It does not tell a customer why you declined or cancelled.
-- The order page a customer sees does not say when a pickup order is ready.
 - A customer cannot ask for the lost link to their order page from Taskiem. They ask the business about the order.
 
 ## Questions people ask

@@ -920,7 +920,7 @@ Turning a form into one people can order and pay from.
 | The packages: items, price and words of each | Setting | Forms, a form, Sell something with this form | No | No | `building/sell-with-a-form.md` | To do | `web:pages/SellForm#SellSheet` `api:POST /v1/forms/{id}/sell` |
 | Button, and Line above the button | Setting | Forms, a form, Sell something with this form | No | No | `building/sell-with-a-form.md` | To do | `web/src/pages/SellForm.tsx` |
 | The order form a customer fills in | Screen | The shop's order form page | The shop's order form page, in the browser | No | `building/sell-with-a-form.md` | To do | `public:form` |
-| The page a shop shows before it is set up (Coming soon) | Screen | The shop's address | The shop's address, in the browser | No | `shop/set-up-your-shop.md` | To do | `public:setup` `public:embedsetup` |
+| The page a shop shows while it is with Taskiem for a check (Coming soon) | Screen | The shop's address | The shop's address, in the browser | No | `shop/set-up-your-shop.md` | Written | `public:setup` `public:embedsetup` |
 | Take orders from another website or tool | Action | No | No | No | `desk/orders-from-other-tools.md` | To do | `api:POST /v1/in/orders/{id}` |
 
 ## Write a form's questions

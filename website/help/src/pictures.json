@@ -52,5 +52,22 @@
 "stock/sizes-and-colours": ["product-choices", {"Give a product": "sizes-set-up"}],
 "stock/stock-page": ["stock", {"Start keeping": "stock-start", "today's sales": "stock-sold-another-day", "See why": "stock-item"}],
 "stock/suppliers": ["suppliers", {"Add a supplier": "supplier-add", "on Taskiem": "supplier", "If you are the supplier": "supplier-text"}],
-"stock/treat-what-you-buy": ["purchase-new-stock", {"for one order": "purchase-change"}]
+"stock/treat-what-you-buy": ["purchase-new-stock", {"for one order": "purchase-change"}],
+"shop/set-up-your-shop": ["public-shop", {"opening hours": "public-hours", "use a shop's page": "public-hours"}],
+"shop/look": ["public-shop", {}],
+"shop/more-pages": ["fronts", {"Add an item": "front-items", "Change, hide or remove an item": "front-item", "one product": "public-one-product"}],
+"shop/your-own-web-address": ["public-shop", {}],
+"shop/your-page-on-your-website": ["public-order-how", {"booking form": "public-book"}],
+"shop/products": ["products", {"Add a product": "product-add", "Change a price": "products-price", "Hide a product": "products-hide", "customer sees": "shop-item"}],
+"shop/choices-and-extras": ["shop-choices", {"Change a choice": "product-choices"}],
+"shop/services": ["service-add", {"Book a service": "public-book"}],
+"shop/selling-in-packages": ["public-one-product", {}],
+"shop/selling-at-the-counter": ["sell", {"Sell to a customer": "sell-paid", "See one sale": "sale-page", "Undo a sale": "sale-page-undo", "receipt": "receipt-page"}],
+"shop/order-forms": ["public-order-how", {"Set up a form": "public-ask"}],
+"shop/what-customers-see": ["public-shop", {"Order something": "public-order-how", "Book a service": "public-book"}],
+"shop/left-without-ordering": ["left-without-ordering", {"held": "left-without-ordering-held", "Finish an order": "public-order-how"}],
+"shop/discover": ["business-page-order", {}],
+"shop/bookings": ["bookings", {"Move a booking": "booking", "Cancel a booking": "pick-booking-cancel", "customer: book": "public-book", "linked with the business": "book-with-time"}],
+"shop/booking-settings": ["bookings-hours", {"day off": "bookings-days-off", "Add or remove a service": "service-add"}],
+"shop/ratings": ["business-ratings", {"Report": "business-ratings-report"}]
 }

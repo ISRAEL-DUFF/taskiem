@@ -8,31 +8,37 @@ Making the page customers open: its card, address and opening hours, and putting
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your shop's page, where you change it | Screen | Storefront, "Page" | In the chat with Taskiem, by typing | Type `my page` or `make my page` | `shop/set-up-your-shop.md` | To do | `route:/storefront` `web:pages/Storefront#StorefrontEditor` `chat:page.see` |
-| Turn the Online shop part of Taskiem on or off for the business | Setting | Settings, "What your business uses", Online shop | Settings, "What your business uses" | No | `shop/set-up-your-shop.md` | To do | `area:storefront` |
-| Make your page by answering questions: name, one line about you, area, hours and a logo | Action | In the chat with Taskiem | In the chat with Taskiem | Type `make my page`; `skip` passes a question | `shop/set-up-your-shop.md` | To do | `chat:page.see` `api/whatsapp_storefront.go` |
-| Save your changes without showing them yet ("Save draft") | Action | Storefront, "Save draft" | No | No | `shop/set-up-your-shop.md` | To do | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
-| Put your page on the web, or put your changes on it ("Publish", "Save and publish") | Action | Storefront, "Publish" | In the chat with Taskiem | Type `publish` | `shop/set-up-your-shop.md` | To do | `api:POST /v1/storefront/publish` `web:pages/Storefront#StorefrontEditor` |
-| Where your page stands: Draft, With Taskiem for a check, Live, Closed for now or Suspended | Screen | Storefront, "Status" | In the chat with Taskiem | Type `my page` | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#StorefrontEditor` `web/src/lib/trust.ts` |
-| Close your shop for now, with a message for customers | Action | Storefront, "Close for now", "Message for customers" | In the chat with Taskiem | Type `close shop`, or `close shop Back on Monday` | `shop/set-up-your-shop.md` | To do | `api:POST /v1/storefront/close` `web:pages/Storefront#CloseDialog` `chat:page.shut` |
-| Open your shop again ("Reopen") | Action | Storefront, "Reopen" | In the chat with Taskiem | Type `open shop` | `shop/set-up-your-shop.md` | To do | `api:POST /v1/storefront/reopen` `chat:page.shut` |
-| Page address | Setting | Storefront, Address, "Page address" | No | No | `shop/set-up-your-shop.md` | To do | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
-| Business name on your page | Setting | Storefront, Business card, "Business name" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | To do | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
-| Tagline | Setting | Storefront, Business card, "Tagline" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
-| About | Setting | Storefront, Business card, "About" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
-| Area | Setting | Storefront, Business card, "Area" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
-| Address | Setting | Storefront, Business card, "Address" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
-| Map search | Setting | Storefront, Business card, "Map search" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
-| Phone, for the call button | Setting | Storefront, Business card, "Phone" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#StorefrontEditor` `api:PUT /v1/storefront` |
-| WhatsApp number, for the chat on WhatsApp button | Setting | Storefront, Business card, "WhatsApp number" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#StorefrontEditor` `api:PUT /v1/storefront` |
-| Opening hours for each day, with more than one opening in a day, and "Same as Monday" | Setting | Storefront, "Opening hours" | In the chat with Taskiem | Type `hours mon-sat 8-6` | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#HoursEditor` `chat:page.hours` `api:PUT /v1/storefront` |
-| Note on the hours | Setting | Storefront, Opening hours, "Note on the hours" | No | No | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#HoursEditor` |
-| See how your page will look before you publish | Screen | Storefront, the preview | No | No | `shop/set-up-your-shop.md` | To do | `web/src/pages/StorefrontPreview.tsx` |
-| Your page's QR code, to download or print on a card | Action | Storefront, Share, "Download PNG", "Print card" | In the chat with Taskiem | Type `qr` | `shop/set-up-your-shop.md` | To do | `web/src/pages/Storefront.tsx` `chat:page.see` |
-| Who may change the page: owners, managers and those who manage the shop | Limit | Storefront | In the chat with Taskiem | Yes, the same | `shop/set-up-your-shop.md` | To do | `api:PUT /v1/storefront` |
-| A page address is at most 30 letters | Limit | Storefront, "Page address" | No | No | `shop/set-up-your-shop.md` | To do | `engine/storefront/words.go` |
-| A tagline is at most 120 letters, About 1,000, the area 80, the address 200, the map search 200 and the note on the hours 120 | Limit | Storefront, Business card | No | No | `shop/set-up-your-shop.md` | To do | `web/src/lib/storefront.ts` |
-| The message for a closed shop is at most 200 letters, with no links | Limit | Storefront, "Close for now" | In the chat with Taskiem | Yes, the same | `shop/set-up-your-shop.md` | To do | `web:pages/Storefront#CloseDialog` `api:POST /v1/storefront/close` |
+| Your shop's page, where you change it | Screen | Selling, Storefront, "Page" | In the chat with Taskiem, by typing | Type `my page` or `make my page` | `shop/set-up-your-shop.md` | Written | `route:/storefront` `web:pages/Storefront#StorefrontEditor` `chat:page.see` |
+| Turn the Online shop part of Taskiem on or off for the business | Setting | Settings, "What your business uses", Online shop | No | No | `shop/set-up-your-shop.md` | Written | `area:storefront` |
+| Make your page by answering questions: name, one line about you, area, hours and a logo | Action | In the chat with Taskiem | In the chat with Taskiem, by typing | Type `make my page`; `skip` passes a question | `shop/set-up-your-shop.md` | Written | `chat:page.see` `api/whatsapp_storefront.go` |
+| Save your changes without showing them yet ("Save draft") | Action | Storefront, "Save draft" | No | No | `shop/set-up-your-shop.md` | Written | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
+| Put your page on the web, or put your changes on it ("Publish", "Save and publish") | Action | Storefront, "Publish" | In the chat with Taskiem | Type `publish` | `shop/set-up-your-shop.md` | Written | `api:POST /v1/storefront/publish` `web:pages/Storefront#StorefrontEditor` |
+| Where your page stands: Draft, With Taskiem for a check, Live, Closed for now or Suspended | Screen | Storefront, "Status" | In the chat with Taskiem | Type `my page` | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#StorefrontEditor` `web/src/lib/trust.ts` |
+| Close your shop for now, with a message for customers | Action | Storefront, "Close for now", "Message for customers" | In the chat with Taskiem | Type `close shop`, or `close shop Back on Monday` | `shop/set-up-your-shop.md` | Written | `api:POST /v1/storefront/close` `web:pages/Storefront#CloseDialog` `chat:page.shut` |
+| Open your shop again ("Reopen") | Action | Storefront, "Reopen" | In the chat with Taskiem | Type `open shop` | `shop/set-up-your-shop.md` | Written | `api:POST /v1/storefront/reopen` `chat:page.shut` |
+| Page address | Setting | Storefront, Address, "Page address" | No | No | `shop/set-up-your-shop.md` | Written | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
+| Business name on your page | Setting | Storefront, Business card, "Business name" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | Written | `api:PUT /v1/storefront` `web:pages/Storefront#StorefrontEditor` |
+| Tagline | Setting | Storefront, Business card, "Tagline" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
+| About | Setting | Storefront, Business card, "About" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
+| Area | Setting | Storefront, Business card, "Area" | In the chat with Taskiem | Asked by `make my page` | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
+| Address | Setting | Storefront, Business card, "Address" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
+| Map search | Setting | Storefront, Business card, "Map search" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#TextInput` `api:PUT /v1/storefront` |
+| Phone, for the call button | Setting | Storefront, Business card, "Phone" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#StorefrontEditor` `api:PUT /v1/storefront` |
+| WhatsApp number, for the chat on WhatsApp button | Setting | Storefront, Business card, "WhatsApp number" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#StorefrontEditor` `api:PUT /v1/storefront` |
+| Opening hours for each day, with more than one opening in a day, and "Same as Monday" | Setting | Storefront, "Opening hours" | In the chat with Taskiem | Type `hours mon-sat 8-6` | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#HoursEditor` `chat:page.hours` `api:PUT /v1/storefront` |
+| Note on the hours | Setting | Storefront, Opening hours, "Note on the hours" | No | No | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#HoursEditor` |
+| See how your page will look before you publish | Screen | Storefront, the preview | No | No | `shop/set-up-your-shop.md` | Written | `web/src/pages/StorefrontPreview.tsx` |
+| Your page's QR code, to download or print on a card | Action | Storefront, Share, "Download PNG", "Print card" | In the chat with Taskiem | Type `qr` | `shop/set-up-your-shop.md` | Written | `web/src/pages/Storefront.tsx` `chat:page.see` |
+| Who may change the page: owners, admins, and a role of your own making that includes managing the shop | Limit | Storefront | In the chat with Taskiem | Yes, the same | `shop/set-up-your-shop.md` | Written | `api:PUT /v1/storefront` |
+| A day has at most 3 openings | Limit | Storefront, "Opening hours" | No | Yes, the same | `shop/set-up-your-shop.md` | Written | `web/src/pages/Storefront.tsx` `engine/storefront/model.go` |
+| A business name is at most 80 letters, a tagline 120, About 1,000, the area 80, the address 200, the map search 200 and the note on the hours 120, with no links or email addresses | Limit | Storefront, Business card | No | No | `shop/set-up-your-shop.md` | Written | `web/src/lib/storefront.ts` `engine/storefront/model.go` |
+| The message for a closed shop is at most 200 letters, with no links | Limit | Storefront, "Close for now" | In the chat with Taskiem | Yes, the same | `shop/set-up-your-shop.md` | Written | `web:pages/Storefront#CloseDialog` `api:POST /v1/storefront/close` |
+| A page address is 3 to 30 lower-case letters, digits and hyphens, free, and not a word or name Taskiem keeps | Limit | Storefront, "Page address" | No | No | `shop/set-up-your-shop.md` | Written | `engine/publicnames/publicnames.go` `web/src/lib/storefront.ts` |
+| Close your shop until a day, and it opens by itself | Action | No (it stays closed until "Reopen") | In the chat with Taskiem | Type `close shop today` or `close shop till friday` | `shop/set-up-your-shop.md` | Written | `api/whatsapp_storefront.go` `chat:page.shut` |
+| Publishing needs a verified phone | Limit | Storefront, "Publish" | In the chat with Taskiem | Yes, the same | `shop/set-up-your-shop.md` | Written | `api/moderation.go` |
+| The first publish of a business that is not verified waits for Taskiem to check it | Limit | Storefront, "Status", With Taskiem for a check | In the chat with Taskiem | Type `my page` | `shop/set-up-your-shop.md` | Written | `api/moderation.go` `api/trust.go` |
+| Told that the page is live, was turned down, is suspended or is back | Message | No (the status is on Storefront) | No | WhatsApp or Telegram, if linked | `shop/set-up-your-shop.md` | Written | `api/trust.go` |
+| A customer opens the shop's page | Screen | The page's link, in a browser | The page's link, in a browser | No | `shop/set-up-your-shop.md` | Written | `engine/publicweb/storefront.go` |
 
 ## The look of your pages
 
@@ -40,14 +46,15 @@ Theme, colour, logo and cover photo for your shop, order, booking and form pages
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| The Look page | Screen | Storefront, "Look" | No | No | `shop/look.md` | To do | `route:/storefront/look` `web:pages/Look#LookEditor` |
-| Theme: Clean, Bold, Editorial, Kitchen, Fashion, Salon or Grocery | Setting | Look, "Theme" | No | No | `shop/look.md` | To do | `web:pages/Look#LookEditor` `web/src/lib/brand.ts` |
-| Colour: pick one, type a colour code, or take a suggested one | Setting | Look, "Colour" | No | No | `shop/look.md` | To do | `web:pages/Look#LookEditor` |
-| Logo | Setting | Look, "Logo" | In the chat with Taskiem | The photo you send when `make my page` asks for it | `shop/look.md` | To do | `web:pages/Look#ImageField` `api:POST /v1/storefront/media` |
-| Cover photo | Setting | Look, "Cover photo" | No | No | `shop/look.md` | To do | `web:pages/Look#ImageField` `api:POST /v1/storefront/media` |
-| Save the look | Action | Look, "Save the look" | No | No | `shop/look.md` | To do | `web:pages/Look#LookEditor` |
-| See each page in your look: Storefront, Order form, Booking and Form | Screen | Look, the preview | No | No | `shop/look.md` | To do | `web/src/pages/Look.tsx` |
-| A logo or cover photo is a JPEG, PNG or WebP of at most 10 MB | Limit | Look | No | No | `shop/look.md` | To do | `web:pages/Look#ImageField` `engine/media/image.go` |
+| The Look page | Screen | Selling, Storefront, "Look" | No | No | `shop/look.md` | Written | `route:/storefront/look` `web:pages/Look#LookEditor` |
+| Theme: Clean, Bold, Editorial, Kitchen, Fashion, Salon or Grocery | Setting | Look, "Theme" | No | No | `shop/look.md` | Written | `web:pages/Look#LookEditor` `web/src/lib/brand.ts` |
+| Colour: pick one, type a colour code, or take a suggested one | Setting | Look, "Colour" | No | No | `shop/look.md` | Written | `web:pages/Look#LookEditor` |
+| Logo | Setting | Look, "Logo" | No | No (the photo sent when `make my page` asks for it is not shown at the top of the page) | `shop/look.md` | Written | `web:pages/Look#ImageField` `api:POST /v1/storefront/media` |
+| Cover photo | Setting | Look, "Cover photo" | No | No | `shop/look.md` | Written | `web:pages/Look#ImageField` `api:POST /v1/storefront/media` |
+| Save the look | Action | Look, "Save the look" | No | No | `shop/look.md` | Written | `web:pages/Look#LookEditor` `api:PUT /v1/settings/brand` |
+| See each page in your look: Storefront, Order form, Booking and Form | Screen | Look, the preview | No | No | `shop/look.md` | Written | `web/src/pages/Look.tsx` |
+| A logo or cover photo is a JPEG, PNG or WebP of at most 10 MB and 25 million pixels | Limit | Look | No | No | `shop/look.md` | Written | `web:pages/Look#ImageField` `engine/media/image.go` |
+| Who may change the look: owners, admins, and a role of your own making that includes managing the shop | Limit | Storefront, "Look" | No | No | `shop/look.md` | Written | `api:PUT /v1/settings/brand` `web:pages/Look#LookEditor` |
 
 ## Checks by Taskiem
 
@@ -101,24 +108,27 @@ A menu, hire items, tickets or one product, each on a page of its own (Fronts on
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your other pages | Screen | Storefront, "Fronts" | "Other pages", from the chat menu | Type `fronts` | `shop/more-pages.md` | To do | `route:/storefront/fronts` `phone:chat/front_items_page#FrontsPage` `phone:chat/front_items_page#_FrontsPageOpen` `chat:page.fronts` |
-| One of your pages | Screen | Fronts, the page | Other pages, the page | Type `fronts` | `shop/more-pages.md` | To do | `route:/storefront/fronts/:id` `web:pages/StorefrontFronts#StorefrontFront` `phone:chat/front_items_page#FrontItemsPage` `phone:chat/front_items_page#_FrontItemsPageOpen` |
-| Add a page: its name and what it is for | Action | Fronts, "Add a front" | In the chat with Taskiem | Type `add front Snacks` | `shop/more-pages.md` | To do | `api:POST /v1/storefront/fronts` `web:pages/StorefrontFronts#AddFront` |
-| What a page is for: Shop, One product, Food, Hire, Spaces, Tickets, Classes, Quotes, Questions, Call-backs or Custom | Setting | Fronts, Add a front, "What is it for?" | No | Said with it, such as `add food front Snacks` | `shop/more-pages.md` | To do | `web:pages/StorefrontFronts#AddFront` `api/chat_fronts.go` |
-| Turn a page on or off | Setting | Fronts, "Turn on" or "Turn off" | In the chat with Taskiem | Type `front Snacks on` or `front Snacks off` | `shop/more-pages.md` | To do | `api:PATCH /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
-| A page's name, the line under it and its address | Setting | Fronts, the page, "About this front" | No | No | `shop/more-pages.md` | To do | `api:PATCH /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
-| Remove a page | Action | Fronts, the page, "Remove this front" | No | No | `shop/more-pages.md` | To do | `api:DELETE /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
-| Add an item to a page | Action | The page, Items, "Add an item" | The page, + | Type `add dish Jollof rice 2500 to Snacks` | `shop/more-pages.md` | To do | `api:POST /v1/storefront/fronts/{id}/items` `web:pages/FrontItems#ItemSheet` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemPage` `phone:chat/front_items_page#_FrontItemPageOpen` |
-| Change an item: name, price, description, category and photo | Action | The page, the item, "Change" | The page, the item | No | `shop/more-pages.md` | To do | `api:PATCH /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#ItemSheet` `phone:chat/front_items_page#FrontItemPage` |
-| Show on the page, or hide an item from customers | Setting | The page, the item, "Hide" or "Show" | The page, the item's switch; or "Show on the page" | Type `sold out Jollof rice` | `shop/more-pages.md` | To do | `api:PATCH /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemsPage` |
-| Remove an item from a page | Action | The page, the item, "Remove" | The item, "Remove this item" | No | `shop/more-pages.md` | To do | `api:DELETE /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemPage` |
-| Add a photo to an item, choose the main one, or remove one | Action | The page, the item, "Add photo", "Add another photo" | The item, its photos | No | `shop/more-pages.md` | To do | `api:POST /v1/storefront/fronts/{id}/items/{row}/photo` `api:DELETE /v1/storefront/fronts/{id}/items/{row}/photo` `api:PUT /v1/storefront/fronts/{id}/items/{row}/photo/main` `phone:chat/product_form#PhotoAdd` |
-| Notes on items: customers can add a note to each item, such as "No pepper" | Setting | The page, "Notes on items" | The page, "Notes on items" | No | `shop/more-pages.md` | To do | `web:pages/FoodHours#LineNotesCard` `phone:chat/front_items_page#FrontItemsPage` `api:PATCH /v1/storefront/fronts/{id}` |
-| Notes on items on your shop’s own page | Setting | Fronts, your home page, "Notes on items" | Other pages, "Your shop’s own page", "Notes on items" | No | `shop/more-pages.md` | To do | `phone:chat/front_items_page#FrontsPage` `web:pages/FoodHours#LineNotesCard` |
-| Its own hours, not the business's (a food page) | Setting | The page, "Opening hours" | No | No | `shop/more-pages.md` | To do | `web:pages/FoodHours#FoodHoursCard` `api:PATCH /v1/storefront/fronts/{id}` |
-| Turn on orders for a page | Action | The page, "Turn on orders" | In the chat with Taskiem | Type `turn on orders for Snacks`; also hire, bookings, tickets, enrolment, quotes, questions, call-backs and deliveries | `shop/more-pages.md` | To do | `web/src/pages/FrontItems.tsx` `api:POST /v1/storefront/actions/{kind}/setup` `api/chat_fronts.go` |
-| A page's name is at most 80 letters, the line under it 120 and its address 40 | Limit | The page, "About this front" | No | No | `shop/more-pages.md` | To do | `web:pages/StorefrontFronts#StorefrontFront` |
-| An item's name is at most 120 letters, its description 1,000 and its category 60 | Limit | The item | The item | No | `shop/more-pages.md` | To do | `web:pages/FrontItems#ItemSheet` `phone:chat/front_items_page#FrontItemPage` |
+| Your other pages | Screen | Storefront, "Fronts" | "Other pages", from Your page in the chat with Taskiem | Type `fronts` | `shop/more-pages.md` | Written | `route:/storefront/fronts` `phone:chat/front_items_page#FrontsPage` `phone:chat/front_items_page#_FrontsPageOpen` `chat:page.fronts` |
+| One of your pages | Screen | Fronts, the page | Other pages, the page | Type `fronts` | `shop/more-pages.md` | Written | `route:/storefront/fronts/:id` `web:pages/StorefrontFronts#StorefrontFront` `phone:chat/front_items_page#FrontItemsPage` `phone:chat/front_items_page#_FrontItemsPageOpen` |
+| Add a page: its name and what it is for | Action | Fronts, "Add a front" | In the chat with Taskiem, by typing | Type `add front Snacks` | `shop/more-pages.md` | Written | `api:POST /v1/storefront/fronts` `web:pages/StorefrontFronts#AddFront` |
+| What a page is for: Shop, One product, Food, Hire, Spaces, Tickets, Classes, Quotes, Questions, Call-backs or Custom | Setting | Fronts, Add a front, "What is it for?" | In the chat with Taskiem, by typing | Said with it, such as `add food front Snacks` | `shop/more-pages.md` | Written | `web:pages/StorefrontFronts#AddFront` `api/chat_fronts.go` |
+| Turn a page on or off | Setting | Fronts, "Turn on" or "Turn off" | In the chat with Taskiem, by typing | Type `front Snacks on` or `front Snacks off` | `shop/more-pages.md` | Written | `api:PATCH /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
+| A page's name, the line under it and its address | Setting | Fronts, the page, "About this front" | No | No | `shop/more-pages.md` | Written | `api:PATCH /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
+| Remove a page | Action | Fronts, the page, "Remove this front" | No | No | `shop/more-pages.md` | Written | `api:DELETE /v1/storefront/fronts/{id}` `web:pages/StorefrontFronts#StorefrontFront` |
+| Add an item to a page | Action | The page, Items, "Add an item" | The page, + | Type `add dish Jollof rice 2500 to Snacks` | `shop/more-pages.md` | Written | `api:POST /v1/storefront/fronts/{id}/items` `web:pages/FrontItems#ItemSheet` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemPage` `phone:chat/front_items_page#_FrontItemPageOpen` |
+| Change an item: name, price, description, category and photo | Action | The page, the item, "Change" | The page, the item | Type `price Puff puff 600` (the price only) | `shop/more-pages.md` | Written | `api:PATCH /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#ItemSheet` `phone:chat/front_items_page#FrontItemPage` |
+| Show on the page, or hide an item from customers | Setting | The page, the item, "Hide" or "Show" | The page, the item's switch; or "Show on the page" | Type `sold out Jollof rice` or `show Jollof rice` | `shop/more-pages.md` | Written | `api:PATCH /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemsPage` |
+| Remove an item from a page | Action | The page, the item, "Remove" | The item, "Remove this item" | No | `shop/more-pages.md` | Written | `api:DELETE /v1/storefront/fronts/{id}/items/{row}` `web:pages/FrontItems#FrontItems` `phone:chat/front_items_page#FrontItemPage` |
+| Add a photo to an item, choose the main one, or remove one | Action | The page, the item, "Add photo", "Add another photo" | The item, its photos | Send a photo with `add dish Jollof rice 2500 to Snacks` as its caption (a new item only) | `shop/more-pages.md` | Written | `api:POST /v1/storefront/fronts/{id}/items/{row}/photo` `api:DELETE /v1/storefront/fronts/{id}/items/{row}/photo` `api:PUT /v1/storefront/fronts/{id}/items/{row}/photo/main` `phone:chat/product_form#PhotoAdd` |
+| Notes on items: customers can add a note to each item, such as "No pepper" | Setting | The page, "Notes on items" | The page, "Notes on items" | No | `shop/more-pages.md` | Written | `web:pages/FoodHours#LineNotesCard` `phone:chat/front_items_page#FrontItemsPage` `api:PATCH /v1/storefront/fronts/{id}` |
+| Notes on items on your shop’s own page | Setting | Fronts, your home page, "Notes on items" | Other pages, "Your shop’s own page", "Notes on items" | No | `shop/more-pages.md` | Written | `phone:chat/front_items_page#FrontsPage` `web:pages/FoodHours#LineNotesCard` |
+| Its own hours, not the business's (a food page); orders outside them are made when it opens | Setting | The page, "Opening hours" | No | No | `shop/more-pages.md` | Written | `web:pages/FoodHours#FoodHoursCard` `api:PATCH /v1/storefront/fronts/{id}` |
+| Turn on orders for a page | Action | The page, "Turn on orders" | In the chat with Taskiem, by typing | Type `turn on orders for Snacks`; also hire, bookings, tickets, enrolment, quotes, questions, call-backs and deliveries | `shop/more-pages.md` | Written | `web/src/pages/FrontItems.tsx` `api:POST /v1/storefront/actions/{kind}/setup` `api/chat_fronts.go` |
+| A page's name is at most 80 letters, the line under it 120 and its address 40, with no links | Limit | The page, "About this front" | No | No | `shop/more-pages.md` | Written | `web:pages/StorefrontFronts#StorefrontFront` |
+| An item's name is at most 120 letters, its description 1,000, its category 60, its price ₦100,000,000 and it has at most 5 photos | Limit | The item | The item | No | `shop/more-pages.md` | Written | `web:pages/FrontItems#ItemSheet` `phone:chat/front_items_page#FrontItemPage` |
+| Make and turn on a page for one product by typing | Action | No (Fronts, "Add a front", One product) | In the chat with Taskiem, by typing | Type `sell Ear cleaner on a page 1 for 25000, 2 for 45000` | `shop/more-pages.md` | Written | `api/chat_oneproduct.go` |
+| A page with orders or a workflow cannot be removed, only turned off | Limit | Fronts, the page, "Remove this front" | No | No | `shop/more-pages.md` | Written | `engine/storefront/fronts.go` |
+| Who may change other pages: owners, admins, and a role of your own making that includes managing the shop | Limit | Storefront, "Fronts" | Other pages | Yes, the same | `shop/more-pages.md` | Written | `api/storefront_fronts.go` |
 
 ## Choices and extras on an item
 
@@ -139,26 +149,26 @@ How customers order, ask or book from your page: showing a form, payment, delive
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your forms: Orders, Questions, Call-backs and Bookings, and those of your other pages | Screen | Storefront, "Forms"; or Fronts, the page, "Forms" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#FormCard` |
-| Set a form up ("Set up") | Action | Storefront, Forms, "Set up" | In the chat with Taskiem | Type `turn on orders` | `shop/order-forms.md` | To do | `api:POST /v1/storefront/actions/{kind}/setup` `web:pages/StorefrontForms#FormCard` |
-| Show this form on your page | Setting | Storefront, Forms, "Show this form on your page" | No | Type `turn on orders` | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
-| Button label | Setting | Storefront, Forms, "Button label" | No | No | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
-| Payment for an order: after you accept, when ordering, or no online payment | Setting | Storefront, Forms, Orders, "Payment" | No | No | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` `web/src/lib/orders.ts` |
-| Payment for a booking: when booking, after I confirm, or at the appointment | Setting | Storefront, Forms, Bookings, "Payment" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#FormCard` `web/src/lib/orders.ts` |
-| Which Paystack connection takes the payment | Setting | Storefront, Forms, "Paystack" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#FormCard` |
-| Deposit (per cent) | Setting | Storefront, Forms, "Deposit (per cent)" | No | No | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
-| Keep the deposit when a customer cancels a paid booking | Setting | Storefront, Forms, Bookings, "Keep the deposit when a customer cancels a paid booking" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#FormCard` |
-| Pickup: customers can collect | Setting | Storefront, Forms, Orders, "Pickup" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` |
-| Delivery: you deliver to customers | Setting | Storefront, Forms, Orders, "Delivery" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` |
-| Where do they collect? | Setting | Storefront, Forms, Orders, "Where do they collect?" | The order's card, "Add address" | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` `api:PUT /v1/storefront/actions/{kind}` |
-| Delivery note | Setting | Storefront, Forms, Orders, "Delivery note" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` |
-| Areas you deliver to, each with its fee | Setting | Storefront, Forms, Orders, "Areas you deliver to" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#DeliveryAreas` `api:PUT /v1/storefront/actions/{kind}` |
-| Customers may pay at the door: by bank transfer to an account number the rider gets, or in cash | Setting | Storefront, Forms, Orders, "Customers may pay at the door" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` |
-| Line above the button: a warning customers read before they order | Setting | Storefront, Forms, Orders, "Line above the button" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#OrderOptions` |
-| Your own questions on a question, call-back or quote form | Setting | No | No | No | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{id}/form` |
-| A deposit is 1 to 100 per cent | Limit | Storefront, Forms, "Deposit (per cent)" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#FormCard` |
-| A button label is at most 40 letters, a delivery note 120, the pickup address 300 and the line above the button 160 | Limit | Storefront, Forms | No | No | `shop/order-forms.md` | To do | `web/src/lib/orders.ts` `web:pages/StorefrontForms#OrderOptions` |
-| At most 30 delivery areas, 40 letters each, with a fee up to ₦100,000 | Limit | Storefront, Forms, "Areas you deliver to" | No | No | `shop/order-forms.md` | To do | `web:pages/StorefrontForms#DeliveryAreas` `engine/storefront/actions.go` |
+| Your forms: Orders, Questions, Call-backs, Bookings, and Quotes, Hire, Space bookings, Tickets and Enrolment of your other pages | Screen | Storefront, "Forms"; or Fronts, the page, "Forms" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| Set a form up ("Set up") | Action | Storefront, Forms, "Set up" | In the chat with Taskiem | Type `turn on orders`, or `turn on` a form `for` a page, such as `turn on quotes for Catering` | `shop/order-forms.md` | Written | `api:POST /v1/storefront/actions/{kind}/setup` `web:pages/StorefrontForms#FormCard` |
+| Show this form on your page | Setting | Storefront, Forms, "Show this form on your page" | No | Type `turn on orders` (on only; it cannot be turned off in chat) | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
+| Button label | Setting | Storefront, Forms, "Button label" | No | No | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
+| Payment for an order: after you accept, when ordering, or no online payment | Setting | Storefront, Forms, Orders, "Payment" | No | No | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` `web/src/lib/orders.ts` |
+| Payment for a booking: when booking, after I confirm, or at the appointment | Setting | Storefront, Forms, Bookings, "Payment" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` `web/src/lib/orders.ts` |
+| Which connection takes the payment: Paystack, or another service that takes bank transfers | Setting | Storefront, Forms, "Paystack" or "Payments connection" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| Deposit (per cent) | Setting | Storefront, Forms, "Deposit (per cent)" | No | No | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{kind}` `web:pages/StorefrontForms#FormCard` |
+| Keep the deposit when a customer cancels a paid booking | Setting | Storefront, Forms, Bookings, "Keep the deposit when a customer cancels a paid booking" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| Pickup: customers can collect | Setting | Storefront, Forms, Orders, "Pickup" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
+| Delivery: you deliver to customers | Setting | Storefront, Forms, Orders, "Delivery" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
+| Where do they collect? | Setting | Storefront, Forms, Orders, "Where do they collect?" | The order's card, "Add address" | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` `api:PUT /v1/storefront/actions/{kind}` |
+| Delivery note | Setting | Storefront, Forms, Orders, "Delivery note" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
+| Areas you deliver to, each with its fee | Setting | Storefront, Forms, Orders, "Areas you deliver to" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#DeliveryAreas` `api:PUT /v1/storefront/actions/{kind}` |
+| Customers may pay at the door: by bank transfer to an account number the rider gets, or in cash (kept only with an online payment choice) | Setting | Storefront, Forms, Orders, "Customers may pay at the door" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
+| Line above the button: a warning customers read before they order | Setting | Storefront, Forms, Orders, "Line above the button" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
+| Your own questions on a question, call-back or quote form | Setting | No | No | No | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{id}/form` |
+| A deposit is 1 to 100 per cent | Limit | Storefront, Forms, "Deposit (per cent)" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| A button label is at most 40 letters, a delivery note 120, the pickup address 300 and the line above the button 160 | Limit | Storefront, Forms | No | No | `shop/order-forms.md` | Written | `web/src/lib/orders.ts` `web:pages/StorefrontForms#OrderOptions` |
+| At most 30 delivery areas, 40 letters each, with a fee up to ₦100,000 | Limit | Storefront, Forms, "Areas you deliver to" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#DeliveryAreas` `engine/storefront/actions.go` |
 
 ## Selling one product in packages
 
@@ -169,7 +179,13 @@ A page or a form that sells one product: 1 for this much, 2 for that much.
 | Add an order form that sells a product in packages | Action | Fronts, the page, "Add an order form" | No | Type `sell Ear cleaner on a page` | `shop/selling-in-packages.md` | To do | `api:POST /v1/storefront/fronts/{id}/actions` `web:pages/SellForm#SellSheet` `api/chat_oneproduct.go` |
 | The product the page or form sells | Setting | Add an order form, the product; or Add a front, One product, "The product" | No | No | `shop/selling-in-packages.md` | To do | `web:pages/SellForm#SellSheet` `web:pages/OneProductFront#OneProductFields` |
 | Packages: how many items, the price for all of them, and the words | Setting | Add an order form, or Add a front, "Packages" | No | No | `shop/selling-in-packages.md` | To do | `web:pages/SellForm#SellSheet` `web:pages/OneProductFront#OneProductFields` |
-| Change what an order form sells after it is made | Setting | No | No | No | `shop/order-forms.md` | To do | `api:PUT /v1/storefront/actions/{id}/sells` |
+| Change what an order form sells after it is made | Setting | No | No | No | `shop/order-forms.md` | Written | `api:PUT /v1/storefront/actions/{id}/sells` |
+| Pickup, delivery, note and areas on a hire form | Setting | Storefront, Fronts, a Hire page, "Forms" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| Open a form as a customer sees it ("Open the form") | Action | Storefront, Forms, "Open the form" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` |
+| Set up needs somebody who may edit and publish workflows, and may wait for a second person under Approvals | Limit | Storefront, Forms, "Set up" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#FormCard` `api/storefront_orders.go` |
+| What each form does when a customer sends it | Message | Orders, Bookings and Approvals | Orders, and the chat | The request to accept, or the card to mark answered or called | `shop/order-forms.md` | Written | `templates/library/storefront-order.json` `engine/lang/messages/en.json` |
+| Orders on Shop and Food pages go in one order with the home page, under its form's delivery and payment | Limit | Storefront, Forms, Orders | No | No | `shop/order-forms.md` | Written | `engine/publicweb/joint.go` `engine/storefront/orders.go` |
+| Mend a form whose steps were stopped with `turn off orders` in chat | Action | Workflows, Orders, Settings, "Description", then "Publish" | No | No | `shop/order-forms.md` | Written | `web/src/pages/Editor.tsx` `api/chat_office_find.go` |
 | Sizes in a package: one choice for the whole package, or a choice for each item in it | Setting | Add an order form, the sizes | No | No | `shop/selling-in-packages.md` | To do | `web:pages/SellForm#SellSheet` |
 | Promise line, at the top of a One product page | Setting | The page, "Promise line" | No | No | `shop/selling-in-packages.md` | To do | `web:pages/OneProductFront#OneProductSettingsCard` |
 | Say how many are left, from your stock | Setting | The page, "Say how many are left" | No | No | `shop/selling-in-packages.md` | To do | `web:pages/OneProductFront#OneProductSettingsCard` |
@@ -183,14 +199,17 @@ Reminding customers who typed their number into your order form and went away.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Left without ordering: who left, what they chose, and who came back | Screen | An order form, "Left without ordering" | The card in Today or the chat, "See who left" | No | `shop/left-without-ordering.md` | To do | `route:/storefront/left/:id` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
-| Follow up people who leave without ordering | Setting | Left without ordering, "Follow up people who leave without ordering" | Left without ordering, "Follow up people who leave" | Type `follow ups on` or `follow ups off`, and `for` a form's name | `shop/left-without-ordering.md` | To do | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` `api/chat_followups.go` |
-| Wait before the message: 10 minutes to 24 hours | Setting | Left without ordering, "Wait before the message" | Left without ordering, "Wait before the message" | No | `shop/left-without-ordering.md` | To do | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
-| Also follow up on WhatsApp from my number | Setting | Left without ordering, "Also follow up on WhatsApp from my number" | Left without ordering, "Also follow up on WhatsApp from my number" | No | `shop/left-without-ordering.md` | To do | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
-| Send follow-ups that were held because many people left at once ("Release follow-ups") | Action | Left without ordering, "Release follow-ups" | Left without ordering, "Release follow-ups" | No | `shop/left-without-ordering.md` | To do | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
-| A reminder to a customer who left, with a link to finish the order | Message | No | No | To the customer: SMS, email or WhatsApp | `shop/left-without-ordering.md` | To do | `engine/publicweb/back.go` `engine/lang/messages/en.json` |
-| The page a reminder opens: "Finish my order", or "Stop these messages" | Screen | The customer's browser | The customer's browser | No | `shop/left-without-ordering.md` | To do | `public:back` |
-| People who left are kept for 7 days | Limit | Left without ordering | Left without ordering | No | `shop/left-without-ordering.md` | To do | `web:pages/StorefrontLeft#StorefrontLeft` |
+| Left without ordering: who left, what they chose, and who came back | Screen | Storefront, Forms or Fronts, an order form, "Left without ordering"; or "See who left" on the card in the chat | The card in Today or the chat, "See who left" | No | `shop/left-without-ordering.md` | Written | `route:/storefront/left/:id` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
+| Follow up people who leave without ordering | Setting | Left without ordering, "Follow up people who leave without ordering" | Left without ordering, "Follow up people who leave" | Type `follow ups on` or `follow ups off`, and `for` a form's name | `shop/left-without-ordering.md` | Written | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` `api/chat_followups.go` |
+| Wait before the message: 10 minutes to 24 hours | Setting | Left without ordering, "Wait before the message" | Left without ordering, "Wait before the message" | No | `shop/left-without-ordering.md` | Written | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
+| Also follow up on WhatsApp from my number | Setting | Left without ordering, "Also follow up on WhatsApp from my number" | Left without ordering, "Also follow up on WhatsApp from my number" | No | `shop/left-without-ordering.md` | Written | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
+| Send follow-ups that were held because many people left at once ("Release follow-ups") | Action | Left without ordering, "Release follow-ups" | Left without ordering, "Release follow-ups" | No | `shop/left-without-ordering.md` | Written | `api:PATCH /v1/storefront/actions/{id}` `web:pages/StorefrontLeft#StorefrontLeft` `phone:chat/left_page#LeftPage` |
+| A reminder to a customer who left, with a link to finish the order | Message | No | No | To the customer: SMS, email or WhatsApp | `shop/left-without-ordering.md` | Written | `engine/publicweb/back.go` `engine/lang/messages/en.json` |
+| The page a reminder opens: "Finish my order", or "Stop these messages" | Screen | The customer's browser | The customer's browser | No | `shop/left-without-ordering.md` | Written | `public:back` |
+| People who left are kept for 7 days | Limit | Left without ordering | Left without ordering | No | `shop/left-without-ordering.md` | Written | `web:pages/StorefrontLeft#StorefrontLeft` |
+| At most 50 follow-ups a day for one order form and 100 for the business, besides the plan's month; one message for one order left | Limit | Left without ordering | Left without ordering | No | `shop/left-without-ordering.md` | Written | `engine/forms/followup.go` |
+| What the order form says about follow-ups, under the phone and email | Screen | The customer's browser | The customer's browser | No | `shop/left-without-ordering.md` | Written | `engine/lang/messages/en.json` `public:form` |
+| Alert: people left your order form today, or follow-ups are held | Message | A card in the chat with Taskiem | A card in Today and in the chat | To an owner or admin | `shop/left-without-ordering.md` | Written | `api/storefront_followups.go` |
 
 ## Bookings
 
@@ -250,14 +269,16 @@ Showing your page on a domain you own, such as adakitchen.ng.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your own domain | Screen | Storefront, "Your own domain" | No | No | `shop/your-own-web-address.md` | To do | `web:pages/StorefrontDomains#StorefrontDomains` |
-| Add a domain | Action | Your own domain, "Add domain" | No | No | `shop/your-own-web-address.md` | To do | `api:POST /v1/storefront/domains` `web:pages/StorefrontDomains#StorefrontDomains` |
-| The records to create where you bought the domain, with each value to copy | Screen | Your own domain, "Where did you buy" it | No | No | `shop/your-own-web-address.md` | To do | `web:pages/StorefrontDomains#DomainCard` |
-| Check that the domain is ready ("Check now") | Action | Your own domain, "Check now" | No | No | `shop/your-own-web-address.md` | To do | `api:POST /v1/storefront/domains/{id}/check` `api:POST /v1/storefront/domains/{id}/verify` `web:pages/StorefrontDomains#DomainCard` |
-| Make a domain your page's main address | Action | Your own domain, "Make main address" | No | No | `shop/your-own-web-address.md` | To do | `api:POST /v1/storefront/domains/{id}/primary` |
-| Remove a domain | Action | Your own domain, "Remove" | No | No | `shop/your-own-web-address.md` | To do | `api:DELETE /v1/storefront/domains/{id}` |
-| Your page stopped showing on your domain | Message | No | No | To the owner, in their chat with Taskiem | `shop/your-own-web-address.md` | To do | `engine/storefront/domains.go` |
-| At most 5 domains | Limit | Your own domain | No | No | `shop/your-own-web-address.md` | To do | `engine/storefront/domains.go` |
+| Your own domain | Screen | Storefront, Page, "Your own domain" | No | No | `shop/your-own-web-address.md` | Written | `web:pages/StorefrontDomains#StorefrontDomains` |
+| Add a domain | Action | Your own domain, "Add domain" | No | No | `shop/your-own-web-address.md` | Written | `api:POST /v1/storefront/domains` `web:pages/StorefrontDomains#StorefrontDomains` |
+| The records to create where you bought the domain, with each value to copy | Screen | Your own domain, "Where did you buy" it | No | No | `shop/your-own-web-address.md` | Written | `web:pages/StorefrontDomains#DomainCard` |
+| Check that the domain is ready ("Check now") | Action | Your own domain, "Check now" | No | No | `shop/your-own-web-address.md` | Written | `api:POST /v1/storefront/domains/{id}/check` `api:POST /v1/storefront/domains/{id}/verify` `web:pages/StorefrontDomains#DomainCard` |
+| Make a domain your page's main address | Action | Your own domain, "Make main address" | No | No | `shop/your-own-web-address.md` | Written | `api:POST /v1/storefront/domains/{id}/primary` |
+| Remove a domain | Action | Your own domain, "Remove" | No | No | `shop/your-own-web-address.md` | Written | `api:DELETE /v1/storefront/domains/{id}` |
+| Your page stopped showing on your domain | Message | The bell | The bell | To the owners, on WhatsApp or Telegram, if linked | `shop/your-own-web-address.md` | Written | `engine/storefront/domains.go` `engine/alerts/owners.go` |
+| At most 5 domains | Limit | Your own domain | No | No | `shop/your-own-web-address.md` | Written | `engine/storefront/domains.go` |
+| What a domain may not be: a government address, only an ending, or one with the name of a bank or a big company | Limit | Your own domain, "Add domain" | No | No | `shop/your-own-web-address.md` | Written | `engine/publicnames/publicnames.go` `engine/storefront/domains.go` |
+| Who may add a domain: owners, admins, and a role of your own making that includes managing the shop | Limit | Storefront | No | No | `shop/your-own-web-address.md` | Written | `api/storefront_domains.go` |
 
 ## Your page on your own website
 
@@ -265,15 +286,18 @@ Putting your shop, or one order form, inside a website you already have.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| On your website: the websites that may show your page | Screen | Storefront, "On your website" | No | No | `shop/your-page-on-your-website.md` | To do | `web:pages/StorefrontEmbedSites#StorefrontEmbedSites` `web:pages/StorefrontEmbedSites#SiteCard` |
-| Add a website, and how you will prove it is yours | Action | On your website, "Add website" | No | No | `shop/your-page-on-your-website.md` | To do | `api:POST /v1/embed-sites` `web:pages/StorefrontEmbedSites#StorefrontEmbedSites` |
-| Check that a website is yours ("Check now") | Action | On your website, "Check now" | No | No | `shop/your-page-on-your-website.md` | To do | `api:POST /v1/embed-sites/{id}/verify` `web:pages/StorefrontEmbedSites#SiteCard` |
-| The code for your website | Screen | On your website, "The code for your website" | No | No | `shop/your-page-on-your-website.md` | To do | `web:pages/StorefrontEmbedSites#SiteCard` |
-| The code for one form | Screen | Storefront, Forms, the form's code; or On your website, "Which order form" | No | No | `shop/your-page-on-your-website.md` | To do | `web:pages/StorefrontForms#FormCard` `web:pages/StorefrontEmbedSites#OneOrderForm` |
-| Send the code to my web designer | Action | On your website, "Send to my web designer" | No | No | `shop/your-page-on-your-website.md` | To do | `api:POST /v1/embed-sites/{id}/send-to-designer` `web:pages/StorefrontEmbedSites#SiteCard` |
-| The code and how to prove the website is yours | Message | No | No | By email, to your web designer | `shop/your-page-on-your-website.md` | To do | `api:POST /v1/embed-sites/{id}/send-to-designer` |
-| Remove a website | Action | On your website, "Remove" | No | No | `shop/your-page-on-your-website.md` | To do | `api:DELETE /v1/embed-sites/{id}` |
-| At most 10 websites, unless your plan says otherwise | Limit | On your website | No | No | `shop/your-page-on-your-website.md` | To do | `engine/embedsites/embedsites.go` |
+| On your website: the websites that may show your forms | Screen | Storefront, Page, "On your website" | No | No | `shop/your-page-on-your-website.md` | Written | `web:pages/StorefrontEmbedSites#StorefrontEmbedSites` `web:pages/StorefrontEmbedSites#SiteCard` |
+| Add a website, and how you will prove it is yours | Action | On your website, "Add website" | No | No | `shop/your-page-on-your-website.md` | Written | `api:POST /v1/embed-sites` `web:pages/StorefrontEmbedSites#StorefrontEmbedSites` |
+| Check that a website is yours ("Check now") | Action | On your website, "Check now" | No | No | `shop/your-page-on-your-website.md` | Written | `api:POST /v1/embed-sites/{id}/verify` `web:pages/StorefrontEmbedSites#SiteCard` |
+| Your forms stopped showing on your website | Message | The bell | The bell | To the owners, on WhatsApp or Telegram, if linked | `shop/your-page-on-your-website.md` | Written | `engine/embedsites/embedsites.go` `engine/alerts/owners.go` |
+| The code for one form | Screen | Storefront, "Forms", "Code for your website"; or On your website, "Which order form" | No | No | `shop/your-page-on-your-website.md` | Written | `web:pages/StorefrontForms#FormCard` `web:pages/StorefrontEmbedSites#OneOrderForm` `web:pages/SellForm#ActionEmbedCode` |
+| Send the code to my web designer | Action | On your website, "Send to my web designer" | No | No | `shop/your-page-on-your-website.md` | Written | `api:POST /v1/embed-sites/{id}/send-to-designer` `web:pages/StorefrontEmbedSites#SiteCard` |
+| The code and how to prove the website is yours | Message | No | No | By email, to your web designer | `shop/your-page-on-your-website.md` | Written | `api:POST /v1/embed-sites/{id}/send-to-designer` |
+| Remove a website | Action | On your website, "Remove" | No | No | `shop/your-page-on-your-website.md` | Written | `api:DELETE /v1/embed-sites/{id}` |
+| At most 10 websites, unless your plan says otherwise | Limit | On your website | No | No | `shop/your-page-on-your-website.md` | Written | `engine/embedsites/embedsites.go` |
+| The code for your whole shop page (it shows only "Coming soon." today) | Screen | On your website, "The code for your website" | No | No | `shop/your-page-on-your-website.md` | Written | `web:pages/StorefrontEmbedSites#SiteCard` |
+| This form can't show here yet, on a website that is not proved | Screen | The website, in a browser | The website, in a browser | No | `shop/your-page-on-your-website.md` | Written | `engine/publicweb/embednotice.go` |
+| A website must start with https, and may not be a government address or have the name of a bank or a big company in it | Limit | On your website, "Add website" | No | No | `shop/your-page-on-your-website.md` | Written | `engine/embedsites/embedsites.go` `engine/publicnames/publicnames.go` |
 
 ## Being found in Discover
 
@@ -281,17 +305,21 @@ Letting the public find your business in the Taskiem app.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your listing in Discover, and whether customers see it | Screen | Settings, "Discover" | Settings, Customers, "Discover" | No | `shop/discover.md` | To do | `route:/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Found by the public in the Taskiem app | Setting | Discover, "Found by the public in the Taskiem app" | Discover, "Found by the public in the Taskiem app" | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Go back to the default: on while businesses can find you in Explore | Action | Discover, "Go back to the default" | Discover, "Use the default" | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Your category in Discover | Setting | Discover, "Category" | Discover, "Category" | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Your area in Discover | Setting | Discover, "Area" | Discover, "Area" | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Opening hours for Discover, or your shop page's hours | Setting | Discover, "Set hours for Discover", "Use my page's hours" | Discover, "Opening hours", "Use your shop’s hours" | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web/src/pages/DiscoverSettings.tsx` `phone:chat/discover_settings#DiscoverHoursSheet` |
-| Your place on the map, so customers near you see you first | Setting | Discover, "Your place on the map": "Use where I am now", "Type the place", "Remove the place" | No | No | `shop/discover.md` | To do | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Place` |
-| How customers see you in a search | Screen | Discover, "How customers see you" | Discover, "Your listing" | No | `shop/discover.md` | To do | `web/src/pages/DiscoverSettings.tsx` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Your listing is hidden, because of reports, a decision by Taskiem or a suspended page | Screen | Discover, the notice | Discover, the notice | No | `shop/discover.md` | To do | `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
-| Your place is kept to about 100 metres | Limit | Discover, "Your place on the map" | No | No | `shop/discover.md` | To do | `web:pages/DiscoverSettings#Place` |
-| An area is at most 80 letters | Limit | Discover, "Area" | Discover, "Area" | No | `shop/discover.md` | To do | `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Your listing in Discover, and whether customers see it | Screen | Settings, "Discover" | Settings, Customers, "Discover" | No | `shop/discover.md` | Written | `route:/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Found by the public in the Taskiem app | Setting | Discover, "Found by the public in the Taskiem app" | Discover, "Found by the public in the Taskiem app" | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Go back to the default: on while your shop page is published or businesses can find you in Explore | Action | Discover, "Go back to the default" | Discover, "Use the default" | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Your category in Discover | Setting | Discover, "Category" | Discover, "Category" | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Your area in Discover | Setting | Discover, "Area" | Discover, "Area" | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Opening hours for Discover, or your shop page's hours | Setting | Discover, "Set hours for Discover", "Use my page's hours" | Discover, "Opening hours", "Use your shop’s hours" | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web/src/pages/DiscoverSettings.tsx` `phone:chat/discover_settings#DiscoverHoursSheet` |
+| Your place on the map, so customers near you see you first | Setting | Discover, "Your place on the map": "Use where I am now", "Type the place", "Remove the place" | No | No | `shop/discover.md` | Written | `api:PUT /v1/settings/discover` `web:pages/DiscoverSettings#Place` |
+| How customers see you in a search | Screen | Discover, "How customers see you" | Discover, "Your listing" | No | `shop/discover.md` | Written | `web/src/pages/DiscoverSettings.tsx` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Your listing is hidden, because of reports, a decision by Taskiem or a suspended page | Screen | Discover, the notice | Discover, the notice | No | `shop/discover.md` | Written | `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| Your place is kept to about 100 metres | Limit | Discover, "Your place on the map" | No | No | `shop/discover.md` | Written | `web:pages/DiscoverSettings#Place` |
+| An area is at most 80 letters | Limit | Discover, "Area" | Discover, "Area" | No | `shop/discover.md` | Written | `web:pages/DiscoverSettings#Listing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| A notice that your shop is in Discover, once, when you are listed without choosing it; and notices when Taskiem takes the listing out or puts it back | Message | No | No | To the owners: a notification, WhatsApp or Telegram | `shop/discover.md` | Written | `engine/discover/sweep.go` `api/discover.go` `api/trust.go` |
+| What the listing could still add: a category, an area, a photo or hours | Screen | Discover, the notice | Discover, the notice | No | `shop/discover.md` | Written | `engine/discover/discover.go` |
+| The listing has no Chat button, because orders are off or you are not taking chats | Screen | Discover, the notice | Discover, "Shows without Chat" | No | `shop/discover.md` | Written | `web:pages/DiscoverSettings#Standing` `phone:chat/discover_settings#DiscoverSettingsPage` |
+| At most four openings a day in Discover's hours | Limit | Discover, "Set hours for Discover" | Discover, "Opening hours" | No | `shop/discover.md` | Written | `engine/discover/discover.go` |
 
 ## Ratings
 
@@ -325,17 +353,24 @@ The public pages: your shop, one item, the order and booking forms, and followin
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Your shop's page: your card, open or closed, what you sell, your hours, where you are and your other pages | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | To do | `public:storefront` |
-| One item: its photos, sizes and choices, a note and how many | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | To do | `public:item` |
-| Book a service: pick it, then a day and a free time, then your name and phone number | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | To do | `public:booking` |
-| Follow an order or a booking: where it is, what was bought, and how to pay | Screen | The customer's browser, from the link in the message | The customer's browser, or the Taskiem app | No | `shop/what-customers-see.md` | To do | `public:status` |
-| Pay the balance of an order, or pay by bank transfer to the number shown | Action | The customer's page for the order | The customer's page for the order | No | `shop/what-customers-see.md` | To do | `public:status` `engine/publicweb/ordertransfer.go` |
-| Accept or decline a quote, or a new total after prices changed | Action | The customer's page for the order, "Accept the quote", "Confirm new total" | The same page | No | `shop/what-customers-see.md` | To do | `public:status` `engine/publicweb/changes.go` |
-| Move a booking to another time, or cancel it, as the customer | Action | The customer's page for the booking, "Move to another time", "Cancel booking" | The same page | No | `shop/what-customers-see.md` | To do | `public:status` `public:booking` `engine/publicweb/changes.go` |
-| Rate a delivery from the link in the message | Action | The customer's page for the order | The same page | No | `shop/what-customers-see.md` | To do | `public:status` `engine/publicweb/orderrate.go` |
-| Report a page that looks like a scam | Action | Your shop's page, "Report this page" | The same page | No | `shop/what-customers-see.md` | To do | `public:report` |
-| Page not found | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | To do | `public:notfound` |
-| A note on an item is at most 80 letters | Limit | The item's page | The same page | No | `shop/what-customers-see.md` | To do | `public:item` |
+| Your shop's page: your card, open or closed, what you sell, your hours, where you are and your other pages | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `public:storefront` |
+| One item: its photos, sizes and choices, a note and how many | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `public:item` |
+| Book a service: pick it, then a day and a free time, then your name and phone number | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `public:booking` |
+| Follow an order or a booking: where it is, what was bought, and how to pay | Screen | The customer's browser, from the page after sending or the link in a message | The customer's browser, or the Taskiem app | No | `shop/what-customers-see.md` | Written | `public:status` |
+| Pay for an order, or its balance, by card or by bank transfer to the number shown | Action | The customer's page for the order | The customer's page for the order | No | `shop/what-customers-see.md` | Written | `public:status` `engine/publicweb/ordertransfer.go` |
+| Accept or decline a quote, or a new total after prices changed | Action | The customer's page for the order, "Accept the quote", "Confirm new total" | The same page | No | `shop/what-customers-see.md` | Written | `public:status` `engine/publicweb/changes.go` |
+| Move a booking to another time, or cancel it, as the customer; a hire or space, "Move to other days" | Action | The customer's page for the booking, "Move to another time", "Cancel booking" | The same page | No | `shop/what-customers-see.md` | Written | `public:status` `public:booking` `engine/publicweb/changes.go` |
+| Rate a delivery from the link in the message | Action | The customer's page for the order | The same page | No | `shop/what-customers-see.md` | Written | `public:status` `engine/publicweb/orderrate.go` |
+| Report a page that looks like a scam | Action | Your shop's page, "Report this page" | The same page | No | `shop/what-customers-see.md` | Written | `public:report` |
+| Page not found | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `public:notfound` |
+| A note on an item is at most 80 letters | Limit | The item's page | The same page | No | `shop/what-customers-see.md` | Written | `public:item` |
+| Put things in the bag, change them, and order: pickup or delivery, area, name and phone number | Action | The customer's browser, "Add to bag", "Checkout", "Send order" | The customer's browser | No | `shop/what-customers-see.md` | Written | `public:form` `engine/publicweb/forms.go` |
+| The bag is kept for 14 days in the same browser | Limit | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `engine/publicweb/bag.go` |
+| At most 20 of one item and 50 different items in an order; a message is 500 letters, a question 1,000, an address 200 | Limit | The order form | The order form | No | `shop/what-customers-see.md` | Written | `engine/publicweb/forms.go` |
+| A delivery can be rated for 14 days, once | Limit | The customer's page for the order | The same page | No | `shop/what-customers-see.md` | Written | `engine/publicweb/orderrate.go` `engine/db/migrations/00243_dispatch.sql` |
+| A customer may move or cancel a booking until 2 hours before, unless the business chose another time | Limit | The customer's page for the booking | The same page | No | `shop/what-customers-see.md` | Written | `engine/storefront/slots.go` |
+| At most 5 new account numbers an hour and 20 in all for an order | Limit | The customer's page for the order | The same page | No | `shop/what-customers-see.md` | Written | `engine/invoicing/accounts.go` `engine/publicweb/ordertransfer.go` |
+| The page of a shop that is closed for now, or not taking orders | Screen | The customer's browser | The customer's browser | No | `shop/what-customers-see.md` | Written | `engine/publicweb/forms.go` |
 
 ## Parts of other pages found among the shop's
 
