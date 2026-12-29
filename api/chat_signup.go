@@ -338,6 +338,9 @@ func (s *Server) signupOpen(ctx context.Context, sc *signupChat, number string) 
 		if paused, err := s.signupPaused(ctx, sc.ch.Name(), number); err != nil {
 			return "", err
 		} else if paused {
+			if s.signupAllPaused(ctx) {
+				return sc.t("signup.paused_all"), nil
+			}
 			return sc.t("signup.paused"), nil
 		}
 	}

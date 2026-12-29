@@ -90,6 +90,7 @@ var opsNeedLists = []struct {
 	// not said yes though its day came.
 	{"recoveries", []ops.Permission{ops.PersonHelp, ops.AccountRecover}, 500, `SELECT count(*), min(started_at) FROM taskiem_ops_recoveries(NULL) WHERE problem IS NOT NULL OR confirmed_at IS NULL AND ends_at < now()`, false},
 	{"closings_held", []ops.Permission{ops.BusinessClose}, 200, `SELECT count(*), min(closed_at) FROM taskiem_ops_closings(NULL) WHERE held IS NOT NULL`, false},
+	{"switches", []ops.Permission{ops.HealthView}, 100, `SELECT count(*), min(off_at) FROM taskiem_ops_switches(false)`, false}, // until all is on again
 	{"refunds", []ops.Permission{ops.WorkHelp}, 0, `SELECT owed, oldest FROM taskiem_ops_refunds_waiting('3 days')`, false},
 	{"rider_pay", []ops.Permission{ops.WalletHelp}, 501, `SELECT count(*), min(oldest) FROM taskiem_ops_rider_pay(501, 0) WHERE stopped > 0`, false},
 	{"unpaid", []ops.Permission{ops.Revenue}, 500, `SELECT count(*), NULL::timestamptz FROM taskiem_ops_find_businesses('', NULL, NULL, '', '', 'unpaid', 500, 0)`, false},

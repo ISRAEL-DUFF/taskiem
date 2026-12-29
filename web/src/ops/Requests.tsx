@@ -9,8 +9,10 @@ import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { raiseWords } from "./business";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type OpsAsked, type OpsRequest, type PayoutHold } from "./client";
+import { offWhat } from "./switches";
 import { heldWhat } from "./wallet";
 import { roleNames } from "./roles";
+import { when } from "./work";
 
 const STATES: Record<OpsRequest["state"], { label: string; tone: string }> = {
   waiting: { label: "Waiting", tone: "warn" },
@@ -49,6 +51,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
+  if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -174,6 +177,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       {q.kind === "whatsapp.start" && (
         <p>
           Switched off {fmtTime(String(q.detail.stopped_at))} by {String(q.detail.stopped_by).replace(/^operator:/, "")}: {String(q.detail.stopped_for)}
+        </p>
+      )}
+      {q.kind === "connector.off" && <p>{offWhat("connector")} Off because:</p>}
+      {q.kind === "switch.on" && (
+        <p>
+          Switched off {when(String(q.detail.off_at))} by {String(q.detail.off_by).replace(/^operator:/, "")}: {String(q.detail.off_for)}
         </p>
       )}
       {q.kind === "account.unfreeze" && (

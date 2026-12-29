@@ -148,6 +148,8 @@ var opsPermissions = map[string]ops.Permission{
 
 	"GET /costs":         ops.CostsView,
 	"POST /costs/prices": ops.CostsManage,
+	"GET /switches":      ops.HealthView,
+	"POST /switches/off": ops.HealthManage, // a service off, and any back on, are asked for (opsRequestKinds)
 
 	"GET /records":                   ops.MoneyAlarms,
 	"POST /records/check":            ops.MoneyAlarms,

@@ -54,6 +54,9 @@ type thing struct{ kind, item, use, country string }
 type Recorder struct {
 	Pool *pgxpool.Pool
 	Log  *slog.Logger
+	// Off is an error while staff have AI switched off: nothing is then
+	// asked of a model, nor any voice note put into words. Nil never is.
+	Off func(ctx context.Context) error
 
 	mu  sync.Mutex
 	got map[thing]Used
@@ -94,6 +97,13 @@ func (r *Recorder) Flush() {
 			r.count(k.kind, k.item, k.use, k.country, u)
 		}
 	}
+}
+
+func (r *Recorder) off(ctx context.Context) error {
+	if r.Off == nil {
+		return nil
+	}
+	return r.Off(ctx)
 }
 
 func tried(err error, u Used) Used {

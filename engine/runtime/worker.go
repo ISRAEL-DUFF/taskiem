@@ -39,6 +39,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/sandbox"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/stuckwatch"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -144,6 +145,7 @@ type Worker struct {
 	CallTimeout time.Duration
 	Hooks       *Hooks
 	Calls       *stuckwatch.Recorder // counts how the services answer; nil counts nothing
+	Switches    *switches.Watch      // what staff switched off for everyone; nil: nothing
 	Logger      *slog.Logger
 	// Accounts are the bank accounts nothing is paid to.
 	Accounts payouts.Accounts
@@ -490,6 +492,7 @@ type plan struct {
 	sched    history.ScheduledPayload
 	pins     map[string]string // connector versions the run started with
 	stepType string
+	schedAt  time.Time // when this attempt was scheduled
 	class    effects.Class
 	conn     *connector.Connector
 	action   string
@@ -788,6 +791,7 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 						return err
 					}
 					found = true
+					p.schedAt = e.RecordedAt
 				}
 			case history.StepCompleted:
 				p.mode = modeDone
@@ -855,6 +859,21 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 			}
 			p.mode = modeDone
 			return w.recordFailure(ctx, tx, p, "fatal", err.Error())
+		}
+		// What it asks is switched off for everyone
+		// (docs/operator-console.md#emergency-switches): it waits until it
+		// is on again, a day at most, and nothing is sent meanwhile. A
+		// payment is not kept for later (decision 0085).
+		off, err := w.switchedOff(ctx, p)
+		if err != nil {
+			return err
+		}
+		if off != nil && len(intents) == 0 {
+			if pays := p.conn != nil && payouts.Sends(p.conn.Manifest, p.action); pays || dbNow.Sub(p.schedAt) > offWait {
+				p.mode = modeDone
+				return w.recordFailure(ctx, tx, p, "fatal", off.Error())
+			}
+			return &rateLimited{wait: heldRetry}
 		}
 		if !p.class.IsWrite() {
 			return takeRate(ctx, tx, p)
@@ -942,6 +961,9 @@ func (w *Worker) prepare(ctx context.Context, c claim) (*plan, error) {
 				p.mode = modeDone
 				return w.recordFailure(ctx, tx, p, history.KindNotApplied, "no attempt reached the provider under the key in force, and the step is not sent again: it was stopped")
 			}
+		}
+		if off != nil && p.mode != modePark {
+			return &rateLimited{wait: heldRetry} // to ask after it, too, is a call
 		}
 		if p.mode != modeSend {
 			return nil
@@ -1054,6 +1076,33 @@ func (w *Worker) resolveExecutor(ctx context.Context, p *plan) error {
 // heldRetry is how often a payment that may have been sent already, and
 // would be sent again, looks whether the hold on payments out is off.
 const heldRetry = time.Minute
+
+// offWait is how long a step waits for what staff switched off, before it
+// fails: what it is about has passed by then.
+const offWait = 24 * time.Hour
+
+// switchedOff is that the step's service, or AI for one that asks a model,
+// is switched off for everyone; nil when it is on.
+func (w *Worker) switchedOff(ctx context.Context, p *plan) (*switches.OffError, error) {
+	var s switches.Switch
+	switch {
+	case p.conn != nil:
+		s = switches.Switch{What: switches.Connector, Name: p.conn.Manifest.ID}
+	case p.stepType == "ai":
+		s = switches.Switch{What: switches.AI}
+	default:
+		return nil, nil
+	}
+	err := w.Switches.Check(ctx, s)
+	off := (*switches.OffError)(nil)
+	if errors.As(err, &off) {
+		if p.conn != nil {
+			off.Label = p.conn.Manifest.Name
+		}
+		return off, nil
+	}
+	return nil, err
+}
 
 // payoutHeld is the hold that stops what the step sends, nil when nothing
 // does or it sends no money.

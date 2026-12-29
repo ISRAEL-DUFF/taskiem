@@ -63,8 +63,10 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"payment.settle":   opsPaymentSettle, // ops_money.go
 	"payouts.lift":     opsHoldLift,      // ops_holds.go
 	"whatsapp.start":   opsWhatsAppStart, // ops_channels.go
-	"account.unfreeze": opsUnfreeze,      // ops_frozen.go
-	"money.return":     opsMoneyReturn,   // ops_returns.go
+	"connector.off":    opsConnectorOff,  // ops_switches.go
+	"switch.on":        opsSwitchOn,
+	"account.unfreeze": opsUnfreeze,    // ops_frozen.go
+	"money.return":     opsMoneyReturn, // ops_returns.go
 }
 
 // businessRequest suspends or resumes a business: what Moderators and

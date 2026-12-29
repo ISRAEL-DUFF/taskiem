@@ -65,6 +65,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Voice figures | Yes | View | View | View | View | — | — |
 | [Money alarms](#money-alarms), the [records check](#records-check), and settling a stuck payment (two people) | Yes | — | Yes | — | — | — | — |
 | [Background jobs](#background-jobs), queues and backups; why one failed, and marking one as switched off | Yes | View | View | View | Yes | — | — |
+| [Emergency switches](#emergency-switches): new accounts, publishing, AI off at once; a connected service off, and anything back on (two people) | Yes | View | View | View | Yes | — | — |
 | [AI and message cost](#costs): look; say what each costs | Yes | — | Yes | — | View | — | — |
 | [Wallets](#wallets): whether money is being recorded | Yes | Yes | Yes | Yes | Yes | — | — |
 | A business's wallet: look, ask for its account number again, read missed payments back | Yes | Yes | Yes | — | — | — | — |
@@ -104,6 +105,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
+| Switch a [connected service](#emergency-switches) off for everyone, or anything back on | Engineer, Owner | Another Engineer, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -220,6 +222,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.whatsapp.stop` | the tenant id |
 | `ops.template.submit` | the template's name, or `all` |
 | `ops.stuck.again` | `<kind>/<tenant id>` |
+| `ops.switch.off` | `signup`, `publishing` or `ai` |
 | `ops.price.set` | `<kind>/<what>/<calling code>/<first day>` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
@@ -263,6 +266,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Money alarms | [What is wrong with money](#money-alarms), and stuck payments (`/v1/ops/money/alarms`, `/money/stuck`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
 | Background jobs | [Whether each job, queue and backup goes on](#background-jobs) (`GET /v1/ops/health/jobs`) | Mark a stopped one as switched off on purpose, with a reason (`POST /v1/ops/health/jobs/{job}/off`); `taskiem alarms`, `taskiem ran` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
+| Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
@@ -766,6 +770,26 @@ What to do about each: [the runbook](runbooks/stuck-work.md). In code: [`engine/
 - **It is an estimate.** Calls that failed, email, monthly fees and a business's own WhatsApp number (Meta bills the business) are not in it. A provider may round differently.
 
 In code: [`engine/costs`](../engine/costs/costs.go), [`api/ops_costs.go`](../api/ops_costs.go), [migration 02270](../engine/db/migrations/02270_costs.sql).
+
+## Emergency switches
+
+For when something is badly wrong for everyone: an Engineer or an Owner stops one thing, with a reason and a passkey, and every part of Taskiem follows within about five seconds ([decision 0091](decisions/0091-emergency-switches.md)). Home counts what is off until it is on again, and those who can switch it back are emailed. **Businesses are not written to**: say it on the status page.
+
+| Switch | Off | While it is off |
+| --- | --- | --- |
+| New accounts | One person, at once | Nobody signs up by any way: a form, a phone number, a chat, a field agent. Who has an account signs in as before, and may start another business; those a business invites can still join it |
+| Publishing | One person, at once | No workflow is published or moved to another environment, and no page or storefront is published. What is live goes on as it is, and drafts are saved. A change to how a live storefront takes orders, bookings or quotes publishes it, so it is refused; the storefront can still be closed, and a workflow turned off. Results of a school and pages rebuilt by themselves are not stopped |
+| AI | One person, at once | No model is asked, and no voice note is put into words. Chat reads messages by its word lists. Workflow steps that ask AI wait |
+| One connected service | [Two people](#two-people) | Taskiem asks it nothing for any business: workflow steps, look-ups, checks and reading back missed events. Steps that use it wait |
+
+Any of them comes back on with [two people](#two-people); an Owner who is [alone](#one-owner) does all of it at once. Payments out have [holds of their own](#payouts-on-hold).
+
+- **A step that waits** looks again every minute and goes on once it is on, for a day at most; then it fails, saying the service was paused. No try of it is spent.
+- **A payment does not wait.** Its step fails at once, so that it is not sent later, when nobody expects it. One that may have left before the switch is neither failed nor sent again until the service can be asked.
+- **What the service tells Taskiem is still taken in**, such as a payment that came in. What is asked for instead of told is read from where it stopped, once it is on.
+- **What it does not stop:** a workflow's plain web request to the same address, keeping connections signed in, and Taskiem's own messages (WhatsApp, texts, email). Pausing iswallet also makes the [records check](#records-check) say that it could not look.
+
+In code: [`engine/switches`](../engine/switches/switches.go), [`api/ops_switches.go`](../api/ops_switches.go), [migration 02280](../engine/db/migrations/02280_switches.sql).
 
 ## Payouts on hold
 

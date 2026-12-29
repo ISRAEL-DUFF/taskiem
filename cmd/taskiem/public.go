@@ -22,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/publicweb"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 // publicConfig is the public host's (docs/public-host.md): the server for
@@ -225,7 +226,7 @@ func publicTask(ctx context.Context, cfg config, log *slog.Logger) (*publicweb.S
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	used := &costs.Recorder{Pool: pool, Log: log.With("server", "public")}
+	used := &costs.Recorder{Pool: pool, Log: log.With("server", "public"), Off: (&switches.Watch{Pool: pool, Log: log}).AI}
 	srv := &publicweb.Server{Lookup: publicweb.DBLookup(pool), Origins: publicweb.DBOrigins(pool), Storefronts: publicweb.DBStorefronts(pool, cfg.Public.WALanguage), Reports: publicweb.DBReports(pool), Brands: publicweb.DBBrands(pool), Pickups: publicweb.DBPickupPlaces(pool),
 		Submit: publicweb.DBSubmit(pool), OrderStatus: publicweb.DBOrderStatus(pool), Receipt: publicweb.DBOrderReceipt(pool),
 		Services: publicweb.DBServices(pool), Busy: publicweb.DBBusy(pool), Book: publicweb.DBBook(pool), Claim: publicweb.DBClaim(pool), Taken: publicweb.DBTaken(pool), Booking: publicweb.DBBookingStatus(pool),

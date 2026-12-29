@@ -2597,3 +2597,13 @@ platform_usage.kind
 platform_usage.output
 platform_usage.units
 platform_usage.use
+# What staff switched off for everyone (02280).
+platform_switches.id
+platform_switches.name
+platform_switches.off_at
+platform_switches.off_by
+platform_switches.on_at
+platform_switches.on_by
+platform_switches.on_why
+platform_switches.reason
+platform_switches.what

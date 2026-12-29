@@ -193,6 +193,9 @@ func (s *Server) processRepairJob(ctx context.Context, j repairJob) (string, str
 	if s.AI == nil || s.AI.Provider == nil {
 		return "skipped", "no model provider is configured"
 	}
+	if s.Switches.AI(ctx) != nil {
+		return "skipped", "AI is switched off for everyone"
+	}
 	// Repair is an AI feature of the plan, as building is (/v1/ai).
 	if err := s.Billing.Require(ctx, j.tenant, billing.FeatureAI); err != nil {
 		var fe *billing.FeatureError

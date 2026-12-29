@@ -14,6 +14,7 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	"github.com/israel-duff/taskiem/engine/ops"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 // Sign-ups staff block (docs/operator-console.md#block-sign-ups): an email
@@ -24,7 +25,24 @@ import (
 // signupWays are the ways in that can be paused, as signup_tries has them.
 var signupWays = []string{"signup", "phone", "app", "whatsapp", "telegram", "slack", "agent"}
 
-const signupPausedWords = "New accounts can't be made this way for now. Try again later, or sign up another way."
+const (
+	signupPausedWords    = "New accounts can't be made this way for now. Try again later, or sign up another way."
+	signupAllPausedWords = "New accounts can't be made for now. Try again later."
+)
+
+// signupAllPaused is that every way is paused (ops_switches.go), so that
+// nobody is sent to another.
+func (s *Server) signupAllPaused(ctx context.Context) bool {
+	off, err := switches.Off(ctx, s.Store.Pool)
+	return err == nil && off[switches.Switch{What: switches.Signup}]
+}
+
+func (s *Server) signupPausedSay(ctx context.Context) string {
+	if s.signupAllPaused(ctx) {
+		return signupAllPausedWords
+	}
+	return signupPausedWords
+}
 
 // commonMail is where so many people have their mail that blocking it
 // would stop most sign-ups: the way in is paused instead.

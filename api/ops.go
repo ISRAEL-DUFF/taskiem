@@ -209,6 +209,7 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
 		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
 		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
+		s.opsSwitchRoutes(r) // the emergency switches (ops_switches.go)
 		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)
 		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
@@ -767,6 +768,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.template.submit      <template>, or all
 //	ops.stuck.again          <kind>/<tenant id>
 //	ops.price.set            <kind>/<what>/<calling code>/<first day>
+//	ops.switch.off           signup, publishing or ai
 var opsStepUpOps = map[string]bool{
 	"ops.catalogue.review": true, "ops.catalogue.revoke": true,
 	"ops.publisher.verify": true, "ops.publisher.suspend": true, "ops.publisher.reinstate": true,
@@ -791,7 +793,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.note.add": true, "ops.note.remove": true,
 	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
 	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
-	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true,
+	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

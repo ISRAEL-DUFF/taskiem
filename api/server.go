@@ -62,6 +62,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
@@ -324,6 +325,8 @@ type Server struct {
 	// Costs counts sign-in codes sent on Telegram; nil counts nothing (the
 	// other ways count themselves as they send).
 	Costs *costs.Recorder
+	// Switches is what staff switched off for everyone; nil: nothing.
+	Switches *switches.Watch
 	// Slack is Taskiem's Slack app, for approvals in a business's workspace
 	// (decision 0051, slack.go); nil turns the channel off.
 	Slack *SlackApp
@@ -1295,6 +1298,8 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusLocked, map[string]string{"error": s.lockedWords(lang.EN), "code": "account_locked"})
 	case errors.Is(err, runtime.ErrTenantSuspended):
 		writeErr(w, http.StatusLocked, err.Error())
+	case switchedOff(w, err):
+		// Off for everyone, for now (ops_switches.go).
 	case errors.As(err, new(*payouts.Held)):
 		writeJSON(w, http.StatusLocked, map[string]string{"error": err.Error(), "code": payouts.Code})
 	case errors.Is(err, errUpstream):

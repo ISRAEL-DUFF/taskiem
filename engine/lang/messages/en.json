@@ -3814,6 +3814,11 @@
       "reviewed": true,
       "context": "no to saving"
     },
+    "ai.paused": {
+      "text": "Taskiem has paused AI for everyone for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff switched AI off for everyone; asked to build something by chat"
+    },
     "wa.build.off": {
       "text": "Building with AI is not set up on this Taskiem. You can build workflows in the web app.",
       "reviewed": true,
@@ -8453,6 +8458,11 @@
       "text": "New accounts can't be made this way for now. Please try again later, or sign up on the website.",
       "reviewed": true,
       "context": "Staff paused making accounts by this chat app"
+    },
+    "signup.paused_all": {
+      "text": "New accounts can't be made for now. Please try again later.",
+      "reviewed": true,
+      "context": "Staff paused making accounts, by every way"
     },
     "signup.busy": {
       "text": "We are busy signing people up right now. Please try again in an hour.",

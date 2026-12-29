@@ -1437,6 +1437,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.route(/\/v1\/ops\/voice\?days=/, (r) =>
         r.fulfill(json({
           days: 30, target_ms: 3000, businesses: 214, people: 391,
+          now: { languages: ["English", "Nigerian Pidgin"], reads: true, provider: "openai", host: "api.openai.com", model: "whisper-1", ends_at: later },
           places: [place("all", 12840, 9012, 2900, 6400), place("short", 9120, 7450, 2600, 5100), place("app", 8800, 6900, 2700, 5900), place("web", 2600, 2112, 3400, 7200), place("chat", 1440, 0, null, null)],
           total: use("All", 12840),
           areas: [use("Sales", 7200), use("Money in and out", 2900), use("Staff and payroll", 1240), use("Not understood", 640)],

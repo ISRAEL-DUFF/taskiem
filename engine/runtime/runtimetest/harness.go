@@ -21,6 +21,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/payouts"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/wasmconn"
 	"github.com/israel-duff/taskiem/engine/wd"
 )
@@ -60,6 +61,8 @@ type Env struct {
 	// NoReplay skips replaying run histories at cleanup, for a test that
 	// writes a history the engine would not (to test that replay fails).
 	NoReplay bool
+	// Switches is what staff switched off for everyone; nil: nothing.
+	Switches *switches.Watch
 }
 
 // DefaultCallTimeout is the provider call bound when CallTimeout is unset.
@@ -208,7 +211,7 @@ func (e *Env) Worker(id string) *runtime.Worker {
 		timeout = DefaultCallTimeout
 	}
 	return &runtime.Worker{Store: e.Store, Registry: e.Registry, Secrets: s, Connections: e.Vault, Egress: e.Egress,
-		ID: id, Queue: "connector", Lease: 30 * time.Second, CallTimeout: timeout, Accounts: PayAccounts}
+		ID: id, Queue: "connector", Lease: 30 * time.Second, CallTimeout: timeout, Accounts: PayAccounts, Switches: e.Switches}
 }
 
 // PayAccounts keys the bank accounts staff freeze, here and in the api.

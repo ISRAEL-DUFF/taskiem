@@ -1856,3 +1856,24 @@ export interface OpsCosts {
   own: OpsCost;
   prices: OpsPrice[];
 }
+
+/** Something staff switched off for everyone (api/ops_switches.go). */
+export interface OpsSwitch {
+  id: string;
+  what: "signup" | "publishing" | "ai" | "connector";
+  name: string;
+  label: string;
+  reason: string;
+  off_by: string;
+  off_at: string;
+  on_by: string | null;
+  on_why: string | null;
+  on_at: string | null;
+  asked: boolean;
+}
+
+export interface OpsSwitches {
+  off: OpsSwitch[];
+  past: OpsSwitch[];
+  services: { connector: string; name: string; asked: boolean }[];
+}

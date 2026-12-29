@@ -3483,6 +3483,10 @@
       "text": "OK, nothing save.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem don pause AI for everybody for now. Abeg try again later.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "Building with AI never set up for this Taskiem. You fit build workflows for the web app.",
       "reviewed": false
@@ -7408,6 +7412,10 @@
     },
     "signup.paused": {
       "text": "You no fit open new account like this for now. Abeg try again later, or sign up for the website.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "You no fit open new account for now. Abeg try again later.",
       "reviewed": false
     },
     "signup.busy": {

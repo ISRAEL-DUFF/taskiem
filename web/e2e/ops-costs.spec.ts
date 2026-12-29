@@ -76,7 +76,7 @@ test("Finance says what things cost, and sees what the month came to", async () 
   await expect(wide.getByTestId("ops-costs-summary")).toContainText("₦9,920");
   await check(wide, "costs", 1280);
 
-  await fin.getByLabel("Month", { exact: true }).selectOption({ index: 1 });
+  await fin.getByRole("combobox", { name: "Month" }).selectOption({ index: 1 });
   await expect(fin.getByTestId("ops-costs-summary")).toContainText("₦0 in");
 });
 

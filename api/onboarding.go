@@ -229,7 +229,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	} else if paused {
-		writeErr(w, http.StatusForbidden, signupPausedWords)
+		writeErr(w, http.StatusForbidden, s.signupPausedSay(r.Context()))
 		return
 	}
 	tenantName, ok := plainName(req.Tenant, 2, 80)

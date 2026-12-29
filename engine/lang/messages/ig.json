@@ -3376,6 +3376,10 @@
       "text": "Ọ dị mma, a chekwaghị ihe ọ bụla.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem akwụsịtụla AI maka onye ọ bụla ugbu a. Biko nwaa ọzọ ma emechaa.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "Edobeghị iwu site na AI na Taskiem a. Ị nwere ike iwu usoro ọrụ na ngwa weebụ.",
       "reviewed": false
@@ -7219,6 +7223,10 @@
     },
     "signup.paused": {
       "text": "Enweghị ike imepe akaụntụ ọhụrụ n'ụzọ a ugbu a. Biko nwaa ọzọ ma emechaa, ma ọ bụ debanye aha na webụsaịtị.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "Enweghị ike imepe akaụntụ ọhụrụ ugbu a. Biko nwaa ọzọ ma emechaa.",
       "reviewed": false
     },
     "signup.busy": {

@@ -26,6 +26,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/switches"
 	"github.com/israel-duff/taskiem/engine/wdmerge"
 	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/templates"
@@ -147,6 +148,9 @@ type aiBuildReq struct {
 func (s *Server) aiBuild(w http.ResponseWriter, r *http.Request) {
 	if s.AI == nil || s.AI.Provider == nil {
 		s.aiDisabled(w)
+		return
+	}
+	if switchedOff(w, s.Switches.AI(r.Context())) {
 		return
 	}
 	p := principalFrom(r.Context())
@@ -343,6 +347,8 @@ func (s *Server) finishBuild(ctx context.Context, id uuid.UUID, who aiActor, pro
 		s.Store.LimitHit(ctx, who.tenant, "ai_monthly_tokens")
 	case errors.Is(buildErr, builder.ErrRefused):
 		status, msg = "failed", "the model declined this request; rephrase the goal or build the workflow on the canvas"
+	case errors.As(buildErr, new(*switches.OffError)):
+		status, msg = "failed", switches.PausedAI
 	case buildErr != nil:
 		status, msg = "failed", "the AI build failed; try again or build the workflow on the canvas"
 		s.Logger.Error("ai build failed", "build", id, "err", buildErr)

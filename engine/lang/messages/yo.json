@@ -3377,6 +3377,10 @@
       "text": "Ó dáa, kò sí ohun tí a fi pamọ́.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem ti dá AI dúró fún gbogbo ènìyàn báyìí. Jọ̀wọ́ gbìyànjú nígbà míì.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "A kò tíì ṣètò kíkọ́ pẹ̀lú AI lórí Taskiem yìí. Ẹ lè kọ́ iṣẹ́ nínú ohun èlò wẹ́ẹ̀bù.",
       "reviewed": false
@@ -7221,6 +7225,10 @@
     },
     "signup.paused": {
       "text": "A kò lè ṣí àkáǹtì tuntun ní ọ̀nà yìí báyìí. Jọ̀wọ́ gbìyànjú nígbà míì, tàbí kí o forúkọ sílẹ̀ lórí ìkànnì.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "A kò lè ṣí àkáǹtì tuntun báyìí. Jọ̀wọ́ gbìyànjú nígbà míì.",
       "reviewed": false
     },
     "signup.busy": {

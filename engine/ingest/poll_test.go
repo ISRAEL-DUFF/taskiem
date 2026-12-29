@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/ingest"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/stuckwatch"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 const onChargeFlow = `{"schema":"wd/v1","id":"wf_thanks","version":1,"name":"thanks",
@@ -66,6 +67,19 @@ func TestPollerDeliversPaystackPayments(t *testing.T) {
 	// Five minutes on: it asks from then (less the overlap), and both
 	// payments start the workflow.
 	now = now.Add(6 * time.Minute)
+	// While staff have the service switched off it is not asked; on again,
+	// it is asked from where it was.
+	p.Switches = &switches.Watch{Pool: w.DB.App}
+	if _, err := w.DB.Admin.Exec(ctx, `INSERT INTO platform_switches (what, name, reason, off_by) VALUES ('connector', 'paystack', 'a test', 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := p.Tick(ctx); err != nil || n != 0 || asked.Load() != 0 {
+		t.Fatalf("while it is off: %d %v (asked %d)", n, err, asked.Load())
+	}
+	if _, err := w.DB.Admin.Exec(ctx, `UPDATE platform_switches SET on_by = 'x', on_why = 'over', on_at = now()`); err != nil {
+		t.Fatal(err)
+	}
+	p.Switches.Forget()
 	if n, err := p.Tick(ctx); err != nil || n != 2 {
 		t.Fatalf("second tick: %d %v", n, err)
 	}

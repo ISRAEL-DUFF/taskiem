@@ -389,6 +389,9 @@ func (s *Server) promote(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if err := publishingOn(ctx, tx); err != nil {
+			return err
+		}
 		by := p.Actor()
 		if err := s.deployTx(ctx, tx, p.TenantID, wf, req.To, v, d, &by, req.From); err != nil {
 			return err

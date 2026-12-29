@@ -93,3 +93,4 @@ Names: the index uses today's names. Xenibase was called PGDock until October 20
 | [0088](0088-lock-an-account.md) | One of the staff can lock someone's account at once, and nothing signs in to it; two people unlock it, and nothing in it is lost | Accepted; amends 0027 |
 | [0089](0089-recover-an-account.md) | Someone who lost every way in gets their account back with two proofs, two people and 72 hours in which any contact of theirs can stop it; payments out wait 72 hours more | Accepted; amends 0027 |
 | [0090](0090-close-a-business.md) | A business is closed at once by an Owner and can be opened again for 30 days; then everything in it is removed but its books, whose people can no longer be read |
+| [0091](0091-emergency-switches.md) | One person switches new accounts, publishing or AI off for everyone at once, two a connected service, and two switch anything back on; steps wait a day, payments fail | Accepted; amends 0027 |

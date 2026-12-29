@@ -118,6 +118,9 @@ func (s *Server) waStartBuild(ctx context.Context, c *chat, goal string) error {
 	if s.AI == nil || s.AI.Provider == nil {
 		return c.say(ctx, s, c.t("wa.build.off"))
 	}
+	if s.Switches.AI(ctx) != nil {
+		return c.say(ctx, s, c.t("ai.paused"))
+	}
 	// The plan's ai feature, as on /v1/ai.
 	if err := s.Billing.Require(ctx, c.tenant.ID, billing.FeatureAI); err != nil {
 		if fe := (*billing.FeatureError)(nil); errors.As(err, &fe) {

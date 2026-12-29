@@ -30,6 +30,7 @@ import { Templates } from "./Templates";
 import { Jobs } from "./Jobs";
 import { Services } from "./Services";
 import { Stuck } from "./Stuck";
+import { Switches } from "./Switches";
 import { MyAccount } from "./MyAccount";
 import { InsideAsk, InsideItem, InsideList } from "./Inside";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
@@ -185,6 +186,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/services", needs: ["health.view"], element: () => <Services />, menu: { group: "Platform health", label: "Connected services", icon: "connections" } },
   { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
   { path: "/ops/costs", needs: ["costs.view"], element: () => <Costs />, menu: { group: "Platform health", label: "AI and message cost", icon: "reports" } },
+  { path: "/ops/switches", needs: ["health.view"], element: () => <Switches />, menu: { group: "Platform health", label: "Emergency switches", icon: "lock" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
   {
     path: "/ops/money",

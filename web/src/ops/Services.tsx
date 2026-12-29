@@ -1,6 +1,7 @@
 // How the services that businesses connect answer, and the keys the server
 // itself runs on (docs/operator-console.md#connected-services).
 
+import { Link } from "react-router-dom";
 import { ErrorBox, fmtTime, useLoad } from "../ui";
 import { opsGet, type OpsPlatformKey, type OpsService } from "./client";
 import { keyBadge, keyWords, serviceBadge, servicesSummary, serviceWords } from "./stuck";
@@ -15,7 +16,7 @@ export function Services() {
     <>
       <h1>Connected services</h1>
       <p className="hint">
-        The services businesses connect to Taskiem, such as Paystack or Gmail, and whether they answer. Counts across every business, never whose. <a href={RUNBOOK}>What to do</a>
+        The services businesses connect to Taskiem, such as Paystack or Gmail, and whether they answer. Counts across every business, never whose. <a href={RUNBOOK}>What to do</a>. One that does harm can be <Link to="/ops/switches">switched off for everyone</Link>.
       </p>
       <ErrorBox error={error} />
       {!data && !error && <div className="empty">Loading…</div>}

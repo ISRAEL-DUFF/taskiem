@@ -134,6 +134,7 @@ const NEEDS: Record<string, Said> = {
   wallets: { one: "business’s wallet with something wrong", more: "things wrong with businesses’ wallets", to: "/ops/wallets" },
   billers: { one: "biller of airtime or bills failing today", more: "billers of airtime or bills failing today", to: "/ops/bills" },
   rider_pay: { one: "business whose riders’ pay has stopped", more: "businesses whose riders’ pay has stopped", to: "/ops/rider-pay" },
+  switches: { one: "thing is switched off for everyone", more: "things are switched off for everyone", to: "/ops/switches" },
   payouts_held: { one: "hold on payments out stands", more: "holds on payments out stand", to: "/ops/wallets" },
   incidents: { one: "incident or maintenance open on the status page", more: "incidents or maintenance open on the status page", to: "/ops/status" },
   cases: { one: "person waiting for an answer from support", more: "people waiting for an answer from support", to: "/ops/cases" },

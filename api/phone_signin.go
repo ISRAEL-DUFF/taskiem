@@ -472,7 +472,7 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, errSignupPaused):
 		tried("paused")
-		writeErr(w, http.StatusForbidden, signupPausedWords)
+		writeErr(w, http.StatusForbidden, s.signupPausedSay(ctx))
 		return
 	case errors.Is(err, errNumberTaken):
 		tried("exists")

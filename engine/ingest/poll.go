@@ -23,6 +23,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/stuckwatch"
+	"github.com/israel-duff/taskiem/engine/switches"
 )
 
 // Poller asks providers for the events a connector trigger's webhook would
@@ -50,6 +51,8 @@ type Poller struct {
 	CallTimeout time.Duration
 	// Calls counts how the services answer; nil counts nothing.
 	Calls *stuckwatch.Recorder
+	// Switches is what staff switched off for everyone; nil: nothing.
+	Switches *switches.Watch
 	// Now is the clock (tests).
 	Now func() time.Time
 }
@@ -137,6 +140,9 @@ func (p *Poller) Tick(ctx context.Context) (int, error) {
 		spec, ok := conn.Manifest.Triggers[t.trigger]
 		if !ok || spec.Poll == nil {
 			continue
+		}
+		if p.Switches.Check(ctx, switches.Switch{What: switches.Connector, Name: conn.Manifest.ID}) != nil {
+			continue // paused: it goes on from where it was, once it is back on
 		}
 		got, err := p.poll(ctx, t, conn, spec)
 		n += got

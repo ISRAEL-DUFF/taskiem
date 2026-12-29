@@ -3377,6 +3377,10 @@
       "text": "To, ba a adana komai ba.",
       "reviewed": false
     },
+    "ai.paused": {
+      "text": "Taskiem ya dakatar da AI ga kowa a yanzu. Don Allah sake gwadawa daga baya.",
+      "reviewed": false
+    },
     "wa.build.off": {
       "text": "Ba a saita gini da AI a wannan Taskiem ba. Za ka iya gina ayyuka a manhajar yanar gizo.",
       "reviewed": false
@@ -7220,6 +7224,10 @@
     },
     "signup.paused": {
       "text": "Ba za a iya buɗe sabon asusu ta wannan hanyar ba a yanzu. Don Allah sake gwadawa daga baya, ko ka yi rajista a shafin yanar gizo.",
+      "reviewed": false
+    },
+    "signup.paused_all": {
+      "text": "Ba za a iya buɗe sabon asusu ba a yanzu. Don Allah sake gwadawa daga baya.",
       "reviewed": false
     },
     "signup.busy": {
