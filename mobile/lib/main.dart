@@ -78,6 +78,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/outdated.dart' show OutdatedScreen;
 import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
@@ -93,8 +94,6 @@ import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
 import 'kit/modal.dart' show showTkToast;
-import 'kit/open.dart' show TkOpen, TkPine, TkPineMark;
-import 'kit/sheet.dart' show TkCta;
 import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
@@ -303,7 +302,7 @@ class _RootState extends State<_Root> with WidgetsBindingObserver {
     return switch (auth.state) {
       AuthState.checking => const _Opening(),
       AuthState.signedOut => _SignedOut(auth: auth, links: widget.links),
-      AuthState.outdated => _Outdated(auth: auth),
+      AuthState.outdated => OutdatedScreen(auth: auth),
       // A personal session: the person's own side (taskiem-for-everyone §7).
       // Just made an account: Set your PIN, or Not now (when it has none).
       AuthState.signedIn when auth.offerPin => PinStepScreen(key: ValueKey('pin ${auth.session}'), auth: auth, onDone: () => setState(() => auth.offerPin = false)),
@@ -467,75 +466,6 @@ class _TypingInks extends StatelessWidget {
     return InheritedCupertinoTheme(
       theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
       child: typing,
-    );
-  }
-}
-
-/// This app is older than the server serves: the brand on pine, and why.
-/// It leaves by itself once the server serves it (looked at whenever the app
-/// is in front again), or on Try again.
-class _Outdated extends StatefulWidget {
-  const _Outdated({required this.auth});
-  final Auth auth;
-
-  @override
-  State<_Outdated> createState() => _OutdatedState();
-}
-
-class _OutdatedState extends State<_Outdated> {
-  bool _busy = false;
-  String _note = '';
-
-  Future<void> _again() async {
-    setState(() => _busy = true);
-    final asked = await widget.auth.tryAgain();
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _note = asked ? 'It still needs the update.' : 'Taskiem could not be reached. Check your connection and try again.';
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const title = 'Update Taskiem';
-    final pad = MediaQuery.paddingOf(context);
-    // As the lock's page (lib/app/lock.dart).
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: TkOpen(
-      child: TkPine(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(28, pad.top, 28, pad.bottom + 40),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      children: [
-                        const TkPineMark(size: 150),
-                        Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 29, color: TkPine.white)),
-                        const SizedBox(height: 12),
-                        Text(
-                          'This version of the app is older than Taskiem works with. Update it from the Play Store or the App Store, then open it again.',
-                          textAlign: TextAlign.center,
-                          style: tkText(size: 16, lineHeight: 1.5, color: TkPine.white),
-                        ),
-                        const SizedBox(height: 12),
-                        Semantics(liveRegion: true, child: Text(_note, textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.4, color: TkPine.white))),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              TkCta(label: 'Try again', onTap: _busy ? null : () => unawaited(_again())),
-            ],
-          ),
-        ),
-      ),
-      ),
     );
   }
 }
