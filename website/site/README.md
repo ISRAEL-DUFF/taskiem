@@ -35,6 +35,7 @@ Home, Schools, Pricing, Inventory, Security, Your records (`/tables`), Your page
 | Contact: the form | `--contact-form`: Taskiem's own contact form, framed in place of the email form |
 | `/waitlist` | Forwarded to the sign-up: the waiting list closed when Taskiem opened to everyone (29 December 2026) |
 | `/.well-known/taskiem-site.txt` | `--site-verify`: the `taskiem-site-verify=` value(s), comma-separated, that prove the site may frame the forms ([embed sites](../../docs/embed-sites.md)) |
+| `/terms` | The terms of service, in `pages/terms.html`; sign-up links here (`TASKIEM_TERMS_URL`). When the words change, change the date on the page and `TASKIEM_TERMS_VERSION` |
 | `/privacy` and `/delete-account` | Forwarded to the app (Google Play keeps these addresses) |
 
 The `website` workflow passes the repository's Actions variables `SITE_WHATSAPP`, `SITE_APP`, `SITE_EMAIL`, `SITE_CONTACT_FORM` and `SITE_VERIFY`, builds on pull requests, and publishes to Vercel from `main` (set-up steps in the [experiment 2 README](../experiment-2/README.md#publishing-taskiemng-on-vercel)).
