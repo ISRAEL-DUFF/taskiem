@@ -93,7 +93,7 @@ func TestChatDebtorBook(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM money_entries WHERE kind = 'cash' AND direction = 'in' AND amount_kobo = 200000`).Scan(&cash); err != nil || cash != 1 {
 		t.Errorf("cash in the log: %d %v", cash, err)
 	}
-	if r := w.say(t, bn, "who owes me"); !strings.Contains(r, "Who owes you: ₦4,000 in all, from 1.") || !strings.Contains(r, "1. Ada: ₦4,000 (2 open)") {
+	if r := w.say(t, bn, "who owes me"); !strings.Contains(r, "Debtors: ₦4,000 in all, from 1.") || !strings.Contains(r, "1. Ada: ₦4,000 (2 open)") {
 		t.Fatalf("who owes: %q", r)
 	}
 
@@ -171,7 +171,7 @@ func TestChatDebtorBook(t *testing.T) {
 	if r := w.say(t, on, "yes"); !strings.Contains(r, "open debts now follow these terms (2 changed)") {
 		t.Errorf("applied: %q", r)
 	}
-	if r := w.say(t, vn, "who owes me?"); !strings.Contains(r, "Who owes you: ₦1,000 in all") {
+	if r := w.say(t, vn, "who owes me?"); !strings.Contains(r, "Debtors: ₦1,000 in all") {
 		t.Errorf("viewer reads: %q", r)
 	}
 
@@ -272,7 +272,7 @@ func TestChatDebtorBookSentInvoices(t *testing.T) {
 	if c := invoice("INV-0002")["customer"].(map[string]any); c["phone"] == nil || c["key"] != nil {
 		t.Errorf("her line: %v", c)
 	}
-	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "Who owes you: ₦3,500 in all, from 1.") || !strings.Contains(r, "(2 open)") {
+	if r := w.say(t, on, "who owes me"); !strings.Contains(r, "Debtors: ₦3,500 in all, from 1.") || !strings.Contains(r, "(2 open)") {
 		t.Fatalf("one balance: %q", r)
 	}
 	// Paid: oldest first, so the invoice sent to her.

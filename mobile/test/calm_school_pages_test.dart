@@ -60,13 +60,18 @@ void main() {
     await settle(t);
     expect(find.text('Tolu Adeyemi'), findsOneWidget);
     expect(find.text('Dami Ogun'), findsOneWidget);
+    expect(find.text('By override · Primary 4'), findsOneWidget);
+    expect(find.text('until 4 Dec'), findsOneWidget);
+    expect(find.text('On a plan'), findsOneWidget);
+    expect(find.text('Withdraw the clearance'), findsNothing, reason: 'on the student’s page');
     await looks(t, 'school-clearance');
   });
 
   testWidgets('payments and cash: waiting, posted and declined, as words', (t) async {
     await open(t, (c) => PaymentsPage(auth: c.auth));
     expect(find.textContaining('Amaka Obi'), findsWidgets);
-    expect(find.text('Waiting'), findsWidgets);
+    expect(find.text('Waiting · Cash · JSS 1A'), findsOneWidget);
+    expect(find.text('Declined · No slip'), findsOneWidget);
     await looks(t, 'school-payments');
   });
 

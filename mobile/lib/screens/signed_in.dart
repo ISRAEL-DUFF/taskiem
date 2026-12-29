@@ -20,13 +20,12 @@ import '../app/passkey.dart';
 import '../app/phone.dart' show showPhone;
 import '../app/prefs.dart';
 import '../chat/pick_problem.dart' show openPhoneSettings;
-import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/look.dart' show TkCallout, TkFace, TkSquare;
 import '../kit/open.dart';
-import '../kit/open_money.dart' show TkGoes, TkQuiet;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet;
 import '../kit/open_settings.dart';
-import '../kit/sheet.dart' show TkCta;
+import '../kit/sheet.dart' show TkCta, TkSheet;
 import '../kit/page.dart' show TkPageScreen;
 import '../kit/kit.dart';
 import '../kit/modal.dart' show showTkToast;
@@ -402,7 +401,7 @@ class _SignedInScreenState extends State<SignedInScreen> {
   }
 }
 
-/// Appearance: light, dark or as this phone.
+/// Appearance: light, dark or as this phone, chosen on a sheet.
 class _Appearance extends StatelessWidget {
   const _Appearance({required this.prefs});
   final Prefs prefs;
@@ -413,13 +412,50 @@ class _Appearance extends StatelessWidget {
     builder: (context, _) => TkListRow(
       title: 'Appearance',
       icon: 'b-moon',
-      merge: false,
-      underGap: 12,
-      under: TkChoiceChips<ThemeChoice>(
-        label: 'Appearance',
-        chips: const [(ThemeChoice.light, 'Light'), (ThemeChoice.dark, 'Dark'), (ThemeChoice.system, 'Match this phone')],
-        on: prefs.theme,
-        onPick: prefs.setTheme,
+      trailing: TkEndGoes(_names[prefs.theme]!),
+      onTap: () => showTkOpenSheet<void>(context, (_) => _AppearanceSheet(prefs: prefs)),
+    ),
+  );
+
+  static const _names = {ThemeChoice.light: 'Light', ThemeChoice.dark: 'Dark', ThemeChoice.system: 'Automatic'};
+}
+
+/// The three, each a small phone as it will look. The app changes at once,
+/// under the sheet, which stays until it is closed.
+class _AppearanceSheet extends StatelessWidget {
+  const _AppearanceSheet({required this.prefs});
+  final Prefs prefs;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: prefs,
+    builder: (context, _) => TkSheet(
+      title: 'Appearance',
+      fit: true,
+      body: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 26),
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final e in _Appearance._names.entries) ...[
+                if (e.key != ThemeChoice.light) const SizedBox(width: 16),
+                Expanded(
+                  child: TkLookChoice(
+                    label: e.value,
+                    light: e.key != ThemeChoice.dark,
+                    dark: e.key != ThemeChoice.light,
+                    on: prefs.theme == e.key,
+                    onTap: () => prefs.setTheme(e.key),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 18),
+          Text('Automatic follows your phone’s own setting.', textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: TkTheme.tokens(context).muted)),
+        ],
       ),
     ),
   );

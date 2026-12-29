@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -71,6 +72,9 @@ type ExploreCard struct {
 	// Links is Popular's count of its links in the last 90 days: never
 	// under 3, rounded down to tens from 10 (shown "10+"); 0 elsewhere.
 	Links int `json:"links,omitempty"`
+	// TakesOrders: we may order from its shop now, connected or not
+	// (TakesOrdersTx).
+	TakesOrders bool `json:"takes_orders"`
 }
 
 // Where is the area Explore's Near you and Delivery look in (migration
@@ -133,6 +137,9 @@ func ExploreTx(ctx context.Context, tx pgx.Tx, section, q string, where Where, l
 		err = exploreAvailabilityTx(ctx, tx, out)
 	}
 	if err == nil {
+		err = exploreOrdersTx(ctx, tx, out)
+	}
+	if err == nil {
 		err = exploreCategoriesOfTx(ctx, tx, out)
 	}
 	return out, pgErr(err)
@@ -161,6 +168,9 @@ func ExploreMoreTx(ctx context.Context, tx pgx.Tx, section string, categories []
 	}
 	if err == nil {
 		err = exploreAvailabilityTx(ctx, tx, out)
+	}
+	if err == nil {
+		err = exploreOrdersTx(ctx, tx, out)
 	}
 	return out, pgErr(err)
 }
@@ -195,6 +205,30 @@ func exploreAvailabilityTx(ctx context.Context, tx pgx.Tx, cards []ExploreCard) 
 		}
 	}
 	return rows.Err()
+}
+
+// exploreOrdersTx fills in which of the cards' businesses take orders of
+// ours now, in one query.
+func exploreOrdersTx(ctx context.Context, tx pgx.Tx, cards []ExploreCard) error {
+	if len(cards) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(cards))
+	for i, c := range cards {
+		ids[i] = c.Business
+	}
+	rows, err := tx.Query(ctx, `SELECT b.id FROM (SELECT DISTINCT unnest($1::uuid[]) AS id) b WHERE taskiem_link_takes_orders(b.id)`, ids)
+	if err != nil {
+		return err
+	}
+	open, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return err
+	}
+	for i := range cards {
+		cards[i].TakesOrders = slices.Contains(open, cards[i].Business)
+	}
+	return nil
 }
 
 // PhotoURLsTx is the nth photo shown for a business, the sizes it was stored
@@ -297,6 +331,9 @@ func ExploreKnownTx(ctx context.Context, tx pgx.Tx, ids []uuid.UUID) ([]ExploreC
 	}
 	if err == nil {
 		err = exploreAvailabilityTx(ctx, tx, out)
+	}
+	if err == nil {
+		err = exploreOrdersTx(ctx, tx, out)
 	}
 	return out, pgErr(err)
 }

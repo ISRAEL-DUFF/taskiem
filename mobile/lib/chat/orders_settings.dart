@@ -19,7 +19,7 @@ import '../kit/list.dart' show TkLoading;
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/open.dart' show TkOpen, TkPine;
-import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
+import '../kit/open_money.dart' show TkGoes, TkQuiet, showTkOpenSheet, tkOnLine;
 import '../kit/open_settings.dart' show TkNotLoaded, showTkPickChips;
 import '../kit/page.dart';
 import '../kit/sheet.dart' show TkKitField;
@@ -27,6 +27,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'order_places.dart' show PlacesPage;
+import 'pay_later_page.dart' show PayLaterPage, PayLaterRead, payLaterCount, readPayLater;
 
 const orderSettingsApi = '/v1/order-settings';
 
@@ -61,8 +62,9 @@ const dayEnds = ['18:00', '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', 
 const idleTimes = [15, 30, 45, 60, 90, 120];
 
 class OrdersSettingsPage extends StatefulWidget {
-  const OrdersSettingsPage({super.key, required this.auth});
+  const OrdersSettingsPage({super.key, required this.auth, this.backLabel = 'Back to Orders'});
   final Auth auth;
+  final String backLabel;
 
   @override
   State<OrdersSettingsPage> createState() => _OrdersSettingsPageState();
@@ -71,6 +73,9 @@ class OrdersSettingsPage extends StatefulWidget {
 class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   Map<String, dynamic>? _s;
   List<Map<String, dynamic>> _places = const [];
+
+  /// Who can pay later; null while not read, or not for them to choose.
+  PayLaterRead? _payers;
   String? _error;
 
   /// A place's switch being saved: its id.
@@ -84,9 +89,12 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   }
 
   Future<void> _load() async {
+    // On its own: not read, the page is whole without it.
+    final payers = widget.auth.can('link.manage') ? readPayLater(widget.auth).then<PayLaterRead?>((r) => r).catchError((Object _) => _payers) : Future<PayLaterRead?>.value();
     try {
       final r = _map(await widget.auth.transport.send('GET', orderSettingsApi));
-      if (mounted) setState(() => (_s = _map(r['settings']), _places = _maps(r['places']), _error = null));
+      final who = await payers;
+      if (mounted) setState(() => (_payers = who, _s = _map(r['settings']), _places = _maps(r['places']), _error = null));
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
     }
@@ -194,7 +202,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
     final several = _places.length > 1;
     return TkPageScreen(
       title: 'Orders settings',
-      backLabel: 'Back to Orders',
+      backLabel: widget.backLabel,
       onRefresh: _load,
       hero: s == null
           ? null
@@ -216,6 +224,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
           // way to them comes first; with one it is only how to add another.
           if (several) _placesSection(),
           if (_places.length == 1) _autoSection(),
+          if (_payers case final who? when who.later.isNotEmpty || who.now.isNotEmpty) _payLaterSection(who),
           if (_places.length == 1) _waitSection(),
           _stagesSection(context, s),
           _daySection(context, s),
@@ -245,6 +254,26 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
     );
   }
 
+  /// Who gets the goods first and pays after, on its own page.
+  Widget _payLaterSection(PayLaterRead who) => TkSection(
+    title: 'Paying later',
+    inset: 56,
+    children: [
+      TkListRow(
+        title: 'Who can pay later',
+        titleLines: 2,
+        sub: payLaterCount(who.later),
+        subLines: 3,
+        icon: 'b-clock',
+        trailing: const TkGoes(),
+        onTap: () async {
+          await tkPush<void>(context, PayLaterPage(auth: widget.auth));
+          if (mounted) await _load();
+        },
+      ),
+    ],
+  );
+
   Future<void> _openPlaces() async {
     await tkPush<void>(context, PlacesPage(auth: widget.auth));
     if (mounted) await _load();
@@ -265,7 +294,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
               key: ValueKey('place ${_str(p['id'])}'),
               title: name,
               titleLines: 3,
-              sub: on ? 'Every order is accepted the moment it comes in' : 'Every order waits for someone',
+              sub: on ? 'Customers and businesses' : 'Every order waits for someone',
               subLines: 4,
               icon: 'b-bolt',
                 trailing: TkSwitch(
@@ -275,6 +304,7 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
               ),
             );
           }(),
+        if (_places.any((p) => p['auto_accept'] == true)) const Padding(padding: EdgeInsets.only(top: 14), child: TkQuiet(businessWaitsWords)),
       ],
     );
   }
@@ -425,12 +455,17 @@ class _OrdersSettingsPageState extends State<OrdersSettingsPage> {
   }
 }
 
+/// Under a switch that accepts every order by itself: which orders of
+/// businesses still wait (orderSettings.ts).
+const businessWaitsWords =
+    'A business’s order still waits for you when it goes over its limit, suggests another price, has an item with no price, or asks for more than you have left.';
+
 /// Whether orders wait to be accepted or are at once, over all of the
 /// business's [places].
 String acceptingWords(List<Map<String, dynamic>> places) {
   final by = places.where((p) => p['auto_accept'] == true).length;
   if (by == 0) return 'Every order waits for someone to accept it.';
-  return by == places.length ? 'Every order is accepted the moment it comes in.' : 'Accepted by itself at $by of your ${places.length} places.';
+  return by == places.length ? 'Orders are accepted the moment they come in.' : 'Accepted by itself at $by of your ${places.length} places.';
 }
 
 /// On the green, the way an order goes here: each stage by the business's

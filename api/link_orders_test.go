@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/api"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/invoicing"
@@ -38,6 +39,7 @@ func withLinkedOrders(w *world) {
 	}
 	w.srv.Orders.TradeNotify = w.srv.TradeNotify
 	w.srv.Invoices.DueFor, w.srv.Invoices.Reminded = w.srv.InvoiceDueFor, w.srv.InvoiceReminded
+	api.WirePayNow(w.srv.Invoices, w.srv.Orders, w.env.Vault)
 }
 
 // drainLinked does the linked-order work due (orders written, mirrors,
@@ -74,6 +76,7 @@ func TestLinkedOrders(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const sellerOn, buyerOn = "+2348010000361", "+2348010000362"
 	w.bind(t, seller, sellerOn)
 	w.bind(t, buyer, buyerOn)
@@ -365,6 +368,7 @@ func TestLinkedOrderIsolation(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, sellerID, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	log := &scopeLog{scope: map[*pgx.Conn]string{}}
 	cfg := w.env.Store.Pool.Config()
 	cfg.ConnConfig.Tracer = log
@@ -419,6 +423,7 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const sellerOn, buyerOn = "+2348010000371", "+2348010000372"
 	w.bind(t, seller, sellerOn)
 	w.bind(t, buyer, buyerOn)
@@ -481,8 +486,10 @@ func TestLinkedOrdersMatchedAndPlaced(t *testing.T) {
 
 	// Set to accept by itself: at the seller's price, which is not what the
 	// buyer proposed, the order is the seller's change instead, for the
-	// buyer to accept; the seller is told so.
-	if got := seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"auto_accept": true}); got["auto_accept"] != true || got["invoice_at"] != "delivered" {
+	// buyer to accept; the seller is told so. (The switch the business had
+	// of its own, until its day: docs/spec/business-links.md, §16.11.)
+	ownSwitchOn(t, w.world, seller, sellerLink)
+	if got := seller.must(200, "GET", "/v1/links/"+sellerLink+"/trade", nil); got["auto_accept"] != true || got["invoice_at"] != "delivered" {
 		t.Fatalf("auto accept: %v", got)
 	}
 	before := len(w.graph.Sent(sellerOn))
@@ -619,6 +626,7 @@ func TestLinkedOrderLikeAnyOrder(t *testing.T) {
 	w.srv.Dispatch = &dispatch.Dispatch{Pool: w.env.DB.App, Vault: w.env.Vault, Riders: w.srv.Riders, Orders: w.srv.Orders, Chat: []string{"whatsapp"},
 		MoneyLog: &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}, Delivered: dispatch.TellRun(w.env.Store), StatusLink: w.srv.Orders.StatusLink}
 	seller, buyer, sellerID, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	const buyerOn = "+2348010000382"
 	w.bind(t, buyer, buyerOn)
 	w.say(t, buyerOn, "links")

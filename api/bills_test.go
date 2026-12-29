@@ -37,6 +37,16 @@ func linkedPair(t *testing.T, w *waWorld) (seller, buyer *client, sellerID, buye
 	return seller, buyer, sellerID, buyerID
 }
 
+// letPayLater has the seller let every business linked with it pay later,
+// with no limit: its orders are on credit where nobody says how they are
+// paid (docs/spec/business-links.md, §16.13).
+func letPayLater(t *testing.T, seller *client) {
+	t.Helper()
+	for _, x := range seller.must(200, "GET", "/v1/links", nil)["links"].([]any) {
+		seller.must(200, "PUT", "/v1/links/"+x.(map[string]any)["id"].(string)+"/trade", map[string]any{"pay_later": true, "no_limit": true})
+	}
+}
+
 // Bills (L1, §6.1): an invoice whose customer is a linked business is
 // mirrored into that business as a bill once sent, with the seller's
 // number, lines, total and due date; the buyer's people are told; what

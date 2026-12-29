@@ -18,7 +18,8 @@ export type AlertKind =
   | "customer_waiting"
   | "page"
   | "left"
-  | "pickup_address";
+  | "pickup_address"
+  | "one_switch";
 
 export interface ChatAlert {
   key: string;
@@ -134,6 +135,7 @@ export const ALERT_LOOK: Record<
   page: { icon: "dashboard", tone: "warn" },
   left: { icon: "orders", tone: "warn" },
   pickup_address: { icon: "store", tone: "plain" },
+  one_switch: { icon: "bolt", tone: "plain" },
 };
 
 /** "Reorder 20 from Bayo Rice Mills". */

@@ -376,8 +376,8 @@ export const payWords = (x: Payment, again: boolean) =>
 
 /** Where it went, in a few words, after it was confirmed. */
 export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string; /** Told how it stands each time it is read. */ onStatus?: (status: string) => void }) {
-  // Followed while it is on its way, so it turns to "Received by the
-  // bank" here, with its receipt.
+  // Followed while it is on its way, so it turns to "Received"
+  // here, with its receipt.
   const [x, setX] = useState(first);
   useEffect(() => setX(first), [first]);
   useEffect(() => onStatus?.(x.status), [x.status, onStatus]);
@@ -395,7 +395,7 @@ export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string
   return (
     <div className="pay-sent" role="status" data-testid="pay-sent">
       <span className={`badge sf-status ${st.tone}`}>
-        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
+        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received") : st.label}
       </span>
       <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
       {bill && x.bill && <BillToken bill={x.bill} />}

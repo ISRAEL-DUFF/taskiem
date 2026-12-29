@@ -74,12 +74,15 @@ Future<void> Function() chime = () async {
 
 /// moments.ts isNews: a card that is news, an order or a payment from the
 /// other side.
-bool isNews(String event, bool mine) => !mine && const {'ordered', 'auto_accepted', 'bill', 'declared'}.contains(event);
+bool isNews(String event, bool mine, {String doc = ''}) => !mine && const {'ordered', 'auto_accepted', 'paid', 'bill', 'declared'}.contains(event) && !_fee(event, doc);
+
+/// A rider's fee paid: a delivery's own news, no moment.
+bool _fee(String event, String doc) => event == 'paid' && doc != 'order' && doc != 'purchase';
 
 /// moments.ts isGoodMoment: a payment, or the first order of the day.
-bool isGoodMoment(String event, bool mine, bool firstOrderToday) {
+bool isGoodMoment(String event, bool mine, bool firstOrderToday, {String doc = ''}) {
   if (mine) return false;
-  return event == 'declared' || ((event == 'ordered' || event == 'auto_accepted') && firstOrderToday);
+  return event == 'declared' || (event == 'paid' && doc == 'order') || ((event == 'ordered' || event == 'auto_accepted') && firstOrderToday);
 }
 
 /// ChatAlerts.tsx NEWS: the alert cards that come with the sound.

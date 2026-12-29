@@ -16,18 +16,22 @@ import 'groups.dart' show askSure;
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'chats.dart' show ChatAvatar;
-import 'conversation.dart' show ConversationData;
+import 'conversation.dart' show ConversationData, meetAct;
+import 'meet.dart';
 import 'search.dart' show sideRoute;
 import 'words.dart';
 
 /// Opens the conversation's contact info over it.
-Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump, VoidCallback? onSales}) {
-  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump, onSales: onSales), context));
+Future<void> showContactInfo(BuildContext context, {required ConversationData data, required VoidCallback onSearch, required ValueChanged<String> onJump, VoidCallback? onSales, VoidCallback? onBlocked}) {
+  return Navigator.of(context).push<void>(sideRoute((context) => ContactInfoScreen(data: data, onSearch: onSearch, onJump: onJump, onSales: onSales, onBlocked: onBlocked), context));
 }
 
 class ContactInfoScreen extends StatefulWidget {
-  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump, this.onSales});
+  const ContactInfoScreen({super.key, required this.data, required this.onSearch, required this.onJump, this.onSales, this.onBlocked});
   final ConversationData data;
+
+  /// They were blocked here (the screen has closed): the chat goes too.
+  final VoidCallback? onBlocked;
 
   /// The sales with them (Sales to them, or Purchases from them); none for
   /// whoever cannot read invoices.
@@ -84,6 +88,18 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
     if (!mounted) return;
     setState(() => _busy = false);
     showTkToast(context, why ?? 'Link ended', error: why != null);
+  }
+
+  /// Connect, Withdraw, Accept, or Block, which closes this and the chat.
+  Future<void> _meet(String act) async {
+    setState(() => _busy = true);
+    final done = await meetAct(context, d, act);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (done && act == 'Block') {
+      _close();
+      widget.onBlocked?.call();
+    }
   }
 
   void _close() => Navigator.of(context).pop();
@@ -185,9 +201,13 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
                 ChatAvatar(name: c.name, logo: c.logo ? d.chats.logo(c.business) : null, size: 96, letterSize: 36),
                 const SizedBox(height: 12),
                 Text(c.name, textAlign: TextAlign.center, style: tkText(size: 18, weight: 600, color: t.text)),
-                if (link != null) ...[const SizedBox(height: 4), hint(roleLine(link.role))],
+                // Trading without a connection, and since when.
+                if (c.connected == false) ...[
+                  const SizedBox(height: 4),
+                  hint([notConnected, d.about?.firstWords(d.chats.now()) ?? ''].where((x) => x.isNotEmpty).join(' · ')),
+                ] else if (link != null) ...[const SizedBox(height: 4), hint(roleLine(link.role))],
                 if (link?.state == 'active' && link?.answeredAt != null) ...[const SizedBox(height: 4), hint('Linked ${whenWords(link!.answeredAt!, d.chats.now())}')],
-                if (c.state != 'active') ...[const SizedBox(height: 4), hint('The link has ended.')],
+                if (c.state != 'active') ...[const SizedBox(height: 4), hint(c.connected == false ? '$notTaking.' : 'The link has ended.')],
                 const SizedBox(height: 18),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -318,7 +338,23 @@ class _ContactInfoScreenState extends State<ContactInfoScreen> {
               ),
             ),
           ],
-          if (manage && link != null && link.state == 'active' && d.chats.manage) ...[
+          // Not connected: connecting (while no ask stands: its slip in the
+          // chat answers one), and blocking, in End link's place.
+          if (manage && c.connected == false && c.state == 'active' && d.chats.manage) ...[
+            line,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if ((c.connect ?? '').isEmpty) _Row(icon: 'plus', label: 'Connect with ${c.name}', onTap: _busy ? null : () => _meet('Connect')),
+                  if (c.connect == 'requested') _Row(icon: 'close', label: 'Take back your ask to connect', onTap: _busy ? null : () => _meet('Withdraw')),
+                  if (c.connect == 'asked_us') _Row(icon: 'plus', label: 'Accept and connect with ${c.name}', onTap: _busy ? null : () => _meet('Accept')),
+                  _Row(icon: 'b-x-ring', label: 'Block ${c.name}', danger: true, onTap: _busy ? null : () => _meet('Block')),
+                ],
+              ),
+            ),
+          ] else if (manage && link != null && link.state == 'active' && d.chats.manage) ...[
             line,
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),

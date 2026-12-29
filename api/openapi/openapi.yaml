@@ -2053,7 +2053,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
       - name: kind
         in: query
         schema:
@@ -3746,6 +3746,15 @@ paths:
                       what_it_was:
                         type: string
                         description: "What it was said to be when not for an invoice, such as \"A loan: From Mama Bisi\"; several joined by \"; \"."
+                      paid_to:
+                        type: string
+                        description: 'Who a payout paid, where Taskiem made it: a person or business by name ("Bayo Rice Mills"), or the network and the number''s last four digits ("MTN ••4821"). Only for those who may pay people (money.pay); an owner''s own payment only for owners.'
+                      paid_into:
+                        type: string
+                        description: 'The bank and the last four digits of the account paid_to was paid into ("Opay ••5485"), where paid_to does not say it already.'
+                      paid_for:
+                        type: string
+                        description: 'What a payout was for, where Taskiem made it, in a word: Bill, Wages, Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or what was typed.'
                       currency:
                         type: string
                       statuses:
@@ -3996,7 +4005,7 @@ paths:
       operationId: listDebtors
       tags:
       - Invoices
-      summary: Who owes you
+      summary: Debtors
       description: "Every customer with an open invoice or notebook debt, whoever they are to it (the book's, a phone's, an email's): the late first, the most days late first, then the biggest debt (docs/spec/app-finishing-touches.md, item 2). With what they owe in all and, to the owner, the customers on the list who may be one person (the same phone or email, or a name that is the other's), to merge. Names are shown, as the chat's who owes me shows them; phones and emails are masked unless the caller holds pii.reveal and asks with reveal=true, which is audited."
       security:
       - sessionCookie: []
@@ -5084,7 +5093,7 @@ paths:
       - name: q
         in: query
         required: false
-        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
+        description: With movements. Words found in the description, vendor, category, note, reference, channel or what it counts towards (an invoice's number, an order's reference), who a payout paid and what for (paid_to, paid_for), or an amount in naira ("4,500") matched exactly. Who paid, as the rail said, is sealed and not searched.
         schema:
           type: string
           maxLength: 100
@@ -5160,6 +5169,15 @@ paths:
                         what_it_was:
                           type: string
                           description: "With movements. What it was said to be when not for an invoice, such as \"Owner's money\" or \"A loan: From Mama Bisi\"."
+                        paid_to:
+                          type: string
+                          description: 'With movements. Who a payout paid, where Taskiem made it: a person or business by name ("Bayo Rice Mills"), or the network and the number''s last four digits ("MTN ••4821"). Only for those who may pay people (money.pay); an owner''s own payment only for owners.'
+                        paid_into:
+                          type: string
+                          description: 'With movements. The bank and the last four digits of the account paid_to was paid into ("Opay ••5485"), where paid_to does not say it already.'
+                        paid_for:
+                          type: string
+                          description: 'With movements. What a payout was for, where Taskiem made it, in a word: Bill, Wages, Delivery, Refund, Stock, Airtime, Data, Electricity, TV, or what was typed.'
                         currency:
                           type: string
                           description: The money's currency when it is not naira, such as "USD". Its amounts are then in that currency's smallest unit, nothing counts it towards an invoice or order, and it is in no naira total.
@@ -8216,7 +8234,7 @@ paths:
         in: query
         schema:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
       - name: reveal
         in: query
         schema:
@@ -10195,13 +10213,40 @@ paths:
                     enum: [none, active, ended, requested, not_accepted, asked_us, blocked]
         default:
           $ref: '#/components/responses/Error'
+  /v1/links/{id}/about:
+    get:
+      operationId: linkAbout
+      tags:
+      - Links
+      summary: What the other side of a link is known by
+      description: Its kind, where it is and since when it is on Taskiem, the first order between the two, and what blocking it would do to the orders open now.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The business
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LinkAbout'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/links/{id}/{answer}:
     post:
       operationId: answerLink
       tags:
       - Links
       summary: Accept, decline, block, unblock, cancel or end a link
-      description: 'As the side allowed to: accept and decline a request made to us; block a request or a link (a block is never told); unblock; cancel a request we made; end a link. Audited in both businesses where the other side may know of it. 409 when the link is not in a state for that answer.'
+      description: 'As the side allowed to: accept and decline a request made to us; block a request or a link (a block is never told); unblock; cancel a request we made; end a link. Between two that trade without being connected: accept, decline or cancel an ask to connect; block (their orders not accepted are declined, those accepted and not sent cancelled with what was paid given back, ours not accepted called off) and unblock. Audited in both businesses where the other side may know of it. 409 when the link is not in a state for that answer.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -15559,7 +15604,7 @@ paths:
       operationId: getLinkTrade
       tags:
       - Links
-      summary: When a linked business's orders are invoiced
+      summary: How a linked business's orders are paid and invoiced
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -15578,21 +15623,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                additionalProperties: false
-                required: [invoice_at, auto_accept]
-                properties:
-                  invoice_at:
-                    type: string
-                    enum: [accepted, delivered]
-                  auto_accept:
-                    type: boolean
-                  terms_days:
-                    type: [integer, 'null']
-                    description: Days the buyer has to pay; an invoice to it with no due date takes it
-                  credit_limit_kobo:
-                    type: [integer, 'null']
-                    description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+                $ref: '#/components/schemas/LinkTrade'
         default:
           $ref: '#/components/responses/Error'
     put:
@@ -15600,7 +15631,7 @@ paths:
       tags:
       - Links
       summary: Choose how a linked business's orders are handled
-      description: When their invoice is raised, at acceptance or once the delivery is received (the default), and whether they are accepted by themselves when they arrive priced (off by default). A PUT changes only what it names.
+      description: 'When their invoice is raised, at acceptance or once the delivery is received (the default), and whether the business may pay later: it gets the goods first, then pays, up to a limit or with no limit, one of which has to be chosen (docs/spec/business-links.md, 16.11). Not let, it pays as soon as its order is accepted. Setting terms or a limit lets it pay later. A PUT changes only what it names.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -15628,7 +15659,13 @@ paths:
                   enum: [accepted, delivered]
                 auto_accept:
                   type: boolean
-                  description: Accept its orders by themselves when they arrive priced
+                  description: Its own switch to accept its orders by themselves, which only turns off; one switch in Orders settings (PUT /v1/order-places/{id}) does it for every business
+                pay_later:
+                  type: boolean
+                  description: Let it pay later; true needs credit_limit_kobo or no_limit, unless one is set
+                no_limit:
+                  type: boolean
+                  description: It may owe any amount
                 terms_days:
                   type: [integer, 'null']
                   minimum: 0
@@ -15644,21 +15681,80 @@ paths:
           content:
             application/json:
               schema:
+                $ref: '#/components/schemas/LinkTrade'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/pay-later:
+    get:
+      operationId: listPayLater
+      tags:
+      - Links
+      summary: Who can pay later
+      description: 'The linked businesses that may pay later, those that need a limit first, each with its limit, days to pay and what it owes; and those that pay as soon as their order is accepted, those that order most first (docs/spec/business-links.md, 16.11).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: link.manage
+      responses:
+        '200':
+          description: Who can pay later, and who pays now
+          content:
+            application/json:
+              schema:
                 type: object
                 additionalProperties: false
-                required: [invoice_at, auto_accept]
+                required: [later, now]
                 properties:
-                  invoice_at:
-                    type: string
-                    enum: [accepted, delivered]
-                  auto_accept:
-                    type: boolean
-                  terms_days:
-                    type: [integer, 'null']
-                    description: Days the buyer has to pay; an invoice to it with no due date takes it
-                  credit_limit_kobo:
-                    type: [integer, 'null']
-                    description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+                  later:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [link, business, name, limit_kobo, no_limit, needs_limit, terms_days, owed_kobo, left_kobo]
+                      properties:
+                        link:
+                          type: string
+                          format: uuid
+                        business:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        limit_kobo:
+                          type: [integer, 'null']
+                        no_limit:
+                          type: boolean
+                        needs_limit:
+                          type: boolean
+                          description: Neither a limit nor No limit is chosen, so its orders wait
+                        terms_days:
+                          type: [integer, 'null']
+                        owed_kobo:
+                          type: integer
+                        left_kobo:
+                          type: [integer, 'null']
+                          description: What is left of its limit
+                  now:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [link, business, name, orders]
+                      properties:
+                        link:
+                          type: string
+                          format: uuid
+                        business:
+                          type: string
+                          format: uuid
+                        name:
+                          type: string
+                        orders:
+                          type: integer
+                        last_order_at:
+                          type: string
+                          format: date-time
         default:
           $ref: '#/components/responses/Error'
   /v1/links/{id}/statement:
@@ -16657,6 +16753,12 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SupplierPrices'
+                  connected:
+                    type: boolean
+                    description: With ?link=, whether we are connected with it, at our own prices; else at its shop's
+                  closed:
+                    type: boolean
+                    description: With ?link=, that it takes no orders of ours now
         default:
           $ref: '#/components/responses/Error'
   /v1/supplier-prices/{link}/order:
@@ -16763,6 +16865,10 @@ paths:
                 save_deliver_to:
                   type: boolean
                   description: Keep deliver_to as your address for next time
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: 'When it is paid. now: right after the seller accepts, from the wallet or by transfer; not paid within a day it cancels itself and nobody owes anything. later: on the seller''s terms. Left out is later.'
       responses:
         '201':
           description: Done
@@ -17198,6 +17304,10 @@ paths:
                 reply:
                   type: string
                   maxLength: 2048
+                'on':
+                  type: string
+                  format: uuid
+                  description: 'With reply, the message whose slip it answers (TaskiemMessage''s purchase): the press is not kept as a message of the person''s, the answer starts with that message as it stands now, and only what the slip does not show is said'
       responses:
         '200':
           description: What was said, and Taskiem's answer
@@ -21748,7 +21858,7 @@ paths:
       tags:
       - Storefront
       summary: Change a place's settings
-      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Off: each waits to be accepted. Answers the business''s places.'
+      description: 'Its name, address, whether customers collect there, the delivery areas it serves and its hours; fields left out stay. auto_accept on: every order of the place is accepted the moment it comes in, any time, any day, as a person''s Accept would (the customer told, a payment link sent, stock taken), and marked accepted by itself; the orders already waiting there are accepted too. Of linked businesses'' orders, those to be paid now and those paid later within the limit set for them, at the seller''s prices and for no more than is left; any other waits. Off: each waits to be accepted. Answers the business''s places.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -23529,7 +23639,7 @@ paths:
       tags:
       - Links
       summary: One business's page in Find a business
-      description: Its card, as Explore's sections give it (our link with it included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
+      description: Its card, as Explore's sections give it (our link with it, and whether we may order from its shop, included), and what its Discover listing shows the public, when it has one that may be shown now (Their shop and Book offered, its storefront's address, its hours with whether it is open now and the line under its name, its address and map link); each of those is left out when there is none. The same 404 as the logo for a business that may not be shown (not findable and not linked with us, a suspended page, one reported and not yet looked at) or ourselves.
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -23548,6 +23658,43 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ExploreProfile'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/explore/{business}/shop:
+    post:
+      operationId: openExploreShop
+      tags:
+      - Links
+      summary: Open a business's shop to order from
+      description: For a business Explore may show us, connected with us or not. Answers the link its orders and conversation go through; its prices are then GET /v1/supplier-prices?link=, and an order goes as any to a linked supplier does (POST /v1/supplier-prices/{link}/order), paid once accepted when we are not connected. The business is shown nothing before an order. 409 when it takes no orders of ours now.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      parameters:
+      - name: business
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The shop, open
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [link, connected]
+                properties:
+                  link:
+                    type: string
+                    format: uuid
+                  connected:
+                    type: boolean
         default:
           $ref: '#/components/responses/Error'
   /v1/explore/{business}/logo:
@@ -26988,7 +27135,7 @@ paths:
       tags:
       - Stock
       summary: Approve and send a purchase order
-      description: Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business's limit, the person who drafted it may not send it (409).
+      description: Approves a drafted order and sends it to the supplier on the chat app they tapped in on, with Confirm and Change, else by SMS with the link. Above the business's limit, the person who drafted it may not send it (409). An order to a business on Taskiem is paid as pay says; unsaid, later where the business lets us and what is left of its limit takes it, else now, once it accepts.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -27003,6 +27150,17 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: How an order to a business on Taskiem is paid; later only where it lets us (400).
       responses:
         '200':
           description: The order
@@ -27701,7 +27859,7 @@ paths:
       tags:
       - Stock
       summary: Confirm an order a linked supplier drafted for us
-      description: 'How each line is treated: lines, in order, each a treatment (null: as remembered or suggested), or items, in order, each one of our items whose stock the line adds to; neither, every line as it is. A line we had no memory of is remembered as confirmed. The order is then accepted on both sides. 409 when it is not waiting for our Confirm.'
+      description: 'How each line is treated: lines, in order, each a treatment (null: as remembered or suggested), or items, in order, each one of our items whose stock the line adds to; neither, every line as it is. A line we had no memory of is remembered as confirmed. To be paid now the order then waits for its payment, a day at most; paid later, where the supplier lets us and the limit takes it, it is accepted on both sides; neither, the supplier answers it. 409 when it is not waiting for our Confirm.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -27724,6 +27882,10 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                pay:
+                  type: string
+                  enum: [now, later]
+                  description: How it is paid; unsaid, as an order sent with nobody saying.
                 items:
                   type: array
                   items:
@@ -62748,7 +62910,7 @@ components:
           description: The alert's key, for Later (its kind and what it is about)
         kind:
           type: string
-          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left, pickup_address]
+          enum: [low_stock, overdue, new_order, rider, confirm, unmatched, approval, school_approval, deal, order_draft, customer_waiting, page, left, pickup_address, one_switch]
         at:
           type: string
           format: date-time
@@ -66410,7 +66572,7 @@ components:
           type: string
         status:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
         term_id:
           type: string
           format: uuid
@@ -71133,6 +71295,29 @@ components:
       type: object
       required: [id, reference, supplier_id, supplier, lines, total_kobo, status, drafted_by, received_kobo, paid_kobo, owed_kobo, created_at]
       properties:
+        pay_ways:
+          type: object
+          description: How an order not sent yet to a business on Taskiem can be paid.
+          required: [now]
+          properties:
+            now:
+              type: boolean
+              description: Once the business accepts, by wallet or transfer.
+            later:
+              type: object
+              description: On the terms the business gives us; absent when it does not let us pay later.
+              properties:
+                terms_days:
+                  type: integer
+                limit_kobo:
+                  type: integer
+                left_kobo:
+                  type: integer
+                  description: What is left of the limit now; absent when there is none.
+            default:
+              type: string
+              enum: [now, later]
+              description: How it is paid when nobody says otherwise.
         id:
           type: string
           format: uuid
@@ -71147,6 +71332,19 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PurchaseLine'
+        fulfilment:
+          type: string
+          description: delivery, or pickup, where the seller offers a choice
+        zone:
+          type: string
+          description: The area it is delivered to, as the seller names it
+        delivery_kobo:
+          type: integer
+          format: int64
+          description: The delivery's fee, part of the total
+        pickup_place:
+          type: string
+          description: Which of the seller's places it is picked up from
         total_kobo:
           type: integer
         status:
@@ -71194,7 +71392,7 @@ components:
           description: Sent to a linked supplier, through this link (business links L2)
         seller_status:
           type: string
-          enum: [proposed, received, changed, accepted, ready, dispatched, delivered, declined, cancelled]
+          enum: [proposed, received, changed, awaiting_payment, accepted, ready, dispatched, delivered, declined, cancelled]
           description: The linked supplier's side, mirrored from its order; proposed, drafted by the supplier for us, waiting for our Confirm
         seller_note:
           type: string
@@ -71224,6 +71422,10 @@ components:
           type: string
           format: date-time
           description: The linked supplier agreed our count of what came
+        pay:
+          $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
         cancel_asked_at:
           type: string
           format: date-time
@@ -71253,6 +71455,152 @@ components:
           type: string
           format: date-time
           description: When the latest offer or counter lapses
+    OrderPay:
+      type: object
+      additionalProperties: false
+      required: [how]
+      description: How an order between linked businesses is paid, when the buyer chose to pay now (docs/spec/business-links.md, "Paying for an order now"); absent on any other order
+      properties:
+        how:
+          type: string
+          enum: [now, later]
+        by:
+          type: string
+          format: date-time
+          description: Accepted, until when it can be paid; not paid by then it cancels itself
+        paid_at:
+          type: string
+          format: date-time
+        paid_how:
+          type: string
+          enum: [wallet, transfer, other]
+        unpaid:
+          type: boolean
+          description: It was not paid in time, so it cancelled itself; nobody owes anything
+        bill:
+          type: string
+          format: uuid
+          description: The buyer's own bill it is paid through (the buyer's side only)
+        bill_number:
+          type: string
+        refund:
+          type: object
+          additionalProperties: false
+          required: [status, amount_kobo]
+          description: The order was cancelled after money came for it, and the money goes back; or, missing, what did not come of it
+          properties:
+            status:
+              type: string
+              enum: [due, short, by_hand, sent]
+              description: 'due, on its way; short, the seller''s wallet has too little and it goes by itself once short_kobo is added (the seller''s side only; the buyer reads due); by_hand, the seller sends it itself; sent'
+            amount_kobo:
+              type: integer
+            short_kobo:
+              type: integer
+            sent_at:
+              type: string
+              format: date-time
+            by_hand:
+              type: boolean
+              description: The seller sends it, or sent it, itself; else it goes into the buyer's Taskiem wallet
+            missing:
+              type: boolean
+              description: For items that did not come, once the seller said or agreed so; the order itself stands
+    OrderLater:
+      type: object
+      additionalProperties: false
+      description: On whose terms an order between linked businesses is paid later, when the seller lets the buyer (docs/spec/business-links.md, 16.11); absent on one paid now, or when it does not
+      properties:
+        terms_days:
+          type: integer
+          description: The days there are to pay, from the invoice's
+        limit_kobo:
+          type: integer
+          description: What the buyer may owe (the seller's side only)
+        needs_limit:
+          type: boolean
+          description: The seller has chosen neither a limit nor No limit yet (its side only)
+        left_kobo:
+          type: integer
+          description: On a new order over the limit, what was left of it before the order (the seller's side only)
+        over_kobo:
+          type: integer
+          description: By how much the order goes over the limit (the seller's side only)
+        not_given:
+          type: boolean
+          description: The seller does not let the buyer pay later; here on a new order, which accepting lets it, or for refund
+        refund:
+          type: object
+          additionalProperties: false
+          required: [status, amount_kobo]
+          description: What goes back of its bill, paid already, for what did not come (as OrderPay's)
+          properties:
+            status:
+              type: string
+              enum: [due, short, by_hand, sent]
+            amount_kobo:
+              type: integer
+            short_kobo:
+              type: integer
+            sent_at:
+              type: string
+              format: date-time
+            by_hand:
+              type: boolean
+            missing:
+              type: boolean
+    LinkTrade:
+      type: object
+      additionalProperties: false
+      required: [invoice_at, auto_accept, pay_later, no_limit, needs_limit, terms_days, credit_limit_kobo, owed_kobo, left_kobo]
+      description: How the business trades with a linked business that buys from it
+      properties:
+        invoice_at:
+          type: string
+          enum: [accepted, delivered]
+        auto_accept:
+          type: boolean
+          description: Its own switch still accepts its orders by themselves, until auto_accept_until; then the one switch in Orders settings does it for every business
+        auto_accept_until:
+          type: string
+          format: date-time
+        pay_later:
+          type: boolean
+          description: It gets the goods first, then pays; else it pays as soon as its order is accepted
+        no_limit:
+          type: boolean
+        needs_limit:
+          type: boolean
+          description: It pays later, with neither a limit nor No limit chosen, so its orders wait
+        terms_days:
+          type: [integer, 'null']
+          description: Days the buyer has to pay; an invoice to it with no due date takes it
+        credit_limit_kobo:
+          type: [integer, 'null']
+          description: What it may owe (open invoices and accepted orders not yet invoiced) before its new orders wait
+        owed_kobo:
+          type: integer
+          description: What it owes now
+        left_kobo:
+          type: [integer, 'null']
+          description: What is left of the limit
+    OrderWaits:
+      type: object
+      additionalProperties: false
+      required: [why]
+      description: Why a new order from a linked business waits for the seller, where it accepts orders by themselves (docs/spec/business-links.md, 16.11); absent when it accepts none so, or nothing holds it
+      properties:
+        why:
+          type: string
+          enum: [later, limit, price, no_price, stock]
+          description: 'later, it would be paid later and the seller has not let the buyer; limit, the buyer pays later with neither a limit nor No limit chosen; price, the buyer suggested another price; no_price, item has no price; stock, it asks for more of item than the seller has left'
+        item:
+          type: string
+        unit:
+          type: string
+        left:
+          type: integer
+          description: How many of item are left (stock)
     DealStep:
       type: object
       additionalProperties: false
@@ -72148,6 +72496,12 @@ components:
         was_kobo:
           type: integer
           description: A deal's prices are against this (the seller's own), when more than amount_kobo
+        pay:
+          $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
+        waits:
+          $ref: '#/components/schemas/OrderWaits'
         note:
           type: string
           description: 'On a receipt card, the line above it: "Vedhub paid ₦1,400 by transfer" (the seller''s side), "You paid ₦1,400 by transfer" (the buyer''s); on a credit card, what happened to the money.'
@@ -73393,7 +73747,7 @@ components:
         kind:
           type: string
           enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid, smarto]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Who owes you card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe), `credit_kobo` (what of this payment was kept as their credit) and `undone` (true once the payment was taken back, as it stands when the chat is read); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add.'
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Debtors card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe), `credit_kobo` (what of this payment was kept as their credit) and `undone` (true once the payment was taken back, as it stands when the chat is read); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add.'
         text:
           type: string
         payment:
@@ -73419,6 +73773,8 @@ components:
           description: 'With order_ref, the step: accept, decline, ready, dispatched, delivered, cancel or offered (others may come)'
         approval:
           $ref: '#/components/schemas/TaskiemApproval'
+        purchase:
+          $ref: '#/components/schemas/TaskiemPurchase'
         voice:
           type: object
           additionalProperties: false
@@ -73459,6 +73815,77 @@ components:
         created_at:
           type: string
           format: date-time
+    TaskiemPurchase:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: 'On a message about orders to other businesses, the slip it is drawn as in place of its words, as the orders stand when the chat is read'
+      properties:
+        kind:
+          type: string
+          enum: [confirm, pay, which]
+          description: 'What it asks: confirm, orders just written, to send; pay, one the seller accepted, to pay; which, which of several businesses of a name is meant'
+        answer:
+          type: string
+          description: 'While orders just written wait to be sent: sent as reply, with `on` the message''s id, it sends them as each is paid when nobody says (its default); with how they are paid after a colon (`…:now`, `…:later`, or one for each order in their order, `…:now,later`), so. `cancel` leaves them. None once answered'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskiemPurchaseOrder'
+        shops:
+          type: array
+          description: The businesses to pick from (which)
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              id:
+                type: string
+                description: 'Sent as reply, with the name as text, it picks this one; none once the question is answered'
+              name:
+                type: string
+              area:
+                type: string
+    TaskiemPurchaseOrder:
+      type: object
+      additionalProperties: false
+      required: [order, state, connected, may_pay]
+      properties:
+        order:
+          $ref: '#/components/schemas/PurchaseOrder'
+        state:
+          type: string
+          enum: [drafted, sent, to_pay, paid, declined, cancelled]
+          description: 'Where it stands: drafted (written, and not sent while no answer is waited for), sent, to_pay (accepted, to be paid now), paid (paid now), declined or cancelled'
+        business_link:
+          type: string
+          format: uuid
+          description: The link to the business on Taskiem it is to; none for a supplier not on Taskiem
+        connected:
+          type: boolean
+          description: Connected with that business; else it is ordered at shop prices, paid once accepted
+        category:
+          type: string
+        area:
+          type: string
+        deliver_to:
+          type: string
+          description: Where it is delivered, when the business said where
+        ordered_by:
+          type: string
+          description: Who else in the business wrote it, by first name
+        reorder:
+          type: boolean
+          description: A ready-made tool wrote it
+        may_pay:
+          type: boolean
+          description: The person may pay the business's bills
+        asked:
+          type: array
+          items:
+            type: string
+          description: When they may not, the first names of those who are asked to pay
     TaskiemApproval:
       type: object
       additionalProperties: false
@@ -73526,6 +73953,65 @@ components:
               format: int64
             paid:
               type: boolean
+        reorder:
+          type: object
+          additionalProperties: false
+          required: [orders, items, total_kobo]
+          description: The orders it sends to suppliers on Taskiem, on the approval of a workflow that puts them together (reorder-from-linked-suppliers)
+          properties:
+            when:
+              type: string
+              description: How often the workflow runs, like Every morning
+            items:
+              type: integer
+              description: How many lines the orders have together
+            total_kobo:
+              type: integer
+              format: int64
+            not_listed:
+              type: string
+              description: What is low that no supplier sells to the business, by name
+            orders:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [business, lines, total_kobo]
+                properties:
+                  business:
+                    type: string
+                  lines:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required: [name, quantity]
+                      properties:
+                        name:
+                          type: string
+                        unit:
+                          type: string
+                        quantity:
+                          type: integer
+                          format: int64
+                  total_kobo:
+                    type: integer
+                    format: int64
+                  pay:
+                    type: string
+                    enum: [later, now]
+                    description: 'How it is paid: later (terms_days to pay, left_kobo of the limit left before it; none, no limit), or now, once the supplier accepts'
+                  terms_days:
+                    type: integer
+                  left_kobo:
+                    type: integer
+                    format: int64
+                  reference:
+                    type: string
+                    description: The order made for it, once approved
+                  status:
+                    type: string
+                    description: 'That order as it stands: drafted (it waits for a second person), sent, confirmed or a later one'
     TaskiemChat:
       type: object
       additionalProperties: false
@@ -74313,6 +74799,12 @@ components:
           description: 'Find a business''s page only (GET /v1/explore/{business}/items/{item}): our link with the
             business, as an Explore card''s `state` (none, requested, active, asked_us, ended, not_accepted). Discover''s
             page leaves it out.'
+        connected:
+          type: boolean
+          description: Find a business's page only. We are connected with the business, and buy at our own prices
+        takes_orders:
+          type: boolean
+          description: Find a business's page only. We may order from their shop now, connected or not
     DiscoverListing:
       type: object
       required: [business, name, photos, hours, can_chat, has_shop, has_book]
@@ -74715,6 +75207,28 @@ components:
       additionalProperties: false
       required: [pickup, delivery, zones, pickup_places, deliver_to]
       properties:
+        pay:
+          type: object
+          additionalProperties: false
+          required: [now]
+          description: How an order can be paid
+          properties:
+            now:
+              type: boolean
+              description: Right after the seller accepts, from the wallet or by transfer
+            later:
+              type: object
+              additionalProperties: false
+              description: On the seller's terms; absent when it gives none
+              properties:
+                terms_days:
+                  type: integer
+                  description: The days there are to pay
+                limit_kobo:
+                  type: integer
+                left_kobo:
+                  type: integer
+                  description: What is left of the limit; an order over it waits for the seller
         pickup:
           type: boolean
         delivery:
@@ -77816,6 +78330,71 @@ components:
         created_at:
           type: string
           format: date-time
+    LinkAbout:
+      type: object
+      additionalProperties: false
+      required: [business, name, since, connected, orders, block]
+      properties:
+        business:
+          type: string
+          format: uuid
+        name:
+          type: string
+        category:
+          type: string
+          description: Its kind, in words ("Food and drinks")
+        area:
+          type: string
+        since:
+          type: string
+          format: date-time
+          description: When it joined Taskiem
+        connected:
+          type: boolean
+        connect:
+          type: string
+          enum: [requested, asked_us]
+        first:
+          type: object
+          description: The first order between the two; left out with none
+          additionalProperties: false
+          required: [reference, at, bought]
+          properties:
+            reference:
+              type: string
+            at:
+              type: string
+              format: date-time
+            bought:
+              type: boolean
+              description: We bought from them; else they from us
+        orders:
+          type: integer
+          description: How many orders there have been between the two
+        block:
+          type: object
+          description: What blocking it does to the orders open between the two, by their references
+          additionalProperties: false
+          required: [declined, cancelled, ours, refund_kobo]
+          properties:
+            declined:
+              type: array
+              description: Theirs that we did not accept
+              items:
+                type: string
+            cancelled:
+              type: array
+              description: Theirs that we accepted and did not send
+              items:
+                type: string
+            ours:
+              type: array
+              description: Ours that they did not accept, or that wait to be paid
+              items:
+                type: string
+            refund_kobo:
+              type: integer
+              description: What goes back to them for the orders cancelled
     LinkConversation:
       type: object
       additionalProperties: false
@@ -77835,6 +78414,13 @@ components:
         state:
           type: string
           enum: [active, ended]
+        connected:
+          type: boolean
+          description: Both agreed to connect. False between two of whom one buys from the other without connecting, at the shop's prices, paid once accepted (special prices, offers, paying later and statements need a connection)
+        connect:
+          type: string
+          enum: [requested, asked_us]
+          description: 'Between two not connected, how an ask to connect stands: we asked, or they did; left out with none'
         last:
           $ref: '#/components/schemas/LinkMessage'
         unread:
@@ -77953,7 +78539,7 @@ components:
           type: string
         status:
           type: string
-          enum: [proposed, received, changed, accepted, ready, dispatched, arrived, delivered, declined, cancelled]
+          enum: [proposed, received, changed, awaiting_payment, accepted, ready, dispatched, arrived, delivered, declined, cancelled]
           description: proposed, drafted by us for the buyer and waiting for its Confirm; arrived, a delivery at the door
         delivery:
           $ref: '#/components/schemas/TradeDelivery'
@@ -77970,6 +78556,13 @@ components:
             $ref: '#/components/schemas/TradeOrderLine'
         seller_note:
           type: string
+        pay:
+          $ref: '#/components/schemas/OrderPay'
+        later:
+          $ref: '#/components/schemas/OrderLater'
+        connected:
+          type: boolean
+          description: On one order read by itself. We are connected with the buyer; else it orders at our shop's prices and pays once we accept (GET /v1/links/{id}/about says who it is)
         cancel_asked_at:
           type: string
           format: date-time
@@ -78001,6 +78594,11 @@ components:
           type: string
           format: date-time
           description: The order takes the buyer past the credit limit; it is not accepted by itself, and may still be accepted
+        place_accepts:
+          type: boolean
+          description: The place it is at accepts every order by itself; of linked businesses' orders, those to be paid now, and those paid later within the limit the seller set
+        waits:
+          $ref: '#/components/schemas/OrderWaits'
         deal_history:
           type: array
           description: A deal's offers and counters, newest last (chat tools phase 7)
@@ -78787,7 +79385,7 @@ components:
           description: sent, part_paid, overdue or paid.
     Debtor:
       type: object
-      description: A customer who owes, as Who owes you shows them
+      description: A customer who owes, as Debtors shows them
       required: [customer_id, name, owed_kobo, open, days_late, due_soon, credit_kobo]
       properties:
         customer_id:
@@ -78920,7 +79518,7 @@ components:
           type: string
         status:
           type: string
-          enum: [draft, recorded, sent, part_paid, paid, overdue, void]
+          enum: [draft, recorded, sent, awaiting_payment, part_paid, paid, overdue, void]
         customer:
           $ref: '#/components/schemas/InvoiceCustomer'
         lines:
@@ -78942,6 +79540,10 @@ components:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
           description: 'The time of that day it is due by (HH:MM, Lagos time); left out for the end of the day'
+        pay_by:
+          type: string
+          format: date-time
+          description: 'An order to be paid now: until when it can be paid. Not a debt; not paid by then, it is void'
         note:
           type: string
         connection:
@@ -80940,7 +81542,7 @@ components:
               description: 'closed: the bill was paid another way (from the wallet) while the number was open: not to be sent to (`closed_by`)'
             closed_by:
               type: string
-              enum: [wallet, paid]
+              enum: [wallet, paid, cancelled]
             bank_name: {type: string}
             account_number: {type: string}
             account_name: {type: string}
@@ -81017,6 +81619,11 @@ components:
               items:
                 type: string
                 enum: [pin, fingerprint, passkey]
+            approvers:
+              type: array
+              description: The first names of those who approve it, for one who sends it for approval
+              items:
+                type: string
         ways_to_pay:
           type: array
           description: 'How the bill can be paid now, the default first; transfer (an account number for one payment), taskiem (from the business''s payments account), checkout (the supplier''s page); with taskiem, one of wallet_now (the caller pays at once, confirming in the sheet: POST /v1/bills/{id}/pay-now; `pay_now` says how it goes) or wallet_approval (the button reads "Ask to pay from wallet": the same route sends it for approval)'
@@ -81052,6 +81659,14 @@ components:
         due_on:
           type: string
           format: date
+        order:
+          type: string
+          format: uuid
+          description: Our purchase order it is for, when it is an order to be paid now
+        pay_by:
+          type: string
+          format: date-time
+          description: 'An order to be paid now: until when it can be paid. Not a debt; not paid by then, it is void'
         due_time:
           type: string
           pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
@@ -81080,6 +81695,21 @@ components:
           description: The account number the supplier issued this business; a transfer into it is matched to the supplier's invoices exactly
         pay_bank_name:
           type: string
+        back_kobo:
+          type: integer
+          description: What the supplier gave back of it, paid already, for items that did not come (amount_kobo is without it)
+        back_at:
+          type: string
+          format: date-time
+        back_by_hand:
+          type: boolean
+          description: The supplier sent some of back_kobo itself, not from its wallet to yours
+        off_kobo:
+          type: integer
+          description: What came off it, not paid yet, for items that did not come (amount_kobo is without it)
+        off_at:
+          type: string
+          format: date-time
         pay_link:
           type: string
           description: The supplier's invoice page, which takes a card or a transfer
@@ -81236,6 +81866,9 @@ components:
         links:
           type: integer
           description: Popular only, its links made in the last 90 days, rounded down (3, 5, then tens) and shown with a "+"; never under 3
+        takes_orders:
+          type: boolean
+          description: We may order from its shop now, connected or not (POST /v1/explore/{business}/shop)
         business:
           type: string
           format: uuid
@@ -81748,7 +82381,7 @@ components:
           type: boolean
         auto_accept:
           type: boolean
-          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted)
+          description: Every order of the place is accepted the moment it comes in, any time, any day (off, each waits to be accepted); of linked businesses' orders, those to be paid now, at the seller's prices and for no more than is left
         show_wait:
           type: boolean
           description: Its customers see how long its orders usually take to be ready (off unless turned on)
@@ -82141,6 +82774,10 @@ components:
         kind:
           type: string
           enum: [order, enquiry, callback, booking, hire, space, tickets, class, quote, trade, chat, app]
+        trade_pay:
+          type: string
+          enum: [to_pay, paid, refund_due, refund_short, refund_by_hand, refunded]
+          description: Where the payment of a linked business's order to be paid now stands. refund_due goes back from the wallet by itself, refund_short once money is added to it, refund_by_hand is sent by the seller, who then marks it sent. Absent on any other order.
         in_app:
           type: boolean
           description: 'Made by a person in the Taskiem app: an order of the kind app, a booking made there, or an order confirmed in their app conversation. "Write to them in the app" (POST /v1/customer-chats/app) answers for these.'

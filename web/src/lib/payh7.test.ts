@@ -63,7 +63,7 @@ describe("the fee and the balance before paying", () => {
 
 describe("after paying", () => {
   it("turns the diary line to received, or failed with Try again", () => {
-    expect(diaryState(x({ status: "paid" }))).toEqual({ words: "Received by the bank", tone: "ok", again: false });
+    expect(diaryState(x({ status: "paid" }))).toEqual({ words: "Received", tone: "ok", again: false });
     expect(diaryState(x({ status: "failed" }))).toMatchObject({ words: "Failed: refunded to your balance", again: true });
     expect(diaryState(x({ status: "reversed" })).again).toBe(true);
     expect(diaryState(x({ status: "sending" })).words).toBe("Sent, waiting for the bank");

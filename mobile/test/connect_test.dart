@@ -336,7 +336,7 @@ void main() {
       await tapLink(t, link);
       expect(opened, isEmpty, reason: 'Account changes is a screen of the app');
       expect(find.byType(PayrollChangesPage), findsOneWidget);
-      expect(find.text('MUSA I. ALI\nAccess Bank ••2222\nAsked by the employee'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('MUSA I. ALI, Access Bank ••2222, Asked by the employee')), findsOneWidget);
     });
 
     test('the payroll pages Taskiem links to open here; other addresses stay words', () {

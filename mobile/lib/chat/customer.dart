@@ -36,6 +36,7 @@ import '../app/session.dart' show uuid4;
 import '../kit/icon.dart';
 import '../kit/keyboard.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/mobile.dart' show TkChips, afterSlideIn;
 import '../kit/modal.dart';
 import '../kit/tap_area.dart';
@@ -43,7 +44,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'chats.dart';
 import 'attachments.dart';
-import 'composer.dart' show BoxNote, BoxTop, BoxWords, EditDraft, Pickers, boxColor;
+import 'composer.dart' show BoxQuote, BoxTop, BoxWords, EditDraft, Pickers, boxColor;
 import 'edits.dart';
 import 'customer_app.dart';
 import 'customer_orders.dart' show CustomerOrders;
@@ -1479,7 +1480,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                     local: m.file,
                                     preview: m.m.preview,
                                     previewPath: '/v1/customer-chats/${Uri.encodeComponent(d.id)}/previews/${Uri.encodeComponent(m.id)}',
-                                    stamp: Row(
+                                    stamp: StampInk(meta: meta, builder: (meta) => Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
                                         if (marked) LineMark(line: line, color: meta),
@@ -1487,7 +1488,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                                         Text(clock(m.m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
                                         if (m.m.mine) ...[const SizedBox(width: 4), _Delivery(x: m, meta: meta)],
                                       ],
-                                    ),
+                                    )),
                                   )),
                                 )));
                               }
@@ -1631,14 +1632,13 @@ class _Delivery extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final d = x.m.delivery;
     if (x.failed) return const NotSentMark();
     if (x.local || d == 'sending') return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
     return switch (d) {
-      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: t.danger))),
+      'failed' => Semantics(label: 'Not delivered', child: Text('!', style: tkText(size: 11, weight: 700, color: TkPhotoInk.danger(context)))),
       'delivered' => Semantics(label: 'Delivered', child: TkIcon('tick-double', size: 16, stroke: 2, color: meta)),
-      'read' => Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead)),
+      'read' => Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: TkPhotoInk.read(context))),
       _ => Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta)),
     };
   }
@@ -1806,27 +1806,10 @@ class _ReplyBox extends StatelessWidget {
     final ready = onSend != null && text.text.trim().isNotEmpty;
     return Container(
       // On the chat's wallpaper, as the composer.
-      padding: EdgeInsets.fromLTRB(10, 8, 10, 12 + bottom),
+      padding: EdgeInsets.fromLTRB(8, 8, 8, 12 + bottom),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (onMore != null) ...[
-            TapArea(child: Semantics(
-              button: true,
-              label: 'Send an order, a pay link, a booking, a product or a file',
-              child: TkPress(
-                onTap: onMore,
-                child: Container(
-                  width: 46,
-                  height: 46,
-                  decoration: BoxDecoration(color: boxColor(context), shape: BoxShape.circle, boxShadow: lift),
-                  alignment: Alignment.center,
-                  child: TkIcon('plus', size: 22, stroke: 2, color: dark ? t.text : t.brand),
-                ),
-              ),
-            )),
-            const SizedBox(width: 8),
-          ],
           Expanded(
             child: Container(
               constraints: const BoxConstraints(minHeight: 46),
@@ -1836,42 +1819,64 @@ class _ReplyBox extends StatelessWidget {
               ListenableBuilder(
                 listenable: preview ?? ValueNotifier(0),
                 builder: (context, _) => BoxTop(children: [
-                  if (editing != null) BoxNote(title: 'Editing message', line: editing!.text, close: 'Cancel the edit', onClose: onCancelEdit),
+                  if (editing != null) BoxQuote.editing(line: editing!.text, onClose: onCancelEdit),
                   if (preview?.shows ?? false) ComposerLinkCard(preview: preview!),
                 ]),
               ),
-              TapField(child: Padding(
-                padding: const EdgeInsets.fromLTRB(13, 12, 10, 12),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: Semantics(
-                    label: label,
-                    textField: true,
-                    child: BoxWords(
-                      controller: text,
-                      style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
-                      ghost: ghost,
-                      child: TextField(
-                      controller: text,
-                      focusNode: focus,
-                      minLines: 1,
-                      maxLines: 6,
-                      maxLength: 2000,
-                      buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                      textCapitalization: TextCapitalization.sentences,
-                      keyboardType: TextInputType.multiline,
-                      cursorColor: t.text,
-                      showCursor: !TkField.debugHideCaret,
-                      style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
-                      decoration: InputDecoration.collapsed(hintText: hint, hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
-                    )),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // Inside the box, as the composer's tools.
+                  if (onMore != null)
+                    TapArea(
+                      child: Semantics(
+                        button: true,
+                        label: 'Send an order, a pay link, a booking, a product or a file',
+                        child: TkPress(
+                          onTap: onMore,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 4),
+                            child: SizedBox(width: 38, height: 46, child: Center(child: TkIcon('plus', size: 22, stroke: 2, color: t.muted))),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: TapField(child: Padding(
+                    padding: EdgeInsets.fromLTRB(onMore == null ? 13 : 6, 12, 10, 12),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Semantics(
+                        label: label,
+                        textField: true,
+                        child: BoxWords(
+                          controller: text,
+                          style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
+                          ghost: ghost,
+                          child: TextField(
+                          controller: text,
+                          focusNode: focus,
+                          minLines: 1,
+                          maxLines: 6,
+                          maxLength: 2000,
+                          buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                          textCapitalization: TextCapitalization.sentences,
+                          keyboardType: TextInputType.multiline,
+                          cursorColor: t.text,
+                          showCursor: !TkField.debugHideCaret,
+                          style: tkText(size: 15.5, lineHeight: 1.4, color: t.text),
+                          decoration: InputDecoration.collapsed(hintText: hint, hintStyle: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
+                        )),
+                      ),
+                    ),
+                  )),
                   ),
-                ),
-              )),
+                ],
+              ),
               ]),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
           // `.send-button:disabled` keeps its look.
           TapArea(child: Semantics(
             button: true,

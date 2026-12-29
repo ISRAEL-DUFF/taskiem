@@ -86,6 +86,7 @@ import 'riders_page.dart' show RidersPage;
 import 'stock_page.dart' show StockPage;
 import 'table_tool.dart' show TablesPage;
 import 'order_sheet.dart' show OrderStart, showOrderSheet;
+import 'buy_slip.dart' show BuySlip, sendReply;
 import 'stock_card.dart' show LowStockCard, ReorderAnswer, lowStockOf, reorderOf;
 import 'team_pages.dart' show StaffPage, TasksPage, openTasks;
 import 'storefront_orders_page.dart' show DeliveriesPage, StorefrontOrdersPage, openStorefrontOrder, showRiderSheet;
@@ -151,6 +152,11 @@ List<TaskiemLine> mergeTaskiem(List<TaskiemLine> a, List<TaskiemMessage> b) {
   for (final x in [...a.where((x) => !sent(x)), ...b.map(TaskiemLine.new)]) {
     final key = x.id == nilId ? 'local-${n++}-${x.m.createdAt.toIso8601String()}' : x.id;
     final had = seen[key];
+    // A slip of orders, as they stand in its newest copy (buy_slip.dart).
+    if (x.m.purchase != null || had?.m.purchase != null) {
+      seen[key] = x.m.purchase == null ? had! : x;
+      continue;
+    }
     final keep = (had?.m.buttons?.any((y) => y.id != null) ?? false) && !(x.m.buttons?.any((y) => y.id != null) ?? false);
     // The history keeps no one-time link (a connect link, a draft's
     // address are cut or left out): the words as they came live keep it.
@@ -397,7 +403,9 @@ class TaskiemData extends ChangeNotifier {
     if (!follow || _disposed) return;
     _live ??= chats.live?.events.listen((e) {
       if (e is LiveTaskiem) {
+        final moved = _slipsMove && e.messages.any((m) => m['purchase'] != null);
         _merge(e.messages.map(TaskiemMessage.fromJson).toList());
+        if (moved) unawaited(refresh());
       }
     });
     chats.live?.addListener(_reschedule);
@@ -432,7 +440,10 @@ class TaskiemData extends ChangeNotifier {
       _changed();
     }
     if (out.messages.isEmpty) return;
+    final moved = _slipsMove;
     _merge(out.messages);
+    // News of an order: the slips before it as they stand now.
+    if (moved) await refresh();
   }
 
   /// What a card's answer said (a matched message, the cards as they now
@@ -456,6 +467,44 @@ class TaskiemData extends ChangeNotifier {
     chats.markTaskiemSeen(kept.last.m.createdAt);
   }
 
+  /// The orders chosen to be paid later on each slip, by its message's id.
+  final Map<String, Set<String>> payLater = {};
+
+  /// "yes" typed with an order's slip the last thing Taskiem said: Send
+  /// order as the slip stands, how it is paid with it.
+  String? _yesTo(String? text) {
+    if (!const {'yes', 'ok', 'okay', 'send', 'send it', 'send order'}.contains(text?.trim().toLowerCase())) return null;
+    final m = messages?.where((x) => !x.m.inbound && x.m.kind != 'diary').lastOrNull?.m;
+    return m?.purchase?.kind == 'confirm' && m!.purchase!.answer != null ? sendReply(m, payLater[m.id] ?? const {}) : null;
+  }
+
+  /// An order's slip answered (buy_slip.dart), on the message [on]: nothing
+  /// is said of the person's own; the slip turns to what became of it.
+  Future<void> answerSlip(String on, String reply) async {
+    if (busy) return;
+    busy = true;
+    error = null;
+    _changed();
+    try {
+      final out = await api.taskiemSay(body: TaskiemSayRequest(reply: reply, on: on));
+      messages = mergeTaskiem(messages ?? const [], out.messages);
+      _keep();
+    } on ApiError catch (e) {
+      error = e.message;
+      // Answered elsewhere, or too late: as it stands now.
+      unawaited(refresh());
+    } on Offline {
+      error = 'You’re offline. Send it again when you’re back online.';
+    } finally {
+      busy = false;
+      _changed();
+    }
+  }
+
+  /// Whether a slip shows an order that may have moved on: one waiting to be
+  /// sent, for the seller, or to be paid.
+  bool get _slipsMove => messages?.any((x) => x.m.purchase != null && (x.m.purchase!.answer != null || (x.m.purchase!.orders?.any((o) => o.state == 'sent' || o.state == 'to_pay') ?? false))) ?? false;
+
   /// Said: shown at once with a clock, then what the server says. A
   /// button's choice is its id, with its title as the words.
   Future<void> say({String? text, String? reply}) async {
@@ -467,6 +516,7 @@ class TaskiemData extends ChangeNotifier {
       return;
     }
     final words = text?.trim() ?? '';
+    final says = reply ?? _yesTo(words);
     TaskiemLine? mine;
     if (words.isNotEmpty) {
       mine = TaskiemLine(
@@ -480,7 +530,7 @@ class TaskiemData extends ChangeNotifier {
     _changed();
     try {
       final out = await api.taskiemSay(
-        body: TaskiemSayRequest(text: words.isEmpty ? null : words, reply: reply),
+        body: TaskiemSayRequest(text: words.isEmpty ? null : words, reply: says),
       );
       messages = mergeTaskiem((messages ?? const []).where((x) => x != mine).toList(), out.messages);
       final opens = out.messages.where((m) => m.kind == 'smarto' && !m.inbound).map((m) => SmartoCardData.parse(m.text)).where((c) => c?.open != null).firstOrNull;
@@ -489,6 +539,9 @@ class TaskiemData extends ChangeNotifier {
       // cards already here, and what "/smarto" offers, read again.
       if (messages?.any((x) => x.m.kind == 'smarto' || saysSmarto(x.m.text)) ?? false) {
         SavedPicks.saves++;
+        unawaited(refresh());
+      } else if (_slipsMove) {
+        // "yes" typed, or an order cancelled in words: its slip follows.
         unawaited(refresh());
       }
     } on ApiError catch (e) {
@@ -1662,7 +1715,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
               return MatchedMessage(key: ValueKey('matched-${x.id}'), auth: d.chats.auth, m: m, card: card, first: prev == null || prev.m.inbound, under: prev?.m.kind == 'money_in' && MoneyInData.parse(prev!.m.text)?.entryId == card.entryId, onSaid: d.merge);
             }
           }
-          // Who owes you, and a payment recorded (owing.dart).
+          // Debtors, and a payment recorded (owing.dart).
           if (m.kind == 'debtors') {
             final card = DebtorsCardData.parse(m.text);
             if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);
@@ -1727,7 +1780,16 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
           }
           // An approval request sent on a chat app: its card, the approval
           // as it stands (approval_card.dart).
-          if (m.approval case final a? when approvalAt['${a.runId}/${a.stepId}'] == x.id) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now());
+          if (m.approval case final a? when approvalAt['${a.runId}/${a.stepId}'] == x.id) return ApprovalChatCard(key: ValueKey('approval-${x.id}'), auth: d.chats.auth, m: m, now: d.chats.now(), onDone: d.refresh);
+          // Orders to other businesses, as a slip (buy_slip.dart).
+          if (m.purchase case final p? when !m.inbound && (p.kind == 'which' ? (p.shops?.isNotEmpty ?? false) : (p.orders?.isNotEmpty ?? false))) {
+            return BubbleHold(
+              key: ValueKey('buy-${x.id}'),
+              label: 'Message from Taskiem',
+              onHold: (_) => _sel.hold(_idOf(x)),
+              child: BuySlip(auth: d.chats.auth, m: m, now: d.chats.now(), busy: d.busy, later: d.payLater.putIfAbsent(x.id, () => {}), onAnswer: (r) => d.answerSlip(x.id, r), onDone: d.refresh),
+            );
+          }
           if (m.kind == 'diary') {
             final ids = folds.at[x.id] ?? [x.id];
             return DiaryFold(

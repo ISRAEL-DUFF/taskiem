@@ -216,7 +216,7 @@ int? fromPrice(ShopItem i) {
 
 /// What a shop shows as it is read: its items and whether it takes orders.
 class ShopData {
-  const ShopData({required this.items, required this.open, this.closed, required this.ways, required this.next});
+  const ShopData({required this.items, required this.open, this.closed, required this.ways, required this.next, this.under});
   final List<ShopItem> items;
 
   /// It takes orders now (a supplier's: from those who may place them).
@@ -230,7 +230,15 @@ class ShopData {
 
   /// The bag's line under its total: what comes after it.
   final String next;
+
+  /// Under the name: words that do something (Connect for special prices),
+  /// or only say something ([ShopUnder.onTap] null).
+  final ShopUnder? under;
 }
+
+/// Words under a shop's name; pressed, true when the shop is to be read
+/// again.
+typedef ShopUnder = ({String words, Future<bool> Function(BuildContext context)? onTap});
 
 /// The quantity terms of a supplier's item (business_shop.dart): its unit,
 /// its minimum, and its lower prices from a quantity up, its sizes counted
@@ -495,6 +503,33 @@ class _ShopScreenState extends State<_Shop> {
     );
   }
 
+  Widget _under(BuildContext context, ShopUnder u) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: u.onTap == null
+          ? Text(u.words, style: tkText(size: 15, lineHeight: 1.4, color: TkTheme.tokens(context).muted))
+          : TkInWords(
+              label: u.words,
+              size: 15,
+              flush: true,
+              onTap: () async {
+                if (await u.onTap!(context) && mounted) await _again();
+              },
+            ),
+    ),
+  );
+
+  /// Read again in place, what shows kept meanwhile.
+  Future<void> _again() async {
+    try {
+      final s = await src.load();
+      if (mounted) setState(() => _shop = s);
+    } on Object {
+      // As it was.
+    }
+  }
+
   Future<void> _open(ShopItem i) => _push(context, ShopItemScreen(src: src, shop: _shop!, item: i));
 
   @override
@@ -584,7 +619,7 @@ class _ShopScreenState extends State<_Shop> {
   Widget _body(BuildContext context, ShopData s, List<String> saved) {
     final t = TkTheme.tokens(context);
     if (s.items.isEmpty) {
-      return ListView(padding: EdgeInsets.zero, children: [_name(context, s), TkEmpty(icon: 'b-box', title: '${src.name} has nothing in their shop yet', line: 'Ask them in the chat.')]);
+      return ListView(padding: EdgeInsets.zero, children: [_name(context, s), TkEmpty(icon: 'b-box', title: s.closed != null && !s.open ? s.closed! : '${src.name} has nothing in their shop yet', line: s.closed != null && !s.open ? 'Look again later.' : 'Ask them in the chat.')]);
     }
     final cats = <String>[];
     for (final i in s.items) {
@@ -615,6 +650,7 @@ class _ShopScreenState extends State<_Shop> {
               child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(child: _name(context, s)),
+                if (s.under case final u?) SliverToBoxAdapter(child: _under(context, u)),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 20, bottom: 4),

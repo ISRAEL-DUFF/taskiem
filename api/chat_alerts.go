@@ -48,7 +48,7 @@ type chatAlert struct {
 	plainOrder bool
 	// Key names the alert for Later: its kind and what it is about.
 	Key  string    `json:"key"`
-	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left
+	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left | one_switch
 	At   time.Time `json:"at"`
 	// Title and Line are the card's words.
 	Title      string `json:"title"`
@@ -177,7 +177,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
-		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts, s.pickupAddressAlerts,
+		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts, s.pickupAddressAlerts, s.oneSwitchAlerts,
 	} {
 		got, err := kind(ctx, p)
 		if err != nil {
@@ -664,7 +664,9 @@ func (s *Server) riderAlerts(ctx context.Context, p *Principal) ([]chatAlert, er
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		// Ready to go out, as dispatch has it (dispatch.ReadyReason): paid,
 		// nothing to pay before delivery, or paid at the door.
-		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at, o.paid_at IS NOT NULL FROM storefront_orders o
+		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at,
+				o.paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM link_orders lo WHERE lo.order_id = o.id AND lo.paid_at IS NOT NULL)
+			FROM storefront_orders o
 			WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
 			  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
 			  AND o.stage <> 'on_the_way' -- out with the business itself

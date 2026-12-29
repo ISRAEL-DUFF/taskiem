@@ -7,10 +7,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:taskiem/theme/theme.dart';
 import 'package:taskiem/chat/approve.dart' show TkTextBox;
 import 'package:taskiem/chat/chats.dart' show ChatsHead;
 import 'package:taskiem/chat/order_decide.dart';
 import 'package:taskiem/chat/shop.dart' show ShopBagBar;
+import 'package:taskiem/chat/words.dart' show CardTone;
 import 'package:taskiem/kit/forms.dart' show NairaGroups, groupNaira;
 import 'package:taskiem/kit/look.dart';
 import 'package:taskiem/kit/mobile.dart';
@@ -86,10 +88,73 @@ void main() {
     expect(await _pixels(t, at), home);
   });
 
-  testWidgets('a name in a money row is whole beside its amount and date', (t) async {
+  testWidgets('a money row is two lines whatever its words; its amount, state and time are whole', (t) async {
+    for (final w in [320.0, 340.0, 390.0]) {
+      _phone(t, w);
+      double? tall;
+      for (final name in ['Total', 'Fee: Paid OGUNLEYE OLUWADAMILOLA ABIGAIL ₦3,000 (refund) · Opay ••5485']) {
+        for (final (state, line) in [(null, 'Fee'), ('Failed', 'Refund · Paystack'), ('To match', 'A loan: From Mama Bisi for the shop · Paystack')]) {
+          for (final when in ['Yesterday 21:26', '23 Dec 2025, 14:32']) {
+            for (final amount in ['−₦10', '+₦25,000,000.50']) {
+              await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkMoneyRow(title: name, sub: '$when · $line', when: when, amount: amount, into: false, status: state, statusTone: CardTone.danger)), 1));
+              await t.pumpAndSettle();
+              final about = '$name, $state, $line, $when, $amount, $w wide';
+              tall ??= t.getSize(find.byType(TkMoneyRow)).height;
+              expect(t.getSize(find.byType(TkMoneyRow)).height, tall, reason: about);
+              for (final whole in [amount, when]) {
+                expect(_words(t, whole).didExceedMaxLines, isFalse, reason: '$whole: $about');
+              }
+              // No part of the grey line is cut while another could go.
+              final grey = t.widgetList<RichText>(find.byType(RichText)).map((r) => r.text.toPlainText()).lastWhere((s) => s.contains(line.split(' · ').first));
+              expect('${state == null ? '' : '$state · '}$line', startsWith(grey), reason: about);
+              if (line == 'Refund · Paystack' && (w > 320 || when.startsWith('Y'))) expect(_words(t, grey).didExceedMaxLines, isFalse, reason: about);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('a list row of two lines is two whatever its words; with large text all of them are there', (t) async {
+    const long = 'OGUNLEYE OLUWADAMILOLA ABIGAIL and Sons Trading Company';
+    Widget row(String name, TkTwoLines two, double k, {String amount = '₦156,000'}) => _on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkListRow(title: name, letters: name, amount: amount, two: two)), k);
+    for (final w in [320.0, 390.0]) {
+      _phone(t, w);
+      double? tall;
+      for (final name in ['Ada', long]) {
+        for (final two in const [
+          TkTwoLines(line: 'Cash', end: '17 Nov 15:40'),
+          TkTwoLines(state: 'Partly paid', tone: CardTone.warn, line: 'JSS 1A · Left the school · JSS1A/014', end: 'until 4 Dec'),
+          TkTwoLines(rated: '4.8', line: 'Free · 3 today · Yaba, Ikeja, Surulere, Mushin, Oshodi', cut: true),
+        ]) {
+          final about = '$name, ${two.line}, $w wide';
+          await t.pumpWidget(row(name, two, 1));
+          await t.pumpAndSettle();
+          tall ??= t.getSize(find.byType(TkListRow)).height;
+          expect(t.getSize(find.byType(TkListRow)).height, tall, reason: about);
+          expect(t.takeException(), isNull, reason: about);
+          for (final whole in ['₦156,000', if (two.end.isNotEmpty) two.end, if (two.rated.isNotEmpty) two.rated]) {
+            expect(_words(t, whole).didExceedMaxLines, isFalse, reason: '$whole: $about');
+          }
+          // A rider's areas all stay on the line, which ends in "…".
+          if (two.cut) expect(find.text(two.line), findsOneWidget, reason: about);
+
+          await t.pumpWidget(row(name, two, 1.5));
+          await t.pumpAndSettle();
+          expect(t.takeException(), isNull, reason: 'large: $about');
+          expect(_words(t, name).didExceedMaxLines, isFalse, reason: 'large: $about');
+          for (final part in [two.state, two.line, two.end, if (two.rated.isNotEmpty) 'Rated ${two.rated}']) {
+            expect(find.textContaining(part), findsWidgets, reason: 'large, $part: $about');
+          }
+        }
+      }
+    }
+  });
+
+  testWidgets('with large text a name in a money row is whole beside its amount and date', (t) async {
     for (final w in [340.0, 390.0]) {
       _phone(t, w);
-      for (final k in [1.0, 1.3, 1.5]) {
+      for (final k in [1.3, 1.5]) {
         for (final name in ['OGUNLEYE OLUWADAMILOLA ABIGAIL', 'Oluwadamilola Adeyemi', 'Chukwuemeka Okonkwo']) {
           for (final when in ['Yesterday 14:32', '23 Dec 2025, 14:32']) {
             await t.pumpWidget(_on(Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: TkMoneyRow(title: name, sub: '$when · Transfer · TRF-1234', when: when, amount: '+₦500', into: true)), k));
@@ -223,6 +288,15 @@ void main() {
       await t.pumpWidget(_on(const SizedBox(width: 300, child: TkReceiptLines([('Balance after', '₦2,500,000,000.50'), ('Label', 'Delivery')])), scale));
       expect(_whole(t, '₦2,500,000,000.50'), isTrue, reason: 'at $scale');
       expect(t.takeException(), isNull);
+    }
+  });
+
+  test('a title is DM Sans; one with a letter it lacks is Inter whole', () {
+    for (final s in ['Orders', 'Sade Fabrics', 'Ada’s Kitchen · 3', 'Send ₦5,000?', 'Café Olé']) {
+      expect(tkOpenType(s, size: 22).fontFamily, 'DMSans', reason: s);
+    }
+    for (final s in ['Ṣadé', 'Bọ́láńlé', 'Ƙasimu', 'Ɗan Musa', 'Nwa\u0301']) {
+      expect(tkOpenType(s, size: 22).fontFamily, 'Inter', reason: s);
     }
   });
 }

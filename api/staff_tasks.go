@@ -29,6 +29,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -336,6 +337,12 @@ type taskTold struct {
 // person's new task outside the 24 hours on WhatsApp, the staff task
 // template (Done and Can't); otherwise the business message template.
 func (s *Server) tellAbout(ctx context.Context, tenant uuid.UUID, users []uuid.UUID, group, title, body string, buttons []whatsapp.Button, task *staffTask) {
+	s.tellAboutIn(ctx, tenant, users, group, "/tasks", func(lang.Tag) (string, string) { return title, body }, buttons, task)
+}
+
+// tellAboutIn is tellAbout of anything, opening link, in words said in each
+// one's language.
+func (s *Server) tellAboutIn(ctx context.Context, tenant uuid.UUID, users []uuid.UUID, group, link string, words func(lang.Tag) (string, string), buttons []whatsapp.Button, task *staffTask) {
 	if len(users) == 0 {
 		return
 	}
@@ -345,7 +352,8 @@ func (s *Server) tellAbout(ctx context.Context, tenant uuid.UUID, users []uuid.U
 		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business); err != nil {
 			return err
 		}
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: "/tasks", Group: group}); err != nil {
+		title, body := words(lang.EN)
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
@@ -377,6 +385,7 @@ func (s *Server) tellAbout(ctx context.Context, tenant uuid.UUID, users []uuid.U
 		if err != nil {
 			continue
 		}
+		title, body := words(s.chooseLang(ctx, tenant, t.addr, "").Tag)
 		m := linkPhoneMessage(tenant, ch.Prefix(""), title, body, buttons)
 		if task != nil && t.channel != "web" {
 			tpl := whatsapp.TplStaffTask

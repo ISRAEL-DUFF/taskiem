@@ -21,7 +21,7 @@ import (
 // Telegram and Slack"): a payment prepared from the chat that ends paid,
 // failed or refused is told to the person who prepared it, on the first
 // chat app they linked (WhatsApp, then Telegram, then Slack): "Paid Chidi
-// Okeke ₦45,000. Received by the bank." A batch prepared from the chat is
+// Okeke ₦45,000. Received." A batch prepared from the chat is
 // told once, when the last of its rows ends. The outbox row names the
 // payment or the batch only; the words are made from it when sent.
 

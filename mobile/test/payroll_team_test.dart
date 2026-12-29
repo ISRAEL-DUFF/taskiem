@@ -74,6 +74,9 @@ http.Response _status(int status, Object body) => http.Response(jsonEncode(body)
 const _zainab = 'e0000000-0000-4000-8000-000000000001';
 const _may = {'prepare': true, 'approve': true, 'see_pay': true};
 
+/// A change's row, by the whole of what it says aloud.
+Finder changeRow(String asked) => find.bySemanticsLabel(RegExp('^Zainab Bello: ZAINAB A. BELLO, Access Bank ••2222, $asked'));
+
 Map<String, dynamic> _change(String id, String via, {String? asked, bool mine = false}) => {
   'id': id,
   'employee_id': _zainab,
@@ -474,13 +477,14 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollChangesPage(auth: api.auth())));
     await settle(t);
-    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsOneWidget);
-    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'), findsOneWidget);
-    expect(find.text('You asked'), findsOneWidget);
+    expect(changeRow('Asked by Ada in Taskiem'), findsOneWidget);
+    expect(changeRow('Asked by the employee'), findsOneWidget);
+    expect(changeRow('Asked by Ngozi in Taskiem'), findsOneWidget);
+    expect(find.text('Access Bank ••2222 · You asked'), findsOneWidget);
     await looks(t, 'payroll-account-changes');
     await snap(t, 'payroll-account-changes');
 
-    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'));
+    await t.tap(changeRow('Asked by Ada in Taskiem'));
     await settle(t);
     expect(find.text('Approve the account change?'), findsOneWidget);
     await t.tap(find.text('Send me a code'));
@@ -502,15 +506,18 @@ void main() {
     expect(tries.map((c) => c['key']).toSet().length, 2, reason: 'each try at a code is its own submission');
 
     // The one I asked for: only Reject is offered.
-    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ngozi in Taskiem'));
+    await t.tap(changeRow('Asked by Ngozi in Taskiem'));
     await settle(t);
     expect(find.text('You asked for this, so someone else must approve it.'), findsOneWidget);
     expect(find.text('Send me a code'), findsNothing);
+    // The whole of the new account, for who asked too.
+    expect(find.text('ZAINAB A. BELLO'), findsOneWidget);
+    expect(find.text('Ngozi in Taskiem'), findsOneWidget);
     await looks(t, 'payroll-account-reject');
     await t.tapAt(const Offset(10, 10));
     await settle(t);
 
-    await t.tap(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'));
+    await t.tap(changeRow('Asked by the employee'));
     await settle(t);
     await t.tap(find.text('Reject'));
     await settle(t);
@@ -521,6 +528,26 @@ void main() {
     await settle(t);
     expect(api.sent('POST', '/v1/payroll/bank-changes/c2/reject').single['note'], 'Call Zainab first');
     expect(find.text('Rejected. They’re still paid into their current account.'), findsOneWidget);
+  });
+
+  testWidgets('Account changes for one who can’t approve: each opens the whole of the new account', (t) async {
+    phone(t);
+    final api = _Api();
+    api.routes['GET /v1/payroll/bank-changes'] = (_) => {'changes': [_change('c1', 'in_taskiem', asked: 'Ada')], 'may': {..._may, 'approve': false}};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollChangesPage(auth: api.auth())));
+    await settle(t);
+    expect(find.text('Decide'), findsNothing);
+    await t.tap(changeRow('Asked by Ada in Taskiem'));
+    await settle(t);
+    expect(find.text('ZAINAB A. BELLO'), findsOneWidget);
+    expect(find.text('Ada in Taskiem'), findsOneWidget);
+    expect(find.text('Waiting for an approver'), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+    await looks(t, 'payroll-account-held');
+    await t.tap(find.bySemanticsLabel('Close'));
+    await settle(t);
+    expect(find.text('Waiting for an approver'), findsNothing);
   });
 
   testWidgets('Account changes read the list again when the stream says one on it was decided elsewhere', (t) async {
@@ -546,7 +573,7 @@ void main() {
       await pumpEventQueue();
     });
     await settle(t);
-    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsOneWidget);
+    expect(changeRow('Asked by Ada in Taskiem'), findsOneWidget);
     int reads() => api.calls.where((c) => c.method == 'GET' && c.url.path == '/v1/payroll/bank-changes').length;
     final before = reads();
 
@@ -566,8 +593,8 @@ void main() {
     });
     await settle(t);
     expect(reads(), before + 1);
-    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by Ada in Taskiem'), findsNothing);
-    expect(find.text('ZAINAB A. BELLO\nAccess Bank ••2222\nAsked by the employee'), findsOneWidget);
+    expect(changeRow('Asked by Ada in Taskiem'), findsNothing);
+    expect(changeRow('Asked by the employee'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
   });
 

@@ -61,7 +61,7 @@ mobile-app-look.md, "In a business's chat".)
 | **Book** | Their services, a day and a time from their availability, as their storefront's booking. Shown only when they offer services. |
 | **Orders** | The orders between us, both ways, each with its steps and what can be done now (accept, confirm, not all came, reorder). "2 to answer" when they wait on us. |
 | **Invoices and bills** | The invoices between us, both ways: what they invoiced us (pay, question, paid outside Taskiem) and what we invoiced them (remind, record a payment). |
-| **Statement** | What is owed each way, the credit terms and limit, as the statement page has it for this business. |
+| **Statement** | What is owed each way, the credit terms and limit, as the statement page has it for this business. Only with a business we are connected to, as **Make an offer** is (business-links §16.12). |
 | **Invoice them** | Ours, about them: a new invoice to this business, its name and contact filled in. |
 | **Share my prices** | Ours, about them: which of our price lists they get, or a new one for them. |
 | **Make an offer** | Ours, about them: an offer on an order or on items, as a deal today. |

@@ -125,15 +125,12 @@ flutter:
     - family: InterArrows
       fonts:
         - asset: assets/fonts/Inter-arrows.ttf
-    # Geologica, the open look's titles and figures (docs/spec/mobile-app-look.md,
-    # "The open look"): unpacked as Inter's (tool/fonts.py). Its latin-ext file
-    # has the ₦, its vietnamese file ẹ and ọ.
-    - family: Geologica
+    # DM Sans, the open look's titles and counts (docs/spec/mobile-app-look.md,
+    # "The open look"): unpacked as Inter's (tool/fonts.py). It has no ₦: a
+    # title's comes from Inter.
+    - family: DMSans
       fonts:
-        - asset: assets/fonts/Geologica-latin.ttf
-    - family: GeologicaLatinExt
+        - asset: assets/fonts/DMSans-latin.ttf
+    - family: DMSansLatinExt
       fonts:
-        - asset: assets/fonts/Geologica-latin-ext.ttf
-    - family: GeologicaVietnamese
-      fonts:
-        - asset: assets/fonts/Geologica-vietnamese.ttf
+        - asset: assets/fonts/DMSans-latin-ext.ttf

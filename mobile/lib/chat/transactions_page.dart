@@ -11,6 +11,7 @@
 // with Copy, the fee, the account, who, what it paid for, each status it
 // had, and Share receipt.
 
+import 'dart:math' as math;
 import 'dart:async' show Timer, unawaited;
 import 'dart:typed_data';
 
@@ -26,7 +27,7 @@ import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart' show TkSmallButton, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
-import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkPanel, TkRoute, TkSection;
+import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkMoneyRow, TkPanel, TkRoute, TkSection, tkWordsWide;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open.dart';
 import '../kit/open_money.dart' show TkFactLines, TkWrong, showTkOpenSheet, tkOnLine;
@@ -209,7 +210,7 @@ String _words(List<(String, String)> list, String v) => list.firstWhere((c) => c
 
 const _kindWords = {
   'payment': 'Payment',
-  'account_credit': 'Transfer to an account',
+  'account_credit': 'Transfer in',
   'payout': 'Paid out',
   'refund': 'Refund',
   'pos_sale': 'Card sale',
@@ -231,9 +232,10 @@ String whereWords(String? channel) {
   return channelWords(channel);
 }
 
-/// A row's title: what was typed or the vendor, else the kind.
-String txTitle({String? description, String? vendor, required String kind}) =>
-    (description ?? '').isNotEmpty ? description! : ((vendor ?? '').isNotEmpty ? vendor! : kindWords(kind));
+/// A row's title: who a payout paid, where Taskiem made it ([paidTo]);
+/// else what was typed or the vendor, else the kind.
+String txTitle({String? description, String? vendor, String? paidTo, required String kind}) =>
+    (paidTo ?? '').isNotEmpty ? paidTo! : (description ?? '').isNotEmpty ? description! : ((vendor ?? '').isNotEmpty ? vendor! : kindWords(kind));
 
 /// Its amount with which way it went: "+₦4,500", "−₦1,200", "No amount".
 String txAmount({int? amountKobo, required String direction, String? currency}) {
@@ -258,12 +260,13 @@ String shownReference(String? ref) => ref == null || _internalReference.hasMatch
 ///
 /// On a row that says "To match" as its state ([matchShown]) not again.
 String txSub(Movement m, DateTime now, {bool matchShown = false}) {
-  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final title = txTitle(description: m.description, vendor: m.vendor, paidTo: m.paidTo, kind: m.kind);
   final ref = shownReference(m.reference);
   final parts = <String>[
     txStamp(m.when, now),
     // What money in was, where it would say To match (§8.2).
     if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’'),
+    if ((m.paidFor ?? '').isNotEmpty) m.paidFor!,
     if (title != kindWords(m.kind)) kindWords(m.kind),
     whereWords(m.channel),
     if (ref.isNotEmpty && ref != title) ref.length > 18 ? '${ref.substring(0, 17)}…' : ref,
@@ -274,24 +277,35 @@ String txSub(Movement m, DateTime now, {bool matchShown = false}) {
 }
 
 /// A row's one grey line, short enough to show whole on a phone: when,
-/// what it was (or its kind), and where, the account's own name in
-/// brackets left to the transaction's page. Its reference and what it
-/// paid stay in [txSub], which a screen reader hears, and on the page.
+/// what it was for ("Refund", "Airtime"; else its kind), and where, the
+/// account's own name in brackets left to the transaction's page. "Taskiem
+/// wallet" is said only where there is nothing else to say, and "Paid
+/// out" or "Payment" only where no account is (the founder, 27 December
+/// 2026). Its reference and what it paid stay in [txSub], which a screen
+/// reader hears, and on the page.
 ///
 /// Found by a search ([q]) in its reference or what it paid, that goes
 /// first after the time, so the row shows why it was found.
 String txLine(Movement m, DateTime now, {String q = ''}) {
-  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final title = txTitle(description: m.description, vendor: m.vendor, paidTo: m.paidTo, kind: m.kind);
   final where = whereWords(m.channel).replaceAll(RegExp(r' \(.*\)$'), '');
   final ref = shownReference(m.reference);
   final found = q.trim().toLowerCase();
   bool has(String s) => found.isNotEmpty && s.toLowerCase().contains(found);
+  final wallet = m.channel == 'iswallet/taskiem';
+  final what = (m.whatItWas ?? '').isNotEmpty
+      ? m.whatItWas!.replaceAll("'", '’')
+      : (m.paidFor ?? '').isNotEmpty
+      ? m.paidFor!
+      : title == kindWords(m.kind) || (where.isNotEmpty && (m.kind == 'payout' || (m.kind == 'payment' && !wallet)))
+      ? ''
+      : kindWords(m.kind);
   final parts = <String>[
     txStamp(m.when, now),
     if (has(ref)) ref,
     if (has(m.towards ?? '')) m.towards!,
-    if ((m.whatItWas ?? '').isNotEmpty) m.whatItWas!.replaceAll("'", '’') else if (title != kindWords(m.kind)) kindWords(m.kind),
-    where,
+    what,
+    if (!wallet || what.isEmpty) where,
   ].where((s) => s.isNotEmpty);
   return parts.toSet().join(' · ');
 }
@@ -402,7 +416,7 @@ String txWhen(DateTime when) {
 /// the amount signed (money in in the lime's ink) and its status.
 Widget txRow(BuildContext context, Movement m, {required DateTime now, required VoidCallback onTap, String q = ''}) {
   final s = txMoneyStatus(m.status);
-  final title = txTitle(description: m.description, vendor: m.vendor, kind: m.kind);
+  final title = txTitle(description: m.description, vendor: m.vendor, paidTo: m.paidTo, kind: m.kind);
   final amount = txAmount(amountKobo: m.amountKobo, direction: m.direction, currency: m.currency);
   final sub = txSub(m, now, matchShown: m.toMatch && m.status == 'settled');
   final into = m.direction == 'in';
@@ -1048,9 +1062,9 @@ class _TransactionState extends State<_Transaction> {
     final row = _page.row;
     final direction = d?.direction ?? row?.direction ?? 'in';
     final title = d != null
-        ? txTitle(description: d.description, vendor: d.vendor, kind: d.kind)
+        ? txTitle(description: d.description, vendor: d.vendor, paidTo: d.paidTo, kind: d.kind)
         : row != null
-        ? txTitle(description: row.description, vendor: row.vendor, kind: row.kind)
+        ? txTitle(description: row.description, vendor: row.vendor, paidTo: row.paidTo, kind: row.kind)
         : 'Transaction';
     final amount = txAmount(amountKobo: d?.amountKobo ?? row?.amountKobo, direction: direction, currency: d?.currency ?? row?.currency);
     final moneyStatus = d?.status ?? row?.status;
@@ -1195,7 +1209,9 @@ class _TransactionState extends State<_Transaction> {
               if (ref.isNotEmpty) fact('Reference', ref, act: TkInWords(label: 'Copy', icon: 'b-copy', semantics: 'Copy reference', onTap: () => _copy(ref)), onTap: () => _copy(ref)),
               // Its kind where the head says its description instead.
               if (title != kindWords(d.kind)) fact('What', kindWords(d.kind)),
-              if (who.isNotEmpty)
+              if ((d.paidFor ?? '').isNotEmpty) fact('What for', d.paidFor!),
+              if ((d.paidTo ?? '').isNotEmpty) fact('To', [d.paidTo!, if ((d.paidInto ?? '').isNotEmpty) d.paidInto!].join(' · ')),
+              if (who.isNotEmpty && (d.paidTo ?? '').isEmpty)
                 fact(
                   out ? 'To' : 'From',
                   [who, if ((a?.payerAccount ?? '').isNotEmpty) a!.payerAccount!].join(' · '),
@@ -1206,7 +1222,7 @@ class _TransactionState extends State<_Transaction> {
               fact(out ? 'Paid from' : 'Into', where.isEmpty ? '—' : where),
               if (match != null && !toMatch && d.status == 'settled' && !_page.auth.isYou) fact('Matched to', match.word == 'Matched' ? _capital(d.towards ?? 'Yes') : match.word),
               if ((d.description ?? '').isNotEmpty && d.description != title) fact('Description', d.description!),
-              if ((d.category ?? '').isNotEmpty) fact('Label', d.category!),
+              if ((d.category ?? '').isNotEmpty && d.category!.toLowerCase() != (d.paidFor ?? '').toLowerCase()) fact('Label', d.category!),
               if ((d.note ?? '').isNotEmpty) fact('Note', d.note!),
               if (d.direction == 'in' && (d.currency ?? '').isEmpty && (d.leftKobo ?? 0) > 0) fact('Not counted yet', naira(d.leftKobo!)),
               if ((d.currency ?? '').isNotEmpty) fact('Currency', '${d.currency}: not in your naira totals'),
@@ -1270,13 +1286,14 @@ class _TransactionState extends State<_Transaction> {
 
 /// Money in and money out side by side on the page, a thin line between
 /// them (docs/spec/mobile-app-look.md, "The open look"): each its word with
-/// the way it went, its figure whole (smaller when long, never cut), money
-/// in green, a line under it when there is one. One under the other at the
-/// largest text.
+/// the way it went, its figure whole (both smaller when one is long, never
+/// cut, never two sizes), money in green, a line under it when there is
+/// one. One under the other at the largest text.
 Widget txInOut(BuildContext context, {required String inFigure, required String outFigure, String? inLine, String? outLine}) {
   final t = TkTheme.tokens(context);
   final look = TkLook.of(context);
-  Widget side(String words, String icon, String figure, String? line, Color ink, Color iconInk) => Column(
+  final across = MediaQuery.textScalerOf(context).scale(10) > 15 ? 1 : 2;
+  Widget side(String words, String icon, String figure, String? line, Color ink, Color iconInk, double size) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Row(
@@ -1287,15 +1304,23 @@ Widget txInOut(BuildContext context, {required String inFigure, required String 
         ],
       ),
       const SizedBox(height: 2),
-      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkOpenAmount(size: 26, weight: 700, color: ink))),
+      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(figure, maxLines: 1, style: tkOpenAmount(size: size, weight: 700, color: ink))),
       if (line != null && line.isNotEmpty) Text(line, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
     ],
   );
-  return TkFigureCross(
-    across: MediaQuery.textScalerOf(context).scale(10) > 15 ? 1 : 2,
-    cells: [
-      side('Money in', 'b-money-in', inFigure, inLine, look.accent, look.accent),
-      side('Money out', 'b-money-out', outFigure, outLine, t.text, t.muted),
-    ],
+  return LayoutBuilder(
+    builder: (context, box) {
+      // One side's room: half the page less the cross's own margins.
+      final room = across == 1 ? box.maxWidth - 8 : (box.maxWidth - 8) / 2 - 21;
+      final widest = [for (final f in [inFigure, outFigure]) tkWordsWide(context, f, tkOpenAmount(size: 26, weight: 700, color: t.text))].reduce(math.max);
+      final size = widest <= room ? 26.0 : (26 * room / widest * 2).floor() / 2;
+      return TkFigureCross(
+        across: across,
+        cells: [
+          side('Money in', 'b-money-in', inFigure, inLine, look.accent, look.accent, size),
+          side('Money out', 'b-money-out', outFigure, outLine, t.text, t.muted, size),
+        ],
+      );
+    },
   );
 }

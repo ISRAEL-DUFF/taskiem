@@ -87,6 +87,7 @@ import { Storefront } from "./pages/Storefront";
 import { Look } from "./pages/Look";
 import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
 import { OrderQueuePage } from "./pages/OrderQueue";
+import { PayLaterPage } from "./pages/PayLater";
 import { OrderSettingsPage } from "./pages/OrderSettings";
 import { OrderPlacePage, OrderStaffPage } from "./pages/OrderPlaces";
 import { ItemSoldPage, SendBackPage, ToMakePage } from "./pages/MadeDaily";
@@ -1022,6 +1023,7 @@ function SignedIn() {
                     <Route path="/orders" element={<OrderQueuePage />} />
                     <Route path="/orders/settings" element={<OrderSettingsPage />} />
                     <Route path="/orders/settings/places/:id" element={<OrderPlacePage />} />
+                    <Route path="/orders/settings/pay-later/:link" element={<PayLaterPage />} />
                     <Route path="/orders/settings/staff" element={<OrderStaffPage />} />
                     <Route path="/orders/to-make" element={<ToMakePage />} />
                     <Route path="/orders/send-back" element={<SendBackPage />} />

@@ -52,6 +52,10 @@ void main() {
     final s = sellerSteps(_order('accepted', more: {'cancel_asked_at': 'x'}));
     expect([s.accept, s.ready, s.dispatched, s.delivered, s.cancel, s.keep], [false, true, true, true, true, true]);
     expect(sellerAsk(_order('received')), 'Accept it, change it, or decline it.');
+    expect(
+      sellerAsk(_order('received', more: {'later': {'not_given': true}, 'waits': {'why': 'later'}})),
+      'You have not let them pay later. Accept it and they get the goods first, then pay you.',
+    );
     expect(sellerAsk(_order('accepted', more: {'cancel_asked_at': 'x'})), 'Rivers Foods asks to cancel it. Cancel it, or keep it.');
     expect(sellerAsk(_order('delivered', more: {'short_at': 'x'})), 'Rivers Foods says not all of it came. Agree their count, or talk to them.');
     expect(sellerAsk(_order('cancelled', more: {'cancel_asked_at': 'x'})), '', reason: 'cancelled: nothing left to answer');
@@ -114,7 +118,7 @@ void main() {
                 {'id': 'p2', 'name': 'Yaba'},
               ],
             }),
-            '/v1/links/L1/trade' => ok({'terms_days': 30, 'credit_limit_kobo': null}),
+            '/v1/links/L1/trade' => ok({'pay_later': true, 'no_limit': true, 'terms_days': 30, 'credit_limit_kobo': null, 'owed_kobo': 0, 'invoice_at': 'delivered'}),
             '/v1/link-chats/thread' => ok({
               'messages': [
                 {
@@ -276,37 +280,16 @@ void main() {
     expect(sent, isEmpty);
   });
 
-  testWidgets('their terms: days to pay checked, saved; invoice raised when accepted; accepted by themselves', (t) async {
+  testWidgets('their terms, from the order: saved, and the order is read again', (t) async {
     final sent = await open(t, _order('accepted'));
     await openTerms(t);
-    final days = find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText));
     expect(find.text('30'), findsOneWidget);
-    t.view.physicalSize = const Size(390, 860);
-    await t.pumpAndSettle();
-    await looks(t, 'trade-terms');
-    t.view.physicalSize = const Size(390, 2600);
-    await t.pumpAndSettle();
-    await t.enterText(days, '400');
+    expect(find.text('Can pay later'), findsOneWidget);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
     await t.pump();
-    expect(find.text('From 0 to 365 days.'), findsOneWidget);
-    await t.enterText(days, '14');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Credit limit')), matching: find.byType(EditableText)), '500,000');
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Save terms'));
+    await t.tap(find.bySemanticsLabel('Save'));
     await settle(t);
-    expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":14,"credit_limit_kobo":50000000}');
-    await t.pump(const Duration(seconds: 5));
-    sent.clear();
-    await t.tap(find.text('Raise the invoice'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('When I accept an order'));
-    await settle(t);
-    expect(sent.single, 'PUT /v1/links/L1/trade {"invoice_at":"accepted"}');
-    await t.pump(const Duration(seconds: 5));
-    sent.clear();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
-    await settle(t);
-    expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
+    expect(sent.single, 'PUT /v1/links/L1/trade {"pay_later":true,"no_limit":true,"credit_limit_kobo":null,"terms_days":14}');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -385,21 +368,9 @@ void main() {
     await t.pumpAndSettle();
   });
 
-  testWidgets('their terms typed and not saved stay through another change', (t) async {
-    final sent = await open(t, _order('accepted'));
-    await openTerms(t);
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Days to pay')), matching: find.byType(EditableText)), '14');
-    await t.pump();
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
-    await settle(t);
-    expect(sent.single, 'PUT /v1/links/L1/trade {"auto_accept":true}');
-    expect(find.text('14'), findsOneWidget, reason: 'typed, not saved: kept');
-    await t.pump(const Duration(seconds: 5));
-  });
-
-  testWidgets('their terms not read: said, nothing to save; read again they fill, whatever asked', (t) async {
+  testWidgets('their terms not read: said, and tried again', (t) async {
     var down = true;
-    final sent = await open(
+    await open(
       t,
       _order('accepted'),
       refuse: (r) => down && r.method == 'GET' && r.url.path == '/v1/links/L1/trade' ? http.Response('{"error":"Not now."}', 503) : null,
@@ -411,17 +382,10 @@ void main() {
     expect(find.text('Couldn’t load their terms'), findsOneWidget);
     expect(find.text('No limit'), findsNothing, reason: 'not known yet');
     down = false;
-    // Another choice reads them again: the boxes take them, so Save terms
-    // never clears what was agreed.
-    await t.tap(find.bySemanticsLabel('Accept their orders by themselves when every item has a price').last);
+    await t.tap(find.bySemanticsLabel('Try again'));
     await settle(t);
     expect(find.text('30'), findsOneWidget);
-    await t.pump(const Duration(seconds: 5));
-    sent.clear();
-    await t.tap(find.bySemanticsLabel('Save terms'));
-    await settle(t);
-    expect(sent.single, 'PUT /v1/links/L1/trade {"terms_days":30,"credit_limit_kobo":null}');
-    await t.pump(const Duration(seconds: 5));
+    expect(find.text('No limit'), findsOneWidget);
   });
 
   testWidgets('what a step was refused for goes once it is answered', (t) async {

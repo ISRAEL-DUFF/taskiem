@@ -81,13 +81,13 @@ func (o *Orders) QueueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, q Que
 	switch q.Payment {
 	case "":
 	case "paid":
-		where = append(where, `(paid_at IS NOT NULL OR paid_kobo > 0)`)
+		where = append(where, `(paid_at IS NOT NULL OR paid_kobo > 0 OR `+tradePaidSQL+`)`)
 	case "on_delivery":
 		where = append(where, `payment = 'on_delivery' AND paid_at IS NULL`)
 	case "credit":
-		where = append(where, `kind = 'trade' AND paid_at IS NULL AND paid_kobo = 0`)
+		where = append(where, `kind = 'trade' AND paid_at IS NULL AND paid_kobo = 0 AND NOT `+tradePayNowSQL)
 	case "unpaid":
-		where = append(where, `paid_at IS NULL AND paid_kobo = 0 AND payment <> 'on_delivery' AND kind <> 'trade'`)
+		where = append(where, `paid_at IS NULL AND paid_kobo = 0 AND payment <> 'on_delivery' AND (kind <> 'trade' OR `+tradePayNowSQL+` AND NOT `+tradePaidSQL+`)`)
 	default:
 		return nil, fmt.Errorf("%w: payment is paid, on_delivery, credit or unpaid", ErrDecision)
 	}

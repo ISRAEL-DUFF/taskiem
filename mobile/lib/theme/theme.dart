@@ -115,21 +115,21 @@ TextStyle tkDisplay({required double size, double weight = 600, double lineHeigh
   color: color,
 );
 
-/// The letters Geologica's files lack that Nigerian names use (ṣ, ṅ, ɓ, ɗ,
-/// ƙ, ƴ): words with one are set in Inter whole, never one letter of
+/// The letters DM Sans lacks (ọ, ẹ, ṣ, ɓ, ɗ, ƙ and their like, and a tone mark
+/// on its own): words with one are set in Inter whole, never one letter of
 /// another face in the middle of a name.
-final _notInGeologica = RegExp('[ṢṣṄṅɓƁɗƊƘƙƳƴ]');
+final _notInDmSans = RegExp('[\u0180-\u02AF\u0300-\u036F\u1E00-\u1EFF]');
 
-/// The open look's titles and figures (docs/spec/mobile-app-look.md, "The
-/// open look"): Geologica, medium, tight. [words] is what it sets, so a
-/// name Geologica cannot write whole is set in Inter. Only for the open
+/// The open look's titles and counts (docs/spec/mobile-app-look.md, "The
+/// open look"): DM Sans, semibold, tight. [words] is what it sets, so a
+/// name DM Sans cannot write whole is set in Inter. Only for the open
 /// look's parts and screens; every other page keeps [tkDisplay].
-TextStyle tkOpenType(String words, {required double size, double weight = 500, double lineHeight = 1.2, double? letterSpacing, Color? color}) {
-  final spacing = letterSpacing ?? (size >= 40 ? -size * 0.045 : -size * 0.028);
-  if (_notInGeologica.hasMatch(words)) return tkText(size: size * 0.96, weight: weight + 100, lineHeight: lineHeight, letterSpacing: spacing / 2, color: color);
+TextStyle tkOpenType(String words, {required double size, double weight = 600, double lineHeight = 1.2, double? letterSpacing, Color? color}) {
+  final spacing = letterSpacing ?? -size * 0.026;
+  if (_notInDmSans.hasMatch(words)) return tkText(size: size * 0.96, weight: weight, lineHeight: lineHeight, letterSpacing: spacing / 2, color: color);
   return TextStyle(
-    fontFamily: 'Geologica',
-    fontFamilyFallback: const ['GeologicaLatinExt', 'GeologicaVietnamese', 'Inter', ...tkFallback],
+    fontFamily: 'DMSans',
+    fontFamilyFallback: const ['DMSansLatinExt', 'Inter', ...tkFallback],
     fontSize: size,
     fontWeight: _weight(weight),
     fontVariations: <FontVariation>[FontVariation('wght', weight)],

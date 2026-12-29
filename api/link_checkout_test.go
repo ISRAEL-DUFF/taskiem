@@ -17,6 +17,7 @@ func TestLinkedOrderPickupOrDelivery(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	seller.must(200, "POST", "/v1/stock/setup", nil)
 	sRice := seller.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice 50kg", "quantity": 40, "unit": "bag", "price_kobo": 8000000},
 		"Idempotency-Key", "sr")["item"].(map[string]any)["id"].(string)
