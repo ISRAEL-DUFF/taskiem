@@ -57,7 +57,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON signup_blocks, signup_pauses TO taskiem_
 ALTER TABLE customer_reports ADD COLUMN from_tenant uuid REFERENCES tenants(id) ON DELETE SET NULL;
 
 GRANT SELECT (name, prefix, last_used_at) ON api_keys TO taskiem_dispatch;
-CREATE INDEX api_keys_prefix ON api_keys (prefix);
 CREATE INDEX tenant_verifications_actor ON tenant_verifications (actor, created_at DESC);
 CREATE INDEX tenant_verifications_removed_actor ON tenant_verifications_removed (actor, created_at DESC);
 CREATE POLICY dispatch_read ON tenant_verifications_removed FOR SELECT TO taskiem_dispatch USING (true);
@@ -710,7 +709,6 @@ REVOKE SELECT ON tenant_verifications_removed FROM taskiem_dispatch;
 DROP POLICY dispatch_read ON tenant_verifications_removed;
 DROP INDEX tenant_verifications_removed_actor;
 DROP INDEX tenant_verifications_actor;
-DROP INDEX api_keys_prefix;
 REVOKE SELECT (name, prefix, last_used_at) ON api_keys FROM taskiem_dispatch;
 ALTER TABLE customer_reports DROP COLUMN from_tenant;
 DROP TABLE signup_pauses;

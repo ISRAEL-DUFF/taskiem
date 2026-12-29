@@ -69,7 +69,6 @@ CREATE POLICY dispatch ON workflow_versions FOR SELECT TO taskiem_dispatch USING
 CREATE POLICY dispatch ON deployments FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, workflow_id, template_id, created_at) ON workflow_versions TO taskiem_dispatch;
 GRANT SELECT (tenant_id, workflow_id, environment) ON deployments TO taskiem_dispatch;
-CREATE INDEX workflow_versions_template ON workflow_versions (template_id, workflow_id) WHERE template_id IS NOT NULL;
 
 -- What is set now. translations changes when the texts do.
 -- +goose StatementBegin
@@ -273,7 +272,6 @@ DROP FUNCTION taskiem_ops_translation_loads();
 DROP FUNCTION taskiem_legal_text(text, date);
 DROP FUNCTION taskiem_translations();
 DROP FUNCTION taskiem_content();
-DROP INDEX workflow_versions_template;
 REVOKE SELECT (tenant_id, workflow_id, environment) ON deployments FROM taskiem_dispatch;
 REVOKE SELECT (tenant_id, workflow_id, template_id, created_at) ON workflow_versions FROM taskiem_dispatch;
 DROP POLICY dispatch ON deployments;

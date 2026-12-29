@@ -253,7 +253,7 @@ func TestConcurrentIndexMigrationsAreRecognised(t *testing.T) {
 }
 
 // busy are tables that are large, or written to all day.
-var busy = regexp.MustCompile(`(?im)^\s*(CREATE\s+(UNIQUE\s+)?INDEX\s+\w[^;]*?\sON|ALTER\s+TABLE)\s+(audit_log|phone_codes|email_verifications|member_mfa|storefront_orders|order_part_refunds|customer_messages|runs|run_events|payments|bill_payments|money_entries|wallet_transfers_in|receive_money|rider_payouts|storefront_media|ai_interactions|platform_messages)\s[^;]*;`)
+var busy = regexp.MustCompile(`(?im)^\s*(CREATE\s+(UNIQUE\s+)?INDEX\s+\w[^;]*?\sON|ALTER\s+TABLE)\s+(audit_log|phone_codes|email_verifications|member_mfa|storefront_orders|order_part_refunds|customer_messages|runs|run_events|payments|bill_payments|money_entries|wallet_transfers_in|receive_money|rider_payouts|storefront_media|ai_interactions|platform_messages|api_keys|workflow_versions|users|sessions)\s[^;]*;`)
 
 // TestBusyTablesAreNotLocked: since 01900 no migration holds up a busy
 // table while it builds an index or copies rows: an index on one is built

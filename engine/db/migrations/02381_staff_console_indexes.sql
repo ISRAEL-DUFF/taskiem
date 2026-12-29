@@ -1,5 +1,5 @@
 -- +goose NO TRANSACTION
--- What the staff console reads (01990 to 02270) from tables that are large
+-- What the staff console reads (01990 to 02350) from tables that are large
 -- or that sign-in and money write to all day, so built CONCURRENTLY
 -- (CONTRIBUTING.md, Migrations).
 
@@ -19,8 +19,12 @@ CREATE INDEX CONCURRENTLY payments_purchases ON payments (created_at) WHERE kind
 CREATE INDEX CONCURRENTLY rider_payouts_pending ON rider_payouts (created_at) WHERE status = 'pending';
 CREATE INDEX CONCURRENTLY storefront_media_unreviewed ON storefront_media (created_at) WHERE moderation = 'unreviewed';
 CREATE INDEX CONCURRENTLY ai_interactions_at ON ai_interactions (created_at);
+CREATE INDEX CONCURRENTLY api_keys_prefix ON api_keys (prefix);
+CREATE INDEX CONCURRENTLY workflow_versions_template ON workflow_versions (template_id, workflow_id) WHERE template_id IS NOT NULL;
 
 -- +goose Down
+DROP INDEX CONCURRENTLY IF EXISTS workflow_versions_template;
+DROP INDEX CONCURRENTLY IF EXISTS api_keys_prefix;
 DROP INDEX CONCURRENTLY IF EXISTS ai_interactions_at;
 DROP INDEX CONCURRENTLY IF EXISTS storefront_media_unreviewed;
 DROP INDEX CONCURRENTLY IF EXISTS rider_payouts_pending;
