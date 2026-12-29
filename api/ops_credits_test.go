@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -34,6 +35,20 @@ func TestStaffGiveSomeOfAnInvoiceBack(t *testing.T) {
 	if g := given(sup); g["left_kobo"] != float64(in.SubtotalKobo) || g["no_credit"] != "" || g["no_note"] != "" || g["by_hand_only"] != "" {
 		t.Fatalf("what can be given: %v", g)
 	}
+
+	// A plan that is set to end gets no next invoice: said, and refused.
+	ends := func(v bool) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE subscriptions SET cancel_at_period_end = $2 WHERE tenant_id = $1`, id, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ends(true)
+	if g := given(fin); !strings.Contains(g["no_credit"].(string), "set to end") {
+		t.Errorf("credit for a plan that ends: %v", g["no_credit"])
+	}
+	fin.change(fk, 409, path+"/credit", "ops.credit.give", inv+"/0/100000", map[string]any{"line": 0, "subtotal_kobo": 1000_00})
+	ends(false)
 
 	sup.must(403, "POST", path+"/credit", map[string]any{"subtotal_kobo": 1, "reason": "x"})
 	// A passkey is for the amount it was asked with.

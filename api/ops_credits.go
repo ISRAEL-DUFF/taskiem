@@ -65,6 +65,15 @@ func (s *Server) opsGivenOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in
 	}
 	if planStatus == "" || planStatus == billing.StatusCancelled {
 		out.NoCredit = "its plan has ended, so no invoice comes to take it off"
+	} else {
+		// As GiveCreditTx refuses it: a plan that will end gets no next invoice.
+		var ends bool
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(bool_or(cancel_at_period_end), false) FROM subscriptions WHERE tenant_id = $1`, tenant).Scan(&ends); err != nil {
+			return out, err
+		}
+		if ends {
+			out.NoCredit = "its plan is set to end, so no invoice comes to take it off"
+		}
 	}
 	p, err := billing.PaidFor(ctx, tx, tenant, in, false)
 	switch {

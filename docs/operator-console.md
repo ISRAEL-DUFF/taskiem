@@ -775,7 +775,7 @@ Each has a reason and a passkey, and is in the business's audit log as well; its
 
 An invoice that was paid does not change. What a business should not have paid is **given back** from its page: any of it, or one line, such as WhatsApp messages or AI beyond the plan (**With extra use** lists the invoices that have such lines). The amount is before VAT, and never more than the invoice, or the line, has left.
 
-- **As credit** (Finance, alone): it comes off the business's next invoice, before that one's VAT. No money moves. It is refused for a plan that has ended, which gets no next invoice.
+- **As credit** (Finance, alone): it comes off the business's next invoice, before that one's VAT. No money moves. It is refused for a plan that has ended or is set to end, which gets no next invoice.
 - **As money** ([two people](#two-people): Support or Finance ask, Finance or an Owner approves): the business gets a **credit note**, a PDF with a number of its own (`TKM-CN-2026-000001`) and the VAT, and the money goes back [as any refund does](#payments-to-taskiem). If it does not go, the payment is **To send back** again.
 
 The plan goes on either way. The business sees its credit, its credit notes and its refunds on its Billing page, and the reason in its audit log. A credit note's number finds its invoice in the search. An invoice that is **not paid** gets no credit: cancel it for another.
@@ -820,7 +820,7 @@ To close a month:
 
 1. Look at what the page lists first: payments to send back, refunds on the way, and whether Taskiem's tax number is on its invoices.
 2. Compare the money with the payment company's statement.
-3. Close it with a note and a passkey. The figures are kept with your name.
+3. Close it with a note and a passkey. The figures you looked at are kept with your name; if they changed since you opened the page, it asks you to look again.
 
 Closing stops nothing. If a figure is different later, the page says **Changed since**, and the month can be closed again; every closing is kept. Home counts the last three months that are over and not closed.
 

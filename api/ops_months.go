@@ -188,10 +188,10 @@ func opsMonthClosingsTx(ctx context.Context, tx pgx.Tx, month time.Time) ([]opsM
 	return opsRows[opsMonthClosing](ctx, tx, `SELECT * FROM taskiem_ops_month_closings($1)`, month.Format("2006-01-02"))
 }
 
-// sameFigures reports whether a month stands as it was closed.
-func sameFigures(c opsMonthClosing, now opsFigures) bool {
+// sameFigures reports whether a month still has the figures it had.
+func sameFigures(then json.RawMessage, now opsFigures) bool {
 	var was opsFigures
-	if json.Unmarshal(c.Figures, &was) != nil {
+	if json.Unmarshal(then, &was) != nil {
 		return false
 	}
 	a, errA := json.Marshal(was)
@@ -228,7 +228,7 @@ func (s *Server) opsMonth(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out["figures"], out["closings"] = f, closings
-		out["changed"] = len(closings) > 0 && !sameFigures(closings[0], f)
+		out["changed"] = len(closings) > 0 && !sameFigures(closings[0].Figures, f)
 		// Those of the last months that nobody closed.
 		var open []string
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(array_agg(to_char(month, 'YYYY-MM') ORDER BY month), '{}') FROM taskiem_ops_months_open()`).Scan(&open); err != nil {
@@ -261,8 +261,18 @@ func (s *Server) opsMonthClose(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	note, ok := s.opsReasonFor(w, r, "ops.month.close", name)
-	if !ok {
+	var req struct {
+		Reason string `json:"reason"`
+		// Figures are those the person looked at.
+		Figures json.RawMessage `json:"figures"`
+		StepUp  *opsStepUp      `json:"step_up,omitempty"`
+	}
+	if err := decodeBody(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	note, ok := opsReason(w, req.Reason)
+	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.month.close", name) {
 		return
 	}
 	if time.Now().Before(to) {
@@ -279,11 +289,14 @@ func (s *Server) opsMonthClose(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if !sameFigures(req.Figures, f) {
+			return refuse("its figures have changed since you opened this page: open it again and look at them")
+		}
 		closings, err := opsMonthClosingsTx(ctx, tx, from)
 		if err != nil {
 			return err
 		}
-		if len(closings) > 0 && sameFigures(closings[0], f) {
+		if len(closings) > 0 && sameFigures(closings[0].Figures, f) {
 			return refuse("it is closed already, with the same figures")
 		}
 		raw, err := json.Marshal(f)
@@ -395,6 +408,7 @@ func (s *Server) opsMonthFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var buf bytes.Buffer
+	buf.WriteString("\uFEFF") // without it Excel garbles names such as Ọlá
 	if err := csv.NewWriter(&buf).WriteAll(rows); err != nil {
 		s.fail(w, r, err)
 		return

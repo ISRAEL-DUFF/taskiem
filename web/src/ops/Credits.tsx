@@ -35,9 +35,11 @@ export function GivenBack({ d, onDone }: { d: OpsInvoiceView; onDone: () => void
               </span>
               {c.way === "note" && (
                 <div>
-                  <a className="button small" href={`/v1/ops/invoices/${i.id}/notes/${c.id}/pdf`} target="_blank" rel="noreferrer">
-                    Open {c.number}
-                  </a>
+                  <p>
+                    <a className="button small" href={`/v1/ops/invoices/${i.id}/notes/${c.id}/pdf`} target="_blank" rel="noreferrer">
+                      Open {c.number}
+                    </a>
+                  </p>
                   {!d.closed && (
                     <Ask
                       needs="billing.remind"

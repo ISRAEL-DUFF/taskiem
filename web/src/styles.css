@@ -406,6 +406,7 @@ details > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .ops-jobs-group > summary { padding: 10px 0; color: var(--text); font-size: 15px; }
 .ops-jobs-group + .ops-jobs-group { border-top: 1px solid var(--border); }
 .kv { display: grid; grid-template-columns: max-content 1fr; gap: 8px 20px; margin: 0; }
+.kv + table { margin: 16px 0; }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; word-break: break-word; }
 

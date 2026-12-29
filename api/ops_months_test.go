@@ -103,10 +103,10 @@ func TestFinanceClosesAMonth(t *testing.T) {
 		}
 		defer func() { _ = resp.Body.Close() }()
 		raw, _ := io.ReadAll(resp.Body)
-		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") {
+		if resp.StatusCode != http.StatusOK || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/csv") || !strings.HasPrefix(string(raw), "\uFEFF") {
 			t.Fatalf("%s: %d %s", name, resp.StatusCode, raw)
 		}
-		rows, err := csv.NewReader(strings.NewReader(string(raw))).ReadAll()
+		rows, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(raw), "\uFEFF"))).ReadAll()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -143,9 +143,12 @@ func TestFinanceClosesAMonth(t *testing.T) {
 		t.Errorf("not closed: %v", o)
 	}
 	this := now.Format("2006-01")
+	seen := func() map[string]any { return map[string]any{"figures": fin.must(200, "GET", path, nil)["figures"]} }
+	old := seen()
+	fin.change(fk, 409, path+"/close", "ops.month.close", month, map[string]any{}) // it says not what was looked at
 	fin.change(fk, 409, "/v1/ops/months/"+this+"/close", "ops.month.close", this, map[string]any{})
-	fin.change(fk, 200, path+"/close", "ops.month.close", month, map[string]any{})
-	fin.change(fk, 409, path+"/close", "ops.month.close", month, map[string]any{})
+	fin.change(fk, 200, path+"/close", "ops.month.close", month, seen())
+	fin.change(fk, 409, path+"/close", "ops.month.close", month, seen())
 	d = fin.must(200, "GET", path, nil)
 	if c := d["closings"].([]any); len(c) != 1 || c[0].(map[string]any)["by"] != "operator:fin@taskiem.test" || d["changed"] != false || need() != 1 {
 		t.Errorf("closed: %v", d)
@@ -155,7 +158,8 @@ func TestFinanceClosesAMonth(t *testing.T) {
 	if d := fin.must(200, "GET", path, nil); d["changed"] != true {
 		t.Error("nothing says that the figures changed")
 	}
-	fin.change(fk, 200, path+"/close", "ops.month.close", month, map[string]any{})
+	fin.change(fk, 409, path+"/close", "ops.month.close", month, old) // others than those looked at
+	fin.change(fk, 200, path+"/close", "ops.month.close", month, seen())
 	if d := fin.must(200, "GET", path, nil); d["changed"] != false || len(d["closings"].([]any)) != 2 {
 		t.Errorf("closed again: %v", d)
 	}

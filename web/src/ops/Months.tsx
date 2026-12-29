@@ -125,6 +125,7 @@ export function Months() {
                 target={data.month}
                 path={`/months/${data.month}/close`}
                 needs="billing.manage"
+                body={{ figures: data.figures }}
                 hint="Its figures are kept as they are now, with your name and the day. If one changes later, this page says so."
                 button={data.closings.length ? "Close it again" : "Close this month"}
                 send="Close it with passkey"
