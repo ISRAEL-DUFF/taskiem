@@ -497,6 +497,10 @@ function AlertCard({
           words: "See who left",
           go: () => nav(`/storefront/left/${encodeURIComponent(a.id ?? "")}`),
         };
+      case "one_switch":
+        // The switch a business had of its own stops on a day (business-links
+        // §16.11): the one that does it for everyone, and their limits.
+        return can("storefront.manage") ? { words: "Open Orders settings", go: () => nav("/orders/settings") } : undefined;
       case "page":
         // A page's figure above zero (pages §9): the page itself.
         return {

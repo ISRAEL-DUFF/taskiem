@@ -42,7 +42,7 @@ Every page's footer has **Report this page**: a reason (a scam, pretending to be
 
 When **three different people** have open reports on a page in the last 30 days, it is **suspended pending review** within a few minutes, and the owner is told.
 
-Three such reports, on a business's page or its forms together, also take it out of Explore's sections, Featured, Recently viewed and the market until they are dismissed or acted on (`taskiem_page_reported`, migration 01890). Fewer change nothing: one person cannot take a business out. Staff still cannot feature a business while any report on it is open.
+Three such reports, on a business's page or its forms together, also take it out of Explore's sections, Featured, Recently viewed and the market until they are dismissed or acted on (`taskiem_page_reported`, migration 01904). Fewer change nothing: one person cannot take a business out. Staff still cannot feature a business while any report on it is open.
 
 **Listings in Discover** ([taskiem-for-everyone §10](spec/taskiem-for-everyone.md#10-discover-finding-businesses)) are reported the same way, by people signed in to the Taskiem app (`POST /v1/discover/{business}/report`): a report of the kind `discover` in the same list, three a day from one person for one listing. Three different people with open reports in 30 days hide the listing until a moderator looks; dismissing the reports shows it again. Operators take a listing out of Discover, with a reason the owner is told, and put it back (`POST /v1/ops/discover/{tenant}/{remove,restore}`); a listing taken out stays out whatever the business's switch says.
 

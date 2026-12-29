@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
 import { OnIt } from "./OrderQueue";
 import {
@@ -21,7 +21,12 @@ import { placeAddressFit, placeOffer, type PlaceOffer } from "../lib/saved";
 import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
-import { daysValue } from "../lib/statements";
+import { overLimitWords, payBody, refundLine, refundOf, orderToBePaid, writtenPays, type PayHow } from "../lib/orderpay";
+import { PAY_LATER_PATH, type PayLaterView } from "../lib/paylater";
+import { ConfirmPays, OrderPaySheet, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
+import { OrderPayRows } from "./ChatBuyer";
+import { FirstOrderCard } from "./Meet";
+import { BuyerTerms } from "./PayLater";
 import { deliveryWords } from "../lib/sellercheckout";
 import {
   buyerSteps,
@@ -66,8 +71,8 @@ import { VoiceTextarea } from "../voiceType";
 // delivery. The buyer's side: its purchase order with the seller's
 // progress, Accept the change, Cancel, All came and Not all came.
 
-function TradePill({ status }: { status: TradeOrder["status"] }) {
-  const s = tradeStatus(status);
+function TradePill({ status, paid }: { status: TradeOrder["status"]; paid: boolean }) {
+  const s = tradeStatus(status, paid);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
@@ -117,11 +122,11 @@ function TradeRow({
     <Item
       to={`/trade-orders/${encodeURIComponent(o.id)}`}
       icon="orders"
-      tone={tradeStatus(o.status).tone}
+      tone={tradeStatus(o.status, !!o.pay?.paid_at).tone}
       title={o.buyer_name}
       side={naira(o.total_kobo)}
       sub={`${o.reference} · ${linesWords(o.lines, parents)}`}
-      sideSub={<TradePill status={o.status} />}
+      sideSub={<TradePill status={o.status} paid={!!o.pay?.paid_at} />}
       testid="trade-order"
     />
   );
@@ -256,7 +261,7 @@ export function TradeOrderPage() {
           >
             <div className="hero-top">
               <span className="hero-label">Order total</span>
-              <span className="hero-tag">{tradeStatus(o.status).label}</span>
+              <span className="hero-tag">{tradeStatus(o.status, !!o.pay?.paid_at).label}</span>
             </div>
             <div className="hero-amount">{naira(o.total_kobo)}</div>
             <p className="hero-sub">From {o.buyer_name}</p>
@@ -280,6 +285,7 @@ export function TradeOrderPage() {
           {o.order_reference && !["delivered", "declined", "cancelled"].includes(o.status) && can("storefront.manage|order.handle") && (
             <OnIt reference={o.order_reference} taken={o.taken} />
           )}
+          <SellerPay o={o} onDone={reload} />
           {sellerAsk(o) && (
             <div className="notice" role="status" data-testid="trade-ask">
               {sellerAsk(o)}
@@ -291,10 +297,8 @@ export function TradeOrderPage() {
               role="status"
               data-testid="trade-over-limit"
             >
-              This order takes {o.buyer_name} past the credit limit you give
-              them. It was not accepted by itself; it waits for them to pay, and
-              you can still accept it.{" "}
-              <Link to={`/links/${o.link}/statement`}>Their statement</Link>
+              {overLimitWords(o.later, o.buyer_name)}{" "}
+              {o.connected !== false && <Link to={`/links/${o.link}/statement`}>Their statement</Link>}
             </div>
           )}
           {o.note && <p className="hint">Their note: “{o.note}”</p>}
@@ -315,6 +319,7 @@ export function TradeOrderPage() {
             </section>
           )}
           {(o.status === "accepted" ||
+            o.status === "awaiting_payment" ||
             o.status === "ready" ||
             o.status === "dispatched" ||
             o.status === "delivered") && (
@@ -339,7 +344,11 @@ export function TradeOrderPage() {
           )}
           {can("storefront.manage") && <SellerActions o={o} onDone={reload} />}
           <DocThread doc="order" reference={o.reference} />
-          {can("link.manage") && <TradeSettings o={o} onDone={reload} />}
+          {o.connected === false ? (
+            <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
+          ) : (
+            can("link.manage") && <BuyerTerms link={o.link} name={o.buyer_name} onDone={reload} />
+          )}
         </>
       )}
     </>
@@ -556,11 +565,15 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
             className="danger"
             disabled={act.busy}
             onClick={() =>
-              confirm(`Cancel ${o.reference} for ${o.buyer_name}?`) &&
+              confirm(
+                o.pay?.paid_at
+                  ? `Cancel and refund ${o.reference}? ${o.buyer_name} paid ${naira(o.total_kobo)} for it. The money goes back to them from your wallet.`
+                  : `Cancel ${o.reference} for ${o.buyer_name}?`,
+              ) &&
               void step("cancel", undefined, `${o.reference} cancelled`)
             }
           >
-            Cancel the order
+            {o.pay?.paid_at ? "Cancel and refund" : "Cancel the order"}
           </button>
         )}
         {can.decline && (
@@ -710,109 +723,6 @@ function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
   );
 }
 
-/** How this linked business's orders are handled: when their invoice is
- * raised, and whether they are accepted by themselves. */
-function TradeSettings({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
-  const act = useAction();
-  const save = (body: object) =>
-    void act.run(
-      async () => (
-        await put(`/v1/links/${o.link}/trade`, body),
-        onDone(),
-        terms.reload()
-      ),
-      "Saved",
-    );
-  const terms = useLoad(
-    () =>
-      get<{ terms_days?: number | null; credit_limit_kobo?: number | null }>(
-        `/v1/links/${o.link}/trade`,
-      ),
-    [o.link],
-  );
-  const [days, setDays] = useState<string>();
-  const [limit, setLimit] = useState<string>();
-  const shownDays =
-    days ??
-    (terms.data?.terms_days != null ? String(terms.data.terms_days) : "");
-  const shownLimit =
-    limit ??
-    (terms.data?.credit_limit_kobo != null
-      ? String(terms.data.credit_limit_kobo / 100)
-      : "");
-  const daysNum = daysValue(shownDays);
-  const limitKobo =
-    shownLimit.trim() === "" ? null : (toKobo(shownLimit) ?? Number.NaN);
-  const badTerms =
-    Number.isNaN(daysNum) || (limitKobo !== null && !(limitKobo > 0));
-  return (
-    <section className="card" aria-labelledby="trade-settings">
-      <h2 id="trade-settings">{o.buyer_name}'s orders</h2>
-      <p className="hint">
-        Each order's invoice is raised by itself and becomes their bill on
-        Taskiem.
-      </p>
-      <ErrorBox error={act.error} />
-      <Field label="Raise the invoice">
-        <select
-          value={o.invoice_at}
-          disabled={act.busy}
-          onChange={(e) => save({ invoice_at: e.target.value })}
-        >
-          <option value="delivered">Once the delivery is received</option>
-          <option value="accepted">When I accept an order</option>
-        </select>
-      </Field>
-      <label className="sf-radio">
-        <input
-          type="checkbox"
-          checked={o.auto_accept}
-          disabled={act.busy}
-          onChange={(e) => save({ auto_accept: e.target.checked })}
-        />
-        Accept their orders by themselves when every item has a price
-      </label>
-      <div className="price-fields" style={{ marginTop: 12 }}>
-        <Field
-          label="Days to pay"
-          hint="Each invoice to them is due this many days after it is raised. Empty: your usual."
-        >
-          <input
-            inputMode="numeric"
-            value={shownDays}
-            onChange={(e) => setDays(e.target.value)}
-          />
-        </Field>
-        <Field
-          label="Credit limit (₦)"
-          hint="Past it, their new orders wait for payment or your own accept. Empty: no limit."
-        >
-          <input
-            inputMode="decimal"
-            value={shownLimit}
-            onChange={(e) => setLimit(e.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="row-actions">
-        <button
-          type="button"
-          className="small"
-          disabled={act.busy || badTerms || !terms.data}
-          onClick={() =>
-            save({ terms_days: daysNum, credit_limit_kobo: limitKobo })
-          }
-        >
-          Save terms
-        </button>
-        <Link className="button small" to={`/links/${o.link}/statement`}>
-          Their statement
-        </Link>
-      </div>
-    </section>
-  );
-}
-
 /** Which of our own items each line of a new order is: matched by a match
  * we confirmed, or by the same name, to confirm. Our price applies, and
  * accepting lowers our stock. */
@@ -892,11 +802,15 @@ function DraftOrder({
     (l) => l.state === "active" && (l.role === "customer" || l.role === "both"),
   );
   const own = items.data ?? [];
+  // Who may pay later, and what they have left: how each pays is told
+  // before the order goes.
+  const pays = useLoad(() => get<PayLaterView>(PAY_LATER_PATH), []);
   const [link, setLink] = useState("");
   const [lines, setLines] = useState([
     { item_id: "", item: "", quantity: "1", price: "" },
   ]);
   const [note, setNote] = useState("");
+  const buyer = buyers.find((b) => b.id === link) ?? buyers[0];
   const whole = (v: string) =>
     /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
   const setLine = (i: number, p: Partial<(typeof lines)[number]>) =>
@@ -1009,6 +923,11 @@ function DraftOrder({
               Add an item
             </button>
           </div>
+          {buyer && pays.data && (
+            <p className="hint" data-testid="written-pays">
+              {writtenPays(buyer.name, pays.data.later.find((x) => x.link === buyer.id))}
+            </p>
+          )}
           <Field label="A word for them (optional)">
             <input
               maxLength={500}
@@ -1229,6 +1148,18 @@ export function PurchasePage() {
   const { can } = useAuth();
   const p = data?.purchase;
   const labels = useLabels();
+  // Opened to pay it (the link WhatsApp and Telegram give for Pay from
+  // wallet): the ways come up once, where it is still to be paid.
+  const [params, setParams] = useSearchParams();
+  const way = params.get("pay");
+  const [toPay, setToPay] = useState<{ order: OrderToPay; start?: "wallet" | "transfer" }>();
+  const mayPay = can("invoice.manage");
+  useEffect(() => {
+    if (!p || !way) return;
+    setParams((q) => (q.delete("pay"), q), { replace: true });
+    if (orderToBePaid(p) && mayPay)
+      setToPay({ order: { ...confirmedOrder(p), sub: undefined }, start: way === "wallet" || way === "transfer" ? way : undefined });
+  }, [p, way, mayPay, setParams]);
   return (
     <>
       <p className="crumbs">
@@ -1280,6 +1211,7 @@ export function PurchasePage() {
               You asked {p.supplier} to cancel it; they cancel it or keep it.
             </p>
           )}
+          <BuyerPay p={p} onDone={reload} />
           {can("storefront.manage") &&
             (p.link_id || p.status === "drafted") &&
             p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
@@ -1368,7 +1300,7 @@ export function PurchasePage() {
             </section>
           )}
           {can("storefront.manage") && buyerSteps(p).confirmProposed && (
-            <ConfirmProposed p={p} onDone={reload} />
+            <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
           )}
           {can("table.edit") &&
             !buyerSteps(p).confirmProposed &&
@@ -1382,6 +1314,16 @@ export function PurchasePage() {
             receive={can("table.edit")}
           />
           {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+          {toPay && (
+            <OrderPaySheet
+              order={toPay.order}
+              start={toPay.start}
+              onClose={() => {
+                setToPay(undefined);
+                reload();
+              }}
+            />
+          )}
         </>
       )}
     </>
@@ -1390,22 +1332,27 @@ export function PurchasePage() {
 
 /** Confirming an order a linked supplier drafted for us: how each line is
  * treated (what a business buys §6), remembered for next time. */
-function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
+function ConfirmProposed({ p, onDone, onPay }: { p: Purchase; onDone: () => void; /** Confirmed, and to be paid now. */ onPay: (o: OrderToPay) => void }) {
   const treat = useSheetTreat();
+  const { can } = useAuth();
+  const mayPay = can("invoice.manage");
+  const [picked, setPicked] = useState<PayHow>();
+  const how = picked ?? p.pay_ways?.default ?? "now";
   const act = useAction();
   const answered = treat.ready(orderLineKeys(p));
   const confirm = (cs?: Choices) =>
     void act.run(async () => {
       const lines = await orderBodies(p, treat, cs);
       try {
-        await post(`/v1/stock/purchases/${p.id}/confirm-proposed`, { lines });
+        const { purchase: now } = await post<{ purchase: Purchase }>(`/v1/stock/purchases/${p.id}/confirm-proposed`, { lines, ...payBody(p.pay_ways, how) });
+        // Said here, not by run: a many-to-track question returns with
+        // nothing confirmed.
+        if (orderToBePaid(now) && mayPay) onPay(confirmedOrder(now));
+        else toast(confirmedWords(now, mayPay));
       } catch (e) {
         if (treat.refused(e, orderLineKeys(p).map((x) => x.key))) return;
         throw e;
       }
-      // Said here, not by run: a many-to-track question returns with
-      // nothing confirmed.
-      toast("Confirmed, and the supplier is told");
       onDone();
     }, false);
   return (
@@ -1428,6 +1375,7 @@ function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
           onAsked={confirm}
         />
       )}
+      <ConfirmPays ways={p.pay_ways} how={how} onHow={setPicked} total={p.total_kobo} seller={p.supplier} pays={mayPay} />
       <ErrorBox error={act.error} />
       <button
         type="button"
@@ -1435,7 +1383,7 @@ function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
         disabled={act.busy || !answered}
         onClick={() => confirm()}
       >
-        Confirm the order
+        {paysOnConfirm(p.pay_ways, how, mayPay) ? `Confirm and pay ${naira(p.total_kobo)}` : "Confirm the order"}
       </button>
     </section>
   );
@@ -1486,6 +1434,84 @@ function LinesTreatCard({ p, onDone }: { p: Purchase; onDone: () => void }) {
         </button>
       )}
     </section>
+  );
+}
+
+/** An order the buyer pays for as soon as it is accepted: paid, and money
+ * going back of one cancelled, with what is left for us to do. */
+function SellerPay({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
+  const { can } = useAuth();
+  const act = useAction();
+  const pay = o.pay;
+  const r = refundOf(o);
+  if (!pay?.paid_at && !r) return null;
+  const how = pay?.paid_how === "wallet" ? "from their wallet" : pay?.paid_how === "transfer" ? "by transfer" : "";
+  return (
+    <section className="card" aria-labelledby="trade-pay" data-testid="trade-pay">
+      <h2 id="trade-pay">Payment</h2>
+      <Items label="Payment">
+        {pay?.paid_at && (
+          <Row icon="check" tone="ok" title={["Paid", how].filter(Boolean).join(" ")} sub={<span className="sub">{fmtTime(pay.paid_at)}</span>} />
+        )}
+        {r && (
+          <Row
+            icon="undo"
+            tone={r.status === "sent" ? "ok" : r.status === "due" ? undefined : "warn"}
+            title={r.status === "sent" ? "Refunded" : "Refund"}
+            sub={<span className="sub">{refundLine(r, true, o.buyer_name)}</span>}
+          >
+            {r.status === "short" && can("storefront.manage") && (
+              <Link className="button small primary" to="/money/wallet?add=1">
+                Add money
+              </Link>
+            )}
+            {r.status === "by_hand" && can("storefront.manage") && (
+              <button
+                type="button"
+                className="small primary"
+                disabled={act.busy}
+                onClick={() =>
+                  confirm(`Have you sent ${naira(r.amount_kobo)} back to ${o.buyer_name}?`) &&
+                  void act.run(
+                    async () => (await post(`/v1/storefront/orders/${encodeURIComponent(o.order_reference)}/refunded`, {}), onDone()),
+                    `${o.buyer_name} is told`,
+                  )
+                }
+              >
+                Mark it sent
+              </button>
+            )}
+          </Row>
+        )}
+      </Items>
+      <ErrorBox error={act.error} />
+    </section>
+  );
+}
+
+/** Pay for our order once it is accepted. */
+function BuyerPay({ p, onDone }: { p: Purchase; onDone: () => void }) {
+  const { can } = useAuth();
+  const [open, setOpen] = useState(false);
+  // Paid later, there is still the money back for what did not come.
+  if (!p.pay && !refundOf(p)) return null;
+  return (
+    <>
+      <OrderPayRows p={p} />
+      {orderToBePaid(p) && can("invoice.manage") && (
+        <div className="row-actions">
+          <button type="button" className="primary" onClick={() => setOpen(true)} data-testid="purchase-pay">
+            Pay {naira(p.total_kobo)}
+          </button>
+        </div>
+      )}
+      {open && (
+        <OrderPaySheet
+          order={{ id: p.id, reference: p.reference, seller: p.supplier, amount_kobo: p.total_kobo, by: p.pay?.by, bill: p.pay?.bill }}
+          onClose={() => (setOpen(false), onDone())}
+        />
+      )}
+    </>
   );
 }
 
@@ -1577,7 +1603,9 @@ function BuyerActions({
             disabled={act.busy}
             onClick={() =>
               confirm(
-                asking
+                p.pay?.paid_at
+                  ? `Ask to cancel ${p.reference}? You paid ${naira(p.total_kobo)} for it. If ${p.supplier} agrees, the money comes back to your wallet.`
+                  : asking
                   ? `Ask ${p.supplier} to cancel ${p.reference}?`
                   : `Cancel ${p.reference}?`,
               ) &&

@@ -210,16 +210,14 @@ class _PayrollPageState extends State<_PayrollOpen> {
     final s = payrollStatus(r.status);
     final period = payrollPeriod(r.periodStart, r.periodEnd);
     final day = shortDay(r.payDate);
-    final sub = [if (day.isNotEmpty) 'Pay day $day', peopleCount(r.employeeCount)].join(' · ');
+    final people = peopleCount(r.employeeCount);
     return TkListRow(
       title: period,
       icon: 'b-calendar',
-      sub: sub,
-      titleLines: 2,
       amountKobo: r.totalNetKobo,
-      status: s.words,
-      statusTone: s.tone,
-      semanticsLabel: '$period: $sub, ${naira(r.totalNetKobo)}, ${s.words}. Open',
+      // Plain success is grey; colour is for what waits or went wrong.
+      two: TkTwoLines(state: s.words, tone: s.tone == CardTone.lime ? CardTone.plain : s.tone, line: people, end: day),
+      semanticsLabel: '$period: ${day.isEmpty ? '' : 'pay day $day, '}$people, ${naira(r.totalNetKobo)}, ${s.words}. Open',
       onTap: () => unawaited(_open(r)),
     );
   }

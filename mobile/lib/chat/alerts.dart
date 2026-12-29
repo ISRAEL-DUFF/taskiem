@@ -31,6 +31,8 @@ import 'give_task.dart';
 import 'order_decide.dart' show askTradeOrderCard;
 import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
 import 'left_page.dart' show openLeft;
+import 'orders_settings.dart' show OrdersSettingsPage;
+import '../kit/mobile.dart' show tkPush;
 import 'pages_page.dart' show openPage;
 import 'thread.dart' show DayChip;
 import 'words.dart';
@@ -735,6 +737,13 @@ class _AlertCardState extends State<_AlertCard> {
     }
   }
 
+  /// Orders settings, and the alerts read again after: what was chosen there
+  /// may be all it asked for.
+  Future<void> _openOrdersSettings() async {
+    await tkPush<void>(context, OrdersSettingsPage(auth: widget.auth, backLabel: 'Back'));
+    if (mounted) widget.onDone();
+  }
+
   Future<void> _post(String path, [Object? body]) => widget.auth.transport.send('POST', path, body: body ?? const {});
 
   /// Agree to an offer staff left to the owner: it accepts the order, so it
@@ -805,6 +814,10 @@ class _AlertCardState extends State<_AlertCard> {
       case 'left':
         // People who left an order form today (forms that sell §6.6).
         return (words: 'See who left', short: null, go: () => unawaited(openLeft(context, widget.auth, a.id ?? '', backLabel: 'Back')));
+      case 'one_switch':
+        // The switch a business had of its own stops on a day (business-links
+        // §16.11): the one that does it for everyone, and their limits.
+        return can('storefront.manage') ? (words: 'Open Orders settings', short: null, go: () => unawaited(_openOrdersSettings())) : null;
       case 'page':
         // A page's figure above zero (pages §9): the page itself.
         return (words: 'Open the page', short: null, go: () => unawaited(openPage(context, widget.auth, a.reference ?? '', backLabel: 'Back')));

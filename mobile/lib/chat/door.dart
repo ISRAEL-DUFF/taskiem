@@ -14,6 +14,7 @@ import '../api/api.g.dart';
 import '../kit/api_image.dart' show NetImage;
 import '../kit/icon.dart';
 import '../kit/kit.dart' show TkPress;
+import '../kit/photo_bubble.dart';
 import '../kit/look.dart' show tkTabular;
 import '../kit/slip.dart';
 import '../kit/stars.dart' show TkStars, tkStarCount;
@@ -845,6 +846,7 @@ class DoorBubble extends StatelessWidget {
       shown = LayoutBuilder(
         builder: (context, box) {
           final room = (box.maxWidth * 0.78 - 24).clamp(120.0, 360.0);
+          final photo = a != null && AttachmentView.photo(a.kind, local);
           return BubbleFrame(
             mine: mine,
             first: first,
@@ -852,13 +854,18 @@ class DoorBubble extends StatelessWidget {
             stamp: stamp,
             // The time under the words, never over them.
             inline: false,
+            photo: photo
+                ? (width, corners, stamp) => AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: width, corners: corners, stamp: stamp, local: local)
+                : null,
+            under: [
+              if (words.isNotEmpty) LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink)),
+            ],
             children: [
               ?name,
               if (offer && c == null) const OfferMark(),
               // The first link's card, at the top as on WhatsApp.
               if (preview != null && local == null) LinkPreviewCard(preview: preview!, transport: files.transport, path: previewPath),
-              if (a != null) AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: room, local: local),
-              if (words.isNotEmpty) LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink)),
+              if (a != null && !photo) AttachmentView(m: doorFileMessage(id: id, mine: mine, a: a, at: at), files: files, other: other, room: room, local: local),
             ],
           );
         },
@@ -925,9 +932,8 @@ class DoorTicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     if (sending) return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
-    if (read) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead));
+    if (read) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: TkPhotoInk.read(context)));
     return Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta));
   }
 }

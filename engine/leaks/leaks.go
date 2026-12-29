@@ -190,7 +190,9 @@ func (d *Detector) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				` + nairaSQL("COALESCE(e.amount_kobo, 0)") + ` || ' was paid for ' || i.number || ', which was voided'
 				FROM money_entries e JOIN customer_invoice_accounts a ON a.tenant_id = e.tenant_id AND a.payment_id = e.reference AND a.connector || '/' || a.connection = e.channel
 				JOIN customer_invoices i ON i.id = a.invoice_id
-				WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled' AND i.status = 'void'`},
+				WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled' AND i.status = 'void'
+				-- not a cancelled order's money, gone or going back by itself
+				AND NOT EXISTS (SELECT 1 FROM link_refunds r WHERE r.tenant_id = $1 AND r.entry_id = e.id AND r.status <> 'void')`},
 			// A fee above the rate agreed for the connection.
 			{"fee", `SELECT e.id::text, e.id, NULL::uuid, e.fee_kobo - x.expected,
 				'a fee of ' || ` + nairaSQL("e.fee_kobo") + ` || ' on ' || ` + nairaSQL("e.amount_kobo") + ` || ' through ' || e.channel || ', where the agreed rate makes ' || ` + nairaSQL("x.expected") + `

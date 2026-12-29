@@ -12,7 +12,11 @@ import { axe, describe } from "./a11y";
 // server's own; the e2e server has no speech service and no customer on
 // WhatsApp, so the threads are stood in for here (the API's tests read
 // customers' words for real: api/voice_customers_test.go).
-test.use({ bypassCSP: true, viewport: { width: 390, height: 844 } });
+// The threads' messages are minutes old. A time zone where it is between 6:00
+// and 18:00 now keeps them on one day: just after midnight the older ones were
+// "Yesterday", and the second day's line moved the note being hovered away.
+const timezoneId = new Date().getUTCHours() < 12 ? "Etc/GMT-6" : "Etc/GMT+6";
+test.use({ bypassCSP: true, viewport: { width: 390, height: 844 }, timezoneId });
 
 const H = { "X-Taskiem-Request": "1" };
 const SHOTS = process.env.V7_SHOTS;

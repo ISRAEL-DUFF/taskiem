@@ -238,7 +238,7 @@ func Ecommerce(ctx context.Context, pool *pgxpool.Pool) (map[uuid.UUID]bool, err
 // summary says even on a day nothing else happened.
 func BillsDue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
 	var due bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL
 		AND due_on IS NOT NULL AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3)`, tenant).Scan(&due)
 	return due, err
 }

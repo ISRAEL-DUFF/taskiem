@@ -232,22 +232,22 @@ class _ResultsPageState extends State<_ResultsPageOpen> {
     final s = classState(c);
     final yours = strs(c['yours']);
     final mine = _teacher && yours.isNotEmpty;
-    final line = mine ? 'Your ${namesLine(yours)} waiting' : classLine(c);
     final collecting = str(c['state']) == 'collecting' && !mine;
+    final line = collecting ? classWaits(c) : '';
     return TkListRow(
       title: str(c['class']),
       letters: str(c['class']),
-      sub: [count(kobo(c['students']), 'student'), if (line.isNotEmpty) mine ? line : _low(line)].join(' · '),
-      subLines: 4,
       amount: collecting ? s.words : null,
-      status: collecting ? null : (mine ? 'Your sheet' : s.words),
-      statusTone: mine || (s.todo && !_teacher) ? CardTone.warn : CardTone.plain,
+      // Who approved or published it, and what still waits, are on its page.
+      two: TkTwoLines(
+        state: collecting ? '' : (mine ? 'Your sheet' : s.words),
+        tone: mine || (s.todo && !_teacher) ? CardTone.warn : CardTone.plain,
+        line: [if (mine) namesLine(yours), count(kobo(c['students']), 'student'), if (line.isNotEmpty) line].join(' · '),
+      ),
       onTap: () => _open(c),
     );
   }
 
-  /// A line said after another: its own first word small, a name kept.
-  String _low(String line) => line.startsWith(RegExp('All |Published |No subjects')) ? '${line[0].toLowerCase()}${line.substring(1)}' : line;
 }
 
 // --- A class's results ---

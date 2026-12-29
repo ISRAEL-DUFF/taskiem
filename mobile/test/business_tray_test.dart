@@ -156,14 +156,14 @@ void main() {
     // Swiped on: the topics, no line.
     await t.fling(tile('Invoices'), const Offset(-200, 0), 900);
     await settle(t);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
     expect(find.text('Statement'), findsNothing);
     expect(t.getTopLeft(box).dy, up);
     await looks(t, 'business-tray-ask');
     // The phone's back: put away, the chat still there.
     await t.binding.handlePopRoute();
     await settle(t);
-    expect(find.text('Who owes you'), findsNothing);
+    expect(find.text('Debtors'), findsNothing);
     expect(t.getTopLeft(box).dy, was);
   });
 

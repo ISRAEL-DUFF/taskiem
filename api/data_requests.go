@@ -1,7 +1,7 @@
 package api
 
 // What people ask of Taskiem about their own data by writing to it
-// (docs/runbooks/data-requests.md; migration 01900): a log of the requests
+// (docs/runbooks/data-requests.md; migration 01905): a log of the requests
 // with the day each is due (30 days, as /privacy promises), and deleting an
 // account for its person, who cannot sign in to do it (/delete-account
 // promises that). `taskiem people` runs these.

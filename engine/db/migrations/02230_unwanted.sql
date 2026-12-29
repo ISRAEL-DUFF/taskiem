@@ -115,9 +115,12 @@ CREATE FUNCTION taskiem_ops_links(p_tenant uuid) RETURNS TABLE (active bigint, a
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM taskiem_platform_check();
-  RETURN QUERY SELECT count(*) FILTER (WHERE l.status = 'active'),
-         count(*) FILTER (WHERE l.requested_by = p_tenant AND l.requested_at > now() - interval '30 days'),
-         count(*) FILTER (WHERE l.requested_by = p_tenant AND l.requested_at > now() - interval '30 days' AND l.ended_by IS NULL
+  RETURN QUERY SELECT count(*) FILTER (WHERE l.status = 'active' AND l.connected),
+         -- One made by an order asked nothing; an ask to connect since is
+         -- kept beside it (01890).
+         count(*) FILTER (WHERE l.requested_by = p_tenant AND l.how <> 'order' AND l.requested_at > now() - interval '30 days' OR l.connect_by = p_tenant AND l.connect_at > now() - interval '30 days'),
+         count(*) FILTER (WHERE l.connect_by = p_tenant AND l.connect_at > now() - interval '30 days' AND l.connect_declined
+           OR l.requested_by = p_tenant AND l.how <> 'order' AND l.requested_at > now() - interval '30 days' AND l.ended_by IS NULL
            AND (l.status = 'declined' OR l.status = 'blocked' AND taskiem_link_blocked_by(l, CASE WHEN l.a_tenant = p_tenant THEN l.b_tenant ELSE l.a_tenant END)))
     FROM business_links l WHERE p_tenant IN (l.a_tenant, l.b_tenant);
 END
@@ -139,14 +142,19 @@ DECLARE
   v_refused bigint;
 BEGIN
   -- Asked by the business that answered, in its own scope.
-  SELECT l.requested_by INTO v_by FROM business_links l WHERE l.id = p_link AND taskiem_link_self() IN (l.a_tenant, l.b_tenant) AND l.requested_by <> taskiem_link_self();
+  -- Two that trade without being connected: who asked to connect since.
+  SELECT CASE WHEN l.connected THEN l.requested_by ELSE l.connect_by END INTO v_by FROM business_links l WHERE l.id = p_link AND taskiem_link_self() IN (l.a_tenant, l.b_tenant);
+  IF v_by = taskiem_link_self() THEN
+    RETURN false;
+  END IF;
   IF v_by IS NULL THEN
     RETURN false;
   END IF;
   SELECT GREATEST(now() - interval '30 days', (SELECT s.lifted_at FROM business_stops s WHERE s.tenant_id = v_by AND s.what = 'links')) INTO v_since;
-  SELECT count(*), count(*) FILTER (WHERE l.ended_by IS NULL AND (l.status = 'declined'
+  SELECT count(*), count(*) FILTER (WHERE l.connect_by = v_by AND l.connect_declined OR l.requested_by = v_by AND l.how <> 'order' AND l.ended_by IS NULL AND (l.status = 'declined'
            OR l.status = 'blocked' AND taskiem_link_blocked_by(l, CASE WHEN l.a_tenant = v_by THEN l.b_tenant ELSE l.a_tenant END)))
-    INTO v_asked, v_refused FROM business_links l WHERE l.requested_by = v_by AND l.requested_at > v_since;
+    INTO v_asked, v_refused FROM business_links l
+   WHERE l.requested_by = v_by AND l.how <> 'order' AND l.requested_at > v_since OR l.connect_by = v_by AND l.connect_at > v_since;
   IF v_refused < 5 OR v_refused * 2 < v_asked THEN
     RETURN false;
   END IF;
@@ -162,11 +170,14 @@ ALTER FUNCTION taskiem_links_unwanted(uuid) OWNER TO taskiem_dispatch;
 REVOKE EXECUTE ON FUNCTION taskiem_links_unwanted(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_links_unwanted(uuid) TO taskiem_app;
 
--- As 00450, but for a business that is stopped, and one asked twice in a day.
+-- As 01890, but for a business that is stopped, and one asked twice in a day.
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_link_request(p_target uuid, p_code text, p_phone text, p_slug text, p_role text, p_actor_type text, p_actor_id text)
-RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
 DECLARE
   v_me uuid := taskiem_link_self();
   v_target uuid := p_target;
@@ -200,20 +211,57 @@ BEGIN
     IF v_target IS NULL OR v_target = v_me THEN
       RETURN NULL;
     END IF;
-  ELSIF v_target = v_me OR NOT taskiem_link_findable(v_target) THEN
+  ELSIF v_target = v_me OR NOT (taskiem_link_findable(v_target)
+        -- One that ordered from us, or we from it, without being connected.
+        OR EXISTS (SELECT 1 FROM business_links b WHERE b.a_tenant = LEAST(v_me, v_target) AND b.b_tenant = GREATEST(v_me, v_target) AND NOT b.connected AND b.begun_at IS NOT NULL)) THEN
     RAISE EXCEPTION 'no such business' USING ERRCODE = 'P0002';
   END IF;
   -- The quota, for requests by search and code: a blind one is counted on
   -- the requester's own side, before this function is called.
-  IF v_how <> 'blind' AND (SELECT count(*) FROM business_links WHERE requested_by = v_me AND how <> 'blind' AND requested_at > now() - interval '1 day') >= 20 THEN
+  IF v_how <> 'blind' AND (SELECT count(*) FROM business_links WHERE requested_by = v_me AND how <> 'blind' AND requested_at > now() - interval '1 day' AND how <> 'order')
+       + (SELECT count(*) FROM business_links WHERE connect_by = v_me AND connect_at > now() - interval '1 day') >= 20 THEN
     RAISE EXCEPTION 'too many link requests today' USING ERRCODE = '53400';
   END IF;
 
+  -- One at a time for the two of them (taskiem_link_shop).
+  PERFORM pg_advisory_xact_lock(hashtextextended('link-pair:' || LEAST(v_me, v_target)::text || ':' || GREATEST(v_me, v_target)::text, 0));
   SELECT * INTO v_link FROM business_links WHERE a_tenant = LEAST(v_me, v_target) AND b_tenant = GREATEST(v_me, v_target) FOR UPDATE;
   IF FOUND AND v_how = 'blind' AND taskiem_link_view(v_link, v_me) IS NOT NULL THEN
     -- A business the caller already sees: the row is left as it is, so
     -- nothing about it says whether the number or address was its.
     RETURN NULL;
+  END IF;
+  IF FOUND AND NOT v_link.connected AND v_link.status = 'blocked' THEN
+    IF taskiem_link_blocked_by(v_link, v_target) THEN
+      -- Blocked by the business asked: taken and dropped, and read by the
+      -- one that asked as an ask not answered yet.
+      UPDATE business_links SET connect_by = v_me, connect_actor = p_actor_type || ':' || p_actor_id, connect_role = p_role,
+             connect_at = now(), connect_until = now() + interval '30 days', connect_declined = true, connect_hidden = v_how = 'blind',
+             blocked_by = v_target, a_blocked = (a_tenant = v_target), b_blocked = (b_tenant = v_target)
+       WHERE id = v_link.id AND (connect_by IS DISTINCT FROM v_me OR connect_until <= now() OR connect_hidden);
+      RETURN NULL;
+    END IF;
+    -- By us alone: asking lifts it, and they may trade again.
+    UPDATE business_links SET status = 'active', blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL, closing = false WHERE id = v_link.id;
+    SELECT * INTO v_link FROM business_links WHERE id = v_link.id;
+  END IF;
+  IF FOUND AND NOT v_link.connected AND v_link.status = 'active' THEN
+    -- They trade already, without being connected (01890): the ask is kept
+    -- beside it, and everything between them carries on.
+    IF v_link.connect_by = v_target AND NOT v_link.connect_declined AND v_link.connect_until > now() THEN
+      RETURN NULL;
+    END IF;
+    IF v_link.connect_by = v_me AND v_link.connect_until > now() THEN
+      UPDATE business_links SET connect_hidden = connect_hidden AND v_how = 'blind', connect_role = CASE WHEN connect_hidden AND v_how <> 'blind' THEN p_role ELSE connect_role END
+       WHERE id = v_link.id;
+      RETURN NULL;
+    END IF;
+    UPDATE business_links SET connect_by = v_me, connect_actor = p_actor_type || ':' || p_actor_id, connect_role = p_role,
+           connect_at = now(), connect_until = now() + interval '30 days', connect_declined = false, connect_hidden = v_how = 'blind'
+     WHERE id = v_link.id;
+    PERFORM taskiem_audit_append(v_me, p_actor_type, p_actor_id, 'link.request', v_link.id::text, jsonb_build_object('how', v_how, 'role', p_role));
+    PERFORM taskiem_link_audit_other(v_me, v_target, v_link.id, p_actor_type, p_actor_id, 'link.requested', jsonb_build_object('how', v_how));
+    RETURN v_target;
   END IF;
   IF FOUND AND v_link.status IN ('requested', 'declined') AND v_link.expires_at > now() AND v_link.requested_by = v_me THEN
     -- Ours, still within its 30 days (declined or not, as far as we know):
@@ -276,7 +324,7 @@ BEGIN
     v_id := v_link.id;
     UPDATE business_links SET status = 'requested', requested_by = v_me, requester_actor = p_actor_type || ':' || p_actor_id, how = v_how, role = p_role,
            requested_at = now(), expires_at = now() + interval '30 days', requester_hidden = false,
-           answered_at = NULL, answered_actor = NULL, blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL
+           answered_at = NULL, answered_actor = NULL, closing = false, begun_at = NULL, blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL
      WHERE id = v_id;
   ELSE
     v_id := gen_random_uuid();
@@ -287,7 +335,7 @@ BEGIN
   PERFORM taskiem_link_audit_other(v_me, v_target, v_id, p_actor_type, p_actor_id, 'link.requested', jsonb_build_object('how', v_how));
   RETURN v_target;
 END
-$$;
+$function$;
 -- +goose StatementEnd
 
 DROP FUNCTION taskiem_ops_customer_reports(text,text,uuid,integer,integer);
@@ -507,8 +555,11 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_customer_reports(text,text,uuid,integer,in
 
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION taskiem_link_request(p_target uuid, p_code text, p_phone text, p_slug text, p_role text, p_actor_type text, p_actor_id text)
-RETURNS uuid
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
 DECLARE
   v_me uuid := taskiem_link_self();
   v_target uuid := p_target;
@@ -537,20 +588,57 @@ BEGIN
     IF v_target IS NULL OR v_target = v_me THEN
       RETURN NULL;
     END IF;
-  ELSIF v_target = v_me OR NOT taskiem_link_findable(v_target) THEN
+  ELSIF v_target = v_me OR NOT (taskiem_link_findable(v_target)
+        -- One that ordered from us, or we from it, without being connected.
+        OR EXISTS (SELECT 1 FROM business_links b WHERE b.a_tenant = LEAST(v_me, v_target) AND b.b_tenant = GREATEST(v_me, v_target) AND NOT b.connected AND b.begun_at IS NOT NULL)) THEN
     RAISE EXCEPTION 'no such business' USING ERRCODE = 'P0002';
   END IF;
   -- The quota, for requests by search and code: a blind one is counted on
   -- the requester's own side, before this function is called.
-  IF v_how <> 'blind' AND (SELECT count(*) FROM business_links WHERE requested_by = v_me AND how <> 'blind' AND requested_at > now() - interval '1 day') >= 20 THEN
+  IF v_how <> 'blind' AND (SELECT count(*) FROM business_links WHERE requested_by = v_me AND how <> 'blind' AND requested_at > now() - interval '1 day' AND how <> 'order')
+       + (SELECT count(*) FROM business_links WHERE connect_by = v_me AND connect_at > now() - interval '1 day') >= 20 THEN
     RAISE EXCEPTION 'too many link requests today' USING ERRCODE = '53400';
   END IF;
 
+  -- One at a time for the two of them (taskiem_link_shop).
+  PERFORM pg_advisory_xact_lock(hashtextextended('link-pair:' || LEAST(v_me, v_target)::text || ':' || GREATEST(v_me, v_target)::text, 0));
   SELECT * INTO v_link FROM business_links WHERE a_tenant = LEAST(v_me, v_target) AND b_tenant = GREATEST(v_me, v_target) FOR UPDATE;
   IF FOUND AND v_how = 'blind' AND taskiem_link_view(v_link, v_me) IS NOT NULL THEN
     -- A business the caller already sees: the row is left as it is, so
     -- nothing about it says whether the number or address was its.
     RETURN NULL;
+  END IF;
+  IF FOUND AND NOT v_link.connected AND v_link.status = 'blocked' THEN
+    IF taskiem_link_blocked_by(v_link, v_target) THEN
+      -- Blocked by the business asked: taken and dropped, and read by the
+      -- one that asked as an ask not answered yet.
+      UPDATE business_links SET connect_by = v_me, connect_actor = p_actor_type || ':' || p_actor_id, connect_role = p_role,
+             connect_at = now(), connect_until = now() + interval '30 days', connect_declined = true, connect_hidden = v_how = 'blind',
+             blocked_by = v_target, a_blocked = (a_tenant = v_target), b_blocked = (b_tenant = v_target)
+       WHERE id = v_link.id AND (connect_by IS DISTINCT FROM v_me OR connect_until <= now() OR connect_hidden);
+      RETURN NULL;
+    END IF;
+    -- By us alone: asking lifts it, and they may trade again.
+    UPDATE business_links SET status = 'active', blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL, closing = false WHERE id = v_link.id;
+    SELECT * INTO v_link FROM business_links WHERE id = v_link.id;
+  END IF;
+  IF FOUND AND NOT v_link.connected AND v_link.status = 'active' THEN
+    -- They trade already, without being connected (01890): the ask is kept
+    -- beside it, and everything between them carries on.
+    IF v_link.connect_by = v_target AND NOT v_link.connect_declined AND v_link.connect_until > now() THEN
+      RETURN NULL;
+    END IF;
+    IF v_link.connect_by = v_me AND v_link.connect_until > now() THEN
+      UPDATE business_links SET connect_hidden = connect_hidden AND v_how = 'blind', connect_role = CASE WHEN connect_hidden AND v_how <> 'blind' THEN p_role ELSE connect_role END
+       WHERE id = v_link.id;
+      RETURN NULL;
+    END IF;
+    UPDATE business_links SET connect_by = v_me, connect_actor = p_actor_type || ':' || p_actor_id, connect_role = p_role,
+           connect_at = now(), connect_until = now() + interval '30 days', connect_declined = false, connect_hidden = v_how = 'blind'
+     WHERE id = v_link.id;
+    PERFORM taskiem_audit_append(v_me, p_actor_type, p_actor_id, 'link.request', v_link.id::text, jsonb_build_object('how', v_how, 'role', p_role));
+    PERFORM taskiem_link_audit_other(v_me, v_target, v_link.id, p_actor_type, p_actor_id, 'link.requested', jsonb_build_object('how', v_how));
+    RETURN v_target;
   END IF;
   IF FOUND AND v_link.status IN ('requested', 'declined') AND v_link.expires_at > now() AND v_link.requested_by = v_me THEN
     -- Ours, still within its 30 days (declined or not, as far as we know):
@@ -605,7 +693,7 @@ BEGIN
     v_id := v_link.id;
     UPDATE business_links SET status = 'requested', requested_by = v_me, requester_actor = p_actor_type || ':' || p_actor_id, how = v_how, role = p_role,
            requested_at = now(), expires_at = now() + interval '30 days', requester_hidden = false,
-           answered_at = NULL, answered_actor = NULL, blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL
+           answered_at = NULL, answered_actor = NULL, closing = false, begun_at = NULL, blocked_by = NULL, a_blocked = false, b_blocked = false, ended_by = NULL, ended_at = NULL
      WHERE id = v_id;
   ELSE
     v_id := gen_random_uuid();
@@ -616,7 +704,7 @@ BEGIN
   PERFORM taskiem_link_audit_other(v_me, v_target, v_id, p_actor_type, p_actor_id, 'link.requested', jsonb_build_object('how', v_how));
   RETURN v_target;
 END
-$$;
+$function$;
 -- +goose StatementEnd
 REVOKE SELECT ON tenant_verifications_removed FROM taskiem_dispatch;
 DROP POLICY dispatch_read ON tenant_verifications_removed;

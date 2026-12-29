@@ -1,7 +1,7 @@
 package api
 
 // "Is this a new number for you?" (docs/spec/taskiem-for-everyone.md §5.4,
-// migration 01870, docs/runbooks/reissued-numbers.md). Networks give an
+// migration 01902, docs/runbooks/reissued-numbers.md). Networks give an
 // unused number to someone new, whose code to it would open the old
 // owner's account. So a personal account (its person in no business)
 // unused for 180 days is asked about on a device its person never signed

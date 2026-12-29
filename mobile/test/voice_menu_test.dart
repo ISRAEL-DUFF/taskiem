@@ -56,7 +56,10 @@ void main() {
     t.view.physicalSize = size;
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final q = VoiceQueue(Fixture('chats').auth())..toSort = toSort;
+    // What is recorded is on its way for good: sending is not what is
+    // tested, and the fixture's own empty answer to it is no command.
+    final auth = Fixture('chats').auth(also: (r) async => r.method == 'POST' && r.url.path == voiceApi ? await Completer<http.Response>().future : null);
+    final q = VoiceQueue(auth)..toSort = toSort;
     await t.pumpWidget(
       TaskiemApp(
         mode: mode,
@@ -87,6 +90,20 @@ void main() {
 
   bool expanded(WidgetTester t) => t.getSemantics(find.bySemanticsLabel('Voice')).flagsCollection.isExpanded == Tristate.isTrue;
   VoiceMicFace face(WidgetTester t) => t.widgetList<VoiceMicFace>(find.byType(VoiceMicFace)).last;
+
+  testWidgets('the microphone: pine with a lime microphone in the light, lime in the dark; held, lime in both', (t) async {
+    for (final mode in TkMode.values) {
+      final q = await bar(t, mode: mode, size: const Size(390, 200));
+      final k = TkTheme.tokens(t.element(find.byType(VoiceMicFace)));
+      Color disc() => t.widgetList<Container>(find.descendant(of: find.byType(VoiceMicFace).last, matching: find.byType(Container))).map((c) => c.decoration).whereType<BoxDecoration>().firstWhere((d) => d.boxShadow != null).color!;
+      expect(disc(), mode == TkMode.light ? k.brand : k.brandDark, reason: '$mode');
+      if (mode == TkMode.light) await looks(t, 'bottom-bar');
+      await done(t, q);
+      await t.pumpWidget(TaskiemApp(mode: mode, home: const Center(child: VoiceMicFace(grow: 1))));
+      expect(disc(), k.brandDark, reason: 'on the green sheet, $mode');
+      await t.pumpWidget(const SizedBox());
+    }
+  });
 
   testWidgets('a tap opens the menu: five labelled round buttons in an arc above the microphone, the pill over them, the microphone an ×', (t) async {
     final q = await bar(t);

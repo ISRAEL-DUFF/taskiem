@@ -107,6 +107,42 @@ func TestOpsUnwantedRequests(t *testing.T) {
 	}
 }
 
+// Two that trade without being connected (01890): buying asks for nothing, an
+// ask to connect since counts, and one stopped may not ask that way either.
+func TestOpsUnwantedAsksBetweenTraders(t *testing.T) {
+	w := opsWorld(t)
+	mod, _ := enrolOperator(t, w, "mod@taskiem.test", ops.Moderator)
+	pushy := w.tenant(t, "Pushy Ltd", "pushy@pushy.test")
+	id := tenantOf(t, pushy)
+	card := func() map[string]any {
+		t.Helper()
+		return mod.must(200, "GET", "/v1/ops/tenants/"+id+"/contact", nil)
+	}
+	var shops []*client
+	for i := range 6 {
+		c := w.tenant(t, fmt.Sprintf("Quiet Shop %d", i), fmt.Sprintf("q%d@quiet.test", i))
+		shops = append(shops, c)
+		w.raw(t, `INSERT INTO business_links (id, a_tenant, b_tenant, status, requested_by, requester_actor, how, role, expires_at, connected, begun_at)
+			VALUES (gen_random_uuid(), LEAST($1::uuid, $2::uuid), GREATEST($1::uuid, $2::uuid), 'active', $1, 'user:x', 'order', 'supplier', now() + interval '30 days', false, now())`, id, tenantOf(t, c))
+	}
+	if l := card()["links"].(map[string]any); l["active"] != 0.0 || l["asked"] != 0.0 {
+		t.Fatalf("buying counts as asking: %v", l)
+	}
+	for i, c := range shops[:5] {
+		if n := len(card()["stops"].([]any)); n != 0 {
+			t.Fatalf("stopped after %d", i)
+		}
+		pushy.must(201, "POST", "/v1/links", map[string]any{"business": tenantOf(t, c), "role": "supplier"})
+		link := c.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
+		c.must(204, "POST", "/v1/links/"+link+"/decline", nil)
+	}
+	got := card()
+	if l := got["links"].(map[string]any); l["asked"] != 5.0 || l["refused"] != 5.0 || len(got["stops"].([]any)) != 1 {
+		t.Fatalf("after five said no: %v", got)
+	}
+	refuses(t, pushy.must(409, "POST", "/v1/links", map[string]any{"business": tenantOf(t, shops[5]), "role": "supplier"}), "many said no")
+}
+
 // A request taken back and made again the same day tells the other business
 // once.
 func TestLinkAskedAgainTellsOnce(t *testing.T) {

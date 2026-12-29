@@ -9,7 +9,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// 01880 brings in what was only logged until then (a payment owed back, a
+// 01903 brings in what was only logged until then (a payment owed back, a
 // transfer to a closed wallet, an account moderators closed with a wallet),
 // goes down and up again, and leaves row-level security forced.
 func TestMoneyAlarmsMigration(t *testing.T) {
@@ -25,7 +25,7 @@ func TestMoneyAlarmsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.UpTo(ctx, 1870); err != nil {
+	if _, err := p.UpTo(ctx, 1902); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := pgx.Connect(ctx, dsn)
@@ -50,7 +50,7 @@ func TestMoneyAlarmsMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	for round := range 2 {
-		if _, err := p.UpTo(ctx, 1880); err != nil {
+		if _, err := p.UpTo(ctx, 1903); err != nil {
 			t.Fatal(err)
 		}
 		rows, err := conn.Query(ctx, `SELECT kind || ' ' || ref || ' ' || COALESCE(amount_kobo::text, '-') || ' ' || COALESCE(detail->>'why', detail->>'wallet') FROM money_alarms ORDER BY 1`)
@@ -75,7 +75,7 @@ func TestMoneyAlarmsMigration(t *testing.T) {
 			Scan(&open); err != nil || open != 0 {
 			t.Fatalf("tables left open: %d %v", open, err)
 		}
-		if _, err := p.DownTo(ctx, 1870); err != nil {
+		if _, err := p.DownTo(ctx, 1902); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -125,6 +125,7 @@ void main() {
   Future<List<String>> open(
     WidgetTester t, {
     bool failSend = false,
+    Map<String, String>? refused,
     bool browse = false,
     OrderStart? start,
     List<Object> purchases = const [],
@@ -180,6 +181,7 @@ void main() {
           failing = false;
           return http.Response(jsonEncode({'error': 'Something went wrong'}), 500, headers: {'content-type': 'application/json'});
         }
+        if (p == '/v1/stock/purchases/P1/send' && refused != null) return http.Response(jsonEncode(refused), 409, headers: {'content-type': 'application/json'});
         return ok({});
       }),
       now: () => f.at,
@@ -193,6 +195,25 @@ void main() {
     await settle(t);
     return sent;
   }
+
+  testWidgets('above the limit it waits for someone else; refused, it says why', (t) async {
+    Future<void> place(Map<String, String> refused) async {
+      await t.pumpWidget(const SizedBox());
+      await open(t, refused: refused, start: const OrderStart(qty: {'beans': 3}, review: true));
+      await t.tap(find.bySemanticsLabel('Place order'));
+      await settle(t);
+    }
+
+    await place({'error': 'P-1 is above your limit of ₦50,000, and you drafted it', 'code': 'second_approval'});
+    expect(find.text('PO-1 is drafted: it is above your limit, so someone else sends it'), findsOneWidget);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    await place({'error': 'They are not taking orders right now.'});
+    expect(find.textContaining('They are not taking orders right now'), findsOneWidget);
+    expect(find.textContaining('is drafted'), findsNothing);
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+  });
 
   testWidgets('pick, review, place: each step once though tried twice', (t) async {
     final sent = await open(t, failSend: true);

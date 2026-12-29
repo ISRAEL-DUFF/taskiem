@@ -169,9 +169,11 @@ func (w *Watch) Tenant(ctx context.Context, tenant uuid.UUID) (int, error) {
 				return err
 			}
 		}
-		// Orders confirmed and not received after their expected days.
-		rows, err = tx.Query(ctx, `SELECT o.id, o.reference, s.name, o.confirmed_at, o.expected_days FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
-			WHERE o.tenant_id = $1 AND o.status = 'confirmed' AND o.confirmed_at + make_interval(days => o.expected_days) <= $2`, tenant, now)
+		// Orders confirmed and not received after their expected days (an
+		// order paid now is prepared once it is paid: counted from then).
+		rows, err = tx.Query(ctx, `SELECT o.id, o.reference, s.name, COALESCE(o.pay_paid_at, o.confirmed_at), o.expected_days FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
+			WHERE o.tenant_id = $1 AND o.status = 'confirmed' AND (o.pay IS DISTINCT FROM 'now' OR o.pay_paid_at IS NOT NULL)
+			  AND COALESCE(o.pay_paid_at, o.confirmed_at) + make_interval(days => o.expected_days) <= $2`, tenant, now)
 		if err != nil {
 			return err
 		}

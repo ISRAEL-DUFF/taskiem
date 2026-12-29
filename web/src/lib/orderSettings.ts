@@ -57,7 +57,7 @@ export function autoAcceptTitle(place: OrderPlace, count: number): string {
 
 /** The line under an auto-accept row. */
 export function autoAcceptLine(on: boolean): string {
-  return on ? "Every order is accepted the moment it comes in" : "Every order waits for someone";
+  return on ? "Customers and businesses" : "Every order waits for someone";
 }
 
 /** What is said once an auto-accept switch has been saved. */

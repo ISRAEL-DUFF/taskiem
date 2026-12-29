@@ -759,7 +759,12 @@ func (s *Server) waWhatIOwe(ctx context.Context, c *chat, who string) (bool, err
 	var lines, later []string
 	now := time.Now().In(storefront.Lagos)
 	sunday := now.AddDate(0, 0, (7-int(now.Weekday()))%7).Format(time.DateOnly)
+	var toPay []string // bills of orders to be paid now: not owed
 	for _, b := range open {
+		if b.PayBy != nil {
+			toPay = append(toPay, billLine(b))
+			continue
+		}
 		if week && (b.DueOn == "" || b.DueOn > sunday) {
 			later = append(later, billLine(b))
 			continue
@@ -793,6 +798,9 @@ func (s *Server) waWhatIOwe(ctx context.Context, c *chat, who string) (bool, err
 	if len(later) > 0 {
 		out = append(append(out, c.t("wa.own.not_due")), later[:min(len(later), 10)]...)
 	}
+	if len(toPay) > 0 {
+		out = append(append(out, c.t("bill.to_pay_title")), toPay[:min(len(toPay), 10)]...)
+	}
 	return true, c.say(ctx, s, strings.Join(out, "\n"))
 }
 
@@ -801,13 +809,15 @@ func (s *Server) waWhatIOwe(ctx context.Context, c *chat, who string) (bool, err
 func (s *Server) oweOne(c *chat, x stock.Supplier, orders []stock.Purchase, open []links.Bill, bills bool, billLine func(links.Bill) string) string {
 	name := whatsapp.SafeText(x.Name)
 	var total int64
-	var lines []string
+	var lines, toPay []string
 	if x.LinkID != nil {
 		if !bills {
 			return c.t("bill.denied", "org", c.tenant.Name)
 		}
 		for _, b := range open {
-			if b.LinkID == *x.LinkID {
+			if b.LinkID == *x.LinkID && b.PayBy != nil {
+				toPay = append(toPay, billLine(b)) // an order to be paid now: not owed
+			} else if b.LinkID == *x.LinkID {
 				total += b.DueKobo
 				lines = append(lines, billLine(b))
 			}
@@ -825,6 +835,9 @@ func (s *Server) oweOne(c *chat, x stock.Supplier, orders []stock.Purchase, open
 		head = c.t("wa.own.owe_one_none", "name", name)
 	}
 	out := append([]string{head}, lines[:min(len(lines), 10)]...)
+	if len(toPay) > 0 {
+		out = append(append(out, c.t("bill.to_pay_title")), toPay[:min(len(toPay), 10)]...)
+	}
 	var coming []string
 	for _, o := range orders {
 		if o.Open() && o.Status != stock.Drafted && len(coming) < 5 {

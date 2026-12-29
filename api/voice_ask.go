@@ -1012,7 +1012,7 @@ func (s *Server) voiceContinueChat(w http.ResponseWriter, r *http.Request, j voi
 	if fromChat {
 		err = s.converse(on, &chat{ch: ch, addr: addr, in: in}, j.user)
 	} else {
-		_, err = s.taskiemRun(on, p, in, nil)
+		_, err = s.taskiemRun(on, p, in, nil, uuid.Nil)
 	}
 	if err != nil {
 		s.Logger.Warn("voice: going on in the chat", "err", err)

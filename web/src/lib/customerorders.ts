@@ -145,9 +145,20 @@ export function confirmBody(
 export const workingOn = (list: OrderDraft[] | undefined) =>
   list?.find((d) => d.status === "open" || d.status === "asked");
 
-/** The latest order confirmed, shown under the one being worked on. */
-export const lastConfirmed = (list: OrderDraft[] | undefined) =>
-  [...(list ?? [])].reverse().find((d) => d.status === "confirmed");
+/** A confirmed order that did not reach the customer. Any other confirmed
+ *  order is in Orders and the customer's Sales, not over the reply box. */
+export const unsentOrder = (list: OrderDraft[] | undefined, id?: string) =>
+  id ? list?.find((d) => d.id === id && d.status === "confirmed") : undefined;
+
+/** Just started, with nothing on it: nothing is wrong, it needs its items. */
+export const emptyOrder = (d: Pick<OrderDraft, "status" | "lines">) =>
+  d.status === "open" && d.lines.length === 0;
+
+/** What an empty order says to do, and where when there is nothing to pick. */
+export const emptyWords = (items: number) =>
+  items > 0
+    ? "Add items to the order"
+    : "You have no products yet. Add one in Products first";
 
 /** An order sent to the customer to confirm, as its card says it: sent
  *  (their yes confirms it), or changed since it was sent (Send again); none
@@ -182,6 +193,7 @@ export function orderPill(d: OrderDraft): {
   if (d.status === "asked") return { word: "Waiting for them", tone: "" };
   if (d.status === "dropped") return { word: "Dropped", tone: "" };
   if (d.status === "open") {
+    if (emptyOrder(d)) return { word: "New", tone: "" };
     if (d.questions > 0)
       return {
         word: d.questions === 1 ? "1 question" : `${d.questions} questions`,

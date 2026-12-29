@@ -48,9 +48,10 @@ import 'book_sheet.dart' show formatDuration;
 import 'chats.dart' show ChatsData;
 import 'discover.dart' show DiscoverProfileScreen, discoverBiz, discoverMaxOffset, discoverProblem, kmWords;
 import 'door.dart' show BusinessFace, photoUrl;
-import 'explore.dart' show ExploreBizScreen, ExploreOpen, cardOffer;
+import 'explore.dart' show ExploreBizScreen, ExploreOpen, cardOffer, mayOrder, orderFrom;
 import 'find_look.dart';
 import 'groups.dart' show pickOneOf;
+import 'meet.dart' show ConnectRow, notTaking;
 import 'my_chat.dart' show MyChatData, OpenMyChat, sayFailure;
 import 'my_chat_tools.dart' show ShopSheet, variantWords;
 import 'people_cards.dart' show shareWithPeople;
@@ -807,8 +808,9 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
   int _timesAsked = 0;
   final _bookKey = RequestKey(prefix: 'book');
 
-  /// Our link with the business, as changed here (Connect).
+  /// Our link with the business, as changed here (Connect), and the ask.
   String? _connect;
+  BusinessLink? _asked;
 
   @override
   void initState() {
@@ -1196,6 +1198,45 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
     ));
   }
 
+  /// Connect under who sells it: for special prices, offers and paying
+  /// later; ordering needs none of it.
+  Widget? _connectRow(BusinessMarket r, DiscoverItemPage p) {
+    final offer = cardOffer(_connect ?? p.connect ?? 'none');
+    if (offer == 'message' || offer == null) return null;
+    return ListenableBuilder(
+      listenable: r.chats,
+      builder: (context, _) {
+        final asked = _asked ?? r.chats.links.where((l) => l.business == p.business.id && (l.state == 'requested' || l.state == 'asked_us')).firstOrNull;
+        return _pad(
+          ConnectRow(
+            t: r.chats.auth.transport,
+            business: p.business.id,
+            name: p.business.name,
+            connect: switch (offer) { 'requested' => 'requested', 'asked' => 'asked_us', _ => '' },
+            link: asked?.id,
+            buying: true,
+            may: r.chats.manage,
+            onChanged: (to, link) {
+              if (mounted) setState(() => (_connect = switch (to) { 'accepted' => 'active', '' => 'none', _ => to }, _asked = link));
+              unawaited(r.chats.load());
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  /// Order from a business, connected or not: its shop at this product;
+  /// sent, the chat with them.
+  Future<void> _orderFrom(BusinessMarket r, DiscoverItemPage p) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final out = await orderFrom(context, r.chats, business: p.business.id, name: p.business.name, face: () => BusinessFace(name: p.business.name, urls: p.business.photo, size: 40, letterSize: 15), item: p.item.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (out != null) r.onOpenLink(out);
+  }
+
   /// A section 16 from the page's edges, as a page's.
   Widget _pad(Widget w) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: w);
 
@@ -1212,8 +1253,10 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
     final forBusiness = _page.reader.forBusiness;
     return [
       ..._top(context, p),
-      if (forBusiness && cardOffer(_connect ?? p.connect ?? 'none') != 'message')
-        Padding(padding: EdgeInsets.fromLTRB(_side, 4, _side, 0), child: Text('Shop prices. Trade prices once linked', style: tkHint(TkTheme.tokens(context)))),
+      if (forBusiness && cardOffer(_connect ?? p.connect ?? 'none') == 'message')
+        Padding(padding: EdgeInsets.fromLTRB(_side, 4, _side, 0), child: Text('Your price from them', style: tkHint(TkTheme.tokens(context))))
+      else if (forBusiness)
+        Padding(padding: EdgeInsets.fromLTRB(_side, 4, _side, 0), child: Text(p.takesOrders == true ? 'Shop price. You pay once they accept' : 'Shop price', style: tkHint(TkTheme.tokens(context)))),
       if (sizes.isNotEmpty) ...[
         _label(context, choiceName.isEmpty ? 'Size' : choiceName, small: true),
         Padding(
@@ -1231,6 +1274,7 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
       ..._ratings(context, p),
       SizedBox(height: 16),
       _soldBy(context, p),
+      if (_page.reader case final BusinessMarket r) ?_connectRow(r, p),
       const SizedBox(height: 14),
       if (d != null && (d.pickup || d.zones.isNotEmpty))
         _pad(TkSection(
@@ -1362,9 +1406,17 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
       final offer = cardOffer(_connect ?? p.connect ?? 'none');
       note = '';
       switch (offer) {
+        // A product is ordered at their shop, connected or not (linked, over
+        // the chat with them); a service still needs linking.
+        case _ when !_service:
+          final linked = offer == 'message';
+          final go = linked || (p.takesOrders == true && mayOrder(r.chats));
+          if (!go) note = p.takesOrders == true ? 'Placing orders is for those on your team who may' : notTaking;
+          final words = 'Order from ${p.business.name}';
+          final VoidCallback? tap = !go || _busy ? null : () => unawaited(linked ? _linkChat(r, p, tool: 'shop') : _orderFrom(r, p));
+          cta = Semantics(label: words, button: true, excludeSemantics: true, onTap: tap, child: TkCta(label: _busy ? 'Opening…' : words, waits: false, onTap: tap));
         case 'message':
-          final words = _service ? 'Book in your chat with them' : 'Order in your chat with them';
-          cta = TkCta(label: words, waits: false, onTap: () => _linkChat(r, p, tool: _service ? 'book' : 'shop'));
+          cta = TkCta(label: 'Book in your chat with them', waits: false, onTap: () => _linkChat(r, p, tool: 'book'));
         case 'requested':
           cta = const TkCta(label: 'Requested', waits: false);
           note = 'Waiting for ${p.business.name} to accept';
@@ -1374,14 +1426,14 @@ class _MarketItemScreenState extends State<_MarketItemScreenOpen> {
         default:
           if (r.chats.manage) {
             cta = Semantics(
-              label: 'Connect to order from ${p.business.name}',
+              label: 'Connect to book with ${p.business.name}',
               button: true,
               excludeSemantics: true,
               onTap: _busy ? null : () => _linkUp(r, p),
-              child: TkCta(label: _busy ? 'Asking…' : 'Connect to order', waits: false, onTap: _busy ? null : () => _linkUp(r, p)),
+              child: TkCta(label: _busy ? 'Asking…' : 'Connect to book', waits: false, onTap: _busy ? null : () => _linkUp(r, p)),
             );
           } else {
-            cta = const TkCta(label: 'Connect to order', waits: false);
+            cta = const TkCta(label: 'Connect to book', waits: false);
             note = 'An owner or admin can connect';
           }
       }

@@ -23,6 +23,7 @@ func TestBuyingThroughALink(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, buyerID := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	buyer.must(200, "POST", "/v1/stock/setup", nil)
 	fabric := buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Ankara fabric", "quantity": 0, "unit": "yard", "material": true},
 		"Idempotency-Key", "f")["item"].(map[string]any)["id"].(string)

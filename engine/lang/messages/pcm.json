@@ -1438,8 +1438,9 @@
       "context": "Draft, not reviewed: The line under a menu row (api/chat_actions.go), at most 72 characters"
     },
     "menu.owe.list": {
-      "text": "Who dey owe you",
+      "text": "Debtors",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: A menu row's title (api/chat_actions.go), at most 24 characters"
     },
     "menu.owe.list.line": {
@@ -2084,8 +2085,9 @@
       "same": true
     },
     "menu.topic.owe": {
-      "text": "Who dey owe you",
+      "text": "Debtors",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: A topic of the chat's menus (api/chat_actions.go)"
     },
     "menu.topic.page": {
@@ -3232,6 +3234,239 @@
     "wa.approval.expires": {
       "text": "This request go expire {time}.",
       "reviewed": false
+    },
+    "time.today": {
+      "text": "{time} today",
+      "reviewed": false,
+      "same": true
+    },
+    "time.tomorrow": {
+      "text": "{time} tomorrow",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.title": {
+      "text": "*Approve these orders?* {total}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.later": {
+      "text": "Pay later: {terms}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.now": {
+      "text": "You go pay once dem accept",
+      "reviewed": false
+    },
+    "wa.reorder.none": {
+      "text": "No supplier for {items}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.reorder.expires": {
+      "text": "E go expire {time}.",
+      "reviewed": false
+    },
+    "button.send_order": {
+      "text": "Send order",
+      "reviewed": false,
+      "same": true
+    },
+    "button.send_both": {
+      "text": "Send the two",
+      "reviewed": false
+    },
+    "button.send_all": {
+      "text": "Send all",
+      "reviewed": false,
+      "same": true
+    },
+    "button.pay_now": {
+      "text": "Pay now",
+      "reviewed": false,
+      "same": true
+    },
+    "button.pay_later": {
+      "text": "Pay later",
+      "reviewed": false,
+      "same": true
+    },
+    "button.pay_wallet": {
+      "text": "Pay from wallet",
+      "reviewed": false,
+      "same": true
+    },
+    "button.open_taskiem": {
+      "text": "Open Taskiem",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.ask": {
+      "text": "Order {reference} from *{supplier}*: {items}, {total}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.ask_about": {
+      "text": "Order {reference} from *{supplier}* ({about}): {items}, {total}.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.ask_now": {
+      "text": "You go pay once dem accept. Make I send am?",
+      "reviewed": false
+    },
+    "wa.order.ask_choice": {
+      "text": "*Pay now*: once dem accept.\n*Pay later*: {terms}\n\nHow you wan pay?",
+      "reviewed": false
+    },
+    "wa.order.ask_later": {
+      "text": "You go pay later: {terms} Make I send am?",
+      "reviewed": false
+    },
+    "wa.order.later_in": {
+      "text": "inside {days}.",
+      "reviewed": false
+    },
+    "wa.order.later_left": {
+      "text": "You still get {left} to use.",
+      "reviewed": false
+    },
+    "wa.order.later_bill": {
+      "text": "the bill dey come with the order.",
+      "reviewed": false
+    },
+    "wa.order.later_over": {
+      "text": "you get {left} remain and this order pass am, so e go wait for {supplier}.",
+      "reviewed": false
+    },
+    "wa.order.ask_new": {
+      "text": "Una never connect, so na shop price, and you go pay once dem accept. Dem go see your business name and this order. Make I send am?",
+      "reviewed": false
+    },
+    "wa.order.sent_now": {
+      "text": "I don send {reference} to {supplier}. I go tell you when dem accept.",
+      "reviewed": false
+    },
+    "wa.order.sent_later": {
+      "text": "I don send {reference} to {supplier}, {when}. I go tell you when dem accept.",
+      "reviewed": false
+    },
+    "wa.order.when_days": {
+      "text": "to pay inside {days}",
+      "reviewed": false
+    },
+    "wa.order.when_later": {
+      "text": "to pay later",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.which_shop": {
+      "text": "Which {name}?",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.shop_closed": {
+      "text": "*{name}* no dey take order now.",
+      "reviewed": false
+    },
+    "wa.mention.list": {
+      "text": "{count} orders, one for each business:\n{orders}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.mention.all_now": {
+      "text": "You go pay each one once dem accept. Make I send dem?",
+      "reviewed": false
+    },
+    "wa.mention.can_later": {
+      "text": "You fit pay {name} later: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.is_now": {
+      "text": "You go pay {name} once dem accept.",
+      "reviewed": false
+    },
+    "wa.mention.is_later": {
+      "text": "You go pay {name} later: {terms}.",
+      "reviewed": false
+    },
+    "wa.mention.how_pay": {
+      "text": "How you wan pay {names}?",
+      "reviewed": false
+    },
+    "wa.mention.send_them": {
+      "text": "Make I send dem?",
+      "reviewed": false
+    },
+    "wa.order.choose_reminder": {
+      "text": "Reply *pay now*, *pay later* or *cancel*.",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.no_later": {
+      "text": "{supplier} no dey allow you pay later.",
+      "reviewed": false
+    },
+    "wa.order.no_now": {
+      "text": "Turn on Money for Taskiem make you fit pay for order now.",
+      "reviewed": false
+    },
+    "wa.mention.is_new": {
+      "text": "You and {name} never connect: na shop price, you go pay once dem accept. Dem go see your business name and this order.",
+      "reviewed": false
+    },
+    "wa.mention.sent_later": {
+      "text": "{reference} to *{supplier}*, {when}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.order.wallet": {
+      "text": "{amount} to *{supplier}*, from your wallet. Open Taskiem put your PIN. No ever send your PIN here.",
+      "reviewed": false
+    },
+    "wa.order.pay_asked": {
+      "text": "Dem don ask {names} to pay for this order.",
+      "reviewed": false
+    },
+    "wa.order.pay_over": {
+      "text": "Order {reference} no dey wait for payment again.",
+      "reviewed": false
+    },
+    "wa.order.pay_soon": {
+      "text": "The bill for {reference} dey come. Try again after one minute.",
+      "reviewed": false
+    },
+    "order.link.to_pay_asked": {
+      "text": "*{from}* don accept your order {reference}. Dem don ask {names} to pay {amount}, before {by}.",
+      "reviewed": false
+    },
+    "bill.transfer.order": {
+      "text": "Send *{amount}* to:\n\n*{number}*\n{bank}\n{name}\n\nNa for this order only.{good} I go tell you when e land.",
+      "reviewed": false
+    },
+    "bill.transfer.title": {
+      "text": "Pay {reference} with transfer",
+      "reviewed": false
+    },
+    "wa.pay.day": {
+      "text": "1 day",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.pay.days": {
+      "text": "{days} days",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.pay.left": {
+      "text": "{left} remain",
+      "reviewed": false
+    },
+    "wa.pay.no_limit": {
+      "text": "no limit",
+      "reviewed": false,
+      "same": true
     },
     "wa.approval.level": {
       "text": "{env}, level {level} of {levels}",
@@ -6979,8 +7214,9 @@
       "reviewed": false
     },
     "wa.debt.who_head": {
-      "text": "Who dey owe you: {total} in all, from {count}.",
-      "reviewed": false
+      "text": "Debtors: {total} in all, from {count}.",
+      "reviewed": false,
+      "same": true
     },
     "wa.debt.who_line": {
       "text": "{n}. {name}: {amount} ({lines} still open)",
@@ -8515,6 +8751,14 @@
       "text": "*{supplier}* send invoice {reference}: {amount} to pay. E dey under Bills.",
       "reviewed": false
     },
+    "bill.pay_by": {
+      "text": "Pay before {by}, or the order go cancel by itself.",
+      "reviewed": false
+    },
+    "bill.to_pay_title": {
+      "text": "Orders wey dey wait make you pay:",
+      "reviewed": false
+    },
     "bill.due_on": {
       "text": "E due {date}.",
       "reviewed": false
@@ -8851,6 +9095,166 @@
       "text": "*{from}* agree with your count of wetin land for order {reference}.",
       "reviewed": false
     },
+    "order.link.to_pay_title": {
+      "text": "{from} accept {reference}: pay for am now",
+      "reviewed": false
+    },
+    "order.link.to_pay": {
+      "text": "*{from}* accept your order {reference}. Pay {amount} before {by}, or the order go cancel by itself.",
+      "reviewed": false
+    },
+    "order.link.pays_now_note": {
+      "text": "Dem go pay once you accept.",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay_title": {
+      "text": "We don accept {reference} from {from}: dem go pay next",
+      "reviewed": false
+    },
+    "order.link.auto_accepted_to_pay": {
+      "text": "Order {reference} from *{from}* don accept by itself: {note}. Prepare am once dem pay. Dem get till {by}.",
+      "reviewed": false
+    },
+    "order.link.paid_title": {
+      "text": "{from} dey prepare {reference}",
+      "reviewed": false
+    },
+    "order.link.paid": {
+      "text": "*{from}* don get your {amount} for order {reference} and dem dey prepare am.",
+      "reviewed": false
+    },
+    "order.link.paid_seller_title": {
+      "text": "{from} don pay for {reference}",
+      "reviewed": false
+    },
+    "order.link.paid_seller": {
+      "text": "*{from}* don pay {amount} for order {reference}. You fit prepare am now.",
+      "reviewed": false
+    },
+    "order.link.unpaid_title": {
+      "text": "{from} no pay for {reference} on time",
+      "reviewed": false
+    },
+    "order.link.unpaid": {
+      "text": "*{from}* no pay for order {reference} on time, so e don cancel. Wetin you keep for am don return to your stock.",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer_title": {
+      "text": "You no pay for {reference} on time",
+      "reviewed": false
+    },
+    "order.link.unpaid_buyer": {
+      "text": "Your order {reference} to *{from}* no get payment on time, so e don cancel. Nobody owe anything.",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay_title": {
+      "text": "{from} cancel {reference}",
+      "reviewed": false
+    },
+    "order.link.cancelled_to_pay": {
+      "text": "*{from}* cancel order {reference} before dem pay. Wetin you keep for am don return to your stock.",
+      "reviewed": false
+    },
+    "order.link.cancel_agreed_paid": {
+      "text": "*{from}* agree to cancel your order {reference}. {amount} dey come back to you.",
+      "reviewed": false
+    },
+    "order.link.cancel_paid": {
+      "text": "*{from}* cancel your order {reference}. {amount} dey come back to you. {note}",
+      "reviewed": false
+    },
+    "order.link.refund_due_title": {
+      "text": "Your money for {reference} dey come back",
+      "reviewed": false
+    },
+    "order.link.refund_due": {
+      "text": "You pay *{from}* {amount} for order {reference} after e don cancel. The money dey come back to you.",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller_title": {
+      "text": "{from} pay for {reference} after e don cancel",
+      "reviewed": false
+    },
+    "order.link.refund_due_seller": {
+      "text": "*{from}* pay {amount} for order {reference} after e don cancel. The money dey go back to them.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_title": {
+      "text": "{from} go send your money for {reference} back",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand": {
+      "text": "*{from}* go send back the {amount} wey you pay for order {reference}. Give dem account wey dem go send am to.",
+      "reviewed": false
+    },
+    "order.link.refunded_title": {
+      "text": "{amount} don enter your wallet back",
+      "reviewed": false
+    },
+    "order.link.refunded": {
+      "text": "*{from}* don send back the {amount} wey you pay for order {reference}, wey don cancel. E dey your Taskiem wallet.",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand_title": {
+      "text": "{from} don send your money for {reference} back",
+      "reviewed": false
+    },
+    "order.link.refunded_by_hand": {
+      "text": "*{from}* say dem don send back the {amount} wey you pay for order {reference}. Tell dem if e never come.",
+      "reviewed": false
+    },
+    "order.link.refunded_seller_title": {
+      "text": "{amount} don go back to {from}",
+      "reviewed": false
+    },
+    "order.link.refunded_seller": {
+      "text": "The {amount} wey *{from}* pay for order {reference} don go back to them from your wallet.",
+      "reviewed": false
+    },
+    "order.link.refund_short_title": {
+      "text": "Add {short} make {to} get their refund",
+      "reviewed": false
+    },
+    "order.link.refund_short": {
+      "text": "Order {reference} don cancel, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_title": {
+      "text": "Abeg send {amount} back to {to}",
+      "reviewed": false
+    },
+    "order.link.refund_to_send": {
+      "text": "Order {reference} don cancel, and *{to}* pay {amount} for am. Taskiem no fit send am from your wallet to their own, so send am back yourself, then mark the order refunded.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing": {
+      "text": "*{from}* don send back {amount} for wetin no come for order {reference}. E dey your Taskiem wallet.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_by_hand": {
+      "text": "*{from}* talk say dem don send back {amount} for wetin no come for order {reference}. Tell dem if e never enter.",
+      "reviewed": false
+    },
+    "order.link.refund_by_hand_missing": {
+      "text": "*{from}* go send back {amount} for wetin no come for order {reference}. Give dem account wey dem go send am to.",
+      "reviewed": false
+    },
+    "order.link.refunded_missing_seller": {
+      "text": "{amount} for wetin no come for order {reference} don go back to *{from}* from your wallet.",
+      "reviewed": false
+    },
+    "order.link.refund_short_missing": {
+      "text": "No be all of order {reference} come, and {amount} go go back to *{to}*. Add {short} to your wallet and the refund go go by itself.",
+      "reviewed": false
+    },
+    "order.link.refund_to_send_missing": {
+      "text": "No be all of order {reference} come, and *{to}* don pay for am. Taskiem no fit send {amount} from your wallet to their own, so send am back yourself, then mark the order refunded.",
+      "reviewed": false
+    },
+    "order.link.missing_back_note": {
+      "text": "{amount} for wetin no come dey come back to you.",
+      "reviewed": false
+    },
     "order.link.button_accept": {
       "text": "Accept",
       "reviewed": false,
@@ -8911,6 +9315,14 @@
     },
     "order.link.confirmed": {
       "text": "*{from}* confirm order {reference} wey you draft for dem. E don accept.",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay_title": {
+      "text": "{from} don confirm {reference}: dem go pay next",
+      "reviewed": false
+    },
+    "order.link.confirmed_to_pay": {
+      "text": "*{from}* don confirm order {reference}, wey you draft for dem. Prepare am once dem pay. Dem get till {by}.",
       "reviewed": false
     },
     "order.link.message_title": {
@@ -9087,6 +9499,18 @@
     },
     "bill.pay_refused": {
       "text": "{reference} no pay: {reason}",
+      "reviewed": false
+    },
+    "order.link.one_switch_title": {
+      "text": "One switch for all di orders",
+      "reviewed": false
+    },
+    "order.link.one_switch": {
+      "text": "You dey accept orders from *{who}* by themselves today. From {day}, one switch for Orders settings go do am for every business. On am make e continue like that.",
+      "reviewed": false
+    },
+    "order.link.one_switch_limit": {
+      "text": "Set limit for *{who}* too, or choose No limit, or their orders go wait for you.",
       "reviewed": false
     },
     "order.link.over_limit_note": {
@@ -10039,7 +10463,7 @@
       "context": "Draft, not reviewed: A list pasted in the chat where no line could be prepared; why follows"
     },
     "wa.pay.result.paid": {
-      "text": "We don pay {to} {amount}. Bank don receive am.",
+      "text": "We don pay {to} {amount}. E don enter.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was paid: who and how much"
     },

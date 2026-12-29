@@ -92,6 +92,7 @@ func (s *Server) waLinks(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
+	list = links.Connections(list)
 	if len(list) == 0 && len(sent) == 0 {
 		return c.say(ctx, s, c.t("link.none"))
 	}
@@ -401,7 +402,7 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 		if found, err = links.GetTx(ctx, tx, cl.Run); err != nil {
 			return err
 		}
-		if found.State != links.AskedUs {
+		if found.AsAsk().State != links.AskedUs {
 			return links.ErrState
 		}
 		other, err = links.AnswerTx(ctx, tx, cl.Run, answer, links.Actor{Type: "user", ID: p.UserID.String()})
@@ -420,7 +421,15 @@ func (s *Server) waLinkDecide(ctx context.Context, c *chat, tenant tenantRef, p 
 	if stopped {
 		s.tellLinksStopped(ctx, other)
 	}
+	if answer == links.Block && found.State == links.Active {
+		if err := s.settleBlocked(ctx, tenant.ID, cl.Run); err != nil {
+			s.Logger.Warn("links: the orders of a business blocked (the worker tries again)", "tenant", tenant.ID, "link", cl.Run, "err", err)
+		}
+	}
 	if answer == links.Accept {
+		if found.Begun && !found.Connected {
+			s.connectedSaid(ctx, cl.Run, tenant.ID, other)
+		}
 		// Each side sees the other's shop from now (business-chat-tools.md §2).
 		s.shopsDue(ctx, cl.Run, tenant.ID, other)
 	}

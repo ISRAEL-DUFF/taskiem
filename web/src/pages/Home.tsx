@@ -8,7 +8,7 @@ import { useOnboarding } from "../onboarding";
 import { Icon } from "../icons";
 import { CHECKLIST } from "../lib/onboarding";
 import { moneyToday, ordersToday, runWords, triggerWords } from "../lib/home";
-import type { Order } from "../lib/orders";
+import { waitsForOwner, type Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { greeting, shortWhen } from "../lib/time";
 import { areaOn } from "../lib/areas";
@@ -64,7 +64,7 @@ export function Home() {
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
   const money = orders.data ? moneyToday(orders.data.orders) : null;
   const counts = orders.data ? ordersToday(orders.data.orders) : null;
-  const waitingOrders = orders.data?.orders.filter((o) => o.status === "received" || o.status === "price_changed" || o.status === "refund_due") ?? [];
+  const waitingOrders = orders.data?.orders.filter(waitsForOwner) ?? [];
   const toMatch = unmatched.data?.payments ?? [];
   const needs = (approvals.data?.approvals.length ?? 0) + (toFill.data?.requests.length ?? 0) + waitingOrders.length + toMatch.length;
   const paymentsToday = day.data?.buckets?.reduce((n, b) => n + b.payments, 0) ?? 0;

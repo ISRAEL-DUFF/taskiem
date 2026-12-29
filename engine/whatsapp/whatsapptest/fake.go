@@ -32,7 +32,9 @@ type Sent struct {
 	// A list message: its button's words and rows.
 	ListButton string
 	List       []whatsapp.ListRow
-	Payloads   []string // template quick-reply payloads
+	// Link is a call-to-action button that opens a page.
+	Link     *whatsapp.LinkButton
+	Payloads []string // template quick-reply payloads
 	// URLParams are the suffixes sent for a template's dynamic url buttons
 	// (and the code of an authentication template's copy button).
 	URLParams []string
@@ -534,6 +536,8 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 					Version string `json:"flow_message_version"`
 					Token   string `json:"flow_token"`
 					Name    string `json:"flow_name"`
+					Display string `json:"display_text"`
+					URL     string `json:"url"`
 					CTA     string `json:"flow_cta"`
 					Action  string `json:"flow_action"`
 					Payload struct {
@@ -610,6 +614,14 @@ func (g *Graph) serve(w http.ResponseWriter, r *http.Request) {
 				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
 				return
 			}
+		}
+		if m.Interactive.Type == "cta_url" {
+			p := m.Interactive.Action.Parameters
+			if m.Interactive.Action.Name != "cta_url" || p.Display == "" || len([]rune(p.Display)) > 20 || !strings.HasPrefix(p.URL, "https://") {
+				refuse(w, http.StatusBadRequest, 131009, "Parameter value is not valid")
+				return
+			}
+			s.Link = &whatsapp.LinkButton{Title: p.Display, URL: p.URL}
 		}
 		if m.Interactive.Type == "flow" {
 			p := m.Interactive.Action.Parameters

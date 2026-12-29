@@ -2,7 +2,9 @@
 // §5, phase 3): ordering from their price list, the orders sent them, their
 // bills. Pure, so each is tested.
 
+import { ORDER_STEPS } from "./cardframe";
 import { priceAt } from "./deals";
+import { PAY_STEPS, orderToBePaid } from "./orderpay";
 import type { ItemLink, PriceItem } from "./pricelists";
 import type { Purchase } from "./purchases";
 import { formatPrice } from "./storefront";
@@ -119,13 +121,40 @@ export function quoteText(
 /** Where an order sent to a supplier is, on Placed, Accepted, On the way,
  * Delivered; a word for its state; and whether it waits on us. */
 export function purchaseState(
-  p: Pick<Purchase, "status" | "seller_status" | "cancel_asked_at">,
+  p: Pick<Purchase, "status" | "seller_status" | "cancel_asked_at" | "pay">,
+): {
+  word: string;
+  tone: "lime" | "warn" | "danger" | "plain";
+  step?: number;
+  /** The steps it runs on. */
+  steps: string[];
+  quote: boolean;
+} {
+  const steps = p.pay ? PAY_STEPS : ORDER_STEPS;
+  const s = stateOf(p);
+  // Paid right after they accept: Paid is a step of its own.
+  const paid = p.pay?.paid_at ? 1 : 0;
+  return {
+    ...s,
+    steps,
+    step: s.step === undefined || !p.pay ? s.step : s.step === 1 ? 1 + paid : s.step >= 2 ? s.step + 1 : s.step,
+  };
+}
+
+function stateOf(
+  p: Pick<Purchase, "status" | "seller_status" | "cancel_asked_at" | "pay">,
 ): {
   word: string;
   tone: "lime" | "warn" | "danger" | "plain";
   step?: number;
   quote: boolean;
 } {
+  if (p.pay?.refund && !p.pay.refund.missing)
+    return p.pay.refund.status === "sent"
+      ? { word: "Refunded", tone: "lime", quote: false }
+      : { word: "Cancelled", tone: "plain", quote: false };
+  if (p.pay?.unpaid) return { word: "Not paid in time", tone: "plain", quote: false };
+  if (orderToBePaid(p)) return { word: "To pay", tone: "warn", step: 1, quote: false };
   if (p.status === "cancelled" || p.seller_status === "cancelled")
     return { word: "Cancelled", tone: "danger", quote: false };
   if (p.seller_status === "declined")
@@ -143,9 +172,10 @@ export function purchaseState(
     case "changed":
       return { word: "They changed it", tone: "warn", step: 0, quote: false };
     case "accepted":
+    case "awaiting_payment":
     case "ready":
       return {
-        word: p.seller_status === "ready" ? "Ready" : "Accepted",
+        word: p.cancel_asked_at && p.pay ? "Cancel asked" : p.seller_status === "ready" ? "Ready" : p.pay?.paid_at ? "Paid" : "Accepted",
         tone: "lime",
         step: 1,
         quote: false,

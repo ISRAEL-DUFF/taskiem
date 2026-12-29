@@ -163,6 +163,7 @@ func TestOrderBatchLinked(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	buyer.must(200, "POST", "/v1/stock/setup", nil)
 	rice := buyer.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice", "quantity": 3, "unit": "bag", "cost_kobo": 4000000},
 		"Idempotency-Key", "r")["item"].(map[string]any)["id"].(string)

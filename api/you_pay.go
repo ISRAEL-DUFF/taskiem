@@ -621,6 +621,15 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 		return "dropped", nil
 	}
 	e := moneylog.WalletTransferIn(runtime.WalletTransferChannel, id, amount, name, account, &at)
+	// A cancelled order's money coming back from its seller.
+	var refund string
+	if err := s.tenantTx(ctx, payer, func(tx pgx.Tx) error {
+		var err error
+		refund, err = refundOfTransferTx(ctx, tx, payer, id)
+		return err
+	}); err != nil {
+		return "", err
+	}
 	// An order or invoice paid from a wallet on You: counted with its line.
 	pays, err := s.youPaysOnLine(ctx, payer, id)
 	if err != nil {
@@ -656,15 +665,34 @@ func (s *Server) walletTransferIn(ctx context.Context, payer uuid.UUID, name, ac
 			return err
 		}
 		entry, _, err := s.moneyLog().RecordTx(ctx, tx, *to, e)
-		if err != nil || pays == nil {
+		if err != nil {
 			return err
 		}
-		after, counted, err = s.youPaysCountTx(ctx, tx, *to, *pays, entry)
-		return err
+		if refund != "" {
+			return refundLineTx(ctx, tx, *to, entry, name, refund)
+		}
+		if pays == nil {
+			return nil
+		}
+		if after, counted, err = s.youPaysCountTx(ctx, tx, *to, *pays, entry); err != nil {
+			return err
+		}
+		if counted == "not_counted" && bill != nil {
+			// The order it pays was cancelled meanwhile: the money goes back
+			// by itself (link_pay_now.go).
+			back, err := links.LateMoneyTx(ctx, tx, *to, bill.Invoice, entry)
+			if back {
+				counted = "going_back"
+			}
+			return err
+		}
+		return nil
 	})
 	if err != nil {
 		return "", err
 	}
+	// More in the wallet: refunds waiting for it go.
+	s.retryRefunds(ctx, *to)
 	if after != nil {
 		if err := after(ctx); err != nil {
 			s.warn("you: an order or invoice paid from a wallet, after", "business", *to, "err", err)

@@ -158,6 +158,17 @@ func (c *Client) SendButtons(ctx context.Context, to, body string, buttons []But
 	return c.send(ctx, to, "interactive", map[string]any{"type": "button", "body": map[string]any{"text": clip(body, 1024)}, "action": map[string]any{"buttons": bs}})
 }
 
+// SendLink sends text with one button that opens a page (inside the window
+// only): WhatsApp's call-to-action button, which stands alone, with no
+// reply buttons beside it.
+func (c *Client) SendLink(ctx context.Context, to, body string, l LinkButton) (string, error) {
+	if !strings.HasPrefix(l.URL, "https://") {
+		return "", errors.New("whatsapp: a link button opens an https page")
+	}
+	return c.send(ctx, to, "interactive", map[string]any{"type": "cta_url", "body": map[string]any{"text": clip(body, 1024)},
+		"action": map[string]any{"name": "cta_url", "parameters": map[string]any{"display_text": clip(l.Title, 20), "url": l.URL}}})
+}
+
 // SendList sends text with a list of choices behind one button (inside
 // the window only): at most ten rows, the words clipped to WhatsApp's
 // limits.

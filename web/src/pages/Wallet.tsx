@@ -859,7 +859,8 @@ export function BusinessWalletPage() {
   const r = useLoad(() => get<ReceiveMoney>("/v1/settings/receive-money"), []);
   const on = !!r.data?.on;
   const balance = useLoad(() => (on ? get<Balance>("/v1/receive-money/balance") : Promise.resolve(undefined)), [on]);
-  const [adding, setAdding] = useState(false);
+  // ?add=1: straight to the account number (a refund waiting for money).
+  const [adding, setAdding] = useState(() => new URLSearchParams(window.location.search).get("add") === "1");
   const [bills, setBills] = useState<DOMRect>();
   const owner = !!me?.roles.includes("owner");
   const acct = r.data?.account;

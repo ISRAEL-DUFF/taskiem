@@ -74,6 +74,9 @@ class TkPine extends StatelessWidget {
 
   static const white = Color(0xFFFFFFFF);
 
+  /// The green as one colour (a small picture of the app).
+  static const ground = Color(0xFF0D4431);
+
   /// Words that wait on the green (a label, a date).
   static const soft = Color(0xFFB5CDBF);
 
@@ -187,7 +190,7 @@ final TextStyle tkGreenMoney = tkDisplay(size: 31, weight: 700, lineHeight: 1.15
 
 /// An amount in a list or on an item (a row's money, an order's total, a
 /// price): Inter as [tkGreenMoney], its digits of one width so a column of
-/// them lines up. The titles are Geologica's; money never is.
+/// them lines up. The titles are DM Sans's; money never is.
 TextStyle tkOpenAmount({required Color color, double size = 16, double weight = 600}) =>
     tkText(size: size, weight: weight, lineHeight: 1.35, color: color).copyWith(fontFeatures: const [FontFeature.tabularFigures(), FontFeature('cv11'), FontFeature('ss01')]);
 

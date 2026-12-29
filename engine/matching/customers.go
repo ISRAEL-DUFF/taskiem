@@ -135,8 +135,8 @@ func (m *Matcher) CountCustomer(ctx context.Context, tx pgx.Tx, tenant, entryID 
 			return err
 		}
 		part := min(left, x.DueKobo)
-		if part <= 0 {
-			return nil
+		if part <= 0 || x.PayBy != nil && left < x.DueKobo {
+			return nil // an order to be paid now is paid whole
 		}
 		id := entryID
 		k, err := m.countPart(ctx, tx, tenant, Part{Invoice: x.ID.String()}, invoicing.PaymentIn{AmountKobo: part, PaymentID: id.String(), EntryID: &id,
@@ -165,6 +165,20 @@ func (m *Matcher) CountCustomer(ctx context.Context, tx pgx.Tx, tenant, entryID 
 	linked := strings.HasPrefix(customer, "key:link:")
 	var token string
 	if linked {
+		// Its orders to be paid now are paid by the money naming them, or of
+		// just what one asks; else after what it owes, by money enough for
+		// them (business links, paynow.go).
+		now, err := m.Invoices.ToPayNowOf(ctx, tx, tenant, customer)
+		if err != nil {
+			return nil, err
+		}
+		if just := slices.IndexFunc(now, func(x invoicing.Invoice) bool { return x.DueKobo == c.AmountKobo }); just >= 0 {
+			if named, _ := namedInvoice(list, c.Note); named < 0 {
+				list = append([]invoicing.Invoice{now[just]}, list...)
+				now = slices.Delete(now, just, just+1)
+			}
+		}
+		list = append(list, now...)
 		var named int
 		if named, token = namedInvoice(list, c.Note); named < 0 && c.AmountKobo > 0 {
 			if err := tx.QueryRow(ctx, `SELECT COALESCE(taskiem_link_payout_token($1, $2), '')`, customer, c.AmountKobo).Scan(&token); err != nil {
@@ -273,7 +287,7 @@ func linkBuyer(customer string) (uuid.UUID, bool) {
 // link is found among the seller's own links, read whole, so no statement
 // of the seller's names the buyer outside the door.
 func pairPayout(ctx context.Context, tx pgx.Tx, customer, token string) error {
-	rows, err := tx.Query(ctx, `SELECT id, business FROM taskiem_links_of() WHERE state = 'active'`)
+	rows, err := tx.Query(ctx, `SELECT id, business FROM taskiem_links_of() WHERE state = 'active' AND begun`)
 	if err != nil {
 		return err
 	}

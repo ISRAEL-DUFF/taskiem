@@ -82,7 +82,8 @@ esac
 `)
 	// curl: the kit tarballs codeload would serve; everything else answers.
 	stub("curl", `for a in "$@"; do case $a in https://codeload.github.com/*) echo "kit ${a##*/}" >>"$CALLS"; cat "$KITS/${a##*/}.tgz"; exit 0 ;;
-  https://alerts.test/*) [ -z "${ALERTS_DOWN:-}" ] || exit 22; echo "alert $(tr -d '\n')" >>"$CALLS"; exit 0 ;; esac; done
+  https://alerts.test/*) [ -z "${ALERTS_DOWN:-}" ] || exit 22; echo "alert $(tr -d '\n')" >>"$CALLS"; exit 0 ;;
+  --mail-from) shift "$((++n))"; echo "mail-from $1" >>"$CALLS"; exit 0 ;; *) n=$((${n:-0} + 1)) ;; esac; done
 exit 0
 `)
 	// cosign: CI's signed statement of the channel a release was promoted
@@ -411,6 +412,23 @@ func TestVPSResendsAnAlertThatDidNotGoOut(t *testing.T) {
 	_, _ = v.run("", "check")
 	if got := v.alerts(); len(got) != 1 {
 		t.Errorf("the same problems alerted again: %q", got)
+	}
+}
+
+// TestVPSAlertEmailTakesASenderWithAName: the app accepts a sender written
+// with a name ("Taskiem <noreply@example.com>"), so the script must too:
+// MAIL FROM takes the bare address, and a mail server refuses the rest
+// (501), which left alerts unsent.
+func TestVPSAlertEmailTakesASenderWithAName(t *testing.T) {
+	for _, from := range []string{"Taskiem <noreply@example.com>", "noreply@example.com"} {
+		v := newVPS(t)
+		v.write(filepath.Join(v.dir, "etc", "vps.conf"), "ALERT_EMAIL='ops@example.com'\n")
+		v.write(filepath.Join(v.kit, "taskiem.env"), "TASKIEM_SMTP_URL='smtps://u:p@mail.example.com:465'\nTASKIEM_ALERT_FROM='"+from+"'\n")
+		v.write(filepath.Join(v.state, "update-failed"), "taskiem:broken\n")
+		out, _ := v.run("", "check")
+		if b, _ := os.ReadFile(v.log); !strings.Contains(string(b), "mail-from noreply@example.com\n") {
+			t.Errorf("sender %q: MAIL FROM is not the bare address: %s\n%s", from, b, out)
+		}
 	}
 }
 
@@ -829,5 +847,56 @@ wait_for_login db1_app 'postgres://db1_app:pw@db.example.com:5432/db1?sslmode=ve
 	}
 	if strings.Contains(strings.SplitN(string(b), "stdin=", 2)[0], "xb_secret") {
 		t.Errorf("the token is on curl's command line: %s", b)
+	}
+}
+
+// TestVPSSetupTakesTheNewestAfterAFailedInstall: a first setup that
+// stopped before Taskiem ran has its release in current already. Run
+// again, setup must not keep that release (v1.0.0 could not migrate, and
+// setup went on using it once v1.0.1 was out); on a server Taskiem runs
+// on, it keeps the one running.
+func TestVPSSetupTakesTheNewestAfterAFailedInstall(t *testing.T) {
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash is not installed")
+	}
+	script, err := filepath.Abs("vm/taskiem-vps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := t.TempDir()
+	// Setup's own lines, from the choice of release until it is set.
+	release := func() string {
+		t.Helper()
+		cmd := exec.Command("bash", "-c", `set -Eeuo pipefail
+IMAGE_REPO=taskiem
+test_mode() { false; }
+channel_digest() { echo newest; }
+verify_image() { echo "verified $1"; }
+set_image() { echo "set $1"; }
+source <(sed -n '/^running_release() /,/^}/p' "$0")
+source <(echo 'choose() {'; sed -n '/^  # The release: the channel/,/^  set_image /p' "$0"; echo '}')
+choose`, script)
+		cmd.Env = append(os.Environ(), "STATE="+state)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return string(out)
+	}
+	const newest = "verified taskiem@newest\nset taskiem@newest\n"
+	if got := release(); got != newest {
+		t.Errorf("a new server: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(state, "current"), []byte("taskiem@failed\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := release(); got != newest {
+		t.Errorf("after a setup that stopped: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(state, "bootstrapped"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := release(); got != "set taskiem@failed\n" {
+		t.Errorf("on a running server: %q", got)
 	}
 }

@@ -136,7 +136,7 @@ func (s *Invoices) IssueFor(ctx context.Context, tenant, invoice uuid.UUID, kind
 			return err
 		}
 		switch x.Status {
-		case "sent", "part_paid", "overdue":
+		case "sent", "part_paid", "overdue", "awaiting_payment":
 		default:
 			return fmt.Errorf("%w: invoice %s is %s", ErrState, x.Number, x.Status)
 		}
@@ -699,6 +699,15 @@ func (s *Invoices) Received(ctx context.Context, tenant, invoice uuid.UUID, r Re
 				return err
 			}
 			if kept {
+				refused = nil
+			}
+		}
+		if refused != nil && entry != nil && s.Late != nil {
+			back, err := s.Late(ctx, tx, tenant, invoice, *entry)
+			if err != nil {
+				return err
+			}
+			if back {
 				refused = nil
 			}
 		}

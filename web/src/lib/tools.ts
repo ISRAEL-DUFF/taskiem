@@ -13,7 +13,7 @@ import type { PriceList } from "./pricelists";
 import type { TradeOrder } from "./tradeorders";
 import type { Table } from "./tables";
 import type { Purchase } from "./purchases";
-import type { Bill } from "./bills";
+import { payByWords, type Bill } from "./bills";
 import { purchaseState } from "./buyer";
 import type { CustomerInvoice } from "./invoices";
 import {
@@ -484,7 +484,7 @@ TOOLS.push(
         name: b.reference,
         sub: `${b.supplier_name} · ${
           b.due_kobo > 0
-            ? `${formatPrice(b.due_kobo)} to pay${b.due_on ? ` · due ${day(b.due_on)}${atClock(b.due_time)}` : ""}`
+            ? `${formatPrice(b.due_kobo)} to pay${payByWords(b) ? ` · ${payByWords(b)}` : b.due_on ? ` · due ${day(b.due_on)}${atClock(b.due_time)}` : ""}`
             : formatPrice(b.amount_kobo)
         }`,
         pill:

@@ -132,7 +132,7 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 **Customers who owe you**
 | Action | Does | Opens | Shortcut |
 | --- | --- | --- | --- |
-| Who owes you | show | show | *who owes me* |
+| Debtors | show | show | *who owes me* |
 | Someone owes you | changes | questions | *Ada owes 5,000* |
 | Someone paid | changes | questions | *Ada paid 2,000 cash* |
 | Send a customer their balance | changes | questions | *send Ada her balance* |

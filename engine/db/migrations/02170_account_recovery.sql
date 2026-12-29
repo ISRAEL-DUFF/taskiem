@@ -295,7 +295,7 @@ END $$;
 
 -- Takes a number off an account whose person no longer has it, so that
 -- whoever has it now can use Taskiem. In no business and signed in nowhere,
--- the account waits 90 days for its owner, as in 01870.
+-- the account waits 90 days for its owner, as in 01902.
 CREATE FUNCTION taskiem_ops_number_release(p_user uuid, p_claim bytea)
 RETURNS TABLE (number text, email text, aside boolean) LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 #variable_conflict use_column

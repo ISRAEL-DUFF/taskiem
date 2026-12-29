@@ -25,6 +25,9 @@ import 'customer.dart' show phoneWords;
 import 'storefront_orders_page.dart' show groupedPhone;
 import 'attachments.dart' show PickedFile;
 import 'money_sheets.dart' show sheetFoot;
+import 'order_pay.dart' show OrderPayRows;
+import 'order_pay_words.dart' show payOf, paySteps;
+import 'trade_orders_page.dart' show sellerAsk;
 import 'words.dart';
 import 'pick_problem.dart';
 
@@ -38,6 +41,7 @@ const tradeStatusWords = {
   'changed': 'Changed',
   'proposed': 'Draft',
   'accepted': 'Accepted',
+  'awaiting_payment': 'Waiting for payment',
   'ready': 'Ready',
   'dispatched': 'On the way',
   'arrived': 'At the door',
@@ -47,7 +51,7 @@ const tradeStatusWords = {
 };
 
 /// Where an order is on Placed, Accepted, On the way, Delivered.
-const tradeStep = {'received': 0, 'changed': 0, 'proposed': 0, 'accepted': 1, 'ready': 1, 'dispatched': 2, 'arrived': 2, 'delivered': 3};
+const tradeStep = {'received': 0, 'changed': 0, 'proposed': 0, 'accepted': 1, 'awaiting_payment': 1, 'ready': 1, 'dispatched': 2, 'arrived': 2, 'delivered': 3};
 
 /// Where a delivery is on Offered, Accepted, Picked up, Arrived, Delivered.
 const deliveryStep = {'received': 0, 'accepted': 1, 'dispatched': 2, 'arrived': 3, 'delivered': 4};
@@ -122,8 +126,20 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
   /// the owner's OK, and nothing was accepted.
   String? _waits;
 
-  Map<String, dynamic> get _o => widget.order;
+  /// The order as read again after a step on its money here.
+  Map<String, dynamic>? _again;
+
+  Map<String, dynamic> get _o => _again ?? widget.order;
   String get _ref => _str(_o['order_reference']);
+
+  Future<void> _reread() async {
+    try {
+      final out = await widget.auth.transport.send('GET', '/v1/trade-orders/${Uri.encodeComponent(_str(_o['id']))}') as Map;
+      if (mounted) setState(() => _again = (out['order'] as Map).cast<String, dynamic>());
+    } on Object {
+      // As it was: read again when it is next opened.
+    }
+  }
 
   Future<void> _act(String step) async {
     if (step == 'decline' && !await askSure(context, title: 'Decline $_ref?', ok: 'Decline order', cancel: 'Keep it', danger: true, icon: 'b-bag')) return;
@@ -158,10 +174,15 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
     // and may still be declined.
     final open = widget.canEdit && (status == 'received' || status == 'changed');
     final accept = status == 'received';
-    final step = tradeStep[status];
+    // One paid right after we accept has Paid as a step of its own.
+    final pay = payOf(_o);
+    final step = switch (tradeStep[status]) {
+      final s? when pay != null && s > 0 => s == 1 && pay.paidAt == null ? 1 : s + 1,
+      final s => s,
+    };
     final note = _str(_o['note']);
     final ink = switch (status) {
-      'received' => look.orangeInk,
+      'received' || 'awaiting_payment' => look.orangeInk,
       'accepted' || 'ready' => look.tealInk,
       'dispatched' || 'arrived' || 'changed' => look.blueInk,
       'proposed' => look.violetInk,
@@ -184,7 +205,7 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                 children: [
                   if (step != null) ...[
                     const SizedBox(height: 16),
-                    TkSteps(steps: [for (final (i, s) in orderSteps.indexed) (label: s, when: '', done: i <= step)]),
+                    TkSteps(steps: [for (final (i, s) in (pay != null ? paySteps : orderSteps).indexed) (label: s, when: '', done: i <= step)]),
                   ],
                 ],
               ),
@@ -200,6 +221,8 @@ class _TradeOrderViewState extends State<_TradeOrderView> {
                 ],
                 total: naira(_int(_o['total_kobo'])),
               ),
+              if (OrderPayRows.has(_o, seller: true)) OrderPayRows(auth: widget.auth, order: _o, seller: true, onDone: _reread),
+              if (status == 'awaiting_payment') TkSheetWords(sellerAsk(_o)),
               if (note.isNotEmpty) TkListRow(title: '“$note”', titleLines: 6, icon: 'b-chat', chevron: false),
               if (_waits != null) Semantics(liveRegion: true, child: TkSheetWords(_waits!, loud: true)),
               if (_error != null) TkWrong(_error!),

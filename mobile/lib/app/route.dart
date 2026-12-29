@@ -3,7 +3,7 @@
 // belongs to, and the screen over it, if any.
 
 /// What opens over the tab.
-enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
+enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
 enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
@@ -111,6 +111,9 @@ YouRoute? _youRouteOf(String path) {
   return (name: uri.path, filters: filtersOf(uri.queryParameters['filters']));
 }
 
+/// A purchase route's id as the order's and the way to pay it opens with.
+({String id, String? pay}) purchaseRouteOf(String id) => id.endsWith('?pay=wallet') ? (id: id.substring(0, id.length - '?pay=wallet'.length), pay: 'wallet') : (id: id, pay: null);
+
 /// The tabs: Chats, Today, Wallet, Orders.
 const tabChats = 0, tabToday = 1, tabWallet = 2, tabOrders = 3;
 
@@ -206,8 +209,14 @@ AppRoute routeOf(String path) {
       'trade-orders' => RouteScreen.tradeOrder,
       _ => RouteScreen.storefrontOrder,
     };
+    // Pay from wallet, pressed on WhatsApp or Telegram: the order opens with
+    // the wallet's sheet (purchaseRouteOf reads it back).
+    if (screen == RouteScreen.purchase && uri.queryParameters['pay'] == 'wallet') return (tab: tab, screen: screen, id: '$id?pay=wallet');
     return (tab: tab, screen: screen, id: id);
   }
+  // Orders settings (the notice that one switch does it for every business,
+  // business-links §16.11), over Orders; one business's terms open there too.
+  if (p == '/orders/settings' || p.startsWith('/orders/settings/')) return (tab: tabOrders, screen: RouteScreen.ordersSettings, id: '');
   if (p.startsWith('/trade-orders') || p.startsWith('/storefront/orders') || p.startsWith('/purchases')) {
     return (tab: tabOrders, screen: RouteScreen.none, id: '');
   }

@@ -10,7 +10,7 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// 01890 goes down and up again: down puts back each function it replaced
+// 01904 goes down and up again: down puts back each function it replaced
 // word for word, and up leaves none asking whether any report is open.
 func TestTrustActionsMigration(t *testing.T) {
 	dsn := emptyDatabase(t)
@@ -49,12 +49,12 @@ func TestTrustActionsMigration(t *testing.T) {
 		}
 		return out
 	}
-	if _, err := p.UpTo(ctx, 1880); err != nil {
+	if _, err := p.UpTo(ctx, 1903); err != nil {
 		t.Fatal(err)
 	}
 	before := bodies()
 	for range 2 {
-		if _, err := p.UpTo(ctx, 1890); err != nil {
+		if _, err := p.UpTo(ctx, 1904); err != nil {
 			t.Fatal(err)
 		}
 		for name, body := range bodies() {
@@ -62,7 +62,7 @@ func TestTrustActionsMigration(t *testing.T) {
 				t.Errorf("%s still asks whether any report is open", name)
 			}
 		}
-		if _, err := p.DownTo(ctx, 1880); err != nil {
+		if _, err := p.DownTo(ctx, 1903); err != nil {
 			t.Fatal(err)
 		}
 		for name, body := range bodies() {

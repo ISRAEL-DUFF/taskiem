@@ -30,7 +30,9 @@ const orderKindsSQL = `o.kind IN ('order', 'chat', 'app', 'trade')`
 
 // AcceptedSQL is an order (o) that counts as a sale once decided.
 const AcceptedSQL = orderKindsSQL + `
-	AND o.status NOT IN ('declined', 'cancelled', 'expired', 'refunded', 'refund_due', 'proposed', 'changed', 'price_changed', 'received')`
+	AND o.status NOT IN ('declined', 'cancelled', 'expired', 'refunded', 'refund_due', 'proposed', 'changed', 'price_changed', 'received')
+	-- One a business agreed to and the other has not paid yet.
+	AND NOT (o.kind = 'trade' AND o.status = 'awaiting_payment')`
 
 // ByDay is a business's sales from one time to another, by Lagos day
 // (2006-01-02); a day with none is absent. The business's

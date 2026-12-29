@@ -695,6 +695,18 @@ jobs:
         run: |
           sed -i 's/ports: \["80:80", "443:443", "443:443\/udp"\]/ports: ["127.0.0.1:80:80", "127.0.0.1:443:443", "127.0.0.1:443:443\/udp"]/' deploy/vm/docker-compose.yml
           grep -qF '"127.0.0.1:443:443"' deploy/vm/docker-compose.yml
+      - name: The ports a server serves on are free
+        # Now and then something on GitHub's machine holds 443 (11 of 85
+        # runs in late December 2026), and Caddy could not start: wait for
+        # it, and say what it is. One on 127.0.0.2 is in nobody's way (above).
+        run: |
+          for i in $(seq 60); do
+            held=$(sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' | grep -v '127\.0\.0\.2:' || true)
+            [ -n "$held" ] || exit 0
+            echo "held ($i): $held"
+            sleep 2
+          done
+          echo "a port the install needs is still held"; exit 1
       - name: Install
         run: |
           # The runner's own address: Taskiem's containers reach Postgres as a server reaches its database host.
@@ -794,6 +806,7 @@ jobs:
           sudo ss -tuanp '( sport = :80 or sport = :443 )' || true
           sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports || true
           sudo docker ps -a --format '{{.Names}}\t{{.Status}}\t{{.Ports}}' || true
+          sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' || true
           sudo docker compose --project-directory /opt/taskiem logs --tail 200 || true
           sudo cat /var/lib/taskiem-vps/last-update.log || true
 

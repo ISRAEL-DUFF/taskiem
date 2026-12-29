@@ -13,7 +13,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout;
+import '../api/api.g.dart' show ItemMemory, PutItemLinkRequest, SellerCheckout, SellerCheckoutPay;
 import '../api/transport.dart';
 import '../app/phone.dart' show showPhone;
 import '../kit/filters.dart' show TkAnswers;
@@ -36,11 +36,13 @@ import 'chats.dart';
 import 'checkout_look.dart';
 import 'deal.dart' show dealKobo, offWords;
 import 'groups.dart' show pickOneOf;
+import 'meet.dart' show notTaking;
 import 'products_page.dart' show ProductPhoto;
 import 'shop.dart' show AreaOffNote, areaOffWords;
 import 'tags.dart' show unitPlural;
 import 'tools.dart' show categoryTag;
 import 'treat_line.dart';
+import 'order_pay.dart' show PayHowPick;
 import 'words.dart' show dayWords, naira;
 
 /// Where the sheet starts: an item in the bag, a past order's lines, a
@@ -117,6 +119,10 @@ class _OrderSheetState extends State<OrderSheet> {
   /// note, not a failure.
   bool _off = false;
   bool _pricesRead = false;
+
+  /// Not connected with them: the shop's prices, paid once accepted, with
+  /// no offer or quote; and whether they take no orders of ours now.
+  bool _connected = true, _closed = false;
   List<Map<String, dynamic>>? _links;
   List<Map<String, dynamic>>? _suppliers;
   Map<String, dynamic>? _last;
@@ -152,6 +158,11 @@ class _OrderSheetState extends State<OrderSheet> {
   // and an address typed for this order (null: the one saved).
   SellerCheckout? _checkout;
   bool _checkoutRead = false;
+
+  // How it is paid (order_pay.dart): right after they accept, or later where
+  // they give it; null, an order as they agree it.
+  SellerCheckoutPay? _pay;
+  bool _later = false;
   String? _way;
   String? _placeId;
   String? _zone;
@@ -245,6 +256,7 @@ class _OrderSheetState extends State<OrderSheet> {
     if (!mounted) return;
     setState(() {
       _checkoutRead = true;
+      _pay = c?.pay?.now == true ? c!.pay : null;
       if (c == null || !(c.pickup || c.delivery)) return;
       _checkout = c;
       _way = c.pickup ? 'pickup' : 'delivery';
@@ -327,6 +339,9 @@ class _OrderSheetState extends State<OrderSheet> {
       _prices = (data: _maps(r['suppliers']).firstOrNull, error: null);
       _pricesRead = true;
       _off = false;
+      _connected = r['connected'] != false;
+      _closed = r['closed'] == true;
+      if (!_connected) _offering = false;
     } on ApiError catch (e) {
       _prices = (data: null, error: e.message);
       _off = areaOffWords(e) != null;
@@ -459,17 +474,19 @@ class _OrderSheetState extends State<OrderSheet> {
       }
       final deal = _offering ? {'offer': true, 'total_kobo': offerKobo} : <String, Object?>{};
       final how = _howFields;
-      final what = '$lines|${_note.text.trim()}|$deal|$how';
+      final pay = _pay == null ? const <String, Object?>{} : {'pay': _pay!.later != null && _later ? 'later' : 'now'};
+      final what = '$lines|${_note.text.trim()}|$deal|$how|$pay';
       var order = _madeOrders[what];
       if (order == null) {
-        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how}) as Map<String, dynamic>;
+        final out = await _postOnce('/v1/supplier-prices/$_enc/order', 'order-$what', {'lines': lines, 'note': _note.text.trim(), ...deal, ...how, ...pay}) as Map<String, dynamic>;
         order = _madeOrders[what] = (out['purchase'] as Map).cast<String, dynamic>();
       }
       try {
         await _t.send('POST', '/v1/stock/purchases/${Uri.encodeComponent(order['id'] as String)}/send', body: const {});
       } on ApiError catch (e) {
         // Above the business's limit: drafted, for someone else to approve.
-        if (e.status == 409) {
+        // Any other refusal (they take no orders now) is said as it is.
+        if (e.status == 409 && e.body['code'] == 'second_approval') {
           _finish('${order['reference']} is drafted: it is above your limit, so someone else sends it');
           return;
         }
@@ -560,6 +577,8 @@ class _OrderSheetState extends State<OrderSheet> {
     final toStock = bag.lines.any((l) => _treatOf(l.item).how == 'stock');
     final stops = !loaded
         ? null
+        : _closed
+        ? '$notTaking.'
         : _stockOff && toStock
         ? 'Start keeping your stock on Taskiem to add to it.'
         : bag.lines.any((l) => !_treatOf(l.item).ready)
@@ -573,7 +592,7 @@ class _OrderSheetState extends State<OrderSheet> {
       title: _review ? 'Review your order' : (widget.browse ? '$_biz\'s shop' : 'Order from $_biz'),
       crumb: _review ? _biz : null,
       lead: _review ? null : ChatAvatar(name: _biz, size: 48, letterSize: 16),
-      sub: _review ? null : (storefront ? 'Their storefront prices · $updated' : 'Your prices · $updated'),
+      sub: _review ? null : ('${!_connected ? 'Shop prices' : storefront ? 'Their storefront prices' : 'Your prices'} · $updated'),
       onBack: !_review ? null : (widget.start?.review ?? false) ? () => Navigator.of(context).maybePop() : () => setState(() => _review = false),
       bareFooter: !_review,
       footer: widget.browse
@@ -589,7 +608,7 @@ class _OrderSheetState extends State<OrderSheet> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (stops != null) ...[TkQuiet(stops), const SizedBox(height: 12)],
-                if (canTrade && !_offering) TkCtaWords(cta: place, label: 'Ask for a quote', onTap: _busy ? null : () => _askQuote(bag)) else place,
+                if (canTrade && _connected && !_offering) TkCtaWords(cta: place, label: 'Ask for a quote', onTap: _busy ? null : () => _askQuote(bag)) else place,
               ],
             ),
       overlay: _done == null ? null : TkSavedTick(words: _done!),
@@ -808,9 +827,14 @@ class _OrderSheetState extends State<OrderSheet> {
           ),
           if (offered) Semantics(liveRegion: true, child: TkQuiet('${offWords(offerKobo, bag.total)} their price')),
         ],
-        tkOnLine(TkInWords(label: _offering ? 'Pay their price instead' : 'Make an offer', flush: true, onTap: _busy ? null : () => setState(() => _offering = !_offering))),
+        if (_connected) tkOnLine(TkInWords(label: _offering ? 'Pay their price instead' : 'Make an offer', flush: true, onTap: _busy ? null : () => setState(() => _offering = !_offering))),
         TkFormGroup(children: [TkKitField(label: 'A note for them (optional)', child: TkTextBox(controller: _note, hint: 'Deliver before Friday'))]),
-        TkQuiet(_checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.'),
+        if (_pay case final pay?)
+          PayHowPick(pay: pay, later: _later, onLater: _busy ? null : (v) => setState(() => _later = v), total: offered ? offerKobo : total, seller: _biz, delivery: _checkout == null)
+        else
+          TkQuiet(_checkout != null ? 'Payment as you agree in the chat. The invoice arrives here.' : 'Delivery and payment as you agree in the chat. The invoice arrives here.'),
+        if (!_connected && !widget.chats.conversations.any((c) => c.link == widget.link))
+          TkQuiet('$_biz sees your business’s name and this order. A chat with them opens.'),
         const TkOpenLine(dashed: true),
         Semantics(
           liveRegion: true,

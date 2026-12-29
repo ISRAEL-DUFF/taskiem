@@ -121,7 +121,7 @@ final _catalogue = {
         _payPerson,
       ],
     },
-    _topic('owe', 'Who owes you', 'customers', 'red', [('owe.list', 'Who owes you', 'Everyone, biggest first')]),
+    _topic('owe', 'Debtors', 'customers', 'red', [('owe.list', 'Debtors', 'Everyone, biggest first')]),
     _topic('staff', 'Staff and tasks', 'tasks', 'blue', [('staff.mine', 'Your tasks', 'What is on you today')]),
     _topic('auto', 'Automations', 'workflows', 'teal', [('auto.list', 'Your automations', 'What runs for you')]),
     _topic('account', 'Your account', 'you', 'violet', [('account.me', 'Your account', 'You and your business')]),

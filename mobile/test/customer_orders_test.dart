@@ -337,10 +337,10 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('nothing being worked on: the last confirmed, and Start an order', (t) async {
+  testWidgets('nothing being worked on: Start an order, a confirmed order not kept over the box', (t) async {
     final sent = await open(t, [_draft(status: 'confirmed', more: {'reference': 'OR-1', 'order_status': 'paid'})]);
-    expect(find.text('Order OR-1'), findsOneWidget);
-    expect(find.text('Paid'), findsOneWidget);
+    expect(find.text('Order OR-1'), findsNothing);
+    expect(find.text('Paid'), findsNothing);
     await t.tap(find.bySemanticsLabel('Start an order'));
     await settle(t);
     expect(sent.single, 'POST /v1/customer-chats/C1/orders {}');
@@ -534,6 +534,7 @@ void main() {
     await settle(t);
     expect(sent.last, 'POST /v1/order-drafts/OD1/tell {}');
     expect(find.text('Not sent to them: Outside the 24 hours'), findsNothing);
+    expect(find.text('Order OR-9'), findsNothing, reason: 'it reached them: the slip goes');
     await t.pump(const Duration(seconds: 5));
   });
 

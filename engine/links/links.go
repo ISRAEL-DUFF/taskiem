@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,9 @@ var (
 	// ErrStopped refuses a request from a business that may ask none for now:
 	// too many said no, or Taskiem stopped it (business_stops, 02230).
 	ErrStopped = errors.New("links: this business may not ask others for now")
+	// ErrClosed is a shop that takes no orders of ours now: closed, paused,
+	// or its business blocked us, which it never says.
+	ErrClosed = fmt.Errorf("%w: they are not taking orders right now", ErrState)
 	// ErrLimit refuses a message beyond the plan's messages per day.
 	ErrLimit = errors.New("links: over the plan's limit")
 	// ErrStorage says the other side's copy of a file could not be kept.
@@ -90,6 +94,23 @@ type Link struct {
 	RequestedAt time.Time  `json:"requested_at"`
 	ExpiresAt   time.Time  `json:"expires_at"`
 	AnsweredAt  *time.Time `json:"answered_at,omitempty"`
+	// Connected: both agreed to trade as records. False between two of whom
+	// one buys from the other at its shop's prices, without either having
+	// asked, or been told yes (§16.12): the conversation, orders and bills
+	// are the same, and special prices, offers, paying later and statements
+	// wait for the yes. (Lists of connections never need it: Connections.)
+	Connected bool `json:"-"`
+	// Connect is how an ask to connect stands between two not connected:
+	// Requested (we asked, as far as we know waiting), AskedUs, or "".
+	Connect string `json:"-"`
+	// Begun: something passed between them. A shop only looked at is
+	// nothing to its seller, and not in either's lists (ListTx).
+	Begun bool `json:"-"`
+	// closing: blocked with orders on their way between the two, which are
+	// finished all the same (reaches).
+	closing bool
+	// openedAt is when the buyer of two not connected last opened the shop.
+	openedAt *time.Time
 }
 
 // BlindRequest is a request sent by phone or address, kept on our side
@@ -164,21 +185,38 @@ func pgErr(err error) error {
 // ValidRole reports whether r is a role a requester may choose.
 func ValidRole(r string) bool { return r == RoleSupplier || r == RoleCustomer || r == RoleBoth }
 
-// ListTx is the business in scope's links and requests, its blind ones
-// included, those waiting for its answer first.
-func ListTx(ctx context.Context, tx pgx.Tx) ([]Link, []BlindRequest, error) {
-	rows, err := tx.Query(ctx, `SELECT id, business, name, COALESCE(slug, ''), state, role, asked_by_us, requested_at, expires_at, answered_at FROM taskiem_links_of()`)
+// everyTx is every link the business in scope has, a shop it only opened
+// (or that only opened its own) included: for what works on one link by
+// its id, and never to be shown.
+func everyTx(ctx context.Context, tx pgx.Tx) ([]Link, error) {
+	rows, err := tx.Query(ctx, `SELECT id, business, name, COALESCE(slug, ''), state, role, asked_by_us, requested_at, expires_at, answered_at, connected, connect, begun, closing, opened_at FROM taskiem_links_of()`)
 	if err != nil {
-		return nil, nil, pgErr(err)
+		return nil, pgErr(err)
 	}
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Link, error) {
 		var l Link
-		return l, r.Scan(&l.ID, &l.Business, &l.Name, &l.Slug, &l.State, &l.Role, &l.AskedByUs, &l.RequestedAt, &l.ExpiresAt, &l.AnsweredAt)
+		return l, r.Scan(&l.ID, &l.Business, &l.Name, &l.Slug, &l.State, &l.Role, &l.AskedByUs, &l.RequestedAt, &l.ExpiresAt, &l.AnsweredAt,
+			&l.Connected, &l.Connect, &l.Begun, &l.closing, &l.openedAt)
 	})
+	return out, pgErr(err)
+}
+
+// ListTx is the business in scope's links and requests, its blind ones
+// included, those waiting for its answer first. Two that trade without
+// being connected are in it once something passed between them, Connected
+// false; Connections reads them as the lists of connections do.
+func ListTx(ctx context.Context, tx pgx.Tx) ([]Link, []BlindRequest, error) {
+	out, err := everyTx(ctx, tx)
 	if err != nil {
-		return nil, nil, pgErr(err)
+		return nil, nil, err
 	}
-	rows, err = tx.Query(ctx, `SELECT id, kind, shown, role, created_at, expires_at FROM link_blind_requests
+	out = slices.DeleteFunc(out, func(l Link) bool { return l.State == Active && !l.Begun && l.Connect == "" })
+	for i := range out {
+		if out[i].State == Active && !out[i].Begun {
+			out[i] = out[i].AsAsk() // nothing between them yet but the ask
+		}
+	}
+	rows, err := tx.Query(ctx, `SELECT id, kind, shown, role, created_at, expires_at FROM link_blind_requests
 		WHERE cancelled_at IS NULL AND expires_at > now() ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, nil, err
@@ -196,9 +234,55 @@ func ListTx(ctx context.Context, tx pgx.Tx) ([]Link, []BlindRequest, error) {
 	return out, blind, err
 }
 
+// Connections is a business's links as its connections: those that said
+// yes, and the asks to connect, waiting on either side. Two that trade
+// without being connected show as their ask stands, or not at all: the
+// conversation says it (ConversationsTx).
+func Connections(list []Link) []Link {
+	out := make([]Link, 0, len(list))
+	for _, l := range list {
+		if !l.Connected && l.State != Blocked {
+			if l.Connect == "" {
+				continue
+			}
+			l = l.AsAsk()
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// AsAsk is a link between two not connected as its ask to connect: what a
+// request always was to each side.
+func (l Link) AsAsk() Link {
+	if !l.Connected && (l.State == Active || l.State == Ended) {
+		l.State, l.AskedByUs, l.AnsweredAt = l.Connect, l.Connect == Requested, nil
+		if l.State == "" {
+			l.State = None
+		}
+	}
+	return l
+}
+
+// ConnectedTx is GetTx for what needs a connection: special prices, an
+// offer, paying later, a statement.
+func ConnectedTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Link, error) {
+	l, err := GetTx(ctx, tx, id)
+	if err == nil && l.State == Active && !l.Connected {
+		err = notConnected(l)
+	}
+	return l, err
+}
+
+// notConnected refuses what only connected businesses do, between two that
+// trade without being connected.
+func notConnected(l Link) error {
+	return fmt.Errorf("%w: you are not connected with %s yet", ErrState, l.Name)
+}
+
 // GetTx is one link as the business in scope sees it.
 func GetTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Link, error) {
-	list, _, err := ListTx(ctx, tx)
+	list, err := everyTx(ctx, tx)
 	if err != nil {
 		return Link{}, err
 	}
@@ -405,6 +489,10 @@ func (e *OtherOffError) Error() string {
 // actionArea is the part of Taskiem a link action's document belongs to.
 func actionArea(action string) (areas.Area, bool) {
 	switch {
+	case action == "link.order.cancelled", action == "link.order.unpaid":
+		// An order still to be paid is called off (paynow.go) whatever the
+		// other side turned off since: else it could never end.
+		return "", false
 	case action == "link.prices":
 		// A supplier's prices are what the other side buys from: Linked
 		// businesses', not its stock's (it may keep no stock here).

@@ -57,7 +57,7 @@ final _catalogue = {
     _topic('products', 'Products', 'products', 'teal', [('products.list', 'Your products', 'What you sell')]),
     _topic('orders', 'Orders', 'orders', 'blue', [('orders.open', 'Open orders', 'Waiting for you')]),
     _topic('money', 'Money', 'money', 'lime', [('money.today', 'Money today', 'In and out')]),
-    _topic('owe', 'Who owes you', 'customers', 'red', [('owe.list', 'Who owes you', 'Everyone, biggest first')]),
+    _topic('owe', 'Debtors', 'customers', 'red', [('owe.list', 'Debtors', 'Everyone, biggest first')]),
     _topic('staff', 'Staff and tasks', 'tasks', 'blue', [('staff.mine', 'Your tasks', 'What is on you today')]),
     _topic('auto', 'Automations', 'workflows', 'teal', [('auto.list', 'Your automations', 'What runs for you')]),
     _topic('account', 'Your account', 'you', 'violet', [('account.me', 'Your account', 'You and your business')]),
@@ -80,6 +80,8 @@ void main() {
     ];
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
+    // A linked business's refund on its way by itself waits for nobody.
+    expect(ordersToday([{'status': 'refund_due', 'trade_pay': 'refund_due', 'created_at': '2026-11-11T08:00:00Z'}, {'status': 'refund_due', 'trade_pay': 'refund_short', 'created_at': '2026-11-11T08:00:00Z'}], _now), (count: 0, waiting: 1));
     expect(runWords('needs_reconciliation'), 'needs checking');
     expect(scheduleWords('0 9 * * 1-5'), 'Every weekday at 09:00');
     expect(scheduleWords('30 10 * * 5'), 'Every Friday at 10:30');
@@ -378,11 +380,11 @@ void main() {
     for (final name in ['Sales', 'Stock', 'More']) {
       expect(find.descendant(of: menu, matching: find.text(name)), findsOneWidget, reason: name);
     }
-    expect(find.descendant(of: menu, matching: find.text('Who owes you')), findsNothing, reason: 'behind More: four shortcuts (calm)');
+    expect(find.descendant(of: menu, matching: find.text('Debtors')), findsNothing, reason: 'behind More: four shortcuts (calm)');
     await t.ensureVisible(find.descendant(of: menu, matching: find.text('More')));
     await t.tap(find.descendant(of: menu, matching: find.text('More')));
     await t.pump();
-    expect(find.descendant(of: menu, matching: find.text('Who owes you')), findsOneWidget, reason: 'More shows the rest');
+    expect(find.descendant(of: menu, matching: find.text('Debtors')), findsOneWidget, reason: 'More shows the rest');
     await t.ensureVisible(find.descendant(of: menu, matching: find.text('Sales')));
     await t.pump();
     await t.tap(find.descendant(of: menu, matching: find.text('Sales')));

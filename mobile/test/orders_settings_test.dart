@@ -201,6 +201,14 @@ void main() {
     await looks(t, 'orders-settings');
   });
 
+  testWidgets('one place, accepting by itself: whose orders, and which of businesses still wait', (t) async {
+    await show(t, OrdersSettingsPage(auth: auth(_Server(auto: true))));
+    expect(find.text('Customers and businesses'), findsOneWidget);
+    expect(find.text(businessWaitsWords), findsOneWidget);
+    expect(find.text('Orders are accepted the moment they come in.'), findsOneWidget);
+    await looks(t, 'orders-settings-on');
+  });
+
   testWidgets('two places: the switches on each place’s page, saved at once with a toast', (t) async {
     final s = _Server(two: true, auto: true);
     await show(t, OrdersSettingsPage(auth: auth(s)));
@@ -220,7 +228,8 @@ void main() {
     await tap(t, find.bySemanticsLabel('Accept orders by itself'));
     expect(s.sent.last, 'PUT /v1/order-places/$_ikeja {"auto_accept":true}');
     expect(find.text('Auto-accept on'), findsOneWidget);
-    expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
+    expect(find.text('Customers and businesses'), findsOneWidget);
+    expect(find.text(businessWaitsWords), findsOneWidget);
     await tap(t, find.bySemanticsLabel('Show customers the usual wait'));
     expect(s.sent.last, 'PUT /v1/order-places/$_ikeja {"show_wait":true}');
     expect(find.text('Customers see how long it usually takes'), findsOneWidget);
@@ -228,7 +237,7 @@ void main() {
     s.refusePlace = true;
     await tap(t, find.bySemanticsLabel('Accept orders by itself'));
     expect(find.text('You can’t change this place.'), findsOneWidget);
-    expect(find.text('Every order is accepted the moment it comes in'), findsOneWidget);
+    expect(find.text('Customers and businesses'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
   });
 
@@ -394,7 +403,7 @@ void main() {
     expect(s.sent.single, 'PUT /v1/order-places/$_main {"auto_accept":true}');
     expect(find.text('You can’t change this place.'), findsOneWidget);
     expect(find.text('Every order waits for someone'), findsOneWidget);
-    expect(find.text('Every order is accepted the moment it comes in'), findsNothing);
+    expect(find.text('Customers and businesses'), findsNothing);
     expect(t.widget<TkSwitch>(find.byType(TkSwitch).first).on, isFalse);
   });
 

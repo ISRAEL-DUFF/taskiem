@@ -22,7 +22,7 @@ import '../app/openers.dart';
 import '../app/store.dart' show LocalStore, keepMediaBytes, keptMedia;
 import '../kit/filters.dart';
 import '../kit/kit.dart';
-import '../kit/forms.dart' show TkSwitch;
+import '../kit/forms.dart' show TkSwitch, errorWords;
 import '../kit/mobile.dart' show TkFormSheet, TkListRow, TkSection, TkSkeleton, tkPush;
 import '../kit/open.dart' show TkInWords, TkOpen, TkOpenLine;
 import '../kit/open_money.dart' show TkGoes, showTkOpenSheet, tkOnLine;
@@ -42,6 +42,7 @@ import 'chats.dart';
 import 'discover.dart' show DiscoverReportSheet, categoriesWords;
 import 'find_look.dart';
 import 'market.dart';
+import 'meet.dart';
 import 'shop.dart' show openShopOf;
 import 'words.dart';
 
@@ -1168,13 +1169,41 @@ Future<void> openLinkTool(BuildContext context, ChatsData d, LinkConversation co
   }
 }
 
+/// Whether this person may place orders with other businesses.
+bool mayOrder(ChatsData d) => d.auth.can('table.edit') && d.auth.can('storefront.manage');
+
+/// A business's shop opened to order from, connected with it or not
+/// (business-links.md §16.12), at [item] when one was tapped. Ordered: the
+/// chat with them, to open in Find a business's place; else null.
+Future<ExploreOpen?> orderFrom(BuildContext context, ChatsData d, {required String business, required String name, required Widget Function() face, String? item}) async {
+  final String link;
+  try {
+    link = (await d.api.openExploreShop(business: business)).link;
+  } on Object catch (e) {
+    if (context.mounted) showTkToast(context, errorWords(e), error: true);
+    return null;
+  }
+  if (!context.mounted) return null;
+  var sent = false;
+  await openShopOf(
+    context,
+    BusinessShop(chats: d, link: link, business: business, name: name, face: face, supplies: mayOrder(d), onSent: (_) => sent = true),
+    item: item,
+  );
+  if (!sent) return null;
+  await d.load();
+  final conv = d.conversations.where((x) => x.link == link).firstOrNull;
+  return conv == null ? null : (conv: conv, tool: null);
+}
+
 /// A business's page from Find a business (docs/spec/mobile-app-look.md,
 /// "A business's page"): the business page Discover opens (biz_page.dart),
 /// filled from its Explore card and `GET /v1/explore/{business}` (what its
-/// Discover listing shows the public). Its button follows our link with
-/// it, as the cards' do: Connect, then Requested with Withdraw, Message,
-/// or Accept with Not now. Their shop before linking opens their page on
-/// the web; once linked, the chat with them and their shop over it; Book
+/// Discover listing shows the public). One with a shop that takes our
+/// orders has Order, connected or not, and Connect among the round actions;
+/// else its button follows our link with it, as the cards' do: Connect,
+/// then Requested with Withdraw, Message, or Accept with Not now. Once
+/// linked, their shop is over the chat with them; Book
 /// (once linked) the chat and Book over it. The page closes with the chat
 /// to open ([ExploreOpen]); Find a business opens it in its place.
 class ExploreBizScreen extends StatefulWidget {
@@ -1269,6 +1298,33 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
     return a == 'accept' ? 'Linked with ${_card.name}' : 'Request declined';
   });
 
+  /// Their shop, ready to order, then the chat the order opened.
+  Future<void> _order() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final c = _card;
+    final out = await orderFrom(context, d, business: c.business, name: c.name, face: () => ChatAvatar(name: c.name, logo: c.logo ? _pictures.of(_logo(c)) : null, size: 40, letterSize: 15));
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (out != null) Navigator.of(context).pop<ExploreOpen>(out);
+  }
+
+  /// Connect beside Order: what it is for first, then asked.
+  Future<void> _connectToo() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final out = await askToConnect(context, d.auth.transport, business: _card.business, name: _card.name, buying: true);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (out == null) return;
+      _acted = true;
+      _asked = out.link;
+      _state = 'requested';
+    });
+    if (out != null) unawaited(d.load());
+  }
+
   /// The chat with them, opened in Find a business's place, then [tool]
   /// over it (their shop, Book).
   Future<void> _open({String? tool}) async {
@@ -1356,7 +1412,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
           under = Text('Not linked. An owner or admin can connect.', style: quiet);
         }
       case 'requested':
-        over = _Asked(name: c.name, onWithdraw: manage && pending != null && !_busy ? () => _withdraw(pending) : null, mayWithdraw: manage && pending != null);
+        over = _Asked(name: c.name, orders: c.takesOrders == true && mayOrder(d), onWithdraw: manage && pending != null && !_busy ? () => _withdraw(pending) : null, mayWithdraw: manage && pending != null);
       case 'message':
         button = Semantics(
           label: 'Message ${c.name}',
@@ -1384,6 +1440,19 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
         }
     }
     final hasShop = p?.hasShop ?? false;
+    // Its shop takes our orders without connecting first: Order is the
+    // button, and Connect one of the round actions.
+    final orders = !linked && c.takesOrders == true && mayOrder(d);
+    if (orders) {
+      if (offer == 'connect') button = under = null;
+      button ??= Semantics(
+        label: 'Order from ${c.name}',
+        button: true,
+        onTap: _busy ? null : () => unawaited(_order()),
+        excludeSemantics: true,
+        child: TkCta(label: 'Order', icon: 'b-bag', waits: false, onTap: _busy ? null : () => unawaited(_order())),
+      );
+    }
     return BizPageView(
       title: c.name,
       backLabel: 'Back to Find a business',
@@ -1394,11 +1463,14 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       under: under,
       over: over,
       actions: [
-        // Before linking, their page on the web to look around; once
-        // linked, their shop in our chat with them, ready to order.
+        // Before linking (it takes no orders, or this person may not place
+        // them), their page on the web to look around; once linked, their shop in our chat with them, ready to order.
+        if (orders && offer == 'connect' && manage) TkRoundAction(label: 'Connect', icon: 'b-plus', semantics: 'Connect with ${c.name}', onTap: _busy ? null : () => unawaited(_connectToo())),
+        // Their ask to link waits in the button's place: the shop here.
+        if (orders && offer == 'asked' && manage && incoming != null) TkRoundAction(label: 'Order', icon: 'b-bag', semantics: 'Order from ${c.name}', onTap: _busy ? null : () => unawaited(_order())),
         if (hasShop && linked)
           TkRoundAction(label: 'Their shop', icon: 'b-bag', semantics: 'Their shop: order from ${c.name}', onTap: () => unawaited(_open(tool: 'shop')))
-        else if (hasShop && shop.isNotEmpty)
+        else if (!orders && hasShop && shop.isNotEmpty)
           TkRoundAction(label: 'Their shop', icon: 'b-bag', semantics: 'Their shop: look at ${c.name}’s page', onTap: () => _visit(shop)),
         if ((p?.hasBook ?? false) && linked) TkRoundAction(label: 'Book', icon: 'b-calendar', semantics: 'Book with ${c.name}', onTap: () => unawaited(_open(tool: 'book'))),
         if (shop.isNotEmpty)
@@ -1411,7 +1483,7 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
       ],
       onMap: (p?.mapLink ?? '').isEmpty ? null : () => openOrSay(context, () => openInBrowser(Uri.parse(p!.mapLink!)), 'The map didn’t open. Try again.'),
       // Their page, when Their shop above does not open it.
-      onVisit: shop.isNotEmpty && !(hasShop && !linked) ? () => _visit(shop) : null,
+      onVisit: shop.isNotEmpty && (orders || !(hasShop && !linked)) ? () => _visit(shop) : null,
       onReport: p?.listed == true ? () => showTkOpenSheet<void>(context, (_) => DiscoverReportSheet(auth: d.auth, business: c.business, name: c.name)) : null,
     );
   }
@@ -1420,8 +1492,11 @@ class _ExploreBizScreenState extends State<ExploreBizScreen> {
 /// Asked already, in Connect's place: how it stands, and Withdraw for who
 /// may take it back.
 class _Asked extends StatelessWidget {
-  const _Asked({required this.name, required this.mayWithdraw, this.onWithdraw});
+  const _Asked({required this.name, required this.mayWithdraw, this.orders = false, this.onWithdraw});
   final String name;
+
+  /// We may order from them meanwhile.
+  final bool orders;
   final bool mayWithdraw;
 
   /// Null while busy.
@@ -1449,8 +1524,8 @@ class _Asked extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('You asked to link', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
-                      Text('They have not answered yet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
+                      Text(orders ? 'You asked to connect' : 'You asked to link', style: tkText(size: 16.5, weight: 550, lineHeight: 1.35, color: t.text)),
+                      Text(orders ? 'You can still order while you wait' : 'They have not answered yet', style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
                     ],
                   ),
                 ),

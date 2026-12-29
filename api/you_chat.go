@@ -101,7 +101,7 @@ func (s *Server) converseYou(ctx context.Context, c *chat, p *Principal) error {
 	if err := s.loadSession(ctx, c); err != nil {
 		return err
 	}
-	if yes, stale := staleYes(c.in.Reply, c.data.Ask); yes {
+	if yes, _, stale := staleYes(c.in.Reply, c.data.Ask); yes {
 		if stale || c.state == stateIdle {
 			if c.state == stateIdle {
 				return c.say(ctx, s, c.t("wa.yes_stale_none"))

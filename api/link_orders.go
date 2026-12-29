@@ -46,6 +46,7 @@ func (s *Server) linkOrderRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Put("/trade-orders/{id}/lines/{line}/item", s.setTradeLineItem)
 	r.With(s.need(PermLinkManage)).Get("/links/{id}/trade", s.getLinkTrade)
 	r.With(s.need(PermLinkManage), s.tenantWide).Put("/links/{id}/trade", s.putLinkTrade)
+	r.With(s.need(PermLinkManage)).Get("/pay-later", s.listPayLater) // link_pay_later.go
 	r.With(s.need(PermInvoiceRead)).Get("/links/{id}/statement", s.linkStatement)
 	r.With(manage, s.tenantWide).Put("/stock/suppliers/{id}/link", s.linkSupplier)
 	r.With(manage).Get("/stock/deliver-to", s.getDeliverTo)
@@ -83,6 +84,9 @@ func (s *Server) listTradeOrders(w http.ResponseWriter, r *http.Request) {
 		// One limited to places lists their places' orders (phase 7): an
 		// order to the business at another place is left out.
 		p := principalFrom(r.Context())
+		if err := links.FillWaitsTx(r.Context(), tx, p.TenantID, out.Orders); err != nil {
+			return err
+		}
 		mine, err := myPlacesTx(r.Context(), tx, p)
 		if err != nil || mine == nil || len(out.Orders) == 0 {
 			return err
@@ -124,6 +128,17 @@ func (s *Server) getTradeOrder(w http.ResponseWriter, r *http.Request) {
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if out.Order, err = links.GetOrderTx(r.Context(), tx, chi.URLParam(r, "id"), false); err != nil {
+			return err
+		}
+		if out.Order.Waits, err = links.WaitsTx(r.Context(), tx, principalFrom(r.Context()).TenantID, out.Order); err != nil {
+			return err
+		}
+		if err = links.FillLaterTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &out.Order); err != nil {
+			return err
+		}
+		if l, err := links.GetTx(r.Context(), tx, out.Order.LinkID); err == nil {
+			out.Order.Connected = &l.Connected
+		} else if !errors.Is(err, links.ErrNotFound) {
 			return err
 		}
 		if out.Order.Delivery != nil && s.Store != nil {
@@ -300,11 +315,18 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 	var decide string
 	became := false
 	var amended invoicing.Invoice
+	toPay := false
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if step == links.StepCancel || step == links.StepAgree || step == links.StepDelivered {
+			if err := links.LockPayInvoiceTx(ctx, tx, tenant, ref); err != nil {
+				return err
+			}
+		}
 		cur, err := links.GetOrderTx(ctx, tx, ref, true)
 		if err != nil {
 			return err
 		}
+		toPay = cur.Status == links.OrderToPay
 		if step == links.StepAccept {
 			// One order of a link is accepted at a time: a credit check
 			// made for another of its orders counts this one, or waits
@@ -318,20 +340,31 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 				return err
 			}
 		}
-		// Agreeing a short count of an order invoiced already takes what
-		// was billed and did not come off the invoice.
-		if step == links.StepAgree && cur.InvoiceID != nil && cur.ShortAgreedAt == nil && cur.ShortAt != nil && cur.ShortKobo() > 0 && s.Invoices != nil {
-			a, err := s.Invoices.Amend(ctx, tx, tenant, cur.InvoiceID.String(), invoicing.AmendmentIn{Kind: invoicing.AmendDiscount,
-				Description: "Not all came: " + cur.Reference, AmountKobo: cur.ShortKobo(), Reason: "Agreed with " + cur.BuyerName + "'s count of what came"}, actor)
-			if err != nil && !errors.Is(err, invoicing.ErrState) {
+		// What was billed and did not come, once the seller says fewer were
+		// delivered or agrees the buyer's count: of an order paid before it
+		// went it goes back; of any other it comes off what is still owed,
+		// and what was paid already goes back.
+		// Once: a count agreed already was counted then, or its invoice was
+		// raised for it.
+		paidNow := cur.Pay != nil && cur.Pay.PaidAt != nil
+		missing := func() error {
+			var err error
+			if o, err = links.GetOrderTx(ctx, tx, cur.ID.String(), false); err != nil {
 				return err
 			}
-			became, amended = a.Became, a.Invoice
+			if paidNow {
+				return links.MissingRefundsTx(ctx, tx, tenant, o)
+			}
+			amended, became, err = s.missingLaterTx(ctx, tx, tenant, o, actor)
+			return err
 		}
 		if o, decide, err = links.DecideTx(ctx, tx, tenant, cur.ID.String(), step, in, by); err != nil {
 			return err
 		}
 		if decide == "" {
+			if step == links.StepAgree && cur.ShortAgreedAt == nil {
+				return missing()
+			}
 			return nil
 		}
 		_, accepted, err := s.Orders.DecideTx(ctx, tx, tenant, o.OrderReference, decide, "", actor)
@@ -344,10 +377,25 @@ func (s *Server) sellerStep(ctx context.Context, tenant uuid.UUID, ref, step str
 		if accepted != nil {
 			return links.DueStockTx(ctx, tx, tenant, o.ID)
 		}
+		if step == links.StepDelivered {
+			return missing()
+		}
 		return nil
 	})
 	if err != nil {
 		return o, nil, err
+	}
+	if decide == links.DecideCancel && toPay {
+		// A payment of it waiting for someone's approval at the buyer's is
+		// for nothing now.
+		if _, err := s.withdrawPayment(ctx, o.Buyer, o.Purchase, "system:link-orders"); err != nil {
+			s.warn("links: withdrawing the payment of a cancelled order", "buyer", o.Buyer, "err", err)
+		}
+		if o.InvoiceID != nil {
+			if _, err := s.mirrorInvoice(ctx, tenant, *o.InvoiceID); err != nil {
+				s.warn("links: the bill of a cancelled order (the worker tries again)", "tenant", tenant, "err", err)
+			}
+		}
 	}
 	if became {
 		if err := s.Invoices.Paid(ctx, tenant, amended); err != nil {
@@ -412,8 +460,11 @@ func (s *Server) lowerLinkedStockLater(ctx context.Context, seller, id uuid.UUID
 // now (the worker would, in a few seconds), tells the buyer, and answers
 // the order as it now is.
 func (s *Server) mirrorLinkedOrder(ctx context.Context, seller, id uuid.UUID) links.Order {
+	s.billToPay(ctx, seller, id) // to be paid now: its bill is there as it is told accepted
 	var told *links.Told
-	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+	if err := s.closeBuyers(ctx, seller, id); err != nil {
+		s.Logger.Warn("links: the buyer's side of a cancelled order whose link ended (the worker tries again)", "tenant", seller, "err", err)
+	} else if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
 		var err error
 		told, err = links.MirrorOrderTx(ctx, tx, seller, id)
 		return err
@@ -468,83 +519,15 @@ func (s *Server) getLinkTrade(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	var out links.Trade
+	var out linkTradeOut
 	if err := s.tx(r, func(tx pgx.Tx) error {
-		if _, err := links.GetTx(r.Context(), tx, id); err != nil {
-			return err
-		}
-		out, err = links.TradeTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
+		out, err = linkTradeTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id)
 		return err
 	}); err != nil {
 		s.fail(w, r, orderErr(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
-}
-
-// putLinkTrade is PUT /v1/links/{id}/trade: how the business trades with
-// this linked business's orders: when it raises their invoice (accepted
-// or delivered), and whether it accepts them by themselves. A PUT changes
-// only what it names.
-func (s *Server) putLinkTrade(w http.ResponseWriter, r *http.Request) {
-	id, err := idParam(r)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	var in struct {
-		InvoiceAt  *string `json:"invoice_at"`
-		AutoAccept *bool   `json:"auto_accept"`
-		// Terms and the limit (L5): a number sets them, null clears them,
-		// absent leaves them.
-		TermsDays       json.RawMessage `json:"terms_days"`
-		CreditLimitKobo json.RawMessage `json:"credit_limit_kobo"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	p := principalFrom(r.Context())
-	var t links.Trade
-	if err := s.tx(r, func(tx pgx.Tx) error {
-		var err error
-		if t, err = links.TradeTx(r.Context(), tx, p.TenantID, id); err != nil {
-			return err
-		}
-		if in.InvoiceAt != nil {
-			t.InvoiceAt = *in.InvoiceAt
-		}
-		if in.AutoAccept != nil {
-			t.AutoAccept = *in.AutoAccept
-		}
-		if len(in.TermsDays) > 0 {
-			t.TermsDays = nil
-			if string(in.TermsDays) != "null" {
-				if err := json.Unmarshal(in.TermsDays, &t.TermsDays); err != nil {
-					return fmt.Errorf("%w: terms_days is a number of days", links.ErrInvalid)
-				}
-			}
-		}
-		if len(in.CreditLimitKobo) > 0 {
-			t.CreditLimitKobo = nil
-			if string(in.CreditLimitKobo) != "null" {
-				if err := json.Unmarshal(in.CreditLimitKobo, &t.CreditLimitKobo); err != nil {
-					return fmt.Errorf("%w: credit_limit_kobo is an amount in kobo", links.ErrInvalid)
-				}
-			}
-		}
-		if err := links.SetTradeTx(r.Context(), tx, p.TenantID, id, t, p.Actor()); err != nil {
-			return err
-		}
-		return auditTx(r, tx, "link.trade_settings", id.String(), map[string]any{"invoice_at": t.InvoiceAt, "auto_accept": t.AutoAccept,
-			"terms_days": t.TermsDays, "credit_limit_kobo": t.CreditLimitKobo})
-	}); err != nil {
-		s.fail(w, r, orderErr(err))
-		return
-	}
-	// The buyer sees its terms and limit (with its prices).
-	s.mirrorPrices(r.Context(), p.TenantID, []uuid.UUID{id})
-	writeJSON(w, http.StatusOK, t)
 }
 
 // linkSupplier is PUT /v1/stock/suppliers/{id}/link: the supplier is a
@@ -588,7 +571,10 @@ func (s *Server) purchaseAfter(w http.ResponseWriter, r *http.Request, id uuid.U
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		x, err = stock.PurchaseTx(r.Context(), tx, principalFrom(r.Context()).TenantID, id, false)
-		return err
+		if err != nil {
+			return err
+		}
+		return stock.WaysTx(r.Context(), tx, principalFrom(r.Context()).TenantID, &x)
 	}); err != nil {
 		s.purchaseFail(w, r, err)
 		return
@@ -606,6 +592,36 @@ func (s *Server) cancelLinkedPurchase(w http.ResponseWriter, r *http.Request, id
 	p := principalFrom(r.Context())
 	var how string
 	var told *links.Told
+	toPay := false
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		x, err := stock.PurchaseTx(r.Context(), tx, p.TenantID, id, false)
+		toPay = err == nil && x.SellerStatus != nil && *x.SellerStatus == links.OrderToPay
+		return err
+	}); err != nil {
+		s.purchaseFail(w, r, err)
+		return
+	}
+	if toPay {
+		// Accepted and not paid yet: cancelled at once on both sides.
+		audit := func(tx pgx.Tx) error {
+			return auditTx(r, tx, "purchase.cancel", id.String(), map[string]any{"purchase_id": id, "linked": true, "to_pay": true})
+		}
+		var told *links.Told
+		ended, err := s.closeEnded(r.Context(), p.TenantID, id, p.Actor(), audit)
+		if err == nil && !ended {
+			told, err = s.closeToPay(r.Context(), p.TenantID, id, false, actorOf(p), p.Actor(), audit)
+		}
+		if errors.Is(err, links.ErrPaying) {
+			err = fmt.Errorf("%w: your payment for this order is on its way. Once it is paid you can ask to cancel, and the money comes back", errConflict)
+		}
+		if err != nil {
+			s.fail(w, r, orderErr(err))
+			return
+		}
+		s.tellOrder(r.Context(), told, links.StepIn{})
+		s.purchaseAfter(w, r, id, map[string]any{"cancel": links.CancelDone})
+		return
+	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(r.Context(), tx, p.TenantID, id, true)
 		if err != nil {
@@ -763,6 +779,10 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 		case "order":
 			err = s.writeLinkedOrder(ctx, d.Tenant, d.ID)
 		case "mirror":
+			s.billToPay(ctx, d.Tenant, d.ID)
+			if err = s.closeBuyers(ctx, d.Tenant, d.ID); err != nil {
+				break
+			}
 			err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{d.Tenant}, func(tx pgx.Tx) error {
 				told, err := links.MirrorOrderTx(ctx, tx, d.Tenant, d.ID)
 				if err == nil {
@@ -786,6 +806,16 @@ func (s *Server) LinkOrdersTick(ctx context.Context) (int, error) {
 			err = s.lowerLinkedStockLater(ctx, d.Tenant, d.ID)
 		case "adjust":
 			err = s.adjustShort(ctx, d.Tenant, d.ID)
+		case "unpaid":
+			err = s.closeUnpaid(ctx, d.Tenant, d.ID)
+		case "refund":
+			err = s.sendOrderRefund(ctx, d.Tenant, d.ID)
+		case "accept":
+			err = s.acceptWaiting(ctx, d.Tenant, d.ID)
+		case "blocked":
+			err = s.settleBlocked(ctx, d.Tenant, d.ID)
+		case "switch":
+			err = s.tellOneSwitch(ctx, d.Tenant)
 		}
 		if err != nil {
 			s.Logger.Warn("links: linked-order work", "kind", d.Kind, "tenant", d.Tenant, "id", d.ID, "err", err)
@@ -813,8 +843,30 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 	// In the seller's own scope: its lines matched to its items (and its
 	// prices); accepted by itself where it set that for the link; and its
 	// order workflow started, as for any order.
+	s.orderArrived(ctx, told, s.matchTradeItems(ctx, told.Tenant, told.Order))
+	return nil
+}
+
+// readTradeOrder is a seller's order, in its scope; nil when it cannot be
+// read.
+func (s *Server) readTradeOrder(ctx context.Context, seller, id uuid.UUID) *links.Order {
+	var o links.Order
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		var err error
+		o, err = links.GetOrderTx(ctx, tx, id.String(), false)
+		return err
+	}); err != nil {
+		s.Logger.Warn("links: reading an order", "tenant", seller, "err", err)
+		return nil
+	}
+	return &o
+}
+
+// orderArrived is what a new order at the seller comes to: weighed against
+// the buyer's limit, accepted by itself where that is set, its workflow
+// started, and the seller's people told. o is nil when it could not be read.
+func (s *Server) orderArrived(ctx context.Context, told *links.Told, o *links.Order) {
 	seller := told.Tenant
-	o := s.matchTradeItems(ctx, seller, told.Order)
 	// Over the buyer's credit limit (L5), it waits: flagged, not accepted
 	// by itself. A check that could not be made is not a pass: the order
 	// waits for a person, and says so.
@@ -828,34 +880,25 @@ func (s *Server) writeLinkedOrder(ctx context.Context, buyer, id uuid.UUID) erro
 			s.creditUnchecked(ctx, seller, *o)
 		}
 	}
-	// Accepted by itself only when the seller's side priced every line
-	// (its list, its catalogue), never a line priced by the buyer alone;
-	// at another price than the buyer proposed, it is the seller's change
-	// instead, for the buyer to accept.
-	if o != nil && checked && !credit.Over && o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) {
-		by := links.Actor{Type: "system", ID: "link-orders"}
-		if links.AsProposed(o.Lines) {
-			if err := s.acceptWithinCredit(ctx, seller, *o); err == nil {
-				told.Event = "auto_accepted"
-			} else {
-				s.Logger.Warn("links: accepting an order by itself", "tenant", seller, "err", err)
-			}
-		} else if _, _, err := s.sellerStep(ctx, seller, o.ID.String(), links.StepChange, links.StepIn{Lines: o.Lines, Note: "Our prices"}, by,
-			"system:link-orders", nil); err == nil {
-			told.Event = "auto_changed"
-		} else {
-			s.Logger.Warn("links: changing an order to our prices by itself", "tenant", seller, "err", err)
+	if o != nil && checked && !credit.Over {
+		if event := s.acceptByItself(ctx, seller, *o); event != "" {
+			told.Event = event
 		}
 	}
 	note := ""
 	if o != nil {
-		note = linesWords(o.Lines, s.sizeParents(ctx, seller)) + ", " + storefront.FormatNaira(linesKobo(o.Lines))
+		note = s.orderNews(ctx, seller, *o)
 		if err := s.Orders.StartTrade(ctx, seller, o.OrderReference); err != nil {
 			s.Logger.Warn("links: starting the order workflow", "tenant", seller, "err", err)
 		}
 	}
 	s.tellOrder(ctx, told, links.StepIn{Note: note})
-	return nil
+}
+
+// orderNews is an order's items and what they come to, as the seller is
+// told of it.
+func (s *Server) orderNews(ctx context.Context, seller uuid.UUID, o links.Order) string {
+	return linesWords(o.Lines, s.sizeParents(ctx, seller)) + ", " + storefront.FormatNaira(linesKobo(o.Lines))
 }
 
 func linesKobo(lines []links.OrderLine) int64 {
@@ -1005,15 +1048,19 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 		if len([]rune(name)) > 120 {
 			name = string([]rune(name)[:120])
 		}
-		x, err := s.Invoices.CreateOnce(ctx, tx, seller, "link-order:"+o.ID.String(), invoicing.Draft{
-			Customer: invoicing.Customer{Name: name, Key: links.KeyPrefix + o.Buyer.String()},
-			Lines:    lines, Note: "For order " + o.Reference + ".",
-		}, "system:link-orders")
+		d := invoicing.Draft{Customer: invoicing.Customer{Name: name, Key: links.KeyPrefix + o.Buyer.String()},
+			Lines: lines, Note: "For order " + o.Reference + "."}
+		if o.Status == links.OrderToPay && o.Pay != nil {
+			// To be paid now: whole, by its day, never a debt.
+			parts := false
+			d.PayBy, d.AllowPartPayments = o.Pay.By, &parts
+		}
+		x, err := s.Invoices.CreateOnce(ctx, tx, seller, "link-order:"+o.ID.String(), d, "system:link-orders")
 		if err != nil {
 			return err
 		}
 		invoice = &x.ID
-		return links.NoteInvoiceTx(ctx, tx, o.ID, x.ID)
+		return links.NoteInvoiceTx(ctx, tx, o, x.ID)
 	})
 	if err != nil || invoice == nil {
 		return err
@@ -1021,9 +1068,31 @@ func (s *Server) raiseOrderInvoice(ctx context.Context, seller, id uuid.UUID) er
 	if _, err := s.Invoices.Send(ctx, seller, invoice.String(), "system:link-orders", "link-order:"+id.String()); err != nil && !errors.Is(err, invoicing.ErrState) {
 		return err
 	}
-	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
-		return links.SetInvoiceTx(ctx, tx, seller, id, *invoice)
-	})
+	// Fewer came than it charged, said before it was sent: that comes off now.
+	var less invoicing.Invoice
+	became := false
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		if err := links.SetInvoiceTx(ctx, tx, seller, id, *invoice); err != nil {
+			return err
+		}
+		if err := links.LockPayInvoiceTx(ctx, tx, seller, id.String()); err != nil {
+			return err
+		}
+		o, err := links.GetOrderTx(ctx, tx, id.String(), true)
+		if err != nil || o.Pay != nil {
+			return err
+		}
+		less, became, err = s.missingLaterTx(ctx, tx, seller, o, "system:link-orders")
+		return err
+	}); err != nil {
+		return err
+	}
+	if became {
+		if err := s.Invoices.Paid(ctx, seller, less); err != nil {
+			s.Logger.Warn("links: an invoice paid as what did not come was taken off it", "err", err)
+		}
+	}
+	return nil
 }
 
 // alertOrderInvoice is the alert when a linked order's invoice could not
@@ -1113,15 +1182,31 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 		}
 		// The seller's counter to an offer (phase 7) is told as a deal.
 		words := "order.link." + told.Event
+		// To be paid now: its payment's own words, and the other side told
+		// too where it is news to both (link_pay_now.go).
+		pay := s.payNowTold(ctx, told)
+		words = pay.words(told.Event, words)
 		if told.Event == "change" {
 			if deal, ok := s.sellerCounterNote(ctx, told); ok {
 				words, note = "order.link.seller_countered", deal
 			}
 		}
+		if words == "order.link.to_pay" {
+			s.tellToPay(ctx, told, pay, link, sent) // chat_order_pay.go
+			return
+		}
 		s.tellHoldersSent(ctx, told.Tenant, perms, "order:"+told.Reference+":"+told.Event, link, func(l lang.Tag) (string, string) {
-			return tr(l, words+"_title", "from", told.From, "reference", told.Reference),
-				strings.TrimSpace(tr(l, words, "from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", whatsapp.SafeText(note)))
+			n := whatsapp.SafeText(note)
+			if told.Event == "ordered" && pay != nil {
+				n = strings.TrimSpace(n + ". " + tr(l, "order.link.pays_now_note"))
+			}
+			body := strings.TrimSpace(tr(l, words, pay.args(l, "from", whatsapp.SafeText(told.From), "reference", told.Reference, "note", n)...))
+			if pay.missingBack(told.Event) {
+				body += " " + tr(l, "order.link.missing_back_note", pay.args(l)...)
+			}
+			return tr(l, pay.title(words), pay.args(l, "from", told.From, "reference", told.Reference)...), body
 		}, func(l lang.Tag) []whatsapp.Button { return orderButtons(l, told) }, sent)
+		s.tellPayNowOther(ctx, told, pay)
 	})
 }
 
@@ -1155,16 +1240,18 @@ func orderButtons(l lang.Tag, t links.Told) []whatsapp.Button {
 func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error {
 	step, idText, _ := strings.Cut(strings.TrimPrefix(reply, orderPrefix), ":")
 	id, err := uuid.Parse(idText)
-	if err != nil || !slices.Contains([]string{links.StepAccept, links.StepDecline, "all_came", "accept_change"}, step) {
+	if err != nil || !slices.Contains([]string{links.StepAccept, links.StepDecline, "all_came", "accept_change", payByTransfer, payFromWallet}, step) {
 		return c.say(ctx, s, c.t("order.link.gone"))
 	}
 	tenants := append([]tenantRef{c.tenant}, slices.DeleteFunc(slices.Clone(c.tenants), func(t tenantRef) bool { return t.ID == c.tenant.ID })...)
 	for _, t := range tenants {
 		var ref string
+		var bought stock.Purchase
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.ID}, func(tx pgx.Tx) error {
-			if step == "all_came" || step == "accept_change" {
-				x, err := stock.PurchaseTx(ctx, tx, t.ID, id, false)
-				ref = x.Reference
+			if step != links.StepAccept && step != links.StepDecline {
+				var err error
+				bought, err = stock.PurchaseTx(ctx, tx, t.ID, id, false)
+				ref = bought.Reference
 				return err
 			}
 			o, err := links.GetOrderTx(ctx, tx, id.String(), false)
@@ -1174,6 +1261,9 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 			continue
 		} else if err != nil {
 			return err
+		}
+		if step == payByTransfer || step == payFromWallet {
+			return s.waOrderPayPress(ctx, c, t, step, bought) // chat_order_pay.go
 		}
 		perm := PermOrders
 		switch step {
@@ -1239,7 +1329,7 @@ func (s *Server) waOrderPress(ctx context.Context, c *chat, reply string) error 
 // buyer).
 func sellerTold(event string) bool {
 	switch event {
-	case "ordered", "auto_accepted", "auto_changed", "cancelled_by_buyer", "cancel_asked", "change_accepted", "received", "short", "confirmed", "offered", "countered":
+	case "ordered", "auto_accepted", "auto_changed", "cancelled_by_buyer", "cancelled_to_pay", "unpaid", "cancel_asked", "change_accepted", "received", "short", "confirmed", "offered", "countered":
 		return true
 	}
 	return false
@@ -1587,8 +1677,9 @@ func (s *Server) placeTradeOrder(w http.ResponseWriter, r *http.Request) {
 // treated (what a business buys §6): lines, in order, each a treatment
 // (null: as remembered or suggested), or items, in order, each one of our
 // items whose stock the line adds to; neither: every line as it is. A
-// line we had no memory of is remembered as confirmed. It is then
-// accepted on both sides.
+// line we had no memory of is remembered as confirmed. pay is how it is
+// paid, now or later: confirmed to be paid now it waits for its payment,
+// later it is accepted on both sides (links.ConfirmProposedTx).
 func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 	if !s.purchasesReady(w) {
 		return
@@ -1601,6 +1692,8 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Items []string            `json:"items"`
 		Lines []*stock.LineChoice `json:"lines"`
+		// Pay is now or later; unsaid, as any order nobody said it of.
+		Pay string `json:"pay"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -1646,14 +1739,20 @@ func (s *Server) confirmProposed(w http.ResponseWriter, r *http.Request) {
 				choices[i] = &stock.LineChoice{Treatment: l.Treatment, StockItemID: l.StockItemID, Uses: l.Uses, LabelID: x.Lines[i].LabelID}
 			}
 		}
-		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, choices, p.Actor(), actorOf(p))
+		told, err = links.ConfirmProposedTx(r.Context(), tx, s.Vault, p.TenantID, id, choices, in.Pay, p.Actor(), actorOf(p))
 		return err
 	}); err != nil {
 		s.purchaseOrOrderFail(w, r, err)
 		return
 	}
-	s.acceptedByBuyer(r.Context(), told)
-	s.tellOrder(r.Context(), told, links.StepIn{})
+	if told.Event == "ordered" {
+		// Neither paid now nor within a limit: the seller answers it, as an
+		// order we placed ourselves.
+		s.orderArrived(r.Context(), told, s.readTradeOrder(r.Context(), told.Tenant, told.Order))
+	} else {
+		s.acceptedByBuyer(r.Context(), told)
+		s.tellOrder(r.Context(), told, links.StepIn{})
+	}
 	s.diaryChange(r.Context(), p, buyerStepWords("confirm", x.Reference, x.Supplier, x.TotalKobo))
 	s.purchaseAfter(w, r, id, nil)
 }

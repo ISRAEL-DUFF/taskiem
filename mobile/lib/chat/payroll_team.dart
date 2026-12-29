@@ -19,6 +19,7 @@ import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../kit/forms.dart' show TkSwitchRow, errorWords, nairaKobo;
+import '../kit/kit.dart' show TkAppLook;
 import '../kit/list.dart' show TkEmpty;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
@@ -963,6 +964,50 @@ class _PayrollTeamPageState extends State<_TeamOpen> {
   }
 }
 
+/// The new account a held change asks for, and who asked, a line each.
+Widget _changeFacts(PayrollBankChange c) => TkFactLines([
+  (words: 'New account name', note: '', end: c.accountName),
+  (words: 'Bank', note: '', end: c.bank),
+  (words: 'Account', note: '', end: masked(c.last4)),
+  switch (payrollViaWords(c.via, c.askedBy)) {
+    final w when w.startsWith('Asked by ') => (words: 'Asked by', note: '', end: w.substring(9)),
+    final w => (words: 'Asked', note: '', end: w.replaceFirst('Asked ', '')),
+  },
+]);
+
+/// A held change as one who can’t approve it sees it: the whole of the new
+/// account, and whom it waits for.
+class PayrollHeldChangeSheet extends StatelessWidget {
+  const PayrollHeldChangeSheet({super.key, required this.change});
+  final PayrollBankChange change;
+
+  @override
+  Widget build(BuildContext context) {
+    final look = TkLook.of(context);
+    final name = change.employee ?? 'Someone';
+    // Nothing to do here, so no button: the × or a pull down closes it.
+    return TkAppLook(
+      child: TkSheet(
+        fit: true,
+        lead: TkFace(tkInitials(name), size: 56, name: name),
+        title: 'New salary account',
+        sub: name,
+        body: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+          children: [
+            _changeFacts(change),
+            const SizedBox(height: 12),
+            const TkOpenLine(dashed: true),
+            const SizedBox(height: 12),
+            TkCallout(leading: TkSquare('b-clock', color: look.teal), title: 'Waiting for an approver', sub: 'They’re still paid into their current account until it’s approved.', subLines: 3, color: look.teal),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Approve a held change with the code Payrolla sends the approver. It
 /// gives back what was said, or 'reject' to send it back instead.
 class PayrollApproveSheet extends StatefulWidget {
@@ -1040,15 +1085,7 @@ class _PayrollApproveSheetState extends State<PayrollApproveSheet> with TkSendin
       third: asks ? null : 'Reject',
       onThird: wait ? null : reject,
       children: [
-        TkFactLines([
-          (words: 'New account name', note: '', end: c.accountName),
-          (words: 'Bank', note: '', end: c.bank),
-          (words: 'Account', note: '', end: masked(c.last4)),
-          switch (payrollViaWords(c.via, c.askedBy)) {
-            final w when w.startsWith('Asked by ') => (words: 'Asked by', note: '', end: w.substring(9)),
-            final w => (words: 'Asked', note: '', end: w.replaceFirst('Asked ', '')),
-          },
-        ]),
+        _changeFacts(c),
         const TkOpenLine(dashed: true),
         if (c.mine && c.onlyApprover == true)
           TkCallout(leading: TkSquare('b-person', color: TkLook.of(context).teal), title: 'You asked for this', sub: 'You’re the only approver, so you can approve it yourself.', subLines: 3, color: TkLook.of(context).teal),
@@ -1113,6 +1150,8 @@ class _PayrollRejectSheetState extends State<PayrollRejectSheet> with TkSending 
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
       children: [
+        _changeFacts(c),
+        const TkOpenLine(dashed: true),
         if (c.mine && c.onlyApprover != true)
           TkCallout(leading: TkSquare('b-person', color: look.teal), title: 'You asked for this, so someone else must approve it.', sub: 'You can still take it back here.', subLines: 3, color: look.teal),
         tkOnLine(TkKitField(label: 'Why, in a few words', child: TkTextBox(key: const ValueKey('payroll-reject-note'), controller: _note, max: 300, lines: 2))),
@@ -1221,13 +1260,16 @@ class _PayrollChangesPageState extends State<_ChangesOpen> {
                 TkListRow(
                   title: c.employee ?? 'Someone',
                   letters: c.employee ?? '?',
-                  sub: '${c.accountName}\n${c.bank} ${masked(c.last4)}\n${payrollViaWords(c.via, c.askedBy)}',
-                  subLines: 6,
-                  titleLines: 2,
-                  status: c.mine ? 'You asked' : null,
+                  // The bank's name for it is on the sheet it opens.
+                  two: TkTwoLines(
+                    line: [
+                      '${c.bank} ${masked(c.last4)}',
+                      if (c.mine) 'You asked' else switch (c.via) { 'in_taskiem' => (c.askedBy ?? '').isEmpty ? 'In Taskiem' : 'By ${c.askedBy}', 'by_employee' => 'By them', _ => 'In Payrolla' },
+                    ].join(' · '),
+                  ),
                   trailing: approve && (!c.mine || c.onlyApprover == true) ? TkInWords(label: 'Decide', semantics: 'Decide ${c.employee ?? 'this'}’s account change', size: 15, onTap: () => unawaited(_act(c))) : null,
                   semanticsLabel: '${c.employee}: ${c.accountName}, ${c.bank} ${masked(c.last4)}, ${payrollViaWords(c.via, c.askedBy)}${c.mine ? ', you asked' : ''}',
-                  onTap: approve ? () => unawaited(_act(c)) : null,
+                  onTap: () => unawaited(approve ? _act(c) : showTkOpenSheet<void>(context, (_) => PayrollHeldChangeSheet(change: c))),
                 ),
             ],
           ),
