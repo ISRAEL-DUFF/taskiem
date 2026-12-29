@@ -270,7 +270,7 @@ func TestAnOwnerAloneGetsTheLink(t *testing.T) {
 	link(ada.must(201, "POST", "/v1/ops/requests", map[string]any{"kind": "staff.invite", "target": "chidi@taskiem.test", "reason": "x", "detail": sup,
 		"step_up": ada.stepUp(ak, "ops.request.ask", "staff.invite/chidi@taskiem.test")}))
 	id := id2(ada, "chidi@taskiem.test")
-	chidi, ck := opsEnrolWith(t, w, "chidi@taskiem.test", link(ada.must(200, "POST", "/v1/ops/staff/"+id+"/link", map[string]any{"step_up": ada.stepUp(ak, "ops.staff.link", id)})))
+	chidi, ck := opsEnrolWith(t, w, "chidi@taskiem.test", link(ada.must(200, "POST", "/v1/ops/staff/"+id+"/link", map[string]any{"reason": "the first did not come", "step_up": ada.stepUp(ak, "ops.staff.link", id)})))
 	chidi.must(200, "GET", "/v1/ops/me", nil)
 	opsEnrolWith(t, w, "chidi@taskiem.test", link(ada.reset(ak, 200, id, "Lost")))
 	opsSignIn(t, w, ck, 401)

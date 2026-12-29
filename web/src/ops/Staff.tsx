@@ -164,14 +164,14 @@ function Invite({ alone, canMail, onClose, onDone }: { alone: boolean; canMail: 
 }
 
 function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; mine: boolean; alone: boolean; approvable: boolean; canMail: boolean; onDone: (msg: string) => void }) {
-  const [open, setOpen] = useState<"" | "roles" | "off" | "reset">("");
+  const [open, setOpen] = useState<"" | "roles" | "off" | "reset" | "link">("");
   const [roles, setRoles] = useState<OpsRole[]>(p.roles);
   const [reason, setReason] = useState("");
   const act = useAction();
   const name = p.name || p.email;
   const never = p.passkeys === 0;
   const linked = canMail || alone;
-  const show = (what: "roles" | "off" | "reset") => {
+  const show = (what: "roles" | "off" | "reset" | "link") => {
     setOpen(what);
     setRoles(p.roles);
     setReason("");
@@ -203,16 +203,7 @@ function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; 
           {approvable && <button onClick={() => show("roles")}>Change roles</button>}
           {!never && linked && <button onClick={() => show("reset")}>Replace a lost passkey</button>}
           {never && linked && (
-            <button
-              disabled={act.busy}
-              onClick={() =>
-                void act.run(async () => {
-                  finish(newLink(await withStepUp<NewLink>("ops.staff.link", p.id, `/staff/${p.id}/link`, {})));
-                }, false)
-              }
-            >
-              {canMail ? "Email a new link" : "Make a new link"}
-            </button>
+            <button onClick={() => show("link")}>{canMail ? "Email a new link" : "Make a new link"}</button>
           )}
           <button className="danger" onClick={() => show("off")}>
             Turn off
@@ -236,6 +227,29 @@ function Person({ p, mine, alone, approvable, canMail, onDone }: { p: OpsStaff; 
           <div className="row">
             <button className="primary" disabled={act.busy || same || !roles.length || !reason.trim()}>
               {alone ? "Change with passkey" : "Ask with passkey"}
+            </button>
+            <button type="button" onClick={() => setOpen("")}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+      {open === "link" && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(async () => {
+              finish(newLink(await withStepUp<NewLink>("ops.staff.link", p.id, `/staff/${p.id}/link`, { reason: reason.trim() })));
+            }, false);
+          }}
+        >
+          <p>The link sent before stops working.</p>
+          <Field label="Why (kept in the platform audit)">
+            <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />
+          </Field>
+          <div className="row">
+            <button className="primary" disabled={act.busy || !reason.trim()}>
+              {canMail ? "Email it with passkey" : "Make it with passkey"}
             </button>
             <button type="button" onClick={() => setOpen("")}>
               Cancel

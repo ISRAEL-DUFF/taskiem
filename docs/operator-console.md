@@ -137,7 +137,7 @@ Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful
 While there is one Owner, nobody could approve what they ask for, so they do it alone, with their passkey and a reason ([decision 0082](decisions/0082-one-owner-acts-alone.md)):
 
 - **What can be undone happens at once**: inviting someone, changing roles, raising a limit a lot.
-- **What cannot be undone waits 24 hours** (deleting an account, settling a stuck payment), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
+- **What cannot be undone waits 24 hours** (deleting an account, settling a stuck payment, sending money or a paid invoice back, publishing the terms), then goes through by itself. The Owner takes it back in **Requests** until then, and anyone whose role approves it can do so sooner, or refuse it. A lawful request they recorded is approved the same way, unless they refuse it; nothing is handed over until they export it.
 - **They are emailed each time**, straight away: that it was done, or when it goes through. If someone else is using their passkey, this is how they find out.
 - If it cannot be done when its time comes, **Requests** says why, they are emailed once, and Taskiem tries again every ten minutes until the request lapses.
 
@@ -149,7 +149,7 @@ In the record, what one did alone has `"alone": true`.
 
 **Staff** lists everyone with an account, for Owners.
 
-- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, for as long as the person has no passkey. When it cannot be emailed, an Owner who is [the only one](#one-owner) is shown the link, to hand over themselves.
+- **Invite someone**: their name, work email, roles and why. Once another Owner approves (at once, with [one Owner](#one-owner)), they are emailed a link to make their passkey, which works once, for 24 hours. The link is never shown to either Owner: with it one of them could be both people. If the email did not arrive, one Owner sends a new one, saying why, for as long as the person has no passkey. When it cannot be emailed, an Owner who is [the only one](#one-owner) is shown the link, to hand over themselves.
 - **Change roles**: another Owner approves (at once, with [one Owner](#one-owner)), and it holds from the person's next click. Nobody asks for, approves or refuses a change to their own. If their roles changed since it was asked, it is not done.
 - **Turn off**: one Owner, with a reason, at once. What they had open ends with their next click, their unused links stop working, and requests they made, or that are about them, end. The other Owners are told by email, and so is the person when they were an Owner. Nobody turns themselves off, so an Owner is always left.
 - **Someone who comes back** is invited again with the same email. Nothing that signed them in before works.
@@ -178,7 +178,7 @@ Everyone opens it from their name, under the menu ([decision 0083](decisions/008
 - **what was done**: a kind, such as businesses suspended, lawful requests or what was refused;
 - **which business or staff member**: a business's name or id, or a staff member's whole email. A name that fits more than 20 businesses has to be written out further. A business's own page links to its entries.
 
-The search is in the page's address, and each search is itself recorded. Finance finds money changes only (actions that begin `money.` or `payment.`), whatever they search for, and cannot check or download the chain.
+The search is in the page's address, and each search is itself recorded. Finance finds money changes only, whatever they search for (`MoneyActions` in `engine/ops/roles.go`: payments, wallets, payments out, purchases, plans, prices, and Taskiem's invoices, credit and refunds), and cannot check or download the chain.
 
 ## Signing in
 

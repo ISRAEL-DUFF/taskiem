@@ -254,13 +254,15 @@ func (s *Server) opsStaffLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
+		Reason string     `json:"reason"`
 		StepUp *opsStepUp `json:"step_up,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.staff.link", id.String()) {
+	reason, ok := opsReason(w, req.Reason)
+	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.staff.link", id.String()) {
 		return
 	}
 	ctx := r.Context()
@@ -283,7 +285,7 @@ func (s *Server) opsStaffLink(w http.ResponseWriter, r *http.Request) {
 	}
 	var tok string
 	if err := s.opsTx(r, func(tx pgx.Tx, _ func(uuid.UUID) error) (err error) {
-		tok, err = ops.EnrolTx(ctx, tx, list[i].Email, ops.EnrolTTL, operatorFrom(ctx).Actor())
+		tok, err = ops.EnrolTx(ctx, tx, list[i].Email, ops.EnrolTTL, operatorFrom(ctx).Actor(), reason)
 		return err
 	}); err != nil {
 		s.opsDBFail(w, r, err)

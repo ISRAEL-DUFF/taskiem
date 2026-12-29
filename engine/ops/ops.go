@@ -151,13 +151,17 @@ func Enrol(ctx context.Context, pool *pgxpool.Pool, email, publicURL string, ttl
 
 // EnrolTx is Enrol in a transaction scoped to PlatformChain; it returns the
 // token.
-func EnrolTx(ctx context.Context, tx pgx.Tx, email string, ttl time.Duration, by string) (string, error) {
+func EnrolTx(ctx context.Context, tx pgx.Tx, email string, ttl time.Duration, by string, why ...string) (string, error) {
 	tok := NewToken()
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `SELECT taskiem_ops_enrol_issue($1, $2, make_interval(secs => $3), $4)`, email, HashToken(tok), ttl.Seconds(), by).Scan(&id); err != nil {
 		return "", notFound(err)
 	}
-	return tok, AuditTx(ctx, tx, by, "operator.enrol.issue", strings.ToLower(email), map[string]any{"operator": id, "expires_in": ttl.String()})
+	detail := map[string]any{"operator": id, "expires_in": ttl.String()}
+	if len(why) > 0 {
+		detail["reason"] = why[0]
+	}
+	return tok, AuditTx(ctx, tx, by, "operator.enrol.issue", strings.ToLower(email), detail)
 }
 
 // CleanEmail is an email as an operator's is kept, or an error.

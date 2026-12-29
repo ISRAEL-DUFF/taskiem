@@ -76,7 +76,7 @@ func TestOwnersManageStaff(t *testing.T) {
 	chidi.must(200, "GET", "/v1/ops/tenants", nil)
 	chidi.must(403, "GET", "/v1/ops/staff", nil)
 	id := bola.staff()["chidi@taskiem.test"]["id"]
-	ada.must(409, "POST", "/v1/ops/staff/"+id.(string)+"/link", map[string]any{"step_up": ada.stepUp(ak, "ops.staff.link", id.(string))})
+	ada.must(409, "POST", "/v1/ops/staff/"+id.(string)+"/link", map[string]any{"reason": "the first did not come", "step_up": ada.stepUp(ak, "ops.staff.link", id.(string))})
 
 	// Their role, by two: never one's own, in either half.
 	engineer := map[string]any{"roles": []string{"engineer"}}
@@ -133,8 +133,12 @@ func TestOwnersManageStaff(t *testing.T) {
 	}
 	// A new link, by one Owner, while they have no way in; sent to them only.
 	before := len(mail.all())
-	if out := ada.must(200, "POST", "/v1/ops/staff/"+id.(string)+"/link", map[string]any{"step_up": ada.stepUp(ak, "ops.staff.link", id.(string))}); strings.Contains(toJSON(out), "enrol#") {
+	ada.must(422, "POST", "/v1/ops/staff/"+id.(string)+"/link", map[string]any{"step_up": ada.stepUp(ak, "ops.staff.link", id.(string))}) // no reason
+	if out := ada.must(200, "POST", "/v1/ops/staff/"+id.(string)+"/link", map[string]any{"reason": "the first did not come", "step_up": ada.stepUp(ak, "ops.staff.link", id.(string))}); strings.Contains(toJSON(out), "enrol#") {
 		t.Errorf("the link was shown: %v", out)
+	}
+	if n := w.one(t, `SELECT count(*) FROM audit_log WHERE action = 'operator.enrol.issue' AND detail->>'reason' = 'the first did not come'`); n != 1 {
+		t.Errorf("why is on the record %d times", n)
 	}
 	if n := len(mail.all()); n != before+1 {
 		t.Errorf("%d emails, want one more than %d", n, before)
@@ -176,7 +180,7 @@ func TestInvitingWithoutEmail(t *testing.T) {
 		t.Errorf("the approver is told: %v", out)
 	}
 	id := ada.staff()["chidi@taskiem.test"]["id"].(string)
-	ada.must(409, "POST", "/v1/ops/staff/"+id+"/link", map[string]any{"step_up": ada.stepUp(ak, "ops.staff.link", id)})
+	ada.must(409, "POST", "/v1/ops/staff/"+id+"/link", map[string]any{"reason": "the first did not come", "step_up": ada.stepUp(ak, "ops.staff.link", id)})
 }
 
 // Two Owners turning each other off at the same moment: one of them stays.
