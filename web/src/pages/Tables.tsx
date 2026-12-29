@@ -1,8 +1,11 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState, type ReactNode } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { currentAgentSession, del, get, patch, post, put, upload } from "../api";
 import { useAuth } from "../auth";
 import { Help } from "../onboarding";
+import { RowTable, Split, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items } from "../ui";
 import { Icon } from "../icons";
 import { ShowAsPage } from "./Pages";
@@ -47,6 +50,8 @@ export function Tables() {
   const [adding, setAdding] = useState(false);
   const edit = can("table.edit");
   const unavailable = status.data && !status.data.available;
+  const columns = useMediaQuery(COLUMNS_FROM);
+  const count = (t: Table) => (t.row_count === undefined ? undefined : t.row_count === 1 ? "1 row" : `${t.row_count.toLocaleString()} rows`);
   return (
     <>
       <PageHeader
@@ -87,7 +92,32 @@ export function Tables() {
           A table holds rows of records, such as your debtors with their phone numbers and balances. Workflows read and write it like any Xenibase table.
         </EmptyState>
       )}
-      {list.data && list.data.tables.length > 0 && (
+      {list.data && list.data.tables.length > 0 && columns && (
+        <RowTable
+          caption="Tables"
+          first="Table"
+          cols={[{ label: "Name", under: 700 }, { label: "Rows", num: true }, { label: "Changed" }]}
+          rows={list.data.tables.map((t) => ({
+            id: t.id,
+            testid: "data-table",
+            to: `/tables/${t.id}`,
+            lead: (
+              <span className={isKept(t) ? "run-look" : "run-look ok"}>
+                <Icon name="tables" />
+              </span>
+            ),
+            title: t.title || t.name,
+            sub: (
+              <>
+                <span className="one-line">{t.columns.map((c) => c.name).join(", ")}</span>
+                {isKept(t) && <span className="block">kept by Taskiem</span>}
+              </>
+            ),
+            cells: [<code>{t.name}</code>, count(t) ?? "–", <span className="nowrap">{fmtTime(t.updated_at)}</span>],
+          }))}
+        />
+      )}
+      {list.data && list.data.tables.length > 0 && !columns && (
         <Items label="Tables">
           {list.data.tables.map((t) => (
             <Item
@@ -97,7 +127,7 @@ export function Tables() {
               icon="tables"
               tone={isKept(t) ? "muted" : undefined}
               title={t.title || t.name}
-              side={t.row_count === undefined ? undefined : t.row_count === 1 ? "1 row" : `${t.row_count.toLocaleString()} rows`}
+              side={count(t)}
               sub={t.columns.map((c) => c.name).join(", ")}
               sideSub={
                 <>
@@ -293,6 +323,7 @@ export function TablePage() {
   const status = useLoad(() => get<TablesStatus>("/v1/tables/status"), []);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const split = useSplit();
   if (table.error) return <ErrorBox error={table.error} />;
   if (!table.data) return <Skeleton />;
   const t = table.data;
@@ -300,6 +331,28 @@ export function TablePage() {
   const controls = tableControls(t, can("table.edit"));
   const edit = controls.columns;
   const notice = keptNotice(t, status.data);
+  // Beside the rows, on a wide window, until one is opened there.
+  const columnsCard = (
+      <section className="card" style={split ? undefined : { marginTop: 24 }}>
+        <h2>Columns</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Column</th>
+              <th>Type</th>
+              <th>Required</th>
+              <th>Personal</th>
+              {edit && <th><span className="sr-only">Actions</span></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {t.columns.map((c) => (
+              <ColumnRow key={c.name} table={t} column={c} edit={edit} onChanged={table.reload} />
+            ))}
+          </tbody>
+        </table>
+      </section>
+  );
   return (
     <>
       <PageHeader
@@ -336,26 +389,8 @@ export function TablePage() {
           ))}
         </div>
       )}
-      <Rows table={t} edit={controls.editRows} onChanged={table.reload} />
-      <section className="card" style={{ marginTop: 24 }}>
-        <h2>Columns</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>Column</th>
-              <th>Type</th>
-              <th>Required</th>
-              <th>Personal</th>
-              {edit && <th><span className="sr-only">Actions</span></th>}
-            </tr>
-          </thead>
-          <tbody>
-            {t.columns.map((c) => (
-              <ColumnRow key={c.name} table={t} column={c} edit={edit} onChanged={table.reload} />
-            ))}
-          </tbody>
-        </table>
-      </section>
+      <Rows table={t} edit={controls.editRows} onChanged={table.reload} aside={split ? columnsCard : undefined} />
+      {!split && columnsCard}
       <UseInWorkflow table={t} />
       {adding && <AddColumn table={t} onClose={() => setAdding(false)} onDone={() => (setAdding(false), table.reload())} />}
       {deleting && (
@@ -461,7 +496,10 @@ function ConfirmDelete({ what, name, onClose, run }: { what: string; name: strin
 }
 
 /** The rows grid: pages, search, inline add, edit and delete, CSV import and export. */
-function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChanged: () => void }) {
+function Rows({ table, edit, onChanged, aside }: { table: Table; edit: boolean; onChanged: () => void; /** Set on a wide window: a row opens beside the others, and this stands there until one does. */ aside?: ReactNode }) {
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const openId = aside ? (params.get("row") ?? "") : "";
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [cursors, setCursors] = useState<string[]>([]); // the cursors of the pages before this one
@@ -491,10 +529,24 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
   useEffect(() => {
     setFileError(file ? importError(csvHeader, table.columns, mapping) : null);
   }, [file, csvHeader, mapping, table.columns]);
+  // An opened row takes the import form's place: its file goes with it.
+  useEffect(() => {
+    if (openId) setFile(null);
+  }, [openId]);
   const unmatched = matchHeaders(csvHeader, table.columns).unmatched;
-  return (
-    <section className="card">
-      <div className="toolbar" style={{ flexWrap: "wrap", gap: 8 }}>
+  const remove = (r: Row) => {
+    if (!window.confirm(`Delete row ${String(r.id)}?`)) return;
+    void act.run(async () => {
+      await del(`/v1/tables/${table.id}/rows/${String(r.id)}`);
+      if (String(r.id) === openId) {
+        navigate(`/tables/${table.id}`, { replace: true });
+        // Its button and its row are both gone.
+        document.querySelector<HTMLInputElement>('input[aria-label="Search rows"]')?.focus();
+      }
+      reload();
+    }, "Row deleted");
+  };
+  const finder = (
         <form
           className="row"
           onSubmit={(e) => {
@@ -506,19 +558,8 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
           <input type="search" value={q} placeholder={textColumns.length > 0 ? `Search ${textColumns[0]?.name} (or column:text)` : "Search column:text"} onChange={(e) => setQ(e.target.value)} aria-label="Search rows" />
           <button>Search</button>
         </form>
-        {edit && (
-          <button className="primary" onClick={() => setAdding(true)}>
-            <Icon name="plus" />
-            Add a row
-          </button>
-        )}
-        {/* Agents may not export a business's table (docs/agents.md). */}
-        {!currentAgentSession() && (
-          <a className="button" href={`/v1/tables/${table.id}/export`} download={`${table.name}.csv`}>
-            Export CSV
-          </a>
-        )}
-        {edit && (
+  );
+  const importing = edit && (
           <form
             className="row"
             onSubmit={(e) => {
@@ -556,7 +597,148 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
             ))}
             <button disabled={act.busy || !file || !!fileError}>Import</button>
           </form>
+  );
+  const tools = (
+    <>
+        {edit && (
+          <button className="primary" onClick={() => setAdding(true)}>
+            <Icon name="plus" />
+            Add a row
+          </button>
         )}
+        {/* Agents may not export a business's table (docs/agents.md). */}
+        {!currentAgentSession() && (
+          <a className="button" href={`/v1/tables/${table.id}/export`} download={`${table.name}.csv`}>
+            Export CSV
+          </a>
+        )}
+    </>
+  );
+  const pager = (
+    <>
+      {page.data && (cursors.length > 0 || page.data.next_cursor) && (
+        <div className="toolbar">
+          <button disabled={cursors.length === 0} onClick={() => setCursors(cursors.slice(0, -1))}>
+            Previous
+          </button>
+          <button disabled={!page.data.next_cursor} onClick={() => page.data?.next_cursor && setCursors([...cursors, page.data.next_cursor])}>
+            Next
+          </button>
+        </div>
+      )}
+    </>
+  );
+  const sheet = (
+    <>
+      {(adding || editing) && (
+        <RowForm
+          table={table}
+          row={editing}
+          onClose={() => (setAdding(false), setEditing(null))}
+          onDone={() => (setAdding(false), setEditing(null), reload())}
+        />
+      )}
+    </>
+  );
+  const open = page.data?.rows.find((r) => String(r.id) === params.get("row"));
+  // The form stays where it is as the window grows or narrows: what is typed is kept.
+  return (
+    <>
+      {aside ? (
+        <Split
+          at={openId}
+          label="The open row"
+          closed={`/tables/${table.id}`}
+          list={
+            <>
+              <div className="toolbar rows-bar">
+                {finder}
+                {tools}
+              </div>
+      <ErrorBox error={page.error ?? act.error} />
+      {!page.data && !page.error && <Skeleton />}
+      {page.data && page.data.rows.length === 0 && <div className="empty">{search ? "No rows match." : "No rows yet."}</div>}
+              {page.data && page.data.rows.length > 0 && (
+                <table className="rows-open">
+                  <thead>
+                    <tr>
+                      {header.map((h) => (
+                        <th key={h}>{h}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {page.data.rows.map((r) => (
+                      <tr key={String(r.id)} className={r === open ? "is-open" : undefined}>
+                        {header.map((h, i) => (
+                          <td key={h}>
+                            {i === 0 ? (
+                              <Link className="split-row" to={`/tables/${table.id}?row=${encodeURIComponent(String(r.id))}`} aria-label={`Open row ${String(r.id)}`} aria-current={r === open ? "true" : undefined}>
+                                {cellText(r[h])}
+                              </Link>
+                            ) : (
+                              cellText(r[h])
+                            )}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {pager}
+            </>
+          }
+          open={
+            openId &&
+            page.data && (
+              <div className="open-one" data-testid="table-row-open">
+                <h2>Row {openId}</h2>
+                {open ? (
+                  <>
+                    {edit && (
+                      <div className="row-actions">
+                        <button type="button" onClick={() => setEditing(open)}>
+                          Edit
+                        </button>
+                        <button type="button" className="danger" disabled={act.busy} onClick={() => remove(open)}>
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                    <dl className="kv">
+                      {table.columns.map((c) => (
+                        <div key={c.name} style={{ display: "contents" }}>
+                          <dt>{c.title || c.name}</dt>
+                          <dd>{cellText(open[c.name]) || "–"}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </>
+                ) : (
+                  <p className="hint">This row is not on this page of the table.</p>
+                )}
+              </div>
+            )
+          }
+          rest={
+            <>
+              {importing && (
+                <section className="card">
+                  <h2>Add many rows</h2>
+                  {importing}
+                </section>
+              )}
+              {aside}
+            </>
+          }
+        />
+      ) : (
+    <section className="card">
+      <div className="toolbar rows-bar">
+        {finder}
+        {tools}
+        {importing}
       </div>
       <ErrorBox error={page.error ?? act.error} />
       {!page.data && !page.error && <Skeleton />}
@@ -573,7 +755,7 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
           </thead>
           <tbody>
             {page.data.rows.map((r) => (
-              <tr key={String(r.id)}>
+              <tr key={String(r.id)} className={r === open ? "is-lit" : undefined}>
                 {header.map((h) => (
                   <td key={h}>{cellText(r[h])}</td>
                 ))}
@@ -582,10 +764,7 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
                     <button onClick={() => setEditing(r)}>Edit</button>{" "}
                     <button
                       disabled={act.busy}
-                      onClick={() => {
-                        if (!window.confirm(`Delete row ${String(r.id)}?`)) return;
-                        void act.run(async () => (await del(`/v1/tables/${table.id}/rows/${String(r.id)}`), reload()), "Row deleted");
-                      }}
+                      onClick={() => remove(r)}
                     >
                       Delete
                     </button>
@@ -596,25 +775,11 @@ function Rows({ table, edit, onChanged }: { table: Table; edit: boolean; onChang
           </tbody>
         </table>
       )}
-      {page.data && (cursors.length > 0 || page.data.next_cursor) && (
-        <div className="toolbar">
-          <button disabled={cursors.length === 0} onClick={() => setCursors(cursors.slice(0, -1))}>
-            Previous
-          </button>
-          <button disabled={!page.data.next_cursor} onClick={() => page.data?.next_cursor && setCursors([...cursors, page.data.next_cursor])}>
-            Next
-          </button>
-        </div>
-      )}
-      {(adding || editing) && (
-        <RowForm
-          table={table}
-          row={editing}
-          onClose={() => (setAdding(false), setEditing(null))}
-          onDone={() => (setAdding(false), setEditing(null), reload())}
-        />
-      )}
+      {pager}
     </section>
+      )}
+      {sheet}
+    </>
   );
 }
 

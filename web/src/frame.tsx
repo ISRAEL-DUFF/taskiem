@@ -260,8 +260,11 @@ export function SectionIndex({ of }: { of: RefObject<HTMLElement | null> }) {
   useEffect(() => {
     const box = of.current;
     if (!box) return;
-    const heads = () => Array.from(box.children).flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(":scope > h2[id], :scope > .toolbar > h2[id]")));
-    const read = () => setParts(heads().map((h) => ({ id: h.id, label: h.textContent ?? "" })));
+    const heads = () => Array.from(box.children).flatMap((c) => Array.from(c.querySelectorAll<HTMLElement>(":scope > :is(h2, h3)[id], :scope > .toolbar > h2[id], :scope > section > h2[id]")));
+    const read = () => {
+      const now = heads().map((h) => ({ id: h.id, label: h.textContent ?? "" }));
+      setParts((was) => (was.length === now.length && was.every((p, i) => p.id === now[i]?.id && p.label === now[i]?.label) ? was : now));
+    };
     const mark = () => {
       const all = heads();
       const line = window.innerHeight * 0.3;
@@ -275,7 +278,7 @@ export function SectionIndex({ of }: { of: RefObject<HTMLElement | null> }) {
       read();
       mark();
     });
-    seen.observe(box, { childList: true });
+    seen.observe(box, { childList: true, characterData: true, subtree: true });
     window.addEventListener("scroll", mark, { passive: true });
     return () => {
       seen.disconnect();
@@ -316,18 +319,58 @@ export interface RowTableCol {
 
 /** A list of people or things with figures as a table on a computer. Each row
  * opens by the link that names it; in a Split, beside the list. */
+export interface RowTableRow {
+  id: string;
+  /** Where it opens; none for a row that is only figures. */
+  to?: string;
+  title: ReactNode;
+  sub?: ReactNode;
+  lead?: ReactNode;
+  cells: ReactNode[];
+  current?: boolean;
+  testid?: string;
+  attrs?: Record<`data-${string}`, string>;
+}
+
 export function RowTable({
   caption,
   first,
   cols,
   rows,
+  days,
 }: {
   caption: string;
   first: string;
   cols: RowTableCol[];
-  rows: { id: string; /** Where it opens; none for a row that is only figures. */ to?: string; title: ReactNode; sub?: ReactNode; lead?: ReactNode; cells: ReactNode[]; current?: boolean; testid?: string; attrs?: Record<`data-${string}`, string> }[];
+  rows?: RowTableRow[];
+  /** The rows under headings of their own, such as the days they fall on. */
+  days?: { label: string; rows: RowTableRow[] }[];
 }) {
   const cls = (c: RowTableCol | undefined) => [c?.num ? "num" : "", c?.under ? `under-${c.under}` : ""].filter(Boolean).join(" ") || undefined;
+  const row = (r: RowTableRow) => (
+    <tr key={r.id} data-testid={r.testid} {...r.attrs} className={!r.to ? undefined : r.current ? "open-row is-open" : "open-row"}>
+      <th scope="row">
+        <span className="tx-what">
+          {r.lead}
+          <span className="grow">
+            {r.to ? (
+              <Link to={r.to} className="split-row" aria-current={r.current ? "true" : undefined}>
+                {r.title}
+              </Link>
+            ) : (
+              <span className="tx-title">{r.title}</span>
+            )}
+            {r.sub && <span className="sub">{r.sub}</span>}
+          </span>
+        </span>
+      </th>
+      {r.cells.map((x, i) => (
+        <td key={cols[i]?.label ?? i} className={cls(cols[i])}>
+          {x}
+        </td>
+      ))}
+    </tr>
+  );
   return (
     <div className="row-table">
       <table>
@@ -342,32 +385,17 @@ export function RowTable({
             ))}
           </tr>
         </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.id} data-testid={r.testid} {...r.attrs} className={!r.to ? undefined : r.current ? "open-row is-open" : "open-row"}>
-              <th scope="row">
-                <span className="tx-what">
-                  {r.lead}
-                  <span className="grow">
-                    {r.to ? (
-                      <Link to={r.to} className="split-row" aria-current={r.current ? "true" : undefined}>
-                        {r.title}
-                      </Link>
-                    ) : (
-                      <span className="tx-title">{r.title}</span>
-                    )}
-                    {r.sub && <span className="sub">{r.sub}</span>}
-                  </span>
-                </span>
+        {rows && <tbody>{rows.map(row)}</tbody>}
+        {days?.map((g) => (
+          <tbody key={g.label}>
+            <tr className="tx-day-row">
+              <th scope="rowgroup" colSpan={cols.length + 1}>
+                {g.label}
               </th>
-              {r.cells.map((x, i) => (
-                <td key={cols[i]?.label ?? i} className={cls(cols[i])}>
-                  {x}
-                </td>
-              ))}
             </tr>
-          ))}
-        </tbody>
+            {g.rows.map(row)}
+          </tbody>
+        ))}
       </table>
     </div>
   );

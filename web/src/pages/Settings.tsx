@@ -4,6 +4,8 @@ import { del, get, post, put, type GitConnection, type GitSync } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, Item, Items, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { WhatsAppNumber } from "./WhatsAppNumber";
 import { PeopleYouMessage } from "./PeopleYouMessage";
 import { USSDChannels } from "./USSDChannels";
@@ -166,6 +168,8 @@ export function Settings() {
   const { can, me } = useAuth();
   const advanced = useAdvanced();
   const [env, setEnv] = useState("prod");
+  // Wide enough, Settings has a menu of its own (App.tsx) with these in it.
+  const columns = useMediaQuery(COLUMNS_FROM);
   return (
     <>
       <PageHeader
@@ -173,21 +177,25 @@ export function Settings() {
         description="Your environments and the secrets and variables workflows read in each of them."
         actions={<EnvSelect value={env} onChange={setEnv} />}
       />
-      <Items label="More settings">
-        <Item testid="settings-saved" to="/settings/saved" icon="bank" title="Saved accounts" sub="Accounts your business pays or shares, saved once and called up by name, like @bayo." />
-        <Item testid="settings-voice" to="/settings/voice" icon="mic" title="Voice" sub="Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept." />
-        {(can("order.handle") || can("storefront.manage")) && (
-          <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />
-        )}
-        {can("storefront.manage") && (
-          <Item testid="settings-discover" to="/settings/discover" icon="search" title="Discover" sub="Whether customers find you in the Taskiem app, and what your listing shows them." />
-        )}
-      </Items>
-      {can("member.manage") && <AdvancedSwitch />}
-      {can("member.manage") && <ChatToolsSwitch />}
-      <AIPhotoReadingSwitch />
-      {can("member.manage") && <Security />}
-      {me?.roles.includes("owner") && <SchoolsSwitch />}
+      {!columns && (
+        <Items label="More settings">
+          <Item testid="settings-saved" to="/settings/saved" icon="bank" title="Saved accounts" sub="Accounts your business pays or shares, saved once and called up by name, like @bayo." />
+          <Item testid="settings-voice" to="/settings/voice" icon="mic" title="Voice" sub="Talking to Taskiem: whether the microphone is on, what is recorded at once, and how long recordings are kept." />
+          {(can("order.handle") || can("storefront.manage")) && (
+            <Item testid="settings-customer-chats" to="/settings/customers" icon="chat" title="Customer chats" sub="Your chat link and its QR code, whether you take chats, and what happens when nobody answers." />
+          )}
+          {can("storefront.manage") && (
+            <Item testid="settings-discover" to="/settings/discover" icon="search" title="Discover" sub="Whether customers find you in the Taskiem app, and what your listing shows them." />
+          )}
+        </Items>
+      )}
+      <div className="desk-columns">
+        {can("member.manage") && <AdvancedSwitch />}
+        {can("member.manage") && <ChatToolsSwitch />}
+        <AIPhotoReadingSwitch />
+        {can("member.manage") && <Security />}
+        {me?.roles.includes("owner") && <SchoolsSwitch />}
+      </div>
       {advanced && <Environments editable={can("secret.manage")} />}
       {can("secret.manage") && <Secrets env={env} />}
       <Variables env={env} editable={can("secret.manage")} />

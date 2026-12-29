@@ -387,7 +387,8 @@ export function YouWalletPage() {
       {v && (state === "open_me" || state === "unavailable") && <OpenWallet v={v} onOpened={w.reload} />}
       {v && state === "finish" && <FinishWallet onDone={w.reload} />}
       {v && wallet && state !== "finish" && (
-        <>
+        <div className="run-desk late-cols you-wallet">
+          <div>
           <WalletHero
             label="Your balance"
             tag={state === "on_hold" ? "On hold" : state === "closed" ? "Closed" : "Taskiem wallet"}
@@ -413,6 +414,8 @@ export function YouWalletPage() {
           {state === "open" && adding && wallet.account_number && <AddMoney number={wallet.account_number} bank={wallet.bank_name} name={wallet.account_name} />}
           {/* On hold or closed, the server keeps its movements and statement to itself (423, 409): not offered. */}
           {state === "open" && <RecentMovements seeAll="/you/wallet/transactions" />}
+          </div>
+          <div>
           <section className="card" aria-labelledby="wallet-settings-h" data-testid="wallet-settings">
             <h2 id="wallet-settings-h">Your wallet</h2>
             <div className="setting-line">
@@ -448,7 +451,8 @@ export function YouWalletPage() {
             </div>
           </section>
           {state === "open" && <StatementCard />}
-        </>
+          </div>
+        </div>
       )}
       {bills && <BillSheet rect={bills} onClose={() => setBills(undefined)} onPaid={w.reload} />}
     </>

@@ -140,9 +140,14 @@ function keepPhoto(business: string, url: string | undefined) {
  * businesses and with people together, latest first, each marked by what
  * it is (archived ones apart), Requests at the top when some wait, and New
  * chat to find someone. */
-export function PersonChatList() {
+/** The chats, newest first. `openPath` is set where the list stands beside
+ * the open one: its row is lit. */
+export function PersonChatList({ openPath = "" }: { openPath?: string }) {
   const [archived, setArchived] = useState(false);
   const [finding, setFinding] = useState(false);
+  // Beside a chat the list stays while another opens: the sheet that found
+  // someone goes once their chat is the open one.
+  useEffect(() => setFinding(false), [openPath]);
   const live = usePeopleLive();
   // A page at a time (200 a page), the first read again every little
   // while (slowly while the live connection tells what changes); each list
@@ -241,6 +246,7 @@ export function PersonChatList() {
                 <ChatRow
                   key={`group:${c.id}`}
                   to={rowPath(c)}
+                  selected={openPath === rowPath(c)}
                   letter={c.name}
                   logo={g?.photo?.url}
                   title={
@@ -283,6 +289,7 @@ export function PersonChatList() {
               <ChatRow
                 key={`${c.kind}:${c.id}`}
                 to={rowPath(c)}
+                  selected={openPath === rowPath(c)}
                 letter={c.name}
                 logo={person ? peoplePhoto(c.person) : (photoURL(c.photo) ?? (c.business_id ? photoOf(c.business_id) : undefined))}
                 title={

@@ -39,7 +39,7 @@ export const SPLIT_FROM = "(min-width: 1360px)";
 
 /** The lists that do, by their address: /money/transactions and
  * /money/transactions/:id are one page there. */
-const SPLIT_LISTS = ["/money/transactions", "/money/payouts", "/storefront/orders", "/trade-orders", "/invoices", "/bills", "/payments", "/staff"];
+const SPLIT_LISTS = ["/money/transactions", "/money/payouts", "/storefront/orders", "/trade-orders", "/invoices", "/bills", "/payments", "/staff", "/runs"];
 
 /** Addresses under those lists that are pages of their own, not one of its rows. */
 const OWN_PAGES = ["/invoices/new", "/invoices/settings", "/invoices/match", "/payments/several", "/schools/students/new"];

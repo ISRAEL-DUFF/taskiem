@@ -4,6 +4,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, usePa
 import { post, type Business, type InvitationAccepted, type Lock } from "../api";
 import { YouMoneyAuth, useAuth } from "../auth";
 import { brandFile } from "../brand";
+import { SectionIndex, useSplit } from "../frame";
 import { Icon } from "../icons";
 import { useWorkerGo } from "../lib/pushOpen";
 import { ErrorBox, PageHeader, Skeleton, useAction } from "../ui";
@@ -59,13 +60,16 @@ export function YouApp() {
   useWorkerGo();
   // The web's chats and the phone app's look the same (lib/look.ts).
   useChatLook(youChat(loc.pathname));
+  const split = useSplit();
   if (!me) return null;
   const inBusiness = (me.businesses?.length ?? 0) > 0;
   // A conversation fills the window, as the chat does (§9).
   const inChat = youChat(loc.pathname);
+  // Wide enough, the chats stay listed beside the open one.
+  const beside = split && inChat;
   return (
     <PeopleLiveProvider on={!!me.user}>
-    <div className={`you-shell${inChat ? " you-chat" : ""}`}>
+    <div className={`you-shell${inChat ? " you-chat" : ""}${beside ? " chat-beside" : ""}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -73,17 +77,34 @@ export function YouApp() {
         <img className="brand-mark" src={brandFile("mark.svg")} alt="" width={26} height={26} />
         {inBusiness ? <Switcher onStart={() => nav("/you/start")} /> : <span className="you-name">Taskiem</span>}
         <nav className="tabs you-tabs" aria-label="You">
-          <NavLink to="/you" end>
+          <NavLink to="/you" end className={({ isActive }) => (isActive || inChat ? "active" : "")}>
+            <Icon name="chat" />
             Chats
           </NavLink>
           <NavLink to="/you/wallet" className={({ isActive }) => (isActive || /^\/you\/(pay|payments)(\/|$)/.test(loc.pathname) ? "active" : "")} data-testid="you-tab-wallet">
+            <Icon name="money" />
             Wallet
           </NavLink>
-          <NavLink to="/you/orders">Orders</NavLink>
-          <NavLink to="/you/discover">Discover</NavLink>
-          <NavLink to="/you/settings">Settings</NavLink>
+          <NavLink to="/you/orders">
+            <Icon name="orders" />
+            Orders
+          </NavLink>
+          <NavLink to="/you/discover">
+            <Icon name="search" />
+            Discover
+          </NavLink>
+          <NavLink to="/you/settings">
+            <Icon name="settings" />
+            Settings
+          </NavLink>
         </nav>
       </header>
+      {beside && (
+        <aside className="you-chats" aria-label="Your chats">
+          <TaskiemRow current={loc.pathname === "/you/taskiem"} />
+          <PersonChatList openPath={loc.pathname} />
+        </aside>
+      )}
       <main className="you-main" id="main" tabIndex={-1}>
         <TermsBanner />
         <StandingNotice />
@@ -155,7 +176,7 @@ function YouPaymentRoute() {
 }
 
 /** The Taskiem chat, pinned at the top of Chats on You. */
-function TaskiemRow() {
+function TaskiemRow({ current }: { current?: boolean }) {
   return (
     <Items label="Taskiem">
       <Item
@@ -164,6 +185,7 @@ function TaskiemRow() {
         title="Taskiem"
         sub="Send money, buy airtime and bills, and ask about your wallet"
         testid="you-taskiem-row"
+        current={current}
       />
     </Items>
   );
@@ -291,9 +313,15 @@ function YouHome() {
         />
       )}
       <YouSignInWay />
-      <TaskiemRow />
-      <PersonChatList />
-      <YourBusinesses />
+      <div className={me?.businesses?.length ? "run-desk you-home" : undefined}>
+        <div>
+          <TaskiemRow />
+          <PersonChatList />
+        </div>
+        <div>
+          <YourBusinesses />
+        </div>
+      </div>
     </>
   );
 }
@@ -342,9 +370,15 @@ function YourBusinesses() {
 function YouSettings() {
   const { me, logout } = useAuth();
   const email = me?.user?.email_placeholder ? null : me?.user?.email;
+  // Wide enough, the page's parts are listed at the left.
+  const index = useSplit();
+  const parts = useRef<HTMLDivElement>(null);
   return (
     <>
       <PageHeader title="Settings" />
+      <div className={index ? "index-desk" : undefined}>
+        {index && <SectionIndex of={parts} />}
+        <div ref={parts}>
       <section className="card" aria-labelledby="you-account">
         <h2 id="you-account">Your account</h2>
         <YouPhoto />
@@ -373,13 +407,15 @@ function YouSettings() {
       <YouNotificationsCard />
       <Appearance />
       <section className="card">
-        <h2>Signing out</h2>
+        <h2 id="you-out">Signing out</h2>
         <p className="hint">Sign out of Taskiem on this device.</p>
         <button type="button" onClick={() => void logout()}>
           Sign out
         </button>
       </section>
       <YouPrivacyLinks />
+        </div>
+      </div>
     </>
   );
 }

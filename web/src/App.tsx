@@ -3,6 +3,7 @@ import {
   Link,
   Navigate,
   NavLink,
+  useNavigationType,
   Route,
   Routes,
   useLocation,
@@ -17,8 +18,7 @@ import { Login } from "./pages/Login";
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
-import { Runs } from "./pages/Runs";
-import { RunPage } from "./pages/Run";
+import { RunsAndOne } from "./pages/Runs";
 import { Approvals } from "./pages/Approvals";
 import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
@@ -168,6 +168,7 @@ import {
   type NavEntry,
   type NavGroupKey,
 } from "./lib/navGroups";
+import { inSettings, settingsAt, settingsGroups, settingsSide, type SettingsGroup } from "./lib/settingsMenu";
 import { Areas } from "./pages/Areas";
 import { DeskHome, DeskPage } from "./pages/Desk";
 import { DeskProfitPage } from "./pages/DeskProfit";
@@ -185,7 +186,8 @@ import { Home } from "./pages/Home";
 import { SearchEverywhere } from "./pages/SearchEverywhere";
 import { Bell, useBellCount } from "./Bell";
 import { DeskBar, useSplit } from "./frame";
-import { pageKey } from "./lib/frame";
+import { COLUMNS_FROM, pageKey } from "./lib/frame";
+import { useMediaQuery } from "./kit";
 import { ChatLook } from "./lib/look";
 import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
 import {
@@ -491,6 +493,7 @@ function SignedIn() {
   useScrollableTables(mainRef);
   const { pathname, search } = useLocation();
   const split = useSplit();
+  const columns = useMediaQuery(COLUMNS_FROM);
   const off = areaOffFor(pathname, me?.areas);
   // A tapped notification: its page, in its business.
   const pushOpen = useOpenFromPush();
@@ -574,6 +577,7 @@ function SignedIn() {
   ): NavEntry => ({ group, to, label, icon, show, count });
   const moneyOn = invoiceAccess(can).see && areaOn(me.areas, "money");
   const ecommerce = me.areas?.ecommerce === true;
+  const ownMenu = settingsGroups(me, can);
   const groups = groupNav([
     // At the top, with no heading: what everyone opens every day.
     // For organisations that signed themselves up, until the checklist is
@@ -679,43 +683,13 @@ function SignedIn() {
     ),
     entry("build", "/policies", "Approval policies", "policies", can("workflow.read")),
     entry("build", "/alerts", "Alerts", "alerts", can("alert.manage")),
-    // Settings, at the foot.
-    entry(
-      "settings",
-      "/settings/areas",
-      me.tenant_kind === "workflows" ? "What you use" : "What your business uses",
-      "settings",
-      me.roles.includes("owner"),
-    ),
-    entry(
-      "settings",
-      "/settings/payments",
-      "Payments",
-      "money",
-      can("invoice.read") || me.roles.includes("owner"),
-    ),
-    entry("settings", "/settings/notifications", "Notifications", "bell", !!me.user),
-    entry("settings", "/settings/billing", "Billing", "billing", can("billing.manage")),
-    // Other businesses on Taskiem (business links, pages/Links.tsx).
-    entry(
-      "settings",
-      "/settings/links",
-      "Linked businesses",
-      "connections",
-      can("link.manage") && areaOn(me.areas, "links"),
-    ),
-    entry(
-      "settings",
-      "/settings",
-      "Secrets & settings",
-      "settings",
-      can("secret.manage") || can("workflow.read"),
-    ),
-    entry("settings", "/settings/keys", "Encryption keys", "keys", can("key.manage")),
-    entry("settings", "/audit", "Audit log", "audit", can("audit.read")),
-    entry("settings", "/reports", "Reports", "reports", can("audit.read")),
+    // Settings, at the foot: the same pages as Settings' own menu.
+    ...settingsSide(ownMenu).map((e) => entry("settings", e.to, e.label, e.icon, true)),
   ]);
   const here = groupHolding(groups, pathname);
+  // Wide enough, Settings' pages stand beside a menu of their own, and the
+  // side menu's Settings is one lit row in place of the same list twice.
+  const ownMenuOn = columns && inSettings(pathname, me);
   const fold = {
     here,
     foldedHere,
@@ -877,6 +851,13 @@ function SignedIn() {
               );
               if (g.key === "top") return items;
               const open = groupOpen(g.key, fold);
+              if (g.key === "settings" && ownMenuOn)
+                return (
+                  <NavLink key={g.key} to={pathname} title={g.label}>
+                    <Icon name={g.icon} />
+                    {g.label}
+                  </NavLink>
+                );
               return (
                 <Fragment key={g.key}>
                   <button
@@ -940,7 +921,7 @@ function SignedIn() {
           </nav>
           {!building && !chatting && <DeskBar bell={bell} />}
           <main
-            className={building || chatting ? "main wide" : "main"}
+            className={building || chatting ? "main wide" : ownMenuOn ? "main settings-desk" : "main"}
             id="main"
             tabIndex={-1}
             ref={mainRef}
@@ -951,6 +932,7 @@ function SignedIn() {
             <PushNotices open={pushOpen} onSignOut={() => void logout()} />
             <NotifyBanner />
             <PasskeyNudge />
+            {ownMenuOn && <SettingsMenu groups={ownMenu} at={settingsAt(ownMenu, pathname)} />}
             {/* Keyed by the address: a page for another :id (an invoice, a run)
               starts afresh, its keys, notices and streams with it. A list with the open
               one beside it is one page (lib/frame.ts). */}
@@ -1271,8 +1253,8 @@ function SignedIn() {
                     <Route path="/verify-email" element={<VerifyEmail />} />
                     <Route path="/link-chat" element={<LinkChat />} />
                     <Route path="/dashboard" element={<Dashboard />} />
-                    <Route path="/runs" element={<Runs />} />
-                    <Route path="/runs/:id" element={<RunPage />} />
+                    <Route path="/runs" element={<RunsAndOne />} />
+                    <Route path="/runs/:id" element={<RunsAndOne />} />
                     <Route path="/tools/:command" element={<ToolPage />} />
                     <Route path="/approvals" element={<Approvals />} />
                     <Route path="/connections" element={<Connections />} />
@@ -1496,5 +1478,31 @@ function PullToRefresh({ onRefresh }: { onRefresh: () => void }) {
         {busy ? "Refreshing" : ""}
       </span>
     </>
+  );
+}
+
+/** Settings' own menu, at the left of its pages (desk.css). */
+function SettingsMenu({ groups, at }: { groups: SettingsGroup[]; at?: string }) {
+  const menu = useRef<HTMLElement>(null);
+  const how = useNavigationType();
+  // Come from the side menu, whose own row for this page has just gone: the
+  // focus goes on from the row here.
+  useEffect(() => {
+    if (how !== "POP" && document.activeElement === document.body) menu.current?.querySelector<HTMLElement>("[aria-current]")?.focus({ preventScroll: true });
+  }, []);
+  return (
+    <nav className="settings-menu" aria-label="Settings" ref={menu}>
+      {groups.map((g) => (
+        <div key={g.label} role="group" aria-label={g.label}>
+          <p aria-hidden="true">{g.label}</p>
+          {g.items.map((e) => (
+            <Link key={e.to} to={e.to} className="settings-menu-link" aria-current={e.to === at ? "page" : undefined}>
+              <Icon name={e.icon} />
+              {e.label}
+            </Link>
+          ))}
+        </div>
+      ))}
+    </nav>
   );
 }

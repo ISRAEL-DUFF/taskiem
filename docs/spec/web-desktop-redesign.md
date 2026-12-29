@@ -124,7 +124,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | **3. Money** (built) | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
 | **4. Selling** (built) | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
 | **5. People and work** (built) | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
-| **6. Build, Settings and You** | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
+| **6. Build, Settings and You** (built) | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
 | **7. The last pass** | Every page looked at once more, the guide finished | All |
 
 Phases 1 and 2 set the pattern for the rest, so **the founder looks at
@@ -302,3 +302,40 @@ themes), `web/src/lib/bookingWeek.test.ts` and `stock.test.ts`.
 
 Tests: `web/e2e/desktop-people.spec.ts` (at 1440 px, by keyboard, axe in both
 themes), and `tasks`, `team`, `schoolClearance` and `frame` in `web/src/lib`.
+
+## Phase 6: Build, Settings and You (29 December 2026)
+
+`web/src/lib/settingsMenu.ts`, `App.tsx`, `pages/Settings.tsx`, `Keys.tsx`,
+`Audit.tsx`, `Runs.tsx`, `Run.tsx`, `Tables.tsx`, `Workflows.tsx`,
+`Dashboard.tsx`, `Templates.tsx`, `Catalogue.tsx`, `Alerts.tsx`,
+`Policies.tsx`, `Account.tsx`, `Start.tsx`, `You.tsx`, `PersonChats.tsx`,
+`Wallet.tsx`, `YouOrders.tsx` and `desk.css`.
+
+- **Settings has a menu of its own** from 1,100 px, in four groups (Your
+  business, Customers, Every day, Technical). It has the pages that were
+  reached only from the foot of another one, as Voice and Discover. The side
+  menu then has one row for all of it.
+- **Activity** is a table of runs under their days, with the open run and its
+  steps beside it from 1,360 px. Its canvas is a page of its own
+  (`/runs/:id?view=canvas`), with the run's facts beside the steps.
+- **Tables**: the list as a table; in one, a row opens beside the others
+  from 1,360 px (`/tables/:id?row=…`), with Edit and Delete; narrower, that
+  address marks the row. While none is open, adding many
+  rows and the columns stand there.
+- **Workflows**, the workflows on the **Dashboard** and the **audit log** are
+  tables from 1,100 px. The dashboard has what fails beside the runs.
+- **Templates**, the **connector catalogue**, **Account** and a person's own
+  settings list their parts at the left from 1,360 px. A template has its
+  steps beside what it asks for.
+- **Approval policies** are in two columns from 1,100 px, **Alerts** and
+  **Get started** from 1,360 px.
+- **You**, a person's own side, has the same frame as a business: its five
+  tabs are a menu at the left from 861 px. The chats stay listed beside the
+  open one from 1,360 px, and the wallet is in two columns; an order and
+  Discover are from 1,100 px.
+- **The phone is as it was**, but for one repeated word: an order still to pay
+  on You says so once. Every address still works.
+
+Tests: `web/e2e/desktop-build.spec.ts` (at 1440 px, by keyboard, axe in both
+themes), `web/e2e/menu.spec.ts` (Settings' one row), and
+`web/src/lib/settingsMenu.test.ts`.
