@@ -170,6 +170,15 @@ var opsPermissions = map[string]ops.Permission{
 	"GET /legal":                ops.Legal,
 	"POST /legal/preview":       ops.Legal,
 	"POST /legal/{id}/withdraw": ops.Legal,
+	// Public holidays (ops_holidays.go), and how reading payouts goes
+	// (ops_payout_reads.go).
+	"GET /holidays":               ops.Holidays,
+	"POST /holidays/{day}/add":    ops.Holidays,
+	"POST /holidays/{day}/remove": ops.Holidays,
+	"GET /payout-reads":           ops.PayoutReads,
+	// The phone app's versions (ops_app_versions.go).
+	"GET /app-versions":        ops.AppVersions,
+	"POST /app-versions/lower": ops.AppVersions,
 
 	"GET /switches":      ops.HealthView,
 	"POST /switches/off": ops.HealthManage, // a service off, and any back on, are asked for (opsRequestKinds)

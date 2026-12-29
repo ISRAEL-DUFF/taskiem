@@ -80,7 +80,7 @@ func (s *Server) listSettlements(w http.ResponseWriter, r *http.Request) {
 	tenant := principalFrom(r.Context()).TenantID
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		if out.Settlements, out.More, err = settlements.List(r.Context(), tx, tenant, s.Payouts.LateBefore(time.Now()), before, settlementsPage); err != nil || before != nil {
+		if out.Settlements, out.More, err = settlements.List(r.Context(), tx, tenant, settlements.LateBefore(time.Now()), before, settlementsPage); err != nil || before != nil {
 			return err
 		}
 		if out.Held, err = settlements.HeldNow(r.Context(), tx, tenant); err != nil {
@@ -107,7 +107,7 @@ func (s *Server) getSettlement(w http.ResponseWriter, r *http.Request) {
 	var pays []settlements.Payment
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		one, pays, err = settlements.Get(r.Context(), tx, principalFrom(r.Context()).TenantID, id, s.Payouts.LateBefore(time.Now()))
+		one, pays, err = settlements.Get(r.Context(), tx, principalFrom(r.Context()).TenantID, id, settlements.LateBefore(time.Now()))
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -160,7 +160,7 @@ func (s *Server) saySettlementMissing(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		var err error
-		if one, _, err = settlements.Get(r.Context(), tx, p.TenantID, id, s.Payouts.LateBefore(time.Now())); err != nil {
+		if one, _, err = settlements.Get(r.Context(), tx, p.TenantID, id, settlements.LateBefore(time.Now())); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "money.settlement_missing", id.String(), map[string]any{"missing": *req.Missing, "channel": one.Channel, "payout_id": one.PayID, "net_kobo": one.NetKobo})

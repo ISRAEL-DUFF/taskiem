@@ -81,6 +81,9 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | [Growth](#growth): how many trials pay, which parts are used, how many businesses go quiet | Yes | Yes | — | — | — | Yes | — |
 | [Announcements](#announcements): write one, agree to another's, take one down | Yes | — | — | — | — | Yes | — |
 | [Translations](#translations): download a sheet, load it, take it back | Yes | — | — | — | — | Yes | — |
+| [Public holidays](#public-holidays): add a day, take one off | Yes | — | Yes | — | — | — | — |
+| [Payouts and terminals](#payouts-and-terminals) that cannot be read | Yes | — | Yes | — | — | — | — |
+| [App versions](#app-versions): how many phones use each; lower the lowest one served, or raise it (two people) | Yes | — | — | — | Yes | — | — |
 | [Ready workflows](#ready-workflows): how much each is used, take one down | Yes | — | — | — | Yes | Yes | — |
 | [Terms and privacy](#terms-and-privacy): publish, take back before the day | Yes | — | — | — | — | — | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
@@ -106,6 +109,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | --- | --- | --- |
 | Suspend or resume a business | Support, Finance | Moderator, Owner (who can also do it themselves) |
 | Raise a limit a lot ([limits](#plans-trials-and-limits)) | Support, Engineer, Owner | Another Engineer or Owner |
+| Raise the [lowest app version](#app-versions) | Engineer, Owner | Another Engineer, or an Owner |
 | [Close a person's account](#review-queues) for what they did to others | Moderator, Owner | Another Moderator, or an Owner |
 | Delete an account for its person ([data requests](#data-requests)) | Support, Owner | Another in Support, or an Owner |
 | Unlock an account ([locks](#lock-an-account)) | Support, Moderator, Owner | An Owner |
@@ -242,6 +246,8 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.translation.undo` | the sheet's id |
 | `ops.workflow_template.hide`, `ops.workflow_template.show` | the template's id |
 | `ops.legal.withdraw` | the text's id |
+| `ops.holiday.add`, `ops.holiday.remove` | the day, as 2027-03-10 |
+| `ops.app.lower` | the version |
 | `ops.invoice.send` | the invoice's id |
 | `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>`, with `/-<line>` for each line left out |
 | `ops.invoice.issuer` | `invoices` |
@@ -305,6 +311,9 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Translations | [How much of each language is reviewed](#translations), and the sheets loaded (`GET /v1/ops/translations`, `…/{language}/sheet.xlsx`) | Load a filled sheet (`…/{language}/load`); take one back (`…/loads/{id}/undo`) |
 | Ready workflows | [How much each is used](#ready-workflows), and which are taken down (`GET /v1/ops/workflow-templates`) | Take one down, or offer it again (`…/{id}/hide`, `…/{id}/show`) |
 | Terms and privacy | [Every version](#terms-and-privacy), and how many agreed to each (`GET /v1/ops/legal`) | Ask to publish one (`legal.publish` in Requests); take one back before its day (`…/{id}/withdraw`) |
+| Public holidays | [This year's and next year's](#public-holidays) (`GET /v1/ops/holidays`) | Add a day or take one off (`…/{day}/add`, `…/{day}/remove`) |
+| Payouts and terminals | [Those that cannot be read](#payouts-and-terminals), and each payment company (`GET /v1/ops/payout-reads`) | — |
+| App versions | [Phones in use by version](#app-versions), and the lowest served (`GET /v1/ops/app-versions`) | Ask to raise it (`app.minimum` in Requests); lower it (`…/lower`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
@@ -512,7 +521,7 @@ In the audit chain: `account.recovery`, `account.recovery_confirmed`, `account.r
 
 Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/you/help` on the web, linked from You's settings and from a business's own menu; Settings › Help in the phone app), by saying "talk to a person" [in a chat with Taskiem](#talk-to-a-person), or by calling or writing, when staff **write it down**. Each has a number, what it is about, the person or where they wrote from, the business it is about when there is one, and one person looking after it.
 
-**Support hours** are Monday to Saturday, 8am to 6pm in Lagos. The first answer is due within 4 of those hours: a case that comes on Saturday at 5pm is due on Monday at 11am. One still without an answer then says **Late**, here and on [Home](#home). Public holidays count as working days.
+**Support hours** are Monday to Saturday, 8am to 6pm in Lagos. The first answer is due within 4 of those hours: a case that comes on Saturday at 5pm is due on Monday at 11am. [Public holidays](#public-holidays) do not count. One still without an answer then says **Late**, here and on [Home](#home).
 
 - **Answer** it as Taskiem support: the person never sees who wrote. The answer is in Help, and goes to their phone or browser as a notification, to the WhatsApp and Telegram chats they linked, and to their email when it is confirmed. The case says which of these it went to. To someone without an account it goes to their email; when they gave a phone number, call or write yourself and note it.
 - **A note** in a case, and **Staff notes** on a business's or a person's page, are for staff alone. Whoever wrote one, or an Owner, may take it away.
@@ -957,6 +966,37 @@ What people agree to when they join. An Owner pastes the lawyer's text (Markdown
 - The page shows how many people agreed to each version.
 
 In code: [`api/legal.go`](../api/legal.go), [migration 02350](../engine/db/migrations/02350_content.sql).
+
+## Public holidays
+
+Payment companies pay nothing out on a public holiday, so a payout is not called late for one, and Taskiem's support is closed. Those with a fixed date, Easter's two, and the working day given for one that falls on a weekend are worked out every year. **Finance adds the rest**, such as Eid, when the government announces them: the day and its name, with a passkey. A day added by mistake is taken off with a reason.
+
+- A day up to two weeks ago can still be added, for one announced late.
+- Every process uses the list within a minute. Days in `TASKIEM_PUBLIC_HOLIDAYS` on the server count too, and are changed there.
+- A support case that is open already keeps the time its person was told.
+
+In code: [`engine/holidays`](../engine/holidays/holidays.go), [`api/ops_holidays.go`](../api/ops_holidays.go), [migration 02360](../engine/db/migrations/02360_holidays_app_versions.sql).
+
+## Payouts and terminals
+
+Taskiem asks each business's payment company what it paid out, and for the sales of each POS terminal ([reconciliation](money-log.md)). Finance sees where that has failed three times in a row: whose it is, which company, since when, and what kind of fault. Never an amount, a terminal's number or what the company answered. Home counts them. The business sees the same on its own Money page; most are put right by its owner connecting the company again.
+
+A table shows each payment company with how many connections are read and how many fail: many failing at once is the company's fault, not the businesses'.
+
+In code: [`api/ops_payout_reads.go`](../api/ops_payout_reads.go).
+
+## App versions
+
+How many phones used the app, signed in, in the last 30 days, by the version they run and by Android or iPhone. Never whose. An app from before it said which version it is counts as "Not known".
+
+Below **the lowest version served**, the app says "Update Taskiem" and does nothing else. Engineers and Owners change it:
+
+- **Raising it takes [two people](#two-people)**, who both read how many phones would have to update. It can be raised only to a version that a phone of every kind in use already runs, which shows that it is in the stores. An Owner who is [alone](#one-owner) does it at once.
+- **Lowering it takes one**, at once: people are let back in.
+
+Until staff set one here, `TASKIEM_APP_MIN_VERSION` on the server is the lowest; after, the console's stands ([decision 0098](decisions/0098-the-lowest-app-version.md)).
+
+In code: [`api/ops_app_versions.go`](../api/ops_app_versions.go), [`api/devices.go`](../api/devices.go).
 
 ## Payouts on hold
 

@@ -221,7 +221,10 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsTranslationRoutes(r)      // what native speakers check (ops_translations.go)
 		s.opsWorkflowTemplateRoutes(r) // the ready workflows (ops_workflow_templates.go)
 		s.opsLegalRoutes(r)            // the terms and the privacy notice (legal.go)
-		s.opsHealthRoutes(r)           // jobs, queues and backups (ops_health.go)
+		s.opsHolidayRoutes(r)          // public holidays (ops_holidays.go)
+		s.opsAppVersionRoutes(r)       // the phone app's versions (ops_app_versions.go)
+		r.Get("/payout-reads", s.opsPayoutReads)
+		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)
 		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
 		s.opsChannelRoutes(r) // WhatsApp, texts, email and the others (ops_channels.go)
@@ -785,6 +788,8 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.translation.undo     <sheet id>
 //	ops.workflow_template.hide, ops.workflow_template.show   <template id>
 //	ops.legal.withdraw       <text id>
+//	ops.holiday.add, ops.holiday.remove   <day>
+//	ops.app.lower            <version>
 //	ops.invoice.send         <invoice id>
 //	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
 //	ops.invoice.issuer       invoices
@@ -823,6 +828,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
 	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true, "ops.announcement.stop": true,
 	"ops.translation.load": true, "ops.translation.undo": true, "ops.workflow_template.hide": true, "ops.workflow_template.show": true, "ops.legal.withdraw": true,
+	"ops.holiday.add": true, "ops.holiday.remove": true, "ops.app.lower": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

@@ -1,6 +1,7 @@
 // Package content is what Taskiem's staff set for everyone in the console
 // (docs/operator-console.md): the texts native speakers checked, the ready
-// workflows taken down, and the terms and privacy notice in force. Each
+// workflows taken down, the terms and privacy notice in force, public holidays
+// and the lowest version of the phone app served. Each
 // process looks every half minute, and uses what it finds.
 package content
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/israel-duff/taskiem/engine/holidays"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/templates"
 )
@@ -33,6 +35,7 @@ type Watch struct {
 
 type set struct {
 	terms, privacy string
+	appMinimum     string
 	checked        []lang.Checked
 }
 
@@ -46,6 +49,18 @@ func (w *Watch) Versions() (terms, privacy string) {
 		return s.terms, s.privacy
 	}
 	return "", ""
+}
+
+// AppMinimum is the lowest version of the phone app served, as staff set it;
+// "" is never set.
+func (w *Watch) AppMinimum() string {
+	if w == nil {
+		return ""
+	}
+	if s := w.set.Load(); s != nil {
+		return s.appMinimum
+	}
+	return ""
 }
 
 // Checked is every text native speakers checked, as it was last read.
@@ -66,8 +81,9 @@ func (w *Watch) Look(ctx context.Context) error {
 	defer w.mu.Unlock()
 	var translations string
 	var hidden []string
-	var terms, privacy *string
-	if err := w.Pool.QueryRow(ctx, `SELECT translations, hidden, terms, privacy FROM taskiem_content()`).Scan(&translations, &hidden, &terms, &privacy); err != nil {
+	var terms, privacy, app *string
+	var off map[string]string
+	if err := w.Pool.QueryRow(ctx, `SELECT translations, hidden, terms, privacy, holidays, app_minimum FROM taskiem_content()`).Scan(&translations, &hidden, &terms, &privacy, &off, &app); err != nil {
 		return err
 	}
 	next := set{checked: w.Checked()}
@@ -77,6 +93,18 @@ func (w *Watch) Look(ctx context.Context) error {
 	if privacy != nil {
 		next.privacy = *privacy
 	}
+	if app != nil {
+		next.appMinimum = *app
+	}
+	days := make([]holidays.Day, 0, len(off))
+	for d, name := range off {
+		at, err := time.Parse(time.DateOnly, d)
+		if err != nil {
+			return err
+		}
+		days = append(days, holidays.Day{Day: at, Name: name})
+	}
+	holidays.Set(days)
 	templates.Hide(hidden)
 	if translations != w.translations {
 		rows, err := w.Pool.Query(ctx, `SELECT language, id, words, english, reviewer, checked_on FROM taskiem_translations()`)

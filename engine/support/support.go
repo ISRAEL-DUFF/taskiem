@@ -8,10 +8,12 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/israel-duff/taskiem/engine/holidays"
 )
 
-// Taskiem's support hours: Monday to Saturday, 8am to 6pm in Lagos, and a
-// first reply within four of those hours.
+// Taskiem's support hours: Monday to Saturday but public holidays, 8am to
+// 6pm in Lagos, and a first reply within four of those hours.
 const (
 	opens      = 8
 	closes     = 18
@@ -30,7 +32,7 @@ func Due(t time.Time, d time.Duration) time.Time {
 		if t.Before(from) {
 			t = from
 		}
-		if left := to.Sub(t); t.Weekday() != time.Sunday && left > 0 {
+		if left := to.Sub(t); t.Weekday() != time.Sunday && left > 0 && holidays.On(time.Date(y, m, day, 0, 0, 0, 0, time.UTC)) == "" {
 			if d <= left {
 				return t.Add(d)
 			}

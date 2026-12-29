@@ -13,6 +13,9 @@ import { Audit } from "./Audit";
 import { Translations } from "./Translations";
 import { WorkflowTemplates } from "./WorkflowTemplates";
 import { Legal } from "./Legal";
+import { Holidays } from "./Holidays";
+import { PayoutReads } from "./PayoutReads";
+import { AppVersions } from "./AppVersions";
 import { Bills, Purchase, RiderPay } from "./Bills";
 import { ContactStops } from "./Contact";
 import { Keys } from "./Keys";
@@ -77,6 +80,9 @@ export type Permission =
   | "translate"
   | "templates"
   | "legal"
+  | "holidays"
+  | "payouts.reads"
+  | "app.versions"
   | "growth.view"
   | "featured"
   | "home"
@@ -213,8 +219,11 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/purchases/:id", needs: ["wallet.view"], element: () => <Purchase /> },
   { path: "/ops/rider-pay", needs: ["wallet.view"], element: () => <RiderPay />, menu: { group: "Money", label: "Rider pay", icon: "money" } },
 
+  { path: "/ops/payout-reads", needs: ["payouts.reads"], element: () => <PayoutReads />, menu: { group: "Money", label: "Payouts and terminals", icon: "card" } },
+  { path: "/ops/holidays", needs: ["holidays"], element: () => <Holidays />, menu: { group: "Money", label: "Public holidays", icon: "calendar" } },
   { path: "/ops/channels", needs: ["health.view"], element: () => <Channels />, menu: { group: "Platform health", label: "Message channels", icon: "chat" } },
   { path: "/ops/templates", needs: ["health.view"], element: () => <Templates />, menu: { group: "Platform health", label: "Message templates", icon: "templates" } },
+  { path: "/ops/app-versions", needs: ["app.versions"], element: () => <AppVersions />, menu: { group: "Platform health", label: "App versions", icon: "phone" } },
   { path: "/ops/stuck", needs: ["health.view"], element: () => <Stuck />, menu: { group: "Platform health", label: "Stuck work", icon: "inbox" } },
   { path: "/ops/services", needs: ["health.view"], element: () => <Services />, menu: { group: "Platform health", label: "Connected services", icon: "connections" } },
   { path: "/ops/jobs", needs: ["health.view"], element: () => <Jobs />, menu: { group: "Platform health", label: "Background jobs", icon: "clock" } },
@@ -234,7 +243,7 @@ export const PAGES: readonly OpsPage[] = [
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce", "legal"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce", "legal", "app.versions"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

@@ -1965,6 +1965,55 @@ export interface OpsLegalText {
   people: number;
 }
 
+/** A public holiday (api/ops_holidays.go). */
+export interface OpsHoliday {
+  day: string;
+  name: string;
+  from: "known" | "staff" | "server";
+  by: string | null;
+}
+
+/** A business's payouts or terminals that cannot be read (api/ops_payout_reads.go). */
+export interface OpsPayoutRead {
+  tenant: { id: string; name: string };
+  connector: string;
+  account: string;
+  failures: number;
+  last_ok_at: string | null;
+  last_run_at: string | null;
+  terminals: number;
+  terminals_failing: number;
+  fault: OpsFault | null;
+  terminal_fault: OpsFault | null;
+}
+
+export interface OpsPayoutCompany {
+  connector: string;
+  read: number;
+  failing: number;
+  terminals: number;
+  terminals_failing: number;
+  last_ok_at: string | null;
+}
+
+/** Phones in use by the app's version (api/ops_app_versions.go); null is not known. */
+export interface OpsAppVersion {
+  version: string | null;
+  android: number;
+  ios: number;
+  latest: string;
+  old: boolean;
+}
+
+export interface OpsAppMinimum {
+  version: string;
+  was: string;
+  reason: string;
+  asked_by: string;
+  approved_by: string;
+  at: string;
+}
+
 export interface OpsSwitches {
   off: OpsSwitch[];
   past: OpsSwitch[];

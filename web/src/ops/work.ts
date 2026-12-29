@@ -8,7 +8,7 @@ export type Time = (s: string) => string;
 /** A time inside a sentence: "today, 07:29". */
 export const when: Time = (s) => fmtTime(s).replace(/^(To|Yester)day/, (d) => d.toLowerCase());
 
-const SERVICES: Record<string, string> = { googlesheets: "Google Sheets", opay: "OPay", africastalking: "Africa’s Talking", xenibase: "the business’s tables", notify: "sending a message", storefront: "the order itself", desk: "the order desk", whatsapp: "WhatsApp" };
+const SERVICES: Record<string, string> = { googlesheets: "Google Sheets", opay: "OPay", opay_business: "OPay", moniepoint_pos: "Moniepoint", africastalking: "Africa’s Talking", xenibase: "the business’s tables", notify: "sending a message", storefront: "the order itself", desk: "the order desk", whatsapp: "WhatsApp" };
 
 /** A connector as people know it. */
 export function service(id: string): string {

@@ -10,6 +10,8 @@ import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 
+import '../app/config.dart' show appVersion;
+
 /// An answer that is not a success: its status and the server's body, which
 /// always has a human-readable `error` and sometimes a machine-readable
 /// reason (`passkey_required`, `sso_required`, `step_up`...).
@@ -365,6 +367,8 @@ class Transport {
   /// signed with.
   String? _sign(http.BaseRequest req) {
     final t = token;
+    // Which version this is: staff see how many phones use each.
+    req.headers['X-Taskiem-App'] = appVersion;
     if (t != null) req.headers['Authorization'] = 'Bearer $t';
     return t;
   }

@@ -454,7 +454,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 		// The person's own session, in no business (personal.go).
 		p.Personal = true
 		if p.Device {
-			s.touchDevice(ctx, tok, lastUsed)
+			s.touchDevice(ctx, tok, lastUsed, r)
 		}
 		return &p, nil
 	}
@@ -468,7 +468,7 @@ func (s *Server) resolve(r *http.Request) (*Principal, error) {
 	if p.Device {
 		// A phone's session is renewed by use (devices.go): a member's use,
 		// not a request refused for having none.
-		s.touchDevice(ctx, tok, lastUsed)
+		s.touchDevice(ctx, tok, lastUsed, r)
 	}
 	// Held to passkeys (passkey_rule.go): without one, a session that did
 	// not sign in with a passkey can only add one; with one, a password or

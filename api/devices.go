@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -96,9 +97,9 @@ func insertSession(ctx context.Context, tx pgx.Tx, r *http.Request, tok string, 
 			hashToken(tok), user, tenant, sessionTTL.String(), clientIP(r), method)
 		return err
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, tenant_id, expires_at, ip, auth_method, device_id, device_name, device_platform, last_used_at)
-		VALUES ($1, $2, $3, now() + $4::interval, $5, $6, $7, $8, $9, now())`,
-		hashToken(tok), user, tenant, deviceTTL.String(), clientIP(r), method, d.ID, d.Name, d.Platform)
+	_, err := tx.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, tenant_id, expires_at, ip, auth_method, device_id, device_name, device_platform, last_used_at, app_version)
+		VALUES ($1, $2, $3, now() + $4::interval, $5, $6, $7, $8, $9, now(), $10)`,
+		hashToken(tok), user, tenant, deviceTTL.String(), clientIP(r), method, d.ID, d.Name, d.Platform, appVersionOf(r))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
 		return errPhoneBusy
@@ -106,12 +107,28 @@ func insertSession(ctx context.Context, tx pgx.Tx, r *http.Request, tok string, 
 	return err
 }
 
+// appVersionHeader is what the phone app says it is ("1.0.0", or "1.0.0+a1b2"
+// for a test build), kept with the session's use for App versions in the
+// console (ops_app_versions.go).
+const appVersionHeader = "X-Taskiem-App"
+
+// appVersionOf is the version a request's app said, or nil.
+func appVersionOf(r *http.Request) *string {
+	v, _, _ := strings.Cut(r.Header.Get(appVersionHeader), "+")
+	if !appVersionLike.MatchString(v) {
+		return nil
+	}
+	return &v
+}
+
+var appVersionLike = regexp.MustCompile(`^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$`)
+
 // touchDevice renews a device session found by its token while it is in use.
-func (s *Server) touchDevice(ctx context.Context, tok string, lastUsed *time.Time) {
+func (s *Server) touchDevice(ctx context.Context, tok string, lastUsed *time.Time, r *http.Request) {
 	if lastUsed != nil && time.Since(*lastUsed) < time.Hour {
 		return
 	}
-	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_session_touch($1)`, hashToken(tok)); err != nil {
+	if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_session_touch($1, $2)`, hashToken(tok), appVersionOf(r)); err != nil {
 		s.Logger.Warn("device session not renewed", "err", err)
 	}
 }

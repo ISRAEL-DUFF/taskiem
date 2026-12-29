@@ -139,7 +139,7 @@ func (w *world) list() []settlements.Settlement {
 	w.t.Helper()
 	var out []settlements.Settlement
 	w.in(func(tx pgx.Tx) (err error) {
-		out, _, err = settlements.List(ctx, tx, w.env.Tenant, (*settlements.Calendar)(nil).LateBefore(time.Now()), nil, 50)
+		out, _, err = settlements.List(ctx, tx, w.env.Tenant, settlements.LateBefore(time.Now()), nil, 50)
 		return err
 	})
 	return out

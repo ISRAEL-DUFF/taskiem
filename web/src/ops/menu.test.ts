@@ -39,6 +39,8 @@ test("the menu shows what a role may use, and no empty group", () => {
   expect(labels(["signed", "limit.raise", "limit.approve"])).toEqual(["Staff and audit: Requests"]);
   expect(labels(["signed", "home", "announce", "featured", "growth.view"])).toEqual(["Home: Home", "Growth and content: Growth, Announcements, Featured in Explore", "Staff and audit: Requests"]);
   expect(labels(["signed", "translate", "templates", "legal"])).toEqual(["Growth and content: Translations, Ready workflows, Terms and privacy", "Staff and audit: Requests"]);
+  expect(labels(["signed", "holidays", "payouts.reads"])).toEqual(["Money: Payouts and terminals, Public holidays"]);
+  expect(labels(["signed", "app.versions"])).toEqual(["Platform health: App versions", "Staff and audit: Requests"]);
   expect(labels(["signed"])).toEqual([]);
   expect(menuFor([...permissions] as string[]).map((g) => g.group)).toEqual([...GROUPS]);
 });

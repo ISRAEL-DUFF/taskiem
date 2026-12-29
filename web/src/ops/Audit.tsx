@@ -29,6 +29,8 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Translations loaded or taken back", action: "ops.translation." },
   { label: "Ready workflows taken down or put back", action: "ops.workflow_template." },
   { label: "Terms and privacy notice", action: "ops.legal." },
+  { label: "Public holidays added or taken off", action: "ops.holiday." },
+  { label: "Lowest app version", action: "ops.app." },
   { label: "What AI and messages cost", action: "ops.price.", money: true },
   { label: "Airtime and bills: asked again, tokens sent again", action: "ops.purchase.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },

@@ -83,6 +83,8 @@ var opsNeedLists = []struct {
 	// Those that stopped by themselves in the last week: staff look whether it
 	// is right.
 	{"contact_stops", []ops.Permission{ops.Trust}, 200, `SELECT count(*), min(stopped_at) FROM taskiem_ops_stops(NULL) WHERE stopped_by = 'system' AND stopped_at > now() - interval '7 days'`, false},
+	// Payment companies that do not say what they paid out, or a terminal's sales.
+	{"payout_reads", []ops.Permission{ops.PayoutReads}, 0, `SELECT count(*), min(last_ok_at) FROM taskiem_ops_payout_reads() WHERE failures >= 3 OR terminals_failing > 0`, false},
 	{"closures", []ops.Permission{ops.Trust}, 500, `SELECT count(*), min(since) FROM taskiem_ops_people_closure_waits(NULL)`, false},
 	{"lawful", []ops.Permission{ops.Lawful}, 500, `SELECT count(*), min(received_at) FROM taskiem_ops_lawful_requests(NULL) WHERE state = 'approved' OR state = 'recorded' AND recorded_by <> $1`, true},
 	{"accounts_locked", []ops.Permission{ops.AccountLock}, 500, `SELECT count(*), min(locked_at) FROM taskiem_ops_account_locks(NULL)`, false},

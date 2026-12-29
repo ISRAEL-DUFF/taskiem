@@ -161,6 +161,11 @@ func (s *Server) startPersonalSession(w http.ResponseWriter, r *http.Request, us
 	if !ok {
 		return errAccountOff
 	}
+	if v := appVersionOf(r); v != nil && devID != nil {
+		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_auth_session_app($1, $2)`, hashToken(tok), v); err != nil {
+			s.Logger.Warn("the app's version not kept", "err", err)
+		}
+	}
 	tenants, err := s.userTenants(ctx, user)
 	if err != nil {
 		return err

@@ -151,6 +151,13 @@ const (
 	// Legal is publishing the terms and the privacy notice (api/legal.go).
 	Legal     Permission = "legal"
 	AuditView Permission = "audit"
+	// Holidays is the list of public holidays, PayoutReads how asking payment
+	// companies for payouts and terminals' sales goes.
+	Holidays    Permission = "holidays"
+	PayoutReads Permission = "payouts.reads"
+	// AppVersions is which versions of the phone app are used, and the lowest
+	// one served.
+	AppVersions Permission = "app.versions"
 	// AuditMoney is searching the record of money changes only (MoneyActions).
 	AuditMoney Permission = "audit.money"
 	// Staff is who works here and what they may do: inviting, roles, turning
@@ -207,6 +214,9 @@ var grants = map[Permission][]Role{
 	Templates:          {Content, Engineer},
 	Legal:              {},
 	GrowthView:         {Support, Content},
+	Holidays:           {Finance},
+	PayoutReads:        {Finance},
+	AppVersions:        {Engineer},
 	AuditView:          {},
 	AuditMoney:         {Finance},
 	Staff:              {},

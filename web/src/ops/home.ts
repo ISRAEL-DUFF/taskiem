@@ -131,6 +131,7 @@ const NEEDS: Record<string, Said> = {
   old_runs: { one: "old run not deleted in time", more: "old runs not deleted in time", to: "/ops/jobs" },
   queues: { one: "queue of workflow steps is behind", more: "queues of workflow steps are behind", to: "/ops/jobs" },
   money_stuck: { one: "stuck payment to settle", more: "stuck payments to settle", to: "/ops/money" },
+  payout_reads: { one: "business’s payouts or terminals cannot be read", more: "businesses’ payouts or terminals cannot be read", to: "/ops/payout-reads" },
   wallets: { one: "business’s wallet with something wrong", more: "things wrong with businesses’ wallets", to: "/ops/wallets" },
   billers: { one: "biller of airtime or bills failing today", more: "billers of airtime or bills failing today", to: "/ops/bills" },
   rider_pay: { one: "business whose riders’ pay has stopped", more: "businesses whose riders’ pay has stopped", to: "/ops/rider-pay" },
