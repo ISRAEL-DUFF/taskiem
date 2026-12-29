@@ -282,19 +282,10 @@ func TestRecoverToANumberOfAnotherAccount(t *testing.T) {
 	const number = "+2348035550103"
 	_, made := phoneIn(t, w.world, w.sms, number, appDevice(newPhone))
 	other := made["user_id"].(string)
-	// Who is still signed in keeps their account when the number goes.
-	const theirs = "+2348035550109"
-	_, made = phoneIn(t, w.world, w.sms, theirs, appDevice(uuid.NewString()))
-	in := made["user_id"].(string)
-	q := w.sup.askTo(w.sk, 201, "number.release", in, "They changed SIM", nil)
-	w.boss.decide(w.bk, 200, q, "approve", "")
-	if w.one(t, `SELECT count(*) FROM user_phones WHERE user_id = $1`, in) != 0 || w.one(t, `SELECT count(*) FROM accounts_set_aside WHERE user_id = $1`, in) != 0 {
-		t.Error("an account in use is set aside, or keeps the number")
-	}
 	w.exec(t, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1`, other)
 	w.lock(t, w.me)
 	detail := map[string]any{"number": number, "keep_email": false, "proofs": []string{"id", "bank"}}
-	q = w.sup.askTo(w.sk, 201, "person.recover", w.me, "r", detail)
+	q := w.sup.askTo(w.sk, 201, "person.recover", w.me, "r", detail)
 	if out := w.boss.decide(w.bk, 409, q, "approve", ""); !strings.Contains(out["error"].(string), "another account") {
 		t.Errorf("why not: %v", out)
 	}
@@ -323,7 +314,6 @@ func TestRecoverToANumberOfAnotherAccount(t *testing.T) {
 	if r := w.standing(t); r["done_at"] != nil || r["problem"] == nil {
 		t.Fatalf("it took a number of another account: %v", r)
 	}
-	w.exec(t, `UPDATE sessions SET revoked_at = now() WHERE user_id = $1`, made["user_id"])
 	q = w.sup.askTo(w.sk, 201, "number.release", made["user_id"].(string), "It is theirs too", nil)
 	w.boss.decide(w.bk, 200, q, "approve", "")
 	w.sweep(t)
@@ -341,6 +331,75 @@ func TestRecoverToANumberOfAnotherAccount(t *testing.T) {
 	w.exec(t, `UPDATE users SET status = 'disabled', deleted_at = now() WHERE id = $1`, w.me)
 	if w.one(t, `SELECT count(*) FROM account_recoveries WHERE user_id = $1`, w.me) != 0 || w.one(t, `SELECT count(*) FROM operator_requests WHERE detail::text LIKE '%8035550103%'`) != 0 {
 		t.Error("a deleted account's number is still with staff")
+	}
+}
+
+// A number given to someone new: whoever a code to it let in is out, with
+// their phone and what they were sent, and the account waits for its owner.
+// The owner's own ways in stay.
+func TestReleaseANumberSignsOutItsNewHolder(t *testing.T) {
+	w := newRecoveryWorld(t)
+	release := func(person string, want int) {
+		t.Helper()
+		q := w.sup.askTo(w.sk, 201, "number.release", person, "They changed SIM", nil)
+		w.boss.decide(w.bk, want, q, "approve", "")
+	}
+	devices := func(id string) {
+		t.Helper()
+		w.exec(t, `INSERT INTO push_subscriptions (id, tenant_id, user_id, endpoint, endpoint_hash, p256dh, auth, label, kinds, device_id) SELECT gen_random_uuid(), NULL, s.user_id, 'https://push.test/' || s.device_id, sha256(s.device_id::text::bytea), 'a', 'b', 'Phone', '{you}', s.device_id FROM sessions s WHERE s.user_id = $1 AND s.device_id IS NOT NULL AND s.revoked_at IS NULL`, id)
+	}
+	const number, second = "+2348035550110", "+2348035550111"
+	stranger, made := phoneIn(t, w.world, w.sms, number, appDevice(uuid.NewString()))
+	id := made["user_id"].(string)
+	devices(id)
+	w.exec(t, `INSERT INTO chat_signin_links (token_hash, user_id, channel, expires_at) VALUES (sha256('x'), $1, 'telegram', now() + interval '1 hour')`, id)
+	stranger.must(200, "GET", "/v1/me", nil)
+	release(id, 200)
+	stranger.must(401, "GET", "/v1/me", nil)
+	if w.one(t, `SELECT count(*) FROM accounts_set_aside WHERE user_id = $1`, id) != 1 {
+		t.Error("the account does not wait for its owner")
+	}
+	for _, table := range []string{"user_devices", "push_subscriptions", "chat_signin_links"} {
+		if n := w.one(t, `SELECT count(*) FROM `+table+` WHERE user_id = $1`, id); n != 0 { //nolint:gosec // names of ours
+			t.Errorf("%d left in %s", n, table)
+		}
+	}
+
+	// The owner has a passkey session, and a phone they proved: both stay,
+	// and the stranger's goes. Then the account is not set aside.
+	stranger, made = phoneIn(t, w.world, w.sms, second, appDevice(uuid.NewString()))
+	id = made["user_id"].(string)
+	proved := codeTo(t, w.world, w.sms, second, uuid.NewString())
+	mine := &client{t: t, base: w.base, token: proved["token"].(string)}
+	devices(id)
+	w.exec(t, `UPDATE user_devices SET proved_at = now(), proved_by = 'email' WHERE user_id = $1 AND device_hash = (SELECT sha256(convert_to('app:' || s.device_id, 'UTF8')) FROM sessions s WHERE s.user_id = $1 ORDER BY s.created_at DESC LIMIT 1)`, id)
+	w.exec(t, `INSERT INTO sessions (token_hash, user_id, expires_at, auth_method) VALUES (sha256('passkey'), $1, now() + interval '1 hour', 'passkey')`, id)
+	// And two browsers signed in by a code on different days, one proved.
+	w.exec(t, `INSERT INTO sessions (token_hash, user_id, created_at, expires_at, auth_method) VALUES (sha256('web1'), $1, now() - interval '2 hours', now() + interval '1 hour', 'phone'), (sha256('web2'), $1, now() - interval '1 hour', now() + interval '1 hour', 'chat')`, id)
+	w.exec(t, `INSERT INTO user_devices (user_id, device_hash, last_signin_at, proved_at, proved_by) VALUES ($1, sha256('b1'), now() - interval '2 hours', now(), 'passkey'), ($1, sha256('b2'), now() - interval '1 hour', NULL, NULL)`, id)
+	release(id, 200)
+	stranger.must(401, "GET", "/v1/me", nil)
+	mine.must(200, "GET", "/v1/me", nil)
+	if n := w.one(t, `SELECT count(*) FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND token_hash IN (sha256('passkey'), sha256('web1'))`, id); n != 2 {
+		t.Errorf("%d of the owner's 2 sessions stay", n)
+	}
+	if w.one(t, `SELECT count(*) FROM sessions WHERE token_hash = sha256('web2') AND revoked_at IS NULL`) != 0 {
+		t.Error("a browser let in by a chat link stays in")
+	}
+	if w.one(t, `SELECT count(*) FROM accounts_set_aside WHERE user_id = $1`, id) != 0 || w.one(t, `SELECT count(*) FROM push_subscriptions WHERE user_id = $1`, id) != 1 || w.one(t, `SELECT count(*) FROM user_devices WHERE user_id = $1`, id) != 2 {
+		t.Error("the owner's account is set aside, or their phone is forgotten")
+	}
+
+	// In a business with no other way in, even signed in by a code: recovered
+	// instead, and nothing changes.
+	const third = "+2348035550112"
+	boss, made := phoneIn(t, w.world, w.sms, third, appDevice(uuid.NewString()))
+	id = made["user_id"].(string)
+	w.exec(t, `INSERT INTO memberships (tenant_id, user_id, role) SELECT id, $1, 'owner' FROM tenants WHERE kind <> 'personal' LIMIT 1`, id)
+	release(id, 409)
+	boss.must(200, "GET", "/v1/me", nil)
+	if w.one(t, `SELECT count(*) FROM user_phones WHERE user_id = $1`, id) != 1 {
+		t.Error("the number went though it was refused")
 	}
 }
 

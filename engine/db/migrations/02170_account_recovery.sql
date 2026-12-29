@@ -55,13 +55,14 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON account_recoveries TO taskiem_dispatch;
 
 GRANT UPDATE (password_hash, password_chosen_at, email, email_verified_at, chat_signin, passkey_only, sign_in_way_due) ON users TO taskiem_dispatch;
 GRANT SELECT (created_at), UPDATE (revoked_at) ON api_keys TO taskiem_dispatch;
-GRANT DELETE ON member_mfa, slack_bindings, push_subscriptions, webauthn_credentials TO taskiem_dispatch;
+GRANT DELETE ON member_mfa, slack_bindings, push_subscriptions, webauthn_credentials, email_verifications TO taskiem_dispatch;
 -- Someone's own row only as their recovery is done, in the same transaction.
 CREATE POLICY dispatch_recovery ON users FOR UPDATE TO taskiem_dispatch
   USING (EXISTS (SELECT 1 FROM account_recoveries r WHERE r.user_id = users.id AND r.done_at = now()))
   WITH CHECK (EXISTS (SELECT 1 FROM account_recoveries r WHERE r.user_id = users.id AND r.done_at = now()));
 CREATE POLICY dispatch_recovery ON member_mfa FOR DELETE TO taskiem_dispatch USING (true);
 CREATE POLICY dispatch_recovery ON push_subscriptions FOR DELETE TO taskiem_dispatch USING (true);
+CREATE POLICY dispatch_recovery ON email_verifications FOR DELETE TO taskiem_dispatch USING (true);
 CREATE POLICY dispatch_recovery ON api_keys FOR UPDATE TO taskiem_dispatch USING (true) WITH CHECK (true);
 
 -- An account is not unlocked as it was while it is being recovered.
@@ -294,16 +295,22 @@ BEGIN
 END $$;
 
 -- Takes a number off an account whose person no longer has it, so that
--- whoever has it now can use Taskiem. In no business and signed in nowhere,
--- the account waits 90 days for its owner, as in 01902.
+-- whoever has it now can use Taskiem. A code to the number, or a link in a
+-- chat on it, proved only that someone held it: every session made by one,
+-- on a device that gave no second proof, ends, with what its device could do.
+-- Those made by a passkey, a password or single sign-on stay. In no business
+-- and signed in nowhere after that, the account waits 90 days for its owner,
+-- as in 01902.
 CREATE FUNCTION taskiem_ops_number_release(p_user uuid, p_claim bytea)
-RETURNS TABLE (number text, email text, aside boolean) LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+RETURNS TABLE (number text, email text, aside boolean, ended integer) LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 #variable_conflict use_column
 DECLARE
   v_number text;
   v_email text;
   v_in boolean;
   v_used boolean;
+  v_ended integer;
+  v_web timestamptz;
 BEGIN
   PERFORM taskiem_platform_check();
   IF taskiem_account_locked(p_user) THEN
@@ -313,10 +320,33 @@ BEGIN
   IF v_number IS NULL THEN
     RAISE EXCEPTION 'the account has no number' USING ERRCODE = '55000';
   END IF;
+  -- The device of a phone app's session is known. A browser's is not kept
+  -- with its session: it is the one signed in on at that moment, since a
+  -- sign-in by code notes the device just before it makes the session.
+  WITH gone AS (
+    UPDATE sessions s SET revoked_at = now()
+     WHERE s.user_id = p_user AND s.revoked_at IS NULL AND s.auth_method IN ('phone', 'phone_held', 'chat')
+       AND NOT EXISTS (SELECT 1 FROM user_devices d WHERE d.user_id = p_user AND d.proved_at IS NOT NULL
+             AND CASE WHEN s.device_id IS NOT NULL THEN d.device_hash = sha256(convert_to('app:' || s.device_id, 'UTF8'))
+                      ELSE d.last_signin_at BETWEEN s.created_at - interval '1 minute' AND s.created_at + interval '1 minute' END)
+    RETURNING s.device_id, s.created_at, s.expires_at)
+  SELECT count(*) FILTER (WHERE g.expires_at > now()), min(g.created_at) FILTER (WHERE g.device_id IS NULL) INTO v_ended, v_web FROM gone g;
+  DELETE FROM user_devices d WHERE d.user_id = p_user AND d.proved_at IS NULL;
+  DELETE FROM pay_keys k WHERE k.user_id = p_user AND NOT taskiem_push_device_live(p_user, k.device_id);
+  DELETE FROM push_subscriptions n WHERE n.user_id = p_user
+     AND CASE WHEN n.device_id IS NOT NULL THEN NOT taskiem_push_device_live(p_user, n.device_id) ELSE n.created_at >= v_web END;
+  -- What was sent and not used yet, and what a signed-in stranger began.
+  DELETE FROM phone_codes c WHERE c.number = v_number OR c.user_id = p_user;
+  DELETE FROM chat_signin_codes c WHERE c.number = v_number OR c.user_id = p_user;
+  DELETE FROM chat_signin_links l WHERE l.user_id = p_user;
+  DELETE FROM second_proof_links l WHERE l.user_id = p_user;
+  DELETE FROM telegram_link_codes c WHERE c.user_id = p_user;
+  DELETE FROM chat_link_requests l WHERE l.user_id = p_user AND l.used_at IS NULL;
+  DELETE FROM email_verifications e WHERE e.user_id = p_user AND e.used_at IS NULL;
   SELECT u.email INTO v_email FROM users u WHERE u.id = p_user AND u.email_verified_at IS NOT NULL AND u.email NOT LIKE '%.taskiem.invalid';
   v_in := EXISTS (SELECT 1 FROM memberships m JOIN tenants t ON t.id = m.tenant_id AND t.status <> 'deleted' AND t.kind <> 'personal' WHERE m.user_id = p_user);
-  -- Whoever is signed in adds their number themselves.
-  v_used := EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = p_user AND s.revoked_at IS NULL AND s.expires_at > now() AND s.auth_method <> 'phone_held');
+  -- Whoever is still signed in adds the number they have themselves.
+  v_used := EXISTS (SELECT 1 FROM sessions s WHERE s.user_id = p_user AND s.revoked_at IS NULL AND s.expires_at > now());
   IF v_in AND NOT v_used AND v_email IS NULL AND NOT EXISTS (SELECT 1 FROM webauthn_credentials c WHERE c.user_id = p_user) THEN
     RAISE EXCEPTION 'they are in a business and have no other way in: recover the account with the number they have now' USING ERRCODE = '55000';
   END IF;
@@ -326,7 +356,7 @@ BEGIN
     INSERT INTO accounts_set_aside AS a (user_id, claim_hash) VALUES (p_user, CASE WHEN v_email IS NOT NULL THEN p_claim END)
     ON CONFLICT (user_id) DO UPDATE SET set_aside_at = now(), claim_hash = EXCLUDED.claim_hash, looked_at = NULL;
   END IF;
-  RETURN QUERY SELECT v_number, v_email, NOT v_in AND NOT v_used;
+  RETURN QUERY SELECT v_number, v_email, NOT v_in AND NOT v_used, v_ended;
 END $$;
 
 -- Parts an account from a chat app its person lost.
@@ -400,8 +430,9 @@ DROP FUNCTION taskiem_account_recovering_guard();
 DROP POLICY dispatch_recovery ON users;
 DROP POLICY dispatch_recovery ON api_keys;
 DROP POLICY dispatch_recovery ON push_subscriptions;
+DROP POLICY dispatch_recovery ON email_verifications;
 DROP POLICY dispatch_recovery ON member_mfa;
-REVOKE DELETE ON member_mfa, slack_bindings, push_subscriptions FROM taskiem_dispatch;
+REVOKE DELETE ON member_mfa, slack_bindings, push_subscriptions, email_verifications FROM taskiem_dispatch;
 REVOKE SELECT (created_at), UPDATE (revoked_at) ON api_keys FROM taskiem_dispatch;
 REVOKE UPDATE (password_hash, password_chosen_at, email_verified_at, chat_signin, passkey_only, sign_in_way_due) ON users FROM taskiem_dispatch;
 DROP TABLE account_recoveries;
