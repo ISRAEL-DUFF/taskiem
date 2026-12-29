@@ -51,7 +51,9 @@ func TestAnAnnouncementReachesEveryBusiness(t *testing.T) {
 	con.askTo(ck, 409, "announcement.post", "new", "Prices", a(map[string]any{"until": inDays(61)}))
 	con.askTo(ck, 409, "announcement.post", "new", "Prices", a(map[string]any{"from": inDays(4)}))
 
-	q := con.askTo(ck, 201, "announcement.post", "new", "Prices", a(nil))
+	// However its scheme was typed, it can be posted, and is kept in small
+	// letters.
+	q := con.askTo(ck, 201, "announcement.post", "new", "Prices", a(map[string]any{"link": "HTTPS://taskiem.test/Prices"}))
 	con.askTo(ck, 409, "announcement.post", "new", "Again", a(nil))
 	con.decide(ck, 403, q, "approve", "")
 	if m := announced(ada); m != nil {
@@ -60,7 +62,7 @@ func TestAnAnnouncementReachesEveryBusiness(t *testing.T) {
 	boss.decide(bk, 200, q, "approve", "")
 
 	m := announced(ada)
-	if m == nil || m["title"] != "New prices" || m["words"] != "From 1 February, plans cost more." || m["seen"] != false {
+	if m == nil || m["title"] != "New prices" || m["words"] != "From 1 February, plans cost more." || m["link"] != "https://taskiem.test/Prices" || m["seen"] != false {
 		t.Fatalf("shown %v", m)
 	}
 	id := m["id"].(string)

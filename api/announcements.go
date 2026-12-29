@@ -270,9 +270,11 @@ func (a *announcement) clean() error {
 	}
 	if a.Link != "" {
 		u, err := url.Parse(a.Link)
+		// Scheme is in small letters whatever was typed ("HTTPS://"), and kept so.
 		if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || len(a.Link) > 500 || hidden(a.Link) || strings.ContainsAny(a.Link, " \t") {
 			return fmt.Errorf("%w: a link is a web address that starts with https://", errBadRequest)
 		}
+		a.Link = u.Scheme + a.Link[len(u.Scheme):]
 	}
 	return nil
 }
