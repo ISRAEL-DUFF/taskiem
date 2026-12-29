@@ -506,7 +506,7 @@ func CheckLists(t Tag, stands map[string]string, lists []ListText) map[string]st
 				continue
 			}
 			for _, id := range slices.Sorted(maps.Keys(final)) {
-				if id != l.ID && strings.HasPrefix(id, listPrefix+group+".") && slices.Contains(final[id], f) && !(mine && slices.Contains(had[id], f)) {
+				if id != l.ID && strings.HasPrefix(id, listPrefix+group+".") && slices.Contains(final[id], f) && (!mine || !slices.Contains(had[id], f)) {
 					key := strings.TrimPrefix(id, listPrefix+group+".")
 					return fmt.Sprintf("“%s” is one of the words for “%s” already", w, cmpOr(listKeys[key], key))
 				}
