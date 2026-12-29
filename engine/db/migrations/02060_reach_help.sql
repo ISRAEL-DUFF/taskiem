@@ -6,8 +6,6 @@
 -- +goose Up
 GRANT SELECT (id, platform, created_at, last_sent_at, last_ok_at) ON push_subscriptions TO taskiem_dispatch;
 
-CREATE INDEX customer_messages_failed ON customer_messages (tenant_id, created_at) WHERE delivery = 'failed';
-
 -- A test from staff (kind test) goes to every device of a member's in a
 -- business, whatever kinds it takes.
 ALTER TABLE push_outbox DROP CONSTRAINT push_outbox_kind_check;
@@ -89,7 +87,6 @@ END $$;
 -- +goose StatementEnd
 
 -- +goose Down
-DROP INDEX customer_messages_failed;
 DELETE FROM push_outbox WHERE kind = 'test';
 ALTER TABLE push_outbox DROP CONSTRAINT push_outbox_kind_check;
 ALTER TABLE push_outbox ADD CONSTRAINT push_outbox_kind_check CHECK (kind IN ('business', 'customers', 'orders', 'approvals', 'alerts', 'you', 'person', 'request', 'group', 'group_invite'));

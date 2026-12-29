@@ -50,9 +50,8 @@ GRANT SELECT, INSERT, DELETE ON platform_prices TO taskiem_dispatch;
 
 -- What was used before today, as far as it was written down: AI calls, and
 -- texts from businesses to their customers.
-ALTER TABLE ai_interactions NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE platform_messages NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE platform_usage NO FORCE ROW LEVEL SECURITY;
+-- Before anything here changes ai_interactions, which locks it to the end,
+-- and with its row-level security left as it is (see 01903).
 INSERT INTO platform_usage (day, kind, item, use, country, done, failed, units, output, cache_write, cache_read)
   SELECT (created_at AT TIME ZONE 'Africa/Lagos')::date, 'ai', left(provider || '/' || model, 200), '', '',
          count(*) FILTER (WHERE outcome <> 'error'), count(*) FILTER (WHERE outcome = 'error'),
@@ -61,9 +60,6 @@ INSERT INTO platform_usage (day, kind, item, use, country, done, failed, units, 
 INSERT INTO platform_usage (day, kind, item, use, country, done, units)
   SELECT (finished_at AT TIME ZONE 'Africa/Lagos')::date, 'sms', provider, '', '', count(*), sum(COALESCE(segments, 1))
     FROM platform_messages WHERE channel = 'sms' AND status = 'sent' AND finished_at IS NOT NULL AND provider <> '' GROUP BY 1, 3;
-ALTER TABLE platform_usage FORCE ROW LEVEL SECURITY;
-ALTER TABLE platform_messages FORCE ROW LEVEL SECURITY;
-ALTER TABLE ai_interactions FORCE ROW LEVEL SECURITY;
 
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_used(p_kind text, p_item text, p_use text, p_country text, p_done bigint, p_failed bigint, p_units bigint, p_output bigint, p_cache_write bigint, p_cache_read bigint)
@@ -115,7 +111,6 @@ END $$;
 
 -- Which businesses used AI from one day to before another, for what, and by
 -- which model. A person's own space has no name here.
-CREATE INDEX ai_interactions_at ON ai_interactions (created_at);
 CREATE POLICY dispatch_read ON ai_interactions FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, kind, provider, model, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, created_at) ON ai_interactions TO taskiem_dispatch;
 -- +goose StatementBegin
@@ -152,7 +147,6 @@ GRANT EXECUTE ON FUNCTION taskiem_used(text, text, text, text, bigint, bigint, b
 DROP FUNCTION taskiem_ops_ai_use(date, date);
 REVOKE SELECT (tenant_id, kind, provider, model, input_tokens, output_tokens, cache_creation_tokens, cache_read_tokens, created_at) ON ai_interactions FROM taskiem_dispatch;
 DROP POLICY dispatch_read ON ai_interactions;
-DROP INDEX ai_interactions_at;
 DROP FUNCTION taskiem_ops_price_set(text, text, text, date, text, jsonb, text);
 DROP FUNCTION taskiem_ops_prices();
 DROP FUNCTION taskiem_ops_usage(date);

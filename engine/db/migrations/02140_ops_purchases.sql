@@ -5,12 +5,10 @@
 -- +goose Up
 CREATE POLICY purchases ON payments FOR SELECT TO taskiem_dispatch USING (kind = 'bill');
 GRANT SELECT (id, kind, created_at, reason) ON payments TO taskiem_dispatch;
-CREATE INDEX payments_purchases ON payments (created_at) WHERE kind = 'bill';
 CREATE POLICY dispatch ON payment_bills FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (payment_id, category, biller_name) ON payment_bills TO taskiem_dispatch;
 CREATE POLICY dispatch ON rider_payouts FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, net_kobo, status, run_id, created_at) ON rider_payouts TO taskiem_dispatch;
-CREATE INDEX rider_payouts_pending ON rider_payouts (created_at) WHERE status = 'pending';
 CREATE POLICY dispatch ON rider_cash_late FOR SELECT TO taskiem_dispatch USING (true);
 GRANT SELECT (tenant_id, rider_id, since) ON rider_cash_late TO taskiem_dispatch;
 GRANT SELECT (rider_id, amount_kobo, paid_kobo) ON rider_remittances TO taskiem_dispatch;
@@ -161,11 +159,9 @@ DROP FUNCTION taskiem_ops_rider_pay(integer, integer), taskiem_ops_wallet_pays()
 REVOKE SELECT (rider_id, amount_kobo, paid_kobo) ON rider_remittances FROM taskiem_dispatch;
 REVOKE SELECT (tenant_id, rider_id, since) ON rider_cash_late FROM taskiem_dispatch;
 DROP POLICY dispatch ON rider_cash_late;
-DROP INDEX rider_payouts_pending;
 REVOKE SELECT (tenant_id, net_kobo, status, run_id, created_at) ON rider_payouts FROM taskiem_dispatch;
 DROP POLICY dispatch ON rider_payouts;
 REVOKE SELECT (payment_id, category, biller_name) ON payment_bills FROM taskiem_dispatch;
 DROP POLICY dispatch ON payment_bills;
-DROP INDEX payments_purchases;
 REVOKE SELECT (id, kind, created_at, reason) ON payments FROM taskiem_dispatch;
 DROP POLICY purchases ON payments;

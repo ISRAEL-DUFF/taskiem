@@ -111,14 +111,10 @@ END $$;
 -- +goose StatementEnd
 
 -- What was only logged until now, from the records that kept it. Row-level
--- security is forced even on the schema owner, who runs this, and would
--- hide every row from it: lifted for the owner for this, and forced again.
+-- security does not hide them from whoever runs this (engine/db/owner.go),
+-- so it is left as it is: lifting it would lock these tables meanwhile.
 -- Deposits to a wallet nobody holds were counted by the day only
 -- (app_event_drops), so they cannot be brought in.
-ALTER TABLE audit_log NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE wallet_transfers_in NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE receive_money NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE money_alarms NO FORCE ROW LEVEL SECURITY;
 INSERT INTO money_alarms (kind, ref, tenant_id, amount_kobo, detail, raised_at)
   SELECT 'charged_twice', a.target, a.tenant_id, (a.detail->>'amount_kobo')::bigint, jsonb_strip_nulls(jsonb_build_object(
            'invoice', a.detail->>'invoice', 'why', COALESCE(a.detail->>'reason', 'cancelled'), 'paid_reference', a.detail->>'paid_reference')), a.at
@@ -134,10 +130,6 @@ INSERT INTO money_alarms (kind, ref, tenant_id, detail, raised_at)
     FROM audit_log a JOIN receive_money r ON r.tenant_id = a.tenant_id AND r.mode = 'live'
    WHERE a.action = 'you.wallet.close' AND a.detail->>'how' = 'closed_by_moderators'
   ON CONFLICT DO NOTHING;
-ALTER TABLE audit_log FORCE ROW LEVEL SECURITY;
-ALTER TABLE wallet_transfers_in FORCE ROW LEVEL SECURITY;
-ALTER TABLE receive_money FORCE ROW LEVEL SECURITY;
-ALTER TABLE money_alarms FORCE ROW LEVEL SECURITY;
 
 -- +goose Down
 DROP FUNCTION taskiem_ops_money_jobs();

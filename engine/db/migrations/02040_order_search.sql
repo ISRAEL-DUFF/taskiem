@@ -8,8 +8,6 @@ GRANT SELECT (order_id, status, at) ON storefront_order_steps TO taskiem_dispatc
 GRANT SELECT (tenant_id, order_id, amount_kobo, status, created_at) ON order_part_refunds TO taskiem_dispatch;
 CREATE POLICY dispatch_read ON storefront_order_steps FOR SELECT TO taskiem_dispatch USING (true);
 CREATE POLICY dispatch_read ON order_part_refunds FOR SELECT TO taskiem_dispatch USING (true);
-CREATE INDEX storefront_orders_refund_due ON storefront_orders (updated_at) WHERE status = 'refund_due';
-CREATE INDEX order_part_refunds_open ON order_part_refunds (created_at) WHERE status <> 'refunded';
 
 -- What staff asked a business to look at, and when: never twice in a day.
 CREATE TABLE staff_nudges (
@@ -113,7 +111,6 @@ END $$;
 -- +goose Down
 DROP FUNCTION taskiem_ops_nudged(uuid, text), taskiem_ops_nudge(uuid, text, text, interval), taskiem_ops_refunds_waiting(interval), taskiem_ops_refunds_owed(int, int), taskiem_ops_order_of(text);
 DROP TABLE staff_nudges;
-DROP INDEX order_part_refunds_open, storefront_orders_refund_due;
 DROP POLICY dispatch_read ON order_part_refunds;
 DROP POLICY dispatch_read ON storefront_order_steps;
 REVOKE SELECT (order_id, status, at) ON storefront_order_steps FROM taskiem_dispatch;

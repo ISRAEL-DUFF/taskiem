@@ -12,9 +12,6 @@ GRANT SELECT (run_id) ON bill_payments TO taskiem_dispatch;
 GRANT SELECT (withdraw_workflow_id, sweep_workflow_id) ON receive_money TO taskiem_dispatch;
 GRANT SELECT (workflow_id) ON runs TO taskiem_dispatch;
 GRANT SELECT (type, step_id) ON run_events TO taskiem_dispatch;
-CREATE INDEX runs_to_settle ON runs (id) WHERE status = 'needs_reconciliation';
-CREATE INDEX payments_unknown ON payments (run_id) WHERE status = 'unknown';
-CREATE INDEX bill_payments_unknown ON bill_payments (run_id) WHERE status = 'unknown';
 
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_stuck_business_payments(p_run uuid)
@@ -48,9 +45,6 @@ GRANT EXECUTE ON FUNCTION taskiem_ops_stuck_business_payments(uuid) TO taskiem_a
 
 -- +goose Down
 DROP FUNCTION taskiem_ops_stuck_business_payments(uuid);
-DROP INDEX bill_payments_unknown;
-DROP INDEX payments_unknown;
-DROP INDEX runs_to_settle;
 REVOKE SELECT (type, step_id) ON run_events FROM taskiem_dispatch;
 REVOKE SELECT (workflow_id) ON runs FROM taskiem_dispatch;
 REVOKE SELECT (withdraw_workflow_id, sweep_workflow_id) ON receive_money FROM taskiem_dispatch;

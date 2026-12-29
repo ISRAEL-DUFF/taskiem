@@ -24,7 +24,6 @@ ALTER TABLE staff_notes ADD COLUMN review_kind text CHECK (review_kind IN ('stor
   ADD CONSTRAINT staff_notes_check CHECK (num_nonnulls(tenant_id, person_id, review_id) = 1 AND (review_id IS NULL) = (review_kind IS NULL));
 CREATE INDEX staff_notes_review ON staff_notes (review_kind, review_id, at) WHERE review_id IS NOT NULL;
 
-CREATE INDEX storefront_media_unreviewed ON storefront_media (created_at) WHERE moderation = 'unreviewed';
 GRANT SELECT (moderation_reason, created_at) ON storefront_media TO taskiem_dispatch;
 
 -- What is kept about a thing in a queue goes with it.
@@ -495,7 +494,6 @@ DROP TRIGGER review_gone ON people_held;
 DROP TRIGGER review_gone ON people_appeals;
 DROP FUNCTION taskiem_review_gone();
 REVOKE SELECT (moderation_reason, created_at) ON storefront_media FROM taskiem_dispatch;
-DROP INDEX storefront_media_unreviewed;
 DELETE FROM staff_notes WHERE review_id IS NOT NULL;
 ALTER TABLE staff_notes DROP CONSTRAINT staff_notes_check, DROP COLUMN review_kind, DROP COLUMN review_id,
   ADD CONSTRAINT staff_notes_check CHECK (num_nonnulls(tenant_id, person_id) = 1);
