@@ -6,7 +6,7 @@ What runs: Taskiem with every role in one process, OpenBao (auto-unsealed) for t
 
 The server can also be shared with Xenibase: Xenibase's Caddy then serves Taskiem's sites, and Taskiem runs without its own (see [Sharing the server with Xenibase](#sharing-the-server-with-xenibase)).
 
-Taskiem's own staging is set up with this kit step by step in the [staging runbook](runbooks/staging.md).
+Taskiem's own staging is set up with this kit step by step in the [staging runbook](runbooks/staging.md). If the address stops opening while the server is healthy, see the [DNS runbook](runbooks/dns.md).
 
 ## Before you start
 

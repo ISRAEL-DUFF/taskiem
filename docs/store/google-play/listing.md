@@ -196,4 +196,4 @@ Google's reviewers cannot receive a WhatsApp or SMS code. Before production:
 | Internal testing | 1.0.0 (1), `taskiem-1.0.0-1-staging.aab` | Staging (`staging.ispend.name.ng`) |
 | Internal testing, then Production | 1.0.1 (2), from Actions › mobile-release | Production (`app.taskiem.ng`) |
 
-Each upload needs a version code higher than any before (`--build-number`; mobile/README.md, "Releasing to Google Play").
+Each upload needs a version code higher than any before (`--build-number`; mobile/README.md, "Releasing to Google Play"). The steps are in the [release runbook](../../runbooks/phone-app-release.md).

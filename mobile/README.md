@@ -94,6 +94,10 @@ a password manager.
 
 ## Releasing to Google Play
 
+The whole release, step by step with a check after each, is in the
+[release runbook](../docs/runbooks/phone-app-release.md): the server first,
+then the app. This is how the bundle is made.
+
 Play takes an **app bundle** (`.aab`) signed with the **upload key**. Google
 then signs what it gives phones with its own app signing key (Play App
 Signing). The upload key never goes in git (`key.properties`, `*.jks` and
