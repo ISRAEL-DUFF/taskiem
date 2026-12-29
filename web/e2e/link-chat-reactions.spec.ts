@@ -287,7 +287,12 @@ test("a star is yours alone: marked in the thread, listed under Starred, opened 
       .locator('[data-testid="chat-message"].flash'),
   ).toContainText("The price is 45000");
 
-  // Unstarred: gone from the view.
+  // Unstarred: gone from the view, though the view is opened before the
+  // server has saved it (it reads the list again once it has).
+  await buyer.route("**/messages/*/star", async (r) => {
+    await new Promise((done) => setTimeout(done, 1500));
+    await r.continue();
+  });
   await bubble(buyer, "The price is 45000")
     .getByRole("button", { name: /^More/ })
     .click();
