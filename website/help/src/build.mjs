@@ -19,9 +19,11 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 // The areas, in the order they are read: only those whose pages are all written.
 const AREAS = [
   ['orders', 'Orders', 'From the first message to the door'],
+  ['shop', 'Shop', 'Your page, your products and your bookings'],
   ['invoices', 'Invoices', 'Send them, get paid, and follow up'],
   ['money', 'Money', 'What came in, what went out, what is missing'],
   ['stock', 'Stock', 'What you have, what is low, what to buy'],
+  ['linked', 'Linked businesses', 'Suppliers and traders you deal with on Taskiem'],
 ];
 
 const pages = [], byId = new Map();
@@ -129,7 +131,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'invoices', 'money', 'stock', 'wallet'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'stock', 'linked', 'wallet'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));

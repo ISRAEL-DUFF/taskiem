@@ -67,13 +67,13 @@ The list of your chats: Taskiem, the businesses you are linked with, and your cu
 | More about the chats: Linked businesses, Your business in Explore, Settings | Action | Chat, the menu | Chats, the menu | No | `chat/your-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
 | Customers, in the list of chats | Screen | Chat, "Customers" | Chats, "Customers" | No | `orders/customer-chats.md` | Written | `route:/chat` `phone:chat/chats#ChatsScreen` |
 | A message you started and did not send (Draft) | Screen | Chat, the row | Chats, the row | No | `chat/your-chats.md` | To do | `route:/chat` `phone:chat/chats#ChatsScreen` |
-| Contact info: a business you chat with | Screen | A chat, its name | A chat, its name | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` |
-| Pin or unpin a chat | Action | A chat's Contact info, or its menu, Pin | A chat's Contact info, Pin | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
-| Mute notifications from a chat | Setting | A chat's Contact info, Mute notifications | A chat's Contact info, Mute notifications | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
-| Archive or unarchive a chat | Action | A chat's Contact info, Archive this chat | A chat's Contact info, Archive this chat | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
-| Media and files in a chat | Screen | A chat's Contact info | A chat's Contact info, Media and files | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/contact#ContactInfoScreen` |
+| Contact info: a business you chat with | Screen | The chat, the business's picture, or the three dots, Contact info | The chat, the business's picture, or the three dots, Contact info | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` |
+| Pin or unpin a chat | Action | A chat's Contact info, or the three dots, Pin | A chat's Contact info, or the three dots, Pin | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
+| Mute notifications from a chat | Setting | A chat's Contact info, Mute notifications | A chat's Contact info, Mute notifications | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
+| Archive or unarchive a chat | Action | A chat's Contact info, Archive this chat | A chat's Contact info, Archive this chat | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` `api:PUT /v1/link-chats/{link}` |
+| Media and files in a chat | Screen | A chat's Contact info | A chat's Contact info, Media and files | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` |
 | End the link with a business | Action | A chat's Contact info; Linked businesses | A chat's Contact info, End link | No | `linked/linking-with-a-business.md` | Written | `phone:chat/contact#ContactInfoScreen` |
-| Messages about an invoice, a bill or an order, and your reply | Action | The document's page, Messages about it | The document's page, Messages about it | No | `linked/chatting-with-a-business.md` | To do | `phone:chat/doc_thread#DocThread` |
+| Messages about an invoice, a bill or an order, and your reply | Action | The document's page, Messages about it | The document's page, Messages about it | No | `linked/chatting-with-a-business.md` | Written | `phone:chat/doc_thread#DocThread` |
 
 ## Talking to Taskiem
 
@@ -134,7 +134,7 @@ The words Taskiem knows in every topic, in the app and on WhatsApp, Telegram and
 | Clock in and out | Action | Chat, Taskiem, Tools, Clock in or Clock out | Chats, Taskiem, Tools, Clock in or Clock out | Type "in" or "out" | `team/clock-in-and-out.md` | To do | `phone:chat/taskiem#TaskiemScreen` `api/whatsapp_chat.go` |
 | Invite someone to the business | Action | Members, Invite a colleague | Team, Add staff | Type "invite", their name, phone and role | `team/add-staff.md` | To do | `api/chat_invites.go` |
 | Use a saved thing in what you type | Action | Chat, Taskiem, "@" | Chats, Taskiem, "@" | Type "@" and its name, like "@mum" | `paying/saved-things.md` | To do | `api/chat_menus.go` `phone:chat/taskiem#TaskiemScreen` |
-| Message a linked business from Taskiem | Action | Chat, the business | Chats, the business | Type "... @Dangote" and your message | `linked/chatting-with-a-business.md` | To do | `api/chat_direct.go` |
+| Message a linked business from Taskiem | Action | Chat, the business | Chats, the business | Type "... @Dangote" and your message | `linked/chatting-with-a-business.md` | Written | `api/chat_direct.go` |
 
 ## Menus
 
@@ -238,7 +238,7 @@ What Taskiem puts at the end of your conversation, and dealing with it there.
 | At most 20 cards at a time | Limit | Chat, Taskiem | Chats, Taskiem | No | `chat/cards-that-need-you.md` | To do | `api/chat_alerts.go` |
 | Running low: reorder, or record stock in | Action | The card in the Taskiem chat, "Reorder" or "Record stock in" | The card in the Taskiem chat, "Reorder" or "Record stock in" | No | `stock/running-out.md` | Written | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
 | A late invoice: Send reminder | Action | The card, Send reminder | The card, Send reminder | No | `invoices/change-or-cancel-an-invoice.md` | Written | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
-| A new order from a linked business: Review order | Action | The card, Review order | The card, Review order | No | `linked/orders-from-linked-businesses.md` | To do | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
+| A new order from a linked business: Review order | Action | The card, Review order | The card, Review order | No | `linked/orders-from-linked-businesses.md` | Written | `web/src/pages/ChatAlerts.tsx` `mobile/lib/chat/alerts.dart` |
 | An order waiting for a rider: Assign rider | Action | The card, Assign rider | The card, Assign rider | Type "order TK-A1B2C3 to Musa" | `desk/giving-orders-to-riders.md` | To do | `web:pages/ChatAlerts#RiderSheet` `phone:chat/taskiem#TaskiemScreen` `chat:riders.give` |
 | Money not matched: match it to an order | Action | The card, Match beside the order, or Another invoice | The card, tap the order, or Another invoice | The card in the Taskiem chat | `money/match-money-to-orders.md` | Written | `web:pages/ChatAlerts#MatchSheet` `api:POST /v1/taskiem-chat/money-match` |
 | Something needs your OK: Approve or Decline | Action | The card, Approve or Decline | The card, Approve or Decline | Press Approve or Reject on the message | `building/approvals.md` | To do | `web:pages/ChatAlerts#ApproveSheet` `phone:chat/approve#ApproveSheet` |
@@ -280,8 +280,8 @@ The box at the bottom of a chat, and everything you can put in a message.
 | Record a voice note: hold, or tap and tap again | Action | The microphone | The microphone | Send a voice note | `voice/voice-notes.md` | To do | `web:pages/ChatComposer#ComposerView` `mobile/lib/chat/composer.dart` |
 | Type by voice in any box | Action | No | A text box, the microphone | No | `voice/type-by-voice.md` | To do | `phone:chat/approve#TkTextBox` |
 | Tag a product, an invoice, an order, a customer or a person | Action | Type "@" or "#" | Type "@" or "#" | Name it in your words | `chat/writing-and-sending.md` | To do | `web:pages/ChatComposer#ComposerView` `phone:chat/taskiem#TaskiemScreen` |
-| Edit a message you sent | Action | A business's chat, the message's menu, Edit | A business's chat, the message's menu, Edit | No | `linked/chatting-with-a-business.md` | To do | `web:pages/ChatComposer#ComposerView` `mobile/lib/chat/composer.dart` `api:PATCH /v1/link-chats/{link}/messages/{id}` |
-| Reply to a message | Action | The message's menu, Reply | The message's menu, Reply | Reply to the message in WhatsApp or Telegram | `linked/chatting-with-a-business.md` | To do | `web:pages/ChatComposer#ComposerView` `mobile/lib/chat/composer.dart` |
+| Edit a message you sent | Action | A business's chat, the message's menu, Edit | A business's chat, the message's menu, Edit | No | `linked/chatting-with-a-business.md` | Written | `web:pages/ChatComposer#ComposerView` `mobile/lib/chat/composer.dart` `api:PATCH /v1/link-chats/{link}/messages/{id}` |
+| Reply to a message | Action | The message's menu, Reply | The message's menu, Reply | Reply to the message in WhatsApp or Telegram | `linked/chatting-with-a-business.md` | Written | `web:pages/ChatComposer#ComposerView` `mobile/lib/chat/composer.dart` |
 | A link's card, or send without the preview | Action | Over the box, Send without the preview | Over the box, Send without the preview | No | `chat/writing-and-sending.md` | To do | `web/src/pages/ChatLinks.tsx` `mobile/lib/chat/link_preview.dart` |
 | Open, copy or share a link in a message | Action | Press the link | Hold the link: Open, Copy link, Share | No | `chat/writing-and-sending.md` | To do | `phone:chat/link_preview#showLinkMenu` |
 | Say sure before something that cannot be undone | Action | A question with two buttons | A question with two buttons | Reply "yes" or "no" | `chat/writing-and-sending.md` | To do | `web:pages/ConfirmSheet#useConfirm` |

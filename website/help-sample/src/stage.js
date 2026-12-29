@@ -25,7 +25,7 @@ export function stage(canvas,files,opt){
   const sheen=new T.Mesh(glassG,new T.MeshStandardMaterial({color:0x000000,metalness:0,roughness:.12,transparent:true,blending:T.AdditiveBlending,depthWrite:false,envMap:sc.environment,envMapIntensity:.16}));sheen.position.z=.0396;g.add(sheen);
   g.userData={mats,sm,sheen:sheen.material,on:0};
   const load=()=>ld.load(f,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=r.capabilities.getMaxAnisotropy();t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;sm.map=t;g.userData.on=1;sm.needsUpdate=true;dirty=1;opt.ready&&opt.ready(i)});
-  setTimeout(load,i<2||i>files.length-2?0:350);
+  setTimeout(load,i<3||i>files.length-3?0:350);
   sc.add(g);return g});
  let sp=0,last=0,dirty=1,w=0,h=0,pos=0,hero=1,mx=0,my=0,tx=0,ty=0,seen=true,raf=0,t0=performance.now();
  const N=files.length,still=opt.still;

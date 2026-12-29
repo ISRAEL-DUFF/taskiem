@@ -142,7 +142,7 @@ The full list of what customers sent, old and new, of every kind.
 | Load the newest orders now | Action | All customer orders, "Refresh" | From customers, pull down | No | `orders/all-customer-orders.md` | Written | `web:pages/StorefrontOrders#StorefrontOrders` `phone:chat/storefront_orders_page#StorefrontOrdersPage` |
 | Orders of a day, a week or a month: how many, still open, the total | Action | No | No | Type `orders today`, `orders last week` or `orders last month` | `orders/all-customer-orders.md` | Written | `api/chat_order_steps.go` |
 | The list shows the newest 50 orders; in chat 10 | Limit | All customer orders | From customers | Type `orders` | `orders/all-customer-orders.md` | Written | `api/storefront_orders.go` `api/whatsapp_storefront.go` |
-| Go to orders from linked businesses | Action | Orders, "All linked orders" | Orders tab, Older orders, "From linked businesses" | No | `linked/orders-from-linked-businesses.md` | To do | `web:pages/OrderQueue#Queue` `phone:chat/orders_tab#_Orders` |
+| Go to orders from linked businesses | Action | Orders, "All linked orders" | Orders tab, Older orders, "From linked businesses" | No | `linked/orders-from-linked-businesses.md` | Written | `web:pages/OrderQueue#Queue` `phone:chat/orders_tab#_Orders` |
 
 ## One order
 
@@ -436,9 +436,9 @@ Rows whose home is another list, kept here so that nothing is lost.
 | Put the photos on your business's profile in order | Action | Settings, your business's profile, the photos | Settings, your business's profile, the photos | No | `settings/business-profile.md` | To do | `api:PUT /v1/business-profile/gallery/order` |
 | Show just one order form on your own website | Action | Storefront, "On your website", "One order form" | No | No | `shop/your-page-on-your-website.md` | Written | `web:pages/StorefrontEmbedSites#OneOrderForm` |
 | How customers get their order, on your order form | Setting | Storefront, Forms, Orders, "How customers get their order" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
-| Booking hours for each day | Setting | Bookings, "Booking hours" | Bookings, "Booking hours" | No | `shop/booking-settings.md` | To do | `web:pages/StorefrontBookings#AvailabilityEditor` |
-| Bookings a day, to move or cancel, from the chat menu | Screen | Bookings | Chat menu, "Move a booking" or "Cancel a booking" | Type `bookings` | `shop/bookings.md` | To do | `phone:chat/order_pickers#BookingsPickPage` |
-| Cancel a booking and say why: we are closed, the stylist is away, they asked, or your own words | Action | No (it cancels without a reason) | Chat menu, "Cancel a booking" | No (it cancels without a reason) | `shop/bookings.md` | To do | `phone:chat/order_pickers#CancelBookingSheet` |
+| Booking hours for each day | Setting | Bookings, "Booking hours" | Bookings, "Booking hours" | No | `shop/booking-settings.md` | Written | `web:pages/StorefrontBookings#AvailabilityEditor` |
+| Bookings a day, to move or cancel, from the chat menu | Screen | Bookings | Chat menu, "Move a booking" or "Cancel a booking" | Type `bookings` | `shop/bookings.md` | Written | `phone:chat/order_pickers#BookingsPickPage` |
+| Cancel a booking and say why: we are closed, the stylist is away, they asked, or your own words | Action | No (it cancels without a reason) | Chat menu, "Cancel a booking" | No (it cancels without a reason) | `shop/bookings.md` | Written | `phone:chat/order_pickers#CancelBookingSheet` |
 | Record a sale by typing | Action | In the chat with Taskiem | In the chat with Taskiem | Type `sold 3 bags of rice 45,000 cash` | `shop/selling-at-the-counter.md` | Written | `chat:sales.sell` |
 | Today's sales by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do today` | `shop/selling-at-the-counter.md` | Written | `chat:sales.today` |
 | How the week went, by typing | Screen | In the chat with Taskiem | In the chat with Taskiem | Type `how did we do this week` | `shop/selling-at-the-counter.md` | Written | `chat:sales.week` |

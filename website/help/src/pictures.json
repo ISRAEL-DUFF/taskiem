@@ -69,5 +69,15 @@
 "shop/discover": ["business-page-order", {}],
 "shop/bookings": ["bookings", {"Move a booking": "booking", "Cancel a booking": "pick-booking-cancel", "customer: book": "public-book", "linked with the business": "book-with-time"}],
 "shop/booking-settings": ["bookings-hours", {"day off": "bookings-days-off", "Add or remove a service": "service-add"}],
-"shop/ratings": ["business-ratings", {"Report": "business-ratings-report"}]
+"shop/ratings": ["business-ratings", {"Report": "business-ratings-report"}],
+"linked/linking-with-a-business": ["links-page-tabs", {"Ask a business you can search for": "link-ask", "phone number": "find-number", "Accept a business": "asks-to-link", "Decline a business": "asks-to-link", "Block": "link-block", "Take back": "business-page-you-asked"}],
+"linked/finding-businesses": ["find-covers", {"Look for a business": "find-search", "another area": "find-where", "products and services": "market-order", "Connect with": "business-page-order", "Say what you sell": "explore-what-you-sell"}],
+"linked/credit-and-settings": ["pay-later", {"Let a business pay later": "pay-later-choose", "Change the limit": "pay-later-terms", "pay at once": "pay-later-stop", "over their limit": "trade-order-limit"}],
+"linked/statements": ["statement", {"credit is left": "pay-later-terms"}],
+"linked/chatting-with-a-business": ["box-business", {"Order, make an offer": "business-tray"}],
+"linked/orders-from-linked-businesses": ["trade-orders", {"Accept an order": "trade-order", "Change how many": "trade-order-change", "Decline": "trade-order-decline", "Say it was delivered": "trade-order-delivered", "Agree their count": "trade-order-short", "Cancel an order": "trade-order-cancel", "your items": "trade-order-yours", "Write an order": "trade-draft"}],
+"linked/agreeing-a-price": ["order-from-offer", {"Accept the price": "trade-order"}],
+"linked/buying-without-connecting": ["meet-buyer", {"Order from a business": "market-order", "first order": "meet-seller", "Connect after": "meet-connect-sheet", "Block": "meet-block-sheet"}],
+"shop/events-classes-hire-and-spaces": ["fronts", {}],
+"shop/form-payments": ["pay-invoice-transfer", {}]
 }
