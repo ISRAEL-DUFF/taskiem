@@ -64,7 +64,7 @@ const start = (): Row[] => [
 
 const trade = (r: Row) => ({
   id: r.id, order_reference: r.reference, reference: r.reference, order_status: "received", link: "0192e2e0-0000-7000-8000-0000000000f1", buyer: "t-ada", buyer_name: r.who,
-  lines: [{ name: "Jollof rice", unit: "plate", quantity: 12, price_kobo: 368_750 }], total_kobo: r.total_kobo, status: r.stage === "to_accept" ? "received" : "accepted", invoice_at: "delivered", created_at: r.created_at,
+  lines: [{ item: "Jollof rice", unit: "plate", quantity: 12, price_kobo: 368_750 }], total_kobo: r.total_kobo, status: r.stage === "to_accept" ? "received" : "accepted", invoice_at: "delivered", created_at: r.created_at,
 });
 const order = (r: Row) => ({
   id: r.id, reference: r.reference, stage: r.stage, kind: r.linked ? "trade" : "order", status: r.stage === "to_accept" ? "received" : "accepted", customer: { name: r.who }, fulfilment: r.fulfilment, total_kobo: r.total_kobo,

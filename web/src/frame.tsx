@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "./auth";
 import { Bell, type BellCount } from "./Bell";
@@ -180,7 +180,8 @@ export function Split({ list, open, label, closed, at, className }: { list: Reac
   // A row opened with the keyboard takes the reader to it; a click leaves
   // them in the list, to open the next.
   const byKey = useRef(false);
-  useEffect(() => {
+  // Before it is painted, so that Esc works from the first moment.
+  useLayoutEffect(() => {
     panel.current?.scrollTo?.(0, 0);
     if (byKey.current && open) panel.current?.focus();
     byKey.current = false;
