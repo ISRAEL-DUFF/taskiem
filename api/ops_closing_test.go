@@ -2,15 +2,18 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/connectors/xenibase"
 	"github.com/israel-duff/taskiem/connectors/xenibase/xenibasetest"
 	"github.com/israel-duff/taskiem/engine/datatables"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ops"
 )
 
@@ -213,6 +216,24 @@ func TestOpsCloseABusiness(t *testing.T) {
 	if got := len(pg.Projects()); got != projects-1 {
 		t.Errorf("data projects: %d of %d", got, projects)
 	}
+	nothingLeft(t, w.world, id, otherID)
+	if n := w.count(t, `SELECT count(*) FROM subject_keys WHERE tenant_id = $1 AND wrapped_key IS NOT NULL`, id) + w.count(t, `SELECT count(*) FROM tenant_keys WHERE tenant_id = $1 AND destroyed_at IS NULL`, id); n != 0 {
+		t.Errorf("%d keys are left", n)
+	}
+	other.must(200, "GET", "/v1/stock", nil)
+	w.sup.askTo(w.sk, 409, "business.reopen", id, "x", nil)
+	w.sup.askTo(w.sk, 404, "business.close", id, "x", nil)
+	// The owner's own account is as it was, with no business in it.
+	if n := w.count(t, `SELECT count(*) FROM users WHERE lower(email) = 'ada@obi.test' AND status = 'active'`); n != 1 {
+		t.Error("the owner's account went with it")
+	}
+	sweep()
+}
+
+// nothingLeft checks that a removed business keeps no row in any table whose
+// rows go, and that another business keeps its own.
+func nothingLeft(t *testing.T, w *world, id, otherID string) {
+	t.Helper()
 	rows, err := w.env.DB.Admin.Query(t.Context(), `SELECT c.relname FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid JOIN pg_attribute a ON a.attrelid = c.oid AND a.attname = 'tenant_id' WHERE p.polname = 'closing'`)
 	if err != nil {
 		t.Fatal(err)
@@ -231,23 +252,72 @@ func TestOpsCloseABusiness(t *testing.T) {
 	}
 	kept := 0
 	for _, x := range tables {
-		if n := w.count(t, `SELECT count(*) FROM `+x+` WHERE tenant_id = $1`, id); n != 0 {
+		if n := w.one(t, `SELECT count(*) FROM `+x+` WHERE tenant_id = $1`, id); n != 0 {
 			t.Errorf("%s keeps %d rows", x, n)
 		}
-		kept += w.count(t, `SELECT count(*) FROM `+x+` WHERE tenant_id = $1`, otherID)
+		if otherID == "" {
+			continue
+		}
+		kept += w.one(t, `SELECT count(*) FROM `+x+` WHERE tenant_id = $1`, otherID)
 	}
-	if kept == 0 {
+	if kept == 0 && otherID != "" {
 		t.Error("the other business lost its data")
 	}
-	if n := w.count(t, `SELECT count(*) FROM subject_keys WHERE tenant_id = $1 AND wrapped_key IS NOT NULL`, id) + w.count(t, `SELECT count(*) FROM tenant_keys WHERE tenant_id = $1 AND destroyed_at IS NULL`, id); n != 0 {
-		t.Errorf("%d keys are left", n)
+}
+
+// One that did everything goes as whole as one that did little: orders from
+// a linked business, paid, refunded and not yet paid, customers, invoices,
+// workflows that ran and that wait. What the other side keeps of it stays.
+func TestOpsRemovesABusinessInFullUse(t *testing.T) {
+	w := newPayNowWorld(t, true)
+	flow := publishFlow(t, w.seller, loanFlow)
+	for i := range 2 {
+		w.seller.must(201, "POST", "/v1/workflows/"+flow+"/runs", map[string]any{"input": map[string]any{"bvn": "22212345678", "amount": 5000}}, "Idempotency-Key", fmt.Sprint(i))
 	}
-	other.must(200, "GET", "/v1/stock", nil)
-	w.sup.askTo(w.sk, 409, "business.reopen", id, "x", nil)
-	w.sup.askTo(w.sk, 404, "business.close", id, "x", nil)
-	// The owner's own account is as it was, with no business in it.
-	if n := w.count(t, `SELECT count(*) FROM users WHERE lower(email) = 'ada@obi.test' AND status = 'active'`); n != 1 {
-		t.Error("the owner's account went with it")
+	w.env.Drain(t)
+	if err := db.InTenantTx(t.Context(), w.env.DB.App, []uuid.UUID{uuid.MustParse(w.sellerID)}, func(tx pgx.Tx) error {
+		_, err := w.srv.Invoices.NewBookCustomer(t.Context(), tx, uuid.MustParse(w.sellerID), "Bola Ade", "08030000042", "test")
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
-	sweep()
+	w.seller.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Bola Ade", "phone": "08030000042"},
+		"lines": []map[string]any{{"description": "Sacks", "quantity": 1, "unit_kobo": 1000000}}}, "Idempotency-Key", "i")
+	for _, then := range []string{"keep", "refund", "leave unpaid"} {
+		id, ref := w.order("now")
+		w.accept(ref)
+		if then == "leave unpaid" {
+			continue
+		}
+		w.fromWallet(id)
+		if then == "refund" {
+			w.seller.must(200, "POST", "/v1/trade-orders/"+ref+"/cancel", nil)
+			drainLinked(t, w.world)
+		}
+	}
+	for _, x := range []string{"storefront_orders", "link_orders", "link_refunds", "link_messages", "runs", "run_events", "workflow_versions", "customer_invoices", "invoice_customers", "money_entries"} {
+		if w.count(`SELECT count(*) FROM `+x+` WHERE tenant_id = $1`, w.sellerID) == 0 {
+			t.Errorf("%s: nothing to remove, so nothing is tested", x)
+		}
+	}
+	w.sv.SetBalance(w.sellerOwn, 0)
+	w.sv.SetBalance(w.buyerOwn, 0)
+	bills := w.count(`SELECT count(*) FROM bills WHERE tenant_id = $1`, w.buyerID)
+	for _, x := range []struct{ id, other string }{{w.sellerID, w.buyerID}, {w.buyerID, ""}} {
+		w.exec(`UPDATE tenants SET status = 'suspended' WHERE id = $1`, x.id)
+		w.exec(`INSERT INTO tenant_closings (tenant_id, reason, closed_by, reminded_at, remove_at, try_at) VALUES ($1, 'They stopped trading', 'boss@taskiem.test', now(), now() - interval '1 minute', now() - interval '1 minute')`, x.id)
+		if err := w.srv.ClosingSweep(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		w.srv.WaitBackground()
+		var status string
+		var held *string
+		if err := w.env.DB.Admin.QueryRow(t.Context(), `SELECT t.status, c.held FROM tenants t JOIN tenant_closings c ON c.tenant_id = t.id WHERE t.id = $1`, x.id).Scan(&status, &held); err != nil || status != "deleted" {
+			t.Fatalf("%s, held: %v (%v)", status, held, err)
+		}
+		nothingLeft(t, w.world, x.id, x.other)
+		if x.other != "" && w.count(`SELECT count(*) FROM bills WHERE tenant_id = $1`, x.other) != bills {
+			t.Error("the buyer lost its bills")
+		}
+	}
 }
