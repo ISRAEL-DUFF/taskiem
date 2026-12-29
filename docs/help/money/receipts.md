@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/receipts.go, api/orders_link.go, engine/receipts/receipts.go, engine/receipts/pdf.go, engine/publicweb/receipt.go, engine/publicweb/orderslink.go, engine/invoicing/receipts.go, engine/invoicing/invoicing.go, engine/whatsapp/templates.go, engine/lang/messages/en.json, engine/access/access.go, web/src/pages/Conversation.tsx, web/src/pages/PersonChats.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Invoices.tsx, web/src/pages/Sales.tsx, web/src/lib/linkchat.ts, web/src/lib/sales.ts, mobile/lib/chat/receipts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/conversation.dart, mobile/lib/chat/invoices_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Receipts and credit notes
@@ -48,7 +48,7 @@ Anyone who has the check link of a receipt or a credit note can open it and see 
 
 - **Web, a linked business:** choose **Chat**, then the business. The receipt is a card in the chat.
 - **Web, a customer who chats with you:** choose **Chat**, then the customer. Press the three dots at the top, then **Sales**, and open the sale.
-- **An invoice, on the web or the phone:** the receipt's number is under **Payments**. You cannot open the receipt from there, except in a school.
+- **An invoice, on the web or the phone:** the receipt's number is under **Payments**. On the web, press **PDF** beside the number.
 - **Phone:** open your chat with the customer or the linked business and tap **View receipt** on the card. Or open your chat with **Taskiem** and tap the line that says "Received" and the amount.
 
 **If you are the customer**
@@ -58,7 +58,7 @@ Anyone who has the check link of a receipt or a credit note can open it and see 
 
 ## Who can use it
 
-**To see a receipt or credit note:** an owner, an admin, a shift manager, an operator, a cashier, an auditor and a viewer. A customer's **Sales** page is only for an owner, an admin, a shift manager and a cashier. An operator opens a receipt on the phone, from the line in the chat with Taskiem.
+**To see a receipt or credit note:** an owner, an admin, a shift manager, an operator, a cashier, an auditor and a viewer. A customer's **Sales** page is only for an owner, an admin, a shift manager and a cashier. An operator opens a receipt from the invoice on the web, or on the phone from the line in the chat with Taskiem.
 
 **To undo a payment, which voids its receipt:** an owner, an admin, a shift manager and an operator. A cashier, an auditor and a viewer do not see **Undo**.
 
@@ -76,7 +76,7 @@ The **Money and invoices** part of Taskiem must be on. An owner turns it on, on 
 2. For a customer who chats with you, open their chat, press the three dots, then **Sales**. Open the sale. Under **What happened**, press **View receipt** or **View credit note**. The PDF opens.
 3. Print it or save it from your browser.
 
-In a customer's chat on the web, the business's side of the receipt card has no buttons. Use **Sales**.
+You can also press **View receipt** or **Download PDF** on the receipt's card in a customer's chat, or **PDF** beside the receipt's number under **Payments** on the invoice.
 
 **On the phone**
 
@@ -98,7 +98,7 @@ You cannot ask Taskiem for a receipt by typing. On WhatsApp and Telegram the bus
 
 **On the web**
 
-1. Get the PDF. For a linked business it is **Download PDF** on the card in your chat. For a customer who chats with you it is **View receipt** on the sale, in their **Sales**.
+1. Get the PDF. It is **Download PDF** on the card in your chat, or **PDF** beside the receipt's number on the invoice.
 2. Save it, then send it the way you like.
 
 **On the phone**
@@ -140,7 +140,7 @@ Do not trust a picture alone. Open the check link.
 
 **To undo it:** there is nothing to undo.
 
-**Valid** on a credit note means that the business really made it. It does not say if the credit was used or paid back since. Ask the business.
+A credit note is always **Valid**: the business really made it. The page does not say if the credit was used or paid back since. Ask the business.
 
 ### Void a receipt, by undoing the payment
 
@@ -227,13 +227,9 @@ WhatsApp, Telegram, text messages and email may not be on yet for every business
 
 Share the PDF with them yourself. If you cannot open it, tell them the receipt's number and the amount.
 
-### I am on the web and cannot open a customer's receipt
-
-The invoice shows only the number. If the customer chats with you, use **Sales** in their chat. If they do not, use your phone. Open your chat with **Taskiem** and tap the line with the receipt's number. Old lines go away after some months. If they ordered from you, you can also open the order, tap **Sales to** and their name, and open the sale.
-
 ### The receipt says Voided
 
-The payment was undone, or the bank sent the money back. On the web the card can still say "Paid in full" lower down. The word **Voided** at the top is the right one.
+The payment was undone, or the bank sent the money back.
 
 If you are the customer, ask the business why. A voided receipt does not mean that money was sent back to you.
 

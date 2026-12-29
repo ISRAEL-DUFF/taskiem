@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money.go, api/money_entries.go, api/money_labels.go, api/chat_expense.go, api/whatsapp_money.go, api/chat_everyday.go, api/chat_everyday_answers.go, api/voice_said.go, api/chat_actions.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/undo.go, engine/moneyreport/moneyreport.go, engine/moneyreport/spending.go, engine/spend/labels.go, engine/access/access.go, engine/lang/messages/en.json, engine/lang/intents/en.json, web/src/pages/Money.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/pages/Transactions.tsx, web/src/lib/money.ts, web/src/lib/chatmoney.ts, web/src/lib/chatexpense.ts, mobile/lib/chat/money_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/expense_card.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/wallet_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Cash and expenses
@@ -40,7 +40,6 @@ Do not use it for:
 - **Cash out**: cash taken out of the till or the safe. It is not a cost, and it does not lower your profit.
 - **Money log**: Taskiem's list of all your money in and out. You read it on the **Transactions** page.
 - **Vendor**, or **Paid to**: who you paid.
-- **Category**: your own word for the kind of spending.
 - **Label**: a name your spending is grouped by, such as Diesel or Rent.
 - **Account**: where the money moved, such as `cash` or `gtbank/current`.
 - **Not saved** and **Saved**: whether the expense on a card in chat has been written down yet.
@@ -71,7 +70,7 @@ Check the amount before you save. If you make a mistake, you can take the entry 
 2. Under **What it is**, choose **Expense**.
 3. Type the **Amount (₦)**, such as `12000`. Change the **Date** if it was not today.
 4. In **Description**, say what it was for, such as "Diesel for the generator".
-5. If you like, fill in **Vendor (optional)**, **Category (optional)** and **Account (optional)**. Leave **Account** empty if you paid cash.
+5. If you like, type a **Label**, or press one of yours under the box, and fill in **Vendor (optional)** and **Account (optional)**. Leave **Account** empty if you paid cash.
 6. Press **Add to the money log**.
 
 **On the phone**
@@ -79,7 +78,7 @@ Check the amount before you save. If you make a mistake, you can take the entry 
 1. Tap the **Today** tab, then the **Money in today** amount, then **Cash and expenses** under **Go to**.
 2. Stay on **Expense** at the top.
 3. Fill in **How much?** and **What it was for**. Tap **Date** if it was not today.
-4. If you like, fill in **Vendor (optional)**, **Category (optional)** and **Account (optional)**.
+4. If you like, tap **Label (optional)** and choose one, and fill in **Vendor (optional)** and **Account (optional)**.
 5. Tap **Add to the money log**.
 
 **In chat**
@@ -87,9 +86,9 @@ Check the amount before you save. If you make a mistake, you can take the entry 
 1. In your chat with Taskiem, on the web or the phone, type how much and what for: `spent 12,000 on diesel at Total`. Other ways work too, such as `bought fuel 5k`, `I paid the electrician 15k` or `transport 2,000`. For an earlier day, add it: `spent 7,000 on petrol yesterday`.
 2. A card shows the amount, **For**, **At** (who you paid, if you said), **Paid from** and **When**. It says **Not saved**.
 3. If something is wrong, press **Change**, put it right, and press **Done**.
-4. Press **Save**. Typing "yes" does not save the card.
+4. Press **Save**, or type `yes` straight after.
 
-If you do not want it, leave the card. Nothing is written down until you press **Save**.
+If you do not want it, type `no` or leave the card. Nothing is written down until you save it.
 
 In WhatsApp or Telegram, if yours is linked to Taskiem, there is no card. Taskiem asks "Record ₦12,000 spent on diesel at Total (Diesel)?" Reply `yes`, or `no` to leave it.
 
@@ -99,7 +98,7 @@ In WhatsApp or Telegram, if yours is linked to Taskiem, there is no card. Taskie
 
 ### Record money spent from the chat's Money list
 
-This is a short form inside your chat with Taskiem. It has no box for the category or the account, so the expense is kept as cash.
+This is a short form inside your chat with Taskiem. It has no box for the label or the account, so the expense is kept as cash with no label. You can give it a label after.
 
 **On the web**
 
@@ -132,24 +131,27 @@ First ask what the cash is. A sale you recorded in Taskiem is counted already. A
 
 1. In the menu, under Money, choose **Money**, then **Cash and expenses**.
 2. Under **What it is**, choose **Cash in**.
-3. Type the **Amount (₦)** and the **Description**, such as "Cash I put in the till". Change the **Date** if you need to.
-4. Press **Add to the money log**.
+3. Type the **Amount (₦)**. Change the **Date** if you need to.
+4. Under **What was the cash?**, choose what it was: **Owner's money**, **A loan**, **From our own account**, **A sale with no invoice**, or your own words. If a customer paid an invoice or an order, choose **It paid an invoice or order**.
+5. Type the **Description**, such as "Mama Bisi, for change in the till".
+6. Press **Add to the money log**.
 
 **On the phone**
 
 1. Tap the **Today** tab, then the **Money in today** amount, then **Cash and expenses** under **Go to**.
 2. Tap **Cash in** at the top.
 3. Fill in **How much?** and **What it was for**, and check **Date**.
-4. Tap **Add to the money log**.
+4. Under **What was the cash?**, choose what it was, as on the web.
+5. Tap **Add to the money log**.
 
 **In chat**
 
 1. Type `cash in 20,000 till`. If you can, say what the money was, so that Taskiem does not ask later: `cash in 50,000 my money`, `cash in 50,000 loan from Ade`, `cash in 20,000 sale` or `cash in 8,000 for old fridge`. If the fridge is on **Things we have**, do not type it here: mark it sold there, or the money is counted twice.
 2. Taskiem asks, for example, "Record ₦50,000 cash in: loan from Ade, as a loan?" Press **Yes**, or **No** to leave it.
 
-**What happens next:** the money counts in **Money in** at once. Until you say what it was, it also counts as **Sales**, and it waits in **To match** like any payment. A card in the chat says "₦20,000 came in" and "fits no invoice". If you said what it was in chat, Taskiem says, for example, "Recorded. ₦50,000 in, marked as a loan." and it does not wait.
+**What happens next:** the money counts in **Money in** at once, as the kind you said it was. In chat Taskiem says, for example, "Recorded. ₦50,000 in, marked as a loan."
 
-To say what it was later, open **To match**, press **Not for an invoice…** (on the phone, **Not for an invoice**), choose what it was, and save it. The page Money not for an invoice (`money/money-not-for-an-invoice`) explains the choices.
+Cash that paid an invoice or an order waits in **To match**, where you match it. So does cash you recorded in chat, or from the chat's Money list, without saying what it was: until you say, it counts as **Sales**. To say what it was later, open **To match**, press **Not for an invoice…** (on the phone, **Not for an invoice**), choose what it was, and save it. The page Money not for an invoice (`money/money-not-for-an-invoice`) explains the choices.
 
 **To undo it:** take it out. See "Correct or take out something you wrote" on this page. To undo only what you said it was, open it in **Transactions** and press **Undo** under **What it was**.
 
@@ -233,6 +235,31 @@ The card is in your chat with Taskiem, on the web and the phone. In WhatsApp or 
 
 **To undo it:** press **Change** again before you save.
 
+### Give an expense a label, or change its label
+
+You can do this for an expense you wrote down yourself, at any time after.
+
+**On the web**
+
+1. In the menu, under Money, choose **Transactions**, and open the expense.
+2. Under **Details**, press **Give it a label**. If it has one, press **Change its label**.
+3. Under **What was it for?**, type a label, or press one of yours.
+4. Press **Save**.
+
+**On the phone**
+
+1. Tap the **Today** tab, open **Transactions**, and tap the expense.
+2. Tap **Give it a label**, or **Change its label**.
+3. Choose a label, or type a new one.
+
+**In chat**
+
+You cannot do this in chat after the expense is saved. Before you save, press **Change** on the card.
+
+**What happens next:** the page says "Now under Fuel." Your spending moves it to that label, for the day it was spent. What you wrote before stays in its history. Goods bought on an order take their labels from the order, so the button does not show on them.
+
+**To undo it:** change the label again. You cannot take the label off and leave none.
+
 ### See one entry you wrote down
 
 **On the web**
@@ -279,30 +306,30 @@ These are the boxes on the form and the choices on the chat's card. They apply o
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
 - **Where:** web and phone. The chat's Money form calls it **Paid to (if you like)**. In words, say "at": `spent 12,000 on diesel at Total`.
 
-### Category
+### What was the cash?
 
-- **What it does:** keeps your own word for the kind of spending on the entry.
-- **Choices:** any words, up to 60 characters. Only for an expense.
-- **Starts as:** empty.
-- **When you change it:** the entry shows it. It does not make a label. The expense still counts as **Not labelled** in **Spending by label**. To give an expense a label, record it by typing it in your chat with Taskiem.
+- **What it does:** says what cash in was, so that it counts as the right kind of money.
+- **Choices:** **It paid an invoice or order**, **Owner's money**, **A loan**, **From our own account**, **A sale with no invoice**, or your own words. Only for **Cash in**.
+- **Starts as:** nothing chosen. You must choose one.
+- **When you change it:** cash that paid an invoice or an order waits in **To match**. The others count at once as what you chose.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** **Cash and expenses**, on the web and the phone. It is not on the chat's form.
+- **Where:** **Cash and expenses**, on the web and the phone. The chat's Money form does not ask.
 
 ### Label
 
 - **What it does:** groups this expense with others of its kind in **Spending by label**.
-- **Choices:** the label made from your words, or up to seven more, taken from your own labels.
-- **Starts as:** what you said it was for. "diesel" becomes **Diesel**.
-- **When you change it:** the expense is counted under that label. A new one is made when you save.
+- **Choices:** one of your labels, or a new one of up to 60 characters. The chat's card offers the label made from your words and up to seven of your own.
+- **Starts as:** none on **Cash and expenses**. On the chat's card, what you said it was for: "diesel" becomes **Diesel**.
+- **When you change it:** the expense is counted under that label. A new one is made when you save. Without a label it is **Not labelled**.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
-- **Where:** the expense's card in your chat with Taskiem, under **Change**.
+- **Where:** **Cash and expenses**, and the expense's own page in **Transactions**, on the web and the phone. In chat, the expense's card, under **Change**. It is not on the chat's Money form.
 
 ### Account
 
 - **What it does:** says where the money moved.
 - **Choices:** cash, or the name of an account: small letters, digits, `-`, `_` or `.`, with one `/` between the bank and the account, such as `gtbank/current`. On the card you can choose only **Cash** and accounts already used in Taskiem.
 - **Starts as:** cash.
-- **When you change it:** the money shows under that account. Taskiem does not check it against the bank. If you also upload that account's statement, the same payment is counted twice in **Money out**, once from you and once from the statement.
+- **When you change it:** the money shows under that account. Taskiem does not check it against the bank. If you also upload that account's statement, Taskiem sees that the line and your expense are the same money, and counts it once. If you wrote it down as cash, it asks you on **Upload a statement**.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
 - **Where:** **Cash and expenses**, on the web and the phone. On the chat's card it is **Paid from**.
 
@@ -328,8 +355,9 @@ In your chat with Taskiem, a line says who added what, such as "Added an expense
 | "the amount is at most ₦1,000,000,000; check it and enter it again" | You typed too many zeros. |
 | "Say what it was for." | Fill in the description. |
 | "The date is in the future." | Choose today or an earlier day. |
-| "The description is at most 300 characters.", "The vendor is at most 120 characters." or "The category is at most 60 characters." | Use fewer words. |
+| "The description is at most 300 characters.", "The vendor is at most 120 characters." or "The label is at most 60 characters." | Use fewer words. |
 | "The account is written in small letters, digits, - or _, with one / between the bank and the account: gtbank/current." | Write it like `gtbank/current`, or leave it empty for cash. |
+| "Say what the cash was." | Choose what cash in was. If a customer paid what they owe, choose **It paid an invoice or order**. |
 | "that expense is saved already" | The card was saved before, perhaps on another device. Do nothing. |
 | "was already in the money log; nothing was added twice" | The same form was sent twice. It is written down once. |
 | In chat: "Say how much and what for, like this" | Type the amount and what it was for, such as `spent 5,000 on fuel`. |
@@ -342,7 +370,7 @@ Take it out and write it again. See "Correct or take out something you wrote" on
 
 ### My expense is under "Not labelled"
 
-It was recorded on the **Cash and expenses** page or in the chat's Money form. Neither gives it a label, even when you filled in **Category**. It cannot be given one afterwards. Take it out, and type it in your chat with Taskiem.
+It was saved with no label. Open it in **Transactions** and press **Give it a label**.
 
 ### Taskiem asks about a payment to a supplier instead
 
@@ -350,12 +378,12 @@ If your words name a supplier you owe for an order, Taskiem asks, for example, "
 
 ### My sales are too high after I wrote cash in
 
-Cash in counts as **Sales** until you say what it was. Open **To match** and use **Not for an invoice**. If it was the day's sales, and those sales were recorded in Taskiem too, they are now counted twice: take the cash you wrote out.
+Cash you called a sale, and cash in whose reason nobody has said, count as **Sales**. For the second, open **To match** and use **Not for an invoice**. If it was the day's sales, and those sales were recorded in Taskiem too, they are now counted twice: take the cash you wrote out.
 
 ## What it does not do
 
 - It does not pay anybody. To pay from your wallet, see the pages on paying people.
-- It does not change an entry in its place. You take it out and write it again.
+- It does not change an entry's amount, day or words in its place. You take it out and write it again. Only an expense's label can be changed.
 - It does not work out how much cash is in your till.
 - It does not add an expense to a customer's or a supplier's account.
 - It is for the business's money. Your own wallet, on the You side, is explained on the pages about you.
@@ -374,7 +402,7 @@ Cash in counts as **Sales** until you say what it was. Open **To match** and use
 
 **Is cash out the same as an expense?** No. An expense lowers your profit. Cash out does not.
 
-**I typed "yes" and the card still says Not saved. Why?** On the web and the phone you must press **Save** on the card.
+**I typed "yes" and the card still says Not saved. Why?** "yes" saves the card only when the card is the last thing Taskiem said to you, and for 30 minutes after. Press **Save** on the card.
 
 ## Related
 

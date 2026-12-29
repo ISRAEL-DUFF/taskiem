@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/invoice_changes.go, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatOwing.tsx, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/owing.dart, api/invoices.go, api/invoice_words.go, api/schools_fees.go, api/receipts.go, api/bills.go, engine/invoicing/invoicing.go, engine/invoicing/amendments.go, engine/publicweb/invoice.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/schools.md]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Changing or cancelling an invoice
@@ -509,7 +509,7 @@ The money stays on the void invoice, and the invoice still shows it under **Paym
 
 ### The customer did not get their receipt
 
-Open the invoice. The receipt's number shows under **Payments**. If the message did not reach them, tell them the amount and the number yourself.
+Open the invoice. The receipt's number shows under **Payments**. On the web, press **PDF** beside it to open the receipt and send it yourself. If the message did not reach them, tell them the amount and the number yourself.
 
 ### The query will not settle
 

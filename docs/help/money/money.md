@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/MoneyParts.tsx, web/src/pages/MoneyIn.tsx, web/src/pages/MoneyPayouts.tsx, web/src/pages/MoneyTerminals.tsx, web/src/pages/ReceiveMoney.tsx, web/src/pages/ChatMoneyWeekCard.tsx, web/src/pages/ChatTools.tsx, web/src/lib/money.ts, web/src/lib/moneyIn.ts, web/src/lib/moneyChart.ts, web/src/lib/moneyweek.ts, web/src/lib/tools.ts, web/src/lib/notifications.ts, web/src/App.tsx, mobile/lib/chat/money_page.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/settlements.dart, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/tool_sheet.dart, api/money_reports.go, api/money_settlements.go, api/money_digest.go, api/receipts.go, api/chat_money_week.go, api/chat_everyday_answers.go, api/chat_office_find.go, engine/moneyreport/moneyreport.go, engine/moneydigest/moneydigest.go, engine/moneydigest/schools.go, engine/moneydigest/weekly.go, engine/matching/reversals.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Money
@@ -44,7 +44,7 @@ This page is about a business's money. A person's own wallet, on the You side, i
 - **To match**: money that came in and is not yet put on an invoice or an order, or explained.
 - **Leaks**: money your business may be losing.
 - **By channel**: the web's table of each account. A channel is an account money moves through, such as cash, a bank or a payment company.
-- **Movements**: how many times money moved, in or out.
+- **Movements**: how many times money moved, in or out. A payment that failed is not counted.
 
 ## Where to find it
 
@@ -90,6 +90,7 @@ Payment companies, POS connections, the Taskiem wallet, email, WhatsApp and Tele
    - `who paid today`, for the first 8 payments and how many more there are.
    - `cash in the till`, for today's cash in and cash out. It does not know how much was in the till when you opened.
    - `my balance`, for what your Taskiem wallet holds, if you have one.
+   - `how much profit did we make this month`, for your profit and what it is made of. `today`, `yesterday`, `this week`, `last week` and `last month` work too.
 
 **What happens next:** nothing changes and nobody is told. You are only looking.
 
@@ -271,10 +272,6 @@ All of these go to people in your business, never to customers.
 - **An old day's total went down.** A payment of that day was returned or refunded.
 - **Money in another currency is missing.** Only naira is added up. The web says how many payments are left out.
 
-### The chat gives a bigger amount than the Money page
-
-In chat, `money in today` and `who paid today` also add payouts of your sales and cash that customers withdrew at your POS. The Money page leaves them out, because they are not new money. Use the figure on the Money page.
-
 ### I did not get the morning message
 
 - No money moved yesterday, no invoice was paid and no leak was found.
@@ -312,7 +309,7 @@ In chat, `money in today` and `who paid today` also add payouts of your sales an
 
 ## Questions people ask
 
-**Is Net my profit?** No. It is only money in less money out. Goods you bought to keep, loans and your own money can be in it. For profit, see **Spending by label** on the same page.
+**Is Net my profit?** No. It is only money in less money out. Goods you bought to keep, loans and your own money can be in it. For profit, see **Spending by label** on the same page, or type `how much profit did we make this month` in your chat with Taskiem.
 
 **Can my cashier see how much we make?** Yes. A cashier can open Money and see everything on it.
 

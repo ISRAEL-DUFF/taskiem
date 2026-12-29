@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money_explain.go, api/money_sale.go, api/money_settlements.go, api/money_recognise.go, api/chat_money_in.go, api/chat_alerts.go, api/whatsapp_money.go, api/whatsapp_matching.go, engine/matching/explain.go, engine/matching/settlement.go, engine/matching/recognise.go, engine/stock/sales_explained.go, engine/lang/intents.go, engine/lang/messages/en.json, engine/access/access.go, web/src/pages/MoneyIn.tsx, web/src/pages/Invoices.tsx, web/src/pages/Transactions.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, mobile/lib/chat/money_in.dart, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/transactions_page.dart, mobile/lib/chat/settlements.dart, mobile/lib/chat/alerts.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Money that is not for an invoice
@@ -64,7 +64,7 @@ What each choice means, and whether it counts as income:
 
 **To tick Always treat money from this payer as this:** an owner only. Others do not see the tick.
 
-**To record what was sold:** a person who may do the first line and may also change tables. That is an owner, an admin and a shift manager. An operator can still say it was a sale, but does not see **Record what was sold**.
+**To record what was sold:** a person who may do the first line and may also change tables. That is an owner, an admin and a shift manager. An operator can still say it was a sale, but sees "Someone who may change your stock can also record what was sold, so the stock goes down." in place of **Record what was sold**.
 
 **To look:** a cashier, an auditor and a viewer see the money and what it was said to be. They have no **Not for an invoice** button.
 
@@ -101,7 +101,7 @@ In WhatsApp or Telegram you can also reply to the message about the money, with 
 
 In any of these chats, for cash, type it all in one message, such as `cash in 50,000 loan from Ade`. Taskiem asks "Record ₦50,000 cash in: loan from Ade, as a loan?" Tap **Yes**.
 
-**What happens next:** Taskiem says, for example, "₦30,000 marked as Owner's money: Ada topped up." If you marked only a part, the rest stays in **To match**, even though the message says it has left. The person who paid is not told.
+**What happens next:** Taskiem says, for example, "₦30,000 marked as Owner's money: Ada topped up." If you marked only a part, it adds "The other ₦20,000 stays in To match." The person who paid is not told.
 
 **To undo it:** open the payment in **Transactions** (on the web under **Money**, on the phone on the **Today** tab) and press **Undo** under **What it was**.
 
@@ -237,7 +237,7 @@ You cannot answer this in chat.
 ### What it was
 
 - **What it does:** says what kind of money came in, so your figures are right.
-- **Choices:** **Owner's money**, **A loan**, **From our own account**, **A payout of our sales**, **A sale with no invoice**, **Not ours: to send back**, words you used before, and **Other…**. On the phone, **A payout of our sales** shows only when Taskiem has sales from a POS terminal or a payment company.
+- **Choices:** **Owner's money**, **A loan**, **From our own account**, **A payout of our sales**, **A sale with no invoice**, **Not ours: to send back**, words you used before, and **Other…**. **A payout of our sales** shows only when Taskiem has sales from a POS terminal or a payment company that the payment could be.
 - **Starts as:** nothing. You must choose.
 - **When you change it:** the money moves out of **To match**, and in or out of **Income**. To change an answer, undo it and say it again.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/payment_claims.go, api/matching.go, api/receipts.go, engine/matching/paid_claims.go, engine/matching/approval.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Invoices.tsx, web/src/pages/Conversation.tsx, web/src/pages/ConfirmClaim.tsx, web/src/lib/claims.ts, engine/schools/cash.go, web/src/pages/Bills.tsx, web/src/lib/invoices.ts, mobile/lib/chat/claims.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/door.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/bills_page.dart, mobile/lib/chat/money_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # When they say they paid

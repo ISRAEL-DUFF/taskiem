@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/moneylog.go, engine/moneylog/undo.go, engine/access/access.go, api/debtors.go, api/chat_debtors.go, api/chat_money_in_card.go, web/src/pages/Money.tsx, web/src/lib/money.ts, web/src/pages/Transactions.tsx, mobile/lib/chat/money_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Add a bank statement
@@ -33,7 +33,7 @@ The file must be a **CSV**. That is a plain list that Excel and most banks can s
 - **Account**: the short name you give the bank account, such as `gtbank/current`.
 - **Columns**: the parts of each line, such as the date, the description and the amount.
 - **Money log**: the list of all money in and out that Taskiem knows of. You see it under **Transactions**.
-- **Transfers to confirm**: lines that may be money somebody already recorded by hand.
+- **Transfers to confirm**: lines that may be money somebody already wrote down by hand, a transfer or an expense.
 - **Same money**: the line and the payment recorded by hand are one payment. It is counted once.
 - **Different money**: the line is another payment. It is added as new money.
 - **Used before** (phone): names of accounts Taskiem already knows. Tap one to use it.
@@ -60,7 +60,6 @@ The **Money and invoices** part of Taskiem must be on. An owner turns it on, on 
 2. Open the file and look at the top. The **first line must be the names of the columns**, such as Date, Description, Amount. Delete the lines above it, such as your name and account number.
 3. Delete lines that are not payments, such as "Opening balance" and "Total". One line that Taskiem cannot read stops the whole file.
 4. Look at how money out is shown. It can have a minus sign, "DR" or brackets in the amount itself, or be in a column of its own. Or a column beside the amount can say DR or CR on every line: Taskiem reads that too. If nothing in the file says which money went out, put a minus sign on it first, or it is added as money in.
-5. If the same person sent you the same amount twice in one day, make sure the file has a reference column, or change the words of one line. Two lines with the same day, amount and words count as one line.
 
 **On the web**
 
@@ -121,7 +120,7 @@ Use this when you uploaded the wrong file, used the wrong account name, or see m
 
 You cannot do this in chat. Use the web or the phone.
 
-**What happens next:** the lines count in no figure any more. They stay in **Transactions** as **Reversed**, so everyone can see what happened. You are told how many were taken out and how many stay. A line stays when it is matched to an invoice, an order or a sale, or when it confirmed a transfer somebody wrote down. Undo that match first, then take the line out.
+**What happens next:** the lines count in no figure any more. They stay in **Transactions** as **Reversed**, so everyone can see what happened. You are told how many were taken out and how many stay. A line stays when it is matched to an invoice, an order or a sale, or when it confirmed money somebody wrote down. Undo that first, then take the line out.
 
 **To undo it:** upload the file again. The lines are added again.
 
@@ -154,14 +153,14 @@ Use this when the file's columns have other names, or when Taskiem chose the wro
 
 ### Say if a line is the same money you recorded
 
-This shows when someone recorded a transfer by hand into this account, such as `Femi Ade paid 1,000 transfer` in chat, and the statement has a line that could be it.
+This shows when someone wrote down a transfer or an expense by hand, such as `Femi Ade paid 1,000 transfer` or `spent 12,000 on diesel` in chat, and the statement has a line that could be it.
 
-When the account and the amount are the same, the days are 3 days apart or less, and only one recorded transfer fits, Taskiem joins them by itself. The message says "1 line confirmed a transfer entered by hand." When it is not sure, the line waits for you under **Transfers to confirm**. It is not counted until you answer.
+When the account and the amount are the same, the days are 3 days apart or less, and only one fits, Taskiem joins them by itself. The message says "1 line confirmed money written down by hand." When it is not sure, the line waits for you under **Transfers to confirm**. An expense you wrote down as cash is always asked about. The line is not counted until you answer.
 
 **On the web**
 
-1. Open **Money**, then **Upload statement**, and find **Transfers to confirm**.
-2. Compare the line with the payment written on the **Same money** button.
+1. Open **Money**, then **Upload statement**, and find **Transfers to confirm**. Each line says if the money came in or went out.
+2. Compare the line with the payment written on the **Same money** button. It says if that was written down under another account, such as cash.
 3. Press **Same money** if they are one payment. Press **Different money** if they are two.
 
 **On the phone**
@@ -170,9 +169,9 @@ When the account and the amount are the same, the days are 3 days apart or less,
 2. Compare the line with the payment written on the **Same money** button.
 3. Tap **Same money** if they are one payment. Tap **Different money** if they are two.
 
-**What happens next:** the answer is saved at once, with no "are you sure", and the line leaves the list. **Same money** counts it once. What the customer still owes does not change, because their payment was counted when it was recorded. **Different money** adds the line as new money, and it goes to **To match**.
+**What happens next:** the line leaves the list, and the page says "is the same money: counted once." or "is different money: added." With **Same money**, what the customer still owes does not change, because their payment was counted when it was recorded. An expense keeps its label and your words. **Different money** adds the line as new money. Money in goes to **To match**.
 
-**To undo it:** you cannot change the answer.
+**To undo it:** press **Undo** beside that message. Later, open the payment in **Transactions** and press **Bank line matched wrongly? Ask me again**. The line then waits again.
 
 ## Every setting
 
@@ -181,7 +180,7 @@ When the account and the amount are the same, the days are 3 days apart or less,
 - **What it does:** says which bank account the statement is from. Taskiem uses it to skip lines it already has, and to remember the file's columns.
 - **Choices:** a name in small letters, digits, -, _ or a full stop, with one / between the bank and the account, such as `gtbank/current` or `access/savings`. Each side is at most 41 letters.
 - **Starts as:** empty.
-- **When you change it:** another name is another account to Taskiem. If you upload the same days under two names, every line is counted twice.
+- **When you change it:** another name is another account to Taskiem. If you upload the same days under two names, every line is counted twice. Taskiem warns you when half of the lines or more are already under another account.
 - **Who can change it:** an owner, an admin, a shift manager and an operator.
 - **Where:** on **Upload a statement**, on the web and on the phone.
 
@@ -237,6 +236,7 @@ When a file is refused, nothing in it is added. Correct it and upload it again.
 | "the date … is not one Taskiem reads" | Write it as 2026-10-23, 23/10/2026 or 23-Oct-2026. The day comes before the month. |
 | "the amount … is not a number of naira" | Leave only the number, such as 1500 or 1,500.00. |
 | "says neither DR (money out) nor CR (money in)" | The column you chose for **DR or CR** has something else on that line. Correct it, or choose another column. |
+| "some lines are dated after today; nothing was added" | A date is wrong, or the month is before the day. Write 5 December as 05/12/2026. |
 | "the amount is zero" | Delete that line. |
 | "a line needs an amount in money in or in money out, not both" | Often the opening balance or a total. Delete that line, and clear a dash in the empty column. |
 | "another statement line already confirms that transfer" | Another line was joined to that payment. Choose **Different money**. |
@@ -245,7 +245,7 @@ When a file is refused, nothing in it is added. Correct it and upload it again.
 
 Taskiem already has those lines. A line is the same when the account, the day, the amount and the reference are the same. If the file has no reference, the description is used. So you can upload the same days again.
 
-If the bank shows two real payments with the same day, amount and words, only one was added. Change the words of the second line in the file, such as "TRF FROM BOLA ADE 2", and upload it again.
+Two lines in one file with the same day, amount and words, and no reference, are two payments, and both are added. Two lines with the same reference are one.
 
 ### My spending is shown as money in
 
@@ -253,11 +253,11 @@ The file shows money out in a way Taskiem does not read. Take the statement out:
 
 ### Money out is counted twice
 
-You wrote the spending under **Cash and expenses**, and the bank's statement has it too. Taskiem joins only transfers from customers, not spending. For money spent from the bank account, use one way only: the statement, or your own entry.
+You wrote the spending under **Cash and expenses**, and the bank's statement has it too, but Taskiem did not see that they are one: the amounts are not the same, or the days are more than 3 days apart. Take your own entry out in **Transactions**.
 
 ### I used the wrong account name
 
-Take the statement out, then upload it again with the right name. If you leave both, the same days count twice.
+Take the statement out, then upload it again with the right name. If you leave both, the same days count twice. The page warns you, for example, "42 lines of this file are already under gtbank/main. If gtbank/main and gtbank/current are one account, take this statement out below: its money is counted twice."
 
 ### The invoice was not matched
 
@@ -268,7 +268,6 @@ A statement line usually has a day but no time. If you sent the invoice on the s
 - It does not read a PDF, a picture or an Excel file.
 - It does not connect to your bank. New payments show only after you upload again.
 - It does not move a line to another account. Take it out and upload it with the right name.
-- It does not refuse a day that has not come yet. Check the dates in your file.
 - It does not check the balance.
 - It does not work in chat.
 - It is not for your personal account. This is the business's money only.

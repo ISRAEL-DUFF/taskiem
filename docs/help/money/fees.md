@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [web/src/pages/Money.tsx, web/src/lib/money.ts, mobile/lib/chat/money_page.dart, api/money.go, api/invoices.go, api/chat_leaks.go, engine/leaks/leaks.go, engine/access/access.go]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Fees
@@ -64,7 +64,7 @@ Have your agreement with the company beside you. Fees are often written as "1.5%
 
 1. Tap the **Today** tab, then the **Money in today** amount, then **Fees**.
 2. Tap the plus sign.
-3. Type the **Connection**, or tap one under **Used before**. If yours is not there, look at the list on the web, because the name must be exactly the same.
+3. Type the **Connection**, or tap one under **Used before**. The name must be exactly the same as in your money.
 4. Type the **Percent of the amount**, the **Flat fee**, or both, and the **Cap (optional)** if there is one.
 5. Tap **Save fee**.
 
@@ -78,7 +78,7 @@ For example, a customer paid ₦60,000 and ₦900 was taken. You agreed 1%, whic
 
 Nobody outside your business is told.
 
-**To undo it:** you cannot remove a fee. You can change it. If no rate was agreed after all, change the percent to 100, and leave the cap empty. No fee can be above that.
+**To undo it:** remove the fee, as in "Remove a fee" on this page.
 
 ### Change a fee
 
@@ -100,6 +100,26 @@ You cannot do this in chat. Use the web or the phone.
 **What happens next:** the new rate is used for every payment, old ones too. Taskiem does not keep the old rate for old payments. If the rate went up, older fees are compared with the higher rate. If it went down, older payments can show as leaks though they were right then. Close those under Leaks.
 
 **To undo it:** change it back.
+
+### Remove a fee
+
+**On the web**
+
+1. On **Fees**, press **Remove** beside the connection.
+2. Read the question and press **Remove**.
+
+**On the phone**
+
+1. On **Fees**, tap the fee.
+2. Tap **Remove this fee**, then **Remove**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** the page says "Fee for paystack/main removed." Fees on that connection are no longer checked. Its open leaks about fees close by themselves within about 15 minutes.
+
+**To undo it:** add the fee again.
 
 ### Ask for the difference back
 
@@ -181,7 +201,7 @@ A new leak comes as a card in your chat with Taskiem. Writing to the company is 
 
 - Wait 15 minutes.
 - Maybe nothing was charged above the rate. That is good.
-- The connection's name is not exactly the same as in your money. Taskiem does not check the name you type. Look at the names in the list when you click **Connection**.
+- The connection's name is not exactly the same as in your money. When you type a name no money has come through, the form says "Check the spelling: a fee for a name Taskiem does not know checks nothing.", but you can still save it. Look at the names in the list when you click **Connection**.
 - The company does not tell Taskiem its fee. Then there is nothing to compare. Open a payment under **Transactions**: its **Fee** shows if one is known.
 
 ### Every payment became a leak
@@ -194,7 +214,6 @@ The rate you wrote is lower than what you agreed. Check for a missing flat fee, 
 - It does not know your agreement, and does not fill in a rate for you.
 - It does not get the money back.
 - It does not keep an old rate for old payments.
-- It does not remove a fee you saved.
 - It is not about delivery fees, school fees, or what Taskiem charges you.
 
 ## Questions people ask

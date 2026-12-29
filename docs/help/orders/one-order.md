@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/pages/OrderNext.tsx, web/src/pages/SaveAfter.tsx, web/src/pages/Saved.tsx, web/src/pages/Sales.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/lib/orders.ts, web/src/lib/saved.ts, web/src/lib/pageorder.ts, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/saved_one.dart, api/server.go, api/auth.go, api/storefront_orders.go, api/customer_app.go, api/matching.go, api/sales.go, api/order_finish.go, api/chat_order_paid.go, api/chat_order_steps.go, api/chat_actions.go, engine/storefront/matched.go, engine/storefront/orders.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # One order
@@ -33,7 +33,7 @@ The same order also shows as a small card in your chat with Taskiem once you hav
 - **Order number**: the letters and numbers that name an order, such as AD-3HZ8YY. An order from a linked business starts with P, such as P-7KM2QX.
 - **Status**: where the order is now, such as **New**, **Waiting for payment**, **Accepted**, **Paid**, **With a rider**, **Completed**, **Cancelled**, **Refund due** or **Refunded**.
 - **Fulfilment**: how the customer gets the order. **Pickup** means they collect it. **Delivery** means it is taken to them.
-- **No online payment**: the customer was not asked to pay online for this order, and it is not marked paid.
+- **No online payment**: the customer was not asked to pay online for this order, and it is not marked paid. When part of the money is matched to it, the line says "₦5,000 paid, ₦2,500 still to pay" instead, with the order's own amounts.
 - **Pays when ordering**, **Pays after you accept**, **Pays at the door**: when the customer is meant to pay.
 - **Payment expires**: when the customer's link to pay stops working.
 - **Decided**: when the order was accepted or declined, and by whom. If Taskiem's own steps wrote it down, no name shows.

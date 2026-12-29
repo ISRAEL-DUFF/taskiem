@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open]
 on: [web, phone]
 sources: [engine/matching/recognise.go, web/src/pages/ReceiveMoney.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatAlerts.tsx, web/src/stepup.tsx, web/src/lib/receiveMoney.ts, web/src/pages/Account.tsx, mobile/lib/chat/withdraw.dart, mobile/lib/chat/wallet_page.dart, api/receive_money.go, api/receive_money_sweep.go, api/receive_money_sweep.json, api/receive_money_test.go, api/approvals.go, api/whatsapp_approvals.go, engine/runtime/approvals.go, engine/moneyreport/moneyreport.go, engine/access/access.go, templates/library/withdraw-to-bank.json, connectors/notify/manifest.yaml]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Withdraw to your bank
@@ -31,7 +31,7 @@ You can also let Taskiem send the money by itself, every week or whenever the wa
 ## Words you will see
 
 - **Your bank** and **Your account number** (web) or **Withdrawal account** (phone): the bank account all withdrawals go to. There is one.
-- **Two owners approve from** (web) or **Two owners approve withdrawals over** (phone): from this amount, two owners must agree.
+- **Two owners approve from** (on the web and the phone): from this amount, two owners must agree.
 - **Approvals**: the web page where requests wait for a yes or a no.
 - **Send money to your bank automatically** (web) or **Automatic transfers** (phone): sending the money without anyone asking.
 - **Keep in my wallet**: money the automatic transfer leaves behind.
@@ -65,14 +65,14 @@ Check the number with care. Every withdrawal and every automatic transfer goes t
 2. Choose **Your bank**, and type **Your account number**, 10 digits. Or press **Saved** to use an account you saved before.
 3. Leave **Two owners approve from** empty, unless you want two owners to agree on big amounts.
 4. Press **Save**.
-5. Confirm it is you: use your passkey, or type the code from your authenticator app. On the web you cannot use your PIN here.
+5. Confirm it is you: type **Your PIN**, use your passkey, or type the code from your authenticator app.
 6. Read the name that now shows. It is the name your bank has for that account. If it is not yours, press **Change** and put it right.
 
 **On the phone**
 
 1. Tap the **Wallet** tab, then **Withdrawal account**.
 2. Choose the **Bank** and type the **Account number**.
-3. Leave **Two owners approve withdrawals over** empty, unless you want two owners to agree on big amounts.
+3. Leave **Two owners approve from** empty, unless you want two owners to agree on big amounts.
 4. Tap **Save**, then type your PIN or use your passkey.
 5. The name the bank has for the account shows. Check it, then tap **Done**.
 
@@ -91,12 +91,12 @@ You cannot do this in chat. Use the web or the phone.
 1. In the menu, under Settings, choose **Payments**.
 2. Under **Withdraw to your bank**, type the **Amount to withdraw (₦)**. Leave a little in the wallet for the bank's fee.
 3. Press **Withdraw**.
-4. Confirm it is you. Press **Confirm with your passkey**, or type the **Code from your authenticator app** and press **Confirm**. On the web you cannot use your PIN here. If you have neither, press **Go to Account** and add one.
+4. Confirm it is you. Type **Your PIN** and press **Confirm**, or press **Confirm with your passkey**, or type the **Code from your authenticator app** and press **Confirm**. If you have none of them, press **Go to Account** and add a passkey or an app.
 
 **On the phone**
 
 1. Tap the **Wallet** tab, then **Withdraw**.
-2. Type **How much?** You can tap **All of it**, but then nothing is left for the bank's fee and the withdrawal can fail. Take off a little.
+2. Type **How much?** Or tap **All of it**: it leaves ₦100 in the wallet for the bank's fee, and says so.
 3. Check the account under **To your bank**, and tap **Continue**.
 4. Read the page, and tap **Withdraw** with the amount on it.
 5. Type your PIN, or use your passkey.
@@ -118,7 +118,7 @@ Once you approve, the money leaves and you cannot call it back. Check the amount
 **On the web**
 
 1. Open **Approvals** from the menu or from the bell.
-2. Find **Withdraw to my bank**. Read the amount and the name. The first time, it says "First payment to this account".
+2. Find **Withdraw to my bank**. If you asked for it and somebody else must decide, it says "You asked for this, or made the steps it runs, so someone else must decide it" in place of the buttons. Read the amount and the name. The first time, it says "First payment to this account".
 3. Press **Approve** or **Reject**. You can write a comment.
 4. Press **Confirm**.
 
@@ -213,7 +213,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 - **Starts as:** empty. One owner approves every withdrawal.
 - **When you change it:** it counts for withdrawals asked for after you save. With only two owners in the business, both must approve, and the one who asked is one of the two.
 - **Who can change it:** an owner. A business with one owner cannot set it.
-- **Where:** web, **Two owners approve from (₦, optional)**. Phone, **Two owners approve withdrawals over**. The phone says "over", but the exact amount counts too.
+- **Where:** web, **Two owners approve from (₦, optional)**. Phone, **Two owners approve from**.
 
 ### When money is sent automatically
 
@@ -228,7 +228,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 
 - **What it does:** when the weekly transfer goes, by Lagos time.
 - **Choices:** any day of the week, and any time.
-- **Starts as:** Friday at 17:00 on the web, and Friday at 18:00 on the phone. Look at the time before you save.
+- **Starts as:** Friday at 18:00.
 - **When you change it:** the next transfer goes at the new time.
 - **Who can change it:** an owner.
 - **Where:** web and phone, when **Every week** is chosen.
@@ -256,7 +256,7 @@ For example, the wallet holds ₦475,000. You chose more than ₦100,000 and to 
 - **The bank account was changed:** every owner is told which account withdrawals now go to, in the WhatsApp or Telegram they linked, or by email if they linked neither. If you did not expect it, turn off automatic transfers and save the right account again at once.
 - **A withdrawal waits:** the owners who can approve it get it on the bell and as a card in their chat with Taskiem.
 - **It is paid, failed or not approved:** the owners get a message in the WhatsApp or Telegram they linked, or an email if they linked neither. It says, for example, "Withdrawal of NGN 5000 to ADA OBI STORES: paid".
-- **It is finished:** the person who asked gets "Your run of Withdraw to my bank finished" on the bell. That comes even when nothing was paid. Look under **Transactions** to see if the money went.
+- **It is finished:** the person who asked gets it on the bell: "Your withdrawal was paid", "Your withdrawal failed", "Your withdrawal came back", "Your withdrawal was not approved" or "Your withdrawal was not approved in time".
 - **An automatic transfer:** the owners get "Sent NGN" with the amount and "from your wallet to" your account's name, with paid or failed. It goes by WhatsApp, Telegram or email too.
 - **Nothing to send:** when there is too little for an automatic transfer, no message comes.
 
@@ -264,13 +264,9 @@ Customers are never told about a withdrawal.
 
 ## If something goes wrong
 
-### I have a PIN, but the web does not let me type it
-
-The PIN works on the phone only. On the web you need a passkey or a code from an authenticator app. Add one under **Account**, or withdraw on the phone.
-
 ### I approved it, but it was not paid
 
-The message says "could not be paid; nothing left your wallet. Check the balance (the bank fee comes on top) and try again." Most often you asked for all the money, and none was left for the fee. Ask again for a little less.
+The message says "could not be paid; nothing left your wallet. Check the balance (the bank fee comes on top) and try again." Most often you typed almost all the money, and too little was left for the fee. Ask again for a little less.
 
 ### It has waited since yesterday
 
@@ -287,9 +283,9 @@ Nobody has approved it. An owner who may approve must do it within 48 hours. If 
 | What it says | What to do |
 | --- | --- |
 | "you asked for this, so another owner approves it" | Ask the other owner to approve it. |
-| "set a PIN, or add a passkey under Account, first: withdrawing needs one" | Add a passkey or an authenticator app on the web, or set a PIN for the phone. |
+| "set a PIN, or add a passkey under Account, first: withdrawing needs one" | Set a PIN on the phone, or add a passkey or an authenticator app on the web. |
 | "confirm with your PIN, passkey or authenticator code" when you save the bank account | Confirm it is you. An API key cannot change this account. |
-| "confirm the withdrawal with your PIN, passkey or authenticator code" | On the web, you need a passkey or an authenticator app. Your PIN is for the phone. |
+| "confirm the withdrawal with your PIN, passkey or authenticator code" | Confirm it is you with one of the three. |
 | "that authenticator code is not right, or was already used" | Wait for the next code. Each code works once. |
 | "That PIN is not right." | Try again. It says how many tries are left. |
 | "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Wait, or use your passkey. |

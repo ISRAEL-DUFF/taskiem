@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open]
 on: [web, phone, chat]
 sources: [engine/matching/recognise.go, web/src/pages/Wallet.tsx, web/src/pages/Transactions.tsx, web/src/pages/Payments.tsx, web/src/pages/BillBuy.tsx, web/src/lib/transactions.ts, web/src/lib/money.ts, web/src/lib/receiveMoney.ts, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/transactions_page.dart, mobile/lib/main.dart, api/receive_money.go, api/money_statement.go, api/money_reports.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Your Taskiem wallet
@@ -48,7 +48,7 @@ It is the business's money. Your own personal wallet is separate, on the **You**
 
 **To see the balance, the account number, the movements and the statement:** an owner, an admin, a shift manager, an operator, a cashier, an auditor and a viewer. So a cashier can see how much the business has in its wallet.
 
-**To send money or buy from it:** an owner, and anyone in a role an owner has allowed to pay people. On the phone **Send** and **Bills** are grey for everyone else. On the web the buttons show, but the page then says "requires money.pay" and nothing can be paid.
+**To send money or buy from it:** an owner, and anyone in a role an owner has allowed to pay people. On the phone **Send** and **Bills** are grey for everyone else. On the web they do not see **Send** and **Airtime and bills**.
 
 **To withdraw:** see Withdraw to your bank (`money/withdraw`).
 
@@ -154,8 +154,8 @@ Money that has been sent cannot be called back in Taskiem.
 **On the web**
 
 1. In the menu, under Money, choose **Money**, then **Wallet**.
-2. Look under **Latest movements**. This list has all the business's money, cash sales and bank statements too, not only the wallet's.
-3. To see only the wallet, press **See all**. Under **Where**, choose **Taskiem wallet**.
+2. Look under **Latest movements**. It shows the wallet's own money only.
+3. Press **See all** for the rest.
 4. Press a line to see its fee, its reference and what it paid for.
 
 **On the phone**
@@ -177,14 +177,11 @@ A statement lists the money that moved between two days, with the total in, the 
 
 **On the web**
 
-The **Statement** box on the **Wallet** page has all the business's money in it, cash sales too. For the wallet alone:
+1. In the menu, under Money, choose **Money**, then **Wallet**.
+2. Under **Statement**, choose **From** and **To**. It is for the Taskiem wallet only.
+3. Press **PDF statement** to send or print it, or **CSV spreadsheet** for a spreadsheet.
 
-1. In the menu, under Money, choose **Transactions**.
-2. Choose the period: **This month**, **Last month** or **Choose dates**.
-3. Under **Where**, choose **Taskiem wallet**.
-4. At the bottom, under **Download**, press **PDF statement** to send or print it, or **CSV spreadsheet** for a spreadsheet.
-
-For all the business's money, open **Wallet**, choose **From** and **To** under **Statement**, and press **PDF statement** or **CSV spreadsheet**.
+For all the business's money, use **Transactions**.
 
 **On the phone**
 
@@ -240,14 +237,13 @@ Your money is still there. Only the reading failed.
 
 | What it says | What to do |
 | --- | --- |
-| "requires money.pay" | You may not pay people. Ask an owner. |
+| "You do not have access to this. An owner can give it to you, under Team." | You may not see the business's money, or may not pay people. Ask an owner. |
 | "Sending money is not set up for you. Ask an owner." | The same, on the phone. |
-| "requires invoice.read" | You may not see the business's money. Ask an owner. |
 | "Your account number is on its way." or **Not ready yet** | The bank has not given the number. An owner asks again on the web, under Settings, **Payments**. |
 | "A period is at most 400 days." | Choose days closer together, or take two statements. |
 | "more than 2000 transactions for one statement; choose a shorter period or download the CSV" | A PDF holds 2,000. Choose fewer days, or the CSV. |
 | "I can't see the balance of your bank account. Once you receive money with Taskiem, I can tell you that balance" | The business has no wallet yet. Taskiem cannot read your own bank's balance. |
-| "You cannot record money in" and the business's name | You may not see the business's money. Ask an owner. |
+| "You cannot see money in" and the business's name | You may not see the business's money. Ask an owner. |
 
 ## What it does not do
 
@@ -262,7 +258,7 @@ Your money is still there. Only the reading failed.
 
 **Can my cashier see my wallet balance?** Yes. A cashier can see it on the web, on the phone and in chat. They cannot withdraw it, and cannot send it unless an owner has let their role pay people.
 
-**Why does my web statement show cash sales?** The **Statement** box on the web's **Wallet** page covers all the business's money. For the wallet alone use **Transactions**, with **Taskiem wallet** under **Where**, or use the phone.
+**Does the wallet's statement show my cash sales?** No. It has only the wallet's money. For all your money, use **Transactions**.
 
 **How do I put money into my wallet from my GTBank?** Send a transfer from your GTBank app to the wallet's account number. Press **Add money** to see it.
 

@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [the Taskiem wallet turned on for customers]
 on: [web, phone, chat]
 sources: [web/src/pages/ReceiveMoney.tsx, web/src/pages/Wallet.tsx, web/src/pages/Money.tsx, web/src/pages/Start.tsx, web/src/pages/Connections.tsx, web/src/pages/Saved.tsx, web/src/App.tsx, web/src/lib/receiveMoney.ts, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/main.dart, api/receive_money.go, api/saved_check.go, api/chat_money_in_card.go, engine/access/access.go, engine/billing/service.go, engine/invoicing/issue.go, engine/schools/accounts.go, engine/lang/messages/en.json, connectors/iswallet/manifest.yaml]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Open a Taskiem wallet to be paid into
@@ -210,7 +210,7 @@ You cannot do this in chat. Use the web.
 - You are not an owner. Ask one.
 - "Receiving money with Taskiem is not available on this Taskiem yet.": the wallet is not on for you yet, and nothing you do on this page turns it on. Ask Taskiem's support, or connect a payment company.
 - "The" and your plan's name "plan does not include receiving money with Taskiem": choose **See plans**.
-- "requires invoice.read": your role cannot see the business's money. Ask an owner.
+- "You do not have access to this. An owner can give it to you, under Team.": your role cannot see the business's money. Ask an owner.
 
 ### The Turn it on button does not work
 
@@ -242,7 +242,7 @@ It stays off until the email has an @ and the BVN has 11 digits. On the phone yo
 
 The bank can keep a fee from a transfer. Open the payment under **Transactions** to see its **Fee**. The invoice still counts what the customer sent. For example, a customer sends ₦10,000 and the bank keeps ₦140: the payment shows ₦10,000 with a fee of ₦140, and ₦9,860 is in the wallet.
 
-### Chat says "You cannot record money in" and the business's name
+### Chat says "You cannot see money in" and the business's name
 
 Your role cannot see the business's money, so Taskiem does not give you the number or the balance. Ask an owner.
 

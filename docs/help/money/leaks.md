@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/ChatLeakCard.tsx, web/src/pages/StockCounts.tsx, web/src/pages/Dispatch.tsx, web/src/lib/money.ts, web/src/lib/chatleak.ts, mobile/lib/chat/money_page.dart, mobile/lib/chat/leak_card.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/storefront_orders_page.dart, api/money.go, api/chat_leaks.go, api/invoices.go, engine/leaks/leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Leaks
@@ -123,8 +123,6 @@ The card has no button for the invoice. Its number is in the words when the leak
 
 ### Give a leak to someone to follow up
 
-Taskiem does not tell the person. Tell them yourself.
-
 **On the web**
 
 1. Open **Money**, then **Leaks**, and find the leak.
@@ -144,7 +142,7 @@ Taskiem does not tell the person. Tell them yourself.
 
 An owner and an admin can choose anyone in the business. A shift manager and an operator can choose only themselves or **No one**.
 
-**What happens next:** the page says, for example, "Fee above the agreed rate assigned to Tunde." The name shows on the leak for everyone. The leak stays open. Someone who can only look, such as a cashier, still cannot close it, even when it is given to them.
+**What happens next:** the page says, for example, "Fee above the agreed rate assigned to Tunde." The person is told on their bell, and on WhatsApp or Telegram if they linked it: "A leak for you to follow up", with what it is. If you take it yourself, you are not told. The name shows on the leak for everyone. The leak stays open. Someone who can only look, such as a cashier, still cannot close it, even when it is given to them.
 
 **To undo it:** do the same again and choose **No one** or another person.
 
@@ -157,7 +155,7 @@ Write down only what really came back to you. This is a note about the leak. It 
 1. Open **Money**, then **Leaks**, and find the leak.
 2. Press **Close…**.
 3. Under **How it was closed**, choose **Recovered**.
-4. Type the **Amount recovered (₦)**. It can be less than the leak.
+4. Type the **Amount recovered (₦)**. It can be less than the leak, but not more.
 5. Add a **Note (optional)** if you want.
 6. Press **Close leak**.
 
@@ -176,7 +174,7 @@ Write down only what really came back to you. This is a note about the leak. It 
 
 **What happens next:** Taskiem says, for example, "Fee above the agreed rate closed: recovered ₦100." The leak moves to **Closed** and the amount joins **Recovered so far**. The customer, the company or the rider is not told.
 
-**To undo it:** find the leak's own card in your chat with Taskiem and tap **Undo**, within 24 hours. The **Leaks** page has no undo. A leak that never had its own card cannot be opened again.
+**To undo it:** open it again within 24 hours. See "Open a closed leak again" on this page.
 
 ### Close a leak you have stopped chasing
 
@@ -198,7 +196,7 @@ Tap **Written off** on the leak's card. It closes at once, with no question.
 
 **What happens next:** Taskiem says, for example, "Missing at a count closed as written off." Nothing else changes. An invoice you write off here is still owed, and the customer can still be reminded and can still pay. To stop asking for it, void the invoice.
 
-**To undo it:** find the leak's own card in your chat with Taskiem and tap **Undo**, within 24 hours. A leak that never had its own card cannot be opened again.
+**To undo it:** open it again within 24 hours. See "Open a closed leak again" on this page.
 
 ### Close a leak that was not a leak
 
@@ -218,31 +216,32 @@ Tap **Written off** on the leak's card. It closes at once, with no question.
 
 **In chat**
 
-Tap **Not a leak** on the leak's card. It closes at once. For money that came in, it does not ask what the money was, so the money stays in **To match**. Use the web or the phone page if you want to say.
+1. Tap **Not a leak** on the leak's card. It closes at once, except for **Money with no invoice**.
+2. For **Money with no invoice**, choose what the money was, or **I don't know yet**, and press **Close the leak**.
 
 **What happens next:** the leak moves to **Closed**. If you said what the money was, it also leaves **To match**. With **I don't know yet**, the money stays in **To match**. Taskiem does not open a leak again for the same thing.
 
-**To undo it:** find the leak's own card in your chat with Taskiem and tap **Undo**, within 24 hours. What you said the money was is separate: undo that on the payment's own page, under **Money**, **Transactions**.
+**To undo it:** open it again within 24 hours. See "Open a closed leak again" on this page. What you said the money was is separate: undo that on the payment's own page, under **Money**, **Transactions**.
 
 ### Open a closed leak again
 
-You can do this for 24 hours after a person closed it, and only on the leak's own card.
+You can do this for 24 hours after a person closed it.
 
 **On the web**
 
-1. Open your chat with Taskiem and find the leak's card.
-2. Press **Undo**.
+1. Open **Money**, then **Leaks**. Under **Show**, choose **Closed**.
+2. Find the leak and press **Undo: open it again**.
 
 **On the phone**
 
-1. Open your chat with Taskiem and find the leak's card.
-2. Tap **Undo**.
+1. Open **Money**, then **Leaks**. Under **Show**, tap **Closed**.
+2. Find the leak and tap **Undo: open it again**.
 
 **In chat**
 
-The card is in the chat, on the web and the phone. You cannot do this by typing.
+If the leak has its own card in your chat with Taskiem, press **Undo** on it. You cannot do this by typing.
 
-**What happens next:** you see "Leak reopened". The leak is open again, without the amount and the note you gave. On the web it says who opened it again, and when.
+**What happens next:** Taskiem says the leak is open again. On the card it says "Leak reopened". The leak is open again, without the amount and the note you gave. On the web it says who opened it again, and when.
 
 **To undo it:** close the leak again.
 
@@ -304,6 +303,7 @@ The **Leaks** page has no settings. These three, on other pages, decide when a l
 - **To your staff:** a new leak comes as a card in the Taskiem chat of everyone who can see leaks, cashiers too, on the web and the phone. At most three cards come from one look, the biggest amounts first, and one more card for the rest. No card comes if your business turned off chat tools.
 - When one person closes, assigns or opens a leak again, everyone's card changes. No new message comes.
 - The daily money message and the monthly email say how many leaks were found. See Money (`money/money`).
+- **To the person a leak is given to:** a notice on their bell, and on WhatsApp or Telegram if they linked it.
 - **To customers, companies and riders:** nothing, ever.
 
 ## If something goes wrong
@@ -314,6 +314,7 @@ The **Leaks** page has no settings. These three, on other pages, decide when a l
 | --- | --- |
 | "Choose how it was closed." | Choose **Recovered**, **Written off** or **Not a leak**. |
 | "Say how much was recovered." | Type the amount that came back. |
+| "That is more than the ₦20,520 this leak was." or "no more than that came back." | Type only what came back of this leak. |
 | "The amount recovered is a number of naira, such as 25000 or 25000.50." | Type only numbers. |
 | "Say what the money was, or choose I don't know yet." | Choose a reason, or **I don't know yet**. |
 | "The note is at most 500 characters." | Make the note shorter. |
@@ -327,7 +328,7 @@ The **Leaks** page has no settings. These three, on other pages, decide when a l
 | "this leak closed by itself when its cause went away, so there is no close to undo" | Nothing to do. The cause is gone. |
 | "this leak is open, so there is no close to undo" | Someone opened it again already. |
 
-If the leak has no card of its own in your chat, there is no **Undo** for it anywhere.
+If there is no **Undo**, the leak closed by itself, was closed more than 24 hours ago, or your role can only look.
 
 ### I do not see Close or Assign
 
@@ -351,11 +352,9 @@ Message Taskiem from the app: open your chat with Taskiem and type `talk to supp
 ## What it does not do
 
 - It does not get your money back or send anyone a message for you.
-- It does not tell a person that you gave them a leak.
 - It does not add recovered money to your **Money in**.
 - You cannot add a leak yourself or delete one.
 - You cannot ask Taskiem for the list in chat, or close a leak by typing.
-- It does not stop you typing more recovered than the leak was. Check the amount.
 - It cannot see money that Taskiem was never told about.
 
 ## Questions people ask
@@ -368,9 +367,9 @@ Message Taskiem from the app: open your chat with Taskiem and type `talk to supp
 
 **Can my cashier see the leaks?** Yes, and the cards in chat too. A cashier cannot close or assign them.
 
-**I pressed Not a leak by mistake.** Tap **Undo** on the leak's card in your chat with Taskiem, within 24 hours.
+**I pressed Not a leak by mistake.** Within 24 hours, open **Leaks**, choose **Closed**, and press **Undo: open it again**.
 
-**I gave the leak to Tunde. Why did he say he heard nothing?** Taskiem does not tell him. His name only shows on the leak.
+**I gave the leak to Tunde. Will Tunde know?** Yes. Tunde sees it on the bell, and on WhatsApp or Telegram if Tunde linked it.
 
 ## Related
 

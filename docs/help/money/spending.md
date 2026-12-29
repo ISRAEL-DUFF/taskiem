@@ -9,7 +9,7 @@ who_can_change: []
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/MoneySpending.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/lib/things.ts, mobile/lib/chat/spending.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/expense_card.dart, api/money_reports.go, api/chat_spending.go, api/chat_everyday_answers.go, engine/moneyreport/spending.go, engine/moneyreport/moneyreport.go, engine/spend/labels.go, engine/access/access.go]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Spending by label and profit
@@ -96,7 +96,7 @@ Nobody changes anything here. It is worked out from the expenses and purchases y
 
 **In chat**
 
-You cannot do this in chat. Taskiem answers "I can't work out profit or tax yet." Use the web or the phone.
+Type `how much profit did we make this month`. `today`, `yesterday`, `this week`, `last week` and `last month` work too. Taskiem says, for example, "This month you made a profit of ₦1,210,000: ₦1,800,000 came in, less ₦575,000 of stock and running costs and ₦15,000 in fees." It is the same figure as on the page. It cannot work out tax.
 
 **What happens next:** nothing changes.
 
@@ -137,7 +137,7 @@ Open **Transactions**, tap **Money out**, and type the word in the search box.
 
 **In chat**
 
-Type `what did we spend on diesel this month`. You can change the thing and the time.
+Type `what did we spend on diesel this month`, or `spent on diesel this week`. You can change the thing and the time.
 
 **What happens next:** Taskiem adds up every payment out that has that word in it. This can differ from the label's amount, because it also finds payments with the word and another label, or no label.
 
@@ -160,7 +160,7 @@ None. The answer in chat goes only to the person who asked.
 
 ### Most of my spending is under Not labelled
 
-An expense you type in your chat with Taskiem gets a label. So does a purchase, when you choose one. An expense written on the **Cash and expenses** page gets none, even if you filled in **Category**. A label cannot be added afterwards.
+An expense you type in your chat with Taskiem gets a label. So does a purchase, when you choose one. An expense written on the **Cash and expenses** page gets one when you fill in **Label**. To give a label to an expense that has none, open it in **Transactions** and press **Give it a label**.
 
 What you paid with **Pay people** is grouped by what you said it was for, such as **Wages** or **Delivery**. If you have a label with the same name, it goes under that label.
 

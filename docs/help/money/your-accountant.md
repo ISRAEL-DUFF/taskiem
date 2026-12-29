@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money_accountant.go, api/chat_money_week.go, engine/moneydigest/weekly.go, engine/moneyreport/moneyreport.go, engine/access/access.go, web/src/pages/MoneyAccountant.tsx, web/src/pages/ChatMoneyWeekCard.tsx, web/src/lib/moneyweek.ts, web/src/pages/MoneyInSettings.tsx, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/money_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Your accountant
@@ -74,7 +74,24 @@ Check the email letter by letter. The files show your business's money, and an e
 
 **What happens next:** on the web you see "Your accountant is saved." Nothing is sent to the accountant yet, and they are not told.
 
-**To undo it:** write another name and email and save again. You cannot leave them empty, so an accountant can be replaced but not removed.
+**To undo it:** write another name and email and save again, or remove the accountant.
+
+### Remove your accountant
+
+**On the web**
+
+1. In the menu, under Money, choose **Money**, then **Settings**.
+2. Under **Your accountant**, press **Remove**.
+3. Read the question and press **Remove** again.
+
+**On the phone**
+
+1. Tap the **Today** tab, then the **Money in today** amount. Go down to **Settings** and tap **Your accountant**.
+2. Tap **Remove your accountant**, then **Remove**.
+
+**What happens next:** nothing more can be sent to them from Taskiem. The files they got already stay with them. They are not told.
+
+**To undo it:** save them again.
 
 ### Email last week's money
 
@@ -147,7 +164,7 @@ Check the email letter by letter. The files show your business's money, and an e
 
 **To your accountant, by email, only when someone presses Email the files.** It comes from your business's name "via Taskiem". The subject is like "Ada's Kitchen: money for 21 to 27 December 2026". It says who sent it, lists the files, and carries them. If the accountant replies, the reply goes to the email of the person who pressed the button.
 
-The email says "Customers' names are left out." Taskiem leaves them out of the invoices file. **But a name can still be in the words of a payment**, such as "NIP TRF FROM BOLA ADE" on a line from your bank statement. Those words are in the statement and the money log.
+The email says "Customers' names are left out of the invoices. The bank's own words on a payment may still name who paid." Such words are, for example, "NIP TRF FROM BOLA ADE" on a line from your bank statement. They are in the statement and the money log.
 
 **To you:** a line in your own chat that it was sent.
 

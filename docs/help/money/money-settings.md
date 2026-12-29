@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money_recognise.go, api/chat_money_in_card.go, api/money_accountant.go, engine/matching/recognise.go, engine/access/access.go, web/src/pages/MoneyInSettings.tsx, web/src/pages/MoneyAccountant.tsx, web/src/lib/moneyRecognise.ts, mobile/lib/chat/money_in_settings.dart, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/money_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Money settings
@@ -102,7 +102,7 @@ A rule is made when an owner ticks **Always treat money from this payer as this*
 
 1. Choose **Money**, then **Settings**. Find **Payers we always treat the same way**.
 2. Names are hidden, such as "K•••". To see them, an owner ticks **Show payers' names**. Taskiem keeps a record of who looked.
-3. Press **Stop** beside the payer. It stops at once, with no "are you sure".
+3. Press **Stop** beside the payer. Read the question, and press **Stop** again, or **Keep it**.
 
 **On the phone**
 

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/due.ts, web/src/lib/areas.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/CustomerCards.tsx, web/src/App.tsx, mobile/lib/main.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/customer_app.dart, api/invoices.go, api/invoice_chat.go, api/invoice_lines.go, api/chat_invoices_list.go, api/chat_actions.go, api/whatsapp_invoices.go, api/sales.go, api/link_credit.go, api/areas.go, engine/invoicing/invoicing.go, engine/invoicing/due.go, engine/invoicing/chat.go, engine/sender/sender.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Sending an invoice

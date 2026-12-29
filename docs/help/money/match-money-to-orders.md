@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/moneyincard.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/StorefrontOrders.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/storefront_orders_page.dart, api/matching.go, api/money_unmatched.go, api/chat_money_in_card.go, api/chat_alerts.go, api/chat_order_paid.go, api/whatsapp_matching.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/unmatched.go, engine/storefront/matched.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Match money to orders
@@ -136,7 +136,7 @@ Use this when a customer sends less than the order asks, and the rest later.
 
 On the payment's card, tap the order, or find it with **Which is it for?** or **Another invoice**. Do the same with the rest. If you type `order AD-3HZ8YY paid transfer`, only a payment of exactly what the order still asks is found.
 
-**What happens next:** the order waits for the rest. In the list of orders to match, it now asks for less, such as "₦5,500 to pay". The order's own page still says it is not paid, and lists the part under **Money matched**. It turns to **Paid** when the parts add up to the whole.
+**What happens next:** the order waits for the rest. In the list of orders to match, it now asks for less, such as "₦5,500 to pay". The order's own page says, for example, "₦5,000 paid, ₦5,500 still to pay", and lists the part under **Money matched** with the name of who matched it. It turns to **Paid** when the parts add up to the whole.
 
 **To undo it:** open the order and use **Undo the match** on each part. If the order was **Paid** and what is left on it is not enough, it goes back to unpaid and asks for the rest.
 
@@ -257,7 +257,6 @@ Message Taskiem from the app: open your chat with Taskiem and type `talk to supp
 
 ## What it does not do
 
-- It does not show on the order's page how much is still to pay after a part payment.
 - It does not send extra money back to a customer.
 - You cannot type how much of a payment goes to an order in chat.
 - It does not match money in another currency.

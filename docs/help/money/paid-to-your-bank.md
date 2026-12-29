@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [a payment company or its POS terminals connected]
 on: [web, phone]
 sources: [web/src/pages/MoneyPayouts.tsx, web/src/pages/MoneyTerminals.tsx, web/src/pages/Money.tsx, web/src/lib/payouts.ts, web/src/lib/terminals.ts, web/src/lib/money.ts, mobile/lib/chat/payouts_page.dart, mobile/lib/chat/terminals_page.dart, mobile/lib/chat/money_page.dart, api/money_payouts.go, api/money_terminal_days.go, api/money_settlements.go, api/chat_leaks.go, api/invoices.go, engine/settlements/settlements.go, engine/settlements/list.go, engine/settlements/terminals.go, engine/settlements/days.go, engine/leaks/leaks.go, engine/access/access.go]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Paid to your bank

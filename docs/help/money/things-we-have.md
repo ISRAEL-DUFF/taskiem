@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [money]
 on: [web, phone]
 sources: [api/stock_purchases_u1.go, api/money_labels.go, api/server.go, engine/stock/purchases_things.go, engine/stock/purchases_lines.go, engine/stock/purchases.go, engine/moneyreport/spending.go, engine/access/access.go, web/src/pages/Things.tsx, web/src/pages/TreatLine.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/Money.tsx, web/src/lib/things.ts, web/src/App.tsx, mobile/lib/chat/things_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/purchases_page.dart]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Things we have
@@ -49,8 +49,6 @@ Everybody in these roles can see the list: owner, admin, shift manager, operator
 
 An owner, an admin, a shift manager, a cashier and a builder can add a thing, change its details and say what happened to it.
 
-Only an owner and an admin can choose the supplier in **From whom**. The others find only **Not said** there.
-
 Writing down what a thing **sold for** also needs someone who manages money: an owner, an admin or a shift manager. A cashier or a builder can mark it sold, but without a price.
 
 An operator, an auditor and a viewer can only look. On the web they do not see **Add something we have**. On the phone the thing says "You can see this, not change it".
@@ -61,14 +59,14 @@ The **Money and invoices** part of Taskiem must be on for your business. An owne
 
 ### Add something you have
 
-Use this for things you bought before Taskiem, or without an order in Taskiem. Check the name, the cost and the day before you add it. Those three cannot be changed afterwards.
+Use this for things you bought before Taskiem, or without an order in Taskiem. You can correct any of it afterwards.
 
 **On the web**
 
 1. In the menu, under Money, choose **Money**, then **Things we have**.
 2. Press **Add something we have**.
 3. Under **What is it?**, type its name, such as "Yamaha generator".
-4. Look at **Label**. Taskiem fills one in for you, and it may be wrong. Type or choose the right one, or empty the box.
+4. Look at **Label**. Taskiem fills one in when one of your labels goes with the name, and it may be wrong. Type or choose the right one, or empty the box.
 5. If you like, fill in **From whom**, **What it cost**, **When it came**, **Serial number**, **Warranty ends** and **Note**.
 6. Press **Add it**.
 
@@ -87,7 +85,7 @@ You cannot do this in chat. Use the web or the phone.
 
 **What happens next:** Taskiem says "Yamaha generator is on Things we have". Its cost joins the total. No money is written down: adding a thing by hand does not count as spending. The supplier is not told.
 
-**To undo it:** a row cannot be removed. If you made a mistake, open it, mark it **Gone**, and add it again.
+**To undo it:** take it off, as in "Take off a thing added by mistake" on this page.
 
 ### Put what you order on the list by itself
 
@@ -141,7 +139,7 @@ You cannot do this in chat. Use the web or the phone.
 
 ### Change its details
 
-You can change the label, who it came from, the serial number, the warranty and the note.
+You can change its name, what it cost, when it came, the label, who it came from, the serial number, the warranty and the note. What a thing from an order cost belongs to the order, so you change it there.
 
 **On the web**
 
@@ -152,7 +150,7 @@ You can change the label, who it came from, the serial number, the warranty and 
 **On the phone**
 
 1. Tap the **Today** tab, then the **Money in today** amount, then **Things we have**. Open the thing.
-2. Tap **Change** or **Add** beside **Label**, **Serial number**, **Warranty ends**, **Note** or **From**.
+2. Tap **Change** or **Add** beside **Name**, **What it cost**, **When it came**, **Label**, **Serial number**, **Warranty ends**, **Note** or **From**.
 3. Choose, or type and tap **Save**.
 
 **In chat**
@@ -162,6 +160,29 @@ You cannot do this in chat. Use the web or the phone.
 **What happens next:** the row shows the new details. No one is told.
 
 **To undo it:** change it back the same way. To clear a serial number or a note, empty the box and save.
+
+### Take off a thing added by mistake
+
+You can do this for a thing you added by hand, and not sold with a price. For something you had and no longer have, choose **Sold**, **Broken**, **Given away** or **Gone** instead, so its history stays.
+
+**On the web**
+
+1. Open the thing in **Money**, **Things we have**.
+2. Press **Added by mistake? Take it off**.
+3. Read the question and press **Take it off**.
+
+**On the phone**
+
+1. Tap the **Today** tab, then the **Money in today** amount, then **Things we have**. Open the thing.
+2. Go down and tap **Added by mistake? Take it off**, then **Take it off**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** the row is gone from the list, and its history too. No one is told.
+
+**To undo it:** you cannot bring it back. Add it again.
 
 ### Say it is broken, given away or gone
 
@@ -210,7 +231,7 @@ You cannot do this in chat. Do not type "I sold the old freezer for 80,000" ther
 
 **What happens next:** the thing leaves the total. With a price, the money counts in **Money in** today, and your profit goes up by the price less what the thing cost. A freezer that cost ₦120,000 and sold for ₦80,000 lowers your profit by ₦40,000. The buyer is not told, and no invoice or receipt is made.
 
-The same money also waits in **To match**, with a reference that starts with `thing-sale`. It is not a new payment. Your chat with Taskiem shows it too and may offer invoices or orders to match it to. Do not match it. Press **Not for an invoice…** on **To match**, choose **Other…** and write "Sale of things we had".
+The money is written down as "Sale of things we had", with the thing's name. You do not need to match it to anything. To see it, press **See money in** on the web, or tap **See the money in** on the phone.
 
 If you marked it sold without a price, someone who manages money can add the price later. On the web, open the thing, type the price and press **Save**. On the phone, tap **Add what it sold for**.
 
@@ -224,7 +245,7 @@ These belong to one thing. They change nothing else.
 
 - **What it does:** groups the thing with others of its kind in the list.
 - **Choices:** one of your labels, a new one of up to 60 characters, or none.
-- **Starts as:** the first label Taskiem suggests. On a business with few labels this can be one that does not fit, such as Petrol for a generator.
+- **Starts as:** a label of yours that shares a word with the thing's name, or a new one made from its name. Your most used label is offered, but not filled in.
 - **When you change it:** the thing moves to that group. A new label is made if you typed one.
 - **Who can change it:** owner, admin, shift manager, cashier and builder.
 - **Where:** web, in the form and under **Change the details**. Phone, in the form and on the thing.
@@ -235,7 +256,7 @@ These belong to one thing. They change nothing else.
 - **Choices:** one of your suppliers in Taskiem, or **Not said**. You cannot type a new name here.
 - **Starts as:** **Not said**. From an order, the order's supplier.
 - **When you change it:** the row shows the new supplier. The supplier is not told.
-- **Who can change it:** owner and admin. The others see only **Not said** in the list. A supplier already on a thing stays when they change its other details.
+- **Who can change it:** owner, admin, shift manager, cashier and builder.
 - **Where:** web, in the form and under **Change the details**. Phone, in the form and as **From** on the thing.
 
 ### What it cost
@@ -243,18 +264,18 @@ These belong to one thing. They change nothing else.
 - **What it does:** counts in the total, and in your profit when you sell the thing.
 - **Choices:** ₦0 to ₦100,000,000, or empty.
 - **Starts as:** empty. The web then shows "Not said" and the phone shows "Not known". From an order, the price on the order.
-- **When you change it:** you cannot change it after the thing is added.
-- **Who can change it:** owner, admin, shift manager, cashier and builder, while adding.
-- **Where:** **Add something we have**, on the web and the phone.
+- **When you change it:** the total changes. If the thing is sold already, your profit from it changes too.
+- **Who can change it:** owner, admin, shift manager, cashier and builder. For a thing from an order, change it on the order.
+- **Where:** web, in the form and under **Change the details**. Phone, in the form and on the thing.
 
 ### When it came
 
 - **What it does:** keeps the day you got it.
 - **Choices:** today or an earlier day.
 - **Starts as:** today. From an order, the day it was recorded as come.
-- **When you change it:** you cannot change it after the thing is added.
-- **Who can change it:** owner, admin, shift manager, cashier and builder, while adding.
-- **Where:** **Add something we have**, on the web and the phone.
+- **When you change it:** the row shows the new day.
+- **Who can change it:** owner, admin, shift manager, cashier and builder.
+- **Where:** web, in the form and under **Change the details**. Phone, in the form and on the thing.
 
 ### Serial number
 
@@ -287,8 +308,6 @@ These belong to one thing. They change nothing else.
 
 None. Suppliers, buyers and customers are not told anything about this list.
 
-If you sold a thing with a price, your own chat with Taskiem shows a card such as "₦80,000 came in", and later "A payment of ₦80,000 is not matched yet".
-
 ## If something goes wrong
 
 ### It was refused
@@ -308,11 +327,11 @@ If you sold a thing with a price, your own chat with Taskiem shows a card such a
 
 ### I typed the wrong name, cost or day
 
-They cannot be changed. Open the thing, mark it **Gone**, and add it again. The wrong row stays in the history but is not in the total.
+Open the thing and correct it. See "Change its details" on this page.
 
-### See money in does not show me the money
+### I cannot take a thing off
 
-After a sale with a price, the web shows **See money in**. It opens **Cash and expenses**, which is a form for writing money down. To see the money itself, choose **Transactions** under Money in the menu. Do not write it down again.
+There is no **Take it off** on a thing that came on an order, or was sold with a price. Mark what happened to it instead.
 
 ### I cannot find the list
 
@@ -323,7 +342,7 @@ Money may be off for your business, or your role may not see it. Without it the 
 - It does not lower a thing's value as it gets old.
 - It does not remind you about a warranty, a repair or a service.
 - It does not keep pictures or papers of the thing.
-- It does not remove a row.
+- It does not take off a thing that came on an order, or was sold with a price.
 - It does not make an invoice or a receipt for the buyer when you sell.
 - It does not count things you sell or cook with.
 
@@ -336,8 +355,6 @@ Money may be off for your business, or your role may not see it. Without it the 
 **Can my cashier add things?** Yes. A cashier can add and change them, but cannot write down what one sold for.
 
 **Does adding my generator count as spending this month?** No. Only the money you record as spent counts.
-
-**Why is my sold freezer in To match?** Its price was written down as money in, and Taskiem asks about money that fits no invoice. Say what it was with **Not for an invoice…**.
 
 **My laptop was stolen. What do I choose?** **Gone**.
 

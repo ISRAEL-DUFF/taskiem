@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/MoneyLabels.tsx, web/src/pages/Money.tsx, web/src/pages/TreatLine.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/lib/treat.ts, mobile/lib/chat/labels_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/treat_line.dart, mobile/lib/chat/expense_card.dart, api/money_labels.go, api/chat_expense.go, engine/spend/labels.go, engine/moneyreport/spending.go, engine/access/access.go]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Labels
@@ -60,6 +60,8 @@ There is no button for this on the **Labels** page. A label is made the first ti
 1. When you record something you bought, find **Label** under "How should we treat it?".
 2. Type the new name, or press one of the names under the box. A label can be up to 60 characters.
 3. Save the purchase.
+
+You can also type a new label under **Label** when you write down an expense in **Cash and expenses**, or for an expense in **Transactions**.
 
 **On the phone**
 
@@ -153,7 +155,7 @@ You have only one label. You need two to merge.
 
 ### My label did not change the spending
 
-Only spending with that label moves. Spending under **Not labelled** stays there, and a label cannot be added to it afterwards.
+Only spending with that label moves. Spending under **Not labelled** stays there. To give an expense a label, open it in **Transactions** and press **Give it a label**.
 
 ### It was refused
 
@@ -162,7 +164,7 @@ Only spending with that label moves. Spending under **Not labelled** stays there
 | "Give the label a name." or "say the label" | Type a name. |
 | "A label is up to 60 characters." or "a label is at most 60 characters" | Make it shorter. |
 | "Diesel is already a label: merge them instead." or "there is a label called Diesel already; merge the two instead" | You have that label. Close this, and use **Merge**. |
-| "there is a label called Petrol already", but Petrol is not in your list | Petrol was merged into another label before. Its name cannot be used again. Choose another name. |
+| "Petrol was merged into Fuel, and still stands for it when typed; choose another name" | Do as it says. Only the label it was merged into can take that name. |
 | "Petrol is merged into another label; rename that one" | Somebody merged it. Open the page again. |
 | "a label is not merged into itself" | Choose a different label to keep. |
 | "the labels are being merged by someone else; try again" | Wait a moment and try again. |
@@ -170,14 +172,12 @@ Only spending with that label moves. Spending under **Not labelled** stays there
 ## What it does not do
 
 - It does not delete a label.
-- It does not put a label on spending that has none.
-- It does not move one payment from one label to another.
 - It does not label money that came in.
 - It does not set a limit on what you spend under a label.
 
 ## Questions people ask
 
-**Is a label the same as Category on the Cash and expenses page?** No. **Category** there is only a note. It does not make a label.
+**How do I move one expense to another label?** Open it in **Transactions** and press **Change its label**.
 
 **How many labels should I have?** Taskiem has no rule. A few clear names are easier to read than many.
 

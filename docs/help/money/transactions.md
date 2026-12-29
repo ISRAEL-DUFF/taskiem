@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, web/src/pages/MoneyIn.tsx, web/src/pages/Voice.tsx, web/src/lib/transactions.ts, web/src/lib/moneyIn.ts, mobile/lib/chat/transactions_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/today_tab.dart, api/money_transactions.go, api/money_entries.go, api/money_reports.go, api/money_statement.go, api/money_sale.go, api/chat_everyday_answers.go, api/chat_office_find.go, engine/moneyreport/movements.go, engine/moneyreport/payees.go, engine/moneylog/moneylog.go, engine/access/access.go]
-verified: 8ed460f64
+verified: 4559cd9c2
 ---
 
 # Transactions
@@ -70,13 +70,13 @@ A person's own wallet, on the You side, has its own list. It is explained in the
 
 1. In the menu, under Money, choose **Transactions**. It shows this month.
 2. If the payment may be older, open the **Other…** list and choose **Everything**. The search looks only in the period you chose.
-3. Type in the box **Who, reference or amount**. Type the amount in full, such as `35000`, or the reference, or a word from the description.
+3. Type in the box **Who, reference or amount**. For anyone who may not see who paid, it says **Description, reference or amount**. Type the amount in full, such as `35000`, or the reference, or a word from the description.
 4. Press the payment to open it.
 
 **On the phone**
 
 1. Tap the **Today** tab, then **Transactions**. It shows all time.
-2. Type in the box **Name, reference or amount**.
+2. Type in the box **Name, reference or amount**. For anyone who may not see who paid, it says **Description, reference or amount**.
 3. Tap the payment to open it.
 
 **In chat**
@@ -87,7 +87,7 @@ You cannot search the full list in chat. On the web and the phone, type `/money`
 
 **To undo it:** clear the search box.
 
-**Searching by a customer's name often finds nothing,** even though the box says **Who** or **Name**. The search does not look at the name of who paid. It looks at the description, the reference, the label, the note, the account, the amount, and the invoice, order or sale the payment is on. If you know the amount, search with that.
+**What the search looks at:** the description, the reference, the label, the note, the account, the amount, and the invoice, order or sale the payment is on. For an owner it also looks at the name of who paid, on the newest 3,000 payments in the period. For everybody else it does not, because they may not see that name. If a name finds nothing, search with the amount.
 
 ### Show only some payments
 
@@ -191,6 +191,54 @@ You cannot do this in chat. Use the web or the phone.
 
 **To undo it:** you cannot bring it back. Write it again, or upload the statement again.
 
+### Give an expense a label
+
+This is for an expense somebody wrote down by hand. An owner, an admin, a shift manager and an operator can do it.
+
+**On the web**
+
+1. Open **Transactions** and press the expense.
+2. Under **Details**, press **Give it a label**, or **Change its label**.
+3. Type a label, or press one of yours, and press **Save**.
+
+**On the phone**
+
+1. Open **Transactions** and tap the expense.
+2. Tap **Give it a label**, or **Change its label**, and choose one.
+
+**In chat**
+
+You cannot do this in chat after the expense is saved.
+
+**What happens next:** the page says "Now under" and the label. Your spending moves it to that label.
+
+**To undo it:** change the label again.
+
+### Say again what a bank line was
+
+Use this when a line of your bank statement was joined to the wrong payment, or was called different money by mistake. The button shows only on such a payment.
+
+**On the web**
+
+1. Open **Transactions** and press the payment.
+2. Under **Details**, press **Bank line matched wrongly? Ask me again**.
+3. Read the question and press **Ask me again**.
+4. **Upload a statement** opens. Under **Transfers to confirm**, press **Same money** or **Different money**.
+
+**On the phone**
+
+1. Open **Transactions** and tap the payment.
+2. Tap **Bank line matched wrongly? Ask me again**, then **Ask me again**.
+3. Under **Transfers to confirm**, tap **Same money** or **Different money**.
+
+**In chat**
+
+You cannot do this in chat. Use the web or the phone.
+
+**What happens next:** the line waits to be answered. It is not counted until you answer. The payment written down by hand stands as it was. If the line counts for an invoice, an order or a sale, undo that first.
+
+**To undo it:** answer the line.
+
 ### See the full name of who paid
 
 Only an owner can do this. Each look is recorded with your name in your business's audit log.
@@ -235,7 +283,7 @@ If there is no **From** line, Taskiem was not told who paid. For a transfer into
 
 **In chat**
 
-You cannot ask for the file in chat. Only last week's statement comes there by itself: press **Get the statement (PDF)** on the money card that comes on Monday. If you type `my statement for this month`, Taskiem sends a link to the Money page. The PDF is not there: go to **Transactions**.
+You cannot ask for the file in chat. Only last week's statement comes there by itself: press **Get the statement (PDF)** on the money card that comes on Monday. If you type `my statement for this month`, Taskiem sends a link to **Transactions**, where you download it.
 
 **What happens next:** you have a file with exactly what the filters show. The PDF has your business's name, the dates, money in, money out, the net, the fees and each payment, oldest first. It does not name who paid you, unless a payment's own description does. Taskiem sends it to nobody. The download is recorded in your business's audit log.
 
@@ -306,12 +354,12 @@ None. Looking, searching and downloading tell nobody. When you match a payment, 
 
 - On the web, the list shows this month only. Choose **Everything** in the **Other…** list.
 - A filter is still on. The web shows **Filtered** beside the total. The phone shows how many are on, such as **Filter · 1**.
-- You searched with the customer's name. Search with the amount.
+- You searched with the customer's name. Only an owner's search looks at who paid, and the bank does not always send a name. Search with the amount.
 - Taskiem has not heard of it. A bank transfer shows only when it came through a connected account, your Taskiem wallet or a bank statement you added.
 
-### There is no Download on the web
+### Download has no buttons on the web
 
-You chose **Everything**. Choose a period of at most 400 days, and **Download** shows at the bottom.
+You chose **Everything**. Choose a period of at most 400 days, and the buttons show.
 
 ### The totals are smaller than the list
 
@@ -333,7 +381,7 @@ The totals count successful money in naira only. The line under them says what i
 
 - You cannot edit or delete a payment the bank or a payment company told Taskiem about. Money that a person added can be taken out.
 - It does not send money back to a customer.
-- It does not search by the name of who paid.
+- Only an owner can search by the name of who paid.
 - It is not a bank's own statement. It has only what Taskiem knows about.
 - The PDF holds at most 2,000 payments.
 
