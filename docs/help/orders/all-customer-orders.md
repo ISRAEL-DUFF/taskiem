@@ -9,7 +9,7 @@ who_can_change: []
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/WaitingOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, api/storefront_orders.go, api/chat_fronts.go, api/chat_order_steps.go, api/whatsapp_storefront.go, api/order_places.go, api/auth.go, api/server.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # All customer orders
@@ -98,7 +98,7 @@ The Orders page is for the work of today. This list is for looking back: an orde
 
 An owner, an admin, a shift manager and a cashier can see the list. So can anyone given a role of your own making that includes working the orders.
 
-Staff who are limited to some places see only those places' orders in this list.
+Staff who are limited to some places see only those places' orders in this list. It is the same when they type `orders` in chat.
 
 Only an owner, an admin, or a role of your own that manages the shop can show the orders of one page. A shift manager and a cashier do not see **From** or **Every front**.
 

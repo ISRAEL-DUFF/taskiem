@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/OrderPlaces.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orderCard.ts, web/src/App.tsx, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/door.dart, mobile/lib/kit/open_settings.dart, api/order_queue.go, api/order_auto_accept.go, api/order_batch.go, api/order_card.go, api/order_finish.go, api/order_days.go, api/order_made_daily.go, api/areas.go, api/auth.go, api/whatsapp_approvals.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/queue.go, engine/storefront/made_daily.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01514_auto_accept.sql, engine/db/migrations/01518_order_card.sql]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # Orders settings
@@ -162,7 +162,7 @@ You cannot remove a step in chat. Use the web or the phone.
 
 You can turn off **Preparing**, **Ready** and **On the way**, but at least one of them must stay on. If you have a second step, remove it before you turn off **Preparing**.
 
-Without **Ready**, or without **Preparing**, a customer who will collect may not be told that the order is ready. Read "Ready" and "Preparing" under Every setting before you turn one off.
+A customer who will collect is told that their order is ready even if you do not use **Ready** or **Preparing**. You press **Tell them it's ready** instead of moving the order to a step.
 
 **On the web**
 
@@ -262,7 +262,7 @@ You cannot change it in chat. Use the web or the phone.
 - **What it does:** a step for orders you have accepted and are working on.
 - **Choices:** used or not used, and its name, from 1 to 30 letters.
 - **Starts as:** used, and called Preparing.
-- **When you change it:** if you stop using it, accepted orders go straight to the next step you use, usually **Ready**, and so do orders that were in it. Taskiem does not tell customers that these orders are ready, because nobody pressed anything. To tell a customer who will collect, open the order and press **It's ready**, which is there as long as you use the **Ready** step. A customer who ordered in the Taskiem app still sees the step's name on their order until then. You cannot stop using it while you have a second step.
+- **When you change it:** if you stop using it, accepted orders go straight to the next step you use, usually **Ready**, and so do orders that were in it. Taskiem does not tell customers that these orders are ready, because nobody pressed anything. When an order to be collected is really ready, press **Tell them it's ready**, or open it and press **It's ready**. A customer who ordered in the Taskiem app still sees the step's name on their order until then. You cannot stop using it while you have a second step.
 - **Who can change it:** an owner, an admin, or a role of your own that manages the shop.
 - **Where:** web and phone.
 
@@ -280,7 +280,7 @@ You cannot change it in chat. Use the web or the phone.
 - **What it does:** a step for orders that are finished and waiting to be collected or taken out.
 - **Choices:** used or not used, and its name, from 1 to 30 letters.
 - **Starts as:** used, and called Ready.
-- **When you change it:** moving an order to this step is what tells a customer who will collect that it is ready. If you stop using it, an order to be collected goes from **Preparing** straight to done, and the customer gets no message that it is ready. Tell them yourself, or keep this step on if people collect from you.
+- **When you change it:** moving an order to this step is what tells a customer who will collect that it is ready. If you stop using it, an order to be collected stays in the step before until it is collected. To tell the customer it is ready, press **Tell them it's ready**. After that you can mark it collected.
 - **Who can change it:** an owner, an admin, or a role of your own that manages the shop.
 - **Where:** web and phone.
 
@@ -324,7 +324,7 @@ You cannot change it in chat. Use the web or the phone.
 
 Changing a setting sends no message, with one exception: turning on auto-accept accepts the orders already waiting, and each of those customers is told.
 
-The steps you use decide one message that customers get. When you move an order to **Ready**, or press **It's ready** on it, a customer who will collect is told that it is ready. If you do not use **Ready**, there is no **It's ready** button and that message is never sent.
+The steps you use decide one message that customers get. When you move an order to **Ready**, or press **It's ready** on it, a customer who will collect is told that it is ready. If you do not use **Ready**, press **Tell them it's ready** on the order. The customer gets the same message.
 
 Your changes are kept in your business's **Audit log**, so an owner can see that Orders settings were changed.
 
@@ -367,7 +367,7 @@ The phone says this when it cannot reach Taskiem. Check your internet, then tap 
 
 ### An order shows under Ready, but nobody finished it
 
-You removed the second step, or stopped using **Preparing**, while the order was in it. Open the order to see where it is, and tell your team.
+You do not use **Preparing**, or you removed the second step while the order was in it. If the customer will collect it, they have not been told yet. Press **Tell them it's ready** when it is.
 
 ### The phone has no auto-accept switch
 

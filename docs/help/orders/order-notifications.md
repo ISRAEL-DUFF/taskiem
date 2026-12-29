@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/NotificationSettings.tsx, web/src/pages/ChatOrderDay.tsx, web/src/pages/ChatPush.tsx, web/src/lib/orderDay.ts, web/src/lib/push.ts, mobile/lib/chat/order_notices.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/screens/signed_in.dart, api/order_days.go, api/order_finish.go, api/order_refund_due.go, api/order_drafts.go, api/whatsapp_approvals.go, api/approvals.go, api/auth.go, api/bills.go, api/link_orders.go, api/chat_page_order.go, api/areas.go, engine/push/push.go, engine/alerts/alerts.go, engine/dispatch/dispatch.go, engine/access/access.go, engine/db/migrations/00446_push_everywhere.sql, engine/lang/messages/en.json]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # Order notifications
@@ -54,7 +54,7 @@ An owner, an admin, a shift manager and a cashier can see and change it. So can 
 
 If your role does not include orders, or the **Orders** part of Taskiem is off for your business, you do not see it.
 
-**Who is told about a new customer's order.** The message asking for a yes or no goes to the people your business chose to accept orders. That is the owner, unless it was changed. An admin, a shift manager or a cashier can accept orders, but is not sent a message for each one. They see new orders on the Orders page, on the **Today's orders** card, and in the bar at the top of the chat with Taskiem.
+**Who is told about a new customer's order.** Everyone who can accept it: an owner, an admin, a shift manager, a cashier, and anyone whose own role includes looking after orders. If your business chose someone else to accept orders, they are told too. When one person answers, the others see that it is done.
 
 An order from a linked business is different. Everyone who looks after orders is told.
 
@@ -174,7 +174,7 @@ If your WhatsApp, Telegram or Slack is linked to Taskiem, the message comes ther
 
 - **What it does:** you get no message for each new customer's order, no message when an accepted order needs finishing, no summary, and no message at the end of the day. The app describes what is left as "Cancellations, failed payments, sold out, complaints".
 - These still come, whichever you choose: orders from linked businesses, a customer who said yes to an order you sent that has since changed or can no longer be placed, and money to send back to a customer (owners and admins).
-- **Choose it if:** someone else looks after the orders. If you are the only one told about new orders, nobody will be told.
+- **Choose it if:** someone else looks after the orders. If everyone chooses it, nobody is told about a new order.
 
 ## Messages it sends
 
@@ -182,7 +182,7 @@ These come to you and your staff. None goes to a customer.
 
 | Message | Who gets it | Does Order notifications change it |
 | --- | --- | --- |
-| "Approval waiting: Orders": a customer's order needs a yes or no | The people your business chose to accept orders. The owner, unless changed | Yes |
+| "New order AD-3HZ8YY · ₦9,500", with "Open it to accept or decline." | Everyone who can accept orders | Yes |
 | "AD-3HZ8YY is accepted and needs a rider" | The same people | Yes |
 | "AD-3HZ8YY is accepted and is for delivery": say when you take it out | The same people | Yes |
 | "AD-3HZ8YY is accepted and is to be collected": say when it is ready | The same people | Yes |
@@ -202,7 +202,7 @@ Someone who works only at certain places is not told about a customer's order at
 
 **I am not told about new orders.** Check these, one by one:
 
-1. Are you one of the people chosen to accept orders? An admin, a shift manager or a cashier is not sent each customer's order. Look at the Orders page.
+1. Does your role include orders? If you do not see **Orders** in the menu, it does not. Ask an owner.
 2. Is **Order notifications** on **Only what needs me**? Choose another.
 3. Is it busy? With **Summaries when busy**, the orders come together, up to 5 minutes later.
 4. Is auto-accept on? Then nothing asks you to accept. You hear only that an accepted order needs finishing.
@@ -242,7 +242,7 @@ Someone who works only at certain places is not told about a customer's order at
 
 **Will I miss an order if I choose Only what needs me?** You will not be told about new customers' orders. They wait in **To accept**. Someone must look there, because an order nobody answers in 24 hours is declined.
 
-**Why does my cashier or admin not get a message when a customer orders?** The message goes only to the people chosen to accept orders, which is the owner unless it was changed. They can still see and accept the order on the Orders page.
+**Do my cashier and admin get a message when a customer orders?** Yes, unless they chose **Only what needs me**. If you limited them to some places, they hear only about those places' orders.
 
 **When does the end-of-day message come?** After your business's day ends, which is 10pm unless you changed it in Orders settings.
 

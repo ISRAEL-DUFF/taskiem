@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/Sales.tsx, web/src/lib/sales.ts, web/src/pages/CustomerChat.tsx, web/src/pages/Invoices.tsx, web/src/lib/customerchat.ts, mobile/lib/chat/sales.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/storefront_orders_page.dart, api/areas.go, api/sales.go, api/invoices.go, engine/sales/sales.go, engine/sales/pdf.go, engine/sales/steps.go, engine/access/access.go]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # What a customer has bought

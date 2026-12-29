@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/PaySheet.tsx, web/src/lib/orders.ts, web/src/pages/Approvals.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/order_pickers.dart, api/server.go, api/auth.go, api/storefront_bookings.go, api/whatsapp_bookings.go, api/chat_order_steps.go, api/chat_actions.go, api/order_refund_due.go, api/payments.go, connectors/storefront/storefront.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/orders.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # Cancelling and refunds
@@ -292,9 +292,9 @@ If a customer paid only part of an order and it closed before the rest came, the
 | The order's "refund is already on its way, or paid." | Someone has already paid it from Taskiem. Do not send it again. |
 | "Something went wrong on our side." and a reference | Open the order again before you try again. If it says **Refunded**, stop. If it still says **Refund due**, try again later. |
 
-### The customer paid only part, and the page shows the whole total
+### The customer paid only part
 
-The order's page can show the whole total as due back, and offer **Refund through Paystack**, when only part was paid. Send back only what was paid. To see the right amount, type `refund` and the order number in your chat with Taskiem. It answers with what is owed. An order paid in more than one part cannot be refunded through Paystack from Taskiem, so send each part back to the person who paid it, then press **Mark refunded**.
+The order's page shows only what they paid, less anything you sent back already. Send back that amount, not the order's total. An order paid in more than one part cannot be refunded through Paystack from Taskiem, so send each part back to the person who paid it, then press **Mark refunded**.
 
 ### The customer says the refund has not come
 

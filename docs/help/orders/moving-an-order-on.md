@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/pages/OrderNext.tsx, web/src/lib/pageorder.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_take.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/order_queue.go, api/order_batch.go, api/order_finish.go, api/order_places.go, api/areas.go, api/auth.go, api/staff_clock.go, api/whatsapp_storefront.go, api/chat_order_steps.go, api/chat_actions.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/finish.go, engine/storefront/orders.go, engine/dispatch/dispatch.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # Moving an order on
@@ -168,11 +168,15 @@ If your business has a second step, the button shows that step's name first, suc
 
 You can also open an order to be collected and press **It's ready**.
 
+If your business does not use **Ready**, or an order to be collected is in **Ready** but the customer has not been told, the button says **Tell them it's ready**. Press it, and you see "The customer is told it's ready". Then you can mark the order collected.
+
 **On the phone**
 
 1. Tap the **Orders** tab, then **Preparing**.
 2. Swipe the order to the right. It moves at once, and you see "Moved to Ready". Or swipe it to the left and tap **Move to Ready**.
 3. For several, tap **Select**, tap the orders, then tap **Mark Ready** at the bottom.
+
+If your business does not use **Ready**, or the customer has not been told yet, swiping the order to the right tells them. You can also swipe it to the left and tap **Tell them it's ready**.
 
 **In chat**
 
@@ -256,7 +260,7 @@ You can also open the order and press **They've collected it** or **I've deliver
 1. In your chat with Taskiem, type `order` and its number, then `delivered` or `collected`, for example `order AD-3HZ8YY collected`.
 2. Taskiem says "This completes it." and asks if you are sure. Tap **Yes**. You see "Order AD-3HZ8YY is completed."
 
-Check the order number before you say yes. Unlike the Orders page, chat lets you finish an order that nobody has accepted yet.
+The order must be accepted first. If it is not, Taskiem says so and tells you what to type.
 
 On an order's card, tap **They've collected it** or **I've delivered it**.
 
@@ -324,7 +328,7 @@ There is nothing to set up here. These settings, on the Orders settings page, ch
 
 | When | What the customer is told |
 | --- | --- |
-| You mark an order to be collected ready | It is ready, and where to collect it. |
+| You mark an order to be collected ready, or press **Tell them it's ready** | It is ready, and where to collect it. |
 | You mark a delivery ready | Nothing. |
 | You take a delivery out yourself | "Your order AD-3HZ8YY is on its way." |
 | A delivery is marked delivered | "Your order AD-3HZ8YY is delivered. Thank you." |
@@ -367,7 +371,9 @@ In chat you may see:
 - "Order AD-3HZ8YY is waiting for you to accept: only an accepted or paid order can be marked ready.": accept it first.
 - "Order AD-3HZ8YY has not gone out yet.": give it to a rider, or say it is on the way with you.
 - "Order AD-3HZ8YY is accepted and cannot go out now.": someone else may be on it. Look at the order on the web or the phone.
-- "Reply yes to go ahead, or cancel.": Taskiem is still waiting for your answer to an earlier question. Tap **Cancel**, then type your new line again. If you say yes, you agree to the earlier one.
+- "Order AD-3HZ8YY is not accepted yet.": accept it first. Type `accept order AD-3HZ8YY`.
+- "Reply yes to go ahead, or cancel.": Taskiem is waiting for your answer, and shows its question again with the order's number. Say `yes` only if that is the order you mean.
+- "Order AD-3HZ8YY is left as it was.": you typed about another order before you answered. The first order was not changed. Taskiem now asks about the new one.
 
 **Everyone is waiting for an order someone left.** It comes free after the time set in Orders settings, which is 30 minutes unless changed. If that person signs out or ends their shift, it comes free at once.
 

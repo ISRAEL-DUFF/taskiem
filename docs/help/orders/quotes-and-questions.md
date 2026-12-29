@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders, storefront]
 on: [web, phone, chat]
 sources: [api/chat_fronts.go, api/storefront_orders.go, api/chat_alerts.go, api/server.go, engine/storefront/quotes.go, engine/storefront/orders.go, engine/storefront/bookings.go, engine/storefront/answers.go, engine/storefront/matched.go, engine/storefront/paystack.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, web/src/pages/StorefrontOrders.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/orders.ts, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/approve.dart]
-verified: fe8e1865f
+verified: d5aa406fd
 ---
 
 # Quotes, questions and call-backs
@@ -301,7 +301,7 @@ You cannot send these forms in a chat. If the business is on WhatsApp, you can w
 | Deposit on a quote | 50% of the price | No, not on any screen |
 | Time to pay after accepting | 30 minutes | No |
 | Lowest and highest price | ₦1 to ₦100,000,000 | No |
-| Time to send a price | 14 days | No |
+| Time to send a price | No limit. The customer is told, however late you send it | No |
 
 ## Messages it sends
 
@@ -350,7 +350,7 @@ Call the customer. They can press **Decline** and send a new request. **Cancel o
 
 ### The customer says they never got my price
 
-If you sent it more than 14 days after they asked, Taskiem does not message them, though it tells you "Sent". Call them. Their own page for the request shows the price and the buttons, if they kept it.
+Check the phone number or email on their request, because the message goes there. Then call them. Their own page for the request shows the price and the buttons, if they kept it.
 
 ### The customer accepted but cannot pay
 
