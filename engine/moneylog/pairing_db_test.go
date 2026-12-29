@@ -55,11 +55,11 @@ func TestStatementPairsEnteredTransfers(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := log.ImportStatement(ctx, e.Tenant, "gtbank/shop", "user:owner", cols, lines)
-	if err != nil || got != (moneylog.Imported{Added: 2, Paired: 1, Waiting: 2}) {
+	if err != nil || counts(got) != (moneylog.Imported{Added: 2, Paired: 1, Waiting: 2, InLines: 4, OutLines: 1, InKobo: 1_195_000, OutKobo: 5_000}) {
 		t.Fatalf("import: %+v %v", got, err)
 	}
 	// Again: nothing twice, the waiting lines included.
-	if again, err := log.ImportStatement(ctx, e.Tenant, "gtbank/shop", "user:owner", cols, lines); err != nil || again != (moneylog.Imported{Skipped: 5}) {
+	if again, err := log.ImportStatement(ctx, e.Tenant, "gtbank/shop", "user:owner", cols, lines); err != nil || counts(again) != (moneylog.Imported{Skipped: 5, InLines: 4, OutLines: 1, InKobo: 1_195_000, OutKobo: 5_000}) {
 		t.Fatalf("again: %+v %v", again, err)
 	}
 	// The paired line corrects ada's entry and is matched already; the
@@ -122,7 +122,7 @@ func TestStatementPairsEnteredTransfers(t *testing.T) {
 	}
 	// bola1 is still the person's word; a later line of 5,000 pairs with it.
 	more, _ := moneylog.ParseStatement(strings.NewReader("date,description,amount,reference\n23/10/2026,TRF BOLA,5000,FT6\n"), cols)
-	if got, err := log.ImportStatement(ctx, e.Tenant, "gtbank/shop", "user:owner", cols, more); err != nil || got != (moneylog.Imported{Paired: 1}) {
+	if got, err := log.ImportStatement(ctx, e.Tenant, "gtbank/shop", "user:owner", cols, more); err != nil || lineCounts(got) != (moneylog.Imported{Paired: 1}) {
 		t.Fatalf("later: %+v %v", got, err)
 	}
 	if err := e.DB.Admin.QueryRow(ctx, `SELECT corrects FROM money_entries WHERE tenant_id = $1 AND reference = 'FT6'`, e.Tenant).Scan(&corrects); err != nil || corrects == nil || *corrects != bola1 {
@@ -130,7 +130,18 @@ func TestStatementPairsEnteredTransfers(t *testing.T) {
 	}
 	// On another account nothing pairs.
 	other, _ := moneylog.ParseStatement(strings.NewReader("date,description,amount,reference\n20/10/2026,TRF,2000,FT7\n"), cols)
-	if got, err := log.ImportStatement(ctx, e.Tenant, "access/main", "user:owner", cols, other); err != nil || got != (moneylog.Imported{Added: 1}) {
+	if got, err := log.ImportStatement(ctx, e.Tenant, "access/main", "user:owner", cols, other); err != nil || lineCounts(got) != (moneylog.Imported{Added: 1}) {
 		t.Fatalf("other account: %+v %v", got, err)
 	}
+}
+
+// counts is what an upload came to, without its id (a new one each time).
+func counts(x moneylog.Imported) moneylog.Imported {
+	x.UploadID = uuid.Nil
+	return x
+}
+
+// lineCounts is what became of an upload's lines alone.
+func lineCounts(x moneylog.Imported) moneylog.Imported {
+	return moneylog.Imported{Added: x.Added, Skipped: x.Skipped, Paired: x.Paired, Waiting: x.Waiting}
 }

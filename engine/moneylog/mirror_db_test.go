@@ -319,12 +319,16 @@ func TestStatementsAndEntries(t *testing.T) {
 	log := &moneylog.Log{Pool: e.DB.App, PII: e.Vault}
 	cols := moneylog.StatementFormat{Date: "Trans Date", Description: "Narration", Amount: "Amount", Reference: "Ref"}
 	csv := "Trans Date,Narration,Amount,Ref\n20/10/2026,TRF FROM ADA,25000,FT1\n20/10/2026,TRF FROM ADA,25000,FT2\n21/10/2026,Charges,-50,\n"
-	for i, want := range []moneylog.Imported{{Added: 3}, {Skipped: 3}} {
+	for i, want := range []moneylog.Imported{{Added: 3, InLines: 2, OutLines: 1, InKobo: 5_000_000, OutKobo: 5_000}, {Skipped: 3, InLines: 2, OutLines: 1, InKobo: 5_000_000, OutKobo: 5_000}} {
 		lines, err := moneylog.ParseStatement(strings.NewReader(csv), cols)
 		if err != nil {
 			t.Fatal(err)
 		}
 		got, err := log.ImportStatement(ctx, e.Tenant, "gtbank/current", "user:ada", cols, lines)
+		if got.UploadID == uuid.Nil {
+			t.Fatalf("upload %d has no id", i+1)
+		}
+		got.UploadID = uuid.Nil // a new one each time
 		if err != nil || got != want {
 			t.Fatalf("upload %d: %v %+v", i+1, err, got)
 		}

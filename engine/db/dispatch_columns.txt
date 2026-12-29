@@ -728,6 +728,7 @@ money_entries.reference
 money_entries.source
 money_entries.status
 money_entries.tenant_id
+money_entries.upload_id
 money_entries.vendor
 money_entry_customers.customer_id
 money_entry_customers.entry_id
