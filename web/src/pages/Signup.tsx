@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { post } from "../api";
+import { post, type TermsAsked } from "../api";
 import { useAuth } from "../auth";
+import { termsChanged, termsKey, termsShown } from "../lib/terms";
 import { useOnboarding } from "../onboarding";
 import { ErrorBox, useAction } from "../ui";
 import { WayIn } from "./WayIn";
@@ -61,18 +62,26 @@ export function VerifyEmail() {
  * say not now. */
 export function TermsBanner() {
   const { me } = useAuth();
-  const [gone, setGone] = useState(false);
+  const [answered, setAnswered] = useState("");
+  // Others came into force while this was open: the person reads those.
+  const [changed, setChanged] = useState<TermsAsked>();
   const act = useAction();
-  if (!me?.terms || gone) return null;
+  const terms = changed ?? me?.terms;
+  if (!terms || answered === termsKey(terms)) return null;
   const answer = (accept: boolean) =>
     void act.run(async () => {
-      await post("/v1/me/terms", { accept });
-      setGone(true);
+      try {
+        await post("/v1/me/terms", { accept, ...termsShown(terms) });
+      } catch (e) {
+        setChanged(termsChanged(e) ?? changed);
+        throw e;
+      }
+      setAnswered(termsKey(terms));
     }, false);
   return (
     <div className="warning" role="status" data-testid="terms-banner">
       Taskiem has terms and a privacy notice you have not agreed to yet:{" "}
-      <a href={me.terms.url} target="_blank" rel="noreferrer">
+      <a href={terms.url} target="_blank" rel="noreferrer">
         read them
       </a>
       .{" "}

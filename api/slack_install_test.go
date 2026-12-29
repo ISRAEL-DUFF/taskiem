@@ -139,7 +139,7 @@ func TestSlackSignup(t *testing.T) {
 	}
 	got := w.fake.to("U0ADA")
 	if len(got) != 2 || !strings.Contains(got[0]["text"].(string), "Acme Foods") || !strings.Contains(got[1]["text"].(string), testTerms.URL) ||
-		strings.Join(buttons(got[1]), " ") != "su:yes su:no" {
+		!strings.HasPrefix(strings.Join(buttons(got[1]), " "), "su:yes:") || buttons(got[1])[1] != "su:no" {
 		t.Fatalf("the first messages: %v", got)
 	}
 	if n := w.scalar(t, `SELECT count(*) FROM tenant_onboarding`); n != int64(0) {

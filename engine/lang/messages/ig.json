@@ -4086,6 +4086,10 @@
       "text": "Nwaa ọzọ",
       "reviewed": false
     },
+    "wa.build.template_down": {
+      "text": "Taskiem ewepụla “{name}” ugbu a ka e dozie ya, ya mere echekwaghị ihe ọ bụla. Nwaa ọzọ ma emechaa.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "Nke ahụ dị ogologo nke ukwuu; kọwaa ya n'ihe na-erughị mkpụrụedemede {max}.",
       "reviewed": false
@@ -7667,6 +7671,10 @@
     },
     "terms.button": {
       "text": "Ekwenyere m",
+      "reviewed": false
+    },
+    "terms.changed": {
+      "text": "Usoro ma ọ bụ ọkwa nzuzo agbanweela kemgbe ahụ, ya mere e dekọghị azịza gị.",
       "reviewed": false
     },
     "terms.thanks": {
@@ -13429,7 +13437,7 @@
       "context": "Draft, not reviewed: Adding a product the business already sells; {price} is its price"
     },
     "wa.own.change_to": {
-      "text": "Gbanwee ka ọ bụrụ {price}",
+      "text": "Gbanwee gaa {price}",
       "reviewed": false,
       "context": "Draft, not reviewed: A button after wa.own.have_already: give it this price"
     },
@@ -13739,7 +13747,7 @@
       "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
     },
     "wa.office.list_new": {
-      "text": "Ndepụta ọhụrụ: {list}",
+      "text": "Ndepụta ọhụrụ {list}",
       "reviewed": false,
       "context": "Draft, not reviewed: A button: make a new list of that name"
     },

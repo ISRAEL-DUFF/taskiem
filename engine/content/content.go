@@ -7,6 +7,7 @@ package content
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -118,8 +119,16 @@ func (w *Watch) Look(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := lang.Use(list); err != nil {
+		left, err := lang.Use(list)
+		if err != nil {
 			return err
+		}
+		if len(left) > 0 && w.Log != nil {
+			why := make([]string, 0, len(left))
+			for _, l := range left {
+				why = append(why, fmt.Sprintf("%s %s: %s", l.Language, l.ID, l.Why))
+			}
+			w.Log.Warn("checked texts left out; what came with Taskiem is used in their place", "count", len(left), "texts", why)
 		}
 		next.checked, w.translations = list, translations
 	}

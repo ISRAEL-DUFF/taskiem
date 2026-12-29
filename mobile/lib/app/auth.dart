@@ -261,14 +261,9 @@ class Auth extends ChangeNotifier {
       }
     }
     // An app older than the server serves asks to be updated, rather than
-    // failing in ways nobody can see (GET /v1/app/config). Offline, or the
-    // server not saying, the app goes on.
-    try {
-      final c = await api.appConfig();
-      if (olderThan(version, c.minVersion)) return _set(AuthState.outdated);
-    } on Object {
-      // Asked again next time the app opens (an answer not understood too).
-    }
+    // failing in ways nobody can see. Offline, or the server not saying, the
+    // app goes on.
+    if (await _tooOld() == true) return _set(AuthState.outdated);
     if (t == null) return _set(AuthState.signedOut);
     transport.token = t;
     restored = true;
@@ -298,15 +293,66 @@ class Auth extends ChangeNotifier {
     }
   }
 
-  /// Opened from what was kept: the server asked, its answer taking over.
+  /// Whether the server no longer serves this version (GET /v1/app/config);
+  /// null when it could not be asked, or its answer not read.
+  Future<bool?> _tooOld() async {
+    try {
+      final old = olderThan(version, (await api.appConfig()).minVersion);
+      _looked = now();
+      return old;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// When [_tooOld] last had an answer, by the clock [now] (a test's own).
+  DateTime? _looked;
+  DateTime Function() now = DateTime.now;
+
+  /// How long before the app, come back to, asks again.
+  static const _lookAgain = Duration(minutes: 10);
+
+  /// Asking now, for an app come back to twice, or a press beside it.
+  Future<bool>? _asking;
+
+  /// The app is in front again: an app left open for days would otherwise
+  /// never hear that it is too old, nor of what is new about its person (new
+  /// terms).
+  Future<void> again() async {
+    final at = _looked;
+    if (state == AuthState.outdated) {
+      await tryAgain();
+    } else if (state != AuthState.checking && (at == null || now().difference(at) > _lookAgain)) {
+      if (state == AuthState.signedIn) return _checkKept();
+      final turn = _turn;
+      if (await _tooOld() == true && turn == _turn && state == AuthState.signedOut) _set(AuthState.outdated);
+    }
+  }
+
+  /// Update Taskiem's Try again, and every time it is come back to: the app
+  /// goes on once the server serves it. False when it could not be asked.
+  Future<bool> tryAgain() => _asking ??= _tryAgain().whenComplete(() => _asking = null);
+
+  Future<bool> _tryAgain() async {
+    final old = await _tooOld();
+    if (old != false || state != AuthState.outdated) return old != null;
+    if (transport.token == null) {
+      await start();
+    } else {
+      // It was open when it became too old: on as it was, asking for the
+      // phone's lock as a session opened again does.
+      restored = true;
+      _set(AuthState.signedIn);
+      unawaited(_checkKept());
+    }
+    return true;
+  }
+
+  /// Opened from what was kept, or come back to: the server asked, its
+  /// answer taking over.
   Future<void> _checkKept() async {
     final at = _turn;
-    try {
-      final c = await api.appConfig();
-      if (at == _turn && olderThan(version, c.minVersion)) return _set(AuthState.outdated);
-    } on Object {
-      // Asked again next time.
-    }
+    if (await _tooOld() == true && at == _turn) return _set(AuthState.outdated);
     try {
       final m = await api.me();
       if (at != _turn) return;
@@ -431,10 +477,11 @@ class Auth extends ChangeNotifier {
   }
 
   /// A personal account on a new number: its name, 18 or over, the terms.
-  /// [newToMe] answers "Is this a new number for you?" with yes.
-  Future<void> createPersonal(String ticket, String name, {bool newToMe = false}) async {
+  /// [newToMe] answers "Is this a new number for you?" with yes; [terms] are
+  /// those that were shown.
+  Future<void> createPersonal(String ticket, String name, {bool newToMe = false, TermsAsked? terms}) async {
     final r = await api.phoneCreate(
-      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
+      body: PhoneCreateRequest(ticket: ticket, name: name, adult: true, terms: true, termsVersion: terms?.termsVersion, privacyVersion: terms?.privacyVersion, newToMe: newToMe ? true : null, bearer: true, device: await store.device()),
     );
     // A new account: Set your PIN is offered before the app opens.
     offerPin = true;

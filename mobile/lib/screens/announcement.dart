@@ -77,31 +77,7 @@ class AnnouncementLine extends StatelessWidget {
     valueListenable: told,
     builder: (context, a, _) {
       if (a == null) return const SizedBox(width: double.infinity);
-      final t = TkTheme.tokens(context);
-      return Semantics(
-        button: true,
-        container: true,
-        label: 'From Taskiem: ${a.title}',
-        excludeSemantics: true,
-        onTap: () => unawaited(_open(context, a)),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(_open(context, a)),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            // The ground of the bar it sits on.
-            decoration: BoxDecoration(color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground), border: Border(top: BorderSide(color: TkLook.of(context).line))),
-            child: Row(
-              children: [
-                TkIcon('bell', size: 18, color: t.muted),
-                const SizedBox(width: 10),
-                Expanded(child: Text(a.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 500, color: t.text))),
-              ],
-            ),
-          ),
-        ),
-      );
+      return NewsLine(icon: 'bell', words: a.title, label: 'From Taskiem: ${a.title}', onTap: () => unawaited(_open(context, a)));
     },
   ));
 
@@ -127,5 +103,41 @@ class AnnouncementLine extends StatelessWidget {
       ),
     );
     told.close(a);
+  }
+}
+
+/// One quiet line over the home's bottom bar; a tap opens all of it.
+class NewsLine extends StatelessWidget {
+  const NewsLine({super.key, required this.icon, required this.words, required this.label, required this.onTap});
+  final String icon, words, label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = TkTheme.tokens(context);
+    return Semantics(
+      button: true,
+      container: true,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          // The ground of the bar it sits on.
+          decoration: BoxDecoration(color: Color.alphaBlend(TkLook.of(context).bar, TkLook.of(context).ground), border: Border(top: BorderSide(color: TkLook.of(context).line))),
+          child: Row(
+            children: [
+              TkIcon(icon, size: 18, color: t.muted),
+              const SizedBox(width: 10),
+              Expanded(child: Text(words, maxLines: 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, weight: 500, color: t.text))),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

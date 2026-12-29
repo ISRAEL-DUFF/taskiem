@@ -299,7 +299,8 @@ func (s *Server) chatInviteMessage(ctx context.Context, ic *inviteChat, text, re
 		case "ask":
 			return false, nil // Slack's Ask to join (slackStranger)
 		}
-		id, err := uuid.Parse(strings.SplitN(idText, ":", 2)[0])
+		idText, mark, _ := strings.Cut(idText, ":")
+		id, err := uuid.Parse(idText)
 		if err != nil {
 			return true, ic.say(ctx, s, ic.t("invite.gone"))
 		}
@@ -310,7 +311,7 @@ func (s *Server) chatInviteMessage(ctx context.Context, ic *inviteChat, text, re
 		if inv == nil || inv.State != "sent" || inv.Channel != ic.ch.Name() || (inv.Channel != "telegram" && inv.Address != ic.addr) {
 			return true, ic.say(ctx, s, ic.t("invite.gone"))
 		}
-		return true, s.inviteAnswer(ctx, ic, inv, action)
+		return true, s.inviteAnswer(ctx, ic, inv, action, mark)
 	}
 	if ic.ch.Name() == "telegram" {
 		return false, nil // Telegram's invitations come by their link
@@ -326,7 +327,7 @@ func (s *Server) chatInviteMessage(ctx context.Context, ic *inviteChat, text, re
 		if word == "stop" {
 			action = "no"
 		}
-		return true, s.inviteAnswer(ctx, ic, &inv, action)
+		return true, s.inviteAnswer(ctx, ic, &inv, action, "")
 	case ic.user == uuid.Nil:
 		// A stranger with an invitation waiting: it, rather than sign-up.
 		_, err := ic.ch.Send(ctx, ic.addr, inviteOffer(ic.lang, &waiting[0]))
@@ -346,8 +347,8 @@ func (s *Server) invitesFor(ctx context.Context, channel, addr string) ([]invite
 	})
 }
 
-// inviteAnswer takes Join, the terms' Yes, or No.
-func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRow, action string) error {
+// inviteAnswer takes Join, the terms' Yes (to the versions mark names), or No.
+func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRow, action, mark string) error {
 	switch action {
 	case "no":
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{inv.Tenant}, func(tx pgx.Tx) error {
@@ -365,11 +366,13 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 	// before Yes.
 	var agreed *time.Time
 	if action == "yes" {
+		if !s.terms().marked(mark) {
+			return s.inviteTerms(ctx, ic, inv, true)
+		}
 		now := time.Now().UTC()
 		agreed = &now
 	} else if ic.user == uuid.Nil && s.terms().On() {
-		return ic.say(ctx, s, ic.t("invite.terms", "org", inv.Business, "link", s.termsLink()),
-			whatsapp.Button{ID: invPrefix + "yes:" + inv.ID.String(), Title: ic.t("button.yes")}, whatsapp.Button{ID: invPrefix + "no:" + inv.ID.String(), Title: ic.t("button.no")})
+		return s.inviteTerms(ctx, ic, inv, false)
 	}
 	if ic.ch.Name() == "telegram" {
 		// The link reached whoever it was forwarded to: their own
@@ -378,7 +381,7 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 		if !ok || s.Telegram == nil {
 			return nil
 		}
-		raw, _ := json.Marshal(inviteWait{Invite: inv.ID, Agreed: agreed})
+		raw, _ := json.Marshal(inviteWait{Invite: inv.ID, Agreed: agreed, AgreedTo: mark})
 		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_signup_put($1, 'telegram', $2, $3, $4::interval)`, signupKey(ic.addr), suInvite, raw, chatSignupTTL.String()); err != nil {
 			return err
 		}
@@ -387,10 +390,23 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 	return s.inviteJoin(ctx, ic, inv, agreed)
 }
 
+// inviteTerms asks someone with no account to agree before they join;
+// changed is that they said yes to versions no longer in force.
+func (s *Server) inviteTerms(ctx context.Context, ic *inviteChat, inv *inviteRow, changed bool) error {
+	text := ic.t("invite.terms", "org", inv.Business, "link", s.termsLink())
+	if changed {
+		text = ic.t("terms.changed") + "\n\n" + text
+	}
+	return ic.say(ctx, s, text, whatsapp.Button{ID: invPrefix + "yes:" + inv.ID.String() + ":" + s.terms().mark(), Title: ic.t("button.yes")},
+		whatsapp.Button{ID: invPrefix + "no:" + inv.ID.String(), Title: ic.t("button.no")})
+}
+
 // inviteWait is a Telegram join waiting for the contact.
 type inviteWait struct {
 	Invite uuid.UUID  `json:"invite"`
 	Agreed *time.Time `json:"agreed,omitempty"`
+	// AgreedTo is the mark of the versions they said Yes to.
+	AgreedTo string `json:"agreed_to,omitempty"`
 }
 
 // inviteContact takes the contact a Telegram join asked for: the person's
@@ -421,6 +437,9 @@ func (s *Server) inviteContact(ctx context.Context, ic *inviteChat, c *telegram.
 	if err := s.signupDrop(ctx, ic.addr); err != nil {
 		return true, err
 	}
+	if w.Agreed != nil && !s.terms().marked(w.AgreedTo) {
+		return true, s.inviteTerms(ctx, ic, inv, true)
+	}
 	return true, s.inviteJoin(ctx, ic, inv, w.Agreed)
 }
 
@@ -428,6 +447,7 @@ func (s *Server) inviteContact(ctx context.Context, ic *inviteChat, c *telegram.
 // (a sign-in name by their chat, as a chat sign-up makes), their chat
 // bound, the roles, the terms when they just agreed.
 func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow, agreed *time.Time) error {
+	terms := s.terms()
 	channel := ic.ch.Name()
 	user, isNew := ic.user, ic.user == uuid.Nil
 	var email, name string
@@ -514,7 +534,7 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 			}
 		}
 		if agreed != nil {
-			if err := s.termsAcceptTx(ctx, tx, inv.Tenant, user, channel, agreed); err != nil {
+			if err := s.termsAcceptTx(ctx, tx, terms, inv.Tenant, user, channel, agreed); err != nil {
 				return err
 			}
 		}

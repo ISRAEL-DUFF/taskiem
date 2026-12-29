@@ -78,6 +78,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/outdated.dart' show OutdatedScreen;
 import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
@@ -85,6 +86,7 @@ import 'screens/forgot_password.dart';
 import 'screens/sign_in.dart';
 import 'screens/switcher.dart' show showSwitcher;
 import 'screens/sign_up.dart';
+import 'screens/terms.dart' show TermsLine;
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
@@ -246,19 +248,26 @@ class _Root extends StatefulWidget {
   State<_Root> createState() => _RootState();
 }
 
-class _RootState extends State<_Root> {
+class _RootState extends State<_Root> with WidgetsBindingObserver {
   late int _session;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.auth.session;
     widget.auth.addListener(_changed);
     widget.prefs?.addListener(_prefs);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(widget.auth.again());
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.auth.removeListener(_changed);
     widget.prefs?.removeListener(_prefs);
     super.dispose();
@@ -293,7 +302,7 @@ class _RootState extends State<_Root> {
     return switch (auth.state) {
       AuthState.checking => const _Opening(),
       AuthState.signedOut => _SignedOut(auth: auth, links: widget.links),
-      AuthState.outdated => const _Outdated(),
+      AuthState.outdated => OutdatedScreen(auth: auth),
       // A personal session: the person's own side (taskiem-for-everyone §7).
       // Just made an account: Set your PIN, or Not now (when it has none).
       AuthState.signedIn when auth.offerPin => PinStepScreen(key: ValueKey('pin ${auth.session}'), auth: auth, onDone: () => setState(() => auth.offerPin = false)),
@@ -457,37 +466,6 @@ class _TypingInks extends StatelessWidget {
     return InheritedCupertinoTheme(
       theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
       child: typing,
-    );
-  }
-}
-
-/// This app is older than the server serves: the brand on pine, and why.
-class _Outdated extends StatelessWidget {
-  const _Outdated();
-
-  @override
-  Widget build(BuildContext context) {
-    const white = Color(0xFFFFFFFF);
-    return ColoredBox(
-      color: TkTheme.tokens(context).brand,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Update Taskiem', textAlign: TextAlign.center, style: tkText(size: 24, weight: 700, lineHeight: 1.2, color: white)),
-              const SizedBox(height: 12),
-              Text(
-                'This version of the app is older than Taskiem works with. Update it from the Play Store or the App Store, then open it again.',
-                textAlign: TextAlign.center,
-                style: tkText(size: 14, color: white),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }
@@ -950,7 +928,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
-      news: AnnouncementLine(told: _told),
+      news: TermsLine(auth: widget.auth, child: AnnouncementLine(told: _told)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

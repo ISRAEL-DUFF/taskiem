@@ -4230,6 +4230,10 @@
       "reviewed": false,
       "same": true
     },
+    "wa.build.template_down": {
+      "text": "Taskiem don comot “{name}” for now make dem fix am, so nothing save. Try again later.",
+      "reviewed": false
+    },
     "wa.build.too_long": {
       "text": "E too long for me; talk am for less than {max} characters.",
       "reviewed": false
@@ -7892,6 +7896,10 @@
       "text": "I agree",
       "reviewed": false,
       "same": true
+    },
+    "terms.changed": {
+      "text": "The terms or the privacy notice don change since then, so we never record your answer.",
+      "reviewed": false
     },
     "terms.thanks": {
       "text": "Thank you: we don record say you agree.",
@@ -14034,8 +14042,9 @@
       "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
     },
     "wa.office.list_new": {
-      "text": "New list wey be {list}",
+      "text": "New list: {list}",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: A button: make a new list of that name"
     },
     "wa.office.list_none": {

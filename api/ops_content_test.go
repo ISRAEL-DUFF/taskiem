@@ -1,10 +1,12 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,7 +27,7 @@ func contentWorld(t *testing.T) *world {
 	w.srv.Content = &content.Watch{Pool: w.env.Store.Pool}
 	t.Cleanup(func() {
 		templates.Hide(nil)
-		if err := lang.Use(nil); err != nil {
+		if _, err := lang.Use(nil); err != nil {
 			t.Error(err)
 		}
 	})
@@ -140,6 +142,19 @@ func TestANativeSpeakersSheetIsLoadedAndTakenBack(t *testing.T) {
 		t.Errorf("the load: %v", one)
 	}
 	recorded(t, w, "ops.translation.load")
+
+	// The English changes in a release after: what no longer fits is left out,
+	// and the log says so.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE translation_entries SET english = 'before' WHERE id = 'button.undo'`); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	if err := (&content.Watch{Pool: w.env.Store.Pool, Log: slog.New(slog.NewTextHandler(&log, nil))}).Look(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); !strings.Contains(got, "count=1") || !strings.Contains(got, "yo button.undo: its English changed") {
+		t.Errorf("the log says %q", got)
+	}
 
 	id := one["id"].(string)
 	undo := func(want int) {
@@ -257,6 +272,13 @@ func TestTermsArePublishedByTwoFromADay(t *testing.T) {
 	if n := now(); n["terms"] != inDays(-1) || n["privacy"] != inDays(0) || n["url"] != "https://app.taskiem.test/terms" {
 		t.Errorf("both are, and people are asked for %v", n)
 	}
+	// They came into force today: an answer that names no versions may be to
+	// the ones before.
+	ada := w.tenant(t, "Ada Stores", "ada@stores.test")
+	if st, out := ada.do("POST", "/v1/me/terms", map[string]any{"accept": true}); st != 409 || out["terms_changed"] != true {
+		t.Errorf("no versions, on the day: %d %v", st, out)
+	}
+	ada.must(200, "POST", "/v1/me/terms", map[string]any{"accept": true, "terms_version": inDays(-1), "privacy_version": inDays(0)})
 	code, html, _ := page(t, w.base+"/terms")
 	if code != 200 || !strings.Contains(html, "<h2>Who we are</h2>") || !strings.Contains(html, "<strong>your</strong>") || !strings.Contains(html, `href="/privacy"`) ||
 		strings.Contains(html, "<script") || strings.Contains(html, "javascript:") {

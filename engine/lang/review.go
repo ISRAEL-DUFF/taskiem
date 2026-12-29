@@ -65,17 +65,31 @@ var (
 // everything that asks Default or the word lists after it: all of it, each
 // time. A text that no longer fits (its message is gone, its English
 // changed, it breaks a rule of CheckText) is left out, so what is sent is
-// never worse than the embedded one.
-func Use(list []Checked) error {
+// never worse than the embedded one; those are what it returns.
+func Use(list []Checked) ([]Left, error) {
 	reviewMu.Lock()
 	defer reviewMu.Unlock()
 	old := Default()
 	if _, err := LoadWords(); err != nil {
-		return err
+		return nil, err
 	}
 	c, err := Load()
 	if err != nil {
-		return err
+		return nil, err
+	}
+	var left []Left
+	leave := func(x Checked, why string) { left = append(left, Left{x.Language, x.ID, why}) }
+	wanted := map[Tag][]ListText{}
+	for _, x := range list {
+		if IsList(x.ID) {
+			wanted[x.Language] = append(wanted[x.Language], ListText{x.ID, x.Text})
+		}
+	}
+	wrong := map[Tag]map[string]string{}
+	for t, ls := range wanted {
+		// The same ones left out whatever order they were read in.
+		slices.SortFunc(ls, func(a, b ListText) int { return strings.Compare(a.ID, b.ID) })
+		wrong[t] = CheckLists(t, nil, ls)
 	}
 	st := reviewState{lists: map[Tag]map[string]bool{}, changed: map[Tag]map[string]bool{}}
 	lists := map[Tag]map[string][]string{}
@@ -86,7 +100,8 @@ func Use(list []Checked) error {
 			continue
 		}
 		if IsList(x.ID) {
-			if CheckText(x.Language, x.ID, x.Text) != "" {
+			if why := wrong[x.Language][x.ID]; why != "" {
+				leave(x, why)
 				continue
 			}
 			if lists[x.Language] == nil {
@@ -97,6 +112,7 @@ func Use(list []Checked) error {
 		} else {
 			en, ok := c.files[EN].Messages[x.ID]
 			if !ok {
+				leave(x, "Taskiem no longer sends this")
 				continue
 			}
 			if en.Text != x.English {
@@ -104,9 +120,11 @@ func Use(list []Checked) error {
 					st.changed[x.Language] = map[string]bool{}
 				}
 				st.changed[x.Language][x.ID] = true
+				leave(x, "its English changed since it was checked")
 				continue
 			}
-			if checkMessage(x.ID, en.Text, "", x.Text) != "" {
+			if why := checkMessage(x.ID, en.Text, "", x.Text); why != "" {
+				leave(x, why)
 				continue
 			}
 			e := f.Messages[x.ID]
@@ -141,7 +159,7 @@ func Use(list []Checked) error {
 		return json.Marshal(doc)
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	old.mu.Lock()
 	c.onMissing, c.missing = old.onMissing, maps.Clone(old.missing)
@@ -151,7 +169,13 @@ func Use(list []Checked) error {
 	stateMu.Unlock()
 	words.Store(&ws)
 	defaultCat.Store(c)
-	return nil
+	return left, nil
+}
+
+// Left is a text native speakers checked that Use left out, and why.
+type Left struct {
+	Language Tag
+	ID, Why  string
 }
 
 // Lines are a word list's words from its text: a line each.
@@ -265,12 +289,38 @@ func place(id string) int {
 }
 
 const (
-	buttonMax = 20
+	buttonMax = 20 // WhatsApp cuts the rest
+	slackMax  = 75
 	screenMax = 160
 	textMax   = 2000
 	listMax   = 60 // words in a list
 	wordMax   = 60 // letters in one
 )
+
+// Buttons are the messages under "button." and these: a whole id, or what the
+// ids of a group start with. TestEveryButtonIsKnown finds one left out.
+var (
+	buttonIDs = map[string]bool{"terms.button": true, "slack.link.button": true, "menu.choose": true, "menu.more": true, "menu.all": true, "connect.form_cta": true,
+		"payroll.staff.add_cta": true, "wa.explain.other": true, "wa.order_paid.cash": true, "wa.order_paid.transfer": true, "wa.own.cash": true, "wa.own.transfer": true,
+		"wa.own.send": true, "wa.own.change_to": true, "wa.office.end_yes": true, "wa.office.in_an_hour": true, "wa.office.this_evening": true,
+		"wa.office.tomorrow_morning": true, "wa.office.list_new": true, "wa.office.refund_yes": true}
+	buttonGroups = []string{"button.", "bill.button_", "customer.order_button_", "door.button_", "invite.button_", "link.button_", "order.link.button_", "payroll.button.",
+		"rider.btn.", "signup.button_", "signup.tpl.", "supplier.btn.", "wa.explain.reason."}
+	// Slack's alone, which holds more.
+	slackButtons = map[string]bool{"invite.button_ask": true, "slack.install.button_separate": true, "slack.install.button_new": true}
+)
+
+// ButtonMax is how many letters a message has room for as a button's words;
+// 0 when it is not a button's.
+func ButtonMax(id string) int {
+	switch {
+	case slackButtons[id]:
+		return slackMax
+	case buttonIDs[id] || slices.ContainsFunc(buttonGroups, func(p string) bool { return strings.HasPrefix(id, p) }):
+		return buttonMax
+	}
+	return 0
+}
 
 func onScreen(id string) bool {
 	return strings.HasPrefix(id, "ussd.") || strings.HasPrefix(id, "sms.")
@@ -281,9 +331,10 @@ func where(id, context string) string {
 		r, n := utf8.DecodeRuneInString(context)
 		context = string(unicode.ToUpper(r)) + context[n:]
 	}
+	n := ButtonMax(id)
 	switch {
-	case strings.HasPrefix(id, "button."):
-		return fmt.Sprintf("A button, up to %d letters. %s", buttonMax, context)
+	case n > 0:
+		return fmt.Sprintf("A button, up to %d letters. %s", n, context)
 	case onScreen(id):
 		return fmt.Sprintf("A text message or a phone screen, up to %d letters. %s", screenMax, context)
 	}
@@ -324,7 +375,8 @@ var listKeys = map[string]string{
 }
 
 // CheckText says in plain words what is wrong with a language's text for
-// id, or "" when it can be used.
+// id, or "" when it can be used. A word list is checked by itself: CheckLists
+// checks it beside the others.
 func CheckText(t Tag, id, text string) string {
 	c := Default()
 	if IsList(id) {
@@ -341,6 +393,7 @@ func CheckText(t Tag, id, text string) string {
 // checkMessage checks a message's text. now is the words it takes the place
 // of: a word to type that both they and English have in *stars* stays.
 func checkMessage(id, en, now, text string) string {
+	button := ButtonMax(id)
 	switch n := utf8.RuneCountInString(text); {
 	case strings.TrimSpace(text) == "":
 		return "it has no words"
@@ -348,8 +401,8 @@ func checkMessage(id, en, now, text string) string {
 		return "it has letters that did not survive being saved, or that nobody can see: save the sheet as Excel (.xlsx) and load that"
 	case n > textMax:
 		return fmt.Sprintf("it is longer than %d letters", textMax)
-	case strings.HasPrefix(id, "button.") && n > buttonMax:
-		return fmt.Sprintf("a button holds %d letters, and this has %d", buttonMax, n)
+	case button > 0 && n > button:
+		return fmt.Sprintf("a button holds %d letters, and this has %d", button, n)
 	}
 	want, have := Placeholders(en), Placeholders(text)
 	for _, p := range want {
@@ -404,8 +457,86 @@ func clean(s string) bool {
 	})
 }
 
-// checkList checks a word list: words Taskiem can match, that mean nothing
-// else in English or in the language's other lists of the kind.
+// ListText is a word list as someone wants it.
+type ListText struct{ ID, Text string }
+
+// CheckLists says what is wrong with new word lists, by id: each by itself,
+// and beside the others as they would all stand together, so a word can move
+// from one list to another. stands are those standing now (id to text); nil is
+// the embedded ones. Of two that add one word, the later is wrong.
+func CheckLists(t Tag, stands map[string]string, lists []ListText) map[string]string {
+	wrong := map[string]string{}
+	first, _, err := rawLists(t)
+	if err != nil {
+		for _, l := range lists {
+			wrong[l.ID] = "Taskiem has no words for this language"
+		}
+		return wrong
+	}
+	had, final := map[string][]string{}, map[string][]string{}
+	for id, ws := range first {
+		had[listPrefix+id] = foldAll(ws)
+	}
+	for id := range had {
+		final[id] = had[id]
+		if s, ok := stands[id]; ok {
+			final[id] = foldAll(Lines(s))
+		}
+	}
+	base := maps.Clone(final)
+	for _, l := range lists {
+		if why := checkList(t, strings.TrimPrefix(l.ID, listPrefix), l.Text); why != "" {
+			wrong[l.ID] = why
+		} else {
+			final[l.ID] = foldAll(Lines(l.Text))
+		}
+	}
+	// A few words start two requests on purpose, told apart by what follows:
+	// those both lists had from the start stay. A list that had the word keeps
+	// it before one that adds it does.
+	clash := func(l ListText, keeps bool) string {
+		group, _, _ := strings.Cut(strings.TrimPrefix(l.ID, listPrefix), ".")
+		if group != "phrases" && group != "prefixes" {
+			return ""
+		}
+		for _, w := range Lines(l.Text) {
+			f := Fold(w)
+			mine := slices.Contains(had[l.ID], f)
+			if mine != keeps {
+				continue
+			}
+			for _, id := range slices.Sorted(maps.Keys(final)) {
+				if id != l.ID && strings.HasPrefix(id, listPrefix+group+".") && slices.Contains(final[id], f) && !(mine && slices.Contains(had[id], f)) {
+					key := strings.TrimPrefix(id, listPrefix+group+".")
+					return fmt.Sprintf("“%s” is one of the words for “%s” already", w, cmpOr(listKeys[key], key))
+				}
+			}
+		}
+		return ""
+	}
+	// One at a time: what stands in the place of one left out may have a word
+	// another adds.
+	next := func() bool {
+		for _, keeps := range []bool{false, true} {
+			for _, l := range slices.Backward(lists) {
+				if wrong[l.ID] != "" {
+					continue
+				}
+				if why := clash(l, keeps); why != "" {
+					wrong[l.ID], final[l.ID] = why, base[l.ID]
+					return true
+				}
+			}
+		}
+		return false
+	}
+	for next() {
+	}
+	return wrong
+}
+
+// checkList checks a word list by itself: words Taskiem can match, that mean
+// nothing else in English. Beside the language's other lists: CheckLists.
 func checkList(t Tag, id, text string) string {
 	mine, _, err := rawLists(t)
 	if err != nil {
@@ -424,11 +555,9 @@ func checkList(t Tag, id, text string) string {
 		return fmt.Sprintf("it has more than %d lines", listMax)
 	}
 	group, key, _ := strings.Cut(id, ".")
-	ws := mustWords()
 	for _, w := range list {
-		f := Fold(w)
 		switch {
-		case f == "":
+		case Fold(w) == "":
 			return fmt.Sprintf("“%s” has no letters", w)
 		case utf8.RuneCountInString(w) > wordMax:
 			return fmt.Sprintf("“%s…” is longer than %d letters: write one on each line", string([]rune(w)[:20]), wordMax)
@@ -438,15 +567,6 @@ func checkList(t Tag, id, text string) string {
 		if group == "phrases" {
 			if m, ok := MatchIntent(w, []Tag{EN}); ok && m.Intent != Intent(key) {
 				return fmt.Sprintf("“%s” means “%s” in English already", w, cmpOr(listKeys[string(m.Intent)], string(m.Intent)))
-			}
-		}
-		// A few words start two requests on purpose, told apart by what
-		// follows: those the list had before stay.
-		if (group == "phrases" || group == "prefixes") && !slices.Contains(foldAll(mine[id]), f) {
-			for i, ps := range map[string]map[Intent][]string{"phrases": ws[t].Phrases, "prefixes": ws[t].Prefixes}[group] {
-				if string(i) != key && slices.Contains(ps, f) {
-					return fmt.Sprintf("“%s” is one of the words for “%s” already", w, cmpOr(listKeys[string(i)], string(i)))
-				}
 			}
 		}
 	}

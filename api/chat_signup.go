@@ -1,8 +1,10 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +22,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 	"github.com/israel-duff/taskiem/templates"
@@ -58,6 +61,9 @@ type TermsConfig struct {
 	URL            string
 	Version        string
 	PrivacyVersion string
+	// Since is when both of these came into force; zero is not known (the ones
+	// this server was set up with).
+	Since time.Time
 }
 
 // terms are the terms and the privacy notice in force: those published in
@@ -65,13 +71,56 @@ type TermsConfig struct {
 // else the ones this server was set up with.
 func (s *Server) terms() TermsConfig {
 	if terms, privacy := s.Content.Versions(); terms != "" && privacy != "" && s.PublicURL != "" {
-		return TermsConfig{URL: strings.TrimRight(s.PublicURL, "/") + "/terms", Version: terms, PrivacyVersion: privacy}
+		// A version is the day it started, in Lagos.
+		since, _ := time.ParseInLocation(time.DateOnly, max(terms, privacy), storefront.Lagos)
+		return TermsConfig{URL: strings.TrimRight(s.PublicURL, "/") + "/terms", Version: terms, PrivacyVersion: privacy, Since: since}
 	}
 	return s.Terms
 }
 
 // On reports whether there are terms to agree to.
 func (t TermsConfig) On() bool { return t.Version != "" && t.PrivacyVersion != "" }
+
+// Agreeing is to the versions a person was shown, so an answer carries them:
+// as they are from the web and the app, as mark on a chat's button and in a
+// sign-up's answers. An answer to other versions than those in force records
+// nothing, and the person is asked again. Clients from before this say no
+// versions: theirs is taken when the ones in force have stood for a while,
+// so that nothing else can have been on their screen.
+const (
+	termsStoodJoining = time.Hour      // a sign-up takes minutes
+	termsStoodPage    = 24 * time.Hour // a page left open
+)
+
+// mark is short enough for a button's id.
+func (t TermsConfig) mark() string {
+	h := sha256.Sum256([]byte(t.Version + "\n" + t.PrivacyVersion))
+	return hex.EncodeToString(h[:6])
+}
+
+func (t TermsConfig) stood(d time.Duration) bool { return time.Since(t.Since) >= d }
+
+// shown is whether an answer with these versions is to those in force.
+func (t TermsConfig) shown(terms, privacy string, stood time.Duration) bool {
+	if !t.On() {
+		return true
+	}
+	if terms == "" && privacy == "" {
+		return t.stood(stood)
+	}
+	return terms == t.Version && privacy == t.PrivacyVersion
+}
+
+// marked is shown for a chat's answer.
+func (t TermsConfig) marked(mark string) bool {
+	if !t.On() {
+		return true
+	}
+	if mark == "" {
+		return t.stood(termsStoodJoining)
+	}
+	return mark == t.mark()
+}
 
 const (
 	chatSignupTTL = 30 * time.Minute
@@ -109,6 +158,13 @@ type signupState struct {
 	Suggest string `json:"suggest,omitempty"`
 	// Agreed is when the person replied Yes to the terms.
 	Agreed *time.Time `json:"agreed,omitempty"`
+	// Shown is the mark of the versions last shown; AgreedTo of those the
+	// person said Yes to.
+	Shown    string `json:"shown,omitempty"`
+	AgreedTo string `json:"agreed_to,omitempty"`
+	// Answered is that everything else was answered before the terms changed
+	// and were asked again.
+	Answered bool `json:"answered,omitempty"`
 	// Proof is the digest of the app's sign-up token (app_signup.go): each
 	// answer in the app carries the token.
 	Proof string `json:"proof,omitempty"`
@@ -450,8 +506,19 @@ func signupKindAnswer(word, reply string) string {
 func (s *Server) signupAsk(ctx context.Context, sc *signupChat, st *signupState) error {
 	switch st.Step {
 	case suTerms:
-		return s.suSay(ctx, sc, sc.t("signup.terms", "link", s.termsLink(), "languages", langNames(s.operatorLangs())),
-			whatsapp.Button{ID: "su:yes", Title: sc.t("button.yes")}, whatsapp.Button{ID: "su:no", Title: sc.t("button.no")})
+		mark := s.terms().mark()
+		text := sc.t("signup.terms", "link", s.termsLink(), "languages", langNames(s.operatorLangs()))
+		if st.Shown != mark {
+			if st.Shown != "" || st.Answered {
+				text = sc.t("terms.changed") + "\n\n" + text
+			}
+			st.Shown = mark
+			if err := s.signupSave(ctx, sc, st); err != nil {
+				return err
+			}
+		}
+		return s.suSay(ctx, sc, text,
+			whatsapp.Button{ID: "su:yes:" + mark, Title: sc.t("button.yes")}, whatsapp.Button{ID: "su:no", Title: sc.t("button.no")})
 	case suKind:
 		return s.suSay(ctx, sc, sc.t("signup.ask_kind"),
 			whatsapp.Button{ID: "su:kind:business", Title: sc.t("signup.button_business")},
@@ -537,11 +604,23 @@ func (s *Server) signupStep(ctx context.Context, sc *signupChat, st *signupState
 	}
 	switch st.Step {
 	case suTerms:
-		if reply != "su:yes" && !yesWord(word) {
+		// Yes to the versions the button was sent with; typed, to the last shown.
+		mark, tapped := strings.CutPrefix(reply, "su:yes")
+		if mark = strings.TrimPrefix(mark, ":"); mark == "" {
+			mark = st.Shown
+		}
+		if !tapped && !yesWord(word) {
+			return s.signupAsk(ctx, sc, st)
+		}
+		if !s.terms().marked(mark) {
+			st.Shown = cmp.Or(mark, "none") // not those in force: signupAsk says they changed
 			return s.signupAsk(ctx, sc, st)
 		}
 		now := time.Now().UTC()
-		st.Agreed = &now
+		st.Agreed, st.AgreedTo = &now, mark
+		if st.Answered {
+			return finish()
+		}
 		return next(signupAfterTerms(st))
 	case suKind:
 		kind := signupKindAnswer(word, reply)
@@ -650,6 +729,9 @@ func (s *Server) chatSignupContact(ctx context.Context, sc *signupChat, c *teleg
 	if err != nil {
 		return true, say(sc.t("signup.contact_own"))
 	}
+	if asked, err := s.signupTermsAgain(ctx, sc, st); asked || err != nil {
+		return true, err
+	}
 	var taken bool
 	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_chat_number_taken($1)`, number).Scan(&taken); err != nil {
 		return true, err
@@ -666,6 +748,17 @@ func (s *Server) chatSignupContact(ctx context.Context, sc *signupChat, c *teleg
 		return true, say(sc.t("signup.number_taken", "where", s.accountWhere()))
 	}
 	return true, s.signupMake(ctx, sc, st, number)
+}
+
+// signupTermsAgain asks the terms again when they changed between a
+// sign-up's Yes and its last answer: nothing is made or recorded until the
+// person agrees to those in force. true: asked.
+func (s *Server) signupTermsAgain(ctx context.Context, sc *signupChat, st *signupState) (bool, error) {
+	if sc.user != uuid.Nil || s.terms().marked(st.AgreedTo) {
+		return false, nil
+	}
+	st.Step, st.Agreed, st.AgreedTo, st.Shown, st.Answered = suTerms, nil, "", "", true
+	return true, s.signupAsk(ctx, sc, st)
 }
 
 // errSignupBind is a binding the sign-up's transaction could not make.
@@ -685,6 +778,10 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 		}
 		return s.suSay(ctx, sc, msg)
 	}
+	if asked, err := s.signupTermsAgain(ctx, sc, st); asked || err != nil {
+		return err
+	}
+	terms := s.terms()
 	channel := sc.ch.Name()
 	id := number
 	if id == "" {
@@ -806,7 +903,7 @@ func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState
 			if outcome != "ok" {
 				return errSignupBind{outcome}
 			}
-			return s.termsAcceptTx(ctx, tx, tenant, owner, channel, st.Agreed)
+			return s.termsAcceptTx(ctx, tx, terms, tenant, owner, channel, st.Agreed)
 		}
 	}
 	// The last answer claims the sign-up: two at once (a double tap) make
@@ -876,19 +973,19 @@ func telegramPlaceholderEmail(id int64) string {
 	return fmt.Sprintf("owner+%x@telegram.taskiem.invalid", h[:8])
 }
 
-// termsAcceptTx records a person's Yes to the current terms and privacy
-// notice, in a tenant's audit log too.
-func (s *Server) termsAcceptTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, channel string, at *time.Time) error {
-	if !s.terms().On() {
+// termsAcceptTx records a person's Yes to t, the terms and privacy notice
+// they were shown, in a tenant's audit log too.
+func (s *Server) termsAcceptTx(ctx context.Context, tx pgx.Tx, t TermsConfig, tenant, user uuid.UUID, channel string, at *time.Time) error {
+	if !t.On() {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.terms().Version, s.terms().PrivacyVersion, channel); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, t.Version, t.PrivacyVersion, channel); err != nil {
 		return err
 	}
 	if tenant == uuid.Nil {
 		return nil // someone in no business yet, answering invitations
 	}
-	detail := map[string]any{"channel": channel, "terms": s.terms().Version, "privacy": s.terms().PrivacyVersion}
+	detail := map[string]any{"channel": channel, "terms": t.Version, "privacy": t.PrivacyVersion}
 	if at != nil {
 		detail["agreed_at"] = at.Format(time.RFC3339)
 	}

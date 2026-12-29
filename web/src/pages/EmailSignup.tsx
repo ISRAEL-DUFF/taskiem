@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { post, type TermsAsked } from "../api";
+import { termsChanged, termsShown } from "../lib/terms";
 import { ErrorBox, Field, PasswordInput, useAction } from "../ui";
 import { BUSINESS_KINDS, type BusinessKind, startLanding } from "./StartSomething";
 
@@ -14,7 +15,7 @@ import { BUSINESS_KINDS, type BusinessKind, startLanding } from "./StartSomethin
 const MIN_PASSWORD = 12;
 
 export function EmailSignup({
-  terms,
+  terms: asked,
   onPhone,
 }: {
   /** The terms and privacy notice to agree to, when the server has them. */
@@ -28,6 +29,9 @@ export function EmailSignup({
   const [password, setPassword] = useState("");
   const [kind, setKind] = useState<BusinessKind | "">("");
   const [agree, setAgree] = useState(false);
+  // Others came into force while the form was open.
+  const [changed, setChanged] = useState<TermsAsked>();
+  const terms = changed ?? asked;
   // Bots fill every field they find; people never see this one.
   const [website, setWebsite] = useState("");
   const [done, setDone] = useState(false);
@@ -51,9 +55,16 @@ export function EmailSignup({
                 email: email.trim(),
                 password,
                 kinds: kind ? [kind] : [],
-                ...(terms ? { accept_terms: agree } : {}),
+                ...(terms ? { accept_terms: agree, ...termsShown(terms) } : {}),
                 ...(website ? { website } : {}),
               });
+            } catch (e) {
+              const now = termsChanged(e);
+              if (now) {
+                setChanged(now);
+                setAgree(false);
+              }
+              throw e;
             } finally {
               sending.current = false;
             }

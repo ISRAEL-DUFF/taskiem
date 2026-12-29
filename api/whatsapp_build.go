@@ -483,6 +483,13 @@ func (s *Server) waBuildParam(ctx context.Context, c *chat, text string) error {
 	if !ok || len(b.Missing) == 0 {
 		return s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 	}
+	if tpl.Hidden() {
+		// Taken down while its details were asked for.
+		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+			return err
+		}
+		return c.say(ctx, s, c.t("wa.build.template_down", "name", whatsapp.SafeText(tpl.Title)))
+	}
 	if !c.p.Can(PermWorkflowEdit) {
 		if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 			return err
@@ -586,6 +593,9 @@ func (s *Server) waBuildSave(ctx context.Context, c *chat) error {
 	})
 	if le, ok := runtime.IsLimit(err); ok {
 		return c.say(ctx, s, c.t("wa.build.limit", "reason", le.Message))
+	}
+	if down := (*templateDown)(nil); errors.As(err, &down) {
+		return c.say(ctx, s, c.t("wa.build.template_down", "name", whatsapp.SafeText(down.tpl.Title)))
 	}
 	if errors.Is(err, errConflict) || errors.Is(err, pgx.ErrNoRows) {
 		return c.say(ctx, s, c.t("wa.build.gone"))

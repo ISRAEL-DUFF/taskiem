@@ -119,5 +119,14 @@ func (s *Server) opsWorkflowTemplateSet(hide bool) http.HandlerFunc {
 
 // errTemplateDown refuses a ready workflow that staff took down.
 func errTemplateDown(t *templates.Template) error {
-	return refuse("Taskiem has taken “%s” down for now, to put it right. Workflows made from it go on. Try again later.", t.Title)
+	return &templateDown{refuse("Taskiem has taken “%s” down for now, to put it right. Workflows made from it go on. Try again later.", t.Title), t}
 }
+
+// templateDown is errTemplateDown's, for a chat, which says it in its own
+// language.
+type templateDown struct {
+	error
+	tpl *templates.Template
+}
+
+func (e *templateDown) Unwrap() error { return e.error }

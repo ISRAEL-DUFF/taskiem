@@ -342,7 +342,7 @@ taskiem_tenant_white_label(uuid)	@ISRAEL-DUFF (engine)	Whether messages sent on 
 taskiem_tenant_worker_pool(uuid)	@ISRAEL-DUFF (engine)	part of: Dedicated worker pools (Phase 4 P4-3, decision 0024) (00120)
 taskiem_terms_accept(uuid,text,text,text)	@ISRAEL-DUFF (onboarding)	A person agreed to the terms and privacy notice, on a channel (00266)
 taskiem_terms_asked(uuid,text,text,text)	@ISRAEL-DUFF (onboarding)	Records that a person was asked, once (00266)
-taskiem_terms_state(uuid,text,text)	@ISRAEL-DUFF (onboarding)	Whether a person agreed to both versions, and whether they were asked (00266)
+taskiem_terms_state(uuid,text,text)	@ISRAEL-DUFF (onboarding)	Whether a person agreed to both versions, and whether they were asked (00266, 02400)
 taskiem_tg_accounts(uuid[])	@ISRAEL-DUFF (messaging)	Bound accounts of the given people, only for members of a tenant in the caller's scope (00175)
 taskiem_tg_agree_put(bigint,text)	@ISRAEL-DUFF (messaging)	part of: Trust and safety for storefronts and forms (Phase 5, S8; storefronts spec 7, decision 0036, 13; docs/moderation.md) (00186)
 taskiem_tg_agree_take(bigint)	@ISRAEL-DUFF (messaging)	The code waiting for an account, once (00186)

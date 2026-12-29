@@ -169,7 +169,7 @@ function Write({ onDone }: { onDone: () => void }) {
       {(f.title.trim() || f.words.trim()) && (
         <>
           <p className="hint">How it will look:</p>
-          <AnnouncementView a={{ title: f.title.trim() || "Title", words: f.words.trim(), link: f.link.trim().startsWith("https://") ? f.link.trim() : "" }} />
+          <AnnouncementView a={{ title: f.title.trim() || "Title", words: f.words.trim(), link: /^https:\/\//i.test(f.link.trim()) ? f.link.trim() : "" }} />
         </>
       )}
       <Field label="Why" hint={alone ? "Kept in the record." : "The person who approves it reads this."}>

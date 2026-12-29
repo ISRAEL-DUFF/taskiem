@@ -4689,6 +4689,11 @@
       "reviewed": true,
       "context": "Button: try making the table again"
     },
+    "wa.build.template_down": {
+      "text": "Taskiem has taken “{name}” down for now, to put it right, so nothing was saved. Try again later.",
+      "reviewed": true,
+      "context": "The ready workflow a draft was started from, {name}, was taken down by Taskiem before it was saved"
+    },
     "wa.build.too_long": {
       "text": "That is too long for me; describe it in under {max} characters.",
       "reviewed": true,
@@ -9008,6 +9013,11 @@
       "text": "I agree",
       "reviewed": true,
       "context": "Button, at most 20 characters: agree to the terms"
+    },
+    "terms.changed": {
+      "text": "The terms or the privacy notice changed since then, so your answer was not recorded.",
+      "reviewed": true,
+      "context": "Said before asking again: the person agreed to a version of the terms that is no longer in force. What is in force follows, with its button"
     },
     "terms.thanks": {
       "text": "Thank you: your agreement is recorded.",

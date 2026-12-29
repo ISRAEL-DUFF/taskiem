@@ -953,9 +953,9 @@ What Taskiem says in Pidgin, Yoruba, Hausa and Igbo was written as drafts. The p
 
 1. **Download** what is left, or everything. Each row has where it is sent, the English, and what Taskiem says now.
 2. The reviewer fills it in Excel or Google Sheets: **yes** where it is right, better words where it is not. What they did not check stays empty, so a language can be done in parts, by more than one person.
-3. **Load it.** The page first says what the sheet would do, and which rows cannot be used and why: a `{placeholder}` or a `*command*` lost, a button over 20 letters, an SMS that no longer fits, a word that already means something else, or a text or its English that changed since the sheet was downloaded. The good rows can be loaded without them. Name the native speaker who checked it.
+3. **Load it.** The page first says what the sheet would do, and which rows cannot be used and why: a `{placeholder}` or a `*command*` lost, a button over 20 letters, an SMS that no longer fits, a word that already means something else (the lists are looked at as they would all stand with this sheet used, so a word moves when both its lists are in it), or a text or its English that changed since the sheet was downloaded. The good rows can be loaded without them. Name the native speaker who checked it.
 
-It is used within a minute, everywhere. When the English of a text changes in a later release, its reviewed words are set aside, and it is listed as changed until it is checked again. **Take it back** puts back what was said before that sheet.
+It is used within a minute, everywhere. When the English of a text changes in a later release, its reviewed words are set aside, and it is listed as changed until it is checked again. The server's log names every checked text it left out, and why. **Take it back** puts back what was said before that sheet.
 
 Turning a language on for every business is still a setting of the server (`TASKIEM_LANGUAGES`); a business turns one on for itself. The words voice listens for have [a sheet of their own](languages.md).
 
@@ -965,7 +965,7 @@ In code: [`api/ops_translations.go`](../api/ops_translations.go), [`engine/conte
 
 The [templates](templates.md) a business starts from: how many businesses and workflows use each, how many are live, how many were made in 30 days, and how many of the live ones' runs failed in 7 days. Counts only, never whose. A run can fail through the business's own doing, so one business failing says little; many do.
 
-**Take one down** when it is broken, with a reason: nobody can start from it and the assistant stops suggesting it, within a minute. Workflows made from it go on: if they do harm too, [suspend the business](#one-business) or [switch the connector off](#emergency-switches). One person does either, and **Offer it again** puts it back.
+**Take one down** when it is broken, with a reason: nobody can start from it, or save a draft the assistant made from it, on the web or in a chat, and the assistant stops suggesting it, within a minute. Workflows made from it go on: if they do harm too, [suspend the business](#one-business) or [switch the connector off](#emergency-switches). One person does either, and **Offer it again** puts it back.
 
 In code: [`api/ops_workflow_templates.go`](../api/ops_workflow_templates.go), `Hide` in [`templates`](../templates/templates.go).
 
@@ -975,7 +975,7 @@ What people agree to when they join. An Owner pastes the lawyer's text (Markdown
 
 - **A text and its day are published together.** The day is the version: the words of a version never change.
 - **From its day** it is at `/terms` or `/privacy`, with every earlier version. HTML in it is left out, and so is a link that runs something.
-- **People are asked for it** once both the terms and the privacy notice are in force here: when they join, and once each if they are here already ([the terms](onboarding.md#the-terms)). Before that, `/privacy` is the notice that comes with the web app, and people are asked for what the server was set up with.
+- **People are asked for it** once both the terms and the privacy notice are in force here: when they join, and once each if they are here already, on the web, in the phone app and in chat, also when only one of the two changed ([the terms](onboarding.md#the-terms)). Before that, `/privacy` is the notice that comes with the web app, and people are asked for what the server was set up with.
 - **Before its day**, one Owner can take it back. After it, publish another.
 - The page shows how many people agreed to each version.
 
@@ -1003,7 +1003,7 @@ In code: [`api/ops_payout_reads.go`](../api/ops_payout_reads.go).
 
 How many phones used the app, signed in, in the last 30 days, by the version they run and by Android or iPhone. Never whose. An app from before it said which version it is counts as "Not known".
 
-Below **the lowest version served**, the app says "Update Taskiem" and does nothing else. Engineers and Owners change it:
+Below **the lowest version served**, the app says "Update Taskiem" and does nothing else. It asks when it is opened, and when it is come back to after ten minutes or more, so an app left open hears of it too. "Update Taskiem" asks again on **Try again** and every time the app is come back to, and goes away once the version is served. Engineers and Owners change it:
 
 - **Raising it takes [two people](#two-people)**, who both read how many phones would have to update. It can be raised only to a version that a phone of every kind in use already runs, which shows that it is in the stores. An Owner who is [alone](#one-owner) does it at once.
 - **Lowering it takes one**, at once: people are let back in.
