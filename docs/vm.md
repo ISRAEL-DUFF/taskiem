@@ -67,13 +67,24 @@ An upgrade checks the signature, fetches the matching deployment kit, runs the m
 
 An upgrade stops Taskiem for about 30 seconds while workers drain, so keep payroll-heavy hours outside the window. Webhooks sent in that gap are retried by their senders.
 
+### An urgent fix
+
+You don't have to wait for the window:
+
+1. **If the last release caused it,** go back first: `sudo taskiem-vps rollback`. The server stays there until a newer release is published.
+2. Merge the fix to main, then tag that commit straight away. The tag's run does every check again, so main's own run need not finish first.
+3. Approve the release on GitHub.
+4. Once the tag's run is green, run `sudo taskiem-vps update --now`. Not before: until then the newest release is still the one you left, and `--now` installs it again.
+
+A tag releases everything merged to main before it, not only the fix.
+
 ## Every day
 
 | Command | Does |
 | --- | --- |
 | `sudo taskiem-vps status` | Channel, release and commit, last upgrade and backup, services, problems |
 | `sudo taskiem-vps update --now` | Upgrade now, outside the window, even to a release that failed and was rolled back |
-| `sudo taskiem-vps rollback` | Back to the release before the current one, with its deployment kit |
+| `sudo taskiem-vps rollback` | Back to the release before the current one, with its deployment kit. The release you left is not installed again until a newer one is published (or you run `update --now`) |
 | `sudo taskiem-vps backup` | Back up now |
 | `sudo taskiem-vps check` | Run the health checks |
 | `sudo taskiem-vps logs [service]` | Follow logs (`taskiem`, `openbao`, `caddy`, `openbao-renew`; `taskiem-public`, `taskiem-mail` and `clamav` when on). Beside Xenibase there is no `caddy`: `sudo docker logs -f xenibase-caddy-1` |
@@ -91,7 +102,7 @@ The backup and updates never run at the same time. The backup stops OpenBao for 
 - a disk 85% full;
 - the certificate expiring within 14 days;
 - no successful backup for 36 hours;
-- a release that failed to upgrade and was rolled back;
+- a release that failed to upgrade and was rolled back, or that you rolled back by hand, until a newer one is installed;
 - on the staging channel, main ahead of the running release by a merge more than a day old (CI did not tag the release, or the server did not take it);
 - the recovery sheet still on the server;
 - the public host or the mail server unhealthy, when they are on.
@@ -169,9 +180,10 @@ A Xenibase **dedicated** project is a Postgres server of its own, and with **rol
 1. **Create the project**: dedicated, Postgres 18 (16 or newer works), the smallest size; a larger one later if Taskiem needs it. Its database has a name Xenibase chooses (never `taskiem`, which setup refuses).
 2. **Turn on role management** (an organisation owner, with a fresh step-up): Project Settings → Compute → Database roles → **Let the owner create roles**, or `PUT /api/v1/projects/{id}/manage-roles` with `{"enabled":true}`. The owner then has `CREATEROLE`, limited by Postgres 16+ to the roles it creates.
 3. **Copy the session pooler's URL** (port **5432**), as the owner, with TLS checked: `postgres://<database>_owner:<password>@<database host>:5432/<database>?sslmode=verify-full&sslrootcert=system`. Not the transaction pooler (6543), which setup refuses: Taskiem `LISTEN`s, which needs a session. (`sslrootcert=system` checks the certificate against the system's roots; setup adds it for its own checks if it is missing, and Taskiem itself does without it.)
-4. **Run setup** with it as the database URL (`TASKIEM_VPS_DATABASE_URL` for an unattended install).
+4. **Raise the pooler's pool size to 40** (Project Settings → Pooler pool size; Xenibase's default is 20). Taskiem keeps up to about 25 connections as one login, and through a session pooler each holds one of the pool's for as long as it is open: with 20, some of its background work waits for a connection for ever.
+5. **Run setup** with it as the database URL (`TASKIEM_VPS_DATABASE_URL` for an unattended install).
 
-The migrations, as the owner, create Taskiem's group roles; setup then creates the logins `<database>_app` and, with public pages or mail, `<database>_public`. Xenibase lets a login through its poolers only once it has synced it: every 30 seconds it syncs the owner's logins named `<database>_<name>`. So setup tries each login for up to 90 seconds before starting Taskiem, saying it is waiting (`TASKIEM_VPS_LOGIN_WAIT` changes the time). To have them synced at once, give setup a Xenibase API token too: `TASKIEM_VPS_XENIBASE_URL` (`https://xenibase.example.com`), `TASKIEM_VPS_XENIBASE_TOKEN` and `TASKIEM_VPS_XENIBASE_PROJECT` (the project's id); setup then calls `POST /api/v1/projects/{id}/manage-roles/sync` once, and keeps none of them. Each synced login gets the project's connection limit.
+The migrations, as the owner, create Taskiem's group roles (`taskiem migrate` first gives the owner what a superuser has anyway: membership of the roles its functions are handed to, and lets those roles own functions in the schema; and it leaves out `FORCE ROW LEVEL SECURITY`, which holds only a table's owner, never the logins Taskiem runs as, and would stop the few functions that stay the owner's); setup then creates the logins `<database>_app` and, with public pages or mail, `<database>_public`. Xenibase lets a login through its poolers only once it has synced it: every 30 seconds it syncs the owner's logins named `<database>_<name>`. So setup tries each login for up to 90 seconds before starting Taskiem, saying it is waiting (`TASKIEM_VPS_LOGIN_WAIT` changes the time). To have them synced at once, give setup a Xenibase API token too: `TASKIEM_VPS_XENIBASE_URL` (`https://xenibase.example.com`), `TASKIEM_VPS_XENIBASE_TOKEN` and `TASKIEM_VPS_XENIBASE_PROJECT` (the project's id); setup then calls `POST /api/v1/projects/{id}/manage-roles/sync` once, and keeps none of them. Each synced login gets the project's connection limit.
 
 Xenibase backs the database up and offers point-in-time recovery; Taskiem's own backups (OpenBao, archives and anchors, settings) still go to the bucket ([Backups and restore](#backups-and-restore)). A move or major upgrade of the project keeps the roles and logins; branches do not have them.
 

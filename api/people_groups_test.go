@@ -1103,6 +1103,14 @@ func TestGroupsLive(t *testing.T) {
 	if got[0] == nil || got[1] == nil {
 		t.Fatalf("Bola's events: %v %v", got[0], got[1])
 	}
+	// Ada's own connection has her copy first: read before it looked, the
+	// copy would say so itself, and no tick would move after it.
+	if own := await(aEvents, 5*time.Second, func(ev streamEvent) bool {
+		mm, _ := ev.Data["message"].(map[string]any)
+		return ev.Event == "group_message" && mm["id"] == m["id"]
+	}); own[0] == nil {
+		t.Fatal("Ada's own message did not reach her connection")
+	}
 	bola.must(204, "POST", "/v1/me/groups/"+gid+"/typing", nil)
 	bola.must(204, "POST", "/v1/me/groups/"+gid+"/read", nil)
 	got = await(aEvents, 6*time.Second,
