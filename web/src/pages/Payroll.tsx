@@ -328,6 +328,11 @@ function RunsTable({ runs }: { runs: PayrollRun[] }) {
           id: r.run_id,
           to: `/payroll/runs/${encodeURIComponent(r.run_id)}`,
           title: periodLabel(r) || "Payroll",
+          sub: (
+            <span className="then-560">
+              {r.employee_count} people · {r.pay_date ? `pay day ${dateLabel(r.pay_date)}` : "no pay day"}
+            </span>
+          ),
           testid: "payroll-run",
           cells: [r.employee_count, dateLabel(r.pay_date) || "Not set", <Pill label={st.label} tone={st.tone} />, naira(r.total_net_kobo)],
         };

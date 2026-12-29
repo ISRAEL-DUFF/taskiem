@@ -44,7 +44,8 @@ export function Tasks() {
   useNew("task", () => setGiving(true), !!mine.data?.give);
   const [params, setParams] = useSearchParams();
   const board = useMediaQuery(COLUMNS_FROM);
-  const all = params.get("who") === "everyone";
+  // Everyone's is for whoever gives tasks: another opens a shared link at their own.
+  const all = params.get("who") === "everyone" && mine.data?.give !== false;
   const page = {
     all,
     setAll: (x: boolean) => setParams(x ? { who: "everyone" } : {}, { replace: true }),

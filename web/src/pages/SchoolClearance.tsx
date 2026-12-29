@@ -176,7 +176,7 @@ export function SchoolClearancePage() {
           />
         </Modal>
       )}
-      <div className="money-desk">
+      <div className="run-desk late-cols">
         <div>
           <section className="card" aria-labelledby="clearance-heading">
             <div className="toolbar">
@@ -226,7 +226,7 @@ export function SchoolClearancePage() {
                 <RowTable
                   caption="Students"
                   first="Student"
-                  cols={[{ label: "Class" }, { label: "Balance", num: true }, { label: "Why", under: 700 }, { label: "Status" }, ...(approve ? [{ label: "Override" }] : [])]}
+                  cols={[{ label: "Class" }, { label: "Balance", num: true }, { label: "Status" }, ...(approve ? [{ label: "Override" }] : [])]}
                   rows={rows.map((r) => ({
                     id: r.student_id,
                     title: (
@@ -244,15 +244,16 @@ export function SchoolClearancePage() {
                         {r.student_status !== "active" && <span className="block">{r.student_status}</span>}
                       </>,
                       naira(r.balance_kobo),
+                      // Why, under the status, so that no width hides it.
                       <>
-                        {reasonWords(r)}
+                        <StatusBadge status={r.status} />
+                        <span className="block">{reasonWords(r)}</span>
                         {r.override && (
                           <span className="block" data-testid="override-line">
                             Override: {r.override.reason} · until {dateLabel(r.override.ends_on)}
                           </span>
                         )}
                       </>,
-                      <StatusBadge status={r.status} />,
                       ...(approve
                         ? [
                             r.override ? (

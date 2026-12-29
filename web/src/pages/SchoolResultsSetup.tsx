@@ -436,7 +436,7 @@ function ClassSubjectsSheet({ c, manage, onClose, onSaved }: { c: SchoolClass; m
         >
           <p className="hint">For the {data.session} session.</p>
           {all.length === 0 && <p className="hint">Add the school's subjects first, above.</p>}
-          <fieldset disabled={!manage || act.busy} className="bare-set desk-columns">
+          <fieldset disabled={!manage || act.busy} className="bare-set">
             <Field label="Class teacher" hint="Writes the class's comments, attendance and ratings.">
               <select value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)}>
                 <option value="">No one yet</option>

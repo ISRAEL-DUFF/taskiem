@@ -208,7 +208,8 @@ export function Split({ head, list, open, rest, label, closed, at, className }: 
             tabIndex={-1}
             data-testid="split-panel"
             onKeyDown={(e) => {
-              if (e.key !== "Escape" || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+              // A half-typed answer is not thrown away by Esc.
+              if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches("input:not([type=checkbox], [type=radio]), textarea, select") || document.querySelector('[aria-modal="true"]')) return;
               close();
             }}
           >

@@ -159,6 +159,8 @@ function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
   const [q, setQ] = useState(filter.q);
   const classes = useClasses();
   const list = useLoad(() => get<{ students: SchoolStudent[]; total: number; revealed: boolean }>(studentsPath(filter)), [filter.class, filter.status, filter.q, filter.reveal]);
+  const table = useMediaQuery(COLUMNS_FROM);
+  const { search } = useLocation();
   if (!me?.schools) return <AreaOff title="Students" />;
   const set = (k: string, v: string) => {
     const next = new URLSearchParams(params);
@@ -177,8 +179,6 @@ function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
     </>
   ) : undefined;
   const students = list.data?.students;
-  const table = useMediaQuery(COLUMNS_FROM);
-  const { search } = useLocation();
   const head = (
     <>
       <PageHeader title="Students" description="Every student of the school by admission number, with their class and status. Names are hidden unless you may see personal data and show them." actions={actions} />
@@ -282,7 +282,7 @@ function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
       )}
     </>
   );
-  if (closed !== undefined) return <Split head={head} list={shownList} open={openId && <SchoolStudentPage key={openId} beside />} label="The open student" closed={closed} />;
+  if (closed !== undefined) return <Split head={head} list={shownList} open={openId && <SchoolStudentPage key={openId} beside onChanged={list.reload} />} label="The open student" closed={closed} />;
   return (
     <>
       {head}
@@ -541,7 +541,7 @@ export function SchoolImport() {
 }
 
 /** A student's page (GET /v1/schools/students/{id}): details, family, class history; class and status changes. */
-function SchoolStudentPage({ beside }: { beside?: boolean }) {
+function SchoolStudentPage({ beside, onChanged }: { beside?: boolean; /** Reads the list beside it again. */ onChanged?: () => void }) {
   const { id = "" } = useParams();
   const { me, can } = useAuth();
   const may = schoolAccess(can);
@@ -557,6 +557,7 @@ function SchoolStudentPage({ beside }: { beside?: boolean }) {
       await plainly(patch(`/v1/schools/students/${encodeURIComponent(s?.id ?? id)}`, body));
       setSaid(line);
       one.reload();
+      onChanged?.();
     }, false);
   return (
     <>

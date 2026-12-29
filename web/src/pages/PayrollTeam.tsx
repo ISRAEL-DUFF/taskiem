@@ -505,7 +505,7 @@ function MemberOpen({ m, may, onSheet }: { m: TeamMember; may: boolean; onSheet:
   return (
     <div className="open-one" data-testid="payroll-member-open">
       <h2>{m.name}</h2>
-      <p className="open-state">{m.pay ? `${naira(m.pay.gross_kobo)} a month` : m.status === "left" ? "Left" : "In your Payrolla"}</p>
+      <p className="open-state">{m.status === "left" ? "Has left" : m.pay ? `${naira(m.pay.gross_kobo)} a month` : "In your Payrolla"}</p>
       {m.waiting_change && (
         <div className="notice" role="note">
           New account waiting for an approver: {m.waiting_change.account_name}, {m.waiting_change.bank} {masked(m.waiting_change.last4)}. <Link to="/payroll/account-changes">Account changes</Link>
@@ -600,7 +600,7 @@ export function PayrollTeamPage() {
                 id: m.id,
                 to: `/payroll/team?member=${encodeURIComponent(m.id)}`,
                 title: m.name,
-                sub: m.waiting_change ? "New account waiting" : m.status === "left" ? "Left" : m.phone || m.email,
+                sub: [m.status === "left" && "Has left", m.waiting_change && "New account waiting"].filter(Boolean).join(" · ") || m.phone || m.email,
                 lead: <Face name={m.name} />,
                 current: m.id === openId,
                 testid: "payroll-member",

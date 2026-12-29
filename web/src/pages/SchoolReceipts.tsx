@@ -110,7 +110,11 @@ export function ReceiptTable({ receipts, student }: { receipts: Receipt[]; stude
                 </Link>
                 <span className="block">{r.term}</span>
               </>,
-              naira(r.amount_kobo),
+              <>
+                {naira(r.amount_kobo)}
+                {/* A narrow table has no column for what is left. */}
+                <span className="block then-860">{r.balance_after_kobo === 0 ? "Paid in full" : `${naira(r.balance_after_kobo)} left`}</span>
+              </>,
               r.balance_after_kobo === 0 ? "Paid in full" : naira(r.balance_after_kobo),
               <>
                 <span className={`badge sf-status ${st.tone}`}>{st.label}</span>

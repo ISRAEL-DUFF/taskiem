@@ -142,7 +142,7 @@ function Card({ t, all, to, open, act }: { t: StaffTask; all: boolean; /** Where
         </span>
       </div>
       <p className="task-when">
-        {badge && badge.tone !== "ok" ? <span className={`badge sf-status ${badge.tone}`}>{badge.text}</span> : null} {taskWhen(t)}
+        {badge && badge.tone !== "ok" ? <span className={`badge sf-status ${badge.tone}`}>{badge.text}</span> : null} {t.state !== "cancelled" && taskWhen(t)}
         {t.photo && isOpen(t) && " · photo when done"}
       </p>
       <p className="task-who">
@@ -179,7 +179,7 @@ function TaskOpen({ t, all, act, repeats }: { t: StaffTask; all: boolean; act: T
     <div className="open-one" data-testid="task-open">
       <h2>{t.what}</h2>
       <p className="open-state">
-        {badge ? <span className={`badge sf-status ${badge.tone}`}>{badge.text}</span> : null} {taskWhen(t)}
+        {badge && badge.tone !== "ok" ? <span className={`badge sf-status ${badge.tone}`}>{badge.text}</span> : null} {t.state === "done" ? capital(taskWhen(t)) : t.state !== "cancelled" && taskWhen(t)}
       </p>
       <TaskActions t={t} all={all} act={act} />
       <dl className="kv">
