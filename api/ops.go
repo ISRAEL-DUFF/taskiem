@@ -260,24 +260,30 @@ func (s *Server) opsOn(next http.Handler) http.Handler {
 	})
 }
 
+// opsUnrecorded are the pages opsRecordViews leaves out: one's own, and
+// those that record themselves.
+var opsUnrecorded = map[string]bool{
+	"/me":           true, // one's own session, asked for all the time
+	"/account":      true, // one's own passkeys
+	"/audit/export": true, // audit.export
+	"/tenants/{id}": true, // tenant.view
+}
+
 // opsRecordViews records every operator read in the platform chain before
 // it is answered (threat model B19: "every sign-in, write and tenant view"),
 // so what staff looked at, a business's photos or a tenant list, is on the
-// record; a view that cannot be recorded is not served. Their own session,
-// and the views that record themselves (a tenant, the chain export), are
-// left to themselves.
+// record; a view that cannot be recorded is not served. Only opsUnrecorded is
+// left out, by its whole pattern: a page under one of them is recorded.
 func (s *Server) opsRecordViews(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-		self := strings.HasSuffix(path, "/ops/me") || strings.HasSuffix(path, "/ops/account") || strings.HasSuffix(path, "/ops/audit/export") ||
-			strings.Contains(path, "/ops/tenants/")
-		if r.Method == http.MethodGet && !self {
+		route := strings.TrimPrefix(chi.RouteContext(r.Context()).RoutePattern(), "/v1/ops")
+		if r.Method == http.MethodGet && !opsUnrecorded[route] {
 			o := operatorFrom(r.Context())
 			detail := map[string]any{}
 			if r.URL.RawQuery != "" {
 				detail["query"] = r.URL.RawQuery
 			}
-			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.view", path, detail); err != nil {
+			if err := ops.Audit(r.Context(), s.Store.Pool, o.Actor(), "ops.view", r.URL.Path, detail); err != nil {
 				s.fail(w, r, err)
 				return
 			}
