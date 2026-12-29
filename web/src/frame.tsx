@@ -343,8 +343,9 @@ export function RowTable({
   first: string;
   cols: RowTableCol[];
   rows?: RowTableRow[];
-  /** The rows under headings of their own, such as the days they fall on. */
-  days?: { label: string; rows: RowTableRow[] }[];
+  /** The rows under headings of their own, such as the days they fall on
+   * (`key` when the heading is not only words). */
+  days?: { label: ReactNode; key?: string; testid?: string; rows: RowTableRow[] }[];
 }) {
   const cls = (c: RowTableCol | undefined) => [c?.num ? "num" : "", c?.under ? `under-${c.under}` : ""].filter(Boolean).join(" ") || undefined;
   const row = (r: RowTableRow) => (
@@ -387,7 +388,7 @@ export function RowTable({
         </thead>
         {rows && <tbody>{rows.map(row)}</tbody>}
         {days?.map((g) => (
-          <tbody key={g.label}>
+          <tbody key={g.key ?? String(g.label)} data-testid={g.testid}>
             <tr className="tx-day-row">
               <th scope="rowgroup" colSpan={cols.length + 1}>
                 {g.label}

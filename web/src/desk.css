@@ -615,3 +615,103 @@ a.tk-owing-row { text-decoration: none; }
   .main:not(.wide) .tiles { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
 }
 .main tr.is-lit td { background: var(--open-soft); }
+
+/* --- The last pass (phase 7) --- */
+
+/* The passkey line in one line, its buttons at the end. */
+@media (min-width: 861px) {
+  .main:not(.wide) .notify-ask { flex-wrap: nowrap; align-items: center; }
+  .main:not(.wide) .notify-ask > span:first-child { flex: 1 1 auto; min-width: 0; font-size: 13.5px; text-wrap: pretty; }
+  .main:not(.wide) .notify-ask > .row-actions { flex: none; flex-wrap: nowrap; margin: 0; }
+  .search-everywhere .tk-chips { flex-wrap: wrap; overflow: visible; }
+}
+@media (min-width: 1100px) {
+  .main:not(.wide) .form-cards { gap: 44px 56px; }
+  /* Orders settings: what is set once, in two columns. */
+  .main:not(.wide) .os[data-testid="order-settings"] { display: block; max-width: none; columns: 2; column-gap: 64px; }
+  .os[data-testid="order-settings"] > * { break-inside: avoid; }
+  .os[data-testid="order-settings"] > [role="status"] { column-span: all; }
+  .main:not(.wide) .os[data-testid="order-settings"] > .card { margin: 0; padding-bottom: 40px; }
+  /* One place: what is saved at the left, how it runs at the right. */
+  .main:not(.wide) .os[data-testid="place-editor"]:has(> .card) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 38%); grid-template-rows: auto auto auto 1fr; gap: 0 56px; max-width: none; align-items: start; }
+  .os[data-testid="place-editor"] > [role="status"] { grid-column: 1 / -1; }
+  .os[data-testid="place-editor"]:has(> .card) > form { grid-column: 1; grid-row: 2 / span 3; max-width: none; }
+  .os[data-testid="place-editor"]:has(> .card) > :is(.card, .hint) { grid-column: 2; }
+  .os[data-testid="place-editor"]:has(> .card) > .card:nth-child(3) { margin-top: 0; padding-top: 0; }
+}
+@media (min-width: 1360px) {
+  /* Your business in Explore: what is changed at the left, how others see it at the right. */
+  .main:not(.wide) .tk-p:has(> .tk-p-u3) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 42%); grid-template-rows: auto auto auto 1fr; max-width: none; gap: 20px 40px; align-items: start; }
+  .tk-p:has(> .tk-p-u3) > * { grid-column: 1; }
+  .tk-p:has(> .tk-p-u3) > :is(.tk-p-head, .error) { grid-column: 1 / -1; }
+  .tk-p:has(> .tk-p-u3) > .tk-p-u2 { grid-column: 2; grid-row: 2 / span 2; }
+  .tk-p:has(> .tk-p-u3) > .tk-p-u3 { grid-row: 3 / span 2; }
+  .tk-p:has(> .tk-p-u3) > .tk-p-u4 { grid-column: 2; grid-row: 4; }
+}
+.tx-day-row .hint { font-weight: 400; }
+@media (min-width: 1100px) {
+  /* An order to a supplier: what it is at the left, what to do about it at the right. */
+  .run-desk.buy-desk { grid-template-columns: minmax(0, 1fr) minmax(380px, 42%); gap: 0 48px; }
+  .buy-desk:has(> div:last-child:empty) { grid-template-columns: minmax(0, 1fr); }
+  .buy-desk > div:last-child > .card:first-child { margin-top: 0; padding-top: 0; }
+  /* A list to pay: the people at the left, the total and its button at the right, in view. */
+  .pay-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 34%); gap: 0 48px; align-items: start; }
+  .pay-desk > * { min-width: 0; }
+  .pay-desk > :is(.hero, .notice, .batch-foot) { grid-column: 2; }
+  .pay-desk > .card:not(.batch-foot) { grid-column: 1; grid-row: 1 / span 4; margin-top: 0; padding-top: 0; }
+  .main:not(.wide) .pay-desk > .batch-foot { position: sticky; top: 92px; margin: 0; padding: 24px 28px; border-radius: 28px; background: var(--panel-2); }
+  .pay-desk > .hero + .batch-foot, .pay-desk > .hero ~ .batch-foot { margin-top: 20px; }
+  .run-desk.sold-desk > .card { margin-top: 0; padding-top: 0; }
+}
+/* E-commerce: the desk, its agents and what it made. */
+@media (min-width: 861px) {
+  .main:not(.wide) .desk-forms > h2 { font-size: 20px; margin-bottom: 6px; }
+  .profit-period { max-width: 260px; }
+}
+@media (min-width: 1100px) {
+  .main:not(.wide) .desk-setup { columns: 2; column-gap: 56px; margin-top: 44px; }
+  .desk-setup > .desk-forms { break-inside: avoid; margin: 0; padding-bottom: 36px; }
+  .run-desk.agents-desk { margin-top: 8px; }
+  .run-desk.agents-desk:has(> div:first-child:empty) { grid-template-columns: minmax(0, 1fr); }
+  .agents-desk > div:first-child:empty { display: none; }
+  .agents-desk > div > .desk-forms:first-child, .two-cols > .desk-forms { margin-top: 0; }
+  .agents-desk > :first-child .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .main:not(.wide) .two-cols:has(> .desk-forms) { margin-top: 36px; }
+  /* In all: how the orders went at the left, the money at the right. */
+  .main:not(.wide) .profit-all { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 34%); column-gap: 48px; align-content: start; }
+  .profit-all > * { grid-column: 1; }
+  .profit-all > .agent-statement { grid-column: 2; grid-row: 1 / span 8; align-self: start; margin: 0; padding: 14px 28px; border-radius: 28px; background: var(--panel-2); }
+  .profit-all > .agent-statement > div:first-child { border-top: 0; }
+  .main:not(.wide) .profit-all .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 0; }
+  .main:not(.wide) .profit-all .stat:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .profit-share { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+  .main:not(.wide) .funnel-total { background: var(--panel-2); border: 0; border-radius: 28px; padding: 22px 28px; }
+  .funnel-total .funnel-steps { max-width: none; }
+}
+@media (min-width: 1360px) {
+  .main:not(.wide) .profit-all .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .main:not(.wide) .profit-all .stat:nth-child(4n + 3) { border-left: 1px solid var(--border); padding-left: 24px; }
+  .desk-main.main { margin: 0 auto; }
+  .desk-main .desk-alone { max-width: none; }
+  .open-one .desk-total { margin-top: 10px; font-size: 26px; }
+}
+
+/* What was said to Taskiem: its words at the left, what came of it at the right. */
+@media (min-width: 861px) {
+  .main .voice-command .voice-answer-by .primary { flex: 0 0 auto; }
+  .main:not(.wide) [data-testid="buyer-terms"] { max-width: 720px; }
+}
+@media (min-width: 1100px) {
+  .voice-desk:has(> div:empty) { grid-template-columns: minmax(0, 720px); }
+  .voice-desk > .card, .voice-desk > div > section:first-child > h2, .voice-desk > div > .items:first-child { margin-top: 0; padding-top: 0; }
+}
+/* Things we have: the search at the left, what else to show at the right. */
+@media (min-width: 861px) {
+  .main:not(.wide) .sf-toggle:has(+ .things-search) { float: right; margin: 10px 0 0 24px; }
+  .main:not(.wide) .things-search { max-width: min(440px, calc(100% - 250px)); }
+  .things-search ~ .row-table { clear: both; }
+}
+@media (min-width: 861px) {
+  .main:not(.wide) .run-desk .kv + button { margin-top: 16px; }
+  .main:not(.wide) .pay-desk .photo-read ~ :is(.notice, .field) { margin-top: 16px; }
+}

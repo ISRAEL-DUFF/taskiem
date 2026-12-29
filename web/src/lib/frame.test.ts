@@ -31,6 +31,8 @@ describe("the key a page is kept by", () => {
     expect(pageKey("/invoices/INV-0002", true)).toBe("/invoices");
     expect(pageKey("/payments/p1", true)).toBe("/payments");
     expect(pageKey("/staff/u1", true)).toBe("/staff");
+    expect(pageKey("/money/things/t1", true)).toBe("/money/things");
+    expect(pageKey("/voice/n1", true)).toBe("/voice");
     // The students' list is the area's first page.
     expect(pageKey("/schools", true)).toBe(pageKey("/schools/students/s1", true));
     expect(pageKey("/schools/students/s1", false)).toBe("/schools/students/s1");
@@ -38,7 +40,7 @@ describe("the key a page is kept by", () => {
     expect(pageKey("/money/transactionsx", true)).toBe("/money/transactionsx");
   });
   it("is its own on a page under a list that is not one of its rows", () => {
-    for (const p of ["/invoices/new", "/invoices/match", "/invoices/settings", "/payments/several", "/invoices/INV-0002/edit", "/schools/students/new", "/schools/families"]) expect(pageKey(p, true)).toBe(p);
+    for (const p of ["/invoices/new", "/invoices/match", "/invoices/settings", "/payments/several", "/invoices/INV-0002/edit", "/schools/students/new", "/schools/families", "/voice/about"]) expect(pageKey(p, true)).toBe(p);
   });
 });
 

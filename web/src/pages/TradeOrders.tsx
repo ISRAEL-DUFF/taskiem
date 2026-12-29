@@ -1209,147 +1209,153 @@ export function PurchasePage() {
         !error && <Skeleton rows={3} label="Loading the order…" />
       ) : (
         <>
-          <section
-            className="hero"
-            aria-label="The order"
-            data-testid="purchase-hero"
-          >
-            <div className="hero-top">
-              <span className="hero-label">Order total</span>
-              <span className="hero-tag">{STATUS[p.status].label}</span>
-            </div>
-            <div className="hero-amount">{naira(p.total_kobo)}</div>
-            <p className="hero-sub">To {p.supplier}</p>
-            <dl className="hero-foot">
-              <div>
-                <dt>Received</dt>
-                <dd>{naira(p.received_kobo)}</dd>
-              </div>
-              <div>
-                <dt>Owed</dt>
-                <dd>{naira(p.owed_kobo)}</dd>
-              </div>
-            </dl>
-          </section>
-          {p.pickup_place && (
-            <p className="hint" data-testid="purchase-pickup">
-              Pick up from {p.pickup_place}
-            </p>
-          )}
-          {sellerLine(p) && (
-            <div className="notice" role="status" data-testid="purchase-seller">
-              {sellerLine(p)}
-              {p.seller_note ? ` “${p.seller_note}”` : ""}
-            </div>
-          )}
-          {p.cancel_asked_at && (
-            <p className="hint">
-              You asked {p.supplier} to cancel it; they cancel it or keep it.
-            </p>
-          )}
-          <BuyerPay p={p} onDone={reload} />
-          {can("storefront.manage") &&
-            (p.link_id || p.status === "drafted") &&
-            p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
-          <section className="card" aria-labelledby="purchase-lines">
-            <h2 id="purchase-lines">What you ordered</h2>
-            <table className="cards">
-              <thead>
-                <tr>
-                  <th scope="col">Item</th>
-                  <th scope="col">Ordered</th>
-                  <th scope="col">Price each</th>
-                  {p.delivered_at && <th scope="col">Delivered</th>}
-                  <th scope="col">Received</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.lines.map((l) => (
-                  <tr key={l.item_id}>
-                    <td data-label="Item">
-                      {l.item}
-                      {l.treatment && (
-                        <LineTreatMark line={l} labels={labels.data} />
-                      )}
-                    </td>
-                    <td data-label="Ordered">{quantity(l.quantity, l.unit)}</td>
-                    <td className="sf-price" data-label="Price each">
-                      {naira(l.cost_kobo)}
-                    </td>
-                    {p.delivered_at && (
-                      <td data-label="Delivered">{l.delivered ?? 0}</td>
-                    )}
-                    <td data-label="Received">{l.received}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {(p.delivery_kobo ?? 0) > 0 && (
-              <p
-                className="lines-total lines-fee"
-                data-testid="purchase-delivery"
+          <div className="run-desk buy-desk">
+            <div>
+              <section
+                className="hero"
+                aria-label="The order"
+                data-testid="purchase-hero"
               >
-                <span>{deliveryWords(p.zone)}</span>
-                <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
-              </p>
-            )}
-          </section>
-          {p.change && p.seller_status === "changed" && (
-            <section
-              className="card"
-              aria-labelledby="purchase-change"
-              data-testid="purchase-change"
-            >
-              <h2 id="purchase-change">{p.supplier} can supply it like this</h2>
-              <table className="cards">
-                <thead>
-                  <tr>
-                    <th scope="col">Item</th>
-                    <th scope="col">Quantity</th>
-                    <th scope="col">Price each</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {p.change.map((l) => (
-                    <tr key={l.item_id}>
-                      <td data-label="Item">{l.item}</td>
-                      <td data-label="Quantity">
-                        {l.quantity === 0
-                          ? "None"
-                          : quantity(l.quantity, l.unit)}
-                      </td>
-                      <td className="sf-price" data-label="Price each">
-                        {naira(l.cost_kobo)}
-                      </td>
+                <div className="hero-top">
+                  <span className="hero-label">Order total</span>
+                  <span className="hero-tag">{STATUS[p.status].label}</span>
+                </div>
+                <div className="hero-amount">{naira(p.total_kobo)}</div>
+                <p className="hero-sub">To {p.supplier}</p>
+                <dl className="hero-foot">
+                  <div>
+                    <dt>Received</dt>
+                    <dd>{naira(p.received_kobo)}</dd>
+                  </div>
+                  <div>
+                    <dt>Owed</dt>
+                    <dd>{naira(p.owed_kobo)}</dd>
+                  </div>
+                </dl>
+              </section>
+              {p.pickup_place && (
+                <p className="hint" data-testid="purchase-pickup">
+                  Pick up from {p.pickup_place}
+                </p>
+              )}
+              {sellerLine(p) && (
+                <div className="notice" role="status" data-testid="purchase-seller">
+                  {sellerLine(p)}
+                  {p.seller_note ? ` “${p.seller_note}”` : ""}
+                </div>
+              )}
+              {p.cancel_asked_at && (
+                <p className="hint">
+                  You asked {p.supplier} to cancel it; they cancel it or keep it.
+                </p>
+              )}
+              <BuyerPay p={p} onDone={reload} />
+              {can("storefront.manage") &&
+                (p.link_id || p.status === "drafted") &&
+                p.status !== "cancelled" && <PurchaseDeliverToCard p={p} />}
+              <section className="card" aria-labelledby="purchase-lines">
+                <h2 id="purchase-lines">What you ordered</h2>
+                <table className="cards">
+                  <thead>
+                    <tr>
+                      <th scope="col">Item</th>
+                      <th scope="col">Ordered</th>
+                      <th scope="col">Price each</th>
+                      {p.delivered_at && <th scope="col">Delivered</th>}
+                      <th scope="col">Received</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="lines-total">
-                <span>New total</span>
-                <strong className="sf-price">
-                  {naira(
-                    p.change.reduce((n, l) => n + l.quantity * l.cost_kobo, 0),
-                  )}
-                </strong>
-              </p>
-            </section>
-          )}
-          {can("storefront.manage") && buyerSteps(p).confirmProposed && (
-            <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
-          )}
-          {can("table.edit") &&
-            !buyerSteps(p).confirmProposed &&
-            p.status !== "cancelled" && (
-              <LinesTreatCard key={p.lines.map((l) => `${l.treatment}${l.label_id}${l.received}`).join()} p={p} onDone={reload} />
-            )}
-          <BuyerActions
-            p={p}
-            onDone={reload}
-            manage={can("storefront.manage")}
-            receive={can("table.edit")}
-          />
-          {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+                  </thead>
+                  <tbody>
+                    {p.lines.map((l) => (
+                      <tr key={l.item_id}>
+                        <td data-label="Item">
+                          {l.item}
+                          {l.treatment && (
+                            <LineTreatMark line={l} labels={labels.data} />
+                          )}
+                        </td>
+                        <td data-label="Ordered">{quantity(l.quantity, l.unit)}</td>
+                        <td className="sf-price" data-label="Price each">
+                          {naira(l.cost_kobo)}
+                        </td>
+                        {p.delivered_at && (
+                          <td data-label="Delivered">{l.delivered ?? 0}</td>
+                        )}
+                        <td data-label="Received">{l.received}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {(p.delivery_kobo ?? 0) > 0 && (
+                  <p
+                    className="lines-total lines-fee"
+                    data-testid="purchase-delivery"
+                  >
+                    <span>{deliveryWords(p.zone)}</span>
+                    <span className="sf-price">{naira(p.delivery_kobo ?? 0)}</span>
+                  </p>
+                )}
+              </section>
+              {p.change && p.seller_status === "changed" && (
+                <section
+                  className="card"
+                  aria-labelledby="purchase-change"
+                  data-testid="purchase-change"
+                >
+                  <h2 id="purchase-change">{p.supplier} can supply it like this</h2>
+                  <table className="cards">
+                    <thead>
+                      <tr>
+                        <th scope="col">Item</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Price each</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {p.change.map((l) => (
+                        <tr key={l.item_id}>
+                          <td data-label="Item">{l.item}</td>
+                          <td data-label="Quantity">
+                            {l.quantity === 0
+                              ? "None"
+                              : quantity(l.quantity, l.unit)}
+                          </td>
+                          <td className="sf-price" data-label="Price each">
+                            {naira(l.cost_kobo)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="lines-total">
+                    <span>New total</span>
+                    <strong className="sf-price">
+                      {naira(
+                        p.change.reduce((n, l) => n + l.quantity * l.cost_kobo, 0),
+                      )}
+                    </strong>
+                  </p>
+                </section>
+              )}
+            </div>
+            <div>
+              {can("storefront.manage") && buyerSteps(p).confirmProposed && (
+                <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
+              )}
+              {can("table.edit") &&
+                !buyerSteps(p).confirmProposed &&
+                p.status !== "cancelled" && (
+                  <LinesTreatCard key={p.lines.map((l) => `${l.treatment}${l.label_id}${l.received}`).join()} p={p} onDone={reload} />
+                )}
+              <BuyerActions
+                p={p}
+                onDone={reload}
+                manage={can("storefront.manage")}
+                receive={can("table.edit")}
+              />
+              {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+            </div>
+          </div>
           {toPay && (
             <OrderPaySheet
               order={toPay.order}

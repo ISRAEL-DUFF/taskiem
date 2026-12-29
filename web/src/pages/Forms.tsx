@@ -3,13 +3,15 @@
 // opening times; one-time links for link forms; and the submissions,
 // masked unless revealed.
 import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { formWorkflow, type AfterAnswer } from "../lib/newform";
 import { get, patch, post } from "../api";
+import { RowTable, Split, useSplit } from "../frame";
 import { useAuth } from "../auth";
 import { embedSnippet, linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
 import { saveFile } from "../lib/saveFile";
 import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { Icon } from "../icons";
 import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
 import { ProveWebsiteFirst, SellSheet, sitesWords } from "./SellForm";
@@ -459,7 +461,13 @@ export function FormSubmissions() {
   const { id = "" } = useParams();
   const forms = useLoad(() => get<{ forms: FormInfo[] }>("/v1/forms"), []);
   const subs = useLoad(() => get<{ submissions: FormSubmission[] }>(`/v1/form-submissions?form=${encodeURIComponent(id)}&limit=100`), [id]);
-  const [open, setOpen] = useState<string | null>(null);
+  // The open one is in the address: on a wide window its answers stand
+  // beside the list, narrower over it.
+  const split = useSplit();
+  const [params, setParams] = useSearchParams();
+  const open = params.get("answer") ?? "";
+  const setOpen = (answer: string) => setParams(answer ? { answer } : {}, { replace: true });
+  const closed = `/forms/${id}/submissions`;
   const form = forms.data?.forms.find((f) => f.id === id);
   return (
     <>
@@ -474,7 +482,48 @@ export function FormSubmissions() {
       <ErrorBox error={subs.error ?? forms.error} />
       {!subs.data && !subs.error && <Skeleton rows={4} label="Loading the answers…" />}
       {subs.data?.submissions.length === 0 && <EmptyState icon="forms">No answers yet.</EmptyState>}
-      {subs.data && subs.data.submissions.length > 0 && (
+      {split && subs.data && subs.data.submissions.length > 0 && (
+        <Split
+          at={open}
+          closed={closed}
+          label="The open answers"
+          list={
+            <RowTable
+              caption="Answers, newest first"
+              first="Reference"
+              cols={[{ label: "From", under: 560 }, { label: "Sent" }, { label: "Status" }]}
+              rows={subs.data.submissions.map((s) => ({
+                id: s.id,
+                to: `${closed}?answer=${s.id}`,
+                title: s.reference,
+                sub: (
+                  <>
+                    <span className="then-560">{respondentText(s.respondent, s.channel)}</span>
+                    {s.note}
+                  </>
+                ),
+                lead: (
+                  <span className="list-icon" aria-hidden="true">
+                    <Icon name="forms" />
+                  </span>
+                ),
+                cells: [respondentText(s.respondent, s.channel), fmtTime(s.created_at), <Badge key="s" value={s.status} />],
+                current: s.id === open,
+                testid: "submission",
+              }))}
+            />
+          }
+          open={
+            open && (
+              <div className="open-one" key={open}>
+                <h2>Answers {subs.data.submissions.find((s) => s.id === open)?.reference}</h2>
+                <SubmissionAnswers id={open} />
+              </div>
+            )
+          }
+        />
+      )}
+      {!split && subs.data && subs.data.submissions.length > 0 && (
         <Items label="Answers">
           {subs.data.submissions.map((s) => (
             <Row
@@ -490,7 +539,7 @@ export function FormSubmissions() {
               }
               testid="submission"
             >
-              <button type="button" className="small" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? null : s.id)}>
+              <button type="button" className="small" aria-expanded={open === s.id} onClick={() => setOpen(open === s.id ? "" : s.id)}>
                 See the answers<span className="sr-only"> to {s.reference}</span>
               </button>
               {s.run_id && (
@@ -502,7 +551,14 @@ export function FormSubmissions() {
           ))}
         </Items>
       )}
-      {open && <SubmissionDetail id={open} onClose={() => setOpen(null)} />}
+      {open && !split && subs.data && (
+        <Modal title={`Answers ${subs.data?.submissions.find((s) => s.id === open)?.reference ?? ""}`.trim()} onClose={() => setOpen("")}>
+          <SubmissionAnswers id={open} />
+          <div className="toolbar">
+            <button onClick={() => setOpen("")}>Close</button>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -522,10 +578,11 @@ export function respondentText(r: Record<string, unknown>, channel?: string): st
   return bits.join(" · ");
 }
 
-function SubmissionDetail({ id, onClose }: { id: string; onClose: () => void }) {
+/** What was answered, and by whom. */
+function SubmissionAnswers({ id }: { id: string }) {
   const { can } = useAuth();
   const [reveal, setReveal] = useState(false);
-  const { data, error } = useLoad(() => get<{ submission: FormSubmission; revealed: boolean }>(`/v1/form-submissions/${id}${reveal ? "?reveal=true" : ""}`), [id, reveal]);
+  const { data, error } = useLoad(() => get<{ submission: FormSubmission; revealed: boolean }>(`/v1/form-submissions/${encodeURIComponent(id)}${reveal ? "?reveal=true" : ""}`), [id, reveal]);
   const act = useAction();
   const s = data?.submission;
   const download = (fileId: string) =>
@@ -534,7 +591,7 @@ function SubmissionDetail({ id, onClose }: { id: string; onClose: () => void }) 
       window.open(r.url, "_blank", "noopener");
     }, false);
   return (
-    <Modal title={s ? `Answers ${s.reference}` : "Answers"} onClose={onClose}>
+    <>
       <ErrorBox error={error ?? act.error} />
       {!s && !error && <Skeleton rows={3} />}
       {s && (
@@ -607,9 +664,6 @@ function SubmissionDetail({ id, onClose }: { id: string; onClose: () => void }) 
           )}
         </>
       )}
-      <div className="toolbar">
-        <button onClick={onClose}>Close</button>
-      </div>
-    </Modal>
+    </>
   );
 }

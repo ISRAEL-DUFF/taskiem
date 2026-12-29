@@ -3,7 +3,7 @@
 Asked for by the founder, 29 December 2026: the dashboard should be as
 beautiful as the phone app, modern, and **designed for a desktop**, not the
 old pages in new colours. This is the plan; the founder said yes to phase 1 the same day, and to phase 2 after it.
-Phases 0 to 5 are built. Each phase is recorded here as it lands.
+All of its phases, 0 to 7, are built. Each phase is recorded here as it lands.
 
 ## What is wrong today
 
@@ -125,7 +125,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | **4. Selling** (built) | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
 | **5. People and work** (built) | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
 | **6. Build, Settings and You** (built) | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
-| **7. The last pass** | Every page looked at once more, the guide finished | All |
+| **7. The last pass** (built) | Every page looked at once more, the guide finished | All |
 
 Phases 1 and 2 set the pattern for the rest, so **the founder looks at
 pictures of them before phase 3 starts**.
@@ -339,3 +339,43 @@ themes), and `tasks`, `team`, `schoolClearance` and `frame` in `web/src/lib`.
 Tests: `web/e2e/desktop-build.spec.ts` (at 1440 px, by keyboard, axe in both
 themes), `web/e2e/menu.spec.ts` (Settings' one row), and
 `web/src/lib/settingsMenu.test.ts`.
+
+## Phase 7: the last pass (29 December 2026)
+
+Every page of the dashboard was looked at again at 1440 px, with a day's data,
+and those that no phase had drawn were drawn: `pages/Things.tsx`,
+`Forms.tsx`, `MadeDaily.tsx`, `TradeOrders.tsx`, `PayBatch.tsx`,
+`PayCollect.tsx`, `Desk.tsx`, `DeskAgents.tsx`, `DeskProfit.tsx`, `Voice.tsx`
+and `desk.css`.
+
+- **Things we have** is a table by label from 1,100 px, with the open one
+  beside it from 1,360 px; what happened to it stands beside its facts on a
+  page of its own.
+- **A form's answers** are a table from 1,360 px, with what was answered beside
+  it. Narrower they open over the list, as before. `?answer=` names the open one
+  at every width.
+- **Orders settings** are in two columns; **To make today** is two across; the
+  cards of **Forms** stand apart.
+- **Your business in Explore** has what is changed at the left and how others
+  see it at the right.
+- **An order to a supplier, a list to pay and a batch** have what they are at
+  the left, and the total with what to do at the right.
+- **The order desk** is a table with the open order beside it from 1,360 px
+  (`?order=`); narrower it opens over the list, as before. The forms, codes and
+  blocked numbers under it are in two columns.
+- **Agents** has the riders at the left, the cash and stock on its way at the
+  right. **Profit** has its money at the right, and a table from 1,100 px for
+  each product, sales person, area, agent, source and code.
+- **Voice** has the open one beside the list, which says at once what was done
+  with it; on a page of its own, what to do with it is at the right.
+- **One place's own page** (`/orders/settings/places/:id`) has what is saved at
+  the left and how it runs at the right.
+- **The line that asks for a passkey** has its buttons beside its words, not
+  under them, over every page.
+
+Faults found on the way and fixed: the menu lit Desk as well while Agents or
+Profit was open; the microphone's name for a screen reader was not the word on
+it while it records; "Paying later" had no picture when empty.
+
+Tests: `web/e2e/desktop-last.spec.ts` (at 1440 px, by keyboard, axe in both
+themes).

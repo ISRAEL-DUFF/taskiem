@@ -129,7 +129,7 @@ import {
 } from "./pages/Money";
 import { MoneyLabels } from "./pages/MoneyLabels";
 import { TransactionsPage } from "./pages/Transactions";
-import { ThingPage, ThingsPage } from "./pages/Things";
+import { ThingsAndOne } from "./pages/Things";
 import {
   SchoolClasses,
   SchoolFamilies,
@@ -192,8 +192,8 @@ import { ChatLook } from "./lib/look";
 import { VoiceBar, VoiceMic, VoiceProvider } from "./voice";
 import {
   VoiceAbout,
-  VoiceCommandPage,
-  VoiceCommands,
+  VoiceAndOne,
+  
   VoiceLanguagesPage,
   VoiceNamesPage,
   VoiceSettingsPage,
@@ -709,6 +709,7 @@ function SignedIn() {
       to={to}
       end={
         to === "/settings" ||
+        to === "/desk" ||
         to === "/forms" ||
         to === "/storefront" ||
         to === "/pages"
@@ -1145,8 +1146,8 @@ function SignedIn() {
                     />
                     <Route path="/money/labels" element={<MoneyLabels />} />
                     <Route path="/money/settings" element={<MoneyInSettings />} />
-                    <Route path="/money/things" element={<ThingsPage />} />
-                    <Route path="/money/things/:id" element={<ThingPage />} />
+                    <Route path="/money/things" element={<ThingsAndOne />} />
+                    <Route path="/money/things/:id" element={<ThingsAndOne />} />
                     <Route path="/schools" element={<Schools />} />
                     <Route path="/schools/import" element={<SchoolImport />} />
                     <Route
@@ -1292,9 +1293,9 @@ function SignedIn() {
                       path="/settings/voice/languages"
                       element={<VoiceLanguagesPage />}
                     />
-                    <Route path="/voice" element={<VoiceCommands />} />
+                    <Route path="/voice" element={<VoiceAndOne />} />
                     <Route path="/voice/about" element={<VoiceAbout />} />
-                    <Route path="/voice/:id" element={<VoiceCommandPage />} />
+                    <Route path="/voice/:id" element={<VoiceAndOne />} />
                     <Route path="/alerts" element={<Alerts />} />
                     <Route path="/audit" element={<Audit />} />
                     <Route path="/members" element={<Members />} />
