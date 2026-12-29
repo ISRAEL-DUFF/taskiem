@@ -18,6 +18,7 @@ import { GroupChatPage } from "./GroupChat";
 import { GroupInfoPage, GroupLinkPage } from "./Groups";
 import { PeopleLiveProvider } from "./PeopleLive";
 import { PeopleSearchPage, PeopleStarredPage } from "./PeopleSearch";
+import { AnnouncementBanner } from "./Announcement";
 import { TermsBanner } from "./Signup";
 import { StartSomething } from "./StartSomething";
 import { ProofStep, SwitchList, Switcher, SwitchStep as SwitchStepHere, useSwitch } from "./Switch";
@@ -81,6 +82,7 @@ export function YouApp() {
       </header>
       <main className="you-main" id="main" tabIndex={-1}>
         <TermsBanner />
+        <AnnouncementBanner />
         <StandingNotice />
         {/* Pay from my wallet's sheet, held here so that a chat or list
             read again while it is open never takes it away. */}

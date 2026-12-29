@@ -22,7 +22,7 @@ import '../theme/theme.dart';
 typedef HomeTab = ({String label, String icon, Widget Function(BuildContext) build});
 
 class HomeTabs extends StatefulWidget {
-  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow, this.middle, this.above});
+  const HomeTabs({super.key, required this.tabs, this.count, this.counted, this.offline, this.updating, this.onShow, this.middle, this.above, this.news});
 
   /// What sits in the middle of the bar, between the tabs (the voice
   /// microphone, docs/spec/voice.md §8): not a tab, it opens nothing here.
@@ -31,6 +31,10 @@ class HomeTabs extends StatefulWidget {
   /// What shows over the bottom of the open tab, just above the bar (the
   /// voice commands' quiet lines).
   final Widget? above;
+
+  /// What Taskiem tells everyone, in one line over the bar
+  /// (announcement.dart).
+  final Widget? news;
 
   /// A tab brought to the front again (from the bar, or a link): You's
   /// Orders reads itself again.
@@ -105,6 +109,7 @@ class HomeTabsState extends State<HomeTabs> {
             ),
           ),
         ),
+        ?widget.news,
         if (widget.offline != null)
           ValueListenableBuilder<bool>(
             valueListenable: widget.offline!,

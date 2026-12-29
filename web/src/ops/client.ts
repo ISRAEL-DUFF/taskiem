@@ -1873,6 +1873,27 @@ export interface OpsSwitch {
   asked: boolean;
 }
 
+/** What everyone is told in the app (api/announcements.go). */
+export interface OpsAnnouncement {
+  id: string;
+  title: string;
+  words: string;
+  link: string | null;
+  audience: "owners" | "team" | "everyone";
+  from: string;
+  until: string;
+  asked_by: string;
+  approved_by: string;
+  posted_at: string;
+  stopped_at: string | null;
+  stopped_by: string | null;
+  stopped_why: string | null;
+  people: number;
+  closed: number;
+  reached: number;
+  businesses: number;
+}
+
 export interface OpsSwitches {
   off: OpsSwitch[];
   past: OpsSwitch[];

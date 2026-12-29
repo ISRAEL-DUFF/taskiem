@@ -49884,6 +49884,65 @@ paths:
           description: Removed
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/announcement:
+    get:
+      operationId: myAnnouncement
+      tags:
+      - Account
+      summary: What Taskiem tells everyone now
+      description: The one announcement showing to the signed-in person where they are (a business, or their own side), until they
+        close it. An API key, an embed app's user and a white-label partner's businesses are shown none. Tell Taskiem it was shown
+        with POST /v1/me/announcement/{id}, once, while `seen` is false.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: The announcement; left out when none shows
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  announcement:
+                    $ref: '#/components/schemas/Announcement'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/announcement/{id}:
+    post:
+      operationId: seeAnnouncement
+      tags:
+      - Account
+      summary: Say an announcement was shown, or close it
+      description: Records that the signed-in person was shown the announcement; with `closed`, it is not shown to them again, on any
+        of their devices or in any of their businesses. 404 when it is not showing to them.
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                closed:
+                  type: boolean
+        required: true
+      responses:
+        '204':
+          description: Recorded
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/terms:
     post:
       operationId: answerTerms
@@ -62951,6 +63010,32 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    Announcement:
+      type: object
+      description: Something Taskiem tells everyone in the app.
+      required:
+      - id
+      - title
+      - words
+      - until
+      - seen
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        words:
+          type: string
+        link:
+          type: string
+          description: A web address to read more at.
+        until:
+          type: string
+          format: date-time
+        seen:
+          type: boolean
+          description: They were shown it before.
     SupportAccess:
       type: object
       additionalProperties: false

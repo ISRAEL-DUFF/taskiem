@@ -8,6 +8,7 @@ import type { ReactElement } from "react";
 import { matchPath } from "react-router-dom";
 import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
+import { Announcements } from "./Announcements";
 import { Audit } from "./Audit";
 import { Bills, Purchase, RiderPay } from "./Bills";
 import { ContactStops } from "./Contact";
@@ -68,6 +69,7 @@ export type Permission =
   | "connectors.manage"
   | "connectors.view"
   | "data.requests"
+  | "announce"
   | "featured"
   | "home"
   | "costs.view"
@@ -215,11 +217,12 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/keys", needs: ["keys"], element: () => <Keys />, menu: { group: "Platform health", label: "Leaked API keys", icon: "fingerprint" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 
+  { path: "/ops/announcements", needs: ["announce"], element: () => <Announcements />, menu: { group: "Growth and content", label: "Announcements", icon: "bell" } },
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

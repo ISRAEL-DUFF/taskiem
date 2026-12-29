@@ -61,6 +61,7 @@ import 'chat/profile_screen.dart';
 import 'chat/live.dart';
 import 'chat/taskiem.dart';
 import 'chat/scan_start.dart' show scanFromHome;
+import 'screens/announcement.dart';
 import 'screens/sign_in_way.dart' show SignInWayScreen;
 import 'screens/chat_link.dart';
 import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
@@ -561,6 +562,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     }
     _live.start();
     _chats.follow(true);
+    unawaited(_told.load());
     // Voice: the microphone's settings read, and what waits on the phone
     // sent (docs/spec/voice.md §13).
     _voice.start();
@@ -581,6 +583,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     Openers.orderFrom = (context, link, business) =>
         showOrderSheet(context, chats: _chats, link: link, business: business, browse: !_chats.auth.can('table.edit'));
   }
+
+  /// What Taskiem tells everyone.
+  late final _told = Announcements(widget.auth);
 
   bool _authWaited = false;
 
@@ -606,6 +611,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       _live.start();
       _chats.follow(true);
       _chats.load();
+      _told.again();
       _voice.foreground(true);
     } else if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
       _live.stop();
@@ -897,8 +903,9 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     // Nothing more sent for this session (the next has its own queue).
     _voice.stop();
     VoiceTyping.detach(this);
-    final chats = _chats, live = _live, voice = _voice;
+    final chats = _chats, live = _live, voice = _voice, told = _told;
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      told.dispose();
       chats.dispose();
       live.dispose();
       voice.dispose();
@@ -939,6 +946,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
       above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
+      news: AnnouncementLine(told: _told),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and

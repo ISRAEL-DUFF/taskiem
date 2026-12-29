@@ -60,9 +60,9 @@ func TestRolesPermissions(t *testing.T) {
 		ops.Finance:   "account.freeze audit.money billing.manage billing.remind business.suspend.ask business.view case.manage case.view costs.manage costs.view health.view home money.alarms payouts.hold person.view plan.change refund refund.ask revenue.view signed status.view trial.extend wallet.help wallet.view work.view",
 		ops.Moderator: "account.lock business.suspend business.view case.view connectors.manage connectors.view health.view home person.view signed status.view trust work.view",
 		ops.Engineer:  "business.inside business.view case.view costs.view health.manage health.view home keys limit.approve limit.raise signed status.manage status.view work.help work.view",
-		ops.Content:   "featured home signed",
+		ops.Content:   "announce featured home signed",
 		ops.ReadOnly:  "home signed",
-		ops.Owner:     "account.freeze account.lock account.recover audit audit.money billing.manage billing.remind business.close business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view costs.manage costs.view data.requests featured health.manage health.view home keys lawful limit.approve limit.raise money.alarms payouts.hold person.help person.view plan.change refund refund.ask revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
+		ops.Owner:     "account.freeze account.lock account.recover announce audit audit.money billing.manage billing.remind business.close business.inside business.suspend business.suspend.ask business.view case.manage case.view connectors.manage connectors.view costs.manage costs.view data.requests featured health.manage health.view home keys lawful limit.approve limit.raise money.alarms payouts.hold person.help person.view plan.change refund refund.ask revenue.view signed staff status.manage status.view trial.extend trust wallet.help wallet.view work.help work.view",
 	}
 	for _, r := range ops.Roles {
 		var got []string

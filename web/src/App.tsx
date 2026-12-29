@@ -80,6 +80,7 @@ import { ConnectDone, ConnectPage, SlackAdded } from "./pages/Connect";
 import { PayrollAddMiniApp } from "./pages/PayrollAddMiniApp";
 import { ConfirmEmail, LinkChat } from "./pages/ChatDoors";
 import { SignInWayStep } from "./pages/SignInWay";
+import { AnnouncementBanner } from "./pages/Announcement";
 import { Signup, TermsBanner, VerifyEmail } from "./pages/Signup";
 import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
@@ -963,6 +964,7 @@ function SignedIn() {
           >
             <BillingBanner />
             <TermsBanner />
+            <AnnouncementBanner />
             <PushNotices open={pushOpen} onSignOut={() => void logout()} />
             <NotifyBanner />
             <PasskeyNudge />

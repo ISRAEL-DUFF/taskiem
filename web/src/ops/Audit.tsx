@@ -25,6 +25,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Wallets: numbers asked for, payments read back", action: "ops.wallet.", money: true },
   { label: "Payments out stopped or back on, accounts frozen", action: "ops.payouts.", money: true },
   { label: "Switched off for everyone, or back on", action: "ops.switch." },
+  { label: "Announcements posted or taken down", action: "ops.announcement." },
   { label: "What AI and messages cost", action: "ops.price.", money: true },
   { label: "Airtime and bills: asked again, tokens sent again", action: "ops.purchase.", money: true },
   { label: "Pages, reports, forms and badges", action: "ops.storefront.,ops.report.,ops.form.,ops.verification.,ops.discover.,ops.explore." },

@@ -136,7 +136,10 @@ const (
 	Trust       Permission = "trust"
 	Lawful      Permission = "lawful"
 	FeaturedRow Permission = "featured"
-	AuditView   Permission = "audit"
+	// Announce is telling everyone something in the app: writing it, saying
+	// yes to another's, and taking one down (api/announcements.go).
+	Announce  Permission = "announce"
+	AuditView Permission = "audit"
 	// AuditMoney is searching the record of money changes only (MoneyActions).
 	AuditMoney Permission = "audit.money"
 	// Staff is who works here and what they may do: inviting, roles, turning
@@ -188,6 +191,7 @@ var grants = map[Permission][]Role{
 	Trust:              {Moderator},
 	Lawful:             {},
 	FeaturedRow:        {Content},
+	Announce:           {Content},
 	AuditView:          {},
 	AuditMoney:         {Finance},
 	Staff:              {},

@@ -46,29 +46,30 @@ type opsRequestKind struct {
 }
 
 var opsRequestKinds = map[string]opsRequestKind{
-	"business.suspend": businessRequest("Suspend a business", "suspend"),
-	"business.resume":  businessRequest("Resume a business", "resume"),
-	"business.limit":   opsLimitRequest,   // ops_plans.go
-	"business.close":   opsCloseBusiness,  // ops_closing.go
-	"business.reopen":  opsReopenBusiness, // ops_closing.go
-	"business.owner":   opsOwnerReplace,   // ops_owners.go
-	"staff.invite":     opsStaffInvite,    // ops_staff.go
-	"staff.roles":      opsStaffRoles,
-	"person.delete":    opsPersonDelete,  // ops_data.go
-	"person.close":     opsPersonClose,   // ops_people.go
-	"person.unlock":    opsAccountUnlock, // ops_locks.go
-	"person.recover":   opsRecover,       // ops_recovery.go
-	"number.release":   opsNumberRelease,
-	"chat.unlink":      opsChatUnlink,
-	"payment.settle":   opsPaymentSettle, // ops_money.go
-	"payouts.lift":     opsHoldLift,      // ops_holds.go
-	"whatsapp.start":   opsWhatsAppStart, // ops_channels.go
-	"connector.off":    opsConnectorOff,  // ops_switches.go
-	"switch.on":        opsSwitchOn,
-	"account.unfreeze": opsUnfreeze,    // ops_frozen.go
-	"money.return":     opsMoneyReturn, // ops_returns.go
-	"billing.refund":   opsRefund,      // ops_refunds.go
-	"billing.note":     opsCreditNote,  // ops_credits.go
+	"business.suspend":  businessRequest("Suspend a business", "suspend"),
+	"business.resume":   businessRequest("Resume a business", "resume"),
+	"business.limit":    opsLimitRequest,   // ops_plans.go
+	"business.close":    opsCloseBusiness,  // ops_closing.go
+	"business.reopen":   opsReopenBusiness, // ops_closing.go
+	"business.owner":    opsOwnerReplace,   // ops_owners.go
+	"staff.invite":      opsStaffInvite,    // ops_staff.go
+	"staff.roles":       opsStaffRoles,
+	"person.delete":     opsPersonDelete,  // ops_data.go
+	"person.close":      opsPersonClose,   // ops_people.go
+	"person.unlock":     opsAccountUnlock, // ops_locks.go
+	"person.recover":    opsRecover,       // ops_recovery.go
+	"number.release":    opsNumberRelease,
+	"chat.unlink":       opsChatUnlink,
+	"payment.settle":    opsPaymentSettle, // ops_money.go
+	"payouts.lift":      opsHoldLift,      // ops_holds.go
+	"whatsapp.start":    opsWhatsAppStart, // ops_channels.go
+	"connector.off":     opsConnectorOff,  // ops_switches.go
+	"switch.on":         opsSwitchOn,
+	"announcement.post": opsAnnouncementPost, // announcements.go
+	"account.unfreeze":  opsUnfreeze,         // ops_frozen.go
+	"money.return":      opsMoneyReturn,      // ops_returns.go
+	"billing.refund":    opsRefund,           // ops_refunds.go
+	"billing.note":      opsCreditNote,       // ops_credits.go
 }
 
 // businessRequest suspends or resumes a business: what Moderators and

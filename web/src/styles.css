@@ -1623,6 +1623,10 @@ th { background: var(--panel-2); }
 .recipe-tool ul { margin: 6px 0 0; padding-left: 18px; }
 .notice.ok { background: color-mix(in srgb, var(--ok) 8%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 28%, transparent); }
 /* Add a way to sign in on a new phone (SignInWay.tsx): the reason beside its button. */
+.notice.announcement { display: flex; gap: 8px 12px; align-items: flex-start; }
+.notice.announcement .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.notice.announcement a { white-space: nowrap; }
+.notice.announcement .icon-button { flex: none; margin: -6px -8px -6px 0; }
 .notice.sign-in-way { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
 /* Staging's test mode for phone codes (WayIn.tsx TestCode): the code, and Fill in. */
 .notice.test-code { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; justify-content: space-between; background: color-mix(in srgb, var(--warn) 10%, var(--panel)); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }

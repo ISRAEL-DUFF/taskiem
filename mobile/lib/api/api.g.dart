@@ -3496,6 +3496,17 @@ class TaskiemApi {
     final j = await _t.send('POST', '/v1/support-access/${Uri.encodeComponent(id)}/end', query: {'from': ?from});
     return SupportAccess.fromJson(j as Map<String, dynamic>);
   }
+
+  /// What Taskiem tells everyone now (`GET /v1/me/announcement`)
+  Future<MyAnnouncementResponse> myAnnouncement() async {
+    final j = await _t.send('GET', '/v1/me/announcement');
+    return MyAnnouncementResponse.fromJson(j as Map<String, dynamic>);
+  }
+
+  /// Say an announcement was shown, or close it (`POST /v1/me/announcement/{id}`)
+  Future<void> seeAnnouncement({required SeeAnnouncementRequest body, required String id}) async {
+    await _t.send('POST', '/v1/me/announcement/${Uri.encodeComponent(id)}', body: body.toJson());
+  }
 }
 
 class AppConfig {
@@ -34108,5 +34119,65 @@ class SupportAccessLooksItem {
   Map<String, dynamic> toJson() => {
         'at': at.toUtc().toIso8601String(),
         'item': item,
+      };
+}
+
+class MyAnnouncementResponse {
+  const MyAnnouncementResponse({this.announcement});
+
+  final Announcement? announcement;
+
+  factory MyAnnouncementResponse.fromJson(Map<String, dynamic> j) => MyAnnouncementResponse(
+        announcement: j['announcement'] == null ? null : Announcement.fromJson(j['announcement'] as Map<String, dynamic>),
+      );
+
+  Map<String, dynamic> toJson() => {
+        'announcement': ?announcement?.toJson(),
+      };
+}
+
+/// Something Taskiem tells everyone in the app.
+class Announcement {
+  const Announcement({required this.id, this.link, required this.seen, required this.title, required this.until, required this.words});
+
+  final String id;
+  /// A web address to read more at.
+  final String? link;
+  /// They were shown it before.
+  final bool seen;
+  final String title;
+  final DateTime until;
+  final String words;
+
+  factory Announcement.fromJson(Map<String, dynamic> j) => Announcement(
+        id: j['id'] as String,
+        link: j['link'] == null ? null : j['link'] as String,
+        seen: j['seen'] as bool,
+        title: j['title'] as String,
+        until: DateTime.parse(j['until'] as String),
+        words: j['words'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'link': ?link,
+        'seen': seen,
+        'title': title,
+        'until': until.toUtc().toIso8601String(),
+        'words': words,
+      };
+}
+
+class SeeAnnouncementRequest {
+  const SeeAnnouncementRequest({this.closed});
+
+  final bool? closed;
+
+  factory SeeAnnouncementRequest.fromJson(Map<String, dynamic> j) => SeeAnnouncementRequest(
+        closed: j['closed'] == null ? null : j['closed'] as bool,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'closed': ?closed,
       };
 }

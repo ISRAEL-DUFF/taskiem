@@ -148,6 +148,10 @@ var opsPermissions = map[string]ops.Permission{
 
 	"GET /costs":         ops.CostsView,
 	"POST /costs/prices": ops.CostsManage,
+	// What everyone is told in the app (announcements.go).
+	"GET /announcements":            ops.Announce,
+	"POST /announcements/{id}/stop": ops.Announce,
+
 	"GET /switches":      ops.HealthView,
 	"POST /switches/off": ops.HealthManage, // a service off, and any back on, are asked for (opsRequestKinds)
 

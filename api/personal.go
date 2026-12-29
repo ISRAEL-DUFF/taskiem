@@ -26,7 +26,7 @@ import (
 // personalRoutes are all a personal session may reach: the person's own
 // account, switching, starting something (stream B's /v1/me/start), their
 // phone, second proofs, invitations and signing out.
-var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
+var personalRoutes = regexp.MustCompile(`^(GET /v1/me|POST /v1/me/terms|GET /v1/me/announcement|POST /v1/me/announcement/[^/]+|GET /v1/me/businesses|POST /v1/me/switch|POST /v1/me/start|` +
 	`POST /v1/me/phone/(start|verify)|POST /v1/auth/second-proof/(email/start|email/verify|password|passkey/options|passkey)|` +
 	`GET /v1/me/invitations|POST /v1/me/invitations/[^/]+/(accept|decline)|POST /v1/auth/logout|` +
 	// A person's chats with businesses (customer_door.go, stage 2).

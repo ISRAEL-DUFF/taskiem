@@ -749,3 +749,5 @@ listSupportAccess
 allowSupportAccess
 refuseSupportAccess
 endSupportAccess
+myAnnouncement
+seeAnnouncement

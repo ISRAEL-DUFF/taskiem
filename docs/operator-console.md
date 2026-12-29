@@ -78,6 +78,7 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | How a person's own wallet is, on their account | Yes | — | Yes | — | — | — | — |
 | [Stop payments out](#payouts-on-hold), and turn them back on (two people) | Yes | — | Yes | — | — | — | — |
 | Featured in Explore | Yes | — | — | — | — | Yes | — |
+| [Announcements](#announcements): write one, agree to another's, take one down | Yes | — | — | — | — | Yes | — |
 | Staff and roles | Yes | — | — | — | — | — | — |
 | [Platform audit](#the-record) | Yes | — | Money changes | — | — | — | — |
 
@@ -113,6 +114,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Send back some of a paid invoice, with a [credit note](#credit-notes) | Support, Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
 | Switch a [connected service](#emergency-switches) off for everyone, or anything back on | Engineer, Owner | Another Engineer, or an Owner |
+| Tell everyone something in the app ([announcements](#announcements)) | Content, Owner | Another in Content, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
 
 Each kind is an entry in [`api/ops_requests.go`](../api/ops_requests.go). Lawful requests keep [their own flow](moderation.md).
@@ -230,6 +232,7 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.template.submit` | the template's name, or `all` |
 | `ops.stuck.again` | `<kind>/<tenant id>` |
 | `ops.switch.off` | `signup`, `publishing` or `ai` |
+| `ops.announcement.stop` | the announcement's id |
 | `ops.invoice.send` | the invoice's id |
 | `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>`, with `/-<line>` for each line left out |
 | `ops.invoice.issuer` | `invoices` |
@@ -288,6 +291,7 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Payments to Taskiem | [All of them](#payments-to-taskiem), and one (`GET /v1/ops/payments?state=&month=&reference=&offset=`, `GET …/{id}`) | Ask to send one back (`billing.refund` in [Requests](#two-people)). With a reason: count one of too much as paid (`POST …/{id}/count`), say how a refund ended (`…/{id}/refunds/{refund}`) |
 | Month end and VAT | [A month](#month-end) (`GET /v1/ops/months/{month}`), and its files (`GET …/{month}/invoiced.csv`, `paid.csv`, `money.csv`) | Close it, with a note (`POST …/{month}/close`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
+| Announcements | [What everyone is told in the app](#announcements), and what they were, with how many businesses each reached (`GET /v1/ops/announcements`) | Ask for one (`announcement.post` in Requests); take one down (`POST /v1/ops/announcements/{id}/stop`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
 | Wallets | [Holds on payments out](#payouts-on-hold) (`GET /v1/ops/money/holds`) | Stop everyone's, a business's or a person's (`POST`) |
@@ -882,6 +886,18 @@ Any of them comes back on with [two people](#two-people); an Owner who is [alone
 - **What it does not stop:** a workflow's plain web request to the same address, keeping connections signed in, and Taskiem's own messages (WhatsApp, texts, email). Pausing iswallet also makes the [records check](#records-check) say that it could not look.
 
 In code: [`engine/switches`](../engine/switches/switches.go), [`api/ops_switches.go`](../api/ops_switches.go), [migration 02280](../engine/db/migrations/02280_switches.sql).
+
+## Announcements
+
+For telling every business something: a new price, a planned stop, a new part of the app. Someone in Content or an Owner writes a title (60 characters) and what to say (400), with a link if there is a page to read, who sees it, and its first and last day in Lagos. The page shows how it will look. A [second person](#two-people) reads the same and says yes; an Owner who is [alone](#one-owner) posts it at once ([decision 0096](decisions/0096-announcements.md)).
+
+- **Who sees it:** owners and admins of businesses; everyone who works in a business; or everyone with an account, on their own side too. A white-label partner's businesses never do.
+- **Where:** at the top of every page of the web app, and as one line over the phone app's bottom bar, which opens it. Each person closes it once, for all their devices. A tab left open looks again every ten minutes, and the phone app when it is come back to.
+- **One shows at a time**, for at most 60 days. To put another in its place, take the first down.
+- **One person takes it down at once**, with a reason; Content and Owners are emailed. It cannot be changed: write it again.
+- **How many it reached** is the active businesses where someone it is for was shown it, of all of them, with how many people were and how many closed it. Someone who only uses Taskiem in WhatsApp is never shown it, nor someone whose role opens only the gate or the order desk in the phone app.
+
+In code: [`api/announcements.go`](../api/announcements.go), [migration 02330](../engine/db/migrations/02330_announcements.sql). The app reads it at `GET /v1/me/announcement`.
 
 ## Payouts on hold
 

@@ -67,6 +67,7 @@ import 'sign_in.dart' show CodeBoxes;
 import '../theme/theme.dart';
 import 'chat_link.dart';
 import 'forgot_password.dart' show ResetPasswordScreen;
+import 'announcement.dart';
 import 'home_tabs.dart';
 import 'second_proof.dart';
 import 'sign_in_way.dart';
@@ -156,6 +157,9 @@ class _YouHomeState extends State<YouHome> with Polling {
     if (i == youTabWallet && tabs?.open == i) _walletShown.value++;
     tabs?.show(i);
   }
+
+  /// What Taskiem tells everyone.
+  late final _told = Announcements(widget.auth);
 
   /// The tabs, for a link that opens one.
   final _tabs = GlobalKey<HomeTabsState>();
@@ -267,6 +271,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     standingSeen.removeListener(_standingSeen);
     _chats.dispose();
     _q.dispose();
+    _told.dispose();
     _ordersShown.dispose();
     _walletShown.dispose();
     super.dispose();
@@ -292,6 +297,7 @@ class _YouHomeState extends State<YouHome> with Polling {
   Future<void> _load() async {
     await Future.wait([
       _readStanding(),
+      _told.load(),
       _chats.load(),
       () async {
         try {
@@ -524,6 +530,7 @@ class _YouHomeState extends State<YouHome> with Polling {
     count: () => _chats.unread,
     counted: _chats,
     offline: widget.auth.transport.offline,
+    news: AnnouncementLine(told: _told),
     onShow: (i) {
       if (i == youTabOrders) _ordersShown.value++;
       if (i == youTabWallet) _walletShown.value++;

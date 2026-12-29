@@ -1,6 +1,7 @@
 // What takes two of Taskiem's staff (docs/operator-console.md#two-people):
 // what waits for a second person, what was decided, and asking.
 
+import { AnnouncementAsked } from "./AnnouncementAsked";
 import { OwnerAsked } from "./ownerAsked";
 import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
@@ -55,6 +56,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (q.kind === "billing.note" && can("revenue.view")) return <Link to={`/ops/invoices/${q.target}`}>{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
+  if (q.kind === "announcement.post" && can("announce")) return <Link to="/ops/announcements">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -195,6 +197,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         </p>
       )}
       {q.kind === "connector.off" && <p>{offWhat("connector")} Off because:</p>}
+      {q.kind === "announcement.post" && <AnnouncementAsked d={q.detail} />}
       {q.kind === "switch.on" && (
         <p>
           Switched off {when(String(q.detail.off_at))} by {String(q.detail.off_by).replace(/^operator:/, "")}: {String(q.detail.off_for)}

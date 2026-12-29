@@ -824,3 +824,8 @@ taskiem_ops_month_closings(date)	@ISRAEL-DUFF (operator-console; to review)	staf
 taskiem_ops_month_lock(date)	@ISRAEL-DUFF (operator-console; to review)	staff: closes a month one at a time (02320)
 taskiem_ops_month_close(date,jsonb,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: closes a month that has ended (02320)
 taskiem_ops_months_open()	@ISRAEL-DUFF (operator-console; to review)	staff: the last months nobody has closed (02320)
+taskiem_announcement(uuid,text[])	@ISRAEL-DUFF (operator-console; to review)	the one announcement showing now, to a person who has not closed it (02330)
+taskiem_announcement_seen(uuid,uuid,text[],boolean)	@ISRAEL-DUFF (operator-console; to review)	that a person saw or closed the announcement showing (02330)
+taskiem_ops_announcements()	@ISRAEL-DUFF (operator-console; to review)	staff: announcements, and how many businesses and people each reached (02330)
+taskiem_ops_announcement_post(text,text,text,text,timestamp with time zone,timestamp with time zone,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: shows an announcement (02330)
+taskiem_ops_announcement_stop(uuid,text,text)	@ISRAEL-DUFF (operator-console; to review)	staff: takes an announcement down (02330)

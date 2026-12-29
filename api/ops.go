@@ -213,8 +213,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
 		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
 		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
-		s.opsSwitchRoutes(r) // the emergency switches (ops_switches.go)
-		s.opsHealthRoutes(r) // jobs, queues and backups (ops_health.go)
+		s.opsSwitchRoutes(r)       // the emergency switches (ops_switches.go)
+		s.opsAnnouncementRoutes(r) // what everyone is told in the app (announcements.go)
+		s.opsHealthRoutes(r)       // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)
 		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
 		s.opsChannelRoutes(r) // WhatsApp, texts, email and the others (ops_channels.go)
@@ -773,6 +774,7 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.stuck.again          <kind>/<tenant id>
 //	ops.price.set            <kind>/<what>/<calling code>/<first day>
 //	ops.switch.off           signup, publishing or ai
+//	ops.announcement.stop    <announcement id>
 //	ops.invoice.send         <invoice id>
 //	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
 //	ops.invoice.issuer       invoices
@@ -809,7 +811,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.note.add": true, "ops.note.remove": true,
 	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
 	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
-	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true,
+	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true, "ops.announcement.stop": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }
