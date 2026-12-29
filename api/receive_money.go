@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -174,7 +175,7 @@ func (s *Server) receiveMoneyView(ctx context.Context, tx pgx.Tx, tenant uuid.UU
 	if m.AccountNumber != nil {
 		out.Account = &receiveAccount{AccountNumber: *m.AccountNumber, BankName: deref(m.BankName), AccountName: deref(m.AccountName)}
 	}
-	out.AccountProblem = deref(m.AccountProblem)
+	out.AccountProblem = accountProblemWords(deref(m.AccountProblem))
 	if m.PayoutAccount != nil {
 		out.WithdrawTo = &withdrawTo{BankCode: deref(m.PayoutBankCode), BankName: deref(m.PayoutBankName), AccountNumber: *m.PayoutAccount, AccountName: deref(m.PayoutName)}
 	}
@@ -1193,6 +1194,31 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, status, map[string]any{"run_id": ref.ID, "workflow_id": *m.WithdrawWorkflow, "request_id": key, "created": created})
 }
 
+var (
+	// problemAside is a provider's own code and message, after ours in
+	// words: "(KYC_REQUIRED: bvn is required, request req_1)".
+	problemAside = regexp.MustCompile(`\s*\([A-Z][A-Z0-9_]+: [^)]*\)`)
+	// problemCoded is a provider's answer with no words of ours: "iswallet
+	// 422 PROVIDER_REJECTED: name not allowed, request req_1".
+	problemCoded = regexp.MustCompile(`^(?:\w+ \d{3} )?[A-Z][A-Z0-9_]+(?:: (.*?))?(?:, request \S+)?$`)
+)
+
+// accountProblemWords is why the bank gave no account number, as a person
+// reads it: never a code of the bank's.
+func accountProblemWords(problem string) string {
+	problem = strings.TrimSpace(problemAside.ReplaceAllString(problem, ""))
+	if m := problemCoded.FindStringSubmatch(problem); m != nil {
+		problem = "The bank has not given your account number yet"
+		if said := strings.TrimRight(strings.TrimSpace(m[1]), "."); said != "" {
+			problem += ". It said: " + said
+		}
+	}
+	if problem != "" && !strings.HasSuffix(problem, ".") {
+		problem += "."
+	}
+	return problem
+}
+
 // tenantTx runs fn in a transaction scoped to tenant, outside a request.
 func (s *Server) tenantTx(ctx context.Context, tenant uuid.UUID, fn func(pgx.Tx) error) error {
 	return db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, fn)
@@ -1207,7 +1233,7 @@ func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (boo
 		return false, nil
 	}
 	if !c.p.Can(PermInvoiceRead) {
-		return true, c.say(ctx, s, c.t("wa.money.denied", "org", c.tenant.Name))
+		return true, c.say(ctx, s, c.t("wa.money.spent_denied", "org", c.tenant.Name))
 	}
 	var m *receiveMoney
 	if err := s.tenantTx(ctx, c.tenant.ID, func(tx pgx.Tx) error {

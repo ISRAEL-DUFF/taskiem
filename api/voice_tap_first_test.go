@@ -87,7 +87,7 @@ func TestVoiceNoSilence(t *testing.T) {
 	g := saidRig(t, "ada@nosilence.test")
 	withPurchases(g.w.world)
 	for _, x := range []struct{ say, state, has string }{
-		{"how much profit did I make", "answered", "can't work out profit"},
+		{"how much profit did I make", "answered", "profit"},
 		{"how many people visited my page today", "answered", "can't tell you who visited"},
 		{"how much money came in yesterday", "answered", "Yesterday, ₦0 came in."},
 		{"undo that", "answered", "tap Undo"},
@@ -106,7 +106,7 @@ func TestVoiceNoSilence(t *testing.T) {
 			t.Errorf("%q: %v %q", x.say, v["state"], saidText(v))
 		}
 	}
-	if s := taskiemSays(t, g.owner, "how much profit did I make"); !strings.Contains(s, "can't work out profit") {
+	if s := taskiemSays(t, g.owner, "how much profit did I make"); !strings.Contains(s, "profit") {
 		t.Errorf("typed: %s", s)
 	}
 }

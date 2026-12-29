@@ -76,14 +76,16 @@ type Counted struct {
 // OrderPayment is a payment counted towards an order, or the undoing of
 // one (Undoes set).
 type OrderPayment struct {
-	ID         uuid.UUID  `json:"id"`
-	EntryID    uuid.UUID  `json:"entry_id"`
-	AmountKobo int64      `json:"amount_kobo"`
-	How        string     `json:"how"`
-	By         string     `json:"by"`
-	Reasons    []string   `json:"reasons"`
-	Undoes     *uuid.UUID `json:"undoes,omitempty"`
-	UndoneBy   *uuid.UUID `json:"undone_by,omitempty"`
+	ID         uuid.UUID `json:"id"`
+	EntryID    uuid.UUID `json:"entry_id"`
+	AmountKobo int64     `json:"amount_kobo"`
+	How        string    `json:"how"`
+	By         string    `json:"by"`
+	// ByName is the person who matched it, by name; set as it is shown.
+	ByName   string     `json:"by_name,omitempty"`
+	Reasons  []string   `json:"reasons"`
+	Undoes   *uuid.UUID `json:"undoes,omitempty"`
+	UndoneBy *uuid.UUID `json:"undone_by,omitempty"`
 	// Undoable is false for a payment whose order went on to be fulfilled.
 	Undoable  bool      `json:"undoable"`
 	CreatedAt time.Time `json:"created_at"`

@@ -47,7 +47,7 @@ func TestRefundsAreMoneyOut(t *testing.T) {
 		s, err = moneyreport.Summarise(ctx, tx, e.Tenant, from, to)
 		return err
 	})
-	if s.InSettled != 0 || s.OutSettled != 10000 || s.OutPending != 5000 || len(s.Channels) != 1 || s.Channels[0].Movements != 3 {
+	if s.InSettled != 0 || s.OutSettled != 10000 || s.OutPending != 5000 || len(s.Channels) != 1 || s.Channels[0].Movements != 2 {
 		t.Fatalf("summary %+v", s)
 	}
 

@@ -4959,6 +4959,21 @@
       "text": "{when} you don spend {amount}: {labels}",
       "reviewed": false
     },
+    "wa.money.profit": {
+      "text": "{when} you make {amount} profit: {in} enter, minus {costs} for stock and running cost and {fees} for fees.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"how much profit did I make this month?\" answered; {when} is wa.money.when.*, such as This month; {in} the money that counts as income, {costs} stock bought and running costs, {fees} bank and card fees"
+    },
+    "wa.money.loss": {
+      "text": "{when} you lose {amount}: {in} enter, minus {costs} for stock and running cost and {fees} for fees.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it is a loss: {amount} is how much, without a minus sign"
+    },
+    "wa.money.profit_none": {
+      "text": "{when} no money enter or comot, so no profit dey to talk.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when no money moved in the period"
+    },
     "wa.money.spent_none": {
       "text": "{when} you never spend anything.",
       "reviewed": false
@@ -7275,7 +7290,7 @@
       "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
     },
     "wa.everyday.statement": {
-      "text": "Your money for {when} dey your Money page, you fit download am as statement there: {link}",
+      "text": "Your money for {when} dey your Transactions page, you fit download am as statement there: {link}",
       "reviewed": false,
       "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
     },
@@ -7356,10 +7371,10 @@
       "text": "Last pay {amount} on {date}.",
       "reviewed": false
     },
-    "wa.cannot.profit": {
-      "text": "I never fit calculate profit or tax yet. I fit tell you wetin you sell and wetin you spend: ask *how did we do this week*, or *how much did we spend this month*.",
+    "wa.cannot.tax": {
+      "text": "I never fit calculate tax yet. I fit tell you your profit, wetin you sell and wetin you spend: ask *how much profit did we make this month*, or *how much did we spend this month*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+      "context": "Draft, not reviewed: Someone asks for their VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
     },
     "wa.cannot.visits": {
       "text": "I never fit tell you who visit your page yet. I fit show you wetin come out from am: talk *orders*, or *how did we do this week*.",

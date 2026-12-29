@@ -430,7 +430,9 @@ describe("matching money to invoices", () => {
 
   it("words where the money came from and what it was", () => {
     expect(channelWords("paystack/main")).toBe("Paystack (main)");
-    expect(channelWords("opay/shop/2")).toBe("Opay (shop/2)");
+    expect(channelWords("opay/shop/2")).toBe("OPay (shop/2)");
+    expect(channelWords("moniepoint_pos/shop")).toBe("Moniepoint POS (shop)");
+    expect(channelWords("iswallet/taskiem")).toBe("Taskiem wallet");
     expect(channelWords("upload")).toBe("Uploaded statement");
     expect(channelWords("cash")).toBe("Cash");
     expect(channelWords("moniepoint")).toBe("Moniepoint");

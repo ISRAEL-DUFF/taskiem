@@ -360,7 +360,7 @@ func TestVoiceAILeavesQuestionsToTheRules(t *testing.T) {
 	g, m := voiceAIRig(t, "ai-questions@voice.test", nil)
 	for said, want := range map[string]string{
 		"Abeg, garri wey dey shop now na how many?":   "Garri",
-		"how much profit did I make this month":       "can't work out profit",
+		"how much profit did I make this month":       "no profit to tell",
 		"how many people visited my page today":       "visited your page",
 		"Make I give you two cups of garri or three?": "What did you mean?",
 	} {

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -122,7 +124,32 @@ func (s *Server) saveExpenseCard(w http.ResponseWriter, r *http.Request) {
 	}
 	var card expenseCard
 	var entry uuid.UUID
-	err = s.tx(r, func(tx pgx.Tx) error {
+	err = s.tx(r, func(tx pgx.Tx) (err error) {
+		card, entry, err = s.saveExpenseCardTx(ctx, tx, p, cardID, in, when, func(action, target string, detail map[string]any) error {
+			return auditTx(r, tx, action, target, detail)
+		})
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, leakErr(err))
+		return
+	}
+	words := tr(s.chooseLang(ctx, p.TenantID, webAddr(p.UserID), "").Tag, "wa.money.recorded_out",
+		"amount", invoicing.Naira(card.AmountKobo), "category", whatsapp.SafeText(card.Label))
+	said := TaskiemMessage{Channel: "web", Kind: "text", Text: words, CreatedAt: time.Now().UTC()}
+	said.ID = s.keepHistory(ctx, p.TenantID, p.UserID, "web", false, "text", words, nil)
+	if said.ID == uuid.Nil {
+		said.ID = uuid.Must(uuid.NewV7())
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entry_id": entry, "card": card, "messages": []TaskiemMessage{said}})
+}
+
+// saveExpenseCardTx records the person's own card in the money log, once,
+// as Change left it, and keeps the card as saved; audit writes that a
+// label was made.
+func (s *Server) saveExpenseCardTx(ctx context.Context, tx pgx.Tx, p *Principal, cardID uuid.UUID, in expenseSaveIn, when *time.Time,
+	audit func(action, target string, detail map[string]any) error) (card expenseCard, entry uuid.UUID, err error) {
+	err = func() error {
 		var env map[string]any
 		if err := tx.QueryRow(ctx, `SELECT body FROM chat_history WHERE id = $1 AND tenant_id = $2 AND user_id = $3 AND kind = 'expense' FOR UPDATE`,
 			cardID, p.TenantID, p.UserID).Scan(&env); err != nil {
@@ -150,7 +177,7 @@ func (s *Server) saveExpenseCard(w http.ResponseWriter, r *http.Request) {
 		if when != nil {
 			card.OccurredAt = when.UTC()
 		}
-		l, err := expenseLabel(r, tx, "expense", card.LabelID, card.Label)
+		l, err := expenseLabelOf(ctx, tx, p, "expense", card.LabelID, card.Label, audit)
 		if err != nil {
 			return err
 		}
@@ -172,17 +199,76 @@ func (s *Server) saveExpenseCard(w http.ResponseWriter, r *http.Request) {
 		}
 		_, err = tx.Exec(ctx, `UPDATE chat_history SET body = $2 WHERE id = $1 AND tenant_id = $3`, cardID, sealed, p.TenantID)
 		return err
+	}()
+	return card, entry, err
+}
+
+// waExpenseCardReply takes a typed "yes" or "no" as the answer to an
+// expense card not saved yet, when that card is the last thing Taskiem
+// said to them here: yes is Save, no leaves it unrecorded. False for
+// other words, or when something else was said since.
+func (s *Server) waExpenseCardReply(ctx context.Context, c *chat, cmd string) (bool, error) {
+	yes := false
+	switch cmd {
+	case "yes", "y", "yes please", "save", "save it", "confirm", "record", "record it":
+		yes = true
+	case "no", "n":
+	default:
+		return false, nil
+	}
+	if !c.cards() {
+		return false, nil
+	}
+	var id uuid.UUID
+	var kind string
+	var env map[string]any
+	var at time.Time
+	var draft expenseCard
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT id, kind, body, created_at FROM chat_history WHERE tenant_id = $1 AND user_id = $2 AND channel = 'web' AND NOT inbound
+			ORDER BY created_at DESC, id DESC LIMIT 1`, c.tenant.ID, c.p.UserID).Scan(&id, &kind, &env, &at)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && kind != "expense" {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		v, err := openText(ctx, s.Store.PII, tx, c.tenant.ID, env)
+		if err != nil {
+			return err
+		}
+		if text, _ := v.(string); json.Unmarshal([]byte(text), &draft) != nil {
+			draft = expenseCard{}
+		}
+		return nil
+	}); err != nil {
+		return true, err
+	}
+	if draft.State != "draft" || time.Since(at) > waPendingTTL {
+		return false, nil
+	}
+	if !yes {
+		return true, c.say(ctx, s, c.t("wa.money.not_recorded"))
+	}
+	if !c.p.Can(PermInvoiceManage) {
+		return true, c.say(ctx, s, c.t("wa.money.denied", "org", c.tenant.Name))
+	}
+	var card expenseCard
+	err := chatTx(ctx, s, c, func(tx pgx.Tx) (err error) {
+		card, _, err = s.saveExpenseCardTx(ctx, tx, c.p, id, expenseSaveIn{}, nil, func(action, target string, detail map[string]any) error {
+			return auditAsTx(ctx, tx, c.p, action, target, detail)
+		})
+		return err
 	})
+	if errors.Is(err, moneylog.ErrInvalid) || errors.Is(err, spend.ErrLabel) {
+		return true, c.say(ctx, s, c.t("wa.money.refused", "reason", strings.TrimPrefix(strings.TrimPrefix(err.Error(), "moneylog: invalid entry: "), "spend: label: ")))
+	}
 	if err != nil {
-		s.fail(w, r, leakErr(err))
-		return
+		return true, err
 	}
-	words := tr(s.chooseLang(ctx, p.TenantID, webAddr(p.UserID), "").Tag, "wa.money.recorded_out",
-		"amount", invoicing.Naira(card.AmountKobo), "category", whatsapp.SafeText(card.Label))
-	said := TaskiemMessage{Channel: "web", Kind: "text", Text: words, CreatedAt: time.Now().UTC()}
-	said.ID = s.keepHistory(ctx, p.TenantID, p.UserID, "web", false, "text", words, nil)
-	if said.ID == uuid.Nil {
-		said.ID = uuid.Must(uuid.NewV7())
+	b, _ := json.Marshal(card)
+	if live := liveOf(ctx); live != nil && live.user == c.p.UserID {
+		live.add(TaskiemMessage{ID: id, Channel: "web", Kind: "expense", Text: string(b), CreatedAt: at})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"entry_id": entry, "card": card, "messages": []TaskiemMessage{said}})
+	return true, c.say(ctx, s, c.t("wa.money.recorded_out", "amount", invoicing.Naira(card.AmountKobo), "category", whatsapp.SafeText(card.Label)))
 }

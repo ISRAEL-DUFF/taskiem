@@ -54,12 +54,12 @@ export function receiptMethod(r: Pick<ReceiptCard, "method" | "method_detail">):
 }
 
 /** A receipt's facts on its card: what it was for, how it was paid, and
- * Paid in full or what is still to pay after it. */
-export function receiptFacts(r: Pick<ReceiptCard, "invoice_number" | "order_reference" | "method" | "method_detail" | "left_kobo">): string {
+ * Paid in full or what is still to pay after it; a voided one, why. */
+export function receiptFacts(r: Pick<ReceiptCard, "invoice_number" | "order_reference" | "method" | "method_detail" | "left_kobo"> & Partial<Pick<ReceiptCard, "voided" | "void_reason">>): string {
   return [
     [r.invoice_number, r.order_reference ? `order ${r.order_reference}` : ""].filter(Boolean).join(" · "),
     `Paid by ${receiptMethod(r)}`,
-    r.left_kobo > 0 ? `${naira(r.left_kobo)} still to pay` : "Paid in full",
+    r.voided ? `Voided${r.void_reason ? `: ${r.void_reason}` : ""}` : r.left_kobo > 0 ? `${naira(r.left_kobo)} still to pay` : "Paid in full",
   ]
     .filter(Boolean)
     .join(" · ");

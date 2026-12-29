@@ -5534,6 +5534,21 @@
       "reviewed": true,
       "context": "A spending question answered (\"what did I spend this month?\"); {when} is wa.money.when.*, such as This month; {labels} the biggest labels with their amounts, such as Rice and grains ₦702,000, Salaries ₦320,000, Other ₦12,000"
     },
+    "wa.money.profit": {
+      "text": "{when} you made a profit of {amount}: {in} came in, less {costs} of stock and running costs and {fees} in fees.",
+      "reviewed": true,
+      "context": "\"how much profit did I make this month?\" answered; {when} is wa.money.when.*, such as This month; {in} the money that counts as income, {costs} stock bought and running costs, {fees} bank and card fees"
+    },
+    "wa.money.loss": {
+      "text": "{when} you lost {amount}: {in} came in, less {costs} of stock and running costs and {fees} in fees.",
+      "reviewed": true,
+      "context": "The same, when it is a loss: {amount} is how much, without a minus sign"
+    },
+    "wa.money.profit_none": {
+      "text": "{when} no money came in or went out, so there is no profit to tell.",
+      "reviewed": true,
+      "context": "The same, when no money moved in the period"
+    },
     "wa.money.spent_none": {
       "text": "{when} you spent nothing.",
       "reviewed": true,
@@ -8280,7 +8295,7 @@
       "context": "Follows what the till should hold: spending does not say whether it was cash"
     },
     "wa.everyday.statement": {
-      "text": "Your money for {when} is on your Money page, where you can download it as a statement: {link}",
+      "text": "Your money for {when} is on your Transactions page, where you can download it as a statement: {link}",
       "reviewed": true,
       "context": "Someone asks for their own account statement; {when} is a month as they said it"
     },
@@ -8364,10 +8379,10 @@
       "reviewed": true,
       "context": "a customer's last payment"
     },
-    "wa.cannot.profit": {
-      "text": "I can't work out profit or tax yet. I can tell you what you sold and what you spent: ask *how did we do this week*, or *how much did we spend this month*.",
+    "wa.cannot.tax": {
+      "text": "I can't work out tax yet. I can tell you your profit, what you sold and what you spent: ask *how much profit did we make this month*, or *how much did we spend this month*.",
       "reviewed": true,
-      "context": "Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+      "context": "Someone asks for their VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
     },
     "wa.cannot.visits": {
       "text": "I can't tell you who visited your page yet. I can show you what came of it: say *orders*, or *how did we do this week*.",

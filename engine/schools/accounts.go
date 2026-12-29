@@ -87,7 +87,7 @@ type Facts struct {
 
 var railFacts = map[string]Facts{
 	"iswallet": {Requirement: "iswallet issues numbers only once the wallet has an email and, for a school's wallet, its director's BVN. Choose the wallet the numbers pay into, or create the school's wallet here. Payers see the name Taskiem gives: the school's and the child's.",
-		Fee: "No fee per account is documented; iswallet's partner takes 1.4% of each payment (at most ₦2,000), added to what the payer sends.", CreatesWallet: true},
+		Fee: "No fee per account is documented; iswallet's partner takes 1.4% of each payment (at most ₦2,000), taken out of what the payer sends.", CreatesWallet: true},
 	"paystack": {Requirement: "Paystack needs an email for each account and opens one account per email, so each student needs a guardian email no brother or sister shares. Paystack names each account \"your business name / the child's name\" itself, and only registered Nigerian businesses that have gone live can issue them (at most 1,000 unless Paystack raises it).",
 		Fee: "No fee per account is documented; Paystack takes 1% of each payment (at most ₦300).", NamesItself: true, OneAccountPerEmail: true},
 	"flutterwave": {Requirement: "Flutterwave needs a parent's BVN or NIN for each account, so its accounts are issued one at a time on each student's page, with the number typed in (Taskiem does not keep it). It also needs a guardian email.",

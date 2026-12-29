@@ -229,6 +229,10 @@ func (s *Server) moneyExportOf(w http.ResponseWriter, r *http.Request, acct *sta
 		s.fail(w, r, badFilter(err))
 		return
 	}
+	// The log's file is named as the page that saves it is.
+	if kind == "log" {
+		kind = "transactions"
+	}
 	stem := fmt.Sprintf("%s-to-%s", from.Format("2006-01-02"), to.AddDate(0, 0, -1).Format("2006-01-02"))
 	w.Header().Set("Cache-Control", "no-store")
 	if format == "pdf" {

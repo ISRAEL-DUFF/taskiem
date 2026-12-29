@@ -297,6 +297,12 @@ export function MoneyTransactions() {
           </button>
         </p>
       )}
+      {!period && !problem && (
+        <section className="card" aria-labelledby="tx-nocsv-h" data-testid="tx-no-csv">
+          <h2 id="tx-nocsv-h">Download</h2>
+          <p className="hint">A statement or a CSV file is of one period: choose one above, such as This month, or Choose dates.</p>
+        </section>
+      )}
       {period && !problem && (
         <section className="card" aria-labelledby="tx-csv-h" data-testid="tx-csv">
           <h2 id="tx-csv-h">Download</h2>

@@ -87,7 +87,7 @@ function OrderMoney({
             <div className="match-head">
               <span className="sf-price">{formatPrice(p.amount_kobo)}</span>{" "}
               <span data-testid="how-matched">
-                {howMatchedOrder(p.how, p.by)}
+                {howMatchedOrder(p.how, p.by_name)}
               </span>{" "}
               <span className="hint">{fmtTime(p.created_at)}</span>
               {undone && <span className="badge sf-status muted"> Undone</span>}

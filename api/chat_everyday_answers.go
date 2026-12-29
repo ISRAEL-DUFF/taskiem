@@ -29,12 +29,17 @@ var typedRun = regexp.MustCompile(`(?i)^run\s`)
 const evPeriod = `(?:\s+(today|yesterday|this week|last week|this month|last month))?`
 
 var (
-	soldWhatCmd  = regexp.MustCompile(`^(what sold|best sellers)` + evPeriod + `$`)
-	moneyInCmd   = regexp.MustCompile(`^money in` + evPeriod + `(?:\s+(?:by\s+)?(cash|transfer|pos))?$`)
-	soldByCmd    = regexp.MustCompile(`^what sold by ([^:]{2,60}):` + evPeriod + `$`)
-	whoSoldCmd   = regexp.MustCompile(`^who sold:` + evPeriod + `$`)
-	whoPaidCmd   = regexp.MustCompile(`^who paid` + evPeriod + `$`)
-	spentOnCmd   = regexp.MustCompile(`^spent on ([^:]{2,40}):` + evPeriod + `$`)
+	soldWhatCmd = regexp.MustCompile(`^(what sold|best sellers)` + evPeriod + `$`)
+	moneyInCmd  = regexp.MustCompile(`^money in` + evPeriod + `(?:\s+(?:by\s+)?(cash|transfer|pos))?$`)
+	soldByCmd   = regexp.MustCompile(`^what sold by ([^:]{2,60}):` + evPeriod + `$`)
+	whoSoldCmd  = regexp.MustCompile(`^who sold:` + evPeriod + `$`)
+	whoPaidCmd  = regexp.MustCompile(`^who paid` + evPeriod + `$`)
+	spentOnCmd  = regexp.MustCompile(`^spent on ([^:]{2,40}):` + evPeriod + `$`)
+	// "spent on diesel this week", no amount: a question. "today" and
+	// "yesterday" may be a spend half said, whose amount is asked.
+	spentOnAsked = regexp.MustCompile(`^spent on ([^:\d]{2,40}?) (this week|last week|this month|last month)$`)
+	profitAsked  = regexp.MustCompile(`^(?:please\s+)?(?:(?:how|what|show|tell|calculate|work out|give|wetin)\b.*\b(?:profits?|gain)|(?:my |our )?(?:profits?|gain))\b(.*)$`)
+	profitWhen   = regexp.MustCompile(`\b(today|yesterday|this week|last week|this month|last month)\b`)
 	statementCmd = regexp.MustCompile(`^my statement for(?:\s+(.{3,20}))?$`)
 	paidAllCmd   = regexp.MustCompile(`(?i)^(.{1,60}?) paid (all|half of what) they owe(?:\s+(cash|transfer))?$`)
 
@@ -185,6 +190,9 @@ func (s *Server) waEverydayAnswers(ctx context.Context, c *chat, text, cmd strin
 	if c.p == nil || c.tenant.ID == uuid.Nil || c.state != stateIdle || c.in.Reply != "" {
 		return false, nil
 	}
+	if done, err := s.waExpenseCardReply(ctx, c, cmd); done || err != nil {
+		return done, err
+	}
 	if m := soldWhatCmd.FindStringSubmatch(cmd); m != nil {
 		if !s.salesFor(c.p).any() {
 			return true, c.say(ctx, s, c.t("wa.money.spent_denied", "org", c.tenant.Name))
@@ -219,6 +227,12 @@ func (s *Server) waEverydayAnswers(ctx context.Context, c *chat, text, cmd strin
 	if m := spentOnCmd.FindStringSubmatch(cmd); m != nil {
 		return money(func() error { return s.waSpentOn(ctx, c, m[1], m[2]) })
 	}
+	if m := spentOnAsked.FindStringSubmatch(cmd); m != nil {
+		return money(func() error { return s.waSpentOn(ctx, c, m[1], m[2]) })
+	}
+	if profitAsked.MatchString(cmd) {
+		return money(func() error { return s.waProfit(ctx, c, profitWhen.FindString(cmd)) })
+	}
 	if cmd == "cash in the till" {
 		return money(func() error { return s.waTill(ctx, c) })
 	}
@@ -228,7 +242,7 @@ func (s *Server) waEverydayAnswers(ctx context.Context, c *chat, text, cmd strin
 			if when == "" {
 				when = "this month"
 			}
-			return c.say(ctx, s, c.t("wa.everyday.statement", "when", whatsapp.SafeText(voiceTitle(when)), "link", s.PublicURL+"/money"))
+			return c.say(ctx, s, c.t("wa.everyday.statement", "when", whatsapp.SafeText(voiceTitle(when)), "link", s.PublicURL+"/money/transactions"))
 		})
 	}
 	if s.Invoices != nil && s.chatAreas(ctx, c).On(areas.Money) {
@@ -419,8 +433,9 @@ func (s *Server) waMoneyIn(ctx context.Context, c *chat, period, how string) err
 	by := map[string]int64{}
 	var total int64
 	if err := s.movedIn(ctx, c, moneyreport.Filter{Direction: "in"}, period, func(m moneyreport.Movement) {
-		by[movedHow(m)] += *m.AmountKobo
-		total += *m.AmountKobo
+		in := m.CameInKobo()
+		by[movedHow(m)] += in
+		total += in
 	}); err != nil {
 		return err
 	}
@@ -458,8 +473,12 @@ func (s *Server) waWhoPaid(ctx context.Context, c *chat, period string) error {
 	var total int64
 	n := 0
 	if err := s.movedIn(ctx, c, moneyreport.Filter{Direction: "in"}, period, func(m moneyreport.Movement) {
+		in := m.CameInKobo()
+		if in <= 0 {
+			return // sales paid out, or cash handed out: nobody paid
+		}
 		n++
-		total += *m.AmountKobo
+		total += in
 		if len(lines) == 8 {
 			return
 		}
@@ -470,7 +489,7 @@ func (s *Server) waWhoPaid(ctx context.Context, c *chat, period string) error {
 		if what == "" {
 			what = c.t("wa.everyday.no_name")
 		}
-		lines = append(lines, "• "+invoicing.Naira(*m.AmountKobo)+": "+whatsapp.SafeText(what))
+		lines = append(lines, "• "+invoicing.Naira(in)+": "+whatsapp.SafeText(what))
 	}); err != nil {
 		return err
 	}
@@ -772,3 +791,27 @@ var (
 	// command's, or not known.
 	evMoneyThings = regexp.MustCompile(`(?i)\b(?:salar(?:y|ies)|wages|payroll|bills?|rent|tax(?:es)?|levy|dues|fees?|staff|workers|everybody|everyone|suppliers?|invoices?|debts?|loan|bank|school|light|water|list|these|them|him|her|it|payees?|for)\b`)
 )
+
+// waProfit answers "how much profit did I make this month?": the Money
+// page's own figure (moneyreport.Profit), and what it is made of.
+func (s *Server) waProfit(ctx context.Context, c *chat, period string) error {
+	period = periodOr(period, "this month")
+	from, to := spendingSpan(period, time.Now())
+	var sp moneyreport.Spending
+	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+		var err error
+		sp, err = moneyreport.SpendingOf(ctx, tx, c.tenant.ID, from, to)
+		return err
+	}); err != nil {
+		return err
+	}
+	p, when := sp.Profit, whenWords(c, period)
+	if p.InKobo == 0 && p.FeesKobo == 0 && p.CostsKobo == 0 {
+		return c.say(ctx, s, c.t("wa.money.profit_none", "when", when))
+	}
+	id, made := "wa.money.profit", p.ProfitKobo
+	if made < 0 {
+		id, made = "wa.money.loss", -made
+	}
+	return c.say(ctx, s, c.t(id, "when", when, "amount", invoicing.Naira(made), "in", invoicing.Naira(p.InKobo), "costs", invoicing.Naira(p.CostsKobo), "fees", invoicing.Naira(p.FeesKobo)))
+}

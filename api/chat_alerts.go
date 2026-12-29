@@ -723,9 +723,13 @@ func (s *Server) unmatchedAlerts(ctx context.Context, p *Principal) ([]chatAlert
 		if amount != nil {
 			title = "A payment of " + invoicing.Naira(*amount) + " is not matched yet"
 		}
-		line := x.When.Format("2 Jan, 15:04")
-		if x.Reference != "" {
-			line = "Reference " + x.Reference + " · " + line
+		// A statement's line has only its day.
+		line := x.When.In(lagosTZ).Format("2 Jan, 15:04")
+		if x.Kind == "statement" {
+			line = x.When.In(lagosTZ).Format("2 Jan")
+		}
+		if ref := statementRef(x.Reference); ref != "" {
+			line = "Reference " + ref + " · " + line
 		}
 		a := chatAlert{Key: "unmatched:" + x.EntryID.String(), Kind: "unmatched", At: x.When, ID: x.EntryID.String(),
 			Reference: x.Reference, Title: title, Line: line, AmountKobo: amount}

@@ -4806,6 +4806,21 @@
       "text": "{when} ẹ ná {amount}: {labels}",
       "reviewed": false
     },
+    "wa.money.profit": {
+      "text": "{when} ẹ jèrè {amount}: {in} wọlé, a yọ {costs} fún ọjà àti ìnáwó iṣẹ́ àti {fees} fún owó iṣẹ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"how much profit did I make this month?\" answered; {when} is wa.money.when.*, such as This month; {in} the money that counts as income, {costs} stock bought and running costs, {fees} bank and card fees"
+    },
+    "wa.money.loss": {
+      "text": "{when} ẹ pàdánù {amount}: {in} wọlé, a yọ {costs} fún ọjà àti ìnáwó iṣẹ́ àti {fees} fún owó iṣẹ́ kúrò.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it is a loss: {amount} is how much, without a minus sign"
+    },
+    "wa.money.profit_none": {
+      "text": "{when} kò sí owó tó wọlé tàbí tó jáde, nítorí náà kò sí èrè láti sọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when no money moved in the period"
+    },
     "wa.money.spent_none": {
       "text": "{when} ẹ kò ná nǹkankan.",
       "reviewed": false
@@ -7067,7 +7082,7 @@
       "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
     },
     "wa.everyday.statement": {
-      "text": "Owó rẹ fún {when} wà ní ojú ìwé Money rẹ, níbi tí o ti lè gbà á sílẹ̀ bíi statement: {link}",
+      "text": "Owó rẹ fún {when} wà ní ojú ìwé Transactions rẹ, níbi tí o ti lè gbà á sílẹ̀ bíi statement: {link}",
       "reviewed": false,
       "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
     },
@@ -7147,10 +7162,10 @@
       "text": "Ìsanwó tó kẹ́yìn: {amount} ní {date}.",
       "reviewed": false
     },
-    "wa.cannot.profit": {
-      "text": "Mi ò tíì lè ṣírò èrè tàbí owó orí. Mo lè sọ ohun tí o tà àti ohun tí o ná fún ọ: béèrè *how did we do this week*, tàbí *how much did we spend this month*.",
+    "wa.cannot.tax": {
+      "text": "Mi ò tíì lè ṣírò owó orí. Mo lè sọ èrè rẹ, ohun tí o tà àti ohun tí o ná fún ọ: béèrè *how much profit did we make this month*, tàbí *how much did we spend this month*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+      "context": "Draft, not reviewed: Someone asks for their VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
     },
     "wa.cannot.visits": {
       "text": "Mi ò tíì lè sọ àwọn tó wá sí ojú ìwé rẹ. Mo lè fi ohun tó tìdí rẹ̀ jáde hàn ọ́: sọ *orders*, tàbí *how did we do this week*.",

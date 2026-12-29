@@ -26,7 +26,7 @@ import {
   type CustomerMessage,
 } from "../lib/customerchat";
 import { getDraft, setDraft } from "../lib/drafts";
-import { clock, listTime } from "../lib/linkchat";
+import { clock, listTime, paperPDF } from "../lib/linkchat";
 import { useAutoGrow } from "../lib/useAutoGrow";
 import { useThread } from "../lib/useThread";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
@@ -71,6 +71,26 @@ function cardLink(card: AppCard): string | null {
   if (card.type === "invoice") return `/invoices/${encodeURIComponent(card.reference)}`;
   if (card.type === "order" || card.type === "pay" || card.type === "delivery" || card.type === "booking") return `/storefront/orders/${encodeURIComponent(card.reference)}`;
   return null;
+}
+
+/** A receipt's or credit note's own buttons: its page, and its PDF. */
+function PaperActions({ card }: { card: AppCard }) {
+  const paper = card.receipt ?? card.credit;
+  if (!paper) return null;
+  const named = <span className="sr-only"> {card.reference ?? paper.number}</span>;
+  return (
+    <>
+      {paper.link && (
+        <a className="tk-btn soft" href={paper.link} target="_blank" rel="noopener noreferrer">
+          {card.receipt ? "View receipt" : "View credit note"}
+          {named}
+        </a>
+      )}
+      <a className="tk-btn soft" href={paperPDF(card, true, "")} target="_blank" rel="noopener noreferrer">
+        Download PDF{named}
+      </a>
+    </>
+  );
 }
 
 /** The Customers section of the chat list: one row per customer's thread
@@ -868,7 +888,9 @@ export function CustomerPane({
                 mine={m.mine}
                 saveTo="business"
                 actions={
-                  cardLink(m.card) ? (
+                  m.card.receipt || m.card.credit ? (
+                    <PaperActions card={m.card} />
+                  ) : cardLink(m.card) ? (
                     <Link className="tk-btn soft" to={cardLink(m.card) ?? "/"}>
                       Open<span className="sr-only"> {m.card.title}</span>
                     </Link>

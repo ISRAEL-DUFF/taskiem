@@ -819,6 +819,10 @@ const KIND_WORDS: Record<string, string> = {
 /** A money log entry's kind in words. */
 export const kindWords = (kind: string) => KIND_WORDS[kind] ?? kind.replaceAll("_", " ");
 
+/** Payment services whose name is not their word with a capital. */
+const RAIL_NAMES: Record<string, string> = { moniepoint_pos: "Moniepoint POS", opay: "OPay", opay_pos: "OPay POS", palmpay: "PalmPay", iswallet: "iswallet" };
+const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 /** Where the money came: "paystack/main" is "Paystack (main)"; "upload" an uploaded statement. */
 export function channelWords(channel: string): string {
   if (channel === "upload") return "Uploaded statement";
@@ -829,7 +833,8 @@ export function channelWords(channel: string): string {
   const i = channel.indexOf("/");
   const rail = i < 0 ? channel : channel.slice(0, i);
   const name = i < 0 ? "" : channel.slice(i + 1);
-  const r = rail ? rail.charAt(0).toUpperCase() + rail.slice(1) : channel;
+  if (channel === "iswallet/taskiem") return "Taskiem wallet";
+  const r = RAIL_NAMES[rail] ?? sentence((rail || channel).replaceAll("_", " "));
   return name ? `${r} (${name})` : r;
 }
 
@@ -1114,6 +1119,8 @@ export interface OrderPayment {
   amount_kobo: number;
   how: string;
   by: string;
+  /** Who matched it, by name; never show `by`, an id. */
+  by_name?: string;
   reasons: string[] | null;
   undoes?: string;
   undone_by?: string;

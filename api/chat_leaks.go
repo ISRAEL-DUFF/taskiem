@@ -48,6 +48,9 @@ type leakCard struct {
 	Title      string    `json:"title,omitempty"`
 	AmountKobo int64     `json:"amount_kobo"`
 	Detail     string    `json:"detail,omitempty"`
+	// EntryID is the money it is about: what an unmatched payment was is
+	// asked at Not a leak.
+	EntryID *uuid.UUID `json:"entry_id,omitempty"`
 	// The leak now: open, recovered, written_off, not_a_leak or resolved.
 	Status        string     `json:"status,omitempty"`
 	RecoveredKobo *int64     `json:"recovered_kobo,omitempty"`
@@ -100,7 +103,7 @@ func leakTitle(kind string, kobo int64) string {
 }
 
 func cardOfLeak(l leaks.Leak) leakCard {
-	return leakCard{LeakID: l.ID, Kind: l.Kind, Title: leakTitle(l.Kind, l.AmountKobo), AmountKobo: l.AmountKobo, Detail: l.Detail, Status: l.Status,
+	return leakCard{LeakID: l.ID, Kind: l.Kind, Title: leakTitle(l.Kind, l.AmountKobo), AmountKobo: l.AmountKobo, Detail: l.Detail, EntryID: l.EntryID, Status: l.Status,
 		RecoveredKobo: l.RecoveredKobo, AssignedTo: l.AssignedTo, ClosedAt: l.ClosedAt, ClosedBy: l.ClosedBy}
 }
 

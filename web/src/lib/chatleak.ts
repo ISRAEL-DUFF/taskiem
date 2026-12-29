@@ -15,6 +15,8 @@ export interface LeakCard {
   title?: string;
   amount_kobo: number;
   detail?: string;
+  /** The money it is about: at Not a leak, what an unmatched payment was is asked. */
+  entry_id?: string;
   status?: string;
   recovered_kobo?: number;
   assigned_to?: string;
@@ -36,6 +38,10 @@ export function parseLeak(text: string): LeakCard | undefined {
     return undefined;
   }
 }
+
+/** Whether Not a leak asks what the money was: money that came in with no
+ * invoice (as Money's leak screen does). */
+export const asksWhat = (c: LeakCard) => c.kind === "unmatched" && !!c.entry_id;
 
 /** How long a close can be undone. */
 export const UNDO_MS = 24 * 3600_000;

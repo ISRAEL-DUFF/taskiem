@@ -72,6 +72,34 @@ func TestEverydayWordsTyped(t *testing.T) {
 	}
 }
 
+// Questions about the money: profit as Money shows it, spending on one
+// thing with no "how much", tax, and where the statement is.
+func TestEverydayMoneyAsked(t *testing.T) {
+	g := saidRig(t, "ada@asked.test")
+	o := g.owner
+	has := func(say string, want ...string) {
+		t.Helper()
+		got := taskiemSays(t, o, say)
+		for _, x := range want {
+			if !strings.Contains(got, x) {
+				t.Errorf("%q: no %q in %q", say, x, got)
+			}
+		}
+	}
+	o.must(201, "POST", "/v1/money/entries", map[string]any{"kind": "expense", "amount_kobo": 500000, "description": "fuel"}, "Idempotency-Key", "f1")
+	o.must(201, "POST", "/v1/money/entries", map[string]any{"kind": "cash", "direction": "in", "amount_kobo": 4500000, "description": "sales"}, "Idempotency-Key", "c1")
+	has("spent on fuel this week", "This week you spent ₦5,000 on fuel. Payments: 1.")
+	has("how much profit did we make this month", "This month you made a profit of ₦40,000: ₦45,000 came in, less ₦5,000", "₦0 in fees")
+	has("my profit last month", "Last month no money came in or went out")
+	has("how much tax should I pay", "can't work out tax yet")
+	has("my statement for this month", "Transactions page", "/money/transactions")
+
+	o.must(201, "PUT", "/v1/roles/packer", map[string]any{"permissions": []string{"payroll.prepare"}})
+	if got := taskiemSays(t, addMember(t, g.w.world, o, "vic", "packer"), "how much profit did we make"); strings.Contains(got, "₦") {
+		t.Errorf("profit told to one who may not see money: %q", got)
+	}
+}
+
 // Sold, some of it paid at once and the rest owed: the debt is the rest,
 // the cash is in, and Undo takes all of it back.
 func TestEverydayPartPaidSale(t *testing.T) {

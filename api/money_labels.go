@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -177,6 +178,14 @@ func (s *Server) mergeLabel(w http.ResponseWriter, r *http.Request) {
 // kept, when it was merged) or by name (found or made): its id and name
 // go on the entry. Cash takes no label.
 func expenseLabel(r *http.Request, tx pgx.Tx, kind string, id *uuid.UUID, name string) (*spend.Label, error) {
+	return expenseLabelOf(r.Context(), tx, principalFrom(r.Context()), kind, id, name, func(action, target string, detail map[string]any) error {
+		return auditTx(r, tx, action, target, detail)
+	})
+}
+
+// expenseLabelOf is expenseLabel outside a request; audit writes that a
+// label was made.
+func expenseLabelOf(ctx context.Context, tx pgx.Tx, p *Principal, kind string, id *uuid.UUID, name string, audit func(action, target string, detail map[string]any) error) (*spend.Label, error) {
 	name = strings.TrimSpace(name)
 	if id == nil && name == "" {
 		return nil, nil
@@ -184,20 +193,19 @@ func expenseLabel(r *http.Request, tx pgx.Tx, kind string, id *uuid.UUID, name s
 	if kind != "expense" {
 		return nil, fmt.Errorf("%w: only an expense takes a label", errBadRequest)
 	}
-	p := principalFrom(r.Context())
 	if id != nil {
-		l, err := spend.KeptTx(r.Context(), tx, p.TenantID, *id)
+		l, err := spend.KeptTx(ctx, tx, p.TenantID, *id)
 		if errors.Is(err, spend.ErrNoLabel) {
 			return nil, fmt.Errorf("%w: no such label", errBadRequest)
 		}
 		return &l, err
 	}
-	l, made, err := spend.FindOrMakeTx(r.Context(), tx, p.TenantID, name, p.Actor())
+	l, made, err := spend.FindOrMakeTx(ctx, tx, p.TenantID, name, p.Actor())
 	if err != nil {
 		return nil, labelErr(err)
 	}
 	if made {
-		if err := auditTx(r, tx, "money.label.made", l.Name, map[string]any{"label_id": l.ID}); err != nil {
+		if err := audit("money.label.made", l.Name, map[string]any{"label_id": l.ID}); err != nil {
 			return nil, err
 		}
 	}

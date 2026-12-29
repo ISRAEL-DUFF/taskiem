@@ -15,6 +15,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/dispatch"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -236,8 +237,17 @@ func (s *Server) getStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 		} else if on != nil {
 			o.OnIt = on
 		}
-		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil || !reveal {
+		if pays, err = storefront.PaymentsOf(r.Context(), tx, principalFrom(r.Context()).TenantID, o.ID); err != nil {
 			return err
+		}
+		// Who matched each, by name, never their id.
+		for i := range pays {
+			if pays[i].By != "" && pays[i].How != "exact" {
+				pays[i].ByName = matching.ActorName(r.Context(), tx, principalFrom(r.Context()).TenantID, pays[i].By)
+			}
+		}
+		if !reveal {
+			return nil
 		}
 		return auditTx(r, tx, "pii.reveal", "storefront_order:"+ref, nil)
 	})

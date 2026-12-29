@@ -7,7 +7,9 @@ import { Icon } from "../icons";
 import { KitField, Sheet } from "../kit";
 import { koboInput, naira, toKobo } from "../lib/invoices";
 import { leakKindWords, leakPath, leakStatus, NOTE_LIMIT, type MoneyLeak } from "../lib/money";
-import { canUndo, cardFromLeak, closedWords, leakKicker, leakLine, leakOutcome, moreLine, moreTitle, parseLeak, type LeakCard } from "../lib/chatleak";
+import { asksWhat, canUndo, cardFromLeak, closedWords, leakKicker, leakLine, leakOutcome, moreLine, moreTitle, parseLeak, type LeakCard } from "../lib/chatleak";
+import { explainProblem, explainRequest, newExplainForm, type ExplainBody, type ExplainForm } from "../lib/moneyIn";
+import { ReasonPicker, useReasons } from "./MoneyIn";
 import { toast } from "../toast";
 import { ErrorBox, useAction } from "../ui";
 import { VoiceTextarea } from "../voiceType";
@@ -55,7 +57,7 @@ function LeakChatCard({ card, text }: { card: LeakCard; text: string }) {
   const { can, me } = useAuth();
   const myId = me?.user?.id;
   const [now, setNow] = useState(card);
-  const [sheet, setSheet] = useState<{ kind: "recovered" | "assign"; from: DOMRect }>();
+  const [sheet, setSheet] = useState<{ kind: "recovered" | "assign" | "what"; from: DOMRect }>();
   const act = useAction();
   const ref = useRef<HTMLElement>(null);
   // The chat read again: the leak as it stands (closed on Money, perhaps).
@@ -71,9 +73,9 @@ function LeakChatCard({ card, text }: { card: LeakCard; text: string }) {
   const named = <span className="sr-only">: {title}</span>;
   const from = () => ref.current?.getBoundingClientRect() ?? new DOMRect();
 
-  const close = (status: "recovered" | "written_off" | "not_a_leak", recovered?: number, note?: string) =>
+  const close = (status: "recovered" | "written_off" | "not_a_leak", recovered?: number, note?: string, explain?: ExplainBody) =>
     act.run(async () => {
-      const l = await post<MoneyLeak>(leakPath(id, "close"), { status, ...(recovered ? { recovered_kobo: recovered } : {}), ...(note ? { note } : {}) });
+      const l = await post<MoneyLeak>(leakPath(id, "close"), { status, ...(recovered ? { recovered_kobo: recovered } : {}), ...(note ? { note } : {}), ...(explain ? { explain } : {}) });
       setNow((c) => cardFromLeak(c, l));
       setSheet(undefined);
       toast(status === "recovered" ? `${kind} closed: recovered ${naira(recovered ?? 0)}.` : `${kind} closed as ${leakStatus(status).label.toLowerCase()}.`);
@@ -136,7 +138,7 @@ function LeakChatCard({ card, text }: { card: LeakCard; text: string }) {
             <button type="button" className="tk-alert-soft" disabled={act.busy} onClick={() => void close("written_off")}>
               Written off{named}
             </button>
-            <button type="button" className="tk-alert-soft" disabled={act.busy} onClick={() => void close("not_a_leak")}>
+            <button type="button" className="tk-alert-soft" disabled={act.busy} onClick={() => (asksWhat(now) ? setSheet({ kind: "what", from: from() }) : void close("not_a_leak"))}>
               Not a leak{named}
             </button>
           </span>
@@ -148,6 +150,11 @@ function LeakChatCard({ card, text }: { card: LeakCard; text: string }) {
       {sheet?.kind === "recovered" &&
         createPortal(
           <RecoveredSheet card={now} from={sheet.from} busy={act.busy} onClose={() => setSheet(undefined)} onClose2={(kobo, note) => void close("recovered", kobo, note)} />,
+          document.body,
+        )}
+      {sheet?.kind === "what" &&
+        createPortal(
+          <WhatSheet card={now} from={sheet.from} busy={act.busy} error={act.error} onClose={() => setSheet(undefined)} onDone={(explain) => void close("not_a_leak", undefined, undefined, explain)} />,
           document.body,
         )}
       {sheet?.kind === "assign" &&
@@ -181,7 +188,9 @@ function RecoveredSheet({
         ? "How much came back is a number of naira, such as 150 or 150.50."
         : note.trim().length > NOTE_LIMIT
           ? `The note is at most ${NOTE_LIMIT} characters.`
-          : undefined;
+          : kobo > card.amount_kobo
+            ? `The leak is ${naira(card.amount_kobo)}: no more than that came back.`
+            : undefined;
   return (
     <Sheet title="Recovered" from={from} onClose={onClose} testid="leak-recovered-sheet" sub={`${naira(card.amount_kobo)} · ${leakKindWords(card.kind ?? "")}`}>
       <div className="tk-form-body">
@@ -204,6 +213,54 @@ function RecoveredSheet({
             setTried(true);
             if (problem || kobo === undefined) return;
             onClose2(kobo, note.trim());
+          }}
+        >
+          Close the leak
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Not a leak, on money that came in: what the money was, as Money's leak
+ * screen asks; "I don't know yet" leaves it in To match. */
+function WhatSheet({ card, from, busy, error, onClose, onDone }: { card: LeakCard; from: DOMRect; busy: boolean; error?: unknown; onClose: () => void; onDone: (explain?: ExplainBody) => void }) {
+  const reasons = useReasons(card.entry_id);
+  const [form, setForm] = useState<ExplainForm>(() => newExplainForm(0));
+  const [unknown, setUnknown] = useState(false);
+  const [tried, setTried] = useState(false);
+  const problem = unknown ? "" : explainProblem(form, 0, false).replace("Choose what the money was.", "Say what the money was, or choose I don't know yet.");
+  return (
+    <Sheet title="Not a leak" from={from} onClose={onClose} testid="leak-what-sheet" sub={`${naira(card.amount_kobo)} · ${leakKindWords(card.kind ?? "")}`}>
+      <div className="tk-form-body">
+        <ErrorBox error={reasons.error ?? error} />
+        <ReasonPicker
+          reasons={reasons.data}
+          form={form}
+          legend="What was the money?"
+          onChange={(f) => {
+            setUnknown(false);
+            setForm(f);
+          }}
+          unknown={{ checked: unknown, onPick: () => setUnknown(true) }}
+        />
+        {tried && problem && (
+          <p className="field-error" role="alert">
+            {problem}
+          </p>
+        )}
+      </div>
+      <div className="tk-sheet-foot tk-foot-two">
+        <button type="button" className="tk-btn ghost" disabled={busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="tk-cta"
+          disabled={busy}
+          onClick={() => {
+            setTried(true);
+            if (!problem) onDone(unknown ? undefined : explainRequest(form, 0, false));
           }}
         >
           Close the leak

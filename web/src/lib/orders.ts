@@ -147,6 +147,9 @@ export interface Order {
   customer: Customer;
   basket: OrderLine[] | null;
   total_kobo: number;
+  /** What is paid towards it so far, and what was added to its total (a late fee). */
+  paid_kobo?: number;
+  extra_kobo?: number;
   fulfilment?: string;
   /** The delivery area the customer chose, and its fee (part of the total). */
   zone?: string;
@@ -683,7 +686,7 @@ export function priceChangeLine(pc: PriceChange | null | undefined): string {
 /** How the customer pays, and whether they have. */
 export function paymentSummary(
   o: Pick<Order, "payment" | "paid_at" | "kind"> &
-    Partial<Pick<Order, "deposit_kobo" | "paid_by" | "trade_pay">>,
+    Partial<Pick<Order, "deposit_kobo" | "paid_by" | "trade_pay" | "paid_kobo" | "total_kobo" | "extra_kobo">>,
 ): string {
   if (o.trade_pay)
     return o.trade_pay === "to_pay" ? "Pays before you prepare it · not paid" : o.trade_pay === "refunded" ? "Paid, and refunded" : "Pays before you prepare it · paid";
@@ -696,14 +699,22 @@ export function paymentSummary(
       : "";
     return `${when}${deposit} · ${o.paid_at ? "paid" : "not paid"}`;
   }
-  if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : "not paid"}`;
+  if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : partPaid(o) || "not paid"}`;
   if (!isShopOrder(o.kind) || o.payment === "none") {
-    if (!o.paid_at) return "No online payment";
+    if (!o.paid_at) return partPaid(o) || "No online payment";
     return o.paid_by === "cash" ? "Paid in cash" : "Paid";
   }
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
-  return `${when} · ${o.paid_at ? "paid" : "not paid"}`;
+  return `${when} · ${o.paid_at ? "paid" : partPaid(o) || "not paid"}`;
+}
+
+/** An order paid in part: "₦5,000 paid, ₦2,500 still to pay"; "" when
+ * nothing is paid yet, or all of it is. */
+export function partPaid(o: Partial<Pick<Order, "paid_kobo" | "total_kobo" | "extra_kobo">>): string {
+  const paid = o.paid_kobo ?? 0;
+  const left = (o.total_kobo ?? 0) + (o.extra_kobo ?? 0) - paid;
+  return paid > 0 && left > 0 ? `${formatPrice(paid)} paid, ${formatPrice(left)} still to pay` : "";
 }
 
 /** What is owed back on an order whose refund is due. */

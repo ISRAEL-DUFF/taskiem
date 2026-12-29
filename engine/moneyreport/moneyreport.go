@@ -386,7 +386,9 @@ func Summarise(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 			c = &Channel{Channel: channel}
 			by[channel] = c
 		}
-		c.Movements++
+		if status != "failed" {
+			c.Movements++ // one that failed moved nothing
+		}
 		switch {
 		case dir == "in" && status == "settled":
 			c.InSettled += amount

@@ -37,7 +37,7 @@ func TestMoneyReportsAPI(t *testing.T) {
 	viewer.must(404, "GET", "/v1/money/exports/everything", nil)
 
 	status, hdr, body := viewer.rawGet(t, "/v1/money/exports/log")
-	if status != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") || !strings.Contains(hdr.Get("Content-Disposition"), "log-") {
+	if status != 200 || !strings.HasPrefix(hdr.Get("Content-Type"), "text/csv") || !strings.Contains(hdr.Get("Content-Disposition"), "transactions-") {
 		t.Fatalf("log export %d %v", status, hdr)
 	}
 	recs, err := csv.NewReader(strings.NewReader(body)).ReadAll()

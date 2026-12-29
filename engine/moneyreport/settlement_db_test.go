@@ -108,6 +108,18 @@ func TestPosWeekCountedOnce(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		// Each movement's own part adds up to the same (the chat's figure).
+		var cameIn int64
+		rows, _, err := moneyreport.Movements(ctx, tx, e.Tenant, moneyreport.Filter{Direction: "in"}, nil, 200)
+		if err != nil {
+			return err
+		}
+		for _, m := range rows {
+			cameIn += m.CameInKobo()
+		}
+		if cameIn != s.InSettled {
+			t.Errorf("movements came to %d, the summary %d", cameIn, s.InSettled)
+		}
 		if tot.InSettled != s.InSettled || tot.PayoutsKobo != 11940000 || tot.WithdrawnKobo != 2000000 {
 			t.Errorf("transactions: %+v", tot)
 		}

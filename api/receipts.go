@@ -377,6 +377,11 @@ func (s *Server) tellReceipt(ctx context.Context, tenant uuid.UUID, r receipts.R
 			Note: methodLine(p.l, "seller", p.payer, r.Method, r.AmountKobo), Receipt: card}
 		buyer := seller
 		buyer.Note = methodLine(p.l, "buyer", p.payer, r.Method, r.AmountKobo)
+		if voiding {
+			// Why it was voided, never that it was paid.
+			seller.Note = tr(p.l, "receipt.voided", "number", r.Number, "reason", voidReason(p.l, r.VoidReason))
+			buyer.Note = seller.Note
+		}
 		s.postCardsPair(ctx, p.link, pair, cardSide{tenant: tenant, mine: true, card: seller}, cardSide{tenant: p.buyer, mine: false, card: buyer})
 	}
 	// The person's app conversation.

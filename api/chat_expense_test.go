@@ -127,6 +127,34 @@ func TestExpenseCardInTaskiemChat(t *testing.T) {
 	}
 	owner.must(404, "POST", "/v1/taskiem-chat/expenses/"+said["id"].(string)+"/save", map[string]any{})
 
+	// A typed yes saves the card, when it is the last thing said; once
+	// something else was said, or the card is saved, it does not.
+	before := entries()
+	got = owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "spent 3,000 on fuel"})["messages"].([]any)
+	third := got[len(got)-1].(map[string]any)
+	got = owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "Yes"})["messages"].([]any)
+	if last := got[len(got)-1].(map[string]any); last["text"] != "Recorded. ₦3,000 out, Fuel." || entries() != before+1 {
+		t.Fatalf("typed yes: %v, %d entries", got, entries())
+	}
+	shown := false
+	for _, m := range got {
+		if m := m.(map[string]any); m["id"] == third["id"] {
+			shown = expenseCardOf(t, m)["state"] == "saved"
+		}
+	}
+	if !shown {
+		t.Fatalf("the card is not shown saved: %v", got)
+	}
+	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "yes"})
+	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "spent 4,000 on fuel"})
+	if got = owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "no"})["messages"].([]any); !strings.Contains(got[len(got)-1].(map[string]any)["text"].(string), "ot recorded") {
+		t.Fatalf("typed no: %v", got)
+	}
+	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "yes"})
+	if n := entries(); n != before+1 {
+		t.Fatalf("entries after a no: %d, want %d", n, before+1)
+	}
+
 	// WhatsApp keeps the Yes/No question.
 	const on = "+2348010000041"
 	w.bind(t, owner, on)

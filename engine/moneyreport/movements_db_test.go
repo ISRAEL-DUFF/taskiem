@@ -2,6 +2,7 @@ package moneyreport_test
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -247,4 +248,25 @@ func TestMovements(t *testing.T) {
 	if ok {
 		t.Error("an entry that is not there was found")
 	}
+
+	// Two transfers into one account number: each has its own number.
+	for _, id := range []string{"C-1", "C-2"} {
+		k := int64(100)
+		if _, _, err := log.Record(ctx, e.Tenant, moneylog.Entry{Direction: "in", Kind: "account_credit", Status: "settled", Channel: "iswallet/taskiem", Reference: "acct-1",
+			Credit: id, AmountKobo: &k, Source: "event", Event: "virtual_account.credited"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in(func(tx pgx.Tx) error {
+		for q, want := range map[string]int{"C-1": 1, "acct-1": 2} {
+			l, _, err := moneyreport.Movements(ctx, tx, e.Tenant, moneyreport.Filter{Search: q}, nil, 10)
+			if err != nil {
+				return err
+			}
+			if len(l) != want || !strings.HasPrefix(l[0].Reference, "C-") {
+				t.Errorf("%s: %+v", q, l)
+			}
+		}
+		return nil
+	})
 }

@@ -4806,6 +4806,21 @@
       "text": "{when} kun kashe {amount}: {labels}",
       "reviewed": false
     },
+    "wa.money.profit": {
+      "text": "{when} kun ci riba {amount}: {in} ya shigo, an cire {costs} na kaya da kuɗin gudanarwa da {fees} na caji.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"how much profit did I make this month?\" answered; {when} is wa.money.when.*, such as This month; {in} the money that counts as income, {costs} stock bought and running costs, {fees} bank and card fees"
+    },
+    "wa.money.loss": {
+      "text": "{when} kun yi asarar {amount}: {in} ya shigo, an cire {costs} na kaya da kuɗin gudanarwa da {fees} na caji.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it is a loss: {amount} is how much, without a minus sign"
+    },
+    "wa.money.profit_none": {
+      "text": "{when} babu kuɗin da ya shigo ko ya fita, don haka babu ribar da za a faɗa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when no money moved in the period"
+    },
     "wa.money.spent_none": {
       "text": "{when} ba ku kashe komai ba.",
       "reviewed": false
@@ -7066,7 +7081,7 @@
       "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
     },
     "wa.everyday.statement": {
-      "text": "Kuɗinka na {when} yana shafin Money ɗinka, inda za ka iya sauke shi a matsayin statement: {link}",
+      "text": "Kuɗinka na {when} yana shafin Transactions ɗinka, inda za ka iya sauke shi a matsayin statement: {link}",
       "reviewed": false,
       "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
     },
@@ -7146,10 +7161,10 @@
       "text": "Biyan ƙarshe {amount} a ranar {date}.",
       "reviewed": false
     },
-    "wa.cannot.profit": {
-      "text": "Ban iya lissafin riba ko haraji ba tukuna. Zan iya gaya maka abin da ka sayar da abin da ka kashe: tambaya *how did we do this week*, ko *how much did we spend this month*.",
+    "wa.cannot.tax": {
+      "text": "Ban iya lissafin haraji ba tukuna. Zan iya gaya maka ribarka, abin da ka sayar da abin da ka kashe: tambaya *how much profit did we make this month*, ko *how much did we spend this month*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+      "context": "Draft, not reviewed: Someone asks for their VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
     },
     "wa.cannot.visits": {
       "text": "Ban iya gaya maka waɗanda suka ziyarci shafinka ba tukuna. Zan iya nuna maka abin da ya biyo baya: ka ce *orders*, ko *how did we do this week*.",

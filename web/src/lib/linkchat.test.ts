@@ -106,6 +106,7 @@ describe("a receipt's line and how it was paid (§6.7)", () => {
     const r = { invoice_number: "INV-0008", order_reference: "P-F8N6E3", method: "transfer", method_detail: "Wema Bank", left_kobo: 0 };
     expect(receiptFacts(r)).toBe("INV-0008 · order P-F8N6E3 · Paid by Bank transfer, Wema Bank · Paid in full");
     expect(receiptFacts({ ...r, order_reference: undefined, left_kobo: 60000 })).toBe("INV-0008 · Paid by Bank transfer, Wema Bank · ₦600 still to pay");
+    expect(receiptFacts({ ...r, voided: true, void_reason: "the match was undone" })).toBe("INV-0008 · order P-F8N6E3 · Paid by Bank transfer, Wema Bank · Voided: the match was undone");
   });
   it("gives the PDF to both sides: the seller's own, the buyer's through the link", async () => {
     const { paperPDF } = await import("./linkchat");

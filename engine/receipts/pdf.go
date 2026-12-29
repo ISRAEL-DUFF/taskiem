@@ -225,8 +225,13 @@ func foot(d *pdf.Doc, link, what, name string, now time.Time) {
 		if code, err := qr.Encode(link, qr.M); err == nil {
 			d.QR(right-96, qy, 96, code.Size, code.Black)
 		}
+		// Nothing voids a credit note.
+		answers := "Valid or Voided"
+		if what == "credit note" {
+			answers = "Valid"
+		}
 		for i, l := range d.Wrap("Check this "+what+" at "+strings.TrimPrefix(strings.TrimPrefix(link, "https://"), "http://")+
-			". It answers Valid or Voided, the business, the amount and the date.", 8.5, false, right-left-110) {
+			". It answers "+answers+", the business, the amount and the date.", 8.5, false, right-left-110) {
 			d.Text(left, qy+14+float64(i)*11, 8.5, l, false)
 		}
 	}

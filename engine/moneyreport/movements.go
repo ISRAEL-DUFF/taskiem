@@ -117,7 +117,24 @@ type Movement struct {
 	// Statuses is how many entries the movement has (a payout pending,
 	// then settled, is two).
 	Statuses int `json:"statuses"`
+	// PayoutKobo is what of money in was a payout of sales counted before.
+	PayoutKobo int64 `json:"-"`
 }
+
+// CameInKobo is what of the movement counts as money in, as the summary
+// and the totals count it: settled naira, not a payout of sales already
+// counted, nor cash a customer withdrew at a terminal.
+func (m Movement) CameInKobo() int64 {
+	if m.Direction != "in" || m.Status != "settled" || m.Currency != "" || m.AmountKobo == nil {
+		return 0
+	}
+	return cameIn(m.Kind, *m.AmountKobo, m.PayoutKobo)
+}
+
+// shownRef is the reference that tells a movement (m, its first entry f)
+// apart: money paid into an account number that takes many has the rail's
+// own number for the one transfer, the account's being the same on each.
+const shownRef = `COALESCE(NULLIF(f.credit_id, ''), m.reference)`
 
 // Totals sums up the movements a filter finds: settled and pending money
 // in and out and the fees, naira only, as the Money page's summary does;
@@ -238,7 +255,8 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	  FROM money_entries e WHERE e.tenant_id = $1
 	 ORDER BY COALESCE(e.corrects, e.id), e.recorded_at DESC, e.id DESC
 ), base AS (
-	SELECT m.movement, m.kind, m.direction, m.status, m.channel, m.reference, m.currency,
+	SELECT m.movement, m.kind, m.direction, m.status, m.channel, m.currency,
+	       ` + shownRef + ` AS reference, m.reference AS account_ref,
 	       COALESCE(m.amount_kobo, f.amount_kobo) AS amount, COALESCE(m.fee_kobo, f.fee_kobo) AS fee,
 	       COALESCE(f.occurred_at, f.recorded_at) AS at,
 	       ` + f.Payees.feeWords("m", "COALESCE(m.description, f.description, '')") + ` AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
@@ -337,7 +355,7 @@ func later(f Filter, args []any) (string, []any, error) {
 		like := "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(q) + "%"
 		p := arg(like)
 		or := []string{"r.description ILIKE " + p, "r.vendor ILIKE " + p, "r.category ILIKE " + p, "r.note ILIKE " + p,
-			"r.reference ILIKE " + p, "r.channel ILIKE " + p, "r.towards ILIKE " + p, "r.what_it_was ILIKE " + p}
+			"r.reference ILIKE " + p, "r.account_ref ILIKE " + p, "r.channel ILIKE " + p, "r.towards ILIKE " + p, "r.what_it_was ILIKE " + p}
 		k, isAmount := ParseAmount(q)
 		if isAmount {
 			or = append(or, "r.amount = "+arg(k))
@@ -390,7 +408,7 @@ func Movements(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter, after
 	}
 	rows, err := tx.Query(ctx, with+`
 SELECT r.pick, r.movement, r.kind, r.direction, r.amount, r.fee, r.status, r.channel, r.reference, r.at, r.description, r.vendor, r.category,
-       r.left_kobo, r.towards, r.to_match, r.what_it_was, CASE WHEN r.currency <> 'NGN' THEN r.currency ELSE '' END, r.statuses, `+payee+`
+       r.left_kobo, r.towards, r.to_match, r.what_it_was, CASE WHEN r.currency <> 'NGN' THEN r.currency ELSE '' END, r.statuses, r.payout, `+payee+`
   FROM mv r`+join+` WHERE TRUE`+cond+`
  ORDER BY r.at DESC, r.movement DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
@@ -402,7 +420,7 @@ SELECT r.pick, r.movement, r.kind, r.direction, r.amount, r.fee, r.status, r.cha
 		var bank bool
 		var paid *int64
 		if err := row.Scan(&m.ID, &m.MovementID, &m.Kind, &m.Direction, &m.AmountKobo, &m.FeeKobo, &m.Status, &m.Channel, &m.Reference, &m.When,
-			&m.Description, &m.Vendor, &m.Category, &m.LeftKobo, &m.Towards, &m.ToMatch, &m.WhatItWas, &m.Currency, &m.Statuses,
+			&m.Description, &m.Vendor, &m.Category, &m.LeftKobo, &m.Towards, &m.ToMatch, &m.WhatItWas, &m.Currency, &m.Statuses, &m.PayoutKobo,
 			&who, &bank, &into, &m.PaidFor, &paid); err != nil {
 			return m, err
 		}

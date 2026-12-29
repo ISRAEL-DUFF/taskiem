@@ -601,6 +601,12 @@ describe("a linked business's order it paid for", () => {
     expect(paymentSummary(o("paid"))).toBe("Pays before you prepare it · paid");
     expect(paymentSummary(o())).toBe("No online payment");
   });
+  it("says what is paid of an order paid in part", () => {
+    const part = { kind: "order" as const, payment: "none" as const, paid_kobo: 500000, total_kobo: 750000 };
+    expect(paymentSummary(part)).toBe("₦5,000 paid, ₦2,500 still to pay");
+    expect(paymentSummary({ ...part, payment: "after_accept" })).toBe("Pays after you accept · ₦5,000 paid, ₦2,500 still to pay");
+    expect(paymentSummary({ ...part, paid_kobo: 0 })).toBe("No online payment");
+  });
   it("waits for the owner only when the refund needs them", () => {
     expect(refundWaits(o("refund_due"))).toBe(false);
     expect(refundWaits(o("refund_short"))).toBe(true);

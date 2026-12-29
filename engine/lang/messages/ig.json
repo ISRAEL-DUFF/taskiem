@@ -4805,6 +4805,21 @@
       "text": "{when} unu jiri {amount}: {labels}",
       "reviewed": false
     },
+    "wa.money.profit": {
+      "text": "{when} unu ritere uru {amount}: {in} batara, ewepụ {costs} nke ngwahịa na ihe eji agba ọsọ azụmahịa na {fees} nke ụgwọ ọrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: \"how much profit did I make this month?\" answered; {when} is wa.money.when.*, such as This month; {in} the money that counts as income, {costs} stock bought and running costs, {fees} bank and card fees"
+    },
+    "wa.money.loss": {
+      "text": "{when} unu furu {amount}: {in} batara, ewepụ {costs} nke ngwahịa na ihe eji agba ọsọ azụmahịa na {fees} nke ụgwọ ọrụ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when it is a loss: {amount} is how much, without a minus sign"
+    },
+    "wa.money.profit_none": {
+      "text": "{when} ego ọ bụla abataghị ma ọ bụ pụọ, ya mere enweghị uru a ga-ekwu.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: The same, when no money moved in the period"
+    },
     "wa.money.spent_none": {
       "text": "{when} unu ejighị ego ọ bụla.",
       "reviewed": false
@@ -7065,7 +7080,7 @@
       "context": "Draft, not reviewed: Follows what the till should hold: spending does not say whether it was cash"
     },
     "wa.everyday.statement": {
-      "text": "Ego gị nke {when} dị na ibe Money gị, ebe ị ga-ebudata ya dịka statement: {link}",
+      "text": "Ego gị nke {when} dị na ibe Transactions gị, ebe ị ga-ebudata ya dịka statement: {link}",
       "reviewed": false,
       "context": "Draft, not reviewed: Someone asks for their own account statement; {when} is a month as they said it"
     },
@@ -7145,10 +7160,10 @@
       "text": "Ịkwụ ụgwọ ikpeazụ {amount} na {date}.",
       "reviewed": false
     },
-    "wa.cannot.profit": {
-      "text": "Enweghị m ike ịgbakọ uru ma ọ bụ ụtụ isi ugbu a. Enwere m ike ịgwa gị ihe i rere na ihe i mefuru: jụọ *how did we do this week*, ma ọ bụ *how much did we spend this month*.",
+    "wa.cannot.tax": {
+      "text": "Enweghị m ike ịgbakọ ụtụ isi ugbu a. Enwere m ike ịgwa gị uru gị, ihe i rere na ihe i mefuru: jụọ *how much profit did we make this month*, ma ọ bụ *how much did we spend this month*.",
       "reviewed": false,
-      "context": "Draft, not reviewed: Someone asks for their profit, VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
+      "context": "Draft, not reviewed: Someone asks for their VAT or tax, which is not worked out in the chat; the words between stars are what to say instead, in English"
     },
     "wa.cannot.visits": {
       "text": "Enweghị m ike ịgwa gị ndị letara ibe gị ugbu a. Enwere m ike igosi gị ihe si na ya pụta: kwuo *orders*, ma ọ bụ *how did we do this week*.",

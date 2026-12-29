@@ -128,7 +128,7 @@ func (c *chat) waitsTap(ask string) bool {
 // nearest it can (VT2), never "Nothing in your catalogue is called
 // profit".
 var (
-	askProfit = regexp.MustCompile(`(?i)\b(?:profits?|vat|tax(?:es)?|gain)\b`)
+	askTax    = regexp.MustCompile(`(?i)\b(?:vat|tax(?:es)?)\b`)
 	askVisits = regexp.MustCompile(`(?i)\b(?:visit(?:ed|s|ors?)?|viewed|views|clicked|clicks|came to my (?:page|shop|site))\b`)
 	askSome   = regexp.MustCompile(`(?i)^\s*(?:please\s+)?(?:how|what|who|show|tell|calculate|work out|give|wetin)\b`)
 )
@@ -140,8 +140,8 @@ func (s *Server) waCannotYet(ctx context.Context, c *chat, text string) (bool, e
 		return false, nil
 	}
 	switch {
-	case askProfit.MatchString(text):
-		return true, c.say(ctx, s, c.t("wa.cannot.profit"))
+	case askTax.MatchString(text):
+		return true, c.say(ctx, s, c.t("wa.cannot.tax"))
 	case askVisits.MatchString(text):
 		return true, c.say(ctx, s, c.t("wa.cannot.visits"))
 	}

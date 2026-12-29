@@ -2483,7 +2483,14 @@ function Payments({
                       ? ownBankPaymentLine(p)
                       : paymentHowLine(p)}
                   </span>
-                  {!rc && p.receipt_number && <div className="hint">Receipt {p.receipt_number}</div>}
+                  {!rc && p.receipt_number && (
+                    <div className="hint" data-testid="payment-receipt">
+                      Receipt {p.receipt_number}{" "}
+                      <a href={`/v1/receipts/${encodeURIComponent(p.receipt_number)}/pdf`} target="_blank" rel="noopener" aria-label={`Open PDF of receipt ${p.receipt_number}`}>
+                        PDF
+                      </a>
+                    </div>
+                  )}
                 </td>
                 <td data-label="How it was counted">
                   <span style={struck} data-testid="how-matched">
