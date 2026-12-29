@@ -200,14 +200,16 @@ func TestModerationFigures(t *testing.T) {
 		w.raw(t, `INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, ip_hash, status, handled_by, handled_at, created_at)
 			VALUES (gen_random_uuid(), $1, 'form', gen_random_uuid(), 'scam', sha256('x'), $2, $3, $4, $5)`, id, status, who, at, came)
 	}
-	at := now.AddDate(0, 0, -5)
+	// Late is counted in support hours, so the late ones took longer than any
+	// run of holidays and Sundays, whatever day this runs.
+	at := now.AddDate(0, 0, -15)
 	report(at, 10*time.Minute, "operator:mod@taskiem.test")
 	report(at, 20*time.Minute, "operator:mod@taskiem.test")
-	report(at, 72*time.Hour, "operator:ann@taskiem.test")
+	report(at, 10*24*time.Hour, "operator:ann@taskiem.test")
 	report(at, time.Second, "system")
-	report(now.AddDate(0, 0, -20), 0, "")                                       // waits, late
-	report(now.AddDate(0, 0, -40), 24*time.Hour, "operator:mod@taskiem.test")   // before the 30 days
-	report(now.AddDate(0, 0, -31), 5*24*time.Hour, "operator:mod@taskiem.test") // came before, decided in them
+	report(now.AddDate(0, 0, -20), 0, "")                                        // waits, late
+	report(now.AddDate(0, 0, -40), 24*time.Hour, "operator:mod@taskiem.test")    // before the 30 days
+	report(now.AddDate(0, 0, -31), 12*24*time.Hour, "operator:mod@taskiem.test") // came before, decided in them
 	w.raw(t, `INSERT INTO people_reports (id, reason, consent, messages, created_at) VALUES (gen_random_uuid(), 'scam', true, '[]', now())`)
 	w.raw(t, `INSERT INTO moderation_checks (tenant_id, hash, verdict, checker) VALUES ($1, sha256('a'), 'allowed', 'words'), ($1, sha256('b'), 'blocked', 'model')`, id)
 
@@ -217,7 +219,7 @@ func TestModerationFigures(t *testing.T) {
 		q[x.(map[string]any)["queue"].(string)] = x.(map[string]any)
 	}
 	page := q["page"]
-	for k, want := range map[string]float64{"came": 5, "decided": 5, "itself": 1, "typical": 20, "slow": 4320, "in_time": 2, "waiting": 1, "late": 1} {
+	for k, want := range map[string]float64{"came": 5, "decided": 5, "itself": 1, "typical": 20, "slow": 14400, "in_time": 2, "waiting": 1, "late": 1} {
 		if page[k] != want {
 			t.Errorf("%s is %v, want %v: %v", k, page[k], want, page)
 		}
