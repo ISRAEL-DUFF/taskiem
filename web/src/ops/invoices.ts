@@ -89,7 +89,12 @@ export const INVOICE_STATES = [
   { value: "paid", label: "Paid" },
   { value: "void", label: "Cancelled" },
   { value: "begun", label: "Not finished" },
+  { value: "extra", label: "With extra use" },
+  { value: "credited", label: "Given back" },
 ] as const;
+
+/** A line for use beyond the plan, which staff may leave out. */
+export const isExtra = (kind: string) => kind === "whatsapp_overage" || kind === "ai_overage";
 
 /** How an invoice stands. */
 export function invoiceStatus(i: Pick<OpsInvoiceRow, "status" | "begun" | "due_at">, now = new Date()): { word: string; tone: Tone } {

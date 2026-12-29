@@ -15,6 +15,7 @@ test("why money is owed back", () => {
   const inv = { number: "TKM-1", total_kobo: 1_000_00 };
   expect(owedWords({ status: "mismatch", paid_kobo: 900_00, applied_kobo: 0, currency: "NGN" }, inv)).toContain("brought ₦900");
   expect(owedWords({ status: "success", paid_kobo: 1_100_00, applied_kobo: 1_000_00, currency: "NGN" }, inv)).toContain("brought more");
+  expect(owedWords({ status: "success", paid_kobo: 1_000_00, applied_kobo: 800_00, currency: "NGN" }, inv)).toContain("credit note");
   expect(owedWords({ status: "success", paid_kobo: 1_000_00, applied_kobo: 0, currency: "NGN" }, inv)).toContain("cancelled, or another");
   expect(moneyIn(12_50, "USD")).toBe("12.50 USD");
 });

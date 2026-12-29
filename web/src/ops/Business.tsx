@@ -419,6 +419,11 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
                 ))}
               </ul>
             )}
+            {can("revenue.view") && (
+              <p>
+                <Link to={`/ops/billing-emails?tenant=${view.tenant.id}`}>Emails about its plan, and reminding it</Link>
+              </p>
+            )}
           </Card>
         )}
       </div>

@@ -35,6 +35,7 @@ export function paymentStatus(p: Pick<OpsPaymentRow, "status" | "owed_kobo" | "r
 /** Why money is owed back. */
 export function owedWords(p: { status: string; paid_kobo: number; applied_kobo: number; currency: string }, invoice: { number: string; total_kobo: number }): string {
   if (p.status === "mismatch") return `It brought ${moneyIn(p.paid_kobo, p.currency)}, and invoice ${invoice.number} asks for ${naira(invoice.total_kobo)}. So it paid for nothing.`;
+  if (p.applied_kobo > 0 && p.paid_kobo <= invoice.total_kobo) return `It paid for invoice ${invoice.number}. Some of that was given back with a credit note, and the money has not gone.`;
   if (p.applied_kobo > 0) return `It paid for invoice ${invoice.number}, and brought more than that asked for.`;
   return `Invoice ${invoice.number} was cancelled, or another payment had paid it. So this one paid for nothing.`;
 }

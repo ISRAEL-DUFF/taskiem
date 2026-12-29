@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,8 @@ func (in Invoice) Begun() bool {
 type Instead struct {
 	End            bool
 	Plan, Interval string
+	// Without are lines of the first, for extra use, to leave out, from 0.
+	Without []int
 }
 
 // CancelInvoiceTx cancels an unpaid invoice, in a transaction that has the
@@ -82,6 +85,10 @@ func (s *Service) CancelInvoiceTx(ctx context.Context, tx pgx.Tx, tenant, id uui
 			return nil, err
 		}
 		out["then"], out["plan"], out["interval"], out["new_total_kobo"] = next.Number, next.PlanID, next.Interval, next.TotalKobo
+		for _, k := range then.Without {
+			left, _ := out["left_out"].([]string)
+			out["left_out"] = append(left, in.Lines[k].Description)
+		}
 	}
 	sub.Schedule(s.Config)
 	if err := saveSub(ctx, tx, sub, by); err != nil {
@@ -120,8 +127,13 @@ func (s *Service) replaceInvoice(ctx context.Context, tx pgx.Tx, sub *Subscripti
 	now := s.now()
 	start, end := old.PeriodStart, PeriodEnd(old.PeriodStart, interval)
 	lines := []Line{planLine(p, interval, start, end)}
-	for _, l := range old.Lines {
-		if l.Extra() {
+	for _, k := range to.Without {
+		if k < 0 || k >= len(old.Lines) || !old.Lines[k].Extra() {
+			return nil, fmt.Errorf("%w: only a line for extra use can be left out", ErrInvalid)
+		}
+	}
+	for k, l := range old.Lines {
+		if l.Extra() && !slices.Contains(to.Without, k) {
 			lines = append(lines, l)
 		}
 	}
@@ -205,6 +217,7 @@ func (s *Service) SendInvoiceTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 		fmt.Sprintf("Here is invoice %s for %s.\n\n%s", in.Number, Naira(in.TotalKobo), how), raw, by, "billing.invoice.send", detail)
 }
 
+// sendPaper emails a tenant's owners, with a PDF unless raw is nil.
 func (s *Service) sendPaper(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind, number, subject, body string, raw []byte, by, action string, detail map[string]any) (int, error) {
 	// One at a time, so that two clicks send one.
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, kind+"/"+number); err != nil {
@@ -227,7 +240,7 @@ func (s *Service) sendPaper(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ki
 		return 0, fmt.Errorf("%w: nobody in this business has an email address", ErrConflict)
 	}
 	ref := fmt.Sprintf("%s/%d", number, now.UnixNano())
-	if _, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref, sent_at) VALUES ($1, $2, $3, $4)`, tenant, kind, ref, now); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref, sent_at, subject, sent_n) VALUES ($1, $2, $3, $4, $5, $6)`, tenant, kind, ref, now, subject, len(to)); err != nil {
 		return 0, err
 	}
 	out := map[string]any{"number": number, "to": len(to)}
@@ -238,8 +251,11 @@ func (s *Service) sendPaper(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ki
 	if s.PublicURL != "" {
 		body += "\n\nBilling: " + s.PublicURL + "/settings/billing"
 	}
-	msg := alerts.BuildEmailWith(alerts.Mail{From: s.From, To: to, Subject: "[Taskiem] " + subject, Body: body, ID: kind + "-" + strings.ReplaceAll(ref, "/", "-"),
-		Files: []alerts.Attachment{{Name: number + ".pdf", Type: "application/pdf", Data: raw}}})
+	mail := alerts.Mail{From: s.From, To: to, Subject: "[Taskiem] " + subject, Body: body, ID: kind + "-" + strings.ReplaceAll(ref, "/", "-")}
+	if raw != nil {
+		mail.Files = []alerts.Attachment{{Name: number + ".pdf", Type: "application/pdf", Data: raw}}
+	}
+	msg := alerts.BuildEmailWith(mail)
 	if err := s.Mailer.Send(ctx, s.From, to, msg); err != nil {
 		s.log().Warn("billing: email", "tenant", tenant, "kind", kind, "err", err)
 		return 0, fmt.Errorf("%w: the email server did not take it: try again, or tell an engineer", ErrConflict)

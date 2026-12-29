@@ -1992,7 +1992,47 @@ export interface OpsPaymentView {
   by_hand_only: string;
 }
 
+/** Some of a paid invoice given back: next is credit, note a credit note. */
+export interface OpsCredit {
+  id: string;
+  way: "next" | "note";
+  number: string;
+  line: number | null;
+  description: string;
+  subtotal_kobo: number;
+  vat_kobo: number;
+  total_kobo: number;
+  reason: string;
+  asked_by: string;
+  approved_by: string;
+  at: string;
+}
+
+/** An email about a plan; to is how many addresses, null when nobody counted. */
+export interface OpsBillingEmail {
+  tenant_id: string;
+  name: string;
+  kind: string;
+  subject: string | null;
+  to: number | null;
+  at: string;
+}
+
 export interface OpsInvoiceView {
+  /** What was given back of it, and what still can be, before VAT. */
+  given: {
+    credits: OpsCredit[];
+    left_kobo: number;
+    /** Of each of its lines, in order. */
+    lines: number[];
+    /** Why it cannot be credit, or money; empty when it can. */
+    no_credit: string;
+    no_note: string;
+    /** Why only a person can send money back; empty when Taskiem can. */
+    by_hand_only: string;
+    /** Giving some back waits in Requests. */
+    asked: boolean;
+  };
   /** Taskiem charges for plans here, so one can be cancelled. */
   billing: boolean;
   invoice: {

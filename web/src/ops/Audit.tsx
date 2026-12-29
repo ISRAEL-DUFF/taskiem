@@ -14,7 +14,8 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
   { label: "Businesses suspended or closed, owners replaced", action: "ops.tenant." },
   { label: "Plans and trials changed", action: "ops.plan.", money: true },
   { label: "Payments to Taskiem: sent back, counted", action: "ops.refund.", money: true },
-  { label: "Taskiem’s invoices: sent again, cancelled, who they are from", action: "ops.invoice.", money: true },
+  { label: "Credit and credit notes given to businesses", action: "ops.credit.", money: true },
+  { label: "Taskiem’s invoices: sent again, cancelled, reminded of, who they are from", action: "ops.invoice.", money: true },
   { label: "Limits raised", action: "ops.limit." },
   { label: "Requests between two people", action: "ops.request." },
   { label: "Staff: invited, roles, turned off", action: "operator.add,operator.roles,operator.disable,operator.enrol.,operator.passkey,operator.recovery." },
@@ -57,7 +58,7 @@ export const KINDS: { label: string; action: string; money?: boolean }[] = [
 export function entryBusiness(e: AuditEntry): string | null {
   const d = e.detail ?? {};
   for (const k of ["tenant", "business", "publisher_tenant"]) if (typeof d[k] === "string" && d[k]) return d[k] as string;
-  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection|rider_pay)\.remind$|ops\.(message|domain|address)\.|ops\.form\.lift_guard$|ops\.inside\.|ops\.limit\.|ops\.wallet\.|ops\.whatsapp\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
+  const isTarget = /^(ops\.tenant\.|tenant\.view$|payment\.settle$|ops\.storefront\.(suspend|restore)$|ops\.verification\.|ops\.plan\.|ops\.(refunds|approval|connection|rider_pay|invoice)\.remind$|ops\.(message|domain|address)\.|ops\.form\.lift_guard$|ops\.inside\.|ops\.limit\.|ops\.wallet\.|ops\.whatsapp\.|ops\.discover\.|ops\.explore\.)/.test(e.action);
   const asked = e.action.startsWith("ops.request.") && typeof d.kind === "string" && (d.kind.startsWith("business.") || d.kind === "whatsapp.start");
   return isTarget || asked ? e.target : null;
 }

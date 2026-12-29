@@ -24,6 +24,7 @@ import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
+import { BillingEmails } from "./Credits";
 import { Invoice, Invoices } from "./Invoices";
 import { Payment, Payments } from "./Payments";
 import { Subscriptions } from "./Subscriptions";
@@ -186,6 +187,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/subscriptions", needs: ["revenue.view"], element: () => <Subscriptions />, menu: { group: "Money", label: "Who pays Taskiem", icon: "store" } },
   { path: "/ops/invoices", needs: ["revenue.view"], element: () => <Invoices />, menu: { group: "Money", label: "Taskiem’s invoices", icon: "invoices" } },
   { path: "/ops/invoices/:id", needs: ["revenue.view"], element: () => <Invoice /> },
+  { path: "/ops/billing-emails", needs: ["revenue.view"], element: () => <BillingEmails />, menu: { group: "Money", label: "Emails about plans", icon: "mail" } },
   { path: "/ops/payments", needs: ["revenue.view"], element: () => <Payments />, menu: { group: "Money", label: "Payments to Taskiem", icon: "card" } },
   { path: "/ops/payments/:id", needs: ["revenue.view"], element: () => <Payment /> },
   {

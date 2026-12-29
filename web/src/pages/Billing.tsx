@@ -268,6 +268,33 @@ export function Billing() {
         </section>
       )}
 
+      {!!data.credit_notes?.length && (
+        <section className="card">
+          <h2 style={{ marginTop: 0 }}>Credit notes</h2>
+          <Items label="Credit notes">
+            {data.credit_notes.map((c) => (
+              <Row
+                key={c.id}
+                icon="invoices"
+                tone="ok"
+                title={c.number}
+                side={<span className="item-figure">{naira(c.total_kobo)}</span>}
+                sub={
+                  <span className="sub">
+                    {fmtTime(c.at)} · off invoice {c.invoice}
+                  </span>
+                }
+                testid="billing-credit-note"
+              >
+                <a className="button small" href={`/v1/billing/credit-notes/${c.id}`} target="_blank" rel="noreferrer">
+                  Open {c.number}
+                </a>
+              </Row>
+            ))}
+          </Items>
+        </section>
+      )}
+
       {!!data.refunds?.length && (
         <section className="card">
           <h2 style={{ marginTop: 0 }}>Sent back to you</h2>

@@ -371,7 +371,7 @@ func (s *Service) notify(ctx context.Context, tenant uuid.UUID, kind, ref, subje
 	}
 	var to []string
 	err := s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, tenant, kind, ref)
+		tag, err := tx.Exec(ctx, `INSERT INTO billing_notices (tenant_id, kind, ref, subject, sent_at) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, tenant, kind, ref, subject, s.now())
 		if err != nil || tag.RowsAffected() == 0 {
 			return err
 		}
@@ -384,6 +384,10 @@ func (s *Service) notify(ctx context.Context, tenant uuid.UUID, kind, ref, subje
 		}
 		if sub != nil && sub.BillingEmail != "" {
 			to = append(to, sub.BillingEmail)
+		}
+		// To how many, for the staff who look (never to whom).
+		if _, err := tx.Exec(ctx, `UPDATE billing_notices SET sent_n = $4 WHERE tenant_id = $1 AND kind = $2 AND ref = $3`, tenant, kind, ref, len(to)); err != nil {
+			return err
 		}
 		if len(to) == 0 {
 			return nil

@@ -816,3 +816,5 @@ taskiem_ops_invoice_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	staff: w
 taskiem_ops_payments(text,timestamp with time zone,timestamp with time zone,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: businesses' payments to Taskiem, and what is owed back of each (02300)
 taskiem_ops_payment_of(uuid)	@ISRAEL-DUFF (operator-console; to review)	staff: whose a payment to Taskiem is (02300)
 taskiem_billing_refunds_due(timestamp with time zone,integer)	@ISRAEL-DUFF (operator-console; to review)	the billing job: refunds to ask the payment company for, or after (02300)
+taskiem_next_credit_note_number(text,timestamp with time zone)	@ISRAEL-DUFF (operator-console; to review)	staff: the next number of Taskiem's credit notes, one after the other (02310)
+taskiem_ops_billing_emails(uuid,text,integer,integer)	@ISRAEL-DUFF (operator-console; to review)	staff: the emails about businesses' plans, and to how many, never to whom (02310)

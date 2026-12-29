@@ -630,6 +630,7 @@ type Overview struct {
 	SubTenants        []PartnerUsage     `json:"subtenant_usage,omitempty"`
 	Invoices          []Invoice          `json:"invoices"`
 	Refunds           []SentBack         `json:"refunds"`
+	CreditNotes       []NoteSeen         `json:"credit_notes"`
 	OpenInvoice       *Invoice           `json:"open_invoice,omitempty"`
 	PendingPlan       *Plan              `json:"pending_plan,omitempty"`
 	Banner            *Banner            `json:"banner,omitempty"`
@@ -646,7 +647,7 @@ type Banner struct {
 
 // Overview reads the tenant's billing page.
 func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, error) {
-	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Refunds: []SentBack{}, Plans: []Plan{}, History: []Snapshot{}}
+	out := Overview{Enabled: s.On(), Invoices: []Invoice{}, Refunds: []SentBack{}, CreditNotes: []NoteSeen{}, Plans: []Plan{}, History: []Snapshot{}}
 	view, err := s.Store.ViewLimits(ctx, tenant)
 	if err != nil {
 		return out, err
@@ -680,6 +681,9 @@ func (s *Service) Overview(ctx context.Context, tenant uuid.UUID) (Overview, err
 			return err
 		}
 		if out.Refunds, err = SentBacks(ctx, tx, tenant); err != nil {
+			return err
+		}
+		if out.CreditNotes, err = NotesSeen(ctx, tx, tenant); err != nil {
 			return err
 		}
 		for i := range out.Invoices {

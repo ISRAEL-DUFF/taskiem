@@ -102,6 +102,7 @@ export interface BillingOverview {
   subtenant_usage?: (Snapshot & { subtenants: number })[];
   invoices: Invoice[];
   /** Money Taskiem sent back, the newest first. */
+  credit_notes?: { id: string; number: string; invoice: string; total_kobo: number; at: string }[];
   refunds?: { id: string; invoice: string; amount_kobo: number; currency: string; done: boolean; at: string }[];
   open_invoice?: Invoice;
   pending_plan?: Plan;

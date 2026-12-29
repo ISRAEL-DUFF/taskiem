@@ -49,7 +49,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Agree to unlock or recover an account, replace a lost owner, release a number or disconnect a chat app | Yes | — | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
 | [Who pays Taskiem](#who-pays), and [its invoices](#invoices): look, email one again | Yes | Yes | Yes | — | — | — | — |
-| Cancel one of Taskiem's invoices, say who they are from | Yes | — | Yes | — | — | — | — |
+| Cancel one of Taskiem's invoices, say who they are from, give [credit](#credit-notes) | Yes | — | Yes | — | — | — | — |
+| See the [emails about plans](#reminders), remind a business | Yes | Yes | Yes | — | — | — | — |
 | [Payments to Taskiem](#payments-to-taskiem): look, ask to send one back | Yes | Yes | Yes | — | — | — | — |
 | Agree to send one back, count one of too much as paid | Yes | — | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
@@ -108,6 +109,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
 | Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
 | Send a business [its payment](#payments-to-taskiem) back | Support, Finance, Owner | Another in Finance, or an Owner |
+| Send back some of a paid invoice, with a [credit note](#credit-notes) | Support, Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
 | Switch a [connected service](#emergency-switches) off for everyone, or anything back on | Engineer, Owner | Another Engineer, or an Owner |
 | Invite someone, or change someone's roles ([Staff](#staff)) | Owner | Another Owner, not the person it is about; nobody, with [one Owner](#one-owner) |
@@ -228,8 +230,11 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.stuck.again` | `<kind>/<tenant id>` |
 | `ops.switch.off` | `signup`, `publishing` or `ai` |
 | `ops.invoice.send` | the invoice's id |
-| `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>` |
+| `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>`, with `/-<line>` for each line left out |
 | `ops.invoice.issuer` | `invoices` |
+| `ops.invoice.remind` | the business's id |
+| `ops.credit.give` | `<invoice's id>/<line, or all>/<kobo>` |
+| `ops.credit.send` | the credit note's id |
 | `ops.refund.count` | the payment's id |
 | `ops.refund.ended` | the refund's id and `/went` or `/not` |
 | `ops.price.set` | `<kind>/<what>/<calling code>/<first day>` |
@@ -276,7 +281,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Mon
 | Background jobs | [Whether each job, queue and backup goes on](#background-jobs) (`GET /v1/ops/health/jobs`) | Mark a stopped one as switched off on purpose, with a reason (`POST /v1/ops/health/jobs/{job}/off`); `taskiem alarms`, `taskiem ran` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
 | Who pays Taskiem | [Each business's plan](#who-pays), and who has not paid (`GET /v1/ops/subscriptions?state=&offset=`) | — |
-| Taskiem's invoices | [All of them](#invoices), and one (`GET /v1/ops/invoices?state=&month=&number=&offset=`, `GET …/{id}`, `…/{id}/pdf`, `GET /v1/ops/invoice-issuer`) | With a reason: email one again (`POST …/{id}/send`), cancel one (`…/{id}/cancel`), say who they are from (`POST /v1/ops/invoice-issuer`) |
+| Taskiem's invoices | [All of them](#invoices), and one (`GET /v1/ops/invoices?state=&month=&number=&offset=`, `GET …/{id}`, `…/{id}/pdf`, `GET /v1/ops/invoice-issuer`) | With a reason: email one again (`POST …/{id}/send`), cancel one (`…/{id}/cancel`), say who they are from (`POST /v1/ops/invoice-issuer`), give credit (`…/{id}/credit`), email a credit note again (`…/{id}/notes/{note}/send`, seen at `…/{note}/pdf`). Ask to give some back as money (`billing.note` in [Requests](#two-people)) |
+| Emails about plans | [All of them](#reminders), or one business's (`GET /v1/ops/billing-emails?about=&tenant=&offset=`), and what a reminder would say (`GET /v1/ops/tenants/{id}/reminder`) | Remind it, with a reason (`POST` to the same) |
 | Payments to Taskiem | [All of them](#payments-to-taskiem), and one (`GET /v1/ops/payments?state=&month=&reference=&offset=`, `GET …/{id}`) | Ask to send one back (`billing.refund` in [Requests](#two-people)). With a reason: count one of too much as paid (`POST …/{id}/count`), say how a refund ended (`…/{id}/refunds/{refund}`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
@@ -757,10 +763,27 @@ A trial, a plan given free, a change of plan and a limit are on [the business's 
 What Taskiem asked businesses to pay. They are found by month, by how they stand, or by the whole number. **Not finished** is an invoice for a plan a business chose and did not pay for: nobody owes it, and it is dropped when the business chooses again.
 
 - **Email it again** (Support, Finance): as a PDF, to the business's owners and the address it gave for bills. Not twice in 10 minutes. If the email server does not take it, nothing is recorded as sent.
-- **Cancel it** (Finance): only an unpaid one. An invoice is never changed and never deleted. One that a business owes needs what follows: a **new invoice** for a plan, for the same time and with the same extra use and credit, which gives the business its full time to pay again; or its **plan ends**. Without one of these the plan would stay unpaid with nothing to pay. It waits while a charge to a saved card is unanswered. If a payment for a cancelled invoice still comes in, a [money alarm](#money-alarms) is raised.
+- **Cancel it** (Finance): only an unpaid one. An invoice is never changed and never deleted. One that a business owes needs what follows: a **new invoice** for a plan, for the same time and with the same credit, which gives the business its full time to pay again; or its **plan ends**. Lines for extra use it should not pay for are unticked, and left out of the new one. Without one of these the plan would stay unpaid with nothing to pay. It waits while a charge to a saved card is unanswered. If a payment for a cancelled invoice still comes in, a [money alarm](#money-alarms) is raised.
 - **Who they are from** (Finance): the registered name, address, tax number and email printed on each new invoice. Those already issued keep what they had. Until someone gives them, an invoice says only "Taskiem".
 
 Each has a reason and a passkey, and is in the business's audit log as well; its owners are emailed when one is cancelled. Nobody sees a card, and the list has no address of a person. In code: [`engine/billing/office.go`](../engine/billing/office.go), [`api/ops_invoices.go`](../api/ops_invoices.go), [migration 02290](../engine/db/migrations/02290_staff_invoices.sql).
+
+## Credit notes
+
+An invoice that was paid does not change. What a business should not have paid is **given back** from its page: any of it, or one line, such as WhatsApp messages or AI beyond the plan (**With extra use** lists the invoices that have such lines). The amount is before VAT, and never more than the invoice, or the line, has left.
+
+- **As credit** (Finance, alone): it comes off the business's next invoice, before that one's VAT. No money moves. It is refused for a plan that has ended, which gets no next invoice.
+- **As money** ([two people](#two-people): Support or Finance ask, Finance or an Owner approves): the business gets a **credit note**, a PDF with a number of its own (`TKM-CN-2026-000001`) and the VAT, and the money goes back [as any refund does](#payments-to-taskiem). If it does not go, the payment is **To send back** again.
+
+The plan goes on either way. The business sees its credit, its credit notes and its refunds on its Billing page, and the reason in its audit log. A credit note's number finds its invoice in the search. An invoice that is **not paid** gets no credit: cancel it for another.
+
+In code: [`engine/billing/credit.go`](../engine/billing/credit.go), [`api/ops_credits.go`](../api/ops_credits.go), [migration 02310](../engine/db/migrations/02310_credit_notes.sql), [decision 0094](decisions/0094-credit-notes.md).
+
+## Reminders
+
+**Emails about plans** lists what Taskiem emailed about paying: its own reminders, the end of a trial or a plan, changes staff made, invoices and credit notes sent. It says to how many addresses each went, never which; **Reached nobody** are businesses with no owner who has an email address. Emails from before this was counted say nothing.
+
+From a business's page, or its unpaid invoice, the page shows that business alone and **what a reminder would say now**: that an invoice is not paid (sent with it, and what stops when), that a trial ends, or that the plan has ended. Support and Finance send it with a reason and a passkey, once a day at most, Taskiem's own reminders counted. A business whose plan is in order gets none.
 
 ## Payments to Taskiem
 
@@ -770,7 +793,7 @@ Each has a reason and a passkey, and is in the business's audit log as well; its
 - it brought another amount than the invoice asks for, or another currency: all of it;
 - it brought more, and Finance **counted it as paid**: the rest.
 
-Each raises a [money alarm](#money-alarms). A payment that paid its invoice, with nothing over, is not owed back.
+Each raises a [money alarm](#money-alarms). A payment that paid its invoice, with nothing over, is not owed back, unless some of the invoice is [given back](#credit-notes).
 
 **Sending it back takes two people.** Support or Finance ask, with how much and why; another in Finance, or an Owner, approves. It is never more than what is owed back of that payment, whatever went before. Then:
 

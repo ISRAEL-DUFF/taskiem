@@ -9,7 +9,8 @@ import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { useCan } from "./can";
 import { opsGet, withStepUp, type OpsInvoiceRow, type OpsInvoiceView, type OpsIssuer } from "./client";
 import { monthWords } from "./costs";
-import { INVOICE_STATES, invoiceStatus, lastMonths, paymentWords, planStatus, unpaidWords } from "./invoices";
+import { GivenBack } from "./Credits";
+import { INVOICE_STATES, invoiceStatus, isExtra, lastMonths, paymentWords, planStatus, unpaidWords } from "./invoices";
 import { usePaged } from "./paged";
 import { Ask } from "./Remind";
 import { when } from "./work";
@@ -250,6 +251,11 @@ export function Invoice() {
         )}
       </dl>
       {data.owed && <p className="warning">{unpaidWords(data)}</p>}
+      {data.owed && !data.closed && (
+        <p>
+          <Link to={`/ops/billing-emails?tenant=${data.tenant_id}`}>Remind it, and the reminders it had</Link>
+        </p>
+      )}
 
       <table className="cards">
         <thead>
@@ -284,6 +290,8 @@ export function Invoice() {
           Open as a PDF
         </a>
       </p>
+
+      <GivenBack d={data} onDone={reload} />
 
       <h2>Payments</h2>
       {data.payments.length === 0 && <p className="hint">Nobody has tried to pay it.</p>}
@@ -345,6 +353,7 @@ function CancelOwed({ d, onDone }: { d: OpsInvoiceView; onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [plan, setPlan] = useState(d.plans.some((p) => p.id === d.invoice.plan) ? d.invoice.plan : "");
   const [interval, setInterval] = useState(d.invoice.interval);
+  const [without, setWithout] = useState<number[]>([]);
   const [reason, setReason] = useState("");
   const act = useAction();
   if (!can("billing.manage")) return null;
@@ -360,8 +369,8 @@ function CancelOwed({ d, onDone }: { d: OpsInvoiceView; onDone: () => void }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void act.run(async () => {
-      const target = `${d.invoice.id}/${end ? "end" : `${plan}/${interval}`}`;
-      const out = await withStepUp<{ next?: string; next_number?: string }>("ops.invoice.cancel", target, `/invoices/${d.invoice.id}/cancel`, { ...(end ? { end } : { plan, interval }), reason: reason.trim() });
+      const target = `${d.invoice.id}/${end ? "end" : [plan, interval, ...without.map((k) => `-${k}`)].join("/")}`;
+      const out = await withStepUp<{ next?: string; next_number?: string }>("ops.invoice.cancel", target, `/invoices/${d.invoice.id}/cancel`, { ...(end ? { end } : { plan, interval, without }), reason: reason.trim() });
       toast(out.next_number ? `Cancelled. ${out.next_number} takes its place.` : "Cancelled. Its plan has ended.");
       if (out.next) nav(`/ops/invoices/${out.next}`);
       else onDone();
@@ -370,7 +379,7 @@ function CancelOwed({ d, onDone }: { d: OpsInvoiceView; onDone: () => void }) {
   return (
     <form className="card" onSubmit={submit} aria-label="Cancel this invoice">
       <p className="hint">
-        The business owes this one, so say what follows. A new invoice is for the same time, with the same extra use, and gives it the full time to pay again. If its owner has just paid by transfer, wait until that shows. Its owners are emailed.
+        The business owes this one, so say what follows. A new invoice is for the same time, and gives it the full time to pay again. If its owner has just paid by transfer, wait until that shows. Its owners are emailed.
       </p>
       <Field label="What follows">
         <select value={plan} onChange={(e) => setPlan(e.target.value)}>
@@ -389,6 +398,18 @@ function CancelOwed({ d, onDone }: { d: OpsInvoiceView; onDone: () => void }) {
             <option value="annual">By the year</option>
           </select>
         </Field>
+      )}
+      {!end && d.invoice.lines.some((l) => isExtra(l.kind)) && (
+        <fieldset style={{ border: 0, padding: 0, margin: "0 0 14px" }}>
+          <legend>Extra use it still pays for</legend>
+          {d.invoice.lines.map((l, k) =>
+            isExtra(l.kind) ? (
+              <label key={k} className="check" style={{ display: "block", margin: "6px 0" }}>
+                <input type="checkbox" checked={!without.includes(k)} onChange={(e) => setWithout((was) => (e.target.checked ? was.filter((x) => x !== k) : [...was, k].sort((a, b) => a - b)))} /> {l.description}, {naira(l.amount_kobo)}
+              </label>
+            ) : null,
+          )}
+        </fieldset>
       )}
       <Field label="Why (the business can read it in its audit log)">
         <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} />

@@ -18,6 +18,8 @@ const ids: Record<string, string> = {};
 const clean = () => {
   sql(`DELETE FROM invoice_issuer`);
   for (const id of Object.values(ids)) {
+    sql(`DELETE FROM billing_notices WHERE tenant_id = '${id}'`);
+    sql(`DELETE FROM billing_credits WHERE tenant_id = '${id}'`);
     sql(`DELETE FROM billing_payments WHERE tenant_id = '${id}'`);
     sql(`SET session_replication_role = replica; DELETE FROM invoices WHERE tenant_id = '${id}'`); // never deleted, but here
     sql(`DELETE FROM subscriptions WHERE tenant_id = '${id}'`);
@@ -127,10 +129,80 @@ test("cancelling one that is owed says what follows", async () => {
   await fin.getByRole("button", { name: "Cancel this invoice" }).click();
   await expect(fin.getByRole("combobox", { name: "What follows" })).toContainText("A new invoice for Growth, ₦45,000 before VAT");
   await fin.getByLabel(/^Why/).fill("They closed the shop");
+  await fin.getByRole("checkbox", { name: /120 more WhatsApp messages/ }).uncheck();
   await check(fin, "invoice-cancel", 390);
   await fin.getByRole("combobox", { name: "What follows" }).selectOption("");
   await fin.getByRole("button", { name: "Cancel it with passkey" }).click();
   await expect(fin.getByText("Cancelled. Its plan has ended.")).toBeVisible();
   expect(sent).toMatchObject({ end: true, reason: "They closed the shop" });
   expect(sent.plan).toBeUndefined();
+});
+
+test("some of a paid invoice is given back, as credit or as money", async () => {
+  const id = sql(`SELECT id FROM invoices WHERE number = '${numbers.paid}'`);
+  sql(`INSERT INTO billing_credits (id, tenant_id, invoice_id, way, number, line, description, subtotal_kobo, vat_rate_bp, vat_kobo, total_kobo, bill_to, reason, asked_by, approved_by, issued_at)
+    SELECT gen_random_uuid(), tenant_id, id, 'note', 'TKM-CN-2026-9${stamp.replace(/\D/g, "").padEnd(5, "0").slice(0, 5)}', 0, 'Part of: Starter plan, 1 month', 200000, 750, 15000, 215000, bill_to, 'Two days without service', 'sup@taskiem.test', 'operator:fin@taskiem.test', now() FROM invoices WHERE id = '${id}'`);
+  for (const page of [sup, fin, wide])
+    await page.route(`**/v1/ops/invoices/${id}`, async (route) => {
+      const r = await route.fetch();
+      const d = (await r.json()) as { given: object };
+      await route.fulfill({ response: r, json: { ...d, billing: true, given: { ...d.given, left_kobo: 1300000, lines: [1300000] } } });
+    });
+  let sent: Record<string, unknown> = {};
+  await fin.route(`**/v1/ops/invoices/${id}/credit`, async (route) => {
+    sent = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({ json: { id } });
+  });
+  await fin.goto(`${base}/ops/invoices/${id}`);
+  await expect(fin.getByTestId("ops-credit")).toContainText("₦2,150 as money, ₦150 of it VAT");
+  const pdf = await fin.request.get(base + ((await fin.getByRole("link", { name: /^Open TKM-CN/ }).getAttribute("href")) ?? ""));
+  expect(pdf.headers()["content-type"]).toBe("application/pdf");
+  await fin.getByRole("button", { name: "Give some of it back" }).click();
+  await fin.getByRole("combobox", { name: "For what" }).selectOption({ label: "Starter plan, 1 month" });
+  await expect(fin.getByLabel("Amount in naira, before VAT")).toHaveValue("13000.00");
+  await fin.getByLabel("Amount in naira, before VAT").fill("1000");
+  await fin.getByLabel(/^Why/).fill("A day without service");
+  await check(fin, "invoice-give", 390);
+  await fin.getByRole("button", { name: "Give it with passkey" }).click();
+  await expect(fin.getByRole("status").filter({ hasText: "It has the credit." }).first()).toBeVisible();
+  expect(sent).toMatchObject({ line: 0, subtotal_kobo: 100000 });
+
+  // Support may ask for money only.
+  await sup.goto(`${base}/ops/invoices/${id}`);
+  await sup.getByRole("button", { name: "Give some of it back" }).click();
+  await expect(sup.getByRole("combobox", { name: "How" }).getByRole("option", { name: /^Credit/ })).toHaveCount(0);
+  await wide.goto(`${base}/ops/invoices/${id}`);
+  await wide.getByRole("button", { name: "Give some of it back" }).click();
+  await wide.getByRole("combobox", { name: "How" }).selectOption("company");
+  await wide.getByLabel("Amount in naira, before VAT").fill("1000");
+  await expect(wide.getByText("₦1,075 goes back")).toBeVisible();
+  await check(wide, "invoice-give", 1280);
+  await wide.goto(`${base}/ops/invoices?state=credited`);
+  await expect(wide.getByTestId("ops-invoice-row").filter({ hasText: numbers.paid })).toBeVisible();
+});
+
+test("Support sees the emails about plans, and what a reminder would say", async () => {
+  sql(`INSERT INTO billing_notices (tenant_id, kind, ref, subject, sent_n, sent_at) VALUES
+    ('${ids.owes}', 'past_due', '${numbers.owed}/0', 'Taskiem: payment due for invoice ${numbers.owed}', 2, now() - interval '3 days'),
+    ('${ids.trial}', 'staff_change', 'e2e-${stamp}', 'Your trial is longer', 0, now() - interval '1 day')`);
+  await sup.goto(`${base}/ops/billing-emails`);
+  const rows = sup.getByTestId("ops-billing-email");
+  await expect(rows.filter({ hasText: names.owes })).toContainText("2 addresses");
+  await check(sup, "plan-emails", 390);
+  await sup.getByRole("button", { name: "Reached nobody" }).click();
+  await expect(rows.filter({ hasText: names.trial })).toContainText("Nobody");
+  await expect(rows.filter({ hasText: names.owes })).toHaveCount(0);
+
+  await wide.route(`**/v1/ops/tenants/${ids.owes}/reminder`, (route) =>
+    route.fulfill({ json: { name: names.owes, reminder: { subject: `Reminder: invoice ${numbers.owed} is not paid`, body: `Invoice ${numbers.owed} for ₦49,794.00 is not paid yet. Pay it on the Billing page by 2 January 2027 to keep everything working.` } } }),
+  );
+  await wide.goto(`${base}/ops/tenants/${ids.owes}`);
+  await wide.getByRole("link", { name: "Emails about its plan, and reminding it" }).click();
+  await expect(wide.getByTestId("ops-reminder")).toContainText("is not paid yet");
+  await expect(wide.getByTestId("ops-billing-email")).toHaveCount(1);
+  await wide.getByRole("button", { name: "Send this reminder" }).click();
+  await check(wide, "plan-reminder", 1280);
+  // The test's server does not charge for plans, so it has nothing to say.
+  await sup.goto(`${base}/ops/billing-emails?tenant=${ids.owes}`);
+  await expect(sup.getByTestId("ops-reminder")).toContainText("nothing to remind it of");
 });

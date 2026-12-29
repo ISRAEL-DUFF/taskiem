@@ -574,7 +574,7 @@ func owedBack(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, t Tr
 }
 
 // apply puts a paid invoice into effect on its subscription.
-func (s *Service) apply(_ context.Context, _ pgx.Tx, sub *Subscription, in Invoice, now time.Time) error {
+func (s *Service) apply(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice, now time.Time) error {
 	if in.Kind == "upgrade" || in.Kind == "subscription" {
 		// A checkout's invoice used the credit the subscription had only on
 		// paper: what its lines left over is the credit now. One it owes (a
@@ -585,7 +585,12 @@ func (s *Service) apply(_ context.Context, _ pgx.Tx, sub *Subscription, in Invoi
 		sub.CancelAtPeriodEnd = false
 		sub.TrialEnd = nil
 		if _, ok := in.Meta["credit_left_kobo"]; ok {
-			sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo")
+			// Credit staff gave since it was issued is not on it, and stays.
+			var since int64
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(subtotal_kobo), 0) FROM billing_credits WHERE tenant_id = $1 AND way = 'next' AND issued_at > $2`, sub.TenantID, in.IssuedAt).Scan(&since); err != nil {
+				return err
+			}
+			sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo") + since
 		}
 	}
 	// A renewal's plan is already the subscription's.

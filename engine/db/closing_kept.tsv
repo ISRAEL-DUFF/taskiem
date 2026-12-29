@@ -5,6 +5,7 @@ audit_anchors	Taskiem's own record of it: what staff did, what was reported, wha
 audit_chain_heads	Taskiem's own record of it: what staff did, what was reported, what it owed
 audit_log	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_notices	Taskiem's own record of it: what staff did, what was reported, what it owed
+billing_credits	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_payments	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_refunds	Taskiem's own record of it: what staff did, what was reported, what it owed
 billing_webhook_receipts	Taskiem's own record of it: what staff did, what was reported, what it owed

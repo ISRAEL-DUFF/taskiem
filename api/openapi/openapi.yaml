@@ -33554,6 +33554,41 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/billing/credit-notes/{id}:
+    get:
+      operationId: getBillingCreditNote
+      tags:
+      - Billing
+      summary: Get a credit note from Taskiem
+      description: What Taskiem took off an invoice that was paid, as a PDF.
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: billing.manage
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: Credit note id
+      responses:
+        '200':
+          description: The credit note
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: No such credit note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/billing/plan:
     post:
       operationId: changePlan
@@ -84189,6 +84224,7 @@ components:
       - history
       - invoices
       - refunds
+      - credit_notes
       - vat_percent
       - providers
       properties:
@@ -84227,6 +84263,30 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Invoice'
+        credit_notes:
+          type: array
+          description: What Taskiem took off invoices that were paid, the newest first.
+          items:
+            type: object
+            required:
+            - id
+            - number
+            - invoice
+            - total_kobo
+            - at
+            properties:
+              id:
+                type: string
+              number:
+                type: string
+              invoice:
+                type: string
+                description: The invoice's number
+              total_kobo:
+                type: integer
+              at:
+                type: string
+                format: date-time
         refunds:
           type: array
           description: Money Taskiem sent back, the newest first.

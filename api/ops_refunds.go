@@ -266,14 +266,20 @@ var opsRefund = opsRequestKind{title: "Send a business its payment back", ask: o
 				s.tellPlan(r, of.Tenant.String(), "We are sending your money back: "+amount, body)
 			}
 			if b.Way == "provider" {
-				s.background(ctx, "sending a payment back", func(ctx context.Context) {
-					if err := s.Billing.SendRefunds(ctx); err != nil {
-						s.Logger.Warn("ops: sending a payment back", "err", err)
-					}
-				})
+				s.sendRefundsSoon(ctx)
 			}
 		}, nil
 	}}
+
+// sendRefundsSoon asks the payment company now, rather than at the billing
+// job's next turn.
+func (s *Server) sendRefundsSoon(ctx context.Context) {
+	s.background(ctx, "sending a payment back", func(ctx context.Context) {
+		if err := s.Billing.SendRefunds(ctx); err != nil {
+			s.Logger.Warn("ops: sending a payment back", "err", err)
+		}
+	})
+}
 
 // closeOwedBack closes the alarms that say a payment is owed back. The one
 // on a refund nobody could find stays until someone says how it ended.

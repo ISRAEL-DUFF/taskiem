@@ -5,6 +5,7 @@ import { OwnerAsked } from "./ownerAsked";
 import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { naira } from "../lib/invoices";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { raiseWords } from "./business";
 import { useCan } from "./can";
@@ -51,6 +52,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "billing.refund" && can("revenue.view")) return <Link to={`/ops/payments/${q.target}`}>{name}</Link>;
+  if (q.kind === "billing.note" && can("revenue.view")) return <Link to={`/ops/invoices/${q.target}`}>{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
@@ -167,6 +169,12 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
         <p>
           What it paid for invoice {String(q.detail.invoice)} and is not Taskiem’s to keep.{" "}
           {q.detail.by_hand ? "It was sent already, by hand: look that it was before you say yes." : "The payment company sends it to where it came from. Money sent cannot be called back."} Because:
+        </p>
+      )}
+      {q.kind === "billing.note" && (
+        <p>
+          {String(q.detail.what)}. It paid this invoice, and gets a credit note for {naira(Number(q.detail.total_kobo))}, VAT included.{" "}
+          {q.detail.by_hand ? "The money was sent already, by hand: look that it was before you say yes." : "The payment company sends the money to where it came from. Money sent cannot be called back."} Because:
         </p>
       )}
       {q.kind === "money.return" && (

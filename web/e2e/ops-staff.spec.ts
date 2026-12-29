@@ -232,7 +232,7 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
-  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "Find an order", "Find a run", "Find a form", "Refunds owed", "All businesses", "Find a person", "Sign-ups", "Data requests", "Who pays Taskiem", "Taskiem’s invoices", "Payments to Taskiem", "Wallets", "Airtime and bills", "Rider pay", "Message channels", "Message templates", "Stuck work", "Connected services", "Background jobs", "Emergency switches", "Status page", "Voice", "Requests", "Your account"]);
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "Find an order", "Find a run", "Find a form", "Refunds owed", "All businesses", "Find a person", "Sign-ups", "Data requests", "Who pays Taskiem", "Taskiem’s invoices", "Emails about plans", "Payments to Taskiem", "Wallets", "Airtime and bills", "Rider pay", "Message channels", "Message templates", "Stuck work", "Connected services", "Background jobs", "Emergency switches", "Status page", "Voice", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
   await expect(support.getByRole("button", { name: "Open menu" })).toBeVisible();

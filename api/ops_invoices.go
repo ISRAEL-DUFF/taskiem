@@ -146,7 +146,8 @@ type opsInvoiceRow struct {
 	PaidAt    *time.Time `json:"paid_at"`
 }
 
-var invoiceNumber = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-[0-9]{4}-[0-9]{6,12}$`)
+// Also a credit note's, which finds its invoice.
+var invoiceNumber = regexp.MustCompile(`^[A-Z][A-Z0-9]{1,9}-(CN-)?[0-9]{4}-[0-9]{6,12}$`)
 
 // lagosMonth reads a month ("2026-12") as its two ends in Lagos.
 func lagosMonth(month string) (from, to time.Time, err error) {
@@ -157,7 +158,7 @@ func lagosMonth(month string) (from, to time.Time, err error) {
 // opsInvoices is GET /v1/ops/invoices?state=overdue&month=2026-12&number=….
 func (s *Server) opsInvoices(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	state := statusParam(r, "", "owed", "overdue", "paid", "void", "begun")
+	state := statusParam(r, "", "owed", "overdue", "paid", "void", "begun", "extra", "credited")
 	var from, to *time.Time
 	if m := q.Get("month"); m != "" {
 		a, b, err := lagosMonth(m)
@@ -195,18 +196,23 @@ type opsInvoiceOf struct {
 
 var errNoInvoice = fmt.Errorf("%w: no such invoice", errOpsNotFound)
 
+// opsInvoiceOfTx is whose invoice it is, that business in scope from then on.
+func opsInvoiceOfTx(ctx context.Context, tx pgx.Tx, widen func(uuid.UUID) error, id uuid.UUID) (of opsInvoiceOf, err error) {
+	err = tx.QueryRow(ctx, `SELECT tenant_id, name, status FROM taskiem_ops_invoice_of($1)`, id).Scan(&of.Tenant, &of.Name, &of.Status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return of, errNoInvoice
+	}
+	if err == nil {
+		err = widen(of.Tenant)
+	}
+	return of, err
+}
+
 // opsWithInvoice runs fn in the platform's transaction, with the invoice's
 // business in scope.
 func (s *Server) opsWithInvoice(r *http.Request, id uuid.UUID, fn func(tx pgx.Tx, of opsInvoiceOf) error) error {
 	return s.opsTx(r, func(tx pgx.Tx, widen func(uuid.UUID) error) error {
-		var of opsInvoiceOf
-		err := tx.QueryRow(r.Context(), `SELECT tenant_id, name, status FROM taskiem_ops_invoice_of($1)`, id).Scan(&of.Tenant, &of.Name, &of.Status)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errNoInvoice
-		}
-		if err == nil {
-			err = widen(of.Tenant)
-		}
+		of, err := opsInvoiceOfTx(r.Context(), tx, widen, id)
 		if err != nil {
 			return err
 		}
@@ -244,6 +250,11 @@ func (s *Server) opsInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	asked, err := s.noteAsked(ctx, id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := map[string]any{"billing": s.Billing.On()}
 	if err := s.opsWithInvoice(r, id, func(tx pgx.Tx, of opsInvoiceOf) error {
 		in, err := billing.InvoiceByID(ctx, tx, of.Tenant, id)
@@ -262,6 +273,12 @@ func (s *Server) opsInvoice(w http.ResponseWriter, r *http.Request) {
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
+		given, err := s.opsGivenOf(ctx, tx, of.Tenant, in, status)
+		if err != nil {
+			return err
+		}
+		given.Asked = asked
+		out["given"] = given
 		steps := s.opsUnpaidSteps(status, since)
 		out["plan_status"], out["paused_at"], out["orders_stop_at"] = status, steps.PausedAt, steps.OrdersStopAt
 		// Its business's plan waits for this one.
@@ -361,6 +378,7 @@ func (s *Server) opsInvoiceCancel(w http.ResponseWriter, r *http.Request) {
 		End      bool       `json:"end"`
 		Plan     string     `json:"plan"`
 		Interval string     `json:"interval"`
+		Without  []int      `json:"without"` // lines for extra use to leave out of the new one
 		Reason   string     `json:"reason"`
 		StepUp   *opsStepUp `json:"step_up,omitempty"`
 	}
@@ -377,7 +395,10 @@ func (s *Server) opsInvoiceCancel(w http.ResponseWriter, r *http.Request) {
 	case req.End:
 		then, target = &billing.Instead{End: true}, target+"/end"
 	case req.Plan != "":
-		then, target = &billing.Instead{Plan: req.Plan, Interval: req.Interval}, target+"/"+req.Plan+"/"+req.Interval
+		then, target = &billing.Instead{Plan: req.Plan, Interval: req.Interval, Without: req.Without}, target+"/"+req.Plan+"/"+req.Interval
+		for _, k := range req.Without {
+			target += fmt.Sprintf("/-%d", k)
+		}
 	}
 	reason, ok := opsReason(w, req.Reason)
 	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.invoice.cancel", target) || !s.opsBillingOn(w) {
