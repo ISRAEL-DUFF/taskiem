@@ -235,7 +235,9 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		"taskiem_public_discount(uuid,text)": true,
 		// E-commerce phase 4 (§10.5): adds a count of visits to an enabled order form of a published storefront's
 		// active business, by source word and a day about today; writes totals only, reads nothing back.
-		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true}
+		"taskiem_public_form_visits(uuid,uuid,text,date,integer)": true,
+		// The mail server, which has this role, says whether it takes calls (02250): writes that one line, reads nothing back.
+		"taskiem_mail_in_checked(text)": true}
 	for _, f := range definers {
 		if !allowed[f] {
 			t.Errorf("taskiem_public may execute the privileged function %s", f)
