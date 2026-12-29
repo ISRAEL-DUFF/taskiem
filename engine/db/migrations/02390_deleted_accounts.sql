@@ -57,19 +57,16 @@ END
 $$;
 -- +goose StatementEnd
 
--- Those deleted before this. FORCE row security would hide every row from
--- the tables' owner.
+-- Those deleted before this. Row-level security does not hide them from
+-- whoever runs this (engine/db/owner.go), so it is left as it is: lifting it
+-- would lock these tables meanwhile.
 -- +goose StatementBegin
 DO $$
 DECLARE t text;
 BEGIN
-  ALTER TABLE users NO FORCE ROW LEVEL SECURITY;
   FOREACH t IN ARRAY ARRAY['email_verifications', 'pay_keys', 'slack_bindings', 'member_mfa', 'push_subscriptions'] LOOP
-    EXECUTE format('ALTER TABLE %I NO FORCE ROW LEVEL SECURITY', t);
     EXECUTE format('DELETE FROM %I x USING users u WHERE u.id = x.user_id AND u.deleted_at IS NOT NULL', t);
-    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
   END LOOP;
-  ALTER TABLE users FORCE ROW LEVEL SECURITY;
 END $$;
 -- +goose StatementEnd
 
