@@ -1,7 +1,7 @@
 // A payment in the chat it was paid from (docs/spec/chat-pay-people.md,
 // "After"; build-plan-gaps H7; web/src/pages/PayDiary.tsx): its diary
 // line, "Paid Chidi Okeke ₦45,000 (delivery) · GTBank ••6789", with how the
-// payment stands now ("Received by the bank", or "Failed: refunded to your
+// payment stands now ("Received", or "Failed: refunded to your
 // balance" with Try again); a batch's one line with how its rows stand; a
 // receipt sent into the chat, and the card a staff member sees when the
 // business paid them.

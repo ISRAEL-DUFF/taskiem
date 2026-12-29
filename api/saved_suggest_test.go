@@ -328,7 +328,7 @@ func TestAddPaidAccountToSmarto(t *testing.T) {
 	}
 	w.tick(t)
 	sent := w.graph.Sent(on)[before:]
-	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Received by the bank.") || !strings.Contains(sent[0].Text, "Add this account to @chidi? It would be @chidi-access.") ||
+	if len(sent) != 1 || !strings.Contains(sent[0].Text, "Received.") || !strings.Contains(sent[0].Text, "Add this account to @chidi? It would be @chidi-access.") ||
 		len(sent[0].Buttons) != 2 {
 		t.Fatalf("told: %+v", sent)
 	}

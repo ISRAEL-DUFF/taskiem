@@ -31,6 +31,7 @@ import {
 } from "../lib/orderSettings";
 import { ErrorBox, Field, Items, PageHeader, Row, Skeleton, useLoad } from "../ui";
 import { PlacesSection } from "./OrderPlaces";
+import { PayLaterList } from "./PayLater";
 
 export function OrderSettingsPage() {
   const { can } = useAuth();
@@ -65,6 +66,7 @@ function Loaded({ view, notice, setNotice }: { view: OrderSettingsView; notice: 
   // The places, shared by Auto-accept and Customers: each PUT answers
   // with every place as it is now.
   const [places, setPlaces] = useState(view.places ?? []);
+  const { can } = useAuth();
   return (
     <div className="os" data-testid="order-settings">
       <div role="status" aria-live="polite">
@@ -76,6 +78,7 @@ function Loaded({ view, notice, setNotice }: { view: OrderSettingsView; notice: 
       </div>
       <PlacesSection places={places} setPlaces={setPlaces} onNotice={setNotice} />
       <AutoAccept places={places} setPlaces={setPlaces} onNotice={setNotice} />
+      {can("link.manage") && <PayLaterList />}
       <Working start={view.settings} onNotice={setNotice} />
       <Customers places={places} setPlaces={setPlaces} onNotice={setNotice} />
     </div>
@@ -110,7 +113,7 @@ function AutoAccept({ places, setPlaces, onNotice }: Places) {
   return (
     <section className="card" aria-labelledby={`${base}-h`} data-testid="os-auto">
       <h2 id={`${base}-h`}>Auto-accept</h2>
-      <p className="hint">Accepted by itself: the customer is told and sent how to pay, as when you press Accept.</p>
+      <p className="hint">Accepted by itself: they are told and sent how to pay, as when you press Accept.</p>
       {places.length === 0 ? (
         <p className="hint">Your places show here once your shop takes orders.</p>
       ) : (
@@ -148,6 +151,13 @@ function AutoAccept({ places, setPlaces, onNotice }: Places) {
             );
           })}
         </Items>
+      )}
+      {places.some((p) => p.auto_accept) && (
+        <p className="hint" style={{ marginTop: 12 }}>
+          {
+            "A business's order still waits for you when it goes over its limit, suggests another price, has an item with no price, or asks for more than you have left."
+          }
+        </p>
       )}
       <ErrorBox error={error} />
     </section>

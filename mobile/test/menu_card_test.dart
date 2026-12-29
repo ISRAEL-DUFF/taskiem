@@ -61,7 +61,7 @@ final _catalogue = {
       ('stock', 'Stock', 'stock', 'orange'),
       ('orders', 'Orders', 'orders', 'blue'),
       ('money', 'Money', 'money', 'lime'),
-      ('owe', 'Who owes you', 'customers', 'red'),
+      ('owe', 'Debtors', 'customers', 'red'),
       ('staff', 'Staff and tasks', 'tasks', 'blue'),
       ('auto', 'Automations', 'workflows', 'teal'),
     ])
@@ -143,7 +143,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Send'));
     await settle(t);
     expect(find.text('What would you like to do?'), findsOneWidget);
-    expect(find.text('Who owes you'), findsOneWidget);
+    expect(find.text('Debtors'), findsOneWidget);
     await looks(t, 'taskiem-menu-topics');
 
     // A tile: that topic's menu in place, five rows and All 6.

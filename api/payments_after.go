@@ -185,7 +185,11 @@ func (s *Server) afterPaymentTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.
 			}
 			return s.tellPayeeTx(ctx, tx, tenant, x, "paid")
 		}
-		e := moneylog.FeeEntry(x.provider, *x.payoutRef, *x.FeeKobo, "Fee: "+payDiaryText(x))
+		words := "Fee: " + payDiaryText(x)
+		if x.Personal {
+			words = moneylog.PersonalFee
+		}
+		e := moneylog.FeeEntry(x.provider, *x.payoutRef, *x.FeeKobo, words)
 		if _, _, err := s.moneyLog().RecordTx(ctx, tx, tenant, e); err != nil && !errors.Is(err, moneylog.ErrInvalid) {
 			return err
 		}

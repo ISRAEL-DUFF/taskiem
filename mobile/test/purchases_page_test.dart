@@ -65,6 +65,13 @@ Map<String, dynamic> _purchase({
       ],
 };
 
+const _now = {'now': true, 'default': 'now'};
+const _both = {
+  'now': true,
+  'later': {'terms_days': 14, 'limit_kobo': 80000000, 'left_kobo': 62000000},
+  'default': 'now',
+};
+
 /// A line as U1 has it: its place, treatment, stock item and label.
 Map<String, dynamic> _line(int at, String item, {int quantity = 2, int received = 0, String treatment = 'record', String? stock, String? label, bool unconfirmed = false}) => {
   'id': 'PL$at',
@@ -90,13 +97,16 @@ void main() {
     expect(sellerLine(_purchase(seller: 'changed')), 'Bayo Rice Mills asks to change it.');
     expect(sellerLine(_purchase(link: '')), '');
     expect(sellerLine(_purchase()), 'On its way to Bayo Rice Mills on Taskiem.');
+    expect(sellerLine({..._purchase(status: 'drafted'), 'pay_ways': _now}), 'You pay once they accept.', reason: 'not sent yet');
+    expect(sellerLine(_purchase(status: 'drafted')), '');
     expect(purchaseStatus('part_received').label, 'Part received');
     final unlinked = purchaseActions(_purchase(link: ''));
     expect((unlinked.confirm, unlinked.receive, unlinked.cancel), (true, true, true));
     final linked = purchaseActions(_purchase(seller: 'accepted'));
     expect((linked.confirm, linked.receive), (false, false), reason: 'a linked supplier’s order is received by its own steps');
     expect(purchaseActions(_purchase(seller: 'delivered')).answerDelivery, isTrue);
-    expect(purchaseSub(_purchase(link: '', owed: 100000)), contains('owed ₦1,000'));
+    expect(purchaseStands({..._purchase(link: ''), 'paid_kobo': 15600000}), 'Sent Tue 10 Nov, 10:05 · paid');
+    expect(purchaseStands({..._purchase(link: '', status: 'confirmed', owed: 100000), 'confirmed_at': '2026-11-11T09:00:00Z', 'confirmed_how': 'supplier'}), 'Confirmed Wed 11 Nov, 10:00 · the supplier confirmed');
     expect(receiveProblem(['', 'x']), 'How many came is a whole number, like 20.');
     expect(receiveProblem(['0']), 'Say how many came of at least one item.');
     expect(receiveProblem(['3']), isNull);
@@ -117,6 +127,7 @@ void main() {
     List<Map<String, dynamic>>? list,
     bool keeps = true,
     bool linksFail = false,
+    bool unconnected = false,
     bool billsFail = false,
     Map<String, List<Map<String, dynamic>>> saved = const {},
     bool savedFails = false,
@@ -174,7 +185,7 @@ void main() {
               }),
               '/v1/stock/suppliers' => ok({
                 'suppliers': [
-                  {'id': 'S1', 'name': 'Bayo Rice Mills', 'phone': '0803', 'reached': 'link', 'link_id': 'L1', 'open': 1, 'owed_kobo': 0},
+                  {'id': 'S1', 'name': 'Bayo Rice Mills', 'phone': '0803', 'reached': 'link', 'link_id': 'L1', 'unconnected': ?(unconnected ? true : null), 'open': 1, 'owed_kobo': 0},
                   {'id': 'S2', 'name': 'Dangote Depot', 'phone': '0805', 'reached': 'sms', 'open': 0, 'owed_kobo': 300000},
                 ],
                 'settings': {'purchase_limit_kobo': 50000000},
@@ -275,6 +286,52 @@ void main() {
     await t.tap(find.bySemanticsLabel('Confirm the order'));
     await settle(t);
     expect(sent.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[{"treatment":"track","label_id":"lb-mach"},null]}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('their order confirmed: paid now by default, or later where they let us', (t) async {
+    Map<String, dynamic> quote(Map<String, dynamic> ways) => {
+      ..._purchase(status: 'drafted', seller: 'proposed', lines: [_line(0, 'Rice 50kg', treatment: 'record', label: 'lb-pack')]),
+      'pay_ways': ways,
+    };
+    final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: quote(_now));
+    expect(find.text('You pay as you confirm'), findsOneWidget);
+    expect(find.text('Confirm and pay ₦156,000'), findsOneWidget);
+    await looks(t, 'purchase-confirm-pay');
+    await t.tap(find.bySemanticsLabel('Confirm and pay ₦156,000'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[null],"pay":"now"}');
+    await t.pump(const Duration(seconds: 5));
+    final again = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', follow: false), purchase: quote(_both));
+    expect(find.text('How will you pay?'), findsOneWidget);
+    expect(find.text('As you confirm, by wallet or transfer'), findsOneWidget);
+    await t.tap(find.text('Pay later'));
+    await t.pumpAndSettle();
+    await looks(t, 'purchase-confirm-later');
+    await t.tap(find.bySemanticsLabel('Confirm the order'));
+    await settle(t);
+    expect(again.single, 'POST /v1/stock/purchases/P1/confirm-proposed {"lines":[null],"pay":"later"}');
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Approve and send: straight away where it is paid now; asked first where they let us pay later', (t) async {
+    final sent = await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(status: 'drafted'), 'sent_at': null, 'pay_ways': _now});
+    expect(find.textContaining('You pay once they accept.'), findsOneWidget);
+    expect(find.textContaining('On its way'), findsNothing);
+    await looks(t, 'supplies-draft');
+    await t.tap(find.text('Approve and send'));
+    await settle(t);
+    expect(sent.single, 'POST /v1/stock/purchases/P1/send {}');
+    await t.pump(const Duration(seconds: 5));
+    final again = await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(status: 'drafted'), 'sent_at': null, 'pay_ways': _both});
+    await t.tap(find.text('Approve and send'));
+    await t.pumpAndSettle();
+    expect(find.text('Send PO-0012'), findsOneWidget);
+    expect(again, isEmpty);
+    await looks(t, 'supplies-how');
+    await t.tap(find.text('Pay later'));
+    await settle(t);
+    expect(again.single, 'POST /v1/stock/purchases/P1/send {"pay":"later"}');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -432,6 +489,14 @@ void main() {
     await open(t, (c) => SuppliersPage(auth: c.auth), billsFail: true);
     expect(find.textContaining('Bills on Taskiem could not be read'), findsOneWidget);
     expect(find.text('Nothing owed to your suppliers'), findsNothing);
+  });
+
+  testWidgets('suppliers: no statement with a business we are not connected to', (t) async {
+    await open(t, (c) => SuppliersPage(auth: c.auth), unconnected: true);
+    await t.tap(find.text('Bayo Rice Mills').first);
+    await t.pumpAndSettle();
+    expect(find.bySemanticsLabel('Prices'), findsOneWidget);
+    expect(find.bySemanticsLabel('Statement'), findsNothing);
   });
 
   testWidgets('suppliers: owed, linked, retired; the limit', (t) async {
@@ -848,6 +913,15 @@ void main() {
     expect(find.textContaining('You are not linked'), findsNothing);
   });
 
+  testWidgets('an order to a supplier not on Taskiem opens too: its number, when it was sent and how it stands', (t) async {
+    await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: {..._purchase(link: '', status: 'confirmed', owed: 100000), 'confirmed_at': '2026-11-11T09:00:00Z', 'confirmed_how': 'us'});
+    expect(find.textContaining('PO-0012'), findsNothing, reason: 'on its page');
+    await tapOn(t, find.text('₦1,000 owed'));
+    expect(find.byType(PurchasePage), findsOneWidget);
+    expect(find.textContaining('PO-0012'), findsWidgets);
+    expect(find.text('Confirmed Wed 11 Nov, 10:00 · marked confirmed'), findsOneWidget);
+  });
+
   testWidgets('M8 fixes 2: Supplies read again on return from an order', (t) async {
     final p = _purchase(seller: 'accepted');
     await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), purchase: p);
@@ -855,7 +929,7 @@ void main() {
     await tapOn(t, find.bySemanticsLabel('Open PO-0012'));
     p['status'] = 'confirmed';
     await tapOn(t, find.bySemanticsLabel(RegExp('^Back')).first);
-    expect(find.text('Confirmed'), findsNWidgets(2), reason: 'the list is read again');
+    expect(find.textContaining(RegExp(r'^Confirmed · ')), findsOneWidget, reason: 'the list is read again');
   });
 
   testWidgets('at large text on a small phone: nothing cut off, all pressable', (t) async {
@@ -1082,11 +1156,11 @@ void main() {
     );
     expect(find.text('130 orders'), findsOneWidget);
     expect(find.bySemanticsLabel('On order: ₦9,000,000'), findsOneWidget);
-    expect(find.textContaining('PO-0001'), findsNothing);
+    expect(find.text('₦5,000 owed'), findsNothing);
     await t.ensureVisible(find.text('Show more'));
     await t.tap(find.text('Show more'));
     await settle(t);
-    expect(find.textContaining('PO-0001'), findsWidgets);
+    expect(find.text('₦5,000 owed'), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
   });
 

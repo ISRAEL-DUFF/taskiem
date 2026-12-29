@@ -129,6 +129,7 @@ const OWNER_FILES = [
   "pages/OrderQueue.tsx",
   "lib/orderQueue.ts",
   "pages/OrderSettings.tsx",
+  "pages/PayLater.tsx",
   "lib/orderSettings.ts",
   // Places (busy-day.md, phase 7): Settings › Places, a place, Staff by place.
   "pages/OrderPlaces.tsx",
@@ -214,7 +215,7 @@ const OWNER_FILES = [
   "pages/CustomerChat.tsx",
   "pages/CustomerOrders.tsx",
   "pages/ChatMoney.tsx",
-  // Who owes you: the chat's card and its page.
+  // Debtors: the chat's card and its page.
   "pages/ChatOwing.tsx",
   "pages/WhoOwes.tsx",
   "pages/ChatRefCard.tsx",

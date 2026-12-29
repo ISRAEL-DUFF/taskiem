@@ -1,6 +1,6 @@
 # Trade with businesses on Taskiem
 
-If a supplier or a customer of yours is on Taskiem too, you can **link** your two businesses. Then their invoices arrive as bills you can pay from Taskiem, your orders arrive in their business as orders, and you talk in one chat, on the web and on your phone. Nobody retypes anything, and each of you keeps your own records.
+You can buy from any business with a shop on Taskiem, and be paid by the ones that buy from you. If a supplier or a customer of yours is on Taskiem too, you can also **link** your two businesses. Then their invoices arrive as bills you can pay from Taskiem, your orders arrive in their business as orders, and you talk in one chat, on the web and on your phone. Nobody retypes anything, and each of you keeps your own records.
 
 ## Finding and linking
 
@@ -18,6 +18,40 @@ To be found by name or by what you sell, turn on **Let other businesses find us*
 
 **Linked businesses** in Settings lists your links and requests. There you can end a link, withdraw a request or unblock a business. Ending a link stops new documents; what already crossed stays on both sides.
 
+## Two ways to buy from a business
+
+How you buy decides how you pay. It is the same whether you order in their shop, type it, say it, or send it on WhatsApp or Telegram.
+
+### Pay now
+
+Any business with a shop on Taskiem can be bought from this way, linked to you or not. Send the order. Once the seller accepts, you have a day to pay, from your wallet or by transfer to an account number made for that order. If it is not paid in a day, the order and its bill cancel themselves, and nobody owes anything.
+
+If something you paid for does not come, or a paid order is cancelled, the money goes back to your Taskiem wallet.
+
+### Pay later
+
+Only when the seller gives it to you. They choose how many days you have and how much you can owe. You see what is left to use each time you order, and you choose **Pay now** or **Pay later**.
+
+If you do not say which, Taskiem uses Pay later where the seller gives it and the order is within your limit. Otherwise you pay once they accept.
+
+### If you may not pay
+
+Your order still goes. When it is accepted, someone in your business who can approve payments is asked to pay, and you are told who.
+
+### Automatic reorders
+
+They use **Pay later** where the seller gives it and the order is within your limit. The rest ask you to pay once the seller accepts. Before you approve them, you see each supplier's order and how it will be paid.
+
+### Orders a seller writes for you
+
+A seller can write an order for you, one you gave by phone for example. Nothing happens until you confirm. You pay as you confirm, or later if they give you that.
+
+### Ordering by typing or talking
+
+Type or say *order 10 bags of rice from Dangote* in the **Taskiem** chat, on WhatsApp or on Telegram. You see the order, what it comes to and how it is paid, and nothing is sent until you press **Send order** (typing *yes* sends it too). Where you can pay later, you choose there. If the business is not linked to you, Taskiem finds it and orders at its shop's prices; if several have the name, it asks which one.
+
+When the seller accepts an order to pay now, the same chat tells you, with **Pay by transfer** and **Pay from wallet**.
+
 ## The Chat page
 
 **Chat** works like WhatsApp Web: your conversations on the left, one per linked business, the open one on the right. Type and press Enter; reply to a message by swiping it or pressing **Reply**; attach a photo or a PDF, or hold the microphone for a voice note. Mute, archive or pin a conversation from its menu. Search in a conversation from the box above it.
@@ -30,7 +64,7 @@ To be found by name or by what you sell, turn on **Let other businesses find us*
 
 Everything between the two businesses is in the conversation: your messages, and every order, bill, delivery and payment as a card at the moment it happened. A card has what you can do with it: **Accept** or **Decline** on a new order, **Pay** on a bill, **All came** on a delivery. Reply to a card to talk about that document; the reply shows on the document's page too.
 
-As you type, **@** suggests your linked businesses and **#** the items on a linked supplier's price list, with the price. In the **Taskiem** conversation at the top of the list (your own chat with Taskiem, the same one you have on WhatsApp), *Buy 400 bags of cement from @Dangote and 20 blocks from @Cherry* reads back as two orders, and one **Yes** sends both.
+As you type, **@** suggests your linked businesses and **#** the items on a linked supplier's price list, with the price. In the **Taskiem** conversation at the top of the list (your own chat with Taskiem, the same one you have on WhatsApp), *Buy 400 bags of cement from @Dangote and 20 blocks from @Cherry* reads back as two orders, each with how it is paid, and **Send both** sends them.
 
 On your phone, the same messages reach you on WhatsApp or Telegram with the business's name in front: *[Dangote Stores] Musa: the rice is ready*. Reply by quoting the message, or send *ask Dangote when is the rice coming*.
 
@@ -58,7 +92,7 @@ On **Suppliers**, mark the supplier **On Taskiem** and choose the link. From the
 
 If they change a quantity or a price, you get **Accept the change** or you can cancel. Before they accept, you can cancel freely; after, cancelling is a request they accept or decline. When the delivery comes, press **All came**, or **Not all came** and say what came. If you press neither, their count is taken a day later and your stock goes up by it.
 
-Their invoice for the order becomes your bill, raised when they accept the order or when it is delivered, as they choose.
+Their invoice for the order becomes your bill. For an order you pay now, it comes as they accept. For one you pay later, it comes when they accept or when it is delivered, as they choose.
 
 ## Price lists
 
@@ -66,9 +100,13 @@ A linked supplier can share a **price list** with you: their items at your price
 
 To share your prices with the businesses you supply, open **Storefront > Price lists**, add items from your stock with their prices, and choose which linked businesses see the list. One business can have its own prices on top.
 
-## Credit terms
+## Letting a business pay later
 
-For a business you supply, set **Days to pay** and a **Credit limit** with its orders. Every invoice to them is due that many days after it is raised. If an order would take what they owe you past the limit, it waits on your Trade orders page, flagged, instead of being accepted by itself; you can still accept it. They are told why it waits and shown their bills.
+The businesses that buy from you pay as soon as you accept, unless you let them pay later. Open **Orders settings**, then **Who can pay later**, and choose the business. Set how much it can owe you (or **No limit**) and its **Days to pay**: every invoice to it is due that many days after it is raised. If an order would take what it owes you past the limit, it waits for you and says by how much, instead of being accepted by itself; you can still accept it. They are told why it waits and shown their bills.
+
+**Accept every order by itself**, in **Orders settings**, covers both: orders paid now, and orders paid later within the limit.
+
+You can also write an order for a customer (one they gave you by phone). The form says how they will pay, and nothing happens until they confirm it.
 
 For a supplier, you see the terms they gave you, what you owe, and what is left to use, under **Statement** on their row. Both sides see the same figures.
 
@@ -77,9 +115,9 @@ For a supplier, you see the terms they gave you, what you owe, and what is left 
 Four templates work between linked businesses. Each needs a linked supplier or customer, so it is offered once you have one:
 
 - **Pay bills from linked suppliers after one approval**: every week, on the day you choose, the bills due that week up to an amount, each paid after one approval; the rest held and named.
-- **Reorder from your suppliers on Taskiem**: every morning, what is low, as one order per linked supplier at their prices, shown to you as a list and sent when you approve.
+- **Reorder from your suppliers on Taskiem**: every morning, what is low, as one order per linked supplier at their prices, shown to you with how each is paid, and sent when you approve.
 - **Tell me when a linked customer orders**: a message each time one does.
-- **Accept and dispatch linked customers' orders**: an order up to an amount and within the customer's credit limit is accepted, sent to a rider and invoiced without a tap.
+- **Accept and dispatch linked customers' orders**: an order up to an amount and within the customer's credit limit is accepted, marked on its way and invoiced without a tap. An order the customer pays now is accepted too, then waits for the money: mark it on its way yourself once it is paid.
 
 You can also describe what you want: *pay Dangote's bills every Friday after I approve*, *reorder from my linked suppliers*.
 

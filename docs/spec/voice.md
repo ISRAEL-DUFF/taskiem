@@ -2660,7 +2660,7 @@ Built 24 December 2026, from [the plan](build-plan-voice-top-notch.md). No AI is
 - **"I paid Dangote 200,000"** is taken off what is owed to Dangote when there is something to pay; otherwise it is money spent, as before. Cash or transfer is a tap when it was not said.
 - **"Dangote delivered 20 bags of rice"** is counted against their order on its way when there is one; otherwise it is goods bought, as before.
 - **"Pay Dangote's bill"** shows the bill, the account and the page to pay it on. No money moves. When there are two bills, voice asks which.
-- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. It must be among the suppliers first; if it is not, the chat says so. A supplier who is not linked can't be messaged here, and voice says so.
+- **Linked businesses:** a message is shown and waits for Send. An order from one, of one thing or several, is drafted from its price list and waits for the tap. One that is no supplier yet is found by its name on Taskiem and ordered from at its shop's prices, as typed ([business links](business-links.md) §16.13). A supplier who is not linked can't be messaged here, and voice says so.
 - **Typed, a step that acts at once is asked first** when said in one's own words. The exact commands do as they did. **Rights and switched-off areas** are those of the command. **A forwarded message is never read this way.**
 - **The practice shop was changed** so that these sentences have something to be about: its page is now published, and Dangote has one delivered order not yet paid for (₦400,000). The sentences in `said.jsonl` were not changed.
 

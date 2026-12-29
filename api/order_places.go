@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -185,6 +186,9 @@ func (s *Server) retireOrderPlace(w http.ResponseWriter, r *http.Request) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		moved, err := orderqueue.RetirePlaceTx(r.Context(), tx, p.TenantID, id)
 		if err != nil {
+			return err
+		}
+		if err := links.AcceptWaitingTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
 		if err := auditTx(r, tx, "orders.place_retire", id.String(), map[string]any{"orders_moved": moved}); err != nil {
@@ -531,6 +535,10 @@ func (s *Server) orderToPlace(w http.ResponseWriter, r *http.Request) {
 		// hears of them as of any order there.
 		if _, err := tx.Exec(r.Context(), `DELETE FROM whatsapp_notices n USING storefront_orders o
 			WHERE o.tenant_id = $1 AND o.reference = $2 AND n.run_id = o.run_id AND n.error = 'summarised'`, p.TenantID, ref); err != nil {
+			return err
+		}
+		// One to be paid now is accepted there by itself, where all are.
+		if err := links.AcceptWaitingTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "orders.to_place", ref, map[string]any{"from": was, "to": in.PlaceID})

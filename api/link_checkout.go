@@ -27,6 +27,10 @@ type orderChoiceIn struct {
 	PickupPlaceID *uuid.UUID       `json:"pickup_place_id"`
 	DeliverTo     *links.DeliverTo `json:"deliver_to"`
 	SaveDeliverTo bool             `json:"save_deliver_to"`
+	// Pay is when it is paid: now, right after the seller accepts, or later,
+	// on the seller's terms, for a business it lets pay later. Empty is
+	// later, for the seller to decide (apps from before the choice).
+	Pay string `json:"pay"`
 }
 
 // sellerCheckout is GET /v1/supplier-prices/{link}/checkout: what the
@@ -45,9 +49,15 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	var c links.Checkout
 	var d links.DeliverTo
+	var pay stock.PayWays
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if c, err = links.SellerCheckoutTx(r.Context(), tx, p.TenantID, link); err != nil {
+			return err
+		}
+		// Right after it is accepted, or on the seller's terms, where it
+		// lets the business pay later.
+		if pay, err = stock.PayWaysTx(r.Context(), tx, p.TenantID, link); err != nil {
 			return err
 		}
 		d, err = links.DeliverToTx(r.Context(), tx, s.Vault, p.TenantID)
@@ -95,7 +105,8 @@ func (s *Server) sellerCheckout(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"pickup": c.Pickup, "delivery": c.Delivery, "zones": out, "pickup_places": places,
-		"deliver_to": map[string]any{"address": d.Address, "phone": d.Phone}})
+		"deliver_to": map[string]any{"address": d.Address, "phone": d.Phone},
+		"pay":        pay})
 }
 
 // cleanChoice checks the choice's own shape and puts its phone in E.164.
@@ -105,6 +116,11 @@ func (s *Server) cleanChoice(c *orderChoiceIn) error {
 	case "", "pickup", "delivery":
 	default:
 		return fmt.Errorf("%w: fulfilment is pickup or delivery", errBadRequest)
+	}
+	switch c.Pay = strings.TrimSpace(c.Pay); c.Pay {
+	case "", stock.PayNow, stock.PayLater:
+	default:
+		return fmt.Errorf("%w: pay is now or later", errBadRequest)
 	}
 	if c.DeliverTo != nil && strings.TrimSpace(c.DeliverTo.Address) != "" {
 		e164, err := s.Purchases.Book.Phone(c.DeliverTo.Phone)
@@ -122,6 +138,16 @@ func (s *Server) cleanChoice(c *orderChoiceIn) error {
 // given or saved. A seller offering no choice takes the order as before.
 func (s *Server) applyChoiceTx(r *http.Request, tx pgx.Tx, buyer, link uuid.UUID, x *stock.Purchase, in orderChoiceIn) error {
 	ctx := r.Context()
+	if in.Pay != "" {
+		if err := links.SetPurchasePayTx(ctx, tx, buyer, x.ID, in.Pay); err != nil {
+			return err
+		}
+		got, err := stock.PurchaseTx(ctx, tx, buyer, x.ID, false)
+		if err != nil {
+			return err
+		}
+		*x = got
+	}
 	c, err := links.SellerCheckoutTx(ctx, tx, buyer, link)
 	if errors.Is(err, links.ErrNotFound) || (err == nil && !c.Offered()) {
 		return nil

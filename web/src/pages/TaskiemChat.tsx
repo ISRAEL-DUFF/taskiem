@@ -13,6 +13,7 @@ import { parseSmarto, saysSmarto } from "../lib/smarto";
 import { Link, useSearchParams } from "react-router-dom";
 import { TOOLS, type ToolKey } from "../lib/tools";
 import { DiaryLine } from "../kit";
+import { ChatBuySlip } from "./ChatBuySlip";
 import { ChatApprovalCard } from "./ChatApprovalCard";
 import { useChatTools } from "../lib/useChatTools";
 import { useThread } from "../lib/useThread";
@@ -94,6 +95,7 @@ import {
   NIL,
   type TaskiemMessage,
 } from "../lib/taskiemchat";
+import { slipsMove, yesTo } from "../lib/buyslip";
 import { markSeen, seenAt, unreadAfter } from "../lib/taskiemSeen";
 import { setDraft } from "../lib/drafts";
 import { toast } from "../toast";
@@ -115,6 +117,8 @@ import { parseLowStock, parseReorder } from "../lib/lowstock";
 const EVERY_MS = 5000;
 /** The newest page, and a page older, as the API gives them. */
 const PAGE = 50;
+/** No order to be paid later on a slip yet. */
+const NONE: ReadonlySet<string> = new Set();
 const CHANNEL: Record<string, string> = {
   whatsapp: "WhatsApp",
   telegram: "Telegram",
@@ -429,17 +433,35 @@ export function TaskiemPane({
   // Where what Taskiem said while the person was away begins.
   const [unread, setUnread] = useState<{ id: string; count: number }>();
 
+  // Orders to other businesses, as slips (ChatBuySlip.tsx), read as they
+  // stand: a slip that may have moved on is read again with any news.
+  const now = useRef<TaskiemMessage[]>([]);
+  now.current = messages ?? [];
+  const reread = useCallback(
+    () =>
+      get<{ messages: TaskiemMessage[] }>("/v1/taskiem-chat").then(
+        (out) => setMessages((cur) => mergeTaskiem(cur ?? [], out.messages)),
+        () => undefined,
+      ),
+    [],
+  );
+  // The orders to pay later, by slip, as chosen on each: for Send order,
+  // and for a "yes" typed.
+  const [payLater, setPayLater] = useState<Record<string, ReadonlySet<string>>>({});
+  const laterOn = (slip: string) => payLater[slip] ?? NONE;
   const pull = useCallback(async (after?: string) => {
     const out = await get<{ messages: TaskiemMessage[] }>(
       `/v1/taskiem-chat${after ? `?after=${encodeURIComponent(after)}` : ""}`,
     );
     if (after && out.messages.length === 0) return;
+    const moved = !!after && slipsMove(now.current);
     setMessages((cur) => mergeTaskiem(cur ?? [], out.messages));
+    if (moved) void reread();
     // A full page of what is newer: there may be more (the reader was away).
     const newest = out.messages[out.messages.length - 1];
     if (after && out.messages.length >= 200 && newest)
       await pull(newest.created_at);
-  }, []);
+  }, [reread]);
   afterDiary.current = () =>
     void pull(messages?.[messages.length - 1]?.created_at).catch(setError);
   // A payment recorded from its sheet: its card lands here.
@@ -509,10 +531,7 @@ export function TaskiemPane({
   // as they are read (a Smarto changed from its sheet).
   const refresh = () => {
     savedPicks.reload();
-    void get<{ messages: TaskiemMessage[] }>("/v1/taskiem-chat").then(
-      (out) => setMessages((cur) => mergeTaskiem(cur ?? [], out.messages)),
-      () => undefined,
-    );
+    void reread();
   };
   const loadOlder = async () => {
     const first = messages?.[0];
@@ -549,9 +568,11 @@ export function TaskiemPane({
       chat.subscribe((e) => {
         if (e.type !== "taskiem") return;
         setStreamed((n) => n + 1);
+        const moved = slipsMove(now.current) && e.messages.some((m) => m.purchase);
         setMessages((cur) => mergeTaskiem(cur ?? [], e.messages));
+        if (moved) void reread();
       }),
-    [chat],
+    [chat, reread],
   );
   const worksOrders =
     !you && can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
@@ -605,9 +626,11 @@ export function TaskiemPane({
     }
     void act
       .run(async () => {
+        // "yes" typed to an order's slip: sent as the slip stands.
+        const yes = body.reply ? undefined : yesTo(body.text, now.current, laterOn);
         const out = await post<{ messages: TaskiemMessage[] }>(
           "/v1/taskiem-chat",
-          body,
+          yes ? { ...body, reply: yes } : body,
         );
         setMessages((cur) =>
           mergeTaskiem(
@@ -628,6 +651,8 @@ export function TaskiemPane({
           messages?.some((m) => m.kind === "smarto" || saysSmarto(m.text))
         )
           refresh();
+        // "yes" typed, or an order cancelled in words: its slip follows.
+        else if (slipsMove(now.current)) void reread();
       }, false)
       .then((ok) => {
         // The page going away fails the request: that is not a message that
@@ -641,6 +666,16 @@ export function TaskiemPane({
           c.setText((cur) => (cur === "" ? mine.text : cur));
       });
   };
+  /** An order's slip answered: nothing is said of the person's own; the
+   * slip turns, where it lies, to what became of it. */
+  const answerSlip = (on: string, reply: string) =>
+    act
+      .run(async () => {
+        const out = await post<{ messages: TaskiemMessage[] }>("/v1/taskiem-chat", { reply, on });
+        setMessages((cur) => mergeTaskiem(cur ?? [], out.messages));
+      }, false)
+      // Answered elsewhere, or too late: as it stands now.
+      .then((ok) => (ok ? undefined : reread()));
   // A voice note or a photo: read as one sent on WhatsApp.
   const sendFile = (f: File, caption = "") =>
     void act
@@ -939,7 +974,7 @@ export function TaskiemPane({
                 </div>
               );
           }
-          // Who owes you, and a payment recorded (ChatOwing.tsx).
+          // Debtors, and a payment recorded (ChatOwing.tsx).
           if (m.kind === "debtors") {
             const card = parseDebtors(m.text);
             if (card)
@@ -995,7 +1030,29 @@ export function TaskiemPane({
           if (m.approval && approvalAt.get(`${m.approval.run_id}/${m.approval.step_id}`) === m.id)
             return (
               <div className="tk-chart-row" data-msg={m.id}>
-                <ChatApprovalCard m={m} a={m.approval} />
+                <ChatApprovalCard m={m} a={m.approval} onDone={() => void reread()} />
+              </div>
+            );
+          // Orders to other businesses, as a slip (ChatBuySlip.tsx).
+          if (m.purchase && !m.inbound && (m.purchase.kind === "which" ? m.purchase.shops?.length : m.purchase.orders?.length))
+            return (
+              <div className="tk-chart-row" data-msg={m.id}>
+                <ChatBuySlip
+                  m={m}
+                  p={m.purchase}
+                  busy={act.busy}
+                  later={laterOn(m.id)}
+                  onLater={(order, v) =>
+                    setPayLater((cur) => {
+                      const s = new Set(cur[m.id]);
+                      if (v) s.add(order);
+                      else s.delete(order);
+                      return { ...cur, [m.id]: s };
+                    })
+                  }
+                  onAnswer={(reply) => answerSlip(m.id, reply)}
+                  onDone={() => void reread()}
+                />
               </div>
             );
           // A change made with a chat tool: a line, not a bubble. A

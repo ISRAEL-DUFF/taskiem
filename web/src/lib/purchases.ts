@@ -3,6 +3,7 @@
 // a supplier and an order read in a row, and the forms.
 
 import type { DealStep } from "./deals";
+import type { OrderLater, OrderPay, PayWays } from "./orderpay";
 import { whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
 import { quantity } from "./stock";
@@ -17,6 +18,8 @@ export interface Supplier {
   reached: "whatsapp" | "telegram" | "sms" | "link";
   /** The link with the supplier's business, when it is one. */
   link_id?: string | null;
+  /** We buy from it without being connected: no statement between us. */
+  unconnected?: boolean;
   owed_kobo: number;
   /** Their orders not yet received or cancelled. */
   open: number;
@@ -102,6 +105,7 @@ export interface Purchase {
     | "received"
     | "changed"
     | "accepted"
+    | "awaiting_payment"
     | "ready"
     | "dispatched"
     | "delivered"
@@ -109,6 +113,12 @@ export interface Purchase {
     | "cancelled"
     | null;
   seller_note?: string;
+  /** How it can be paid, while it is not sent (or confirmed) yet. */
+  pay_ways?: PayWays;
+  /** Paid right after the seller accepts (absent: paid later). */
+  pay?: OrderPay;
+  /** Paid later: on whose terms, and what goes back for what did not come. */
+  later?: OrderLater;
   change?: PurchaseLine[];
   /** Sent at our own prices (an offer), and its history (phase 7). */
   offer?: boolean;
@@ -288,7 +298,7 @@ export function purchaseActions(p: Purchase) {
         p.status === "part_received") &&
       !linkedOrder(p),
     answerDelivery: answersDelivery(p),
-    pay: p.status !== "drafted" && p.status !== "cancelled",
+    pay: p.status !== "drafted" && p.status !== "cancelled" && !p.pay,
     cancel:
       (p.status === "drafted" ||
         p.status === "sent" ||

@@ -258,9 +258,16 @@ func (s *Server) voiceKeepsStock(ctx context.Context, tenant uuid.UUID) bool {
 
 // voiceAsksPerson reports whether the chat waits on a question only the
 // person can answer, not a Yes to what was said: whether something new
-// counted in is sold, or only used (VC4).
+// counted in is sold, or only used (VC4), and how an order is paid where
+// the seller lets it be paid later (chat_order_send.go).
 func voiceAsksPerson(c *chat) bool {
-	return c != nil && c.data.Shop != nil && c.data.Shop.Action == "stock_new"
+	if c == nil {
+		return false
+	}
+	if pc := c.asksOrder(); pc != nil {
+		return pc.Choose
+	}
+	return c.data.Shop != nil && c.data.Shop.Action == "stock_new"
 }
 
 // voiceToldOf starts as something asked for does, and tells instead:
@@ -3307,6 +3314,11 @@ func (s *Server) voiceKind(ctx context.Context, j voiceJob, ch chatChannel, addr
 				if values[n] == "" && !slices.Contains(miss, n) {
 					miss = append(miss, n)
 				}
+			}
+			if said[0].ID == "buying.order" && s.orderNamesShop(ctx, c, j.words) {
+				// No supplier of ours, but a business on Taskiem: its
+				// shop's order, as typed (shopNamed), never "which supplier?".
+				return "waiting", "buying.order", 0, voiceReading{}
 			}
 			half := engineReading{Action: said[0].ID, Values: values, Missing: miss, Unsure: unsure, forwarded: j.forwarded}
 			bare := false

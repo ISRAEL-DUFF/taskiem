@@ -24,6 +24,7 @@ import '../api/transport.dart' show Transport;
 import '../app/prefs.dart';
 import 'buyer.dart';
 import 'chats.dart';
+import 'meet.dart' show askToConnect, notTaking;
 import 'order_sheet.dart' show OrderStart, SizesGrid, showOrderSheet;
 import 'people_cards.dart' show shareWithPeople;
 import 'shop.dart';
@@ -65,6 +66,11 @@ class BusinessShop extends ShopSource {
   List<PriceItem> _items = const [];
   bool _storefront = false;
 
+  /// Not connected with them (the shop's prices, paid once accepted), and
+  /// whether they take no orders of ours now (docs/spec/business-links.md
+  /// §16.12).
+  bool _connected = true, _closed = false;
+
   @override
   String get bagKey => 'link:$link';
 
@@ -81,7 +87,7 @@ class BusinessShop extends ShopSource {
   Transport? get photos => chats.auth.transport;
 
   @override
-  bool get bags => supplies;
+  bool get bags => supplies && !_closed;
 
   @override
   String get checkoutWords => 'Review order';
@@ -99,16 +105,36 @@ class BusinessShop extends ShopSource {
     final list = (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>().firstOrNull;
     _items = [for (final j in (list?['items'] as List? ?? const []).whereType<Map<String, dynamic>>()) PriceItem.fromJson(j)];
     _storefront = list?['name'] == storefrontPrices;
+    _connected = r['connected'] != false;
+    _closed = r['closed'] == true;
     final updatedAt = DateTime.tryParse(list?['updated_at'] as String? ?? '')?.toLocal();
     final now = chats.now();
     final updated = updatedAt != null && updatedAt.year == now.year && updatedAt.month == now.month && updatedAt.day == now.day ? 'updated today' : 'as they share them';
     return ShopData(
       items: [for (final it in _items) shopItemOf(it, link)],
-      open: supplies,
-      closed: supplies ? null : 'You can look around. Placing orders with $name is for those on your team who may.',
+      open: bags,
+      closed: _closed ? '$notTaking.' : supplies ? null : 'You can look around. Placing orders with $name is for those on your team who may.',
       // Short, for the head: the date only when it is today's.
-      ways: '${_storefront ? 'Their storefront prices' : 'Your prices'}${updated == 'updated today' ? ' · updated today' : ''}',
-      next: 'Their prices for these quantities. Next, the review: how each line is treated, a note or an offer, then Place order.',
+      ways: '${!_connected ? 'Shop prices' : _storefront ? 'Their storefront prices' : 'Your prices'}${updated == 'updated today' ? ' · updated today' : ''}',
+      next: 'Their prices for these quantities. Next, the review: how each line is treated, ${_connected ? 'a note or an offer' : 'a note'}, then Place order.',
+      under: _connected || _closed ? null : _connect(),
+    );
+  }
+
+  /// Under the name while not connected: Connect for special prices, or
+  /// how the ask stands.
+  ShopUnder? _connect() {
+    final asked = chats.links.where((l) => l.business == business).firstOrNull?.state;
+    if (asked == 'requested') return (words: 'You asked to connect', onTap: null);
+    if (asked == 'asked_us') return (words: 'They asked to connect', onTap: null);
+    if (!chats.manage) return null;
+    return (
+      words: 'Connect for special prices',
+      onTap: (context) async {
+        final done = await askToConnect(context, chats.auth.transport, business: business, name: name, buying: true) != null;
+        if (done) await chats.load();
+        return done;
+      },
     );
   }
 

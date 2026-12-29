@@ -192,8 +192,31 @@ func (o *Orders) MarkRefunded(ctx context.Context, tenant uuid.UUID, reference, 
 		case "refunded":
 			return o.open(ctx, tx, tenant, &ord)
 		case "refund_due":
+		case "completed":
+			// A linked business's paid order, not all of which came: that
+			// part's money is sent, and the order stays delivered.
+			waits, err := missingWaitsTx(ctx, tx, ord)
+			if err != nil {
+				return err
+			}
+			if !waits {
+				return fmt.Errorf("%w: %s is not waiting for a refund", ErrDecision, reference)
+			}
+			if err := o.tradeRefundedTx(ctx, tx, tenant, ord.ID, actor); err != nil {
+				return err
+			}
+			marked = true
+			if err := audit(ctx, tx, tenant, "storefront.refunded", reference, map[string]any{"by": actor, "by_hand": true, "missing": true}); err != nil {
+				return err
+			}
+			return o.open(ctx, tx, tenant, &ord)
 		default:
 			return fmt.Errorf("%w: %s is not waiting for a refund (%s)", ErrDecision, reference, strings.ReplaceAll(ord.Status, "_", " "))
+		}
+		if ord.Kind == "trade" {
+			if err := o.tradeRefundedTx(ctx, tx, tenant, ord.ID, actor); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'refunded', refunded_at = now(), note = NULLIF($3, ''), updated_at = now()
 			WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, note); err != nil {
@@ -205,7 +228,8 @@ func (o *Orders) MarkRefunded(ctx context.Context, tenant uuid.UUID, reference, 
 		}
 		return o.open(ctx, tx, tenant, &ord)
 	})
-	if err != nil || !marked {
+	// A linked business hears of it in its own Taskiem, with its order.
+	if err != nil || !marked || ord.Kind == "trade" {
 		return ord, err
 	}
 	err = o.tell(ctx, tenant, reference, "Your payment of "+FormatNaira(ord.RefundKobo())+" for "+reference+" has been sent back to you. Contact us if it has not reached you.",

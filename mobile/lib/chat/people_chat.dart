@@ -32,6 +32,7 @@ import '../app/phone.dart' show showPhone;
 import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/mobile.dart';
 import '../kit/open.dart' show TkOpen;
 import '../kit/open_chats.dart' show TkAgree;
@@ -41,7 +42,7 @@ import '../kit/page.dart';
 import '../kit/modal.dart';
 import '../kit/polling.dart';
 import '../kit/slip.dart' show TkSlipFrame;
-import '../theme/look.dart';
+import '../theme/look.dart' show TkQuoteLook;
 import '../theme/theme.dart';
 import 'attachments.dart';
 import 'cards.dart' show CardButton, chatCardColor, onChatCard;
@@ -57,6 +58,7 @@ import 'groups.dart' show ChatsAndGroups, askSure, forwardWords, pickAction, pic
 import 'people.dart';
 import 'basket.dart';
 import 'people_cards.dart';
+import 'quote.dart';
 import 'people_live.dart';
 import 'people_place.dart';
 import 'people_search.dart';
@@ -1398,7 +1400,7 @@ class _PeopleChatScreenState extends State<PeopleChatScreen> with Polling {
                       label: 'Message $name',
                       pickers: widget.pickers,
                       recorder: widget.recorder,
-                      replying: _reply == null ? null : (who: _reply!.mine ? 'your message' : name, words: peopleLine(_reply!)),
+                      replying: _reply == null ? null : (who: _reply!.mine ? 'You' : name, words: peopleLine(_reply!), ink: quoteInk(context, mine: _reply!.mine, name: name), icon: quoteIcon(_reply!.attachment?.kind), photo: peopleQuotePhoto(_reply!, d.files)),
                       onCancelReply: () => setState(() => _reply = null),
                       editing: _editing,
                       onSaveEdit: _saveEdit,
@@ -1436,9 +1438,8 @@ class PeopleTicks extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     if (sending) return Semantics(label: 'Sending', child: TkIcon('clock', size: 16, stroke: 2, color: meta));
-    if (status == 'read' && readTicks) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: t.chatTickRead));
+    if (status == 'read' && readTicks) return Semantics(label: 'Read', child: TkIcon('tick-double', size: 16, stroke: 2, color: TkPhotoInk.read(context)));
     if (status == 'read' || status == 'delivered') return Semantics(label: 'Delivered', child: TkIcon('tick-double', size: 16, stroke: 2, color: meta));
     return Semantics(label: 'Sent', child: TkIcon('tick', size: 16, stroke: 2, color: meta));
   }
@@ -1511,7 +1512,7 @@ class PeopleBubble extends StatelessWidget {
     final slip = c != null || (!deleted && m.location != null);
     final meta = mine && !slip ? t.chatOutMeta : t.muted;
     final ink = t.text;
-    final stamp = Row(
+    final stamp = StampInk(meta: meta, builder: (meta) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (m.starred == true) ...[Semantics(label: 'Starred', child: TkIcon('star', size: 12, stroke: 2, color: meta)), const SizedBox(width: 3)],
@@ -1519,11 +1520,11 @@ class PeopleBubble extends StatelessWidget {
         Text(clock(m.createdAt), style: tkText(size: 11, lineHeight: 16 / 11, color: meta)),
         if (mine) ...[const SizedBox(width: 4), line.failed ? const NotSentMark() : PeopleTicks(sending: line.local, status: m.status, readTicks: readTicks, meta: meta)],
       ],
-    );
+    ));
     final forwarded = m.forwarded == true && !deleted
         ? Text(m.forwardedMany == true ? 'Forwarded many times' : 'Forwarded', style: tkText(size: 12, color: meta).copyWith(fontStyle: FontStyle.italic))
         : null;
-    final q = quote == null && !quoteMissing ? null : _Quote(m: quote, mine: mine, other: quoteName ?? other);
+    final q = quote == null && !quoteMissing ? null : _Quote(m: quote, mine: mine, other: quoteName ?? other, files: files);
     final a = deleted ? null : m.attachment;
     final words = deleted ? '' : (a != null && const {'Photo', 'Voice note', 'File'}.contains(m.body) ? '' : (c != null && m.body == c.title ? '' : m.body));
     final place = deleted ? null : m.location;
@@ -1533,7 +1534,7 @@ class PeopleBubble extends StatelessWidget {
       // and Forwarded are on it.
       final over = [
         if (forwarded != null) Padding(padding: const EdgeInsets.only(bottom: 4), child: forwarded),
-        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other),
+        if (quote != null || quoteMissing) _Quote(m: quote, mine: false, other: quoteName ?? other, files: files),
       ];
       shown = TkSlipFrame(
         width: docSlipWidth,
@@ -1556,24 +1557,30 @@ class PeopleBubble extends StatelessWidget {
       shown = LayoutBuilder(
         builder: (context, box) {
           final room = (box.maxWidth * 0.78 - 24).clamp(120.0, 360.0);
+          final photo = a != null && AttachmentView.photo(a.kind, line.file);
           return BubbleFrame(
             mine: mine,
             first: first,
             last: last,
             stamp: stamp,
             inline: false,
+            photo: photo
+                ? (width, corners, stamp) => AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: width, corners: corners, stamp: stamp, local: line.file)
+                : null,
+            under: [
+              if (deleted)
+                Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
+              else if (words.isNotEmpty)
+                // Web addresses open in the browser tab; @mentions keep their mark.
+                LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink), plain: spans),
+            ],
             children: [
               ?head,
               ?forwarded,
               ?q,
               // The first link's card, at the top as on WhatsApp.
               if (m.preview != null && !deleted && !line.local) LinkPreviewCard(preview: m.preview!, transport: files.transport, path: previewPath),
-              if (a != null) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
-              if (deleted)
-                Text('This message was deleted', style: tkText(size: 15, lineHeight: 23 / 16, color: meta).copyWith(fontStyle: FontStyle.italic))
-              else if (words.isNotEmpty)
-                // Web addresses open in the browser tab; @mentions keep their mark.
-                LinkedText(words, style: tkText(size: 16, lineHeight: 23 / 16, color: ink), plain: spans),
+              if (a != null && !photo) AttachmentView(m: doorFileMessage(id: m.id, mine: mine, a: a, at: m.createdAt), files: files, other: other, room: room, local: line.file),
             ],
           );
         },
@@ -1610,9 +1617,14 @@ class PeopleBubble extends StatelessWidget {
   }
 }
 
+/// The photo quoted, when it is one.
+Widget? peopleQuotePhoto(PeopleMessage m, ChatFiles files) =>
+    m.deleted != true && m.attachment?.kind == 'photo' ? QuotePhoto(m: doorFileMessage(id: m.id, mine: m.mine, a: m.attachment!, at: m.createdAt), files: files) : null;
+
 /// The message answered: who wrote it and its first line.
 class _Quote extends StatelessWidget {
-  const _Quote({required this.m, required this.mine, required this.other});
+  const _Quote({required this.m, required this.mine, required this.other, required this.files});
+  final ChatFiles files;
   final PeopleMessage? m;
   final bool mine;
   final String other;
@@ -1620,29 +1632,16 @@ class _Quote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
     final q = m;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
-      decoration: BoxDecoration(
-        color: mine ? const Color(0x1AFFFFFF) : t.tkSoft,
-        border: Border(left: BorderSide(color: look.lime, width: 3)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (q != null) Text(q.mine ? 'You' : other, style: tkText(size: 12.5, weight: 700, color: mine || dark ? look.lime : look.limeInk)),
-          Text(
-            q == null ? 'An earlier message' : peopleLine(q),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 13, color: mine ? t.chatOutMeta : t.muted),
-          ),
-        ],
-      ),
+    return QuotePanel(
+      margin: const EdgeInsets.only(bottom: 5),
+      who: q == null ? '' : (q.mine ? 'You' : other),
+      line: q == null ? 'An earlier message' : peopleLine(q),
+      icon: quoteIcon(q?.attachment?.kind),
+      photo: q == null ? null : peopleQuotePhoto(q, files),
+      ink: quoteInk(context, mine: q?.mine ?? false, name: other, onGreen: mine),
+      ground: mine ? TkQuoteLook.of(context).mine : TkQuoteLook.of(context).theirs,
+      lineInk: mine ? t.chatOutMeta : t.muted,
     );
   }
 }

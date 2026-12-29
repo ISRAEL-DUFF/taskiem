@@ -43,7 +43,7 @@ import 'form_request.dart' show formPlaceFinder, takeFormPhoto;
 import 'people_place.dart' show PlaceProblem, PlaceRefused, placeProblemWords;
 import 'signature_pad.dart' show Signed, signOnScreen;
 import 'groups.dart' show pickOneOf;
-import 'over_box.dart' show OverBox, tkBubbleShadows;
+import 'over_box.dart' show OverBox, boxWordsAt, tkBubbleShadows;
 import 'saved_fill.dart';
 import 'words.dart';
 
@@ -141,10 +141,9 @@ class MadeToolBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = found;
     final still = tkStill(context);
-    // The box starts past the tools button (as the list of tools "/" finds).
     return OverBox(
-      left: 64,
-      width: MediaQuery.sizeOf(context).width - 64 - 12,
+      left: boxWordsAt - 13,
+      width: MediaQuery.sizeOf(context).width - boxWordsAt - 13,
       child: AnimatedSwitcher(
         duration: still ? Duration.zero : const Duration(milliseconds: 380),
         reverseDuration: still ? Duration.zero : const Duration(milliseconds: 140),

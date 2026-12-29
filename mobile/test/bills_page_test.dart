@@ -313,6 +313,19 @@ void main() {
     }
   });
 
+  testWidgets('what did not come: taken off what is owed, and back of what was paid', (t) async {
+    final paid = {..._bill(status: 'paid'), 'paid_kobo': 15600000, 'due_kobo': 0, 'back_kobo': 560000, 'back_at': '2026-11-12T11:01:00Z'};
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: paid);
+    expect(find.text('Money back'), findsOneWidget);
+    expect(find.text('For what did not come'), findsOneWidget);
+    expect(find.textContaining('Back in your wallet · '), findsOneWidget);
+    expect(find.text('Taken off'), findsNothing);
+    await looks(t, 'bill-money-back');
+    await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false), bill: {..._bill(), 'off_kobo': 200000, 'off_at': '2026-11-12T11:01:00Z', 'back_kobo': 560000, 'back_by_hand': true});
+    expect(find.textContaining('Off what you still owe · '), findsOneWidget);
+    expect(find.text('Sent back to you by Bayo Rice Mills'), findsOneWidget);
+  });
+
   testWidgets('a queried bill says so, and is not paid from Taskiem', (t) async {
     await open(
       t,

@@ -31,6 +31,7 @@ func (s *Server) exploreRoutes(r chi.Router) {
 	r.Get("/explore", s.explore)
 	r.Get("/explore/areas", s.exploreAreas)
 	r.Get("/explore/{business}", s.exploreProfile)
+	r.With(s.need(PermTableEdit)).Post("/explore/{business}/shop", s.openShop)
 	r.Get("/explore/{business}/logo", s.exploreLogo)
 	r.Get("/explore/{business}/photos/{photo}", s.explorePhoto)
 }

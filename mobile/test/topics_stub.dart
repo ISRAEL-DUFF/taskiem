@@ -19,7 +19,7 @@ final topicsAnswer = {
     _topic('stock', 'Stock', 'stock'),
     _topic('orders', 'Orders', 'orders'),
     _topic('money', 'Money', 'money'),
-    _topic('owe', 'Who owes you', 'customers'),
+    _topic('owe', 'Debtors', 'customers'),
     _topic('staff', 'Staff and tasks', 'tasks'),
     _topic('auto', 'Automations', 'workflows'),
     _topic('saved', 'Saved things', 'saved'),

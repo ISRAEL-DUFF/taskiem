@@ -648,7 +648,13 @@ test.describe("customers' conversations", () => {
     // start an order, say where it goes and the fee, see why it waits,
     // and drop it.
     await pane.getByRole("button", { name: "Start an order" }).click();
-    await expect(card).toContainText("The order has no items.");
+    // Nothing to pick from: it says where to add one, with no Add items.
+    await expect(card).toContainText(
+      "You have no products yet. Add one in Products first",
+    );
+    await expect(card.getByRole("button", { name: "Add items" })).toHaveCount(
+      0,
+    );
     await card.getByLabel("Delivered").check();
     await card.getByLabel("Deliver to").fill("4 Bode Thomas, Surulere");
     await card.getByLabel("Delivery fee, ₦").fill("2000");
@@ -787,7 +793,13 @@ test.describe("customers' conversations", () => {
           reference: "BO-7QX4KD",
           version: order.version + 1,
         };
-        return r.fulfill({ json: { order, told: true } });
+        // It does not reach them at first.
+        return r.fulfill({
+          json: { order, told: false, told_error: "Outside the 24 hours" },
+        });
+      }
+      if (url.endsWith("/tell")) {
+        return r.fulfill({ json: { told: true } });
       }
       const line = Number(body.line ?? 0);
       switch (body.op) {
@@ -853,10 +865,24 @@ test.describe("customers' conversations", () => {
     await expect(card.getByTestId("customer-order-not-sold")).toContainText(
       "3 crates of malt",
     );
-    await expect(card).toContainText("The order has no items.");
+    // Nothing on it: what to do, no warning, and Add items does it, folded
+    // or not.
+    await expect(card).toContainText("Add items to the order");
+    await expect(card).not.toContainText("The order has no items");
+    await expect(card.locator(".tk-pill")).toHaveText("New");
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await bothThemes(page, "an order just started");
+    await card.getByRole("button", { name: "Fold the order" }).click();
+    await expect(card.getByLabel("Add an item")).toHaveCount(0);
+    await card.getByRole("button", { name: "Add items" }).click();
+    await expect(card.getByLabel("Add an item")).toBeFocused();
+    await page.keyboard.press("Escape");
     await card.getByLabel("Add an item").selectOption({
       label: "Jollof rice plate · ₦4,500.00",
     });
+    await expect(card.getByRole("button", { name: "Add items" })).toHaveCount(
+      0,
+    );
     await expect(card.getByTestId("customer-order-line")).toContainText(
       "1 × Jollof rice plate",
     );
@@ -926,9 +952,22 @@ test.describe("customers' conversations", () => {
     );
 
     await card.getByRole("button", { name: "Confirm" }).click();
-    await expect(card).toContainText("Waiting for payment");
+    // Confirmed: over the reply box only while it has not reached them.
     await expect(card).toContainText("Order BO-7QX4KD");
-    await bothThemes(page, "a confirmed order");
+    await expect(card).toContainText("Not sent to them: Outside the 24 hours");
+    await fits(page);
+    await bothThemes(page, "a confirmed order that did not reach them");
+    await card.getByRole("button", { name: "Send it again" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(
+      pane.getByRole("button", { name: "Start an order" }),
+    ).toBeVisible();
+    // It stays away when the page is opened again.
+    await page.reload();
+    await expect(
+      pane.getByRole("button", { name: "Start an order" }),
+    ).toBeVisible();
+    await expect(card).toHaveCount(0);
 
     const off = await page.request.delete("/v1/whatsapp/number", {
       headers: H,

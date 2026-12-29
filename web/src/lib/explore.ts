@@ -16,6 +16,8 @@ export interface ExploreCard {
   /** Its photos' words, in order ("" for none). */
   captions?: string[];
   state: LinkState | "none";
+  /** We may order from its shop now, connected or not. */
+  takes_orders?: boolean;
   /** Changes when its logo or photos do (keys the pictures' cache). */
   v?: string;
   /** It delivers for other businesses (a rider): with what, and where. */
@@ -184,6 +186,12 @@ export function cardOffer(state: ExploreCard["state"]): CardAction {
       return null; // blocked by us: nothing to offer here
   }
 }
+
+/** Whether a card has Order: its shop takes our orders without connecting
+ * first (business-links.md §16.12), this person may place them, and we are
+ * not connected already (Message, with their shop in the chat, is there). */
+export const cardOrders = (c: Pick<ExploreCard, "state" | "takes_orders">, may: boolean) =>
+  may && c.takes_orders === true && c.state !== "active" && c.state !== "blocked";
 
 /** "Cement and sand · Ikeja": the line under a name. A business that
  * delivers says so, with what and where, when it has no line of its own:

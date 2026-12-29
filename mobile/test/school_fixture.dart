@@ -76,8 +76,8 @@ Future<http.Response?> schoolServer(http.Request req) async {
     return _j({'postings': [
       {'id': 'P1', 'kind': 'cash_posting', 'status': 'pending', 'name': 'Amaka Obi', 'class': 'JSS 1A', 'invoice_number': 'INV-0412', 'amount_kobo': 5000000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-17T14:40:00Z', 'admission_number': 'JSS1A/014', 'student_id': 'S1'},
       {'id': 'P2', 'kind': 'discount', 'status': 'pending', 'name': 'Tolu Adeyemi', 'class': 'JSS 2A', 'amount_kobo': 3000000, 'details': {'kind': 'hardship', 'reason': 'hardship'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z'},
-      {'id': 'P3', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Efe Martins', 'class': 'JSS 2A', 'invoice_number': 'R-00431', 'amount_kobo': 2000000, 'details': {'how': 'cash'}, 'requested_email': 'you@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z', 'decided_email': 'Ada'},
-      {'id': 'P4', 'kind': 'cash_posting', 'status': 'declined', 'name': 'Dami Ogun', 'class': 'Primary 4', 'amount_kobo': 1500000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-13T10:00:00Z', 'decision_reason': 'no slip'},
+      {'id': 'P3', 'kind': 'cash_posting', 'status': 'posted', 'name': 'Efe Martins', 'class': 'JSS 2A', 'invoice_number': 'INV-0399', 'student_id': 'S1', 'result': {'parts': [{'number': 'INV-0399', 'amount_kobo': 2000000, 'receipt_number': 'R-00431'}]}, 'amount_kobo': 2000000, 'details': {'how': 'cash'}, 'requested_email': 'you@greenfield.ng', 'requested_at': '2026-11-16T10:00:00Z', 'decided_email': 'Ada', 'decided_at': '2026-11-16T10:20:00Z'},
+      {'id': 'P4', 'kind': 'cash_posting', 'status': 'declined', 'name': 'Dami Ogun', 'class': 'Primary 4', 'amount_kobo': 1500000, 'details': {'how': 'cash'}, 'requested_email': 'bisi@greenfield.ng', 'requested_at': '2026-11-13T10:00:00Z', 'decided_email': 'Mrs Bello', 'decided_at': '2026-11-13T15:05:00Z', 'decision_reason': 'no slip'},
     ]});
   }
   if (p == '/v1/schools/classes') return _j({'classes': schoolClasses});

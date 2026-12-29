@@ -99,7 +99,9 @@ func itemsWords(lines []storefront.Line) string {
 // on_delivery, credit (a linked business's, owed) or unpaid.
 func paymentWord(o storefront.Order) string {
 	switch {
-	case o.PaidAt != nil:
+	case o.TradePay == "to_pay":
+		return "unpaid" // to be paid before it is prepared: never owed
+	case o.PaidAt != nil || o.TradePay != "":
 		return "paid"
 	case o.PaidKobo > 0:
 		return "part_paid"

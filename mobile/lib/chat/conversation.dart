@@ -19,6 +19,7 @@ import '../kit/motion.dart';
 import 'attach_tray.dart' show AttachColour, AttachItem;
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/modal.dart';
 import '../kit/slip.dart' show TkSlipClip, TkSlipFrame;
 import 'groups.dart' show askSure;
@@ -40,6 +41,8 @@ import 'book_sheet.dart' show bookLine, linkServices, showBookSheet;
 import 'money_sheets.dart' show InvoiceAdd;
 import 'business_shop.dart';
 import 'order_decide.dart' show askTradeOrderCard;
+import 'order_pay.dart';
+import 'order_pay_words.dart';
 import 'order_sheet.dart';
 import 'shop.dart' show openShopOf;
 import 'bills_page.dart' show openBill;
@@ -68,7 +71,9 @@ import 'tools_panel.dart';
 import 'thread.dart';
 import 'unsent.dart' show NotSent, NotSentMark;
 import 'live.dart';
+import 'meet.dart';
 import 'menu.dart';
+import 'quote.dart';
 import 'ref_card.dart';
 import 'contact.dart';
 import 'live_card.dart';
@@ -184,6 +189,26 @@ class ThreadMessage {
   String get id => m.id;
 }
 
+/// What is done about not being connected with a chat's business (its
+/// slips, contact info): Connect, Withdraw, Accept, Not now, Block; the
+/// chats read again after. True once done.
+Future<bool> meetAct(BuildContext context, ConversationData d, String act) async {
+  final t = d.chats.auth.transport;
+  final link = d.conv.link, name = d.conv.name;
+  final Future<bool> doing = switch (act) {
+    'Connect' => askToConnect(context, t, business: d.conv.business, name: name, buying: d.supplier).then((x) => x != null),
+    'Block' => blockBusiness(context, t, link: link, name: name),
+    _ => answerConnect(context, t, link: link, name: name, answer: switch (act) { 'Withdraw' => 'cancel', 'Accept' => 'accept', _ => 'decline' }),
+  };
+  final done = await doing;
+  if (done) {
+    await d.chats.load();
+    // The line both sides have once connected.
+    if (act == 'Accept') unawaited(d.pull().catchError((Object _) {}));
+  }
+  return done;
+}
+
 /// What a conversation shows, loaded and followed as the web's pane does.
 class ConversationData extends ChangeNotifier {
   ConversationData(this.chats, this.conv, {this.follow = true, this.focus});
@@ -228,8 +253,63 @@ class ConversationData extends ChangeNotifier {
   /// Typing: from the stream while connected, else as the messages said.
   bool get typingNow => _connected ? _live!.typing.contains(conv.link) : typing;
 
+  /// We trade, not connected (the shop's prices, paid once accepted): no
+  /// special prices, offers, paying later or statement between us.
+  bool get unconnected => current.connected == false;
+
+  /// What they are known by, read while not connected (meet.dart); kept
+  /// with the chats, so the slip is there when the chat is opened again.
+  LinkFacts? get about => chats.linkFacts[conv.link];
+  bool _reading = false;
+  bool _was = false;
+  String _stands = '';
+
+  /// Not connected: what they are known by is read; connected since: our
+  /// own prices with them, in place of the shop's.
+  void _meeting() {
+    if (_disposed) return;
+    final now = unconnected;
+    if (_was && !now) unawaited(_tagSources());
+    _was = now;
+    // How we stand is part of the thread (its slips) and of its tools.
+    final stands = '$now ${current.connect ?? ''} ${current.state} ${link?.requestedAt}';
+    if (stands != _stands) {
+      _stands = stands;
+      _changed();
+    }
+    if (!now || about != null || _reading) return;
+    _reading = true;
+    LinkFacts.read(chats.auth.transport, conv.link).then((f) {
+      chats.linkFacts[conv.link] = f;
+      if (!_disposed) _changed();
+    }, onError: (Object _) {
+      // Read again with the next change.
+    }).whenComplete(() => _reading = false);
+  }
+
+  /// The slips of a chat not connected, among its messages: at the start,
+  /// who they are (a seller's) or that we are not connected (a buyer's);
+  /// where it was made, an ask to connect, theirs or ours.
+  List<ThreadMessage> _met(List<ThreadMessage> all) {
+    final f = about;
+    if (all.isEmpty || f == null || !unconnected || current.state != 'active' || detached) return all;
+    final ask = current.connect ?? '';
+    ThreadMessage slip(Meet what, DateTime at, {bool mine = false}) =>
+        ThreadMessage(LinkMessage(id: 'meet-${what.name}', link: conv.link, mine: mine, kind: 'meet', body: what.name, createdAt: at));
+    final out = [...all];
+    if (ask.isNotEmpty) {
+      final at = link?.requestedAt ?? all.last.m.createdAt;
+      final after = out.indexWhere((x) => x.m.createdAt.isAfter(at));
+      // Made before the messages read so far: with them, higher up.
+      if (after != 0 || !hasOlder) out.insert(after < 0 ? out.length : after, slip(ask == 'requested' ? Meet.asked : Meet.asks, at, mine: ask == 'requested'));
+    }
+    if (!hasOlder && (!f.bought || ask.isEmpty)) out.insert(0, slip(f.bought ? Meet.buying : Meet.first, all.first.m.createdAt));
+    return out;
+  }
+
   /// The link's role, as the head says it (links.ts headLine).
   String? get headLine {
+    if (unconnected) return notConnected;
     for (final l in chats.links) {
       if (l.id == conv.link) {
         return switch (l.role) {
@@ -245,11 +325,15 @@ class ConversationData extends ChangeNotifier {
   /// They supply us (or we each supply the other): their Tools open on
   /// Buying; for one who only buys from us, on Selling.
   bool get supplier {
+    // An ask to connect says how its asker sees it, not who buys.
+    if (unconnected) return about?.bought ?? priceWhose == 'theirs';
     final role = chats.links.where((l) => l.id == conv.link).firstOrNull?.role;
     return role == null ? priceWhose == 'theirs' : role != 'customer';
   }
 
-  List<ThreadMessage> get thread {
+  List<ThreadMessage> get thread => _met(_said);
+
+  List<ThreadMessage> get _said {
     // An edit on its way shows at once on its message, marked Edited.
     final editing = {for (final o in outbox) if (o.editOf != null && !o.failed) o.editOf!: o};
     return [
@@ -359,7 +443,6 @@ class ConversationData extends ChangeNotifier {
         hasOlder = true;
         final unseen = kept.where((m) => !m.mine && m.readAt == null).toList();
         unread = unseen.isEmpty ? null : (id: unseen.first.id, count: unseen.length);
-        _moments();
         epoch++;
       }
       for (final k in local.outbox(conv.link)) {
@@ -391,6 +474,8 @@ class ConversationData extends ChangeNotifier {
   Future<void> open() async {
     if (focus == null) _restore();
     chats.openOutboxes.add(conv.link);
+    chats.addListener(_meeting);
+    _meeting();
     if (focus != null) {
       try {
         await openAt(focus!);
@@ -419,6 +504,7 @@ class ConversationData extends ChangeNotifier {
     unread = null;
     error = null;
     messages = out.messages;
+    if (!detached) _seen();
     _moments();
     openedAt = at >= 0 ? id : null;
     epoch++;
@@ -550,6 +636,7 @@ class ConversationData extends ChangeNotifier {
       unread = unseen.isEmpty ? null : (id: unseen.first.id, count: unseen.length);
       messages = out.messages.where((m) => !_gone.contains(m.id)).toList();
       offline = false;
+      _seen();
       _moments();
       _keep();
       _changed();
@@ -657,10 +744,13 @@ class ConversationData extends ChangeNotifier {
     final was = typing;
     typing = out.typing ?? false;
     if (out.messages.isEmpty) {
+      _seen();
       if (was != typing) _changed();
       return;
     }
     _merge(out.messages);
+    // Opened offline: caught up, what comes from here is news.
+    if (out.messages.length < _page) _seen();
     _changed();
     // A payment, receipt or order that came in: the menu's Sales note
     // read again.
@@ -724,10 +814,18 @@ class ConversationData extends ChangeNotifier {
     });
   }
 
+  /// Our order accepted while the chat is open, to be paid now: the screen
+  /// brings up the ways to pay, once.
+  LinkDocCard? toPayNow;
+
   /// The message the burst is round (a good moment, for 900 ms).
   String? cheer;
   Timer? _cheerOff;
   DateTime? _openedNewest;
+
+  /// The newest there was once the server's own were read (what the phone
+  /// kept may be days old: what came since is no news).
+  void _seen() => _openedNewest ??= messages?.lastOrNull?.createdAt ?? DateTime.utc(2000);
   final _told = <String>{};
 
   /// Conversation.tsx: news that arrives while the conversation is open,
@@ -737,8 +835,8 @@ class ConversationData extends ChangeNotifier {
   void _moments() {
     final all = messages;
     if (all == null || all.isEmpty) return;
-    final opened = _openedNewest ??= all.last.createdAt;
-    if (!chats.chatTools) return;
+    final opened = _openedNewest;
+    if (opened == null || !chats.chatTools) return;
     bool fresh(LinkMessage m) => m.createdAt.isAfter(opened);
     final now = chats.now().toLocal();
     bool today(DateTime d) {
@@ -752,11 +850,19 @@ class ConversationData extends ChangeNotifier {
     for (final m in all) {
       final card = m.card;
       if (card == null || !fresh(m) || !_told.add(m.id)) continue;
-      if (isNews(card.event, m.mine) && chats.soundOn && !sounded) {
+      // Our order just accepted, to be paid now, and nothing newer of it.
+      if (card.doc == 'purchase' &&
+          const {'accept', 'auto_accepted', 'change_accepted'}.contains(card.event) &&
+          toPay(card.pay) &&
+          card.pay!.by!.isAfter(chats.now()) &&
+          !all.any((x) => x.card?.doc == 'purchase' && x.card!.reference == card.reference && x.createdAt.isAfter(m.createdAt))) {
+        toPayNow = card;
+      }
+      if (isNews(card.event, m.mine, doc: card.doc) && chats.soundOn && !sounded) {
         sounded = true;
         unawaited(chime());
       }
-      if (isGoodMoment(card.event, m.mine, firstOrder)) {
+      if (isGoodMoment(card.event, m.mine, firstOrder, doc: card.doc)) {
         cheer = m.id;
         _cheerOff?.cancel();
         _cheerOff = Timer(const Duration(milliseconds: 900), () {
@@ -967,6 +1073,7 @@ class ConversationData extends ChangeNotifier {
   void dispose() {
     if (_keepQueued) _keep();
     _disposed = true;
+    chats.removeListener(_meeting);
     chats.openOutboxes.remove(conv.link);
     _timer?.cancel();
     _ticks?.cancel();
@@ -1023,7 +1130,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
     bills: _bills,
     onTransfer: widget.onOpenDoc == null ? (card) => unawaited(_askTransfer(card.id ?? card.reference)) : null,
     onWallet: widget.onOpenDoc == null ? (card) => unawaited(_payWallet(card.id ?? card.reference)) : null,
-    ask: (title, ok) => askSure(context, title: title, ok: ok, danger: true, icon: 'b-alert'),
+    // An order to be paid now, and its money going back (order_pay.dart).
+    onPayOrder: (card, way) => unawaited(_payOrder(card, way)),
+    onConfirm: _confirmQuote,
+    onAgain: () => _supplies ? (card) => unawaited(_orderAgain(card)) : null,
+    onAddMoney: () => addMoneyForRefund(context, widget.data.chats.auth),
+    onRefundSent: (card) async {
+      final done = await markRefundSent(context, widget.data.chats.auth, order: card.id ?? card.reference, reference: card.reference, buyer: widget.data.conv.name);
+      if (done) await widget.data.pull().catchError((Object _) {});
+    },
+    ask: (title, ok, {body, keep}) => askSure(context, title: title, body: body, ok: ok, cancel: keep ?? 'Not now', danger: true, icon: 'b-alert'),
     askAccept: (card, {note, onRead}) => askTradeOrderCard(
       context,
       widget.data.chats.auth,
@@ -1048,6 +1164,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _text.text = widget.data.chats.draft(widget.data.conv.link);
     _words = _text.text;
     _text.addListener(_typed);
+    widget.data.addListener(_accepted);
     if (widget.data.messages == null) widget.data.open();
     // The rest once it has slid in: the slide has the phone to itself.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1084,6 +1201,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    widget.data.removeListener(_accepted);
     _bills.dispose();
     _tags.dispose();
     _tools.dispose();
@@ -1107,7 +1225,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       onOpen: _openTool,
       lead: tiles.lead,
       extras: tiles.extras,
-      trade: (supplier: d.supplier, onStatement: _tools.owes ? _statement : null),
+      trade: (supplier: d.supplier, onStatement: _tools.owes && !d.unconnected ? _statement : null),
       onHold: _holdTool,
     );
   }
@@ -1302,6 +1420,84 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _bills.took(bill, r);
     setState(() => _transferEpoch++);
     unawaited(widget.data.pull().catchError((Object _) {}));
+  }
+
+  /// Pay for our order, just accepted (order_pay.dart): by the way pressed
+  /// on its slip, or, [way] null, the ways in a sheet. A transfer's number
+  /// comes into the chat as its own slip.
+  Future<void> _payOrder(LinkDocCard card, [String? way]) async {
+    // One at a time: a second tap opens no second sheet.
+    if (_payingOrder) return;
+    _payingOrder = true;
+    try {
+      await _payOrderBy(card, way);
+    } finally {
+      _payingOrder = false;
+    }
+  }
+
+  bool _payingOrder = false;
+
+  Future<void> _payOrderBy(LinkDocCard card, String? way) async {
+    final chats = widget.data.chats;
+    await payOrder(
+      context,
+      auth: chats.auth,
+      start: way,
+      now: chats.now,
+      sound: chats.soundOn,
+      order: (id: card.id ?? card.reference, reference: card.reference, seller: widget.data.conv.name, kobo: card.amountKobo ?? 0, by: card.pay?.by, bill: card.pay?.bill),
+      onTransfer: _askTransfer,
+      onPaid: (bill, r) {
+        if (!mounted) return;
+        _bills.took(bill, r);
+        setState(() => _transferEpoch++);
+        unawaited(widget.data.pull().catchError((Object _) {}));
+      },
+    );
+  }
+
+  /// An order they wrote for us, confirmed from its slip, then its ways to
+  /// pay.
+  Future<void> _confirmQuote(LinkDocCard card) async {
+    final chats = widget.data.chats;
+    final done = await confirmQuote(
+      context,
+      auth: chats.auth,
+      id: card.id ?? card.reference,
+      now: chats.now,
+      sound: chats.soundOn,
+      onTransfer: _askTransfer,
+      onPaid: (bill, r) {
+        if (!mounted) return;
+        _bills.took(bill, r);
+        setState(() => _transferEpoch++);
+      },
+    );
+    if (done) await widget.data.pull().catchError((Object _) {});
+  }
+
+  /// What an order asked for, in a new one.
+  Future<void> _orderAgain(LinkDocCard card) async {
+    try {
+      final p = await readPurchase(widget.data.chats.auth, card.id ?? card.reference);
+      if (mounted) await _order(OrderStart(last: p));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  /// Our order accepted while this chat is open: the ways to pay come up,
+  /// unless we are writing, or something else is open (its slip stays).
+  void _accepted() {
+    final card = widget.data.toPayNow;
+    if (card == null) return;
+    widget.data.toPayNow = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.onOpenDoc != null) return;
+      if (_text.text.trim().isNotEmpty || !(composerKey.currentState?.free ?? true) || _tools.opened || _sel.on || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      if (widget.data.chats.auth.can('invoice.manage')) unawaited(_payOrder(card));
+    });
   }
 
   /// A receipt's or a credit note's card (invoices-and-money-log.md §6.7):
@@ -1500,7 +1696,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return [
       if (_sells) AttachItem(label: 'Order', icon: 'b-store', colour: AttachColour.order, onTap: () => unawaited(_shop())),
       if (can('invoice.manage')) AttachItem(label: 'Invoice them', icon: 'b-receipt', colour: AttachColour.invoice, onTap: () => unawaited(_invoiceThem())),
-      if (_supplies) AttachItem(label: 'Make an offer', icon: 'b-tag', colour: AttachColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
+      if (_supplies && !widget.data.unconnected) AttachItem(label: 'Make an offer', icon: 'b-tag', colour: AttachColour.offer, onTap: () => unawaited(_order(const OrderStart(offer: true)))),
       AttachItem(label: 'Saved', icon: 'b-bookmark', colour: AttachColour.saved, onTap: _saved),
     ];
   }
@@ -1530,10 +1726,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
           (key: 'book', title: 'Book', icon: 'calendar', line: bookLine(_services!), onPick: () => _book()),
       ],
       extras: [
-        if (supplies) (key: 'offer', title: 'Make an offer', icon: 'tag', line: 'Your price for an order', onPick: () => _order(const OrderStart(offer: true))),
+        if (supplies && !d.unconnected) (key: 'offer', title: 'Make an offer', icon: 'tag', line: 'Your price for an order', onPick: () => _order(const OrderStart(offer: true))),
         if (can('invoice.manage'))
           (key: 'invoice-them', title: 'Invoice them', icon: 'invoices', line: 'A new invoice to ${d.conv.name}', onPick: () => _invoiceThem()),
-        if (can('invoice.read'))
+        if (can('invoice.read') && !d.unconnected)
           (
             key: 'statement',
             title: 'Statement',
@@ -1676,7 +1872,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     showChatSearch(context, name: d.conv.name, search: d.search, onJump: d.jump, firstOn: d.firstOn, now: d.chats.now);
   }
 
-  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null);
+  void _contact() => showContactInfo(context, data: widget.data, onSearch: _search, onJump: widget.data.jump, onSales: widget.data.salesAllowed ? _openSales : null, onBlocked: widget.onBack);
 
   /// The sales with them; See in chat comes back here, at the message.
   void _openSales() {
@@ -1760,7 +1956,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool get _trades => _d.chats.auth.can('chat.trade');
 
   /// Conversation.tsx write: may send (chat.trade, the link not ended).
-  bool get _write => _trades && _d.conv.state == 'active';
+  bool get _write => _trades && _d.current.state == 'active';
 
   /// The other conversations a message may go to.
   List<LinkConversation> get _others => _d.chats.conversations.where((c) => c.state == 'active' && c.link != _d.conv.link).toList();
@@ -1775,7 +1971,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   /// Conversation.tsx Bubble's menu: what can be done with a message.
   HeldActs? _actsOf(String id) {
     final x = _d.messages == null ? null : _d.thread.where((x) => x.id == id).firstOrNull;
-    if (x == null) return null;
+    if (x == null || x.m.kind == 'meet') return null;
     final m = x.m;
     final card = m.kind == 'card' ? m.card : null;
     final body = m.body ?? '';
@@ -1936,7 +2132,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
                     attachMore: _attachMore,
                     text: _text,
                     ghost: _tags.ghost,
-                    replying: _reply == null ? null : (who: _reply!.kind == 'taskiem' ? 'Taskiem' : (_reply!.mine ? 'your message' : c.name), words: replyLine(_reply!, c.name)),
+                    replying: _reply == null ? null : (who: _reply!.kind == 'taskiem' ? 'Taskiem' : (_reply!.mine ? 'You' : c.name), words: replyLine(_reply!, c.name), ink: quoteInk(context, mine: _reply!.mine || _reply!.kind == 'taskiem', name: c.name), icon: quoteIcon(_reply!.attachment?.kind), photo: _reply!.attachment?.kind == 'photo' ? QuotePhoto(m: _reply!, files: d.chats.files) : null),
                     onCancelReply: () => setState(() => _reply = null),
                     editing: _editing,
                     onCancelEdit: () {
@@ -1989,12 +2185,37 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// The messages were drawn before what they are known by was read: the
+  /// slip at the start then unfolds, once.
+  bool _lateMeet = false;
+
+  /// A slip about not being connected (meet.dart), answered in place.
+  Widget _meet(ConversationData d, Meet what) {
+    final c = d.conv;
+    final late = _lateMeet && (what == Meet.first || what == Meet.buying);
+    if (late) WidgetsBinding.instance.addPostFrameCallback((_) => _lateMeet = false);
+    return MeetSlip(
+      unfold: late,
+      what: what,
+      name: c.name,
+      facts: d.about,
+      face: ChatAvatar(name: c.name, logo: c.logo ? d.chats.logo(c.business) : null, size: 42, letterSize: 15),
+      asked: (d.current.connect ?? '').isNotEmpty,
+      onAct: !d.chats.manage
+          ? null
+          : (act) async {
+              if (await meetAct(context, d, act) && act == 'Block' && mounted) widget.onBack?.call();
+            },
+    );
+  }
+
   /// The thread: bubbles, cards, and our own changes as diary lines.
   Widget _thread(BuildContext context, ConversationData d) {
     final t = TkTheme.tokens(context);
     final now = d.chats.now();
     final chatTools = d.chats.chatTools;
     final items = d.messages == null ? null : d.thread;
+    if (items != null && d.unconnected && d.about == null) _lateMeet = true;
     // Our own changes made close together on one day are one line.
     bool diary(LinkMessage m) => m.kind == 'diary' || (chatTools && m.card != null && isDiary(m.card!, m.mine));
     // One order's lines one line; other changes close together one line
@@ -2019,6 +2240,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // A delivery whose newest step is ours, a line and no card: its last
     // card drawn keeps the next step (Picked up, once accepted).
     final carried = <String>{};
+    final behind = <String>{};
     for (final x in (items ?? const <ThreadMessage>[]).reversed) {
       final card = x.m.card;
       if (x.m.kind != 'card' || card == null) continue;
@@ -2029,9 +2251,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
       }
       if (card.event == 'transfer_paid' || card.event == 'transfer_part') paidLater[key] = card;
       if (card.event == 'transfer' && paidLater[key] != null) paidAfter[x.id] = paidLater[key]!;
+      // Money back for what did not come is news of its own: the delivery
+      // before it still asks whether all of it came.
+      if (behind.contains(key) && !isMissingNews(card)) {
+        behind.remove(key);
+        if (card.event == 'delivered') newest.add(x.id);
+      }
       if (current.containsKey(key)) continue;
       current[key] = card;
       newest.add(x.id);
+      if (isMissingNews(card)) behind.add(key);
       if (isDelivery(card) && diary(x.m)) carried.add(key);
     }
     // A bill's own card keeps its two buttons while a transfer card is
@@ -2066,7 +2295,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // Conversation.tsx: a diary line lands, a card arrives (`tk-arrive`).
       arrival: (m) => folds.has(m.id)
           ? TkArrival.diary
-          : m.m.kind == 'card'
+          : m.m.kind == 'card' || m.m.kind == 'meet'
           ? TkArrival.card
           : TkArrival.bubble,
       now: now,
@@ -2082,6 +2311,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       tail: d.typingNow ? const TypingBubble() : null,
       render: (m, prev) {
         if (folds.hidden.contains(m.id)) return null;
+        if (m.m.kind == 'meet') return _meet(d, Meet.values.byName(m.m.body!));
         final next = nextOf[m.id];
         final lead = folds.at[m.id];
         if (lead != null) {
@@ -2090,7 +2320,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             order: folds.orders.contains(m.id),
             entries: [
               for (final id in lead)
-                if (byId[id] case final e?) _diaryEntry(e, d.conv.name, d.chats.auth, _acts.onOpen),
+                if (byId[id] case final e?) _diaryEntry(e, d.conv.name, d.chats.auth, _acts.onOpen, current: e.card == null ? null : current['${e.card!.doc}:${e.card!.reference}'], now: now),
             ],
           );
         }
@@ -2124,9 +2354,16 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ? _bills.of(billId)
             : _bills.known(billId);
         final head = billHeads.contains(m.id) && billNow != null;
+        // Our order to be paid now is paid through its bill: a payment under
+        // way shows on its slip too.
+        final payId = card != null && card.doc == 'purchase' && newest.contains(m.id) && toPay(card.pay) && d.chats.auth.can('invoice.manage') ? card.pay!.bill ?? '' : '';
         // The bill's state read live over what its cards say.
         final CardStatus? pill = card?.claim != null
             ? claimPill(card!.claim!.status)
+            : payId.isNotEmpty && _bills.known(payId)?.status == 'paid'
+            ? (word: 'Paid', tone: CardTone.lime, step: 2)
+            : payId.isNotEmpty && _bills.paying(payId)
+            ? (word: 'Paying', tone: CardTone.plain, step: 1)
             : card == null || card.doc != 'bill' || card.event == 'transfer'
             ? null
             : paidRefs.contains(card.reference) || billNow?.status == 'paid'
@@ -2176,7 +2413,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
         final note = card?.doc == 'receipt' && (card!.note ?? '').isNotEmpty ? card.note! : null;
         // Read from the bill (`pending`), so it is there when the chat is
         // opened again.
-        final sent = head ? _bills.pendingLine(billId) : null;
+        final sent = head ? _bills.pendingLine(billId) : (payId.isNotEmpty ? _bills.pendingLine(payId) : null);
         if (note != null || sent != null) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2216,13 +2453,13 @@ Widget _maybeIntrinsic(bool on, Widget child) => on ? IntrinsicWidth(child: chil
 
 /// lib/thread.ts startsRun: the first of a run has the bubble's tail.
 bool _startsRun(LinkMessage prev, LinkMessage m) {
-  if (prev.kind == 'card' || m.kind == 'card') return true;
+  if (prev.kind == 'card' || m.kind == 'card' || prev.kind == 'meet' || m.kind == 'meet') return true;
   return prev.mine != m.mine || prev.senderName != m.senderName;
 }
 
 /// A diary line of a business chat as its fold draws it: a payment made
 /// from the chat says how it stands (H7); a card's line opens its document.
-DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, [void Function(LinkDocCard card)? onOpen]) {
+DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, void Function(LinkDocCard card)? onOpen, {LinkDocCard? current, DateTime? now}) {
   final c = m.card;
   final words = c != null ? cardLine(c, true, other) : (m.body ?? '');
   return DiaryEntry(
@@ -2232,7 +2469,7 @@ DiaryEntry _diaryEntry(LinkMessage m, String other, Auth auth, [void Function(Li
         ? PayDiaryLine(auth: auth, words: m.body ?? '', when: 'You, ${clock(m.createdAt)}', time: clock(m.createdAt), payment: m.payment, batch: m.batch, fold: more)
         : DiaryLine(
             words: words,
-            sub: c != null ? cardSub(c) : null,
+            sub: c != null ? cardSub(c, other: other, current: current, now: now) : null,
             when: 'You, ${clock(m.createdAt)}',
             time: clock(m.createdAt),
             more: more,
@@ -2373,7 +2610,9 @@ class _Bubble extends StatelessWidget {
     final reacted = (msg.reactions?.isNotEmpty ?? false) && out == null;
     // A voice note alone: its time ends its row (as drawn).
     final voiceOnly = msg.attachment?.kind == 'voice' && body.isEmpty && msg.preview == null;
-    final stamp = Row(
+    // A photo fills its bubble (kit/photo_bubble.dart).
+    final photo = msg.attachment != null && AttachmentView.photo(msg.attachment!.kind, out?.file);
+    final stamp = StampInk(meta: meta, builder: (meta) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (msg.starred == true) ...[
@@ -2403,11 +2642,11 @@ class _Bubble extends StatelessWidget {
           const SizedBox(width: 4),
           Semantics(
             label: msg.readAt != null ? 'Read' : 'Delivered',
-            child: TkIcon('tick-double', size: 16, stroke: 2, color: msg.readAt != null ? t.chatTickRead : meta),
+            child: Builder(builder: (context) => TkIcon('tick-double', size: 16, stroke: 2, color: msg.readAt != null ? TkPhotoInk.read(context) : meta)),
           ),
         ],
       ],
-    );
+    ));
     // `.bubble .text` (16 px, 1.4) in a block of the body's type: CSS's
     // line is as tall as both, 22.7 px; Flutter draws whole pixels a line.
     // ReadMore.tsx: a long message folded, "… Read more" unfolding it.
@@ -2476,7 +2715,43 @@ class _Bubble extends StatelessWidget {
       builder: (context, box) {
         // `max-width: min(84%, 560px)`; a card is a slip of paper, as wide
         // as slips are.
-        final max = card != null ? box.maxWidth : (box.maxWidth * 0.86).clamp(0.0, 560.0);
+        final max = card != null ? box.maxWidth : photo ? photoBubble(box.maxWidth) : (box.maxWidth * 0.86).clamp(0.0, 560.0);
+        // What is over and under its file.
+        final over = <Widget>[
+          if (msg.forwarded == true)
+            Text(
+              'Forwarded',
+              style: tkText(size: 12, color: t.muted).copyWith(fontStyle: FontStyle.italic),
+            ),
+          if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other, link: msg.link, files: files),
+          // The first link's card, at the top as on WhatsApp.
+          if (msg.preview != null && out == null)
+            LinkPreviewCard(
+              preview: msg.preview!,
+              transport: files.transport,
+              path: '/v1/link-chats/${Uri.encodeComponent(msg.link)}/previews/${Uri.encodeComponent(msg.id)}',
+            ),
+        ];
+        final under = <Widget>[
+          if (body.isNotEmpty) text,
+          // Conversation.tsx: the invoices, bills and orders it
+          // names, each as its card, read now.
+          if (refs != null)
+            for (final x in docMentions(msg.mentions))
+              RefCard(
+                key: ValueKey('${x.kind}:${x.name}'),
+                auth: refs!.auth,
+                now: now,
+                load: () => refs!.auth.api.linkChatCard(link: refs!.link, kind: x.kind, name: x.name),
+              ),
+          if (!inline && !voiceOnly && !(photo && body.isEmpty))
+            Padding(
+              // `.stamp { margin-top: 1px }`, which collapses
+              // into an attachment's larger bottom margin.
+              padding: EdgeInsets.only(top: msg.attachment != null && body.isEmpty ? 0 : 1),
+              child: Align(alignment: Alignment.centerRight, child: stamp),
+            ),
+        ];
         return Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
@@ -2522,12 +2797,12 @@ class _Bubble extends StatelessWidget {
                                   time: stamp,
                                   lines: card.claim != null
                                       ? claimLines(theirs: !mine, who: other, seller: other, how: card.claim!.how, status: card.claim!.status)
-                                      : [slipLine(card, mine, other, paid: paid, now: now)],
+                                      : paySlipLines(card, other, current: current, now: now) ?? [slipLine(card, mine, other, paid: paid, now: now)],
                                   view: viewAnswer(card, acts),
                                   answers: card.claim != null
                                       ? _claimActions(context, card, mine)
-                                      : latest && (!mine || isDelivery(card))
-                                      ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed)
+                                      : latest && (!mine || isDelivery(card) || const {'refund_short', 'refund_to_send'}.contains(card.event) || (card.doc == 'purchase' && const {'change_accepted', 'confirmed'}.contains(card.event)))
+                                      ? cardAnswers(isDelivery(card) ? current ?? card : card, acts, changed, other: other)
                                       : noAnswers,
                                   // A deal to answer (theirs, the newest of its order).
                                   dealing: latest && !mine,
@@ -2542,43 +2817,30 @@ class _Bubble extends StatelessWidget {
                             // Chrome's 22.69 (exact for two lines; a thread
                             // otherwise drifts a pixel every three lines).
                             // `.bubble.has-reactions { padding-bottom: 13px }` more.
-                            padding: EdgeInsets.fromLTRB(12, 8 - _lineDrift, 11.5, 7 - _lineDrift),
+                            padding: photo
+                                ? EdgeInsets.fromLTRB(photoEdge, photoEdge, photoEdge, under.isEmpty ? photoEdge : 7 - _lineDrift)
+                                : EdgeInsets.fromLTRB(12, 8 - _lineDrift, 11.5, 7 - _lineDrift),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                if (msg.forwarded == true)
-                                  Text(
-                                    'Forwarded',
-                                    style: tkText(size: 12, color: t.muted).copyWith(fontStyle: FontStyle.italic),
+                                if (photo) ...[
+                                  if (over.isNotEmpty) Padding(padding: photoWords.copyWith(top: 5, bottom: 4), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: over)),
+                                  AttachmentView(
+                                    m: msg,
+                                    files: files,
+                                    other: other,
+                                    room: max - 2 * photoEdge,
+                                    corners: photoCorners(radius, words: under.isNotEmpty),
+                                    local: out?.file,
+                                    stamp: body.isEmpty ? stamp : null,
                                   ),
-                                if (msg.reply != null) _Quote(reply: msg.reply!, mine: mine, other: other),
-                                // The first link's card, at the top as on WhatsApp.
-                                if (msg.preview != null && out == null)
-                                  LinkPreviewCard(
-                                    preview: msg.preview!,
-                                    transport: files.transport,
-                                    path: '/v1/link-chats/${Uri.encodeComponent(msg.link)}/previews/${Uri.encodeComponent(msg.id)}',
-                                  ),
-                                if (msg.attachment != null) AttachmentView(m: msg, files: files, other: other, room: max - 24, local: out?.file, stamp: voiceOnly ? stamp : null),
-                                if (body.isNotEmpty) text,
-                                // Conversation.tsx: the invoices, bills and orders it
-                                // names, each as its card, read now.
-                                if (refs != null)
-                                  for (final x in docMentions(msg.mentions))
-                                    RefCard(
-                                      key: ValueKey('${x.kind}:${x.name}'),
-                                      auth: refs!.auth,
-                                      now: now,
-                                      load: () => refs!.auth.api.linkChatCard(link: refs!.link, kind: x.kind, name: x.name),
-                                    ),
-                                if (!inline && !voiceOnly)
-                                  Padding(
-                                    // `.stamp { margin-top: 1px }`, which collapses
-                                    // into an attachment's larger bottom margin.
-                                    padding: EdgeInsets.only(top: msg.attachment != null && body.isEmpty ? 0 : 1),
-                                    child: Align(alignment: Alignment.centerRight, child: stamp),
-                                  ),
+                                  if (under.isNotEmpty) Padding(padding: photoWords.copyWith(top: 6), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: under)),
+                                ] else ...[
+                                  ...over,
+                                  if (msg.attachment != null) AttachmentView(m: msg, files: files, other: other, room: max - 24, local: out?.file, stamp: voiceOnly ? stamp : null),
+                                  ...under,
+                                ],
                               ],
                             ),
                           ),
@@ -2662,44 +2924,40 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-/// `.bubble .quote`: the message answered, who wrote it, three lines at most.
+/// The message answered: who wrote it, two lines of it, its photo.
 class _Quote extends StatelessWidget {
-  const _Quote({required this.reply, required this.mine, required this.other});
+  const _Quote({required this.reply, required this.mine, required this.other, required this.link, required this.files});
   final LinkMessageReply reply;
+  final String link;
+  final ChatFiles files;
   final bool mine;
   final String other;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final line = previewLine(
-      LinkMessage(id: reply.pairId, link: '', mine: reply.mine, kind: reply.kind, body: reply.body, card: reply.card, createdAt: DateTime(2000)),
-      other,
+    final a = reply.attachment;
+    final whole = LinkMessage(
+      id: reply.pairId,
+      link: link,
+      mine: reply.mine,
+      kind: reply.kind,
+      body: reply.body,
+      card: reply.card,
+      attachment: a == null ? null : LinkMessageAttachment(kind: a.kind, type: a.type, size: a.size, name: a.name, w: a.w, h: a.h),
+      createdAt: DateTime(2000),
     );
-    final look = TkLook.of(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    // A lime bar and the sender's name; on your own bubble, a light veil.
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.fromLTRB(9, 5, 9, 5),
-      decoration: BoxDecoration(
-        color: mine ? const Color(0x1AFFFFFF) : t.tkSoft,
-        border: Border(left: BorderSide(color: look.lime, width: 3)),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(reply.mine ? 'You' : other, style: tkText(size: 12.5, weight: 700, color: mine || dark ? look.lime : look.limeInk)),
-          const SizedBox(height: 1),
-          Text(
-            line,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: tkText(size: 13, color: mine ? t.chatOutMeta : cssMix(t.text, t.muted, 0.75)),
-          ),
-        ],
-      ),
+    final taskiem = reply.kind == 'taskiem';
+    return QuotePanel(
+      margin: const EdgeInsets.only(bottom: 5),
+      who: taskiem ? 'Taskiem' : (reply.mine ? 'You' : other),
+      // Whose it is is said over it: never "You" twice.
+      line: replyLine(whole, other),
+      icon: quoteIcon(a?.kind),
+      photo: a?.kind == 'photo' ? QuotePhoto(m: whole, files: files) : null,
+      ink: quoteInk(context, mine: reply.mine || taskiem, name: other, onGreen: mine),
+      ground: mine ? TkQuoteLook.of(context).mine : TkQuoteLook.of(context).theirs,
+      lineInk: mine ? t.chatOutMeta : t.muted,
     );
   }
 }

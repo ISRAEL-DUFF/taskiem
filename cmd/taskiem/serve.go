@@ -1020,6 +1020,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// payments@1 prepare (P1), with the accounts people are paid from.
 	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault, e.orders))
 	wireOrderTransfers(e.invoices, e.orders)
+	// An order from a linked business to be paid now moves with its
+	// invoice's payment (business links).
+	api.WirePayNow(e.invoices, e.orders, vault)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).

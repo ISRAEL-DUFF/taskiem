@@ -171,7 +171,7 @@ export function StorefrontSuppliers() {
                             <span className="sr-only"> from {s.name}</span>
                           </Link>
                         )}
-                        {s.link_id && (
+                        {s.link_id && !s.unconnected && (
                           <Link
                             className="button small"
                             to={`/links/${s.link_id}/statement`}

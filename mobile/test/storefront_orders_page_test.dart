@@ -568,6 +568,22 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('a linked business’s order it paid for: where its refund stands, never Paystack', (t) async {
+    for (final (pay, words) in [
+      ('refund_due', 'is on its way back to them from your wallet.'),
+      ('refund_short', 'goes back to them by itself once your wallet has enough.'),
+      ('refund_by_hand', 'then mark it sent on the order’s own page.'),
+    ]) {
+      final o = {..._order(status: 'refund_due', more: {'trade_pay': pay}), 'kind': 'trade'}..remove('paid_at');
+      await serve(t, (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now), order: o);
+      expect(find.textContaining(words), findsOneWidget);
+      expect(find.bySemanticsLabel('Refund through Paystack'), findsNothing);
+      expect(find.bySemanticsLabel('Mark refunded'), findsNothing);
+      expect(find.bySemanticsLabel('Open the order'), findsOneWidget);
+      expect(refundWaits(o), pay != 'refund_due');
+    }
+  });
+
   testWidgets('a booking: its time, Move and Cancel', (t) async {
     await serve(
       t,

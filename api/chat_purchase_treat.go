@@ -26,7 +26,6 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/spend"
 	"github.com/israel-duff/taskiem/engine/stock"
-	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -53,9 +52,8 @@ type treatAsk struct {
 	// answered; Done the lines answered ("<order>:<position>").
 	Orders []uuid.UUID `json:"orders"`
 	Done   []string    `json:"done,omitempty"`
-	// Note is said under the orders when they are shown (where they are
-	// delivered: "deliver to @warehouse").
-	Note string `json:"note,omitempty"`
+	// What is said with the orders when they are shown.
+	orderNote
 	// The line asked about.
 	Order    uuid.UUID `json:"order"`
 	Position int       `json:"position"`
@@ -94,53 +92,13 @@ func treatKey(order uuid.UUID, position int) string {
 // orderAsk asks the question on each line of orders just drafted in chat
 // that the business's memory does not know, then shows them for Yes.
 // Those who may not change stock are shown them at once, as suggested.
-func (s *Server) orderAsk(ctx context.Context, c *chat, ids []uuid.UUID, note ...string) error {
-	n := strings.Join(note, "")
+func (s *Server) orderAsk(ctx context.Context, c *chat, ids []uuid.UUID, note orderNote) error {
 	if c.p.Can(PermTableEdit) {
-		if asked, err := s.treatNext(ctx, c, &treatAsk{Orders: ids, Note: n}, ""); asked || err != nil {
+		if asked, err := s.treatNext(ctx, c, &treatAsk{Orders: ids, orderNote: note}, ""); asked || err != nil {
 			return err
 		}
 	}
-	return s.orderConfirm(ctx, c, ids, "", n)
-}
-
-// orderConfirm shows orders drafted in chat for Yes: one, or several sent
-// by one Yes.
-func (s *Server) orderConfirm(ctx context.Context, c *chat, ids []uuid.UUID, before string, note ...string) error {
-	orders := make([]stock.Purchase, 0, len(ids))
-	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-		for _, id := range ids {
-			x, err := stock.PurchaseTx(ctx, tx, c.tenant.ID, id, false)
-			if err != nil {
-				return err
-			}
-			orders = append(orders, x)
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-	var sh *chatShop
-	var text string
-	if len(orders) == 1 {
-		x := orders[0]
-		sh = &chatShop{Action: "stock_order", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID}}}
-		text = c.t("wa.order.confirm", "reference", x.Reference, "items", whatsapp.SafeText(x.Words()), "supplier", whatsapp.SafeText(x.Supplier),
-			"total", storefront.FormatNaira(x.TotalKobo))
-	} else {
-		lines := make([]string, len(orders))
-		for i, x := range orders {
-			lines[i] = c.t("wa.mention.draft", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier), "items", whatsapp.SafeText(x.Words()),
-				"total", storefront.FormatNaira(x.TotalKobo))
-		}
-		sh = &chatShop{Action: "stock_orders", StockChat: &stockChat{Purchase: &purchaseChat{Drafted: ids}}}
-		text = c.t("wa.mention.confirm", "count", strconv.Itoa(len(orders)), "orders", strings.Join(lines, "\n"))
-	}
-	if before != "" {
-		text = before + "\n\n" + text
-	}
-	text += strings.Join(note, "")
-	return s.shopAsk(ctx, c, sh, text)
+	return s.orderConfirm(ctx, c, ids, "", note)
 }
 
 // treatNext asks about the next line not yet answered that the business's
@@ -183,7 +141,7 @@ func (s *Server) treatFinish(ctx context.Context, c *chat, ta *treatAsk, before 
 	if asked, err := s.treatNext(ctx, c, ta, before); asked || err != nil {
 		return err
 	}
-	return s.orderConfirm(ctx, c, ta.Orders, before, ta.Note)
+	return s.orderConfirm(ctx, c, ta.Orders, before, ta.orderNote)
 }
 
 // treatSay keeps the question in the session and asks it.
@@ -743,13 +701,4 @@ func treatHow(c *chat, ta *treatAsk, label string) string {
 		label = c.t("wa.treat.not_labelled")
 	}
 	return how + " · " + label
-}
-
-// purchaseReason is a purchase error's words, without the package's.
-func purchaseReason(err error) string {
-	msg := err.Error()
-	for _, p := range []string{stock.ErrPurchase.Error() + ": ", stock.ErrLineLocked.Error() + ": ", "stock: "} {
-		msg = strings.TrimPrefix(msg, p)
-	}
-	return msg
 }

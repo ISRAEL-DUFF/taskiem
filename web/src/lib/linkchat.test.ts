@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attachmentLabel, byDay, cardHref, cardLine, cardSub, dayLabel, fileSize, fileURL, listTime, matchChats, merge, previewLine, type Conversation, type LinkMessage } from "./linkchat";
+import { attachmentLabel, byDay, cardHref, cardLine, cardSub, dayLabel, fileSize, fileURL, listTime, matchChats, merge, previewLine, quoteLine, type Conversation, type LinkMessage } from "./linkchat";
 
 const msg = (id: string, at: string, extra: Partial<LinkMessage> = {}): LinkMessage => ({ id, link: "l1", mine: false, kind: "text", body: id, created_at: at, ...extra });
 
@@ -26,6 +26,9 @@ describe("the conversation with a linked business", () => {
   it("previews a message", () => {
     expect(previewLine({ mine: true, kind: "text", body: "Hello" }, "D")).toBe("You: Hello");
     expect(previewLine({ mine: false, kind: "text", body: "Hello" }, "D")).toBe("Hello");
+    // Quoted, whose it is is said over it.
+    expect(quoteLine({ mine: true, kind: "text", body: "Hello" }, "D")).toBe("Hello");
+    expect(quoteLine({ mine: false, kind: "text", body: "You: fine" }, "D")).toBe("You: fine");
     expect(previewLine({ mine: false, kind: "card", card: { doc: "bill", event: "bill", reference: "INV-1" } }, "D")).toBe("D sent invoice INV-1");
   });
   it("groups by day, and says the day", () => {

@@ -193,6 +193,9 @@ func (s *Invoices) Amend(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrN
 			return out, err
 		}
 	}
+	if cur.Status == "awaiting_payment" {
+		return Amended{}, fmt.Errorf("%w: invoice %s is for an order not paid yet; cancel the order and agree a new one instead", ErrState, cur.Number)
+	}
 	l, err := in.Plan(cur)
 	if err != nil {
 		return Amended{}, err
@@ -214,7 +217,10 @@ func (s *Invoices) Amend(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrN
 		}
 		return Amended{}, err
 	}
-	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET lines = lines || jsonb_build_array($3::jsonb), total_kobo = total_kobo + $4, updated_at = now()
+	// More on an order paid for already is owed as any debt is: its day to
+	// pay was for what was paid (business links, "Paying for an order now").
+	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET lines = lines || jsonb_build_array($3::jsonb), total_kobo = total_kobo + $4, updated_at = now(),
+		pay_by = CASE WHEN $4::bigint > 0 THEN NULL ELSE pay_by END
 		WHERE tenant_id = $1 AND id = $2`, tenant, cur.ID, raw, l.AmountKobo()); err != nil {
 		return Amended{}, stateErr(err)
 	}

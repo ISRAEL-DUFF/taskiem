@@ -295,7 +295,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a payment’s diary line: received by the bank, or failed with Try again', (t) async {
+  testWidgets('a payment’s diary line: received, or failed with Try again', (t) async {
     phone(t);
     final api = _Api();
     api.routes['GET /v1/payments/p5'] = (_) => {'payment': _typed('p5', status: 'paid')};
@@ -317,7 +317,7 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.textContaining('Received by the bank'), findsOneWidget);
+    expect(find.textContaining('Received'), findsOneWidget);
     expect(find.textContaining('Failed: refunded to your balance'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
     expect(find.textContaining('Came back', findRichText: true), findsWidgets);

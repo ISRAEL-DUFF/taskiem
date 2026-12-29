@@ -6,6 +6,7 @@ import { naira } from "./invoices";
 import { cmpTime } from "./stamp";
 import { whenWords } from "./time";
 import type { DealCard } from "./deals";
+import { payCard, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 import type { Mention } from "./mentions";
 import type { FileFacts } from "./chatfiles";
 
@@ -94,6 +95,12 @@ export interface DocCard {
   /** A deal as it stood when the card was posted: steps, newest last. */
   deal?: DealCard;
   note?: string;
+  /** An order paid now: how its payment stood when the card was posted. */
+  pay?: OrderPay;
+  /** An order paid later: on whose terms, when the card was posted. */
+  later?: OrderLater;
+  /** A new order's, on the seller's side: why it waits for it. */
+  waits?: OrderWaits;
   /** A receipt's card (doc receipt): the receipt. */
   receipt?: ReceiptCard;
   /** A credit note's card (doc credit). */
@@ -267,6 +274,10 @@ export interface Conversation {
   /** The business has a logo (see `logoSrc`). */
   logo?: boolean;
   state: "active" | "ended";
+  /** False: they trade without a connection (docs/spec/business-links.md
+   * §16.12), and how an ask to connect stands, when one does. */
+  connected?: boolean;
+  connect?: "requested" | "asked_us";
   last?: LinkMessage;
   unread: number;
   muted: boolean;
@@ -293,6 +304,7 @@ const VERB: Record<string, string> = {
   cancel: "cancelled order",
   cancel_agreed: "agreed to cancel order",
   cancelled_by_buyer: "cancelled order",
+  cancelled_to_pay: "cancelled order",
   cancel_asked: "asked to cancel order",
   keep: "kept order",
   received: "received all of order",
@@ -393,6 +405,8 @@ export function cardLine(
 ): string {
   const who = mine ? "You" : other;
   if (card.claim) return claimLine(card.claim, mine, other);
+  const pay = payCard(card, other);
+  if (pay) return pay.title;
   // Receipts and credit notes Taskiem made: the line the server gave
   // this side ("Vedhub paid ₦1,400 by transfer").
   if (card.doc === "receipt")
@@ -429,7 +443,9 @@ export function cardHref(card: DocCard): string {
 }
 
 /** A card's second line: the amount, and a word. */
-export function cardSub(card: DocCard, now: number = Date.now()): string {
+export function cardSub(card: DocCard, now: number = Date.now(), other = "", current?: DocCard): string {
+  const pay = payCard(card, other, current, new Date(now));
+  if (pay) return pay.sub;
   // Paid by transfer: the line says the amount already.
   if (isTransferPaid(card)) return "";
   // A number given: its note is when it runs out, not words to quote.
@@ -482,6 +498,15 @@ export function previewLine(
     ? [attachmentLabel(m.attachment), m.body].filter(Boolean).join(": ")
     : (m.body ?? "");
   return (m.mine ? "You: " : "") + words;
+}
+
+/** The message a reply answers, whose it is said over it: never "You" twice. */
+export function quoteLine(
+  m: Pick<LinkMessage, "mine" | "kind" | "body" | "card" | "attachment">,
+  other: string,
+): string {
+  const line = previewLine(m, other);
+  return m.mine && m.kind !== "card" && line.startsWith("You: ") ? line.slice(5) : line;
 }
 
 /** The day a message falls in, as the stream's divider says it. */

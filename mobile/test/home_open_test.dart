@@ -42,10 +42,14 @@ void main() {
     expect(routeOf('/invoices/INV-1'), (tab: tabMoney, screen: RouteScreen.invoice, id: 'INV-1'));
     expect(routeOf('/bills/b1'), (tab: tabMoney, screen: RouteScreen.bill, id: 'b1'));
     expect(routeOf('/purchases/p1'), (tab: tabOrders, screen: RouteScreen.purchase, id: 'p1'));
+    expect(routeOf('/purchases/p1?pay=wallet'), (tab: tabOrders, screen: RouteScreen.purchase, id: 'p1?pay=wallet'), reason: 'Pay from wallet on WhatsApp');
+    expect(purchaseRouteOf('p1?pay=wallet'), (id: 'p1', pay: 'wallet'));
+    expect(purchaseRouteOf('p1'), (id: 'p1', pay: null));
     expect(routeOf('/trade-orders/t1'), (tab: tabOrders, screen: RouteScreen.tradeOrder, id: 't1'));
     expect(routeOf('/storefront/orders/ORD-9'), (tab: tabOrders, screen: RouteScreen.storefrontOrder, id: 'ORD-9'));
     expect(routeOf('/invoices'), (tab: tabWallet, screen: RouteScreen.money, id: ''));
     expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
+    expect(routeOf('/orders/settings'), (tab: tabOrders, screen: RouteScreen.ordersSettings, id: ''));
     expect(routeOf('/storefront/orders'), (tab: tabOrders, screen: RouteScreen.none, id: ''));
     // A bad escape opens the tab, not a crash.
     expect(routeOf('/invoices/%E0%A4'), (tab: tabMoney, screen: RouteScreen.none, id: ''));

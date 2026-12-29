@@ -43,6 +43,14 @@ func (s *Stock) OrderLines(ctx context.Context, tenant, order uuid.UUID, referen
 		if on, err := areas.Enabled(ctx, tx, tenant, areas.Stock); err != nil || !on {
 			return err
 		}
+		// Called off meanwhile (this may run a while after it was accepted):
+		// nothing leaves the shelf, as nothing would put it back.
+		var off bool
+		err := tx.QueryRow(ctx, `SELECT status IN ('declined', 'cancelled', 'refund_due', 'refunded', 'expired') FROM storefront_orders
+			WHERE tenant_id = $1 AND id = $2 FOR SHARE`, tenant, order).Scan(&off)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) || off {
+			return err
+		}
 		for _, r := range rows {
 			d := -r.qty
 			m, err := RecordTx(ctx, tx, tenant, Move{ItemID: r.id, Item: r.name, Reason: Order, Delta: &d, Reference: reference,

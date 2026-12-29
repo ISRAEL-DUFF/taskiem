@@ -102,7 +102,7 @@ func (s *Server) waPublic(ctx context.Context, wa *whatsapp.Platform, number str
 		return true, s.waPublicRow(ctx, wa, number, ref, say)
 	}
 	// A tapped Yes is for the summary it was shown under.
-	if yes, stale := staleYes(in.Reply, pubAsk(sess.data)); yes {
+	if yes, _, stale := staleYes(in.Reply, pubAsk(sess.data)); yes {
 		if stale || sess.state != stateConfirming {
 			return true, say(tr(s.chooseLang(ctx, tenant, number, "").Tag, "wa.yes_stale_public"))
 		}

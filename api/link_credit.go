@@ -167,6 +167,11 @@ func (s *Server) acceptWithinCredit(ctx context.Context, seller uuid.UUID, o lin
 			if cr.Over {
 				return errOverCredit
 			}
+			if w, err := links.ByItselfTx(ctx, tx, seller, o); err != nil {
+				return err
+			} else if w != nil {
+				return errWaits
+			}
 			return nil
 		})
 	if errors.Is(err, errOverCredit) {
@@ -220,6 +225,9 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}); err != nil {
 		s.Logger.Warn("links: noting an order's credit", "tenant", seller, "err", err)
 	}
+	if !c.Over && !c.Given {
+		return // no limit to be within any more: it only waits for the seller
+	}
 	key := "credit:" + o.ID.String() + ":" + map[bool]string{true: "over", false: "within"}[c.Over]
 	s.tellHoldersSent(ctx, o.Buyer, []string{PermInvoiceManage}, key, "/bills", func(l lang.Tag) (string, string) {
 		if c.Over {
@@ -240,20 +248,16 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	}, nil, nil)
 }
 
-// creditAgain checks an order over the limit again (the worker, hourly):
-// within it now, the flag clears, both sides are told, and an order the
-// seller accepts by itself is accepted.
+// creditAgain checks an order over the limit again (the worker, hourly, and
+// as the seller changes what its buyer may owe): within it now, the flag
+// clears, both sides are told, and an order the seller accepts by itself is
+// accepted.
 func (s *Server) creditAgain(ctx context.Context, seller, id uuid.UUID) error {
 	c, o := s.creditCheck(ctx, seller, id.String())
-	if o == nil || c.Over || !c.Changed {
+	if o == nil || c.Over || !links.AsProposed(o.Lines) {
 		return nil
 	}
-	if o.AutoAccept && o.Status == links.OrderReceived && links.SellerPriced(o.Lines) && links.AsProposed(o.Lines) {
-		if err := s.acceptWithinCredit(ctx, seller, *o); err != nil {
-			s.Logger.Warn("links: accepting an order within the limit", "tenant", seller, "err", err)
-		}
-	}
-	return nil
+	return s.acceptWaiting(ctx, seller, id)
 }
 
 // linkStatement is GET /v1/links/{id}/statement: the link's statement for
@@ -287,7 +291,7 @@ func (s *Server) billsDueDailyLine(ctx context.Context, l lang.Tag, tenant uuid.
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*)::int, COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint,
 			count(*) FILTER (WHERE due_on + COALESCE(due_time, '24:00') <= (now() AT TIME ZONE 'Africa/Lagos'))::int
-			FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND due_on IS NOT NULL
+			FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL AND due_on IS NOT NULL
 			AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3`, tenant).Scan(&n, &kobo, &overdue)
 	})
 	if err != nil || n == 0 {

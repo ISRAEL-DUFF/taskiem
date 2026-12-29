@@ -341,6 +341,9 @@ type purchaseChat struct {
 	Amount   int64       `json:"amount,omitempty"`
 	How      string      `json:"how,omitempty"`
 	Drafted  []uuid.UUID `json:"drafted,omitempty"`
+	// Choose: of the orders to send, one is paid as the person says, now or
+	// later (chat_order_send.go).
+	Choose bool `json:"choose,omitempty"`
 	// Treat is the question on the lines of orders drafted in chat, asked
 	// before they are shown for Yes (chat_purchase_treat.go).
 	Treat *treatAsk `json:"treat,omitempty"`
@@ -526,7 +529,7 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 	if len(drafted) == 0 {
 		return c.say(ctx, s, c.t("wa.order.none", "name", whatsapp.SafeText(sup.Name)))
 	}
-	return s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID})
+	return s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID}, orderNote{})
 }
 
 // waReceived answers "received 50 cartons of Indomie": against the open
@@ -731,26 +734,22 @@ func (s *Server) waPurchaseRef(ctx context.Context, c *chat, verb, ref string) e
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
 		}
-		return c.say(ctx, s, c.t("wa.order.sent", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+		return c.say(ctx, s, c.orderSentWords(x))
 	}
 	return c.say(ctx, s, c.t("wa.order.marked_confirmed", "reference", x.Reference))
 }
 
 // purchaseChatFail says why a purchase step could not be made.
 func (s *Server) purchaseChatFail(ctx context.Context, c *chat, err error) error {
-	msg := err.Error()
 	c.refused = true
-	for _, p := range []string{"stock: that does not fit the order: ", "stock: already a supplier: ", "stock: a second person approves this order: "} {
-		msg = strings.ReplaceAll(msg, p, "")
-	}
 	switch {
 	case errors.Is(err, stock.ErrNoPurchase):
 		return c.say(ctx, s, c.t("wa.order.unknown"))
-	case errors.Is(err, stock.ErrPurchase), errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrSecondApproval):
+	case errIsAny(err, stock.ErrPurchase, stock.ErrSupplierExists, stock.ErrSecondApproval, links.ErrInvalid, links.ErrState):
 		if serr := s.saveSession(ctx, c, stateIdle, chatData{}, 0); serr != nil {
 			return serr
 		}
-		return c.say(ctx, s, whatsapp.SafeText(msg)+".")
+		return c.say(ctx, s, whatsapp.SafeText(purchaseReason(err))+".")
 	}
 	return err
 }
@@ -792,20 +791,12 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 		}
 		msg = c.t("wa.supplier.added", "name", whatsapp.SafeText(x.Name))
 	case "stock_order":
-		var x stock.Purchase
-		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-			var err error
-			if x, err = s.Purchases.SendTx(ctx, tx, c.tenant.ID, pc.Purchase, c.p.Actor()); err != nil {
-				return err
-			}
-			return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase.send", x.Reference, map[string]any{"purchase_id": x.ID})
-		})
-		if errors.Is(err, stock.ErrSecondApproval) {
+		x, second, err := s.chatSendOrder(ctx, c, pc.Purchase, 0, 1)
+		if err == nil && second {
 			var limit stock.Settings
 			_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 				var err error
 				limit, err = stock.SettingsTx(ctx, tx, c.tenant.ID)
-				x, _ = stock.PurchaseTx(ctx, tx, c.tenant.ID, pc.Purchase, false)
 				return err
 			})
 			lim := int64(0)
@@ -821,7 +812,9 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
 		}
-		msg = c.t("wa.order.sent", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier))
+		if c.slip == uuid.Nil {
+			msg = c.orderSentWords(x)
+		}
 	case "stock_orders":
 		var err error
 		if msg, err = s.sendDrafted(ctx, c, pc.Drafted); err != nil {
@@ -855,6 +848,9 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
+	}
+	if msg == "" {
+		return nil // the slip it was answered on says it (chat_order_slip.go)
 	}
 	return c.say(ctx, s, msg)
 }
