@@ -64,7 +64,7 @@
 (() => {
   // Taskiem's own forms framed on the site (build.mjs embed): the frame's
   // address gets the page the visitor came from as the form's hidden source
-  // (/waitlist?from=/pricing; only a plain path is passed on), the frame is
+  // (?from=/pricing; only a plain path is passed on), the frame is
   // fitted to the form's height, and the thank-you is brought into view.
   // Only messages from the form's own host, from this frame, are heard.
   const frames = Array.from(document.querySelectorAll("iframe.tform-frame[data-src]"));
@@ -82,7 +82,7 @@
     if (m.type === "form:submitted") {
       f.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
       // A named event for Vercel Web Analytics, where the plan counts them.
-      if (typeof window.va === "function") window.va("event", { name: f.title === "Write to Taskiem" ? "Contact form sent" : "Joined the waiting list" });
+      if (typeof window.va === "function") window.va("event", { name: "Contact form sent" });
     }
   });
 })();
