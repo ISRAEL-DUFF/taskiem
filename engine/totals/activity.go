@@ -22,64 +22,74 @@ type activity struct {
 	FirstPaid    *string   `json:"first_paid"`
 }
 
-// usesSQL is when a business last used each part of Taskiem, from $2 to $3.
+// usesSQL is the days a business used each part of Taskiem, from $2 to $3.
 // Orders by phone and the like are the orders part; the shop's are those a
 // customer placed on it.
 const usesSQL = `
-	SELECT 'storefront', max(created_at) FROM storefront_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 AND kind NOT IN ('chat', 'trade')
-	UNION ALL SELECT 'orders', max(decided_at) FROM storefront_orders WHERE tenant_id = $1 AND decided_at >= $2 AND decided_at < $3
-	UNION ALL SELECT 'stock', max(created_at) FROM stock_movements WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3
-	UNION ALL SELECT 'stock', max(sold_at) FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3
-	UNION ALL SELECT 'money', max(created_at) FROM customer_invoices WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3
-	UNION ALL SELECT 'money', max(recorded_at) FROM money_entries WHERE tenant_id = $1 AND recorded_at >= $2 AND recorded_at < $3
-	UNION ALL SELECT 'links', max(created_at) FROM link_messages WHERE tenant_id = $1 AND mine AND created_at >= $2 AND created_at < $3
-	UNION ALL SELECT 'links', max(created_at) FROM link_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3
-	UNION ALL SELECT 'schools', max(issued_at) FROM school_receipts WHERE tenant_id = $1 AND issued_at >= $2 AND issued_at < $3
-	UNION ALL SELECT 'schools', max(updated_at) FROM school_scores WHERE tenant_id = $1 AND updated_at >= $2 AND updated_at < $3
-	UNION ALL SELECT 'schools', max(updated_at) FROM school_students WHERE tenant_id = $1 AND updated_at >= $2 AND updated_at < $3
-	UNION ALL SELECT 'ecommerce', max(created_at) FROM desk_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3`
+	SELECT 'storefront', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM storefront_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 AND kind NOT IN ('chat', 'trade') GROUP BY 2
+	UNION ALL SELECT 'orders', (decided_at AT TIME ZONE 'Africa/Lagos')::date::text FROM storefront_orders WHERE tenant_id = $1 AND decided_at >= $2 AND decided_at < $3 GROUP BY 2
+	UNION ALL SELECT 'stock', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM stock_movements WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 GROUP BY 2
+	UNION ALL SELECT 'stock', (sold_at AT TIME ZONE 'Africa/Lagos')::date::text FROM stock_sales WHERE tenant_id = $1 AND sold_at >= $2 AND sold_at < $3 GROUP BY 2
+	UNION ALL SELECT 'money', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM customer_invoices WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 GROUP BY 2
+	UNION ALL SELECT 'money', (recorded_at AT TIME ZONE 'Africa/Lagos')::date::text FROM money_entries WHERE tenant_id = $1 AND recorded_at >= $2 AND recorded_at < $3 GROUP BY 2
+	UNION ALL SELECT 'links', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM link_messages WHERE tenant_id = $1 AND mine AND created_at >= $2 AND created_at < $3 GROUP BY 2
+	UNION ALL SELECT 'links', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM link_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 GROUP BY 2
+	UNION ALL SELECT 'schools', (issued_at AT TIME ZONE 'Africa/Lagos')::date::text FROM school_receipts WHERE tenant_id = $1 AND issued_at >= $2 AND issued_at < $3 GROUP BY 2
+	UNION ALL SELECT 'schools', (updated_at AT TIME ZONE 'Africa/Lagos')::date::text FROM school_scores WHERE tenant_id = $1 AND updated_at >= $2 AND updated_at < $3 GROUP BY 2
+	UNION ALL SELECT 'schools', (updated_at AT TIME ZONE 'Africa/Lagos')::date::text FROM school_students WHERE tenant_id = $1 AND updated_at >= $2 AND updated_at < $3 GROUP BY 2
+	UNION ALL SELECT 'ecommerce', (created_at AT TIME ZONE 'Africa/Lagos')::date::text FROM desk_orders WHERE tenant_id = $1 AND created_at >= $2 AND created_at < $3 GROUP BY 2`
 
-// uses is the last day a business used each part of Taskiem; one it did not
-// use is absent.
-func uses(ctx context.Context, tx pgx.Tx, id uuid.UUID, from, to time.Time) (map[areas.Area]string, error) {
+// uses is the days a business used each part of Taskiem; one it did not use
+// is absent.
+func uses(ctx context.Context, tx pgx.Tx, id uuid.UUID, from, to time.Time) (map[areas.Area][]string, error) {
 	rows, err := tx.Query(ctx, usesSQL, id, from, to)
 	if err != nil {
 		return nil, err
 	}
-	out := map[areas.Area]string{}
-	var a string
-	var at *time.Time
-	_, err = pgx.ForEachRow(rows, []any{&a, &at}, func() error {
-		if at != nil {
-			out[areas.Area(a)] = max(out[areas.Area(a)], at.In(lagos).Format(dayFormat))
-		}
+	out := map[areas.Area][]string{}
+	var a, day string
+	_, err = pgx.ForEachRow(rows, []any{&a, &day}, func() error {
+		out[areas.Area(a)] = append(out[areas.Area(a)], day)
 		return nil
 	})
 	return out, err
 }
 
-func activityOf(ctx context.Context, tx pgx.Tx, id uuid.UUID, days map[string]Figures, used map[areas.Area]string) (*activity, error) {
-	a := &activity{Tenant: id, Used: []string{}}
-	on := map[string]bool{}
-	for d, f := range days {
+// active marks the days a business did anything.
+func active(days map[string]Figures, used map[areas.Area][]string) {
+	for _, f := range days {
 		if f.busy() {
-			on[d] = true
+			f[Active] = 1
 		}
 	}
-	for _, x := range areas.All {
-		if d, ok := used[x]; ok {
-			a.Used = append(a.Used, string(x))
-			// A customer ordering is not the business doing anything: one that
-			// answers nobody has gone quiet.
-			if x != areas.Storefront {
-				on[d] = true
+	for a, on := range used {
+		// A customer ordering is not the business doing anything: one that
+		// answers nobody has gone quiet.
+		if a == areas.Storefront {
+			continue
+		}
+		for _, d := range on {
+			if days[d] == nil {
+				days[d] = Figures{}
+			}
+			days[d][Active] = 1
+		}
+	}
+}
+
+func activityOf(ctx context.Context, tx pgx.Tx, id uuid.UUID, days map[string]Figures, used map[areas.Area][]string) (*activity, error) {
+	a := &activity{Tenant: id, Used: []string{}}
+	for d, f := range days {
+		if f[Active] != 0 {
+			a.ActiveDays++
+			if a.LastDay == nil || d > *a.LastDay {
+				a.LastDay = &d
 			}
 		}
 	}
-	a.ActiveDays = len(on)
-	for d := range on {
-		if a.LastDay == nil || d > *a.LastDay {
-			a.LastDay = &d
+	for _, x := range areas.All {
+		if len(used[x]) > 0 {
+			a.Used = append(a.Used, string(x))
 		}
 	}
 	// Every subscription begins as a trial (billing.Service.Ensure). An
