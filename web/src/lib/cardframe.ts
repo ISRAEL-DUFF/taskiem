@@ -52,7 +52,6 @@ const ORDER: Record<string, CardStatus> = {
   ordered: { word: "New", tone: "lime", step: 0 },
   offered: { word: "Offer", tone: "warn", step: 0 },
   countered: { word: "Counter", tone: "warn", step: 0 },
-  proposed: { word: "Draft", tone: "plain", step: 0 },
   confirmed: { word: "Placed", tone: "plain", step: 0 },
   auto_changed: { word: "Changed", tone: "warn", step: 0 },
   change: { word: "Change asked", tone: "warn", step: 0 },
@@ -112,6 +111,8 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
     const s = cardStatus({ ...card, pay: undefined }, now);
     return s.step === undefined ? s : { ...s, steps: PAY_STEPS };
   }
+  // Written by the seller, for the buyer to confirm.
+  if (order && card.event === "proposed") return card.doc === "order" ? { word: "Waiting", tone: "plain", step: 0 } : { word: "To confirm", tone: "warn", step: 0 };
   // A deal no one answered in time (phase 7): nothing more happens to it.
   if (
     order &&
@@ -161,7 +162,7 @@ export function isDiary(card: DocCard, mine: boolean): boolean {
     card.event !== "proposed" &&
     card.event !== "refund_short" &&
     card.event !== "refund_to_send" &&
-    // Their change accepted, and the order now ours to pay.
-    !(card.doc === "purchase" && card.event === "change_accepted" && toPay(card.pay))
+    // Their change accepted, or their order confirmed, and now ours to pay.
+    !(card.doc === "purchase" && (card.event === "change_accepted" || card.event === "confirmed") && toPay(card.pay))
   );
 }

@@ -13,7 +13,7 @@ import { KitLoading, Sheet } from "../kit";
 import { afterPayNow, approversWords, pendingLine, underWay, walletWay, WALLET_WAY_WORDS } from "../lib/billPayNow";
 import type { Bill } from "../lib/bills";
 import { naira } from "../lib/invoices";
-import { PAY_NOW_HINT, orderToBePaid, payByLine, payLaterHint, payWords, type PayHow, type PayLater } from "../lib/orderpay";
+import { laterIn, PAY_CONFIRM_HINT, PAY_NOW_HINT, PAY_NOW_RULE, orderToBePaid, payByLine, payChoice, payLaterHint, payWords, type PayHow, type PayLater, type PayWays } from "../lib/orderpay";
 import type { PayBalance } from "../lib/payments";
 import type { Purchase } from "../lib/purchases";
 import { sayPayNow, useBillWallet, useLiveBill } from "./BillPayNow";
@@ -28,6 +28,7 @@ export function PayHowPick({
   total,
   seller,
   delivery,
+  confirming = false,
 }: {
   later?: PayLater;
   how: PayHow;
@@ -36,6 +37,8 @@ export function PayHowPick({
   seller: string;
   /** Delivery is agreed in the chat (the seller offers no way of its own). */
   delivery: boolean;
+  /** One a seller wrote for us, paid as it is confirmed. */
+  confirming?: boolean;
 }) {
   const row = (h: PayHow, name: string, hint: string) => (
     <label className="sf-radio">
@@ -54,7 +57,7 @@ export function PayHowPick({
             <span className="treat-ask">How will you pay?</span>
           </legend>
           <div role="radiogroup" aria-label="How will you pay?">
-            {row("now", "Pay now", PAY_NOW_HINT)}
+            {row("now", "Pay now", confirming ? PAY_CONFIRM_HINT : PAY_NOW_HINT)}
             {row("later", "Pay later", payLaterHint(later, total, seller))}
           </div>
         </fieldset>
@@ -63,6 +66,72 @@ export function PayHowPick({
         {payWords(later ? how : "now", !!later, delivery)}
       </p>
     </>
+  );
+}
+
+/** How an order a seller wrote for us is paid, as it is confirmed: the
+ * choice where the seller lets us pay later, else told (pays: the person
+ * may pay for it). */
+export function ConfirmPays({ ways, how, onHow, total, seller, pays }: { ways: PayWays | undefined; how: PayHow; onHow: (h: PayHow) => void; total: number; seller: string; pays: boolean }) {
+  if (!ways || (!ways.now && !ways.later)) return null;
+  if (payChoice(ways)) return <PayHowPick later={ways.later} how={how} onHow={onHow} total={total} seller={seller} delivery={false} confirming />;
+  return (
+    <p className="tk-form-now" data-testid="pay-words">
+      {!ways.now
+        ? `You pay ${laterIn(ways.later?.terms_days)}. ${payLaterHint(ways.later ?? {}, total, seller)}.`
+        : `${pays ? "You pay as you confirm, by wallet or transfer." : "It is paid as you confirm: someone who can pay is asked to."} ${PAY_NOW_RULE}`}
+    </p>
+  );
+}
+
+/** Whether an order a seller wrote for us is paid, by this person, as it is
+ * confirmed. */
+export const paysOnConfirm = (ways: PayWays | undefined, how: PayHow, may: boolean): boolean => !!ways?.now && !(ways.later && how === "later") && may;
+
+/** Said once a seller's order is confirmed, where nothing is paid here. */
+export const confirmedWords = (p: Purchase, may: boolean): string =>
+  orderToBePaid(p) && !may ? "Confirmed. Someone who can pay is asked to" : `Confirmed, and ${p.supplier} is told`;
+
+/** The order just confirmed, to pay. */
+export const confirmedOrder = (p: Purchase): OrderToPay => ({
+  id: p.id,
+  reference: p.reference,
+  seller: p.supplier,
+  amount_kobo: p.total_kobo,
+  by: p.pay?.by,
+  bill: p.pay?.bill,
+  sub: `You confirmed ${p.reference} with ${p.supplier}`,
+});
+
+/** How an order is paid, asked as it is sent, or, confirming, as one a
+ * seller wrote for us is confirmed. */
+export function AskHowSheet({
+  title,
+  ok,
+  purchase: p,
+  confirming = false,
+  onClose,
+  onPick,
+}: {
+  title: string;
+  ok: string;
+  purchase: Purchase;
+  confirming?: boolean;
+  onClose: () => void;
+  onPick: (how: PayHow) => void;
+}) {
+  const [how, setHow] = useState<PayHow>(confirming ? (p.pay_ways?.default ?? "now") : "now");
+  return (
+    <Sheet title={title} sub={`${naira(p.total_kobo)} to ${p.supplier}`} onClose={onClose} testid="ask-how-sheet">
+      <div className="tk-sheet-list tk-form-body">
+        <PayHowPick later={p.pay_ways?.later} how={how} onHow={setHow} total={p.total_kobo} seller={p.supplier} delivery={false} confirming={confirming} />
+      </div>
+      <div className="tk-sheet-foot">
+        <button type="button" className="tk-cta" onClick={() => onPick(how)}>
+          {ok}
+        </button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -94,6 +163,8 @@ export interface OrderToPay {
   amount_kobo: number;
   by?: string;
   bill?: string;
+  /** What became of it, under the sheet's title; else that it is accepted. */
+  sub?: string;
 }
 
 /** The order's bill: as given, else read from the order, asked again for a
@@ -141,7 +212,7 @@ export function OrderPaySheet({ order, start, onClose, onPaid }: { order: OrderT
   return b ? (
     <PayOf order={order} bill={b} start={start} setBill={live.setBill} reread={live.reread} onClose={close} onPaid={onPaid} />
   ) : (
-    <Sheet title={`Pay ${naira(order.amount_kobo)}`} sub={`${order.seller} accepted your order`} onClose={close} testid="order-pay-sheet">
+    <Sheet title={`Pay ${naira(order.amount_kobo)}`} sub={order.sub ?? `${order.seller} accepted your order`} onClose={close} testid="order-pay-sheet">
       <div className="tk-sheet-list tk-form-body">
         {over ? (
           <p className="tk-form-now" role="status">
@@ -227,7 +298,7 @@ function PayOf({
   return (
     <Sheet
       title={`Pay ${naira(bill.due_kobo > 0 ? bill.due_kobo : order.amount_kobo)}`}
-      sub={`${order.seller} accepted your order`}
+      sub={order.sub ?? `${order.seller} accepted your order`}
       onClose={onClose}
       testid="order-pay-sheet"
     >

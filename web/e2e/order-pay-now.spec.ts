@@ -425,3 +425,52 @@ for (const width of [1080, 390])
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0]?.pay).toBe("now");
   });
+
+test("an order they wrote for us is confirmed and paid from its card, or cancelled", async ({ browser }) => {
+  const { page, link } = await linked(browser, "buyer", 390);
+  await money(page, () => bill());
+  let answered = false;
+  const sent: { path: string; body: unknown }[] = [];
+  const proposed = () => purchase("PO-0009", {}, { status: "drafted", seller_status: "proposed", pay: undefined, pay_ways: { now: true, default: "now" } });
+  await page.route(/\/v1\/stock\/purchases\/PO-0009/, (r) => {
+    if (r.request().method() === "POST") {
+      sent.push({ path: new URL(r.request().url()).pathname, body: r.request().postDataJSON() });
+      answered = true;
+      return r.fulfill(json({ purchase: purchase("PO-0009", { by: tomorrow(), bill: BILL }, { status: "confirmed" }) }));
+    }
+    return r.fulfill(json({ purchase: proposed() }));
+  });
+  const wrote = card(link, false, 50, "purchase", "proposed", "PO-0009", {});
+  const confirmed = { ...card(link, true, 59, "purchase", "confirmed", "PO-0009", { by: tomorrow(), bill: BILL }), created_at: new Date(Date.now() + 1000).toISOString() };
+  await chat(page, link, [wrote], () => (answered ? [confirmed] : []));
+  const pane = page.getByTestId("chat-pane");
+  await expect(pane).toContainText(`${BR} wrote order PO-0009 for you`);
+  await expect(pane).toContainText("₦56,000 · you pay as you confirm");
+  await expect(pane).toContainText("To confirm");
+  await expect(pane.getByRole("button", { name: "Cancel PO-0009" })).toBeVisible();
+  await look(page, "wrote", '[data-testid="chat-pane"]');
+  await pane.getByRole("button", { name: "Confirm and pay PO-0009" }).click();
+  const sheet = page.getByTestId("order-pay-sheet");
+  await expect(sheet).toContainText(`You confirmed PO-0009 with ${BR}`);
+  expect(sent).toEqual([{ path: "/v1/stock/purchases/PO-0009/confirm-proposed", body: { pay: "now" } }]);
+  // The card after it arrives; the sheet stays, and closing it leaves the ways on the card.
+  await expect(pane).toContainText("You confirmed order PO-0009", { timeout: 40_000 });
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(pane.getByTestId("card-pay-wallet")).toBeVisible();
+  await expect(pane.getByRole("button", { name: "Confirm and pay PO-0009" })).toHaveCount(0);
+});
+
+test("the seller's side of an order it wrote", async ({ browser }) => {
+  const { page, link } = await linked(browser, "seller");
+  await chat(page, link, [card(link, true, 50, "order", "proposed", "PO-0009", {}), card(link, false, 55, "order", "confirmed", "PO-0010", { by: tomorrow() })]);
+  const pane = page.getByTestId("chat-pane");
+  await expect(pane).toContainText(`You wrote order PO-0009 for ${RF}`);
+  await expect(pane).toContainText("₦56,000 · they pay as they confirm");
+  await expect(pane).toContainText("Waiting");
+  await expect(pane).toContainText(`${RF} confirmed order PO-0010`);
+  await expect(pane).toContainText("prepare it once they pay. They have until 10:42 tomorrow");
+  await expect(pane).toContainText("Not paid yet");
+  await look(page, "wrote-seller", '[data-testid="chat-pane"]');
+});

@@ -5,7 +5,7 @@
 
 import { answersDelivery, type Purchase } from "./purchases";
 import type { SaidLine } from "./ridervoice";
-import { byWords, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
+import { byWords, draftPays, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 
 export type TradeStatus = "proposed" | "received" | "changed" | "accepted" | "awaiting_payment" | "ready" | "dispatched" | "arrived" | "delivered" | "declined" | "cancelled";
 
@@ -196,8 +196,10 @@ export function sellerAsk(o: TradeOrder): string {
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later"> & { status?: string }): string {
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways"> & { status?: string }): string {
   if (!p.link_id) return "";
+  // Written, and not sent: how it is paid once it is.
+  if (p.status === "drafted" && !p.seller_status) return draftPays(p.pay_ways);
   const back = refundOf(p);
   if (back) return `${refundLine(back, false, p.supplier)}.`;
   if (p.pay?.unpaid) return "It was not paid in time, so it cancelled itself. Nobody owes anything.";

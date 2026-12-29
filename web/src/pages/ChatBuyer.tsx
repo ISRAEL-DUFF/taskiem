@@ -72,8 +72,8 @@ import {
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
-import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, refundOf, orderToBePaid, type PayHow } from "../lib/orderpay";
-import { OrderPaySheet, PayHowPick } from "./OrderPay";
+import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, refundOf, orderToBePaid, payBody, type PayHow } from "../lib/orderpay";
+import { ConfirmPays, OrderPaySheet, PayHowPick, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
 import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
@@ -1092,16 +1092,22 @@ export function PurchaseView({
   const treat = useSheetTreat(mode === "confirm");
   const labels = useLabels();
   const answered = treat.ready(orderLineKeys(purchase));
+  // How it is paid: as it is when nobody says, until chosen.
+  const [picked, setPicked] = useState<PayHow>();
+  const how = picked ?? purchase.pay_ways?.default ?? "now";
+  // Confirmed, and to be paid now: the ways to come up over it.
+  const [confirmed, setConfirmed] = useState<OrderToPay>();
   const confirmQuote = async (cs?: Choices) => {
     setBusy(true);
     setError(undefined);
     try {
       const lines = await orderBodies(purchase, treat, cs);
-      await post(
+      const { purchase: now } = await post<{ purchase: Purchase }>(
         `/v1/stock/purchases/${encodeURIComponent(purchase.id)}/confirm-proposed`,
-        { lines },
+        { lines, ...payBody(purchase.pay_ways, how) },
       );
-      onSaved(`Confirmed ${purchase.reference}`);
+      if (orderToBePaid(now) && can("invoice.manage")) setConfirmed(confirmedOrder(now));
+      else onSaved(orderToBePaid(now) ? confirmedWords(now, false) : `Confirmed ${purchase.reference}`);
     } catch (e) {
       if (!treat.refused(e, orderLineKeys(purchase).map((x) => x.key)))
         setError(e);
@@ -1219,6 +1225,7 @@ export function PurchaseView({
                 rememberable={false}
                 onAsked={confirmQuote}
               />
+              <ConfirmPays ways={purchase.pay_ways} how={how} onHow={setPicked} total={purchase.total_kobo} seller={purchase.supplier} pays={can("invoice.manage")} />
             </div>
           ))}
         {mode === "short" && (
@@ -1267,7 +1274,7 @@ export function PurchaseView({
               disabled={busy || !answered}
               onClick={() => void confirmQuote()}
             >
-              Confirm the order
+              {paysOnConfirm(purchase.pay_ways, how, can("invoice.manage")) ? `Confirm and pay ${formatPrice(purchase.total_kobo)}` : "Confirm the order"}
             </button>
           </>
         ) : mode === "short" ? (
@@ -1397,6 +1404,7 @@ export function PurchaseView({
         )}
       </div>
       {node}
+      {confirmed && <OrderPaySheet order={confirmed} onClose={() => onSaved(null)} />}
       {paying && (
         <OrderPaySheet
           order={{

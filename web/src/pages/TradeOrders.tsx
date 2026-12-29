@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
 import { OnIt } from "./OrderQueue";
 import {
@@ -21,8 +21,9 @@ import { placeAddressFit, placeOffer, type PlaceOffer } from "../lib/saved";
 import { PlaceSaveOffer } from "./SaveAfter";
 import { useAuth } from "../auth";
 import { naira, toKobo } from "../lib/invoices";
-import { overLimitWords, refundLine, refundOf, orderToBePaid } from "../lib/orderpay";
-import { OrderPaySheet } from "./OrderPay";
+import { overLimitWords, payBody, refundLine, refundOf, orderToBePaid, writtenPays, type PayHow } from "../lib/orderpay";
+import { PAY_LATER_PATH, type PayLaterView } from "../lib/paylater";
+import { ConfirmPays, OrderPaySheet, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
 import { OrderPayRows } from "./ChatBuyer";
 import { FirstOrderCard } from "./Meet";
 import { BuyerTerms } from "./PayLater";
@@ -801,11 +802,15 @@ function DraftOrder({
     (l) => l.state === "active" && (l.role === "customer" || l.role === "both"),
   );
   const own = items.data ?? [];
+  // Who may pay later, and what they have left: how each pays is told
+  // before the order goes.
+  const pays = useLoad(() => get<PayLaterView>(PAY_LATER_PATH), []);
   const [link, setLink] = useState("");
   const [lines, setLines] = useState([
     { item_id: "", item: "", quantity: "1", price: "" },
   ]);
   const [note, setNote] = useState("");
+  const buyer = buyers.find((b) => b.id === link) ?? buyers[0];
   const whole = (v: string) =>
     /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
   const setLine = (i: number, p: Partial<(typeof lines)[number]>) =>
@@ -918,6 +923,11 @@ function DraftOrder({
               Add an item
             </button>
           </div>
+          {buyer && pays.data && (
+            <p className="hint" data-testid="written-pays">
+              {writtenPays(buyer.name, pays.data.later.find((x) => x.link === buyer.id))}
+            </p>
+          )}
           <Field label="A word for them (optional)">
             <input
               maxLength={500}
@@ -1138,6 +1148,18 @@ export function PurchasePage() {
   const { can } = useAuth();
   const p = data?.purchase;
   const labels = useLabels();
+  // Opened to pay it (the link WhatsApp and Telegram give for Pay from
+  // wallet): the ways come up once, where it is still to be paid.
+  const [params, setParams] = useSearchParams();
+  const way = params.get("pay");
+  const [toPay, setToPay] = useState<{ order: OrderToPay; start?: "wallet" | "transfer" }>();
+  const mayPay = can("invoice.manage");
+  useEffect(() => {
+    if (!p || !way) return;
+    setParams((q) => (q.delete("pay"), q), { replace: true });
+    if (orderToBePaid(p) && mayPay)
+      setToPay({ order: { ...confirmedOrder(p), sub: undefined }, start: way === "wallet" || way === "transfer" ? way : undefined });
+  }, [p, way, mayPay, setParams]);
   return (
     <>
       <p className="crumbs">
@@ -1278,7 +1300,7 @@ export function PurchasePage() {
             </section>
           )}
           {can("storefront.manage") && buyerSteps(p).confirmProposed && (
-            <ConfirmProposed p={p} onDone={reload} />
+            <ConfirmProposed p={p} onDone={reload} onPay={(order) => setToPay({ order })} />
           )}
           {can("table.edit") &&
             !buyerSteps(p).confirmProposed &&
@@ -1292,6 +1314,16 @@ export function PurchasePage() {
             receive={can("table.edit")}
           />
           {p.link_id && <DocThread doc="purchase" reference={p.reference} />}
+          {toPay && (
+            <OrderPaySheet
+              order={toPay.order}
+              start={toPay.start}
+              onClose={() => {
+                setToPay(undefined);
+                reload();
+              }}
+            />
+          )}
         </>
       )}
     </>
@@ -1300,22 +1332,27 @@ export function PurchasePage() {
 
 /** Confirming an order a linked supplier drafted for us: how each line is
  * treated (what a business buys §6), remembered for next time. */
-function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
+function ConfirmProposed({ p, onDone, onPay }: { p: Purchase; onDone: () => void; /** Confirmed, and to be paid now. */ onPay: (o: OrderToPay) => void }) {
   const treat = useSheetTreat();
+  const { can } = useAuth();
+  const mayPay = can("invoice.manage");
+  const [picked, setPicked] = useState<PayHow>();
+  const how = picked ?? p.pay_ways?.default ?? "now";
   const act = useAction();
   const answered = treat.ready(orderLineKeys(p));
   const confirm = (cs?: Choices) =>
     void act.run(async () => {
       const lines = await orderBodies(p, treat, cs);
       try {
-        await post(`/v1/stock/purchases/${p.id}/confirm-proposed`, { lines });
+        const { purchase: now } = await post<{ purchase: Purchase }>(`/v1/stock/purchases/${p.id}/confirm-proposed`, { lines, ...payBody(p.pay_ways, how) });
+        // Said here, not by run: a many-to-track question returns with
+        // nothing confirmed.
+        if (orderToBePaid(now) && mayPay) onPay(confirmedOrder(now));
+        else toast(confirmedWords(now, mayPay));
       } catch (e) {
         if (treat.refused(e, orderLineKeys(p).map((x) => x.key))) return;
         throw e;
       }
-      // Said here, not by run: a many-to-track question returns with
-      // nothing confirmed.
-      toast("Confirmed, and the supplier is told");
       onDone();
     }, false);
   return (
@@ -1338,6 +1375,7 @@ function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
           onAsked={confirm}
         />
       )}
+      <ConfirmPays ways={p.pay_ways} how={how} onHow={setPicked} total={p.total_kobo} seller={p.supplier} pays={mayPay} />
       <ErrorBox error={act.error} />
       <button
         type="button"
@@ -1345,7 +1383,7 @@ function ConfirmProposed({ p, onDone }: { p: Purchase; onDone: () => void }) {
         disabled={act.busy || !answered}
         onClick={() => confirm()}
       >
-        Confirm the order
+        {paysOnConfirm(p.pay_ways, how, mayPay) ? `Confirm and pay ${naira(p.total_kobo)}` : "Confirm the order"}
       </button>
     </section>
   );

@@ -3,7 +3,7 @@
 // a supplier and an order read in a row, and the forms.
 
 import type { DealStep } from "./deals";
-import type { OrderLater, OrderPay } from "./orderpay";
+import type { OrderLater, OrderPay, PayWays } from "./orderpay";
 import { whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
 import { quantity } from "./stock";
@@ -113,6 +113,8 @@ export interface Purchase {
     | "cancelled"
     | null;
   seller_note?: string;
+  /** How it can be paid, while it is not sent (or confirmed) yet. */
+  pay_ways?: PayWays;
   /** Paid right after the seller accepts (absent: paid later). */
   pay?: OrderPay;
   /** Paid later: on whose terms, and what goes back for what did not come. */

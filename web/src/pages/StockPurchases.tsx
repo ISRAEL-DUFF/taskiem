@@ -33,7 +33,8 @@ import { feeInput, feeKobo } from "../lib/orders";
 import { quantity, type StockItem, type StockView } from "../lib/stock";
 import { formatPrice } from "../lib/storefront";
 import { sellerLine } from "../lib/tradeorders";
-import { askCancelPaid } from "../lib/orderpay";
+import { askCancelPaid, payChoice, type PayHow } from "../lib/orderpay";
+import { AskHowSheet } from "./OrderPay";
 
 /** Orders to suppliers on the Stock page (docs/stock.md "Suppliers and
  * purchase orders"): order what is low, approve and send, mark confirmed,
@@ -54,6 +55,8 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
   const parents = sizeParents(own.data ?? []);
   const [receiving, setReceiving] = useState<Purchase | null>(null);
   const [paying, setPaying] = useState<Purchase | null>(null);
+  // Approve and send, where the supplier lets us pay later: how first.
+  const [sending, setSending] = useState<Purchase | null>(null);
   const [byHand, setByHand] = useState(false);
   const [lowKey, setLowKey] = useState(() => crypto.randomUUID());
   const [skipped, setSkipped] = useState<string[]>([]);
@@ -66,9 +69,10 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
     p: Purchase,
     what: "send" | "confirm" | "cancel",
     done: string,
+    pay?: PayHow,
   ) =>
     void act.run(
-      async () => (await post(`/v1/stock/purchases/${p.id}/${what}`), reload()),
+      async () => (await post(`/v1/stock/purchases/${p.id}/${what}`, pay && { pay }), reload()),
       done,
     );
   // No suppliers on this Taskiem (no text messages): no card.
@@ -174,7 +178,7 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
                     className="small primary"
                     disabled={act.busy}
                     onClick={() =>
-                      step(p, "send", `${p.reference} sent to ${p.supplier}`)
+                      payChoice(p.pay_ways) ? setSending(p) : step(p, "send", `${p.reference} sent to ${p.supplier}`)
                     }
                   >
                     Approve and send
@@ -245,6 +249,19 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
           onSaved={() => {
             setReceiving(null);
             reload();
+          }}
+        />
+      )}
+      {sending && (
+        <AskHowSheet
+          title={`Send ${sending.reference}`}
+          ok="Approve and send"
+          purchase={sending}
+          onClose={() => setSending(null)}
+          onPick={(how) => {
+            const p = sending;
+            setSending(null);
+            step(p, "send", `${p.reference} sent to ${p.supplier}`, how);
           }}
         />
       )}

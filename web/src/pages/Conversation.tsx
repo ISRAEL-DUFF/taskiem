@@ -7,8 +7,10 @@ import { SaveAsItem, useSaveAs } from "./SaveAs";
 import { docMentions, refSources, type ChatRef } from "../lib/refs";
 import { RefCard } from "./ChatRefCard";
 import { BillCardPay } from "./BillPayNow";
-import { OrderPayButtons, OrderPaySheet, type OrderToPay } from "./OrderPay";
-import { cancelAndRefund, isMissingNews, refundOf, toPay } from "../lib/orderpay";
+import { AskHowSheet, OrderPayButtons, OrderPaySheet, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
+import { cancelAndRefund, isMissingNews, laterIn, orderToBePaid, payBody, payChoice, refundOf, toPay, type PayHow } from "../lib/orderpay";
+import { naira } from "../lib/invoices";
+import { toast } from "../toast";
 import { BillTransferLive } from "./PayByTransfer";
 import { PayChip, PayFromMessages, PayListBar, PhotoAccountItems } from "./PayChip";
 import {
@@ -206,6 +208,7 @@ function CardActions({
   onDone,
   onOpenDoc,
   onAgain,
+  onPay,
 }: {
   card: DocCard;
   other: string;
@@ -213,6 +216,8 @@ function CardActions({
   onOpenDoc?: (card: DocCard, from: DOMRect) => void;
   /** Order again: what an order not paid in time asked for, in a new one. */
   onAgain?: (card: DocCard) => Promise<void>;
+  /** An order just confirmed, to pay: the conversation's sheet. */
+  onPay?: (order: OrderToPay) => void;
 }) {
   const { can } = useAuth();
   const act = useAction();
@@ -377,6 +382,12 @@ function CardActions({
           </button>
         );
       break;
+    // An order they wrote for us (lib/orderpay.ts): confirmed, and paid, or
+    // cancelled.
+    case "purchase:proposed":
+      if (can("storefront.manage"))
+        buttons = <WroteButtons card={card} other={other} onDone={onDone} onPay={onPay} />;
+      break;
     case "purchase:delivered":
       if (can("table.edit"))
         buttons = (
@@ -400,6 +411,7 @@ function CardActions({
     case "purchase:accept":
     case "purchase:auto_accepted":
     case "purchase:change_accepted":
+    case "purchase:confirmed":
       if (toPay(card.pay) && can("invoice.manage"))
         buttons = (
           <OrderPayButtons order={orderToPay(card, other)} onPaid={onDone} />
@@ -815,6 +827,7 @@ function Bubble({
   live,
   onOpenDoc,
   onAgain,
+  onPay,
   refs,
 }: {
   m: LinkMessage;
@@ -861,6 +874,7 @@ function Bubble({
   onOpenDoc?: (card: DocCard, from: DOMRect) => void;
   /** Order again, on an order not paid in time. */
   onAgain?: (card: DocCard) => Promise<void>;
+  onPay?: (order: OrderToPay) => void;
   /** An invoice, bill or order the message names shows as a card, read
    * as this side has it (the conversation's link). */
   refs?: {
@@ -1154,13 +1168,14 @@ function Bubble({
               card.doc === "dispatch" ||
               card.event === "refund_short" ||
               card.event === "refund_to_send" ||
-              (card.doc === "purchase" && card.event === "change_accepted")) && (
+              (card.doc === "purchase" && (card.event === "change_accepted" || card.event === "confirmed"))) && (
               <CardActions
                 card={card}
                 other={other}
                 onDone={onDone}
                 onOpenDoc={onOpenDoc}
                 onAgain={onAgain}
+                onPay={onPay}
               />
             )
           )}
@@ -1270,6 +1285,81 @@ const orderToPay = (card: DocCard, seller: string): OrderToPay => ({
   by: card.pay?.by,
   bill: card.pay?.bill,
 });
+
+/** What an order the seller wrote for us is answered with, on its card:
+ * Cancel, or Confirm and pay, each line kept as it was the last time (or as
+ * suggested; its page changes that). */
+function WroteButtons({ card, other, onDone, onPay }: { card: DocCard; other: string; onDone: () => void; onPay?: (order: OrderToPay) => void }) {
+  const { can } = useAuth();
+  const mayPay = can("invoice.manage");
+  const act = useAction();
+  const { confirm, node } = useConfirm();
+  const [ask, setAsk] = useState<Purchase>();
+  const path = `/v1/stock/purchases/${encodeURIComponent(card.id ?? card.reference)}`;
+  const later = card.later && !card.later.not_given;
+  const send = (p: Purchase, how: PayHow) =>
+    act.run(async () => {
+      const { purchase: now } = await post<{ purchase: Purchase }>(`${path}/confirm-proposed`, payBody(p.pay_ways, how));
+      // The sheet is the conversation's: this card is an older one now.
+      if (orderToBePaid(now) && mayPay && onPay) onPay(confirmedOrder(now));
+      else toast(confirmedWords(now, mayPay));
+      onDone();
+    }, false);
+  const start = () =>
+    act.run(async () => {
+      const { purchase: p } = await get<{ purchase: Purchase }>(path);
+      if (p.status !== "drafted" || p.seller_status !== "proposed") {
+        toast(`${p.reference} is answered already.`);
+        return onDone();
+      }
+      if (payChoice(p.pay_ways)) return setAsk(p);
+      const w = p.pay_ways;
+      // Paying asks for itself; with nothing to pay here, this does.
+      if (!paysOnConfirm(w, "now", mayPay)) {
+        const how = w?.now
+          ? "Someone who can pay is asked to. An order not paid in a day cancels itself."
+          : w?.later
+            ? `You pay ${laterIn(w.later.terms_days)}.`
+            : `${p.supplier} is told.`;
+        if (!(await confirm({ title: `Confirm ${p.reference}?`, body: `${naira(p.total_kobo)} to ${p.supplier}. ${how}`, ok: "Confirm", cancel: "Not now" }))) return;
+      }
+      await send(p, "now");
+    }, false);
+  const who = <span className="sr-only"> {card.reference}</span>;
+  return (
+    <>
+      <button
+        type="button"
+        className="small"
+        disabled={act.busy}
+        onClick={async () =>
+          (await confirm({ title: `Cancel ${card.reference}?`, body: `${other} is told.`, ok: "Cancel the order", cancel: "Keep it", danger: true })) &&
+          void act.run(async () => (await post(`${path}/cancel`), onDone()), `${card.reference} cancelled`)
+        }
+      >
+        Cancel{who}
+      </button>
+      <button type="button" className="small primary" disabled={act.busy} onClick={() => void start()} data-testid="card-confirm">
+        {card.pay && !later && mayPay ? "Confirm and pay" : "Confirm"}
+        {who}
+      </button>
+      {node}
+      {ask && (
+        <AskHowSheet
+          title={`Confirm ${ask.reference}`}
+          ok="Confirm"
+          purchase={ask}
+          confirming
+          onClose={() => setAsk(undefined)}
+          onPick={(how) => {
+            setAsk(undefined);
+            void send(ask, how);
+          }}
+        />
+      )}
+    </>
+  );
+}
 
 /** A receipt's or credit note's card (invoices-and-money-log.md §6.7):
  * what it was for and how it was paid, its check page, and its PDF: the
@@ -2516,6 +2606,7 @@ export function ConversationPane({
               live={chatTools ? liveNow : undefined}
               onOpenDoc={chatTools ? openDoc : undefined}
               onAgain={supplies ? orderAgain : undefined}
+              onPay={setToPayNow}
               refs={{ link: conv.link, openTool: chatTools ? c.openTool : undefined }}
             />
           )}

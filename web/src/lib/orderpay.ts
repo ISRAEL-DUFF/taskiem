@@ -120,6 +120,15 @@ export interface PayLater {
 
 export type PayHow = "now" | "later";
 
+/** How an order not sent, or not confirmed, yet can be paid (a purchase's
+ * pay_ways): absent where its supplier is not on Taskiem. */
+export interface PayWays {
+  now: boolean;
+  later?: PayLater;
+  /** How it is paid when nobody says. */
+  default?: PayHow;
+}
+
 export const PAY_STEPS = ["Placed", "Accepted", "Paid", "On the way", "Delivered"];
 export const refundSteps = (seller: boolean) => ["Cancelled", "On its way", seller ? "In their wallet" : "In your wallet"];
 
@@ -147,17 +156,56 @@ export function atWords(at: string, now = new Date()): string {
 export const paidHowWords = (p: Pick<OrderPay, "paid_how">): string =>
   p.paid_how === "wallet" ? "from your wallet" : p.paid_how === "transfer" ? "by transfer" : "";
 
-/** The line under Pay later: what is left to use and the days to pay. */
-export function payLaterHint(l: PayLater, total: number, seller: string): string {
+/** The line under Pay later: what is left to use and the days to pay;
+ * short, on a slip. */
+export function payLaterHint(l: PayLater, total: number, seller: string, short = false): string {
   if (l.left_kobo !== undefined && total > l.left_kobo)
     return `You have ${naira(Math.max(0, l.left_kobo))} left. This order is over that, so it waits for ${seller}`;
   const days = l.terms_days ? `${l.terms_days} ${l.terms_days === 1 ? "day" : "days"} to pay` : "";
-  const left = l.left_kobo !== undefined ? `You have ${naira(l.left_kobo)} left to use` : "";
+  const left = l.left_kobo !== undefined ? `${short ? "" : "You have "}${naira(l.left_kobo)} left to use` : "";
   return [left, days].filter(Boolean).join(" · ") || "The bill comes with the order, to pay later";
 }
 
+const daysWords = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
+
+/** "later, in 14 days"; with no days agreed, "later". */
+export const laterIn = (days?: number): string => (days ? `later, in ${daysWords(days)}` : "later");
+
+/** Whether the person chooses how an order is paid: now, or later on the
+ * terms the seller gives. */
+export const payChoice = (w: PayWays | undefined): w is PayWays & { later: PayLater } => !!w?.now && !!w.later;
+
+/** How an order written and not sent is paid once it is, in a line: "You
+ * pay once they accept."; "" when it is not known. */
+export function draftPays(w: PayWays | undefined): string {
+  if (!w || (!w.now && !w.later)) return "";
+  const days = w.later?.terms_days;
+  if (!w.now) return `You pay ${laterIn(days)}.`;
+  if (!w.later) return "You pay once they accept.";
+  return `Pay once they accept, or ${days ? `in ${daysWords(days)}` : "later"}.`;
+}
+
+/** Pay now, as an order a seller wrote for us is confirmed. */
+export const PAY_CONFIRM_HINT = "As you confirm, by wallet or transfer";
+
+/** What sending or confirming an order says of how it is paid; nothing
+ * where it is not known. */
+export function payBody(w: PayWays | undefined, how: PayHow): { pay?: PayHow } {
+  if (!w || (!w.now && !w.later)) return {};
+  return { pay: !w.now ? "later" : w.later ? how : "now" };
+}
+
+/** How the business an order is written for pays for it, under the
+ * seller's form: whether it may pay later, and what it has left. */
+export function writtenPays(buyer: string, l?: { terms_days?: number | null; left_kobo?: number | null; needs_limit?: boolean }): string {
+  if (!l) return `${buyer} pays as they confirm. If they have not paid in a day, the order cancels itself.`;
+  const days = l.terms_days ?? 0;
+  const left = l.needs_limit || l.left_kobo == null ? "" : `: they have ${naira(Math.max(0, l.left_kobo))} left to use`;
+  return `${buyer} pays as they confirm, or ${days > 0 ? `in ${daysWords(days)}` : "later"}${left}.`;
+}
+
 export const PAY_NOW_HINT = "Once they accept, by wallet or transfer";
-const PAY_NOW_RULE = "An order not paid in a day cancels itself, and nobody owes anything.";
+export const PAY_NOW_RULE = "An order not paid in a day cancels itself, and nobody owes anything.";
 
 /** What happens next, under the choice (choice false: Pay now is the only way). */
 export function payWords(how: PayHow, choice: boolean, delivery: boolean): string {
@@ -210,6 +258,16 @@ export interface PayCard {
 
 const isOrder = (c: Pick<DocCard, "doc">) => c.doc === "order" || c.doc === "purchase";
 
+/** How an order a seller wrote for the buyer is paid once confirmed, on its
+ * card: "you pay as you confirm, or in 14 days"; "" when it is not known. */
+export function wrotePays(card: Pick<DocCard, "doc" | "pay" | "later">): string {
+  const seller = card.doc === "order";
+  const l = card.later?.not_given ? undefined : card.later;
+  const or = !l ? "" : l.terms_days ? `, or in ${daysWords(l.terms_days)}` : ", or later";
+  if (card.pay) return seller ? `they pay as they confirm${or}` : l ? `pay as you confirm${or}` : "you pay as you confirm";
+  return l ? `${seller ? "they" : "you"} pay ${laterIn(l.terms_days)}` : "";
+}
+
 const LATER: Partial<OrderPay> = {};
 const MONEY_BACK = ["refunded", "refund_due", "refund_by_hand", "refund_short", "refund_to_send"];
 
@@ -236,7 +294,7 @@ function laterCard(card: DocCard, other: string, current?: DocCard): Pick<PayCar
     const why = !seller || moved ? "" : over > 0 ? `it is ${naira(over)} over their limit` : card.waits ? waitsWords(card.waits) : "";
     return { title: seller ? `${other} sent order ${ref}` : `You sent order ${ref}`, sub: say(`to pay later${why ? `. It waits for you: ${why}` : ""}`) };
   }
-  if (!["accept", "auto_accepted", "change_accepted"].includes(card.event)) return undefined;
+  if (!["accept", "auto_accepted", "change_accepted", "confirmed"].includes(card.event)) return undefined;
   const days = within(l.terms_days);
   return {
     title:
@@ -244,7 +302,9 @@ function laterCard(card: DocCard, other: string, current?: DocCard): Pick<PayCar
         ? `Order ${ref} was accepted by itself`
         : card.event === "change_accepted"
           ? `${seller ? other : "You"} accepted the change to order ${ref}`
-          : `${seller ? "You" : other} accepted order ${ref}`,
+          : card.event === "confirmed"
+            ? `${seller ? other : "You"} confirmed order ${ref}`
+            : `${seller ? "You" : other} accepted order ${ref}`,
     sub: say(`${seller ? "they pay" : "you pay"} later${days ? `, ${days}` : ""}`),
   };
 }
@@ -256,6 +316,20 @@ function laterCard(card: DocCard, other: string, current?: DocCard): Pick<PayCar
  * order's newest card, when this one is older. */
 export function payCard(card: DocCard, other: string, current?: DocCard, now = new Date()): Pick<PayCard, "title" | "sub"> | undefined {
   if (!isOrder(card)) return undefined;
+  if (card.event === "proposed") {
+    const seller = card.doc === "order";
+    return {
+      title: seller ? `You wrote order ${card.reference} for ${other}` : `${other} wrote order ${card.reference} for you`,
+      sub: [
+        card.amount_kobo !== undefined ? naira(card.amount_kobo) : "",
+        // Answered since: the card after it says how.
+        current && current.event !== card.event ? "" : wrotePays(card),
+        card.note ? `“${card.note}”` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    };
+  }
   const r = refundOf(card);
   const p = card.pay ?? (r?.missing ? LATER : undefined);
   if (!p) return laterCard(card, other, current);
@@ -285,7 +359,8 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
         : say(`You sent order ${ref}`, over ? "" : "you pay once they accept");
     case "accept":
     case "auto_accepted":
-    case "change_accepted": {
+    case "change_accepted":
+    case "confirmed": {
       if (p.paid_at) return undefined;
       const by = p.by && !over ? byWords(p.by, now) : "";
       if (seller) {
@@ -294,11 +369,13 @@ export function payCard(card: DocCard, other: string, current?: DocCard, now = n
             ? `Order ${ref} was accepted by itself`
             : card.event === "change_accepted"
               ? `${other} accepted the change to order ${ref}`
-              : `You accepted order ${ref}`;
+              : card.event === "confirmed"
+                ? `${other} confirmed order ${ref}`
+                : `You accepted order ${ref}`;
         return say(title, by ? `prepare it once they pay. They have until ${by}` : over ? "" : "prepare it once they pay");
       }
       return say(
-        card.event === "change_accepted" ? `You accepted the change to order ${ref}` : `${other} accepted order ${ref}`,
+        card.event === "change_accepted" ? `You accepted the change to order ${ref}` : card.event === "confirmed" ? `You confirmed order ${ref}` : `${other} accepted order ${ref}`,
         by ? `pay by ${by}, or it cancels itself` : "",
       );
     }
@@ -381,11 +458,14 @@ export function payStatus(card: DocCard): Omit<PayCard, "title" | "sub"> | undef
   const back = (word: string, tone: PayCard["tone"], step: number) =>
     p.refund?.by_hand || p.refund?.status === "by_hand" ? { word, tone } : { word, tone, steps: refundSteps(seller), step };
   switch (card.event) {
+    case "proposed":
+      return seller ? at("Waiting", "plain", 0) : at("To confirm", "warn", 0);
     case "ordered":
       return seller ? at("New", "lime", 0) : at("Placed", "plain", 0);
     case "accept":
     case "auto_accepted":
     case "change_accepted":
+    case "confirmed":
       return p.paid_at ? at("Paid", "lime", 2) : at(seller ? "Not paid yet" : "To pay", "warn", 1);
     case "paid":
       return at("Paid", "lime", 2);
