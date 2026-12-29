@@ -488,7 +488,7 @@ func conversationItems(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (
 	if err != nil || !ok {
 		return "", []links.PriceItem{}, err
 	}
-	return "ours", items, nil
+	return "ours", slices.DeleteFunc(items, func(it links.PriceItem) bool { return it.Hidden }), nil
 }
 
 // checkMentions makes a message's mentions from the composer's: each

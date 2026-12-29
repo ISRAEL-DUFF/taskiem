@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
@@ -46,6 +47,10 @@ type saleAsk struct {
 	PaidNow     string         `json:"paid_now,omitempty"`
 	Chosen      map[int]string `json:"chosen,omitempty"`
 	At          int            `json:"at"`
+	// Who are the customers its name may mean, asked by number
+	// (stock_sale_who); On is the day it was of (saleChat.On).
+	Who []string  `json:"who,omitempty"`
+	On  time.Time `json:"on,omitzero"`
 }
 
 // countSizeAsk is a count waiting on a size: the count as said, the sizes

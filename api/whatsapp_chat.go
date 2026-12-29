@@ -1067,6 +1067,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 			return s.modelPicked(ctx, c, understand.Result{Kind: understand.Action, ID: n.Action, Values: n.Values})
 		}
 		c.in.Text, text = n.Cmd, n.Cmd
+		// Taskiem's own words for theirs, which named no one with "@": its
+		// command ("Buy … from @Bayo"), never a message to the business.
+		c.toTaskiem = c.toTaskiem || !strings.Contains(typed, "@")
 	} else if say, ok := s.everydayTyped(ctx, c, false); ok {
 		c.in.Text, text = say, say
 	} else if evMakeBill.MatchString(strings.TrimSpace(text)) {

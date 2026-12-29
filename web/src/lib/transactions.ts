@@ -73,6 +73,9 @@ export interface MovementAnswer {
   revealed: boolean;
   /** Money a person added by mistake: Take it out (lib/money removeEntryPath). */
   removable?: boolean;
+  /** The supplier's order this expense paid: taking it out takes that whole
+   * payment out, and the order owes it again. */
+  purchase?: { reference: string; supplier: string; amount_kobo: number };
   /** A bank line was said to be this money, or this line money of its own: it can be asked again (lib/money askAgainPath). */
   ask_again?: boolean;
   /** An expense written down by hand: its label can be given or changed (lib/money entryLabelPath). */

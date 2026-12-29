@@ -569,7 +569,7 @@ func (s *Server) undoDebtPayment(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		if err := s.voiceUndoTx(r.Context(), tx, p.TenantID, "debt_payment", entry, p.Actor()); err != nil {
+		if err := s.voiceUndoTx(r.Context(), tx, p.TenantID, "debt_payment", entry, p.Actor(), "Undone: recorded by mistake"); err != nil {
 			return voiceUndoErr(err)
 		}
 		if owed, _, err = owedBy(r.Context(), tx, p.TenantID, customer); err != nil {

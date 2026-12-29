@@ -51,6 +51,7 @@ class _SalePageOpen extends StatefulWidget {
 class _SalePageState extends State<_SalePageOpen> {
   SalePage get _page => widget.page;
   VoiceCommand? _voice;
+  bool _undoing = false;
 
   @override
   void initState() {
@@ -77,6 +78,31 @@ class _SalePageState extends State<_SalePageOpen> {
       showTkToast(context, 'Recording deleted');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+  }
+
+  /// A sale recorded by mistake: its items back in stock, its money out.
+  Future<void> _undo() async {
+    final yes = await askSure(
+      context,
+      title: 'Undo this sale?',
+      sum: ('Recorded by mistake', naira((_page.sale['amount_kobo'] as num?)?.toInt() ?? 0)),
+      body: 'What was sold goes back into your stock, and the money for it stops counting: cash comes out, and a debt made for it is taken off. The sale stays in your records, marked undone. This cannot be reversed, but you can record the right sale after.',
+      ok: 'Undo the sale',
+      icon: 'undo',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    setState(() => _undoing = true);
+    try {
+      await _page.auth.transport.send('POST', '/v1/stock/sales/${Uri.encodeComponent('${_page.sale['id']}')}/undo', body: const {});
+      if (!mounted) return;
+      showTkToast(context, 'Sale undone, and its items are back in stock');
+      Navigator.of(context).pop(true);
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _undoing = false);
+      showTkToast(context, errorWords(e), error: true);
     }
   }
 
@@ -152,6 +178,10 @@ class _SalePageState extends State<_SalePageOpen> {
               Text('The sale and its words stay', textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
             ],
           ),
+        if (s['undone_at'] != null)
+          tkOnLine(Text('This sale was undone. It counts in no figure.', style: tkText(size: 15, lineHeight: 1.4, color: t.muted)))
+        else if (_page.auth.can('table.edit'))
+          TkTextButton(label: 'Recorded by mistake? Undo this sale', lines: 2, onTap: _undoing ? null : _undo),
       ],
     );
   }

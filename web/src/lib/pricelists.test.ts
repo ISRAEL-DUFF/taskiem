@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lineProblem, priceWords, type PriceItem } from "./pricelists";
+import { keptWords, lineProblem, listedAt, onShop, priceWords, type PriceItem } from "./pricelists";
 
 const rice: PriceItem = {
   item_id: "r",
@@ -30,5 +30,20 @@ describe("price lists", () => {
     expect(lineProblem({ ...rice, available: false }, "10")).toBe(
       "not available now",
     );
+  });
+});
+
+describe("a buyer's own price", () => {
+  it("shows the list's beside it, and until when it lasts", () => {
+    expect(listedAt(rice)).toBe(" (list: ₦45,000)");
+    expect(listedAt({ ...rice, price_kobo: 4000000, overridden: true, list_price_kobo: 4500000 })).toBe(" (list: ₦45,000)");
+    expect(listedAt({ ...rice, overridden: true })).toBe("");
+    expect(keptWords(rice)).toBe("");
+    expect(keptWords({ ...rice, overridden: true, kept_until: "2026-11-20T09:00:00Z" })).toMatch(/^Until Fri,? 20 Nov, then the list’s\./);
+  });
+  it("is offered while it shows on the shop, or has no shop price", () => {
+    expect(onShop({ available: true, price_kobo: 1 })).toBe(true);
+    expect(onShop({ available: false, price_kobo: 1 })).toBe(false);
+    expect(onShop({ available: false })).toBe(true);
   });
 });

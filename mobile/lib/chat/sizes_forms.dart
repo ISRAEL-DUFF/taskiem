@@ -496,12 +496,20 @@ class _SizesEditorState extends State<SizesEditor> {
 
   Map<String, dynamic>? _old(Variant v, List<Choice> cs) => _before[keyOf(_asWas(v, cs, _was))];
 
+  /// What things sell for is for who manages the storefront.
+  bool get _mayPrice => widget.auth.can('storefront.manage');
+
   String _countOf(Variant v, List<Choice> cs) {
     final k = keyOf(v);
     if (_counts.containsKey(k)) return _counts[k]!;
     final o = _old(v, cs);
     if (o != null && o['available'] != true) return '';
-    return o != null ? '${_int(o['stock']) ?? 0}' : '0';
+    if (o != null) return '${_int(o['stock']) ?? 0}';
+    // Left empty when its sizes were set up: not sold, and still not. One
+    // whose value was only just added is new.
+    final w = _asWas(v, cs, _was);
+    final known = _was.isNotEmpty && _was.length == cs.length && _was.every((c) => c.values.contains(w[c.name]));
+    return known ? '' : '0';
   }
 
   String _priceOf(Variant v, List<Choice> cs) {
@@ -569,7 +577,7 @@ class _SizesEditorState extends State<SizesEditor> {
     hint: '–',
     value: _countOf(v, cs),
     onChanged: (x) => setState(() => _counts[keyOf(v)] = x),
-    price: _own
+    price: _own && _mayPrice
         ? (
             value: _priceOf(v, cs),
             hint: price != null ? nairaText(price) : '₦',
@@ -718,7 +726,7 @@ class _SizesEditorState extends State<SizesEditor> {
               ],
             ),
           ),
-          TkSwitchRow(label: 'Some cost more or less than ${price != null ? naira(price) : 'the product'}', on: _own, onChanged: (v) => setState(() => _own = v)),
+          TkSwitchRow(label: 'Some cost more or less than ${price != null ? naira(price) : 'the product'}', on: _own, onChanged: _mayPrice ? (v) => setState(() => _own = v) : null),
           if (shelf > 0)
             TkQuiet(
               '$name has $shelf on the shelf now: they move into its sizes and colours, ${taken > shelf ? shelf : taken} counted in so far.'
@@ -948,7 +956,7 @@ class _StopSizesState extends State<_StopSizes> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Take all its sizes and colours off sale? Their sales stay in your records.', style: tkText(size: 15, color: t.text)),
+        Text('Take all its sizes and colours off sale? What is left of them is counted together as ${widget.item['name']}. Their sales stay in your records.', style: tkText(size: 15, color: t.text)),
         const SizedBox(height: 8),
         TkSoftButton(
           label: 'Yes, take them off sale',

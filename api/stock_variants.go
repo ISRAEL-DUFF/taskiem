@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -168,6 +169,17 @@ func (s *Server) setStockVariants(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if !principalFrom(r.Context()).Can(PermStorefrontManage) {
+		changed, err := s.sizePricesChange(r.Context(), principalFrom(r.Context()).TenantID, chi.URLParam(r, "id"), in.Cells)
+		if err != nil {
+			s.stockFail(w, r, err)
+			return
+		}
+		if changed {
+			s.fail(w, r, errPricesNotYours)
+			return
+		}
+	}
 	audit := func(tx pgx.Tx, action, target string, detail map[string]any) error {
 		return auditTx(r, tx, action, target, detail)
 	}
@@ -177,6 +189,38 @@ func (s *Server) setStockVariants(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"item": prod, "variants": vs})
+}
+
+// errPricesNotYours: selling prices are set by who manages the storefront,
+// as in chat (price, hide and show).
+var errPricesNotYours = fmt.Errorf("%w: your role here does not include changing what things sell for. Ask an owner or an admin", errForbidden)
+
+// sizePricesChange reports whether a grid gives a size or colour a price
+// of its own that it does not have now.
+func (s *Server) sizePricesChange(ctx context.Context, tenant uuid.UUID, id string, cells []variants.Cell) (bool, error) {
+	_, items, err := s.stockItems(ctx, tenant)
+	if err != nil {
+		return false, err
+	}
+	own := map[string]int64{}
+	for _, it := range items {
+		if it.ID == id {
+			for _, v := range variantsOf(items, id) {
+				if v.PriceKobo != nil && slices.Contains(it.OwnPrice, variants.Key(v.Variant)) {
+					own[variants.Key(v.Variant)] = *v.PriceKobo
+				}
+			}
+		}
+	}
+	for _, c := range cells {
+		if c.PriceKobo == nil {
+			continue
+		}
+		if was, ok := own[variants.Key(c.Variant)]; !ok || was != *c.PriceKobo {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // applySizes sets a product's sizes and colours (setStockVariants), for
@@ -417,6 +461,13 @@ func (s *Server) applySizesWith(ctx context.Context, p *Principal, audit stockAu
 			}
 		}
 	}
+	// No longer sold in sizes: what is left of them is counted together,
+	// as the product, so its page never offers more than there is.
+	if len(choices) == 0 && len(plan.Retire) > 0 {
+		if err := s.sizesIntoProduct(ctx, p, *product, tmpl, before, plan.Retire, key, audit); err != nil {
+			return stock.Item{}, nil, err
+		}
+	}
 	// Rows the grid no longer has: off sale, and their stock items
 	// retired, each kept with its movements for its history.
 	for _, rid := range plan.Retire {
@@ -493,6 +544,47 @@ func (s *Server) productOwnStock(ctx context.Context, tenant uuid.UUID, product 
 		}
 		return stock.RetireItemTx(ctx, tx, tenant, sid, false)
 	})
+}
+
+// sizesIntoProduct counts what is left of a product's sizes and colours,
+// taken off sale (gone), as the product again: its own stock item, made
+// when it never had one, with their counts moved into it.
+func (s *Server) sizesIntoProduct(ctx context.Context, p *Principal, product, tmpl stock.Item, sizes []stock.Item, gone []string, key string, audit stockAudit) error {
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
+		x, ok, err := productstock.ItemOfTx(ctx, tx, p.TenantID, product.ID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			return stock.RetireItemTx(ctx, tx, p.TenantID, x.StockItemID, true)
+		}
+		made, err := stock.CreateItemTx(ctx, tx, p.TenantID, stock.NewItem{Name: product.Name, Unit: tmpl.Unit, CostKobo: tmpl.CostKobo, Low: tmpl.Reorder,
+			Target: tmpl.Target, SupplierID: tmpl.SupplierID, Actor: p.Actor()})
+		if err != nil {
+			return err
+		}
+		return productstock.LinkTx(ctx, tx, p.TenantID, product.ID, made.ID, 1)
+	}); err != nil {
+		return err
+	}
+	left := int64(0)
+	for _, v := range sizes {
+		if !v.Available || v.Stock == nil || *v.Stock <= 0 || !slices.Contains(gone, v.ID) {
+			continue
+		}
+		out := -*v.Stock
+		if _, err := s.stockMove(ctx, p.TenantID, stock.Move{ItemID: v.ID, Item: v.Name, Reason: stock.Moved, Delta: &out,
+			Note: "Into " + product.Name, Actor: p.Actor(), Key: "api-" + key + "-out-" + v.ID, CostKobo: v.CostKobo}, audit); err != nil {
+			return err
+		}
+		left += *v.Stock
+	}
+	if left == 0 {
+		return nil
+	}
+	_, err := s.stockMove(ctx, p.TenantID, stock.Move{ItemID: product.ID, Item: product.Name, Reason: stock.Moved, Delta: &left,
+		Note: "From its sizes and colours", Actor: p.Actor(), Key: "api-" + key + "-together", CostKobo: tmpl.CostKobo}, audit)
+	return err
 }
 
 type quietSizesKey struct{}

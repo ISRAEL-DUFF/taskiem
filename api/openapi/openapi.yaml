@@ -3753,6 +3753,18 @@ paths:
                   removable:
                     type: boolean
                     description: Someone who manages money may take it out (POST /v1/money/entries/{id}/remove), for money a person added by mistake.
+                  purchase:
+                    type: object
+                    additionalProperties: false
+                    description: The supplier's order this expense paid. Taking it out takes that whole payment out, and the order owes it again.
+                    required: [reference, supplier, amount_kobo]
+                    properties:
+                      reference: {type: string}
+                      supplier: {type: string}
+                      amount_kobo:
+                        type: integer
+                        format: int64
+                        description: All that payment came to, over every label it was shared among
                   explanations:
                     type: array
                     description: What its money was said to be when not for an invoice, undone ones too (with undone_at), oldest first.
@@ -26824,6 +26836,51 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/stock/sales/{id}/undo:
+    post:
+      operationId: undoSale
+      tags:
+      - Stock
+      summary: Undo a sale recorded by mistake
+      description: "However it was recorded: its items go back into stock, its cash comes out of the money log, and a debt made for it is voided (that needs invoice.manage too). The sale stays, marked undone, in no figure. 409 says in words why one cannot be: undone already, its money came in and is matched to it, an item was counted since, or its debt was paid. Audited (stock.sale_undone)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: table.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The sale, undone
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [sale]
+                properties:
+                  sale:
+                    $ref: '#/components/schemas/StockSale'
+        '404':
+          description: No such sale
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: It cannot be undone; the error says why
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/stock/counts:
     get:
       operationId: listCounts
@@ -27832,6 +27889,60 @@ paths:
                 remember:
                   type: boolean
                   description: Remember it for the supplier's item too, from now on
+      responses:
+        '200':
+          description: The order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [purchase]
+                properties:
+                  purchase:
+                    $ref: '#/components/schemas/PurchaseOrder'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/stock/purchases/{id}/lines/{position}/price:
+    put:
+      operationId: pricePurchaseLine
+      tags:
+      - Stock
+      summary: Say what a line of a purchase order costs
+      description: 'For an order to a supplier not on Taskiem, whose item had no cost price: what the order comes to and what is owed for what came follow. Once the order is sent only a line at 0 takes a price (400 otherwise).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: storefront.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: position
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 0
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [cost_kobo]
+              properties:
+                cost_kobo:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: What one costs
       responses:
         '200':
           description: The order
@@ -71891,6 +72002,12 @@ components:
           type: string
           format: date-time
           description: The linked supplier raised the order's invoice (mirrored)
+        on_bill:
+          type: boolean
+          description: "A linked supplier's order that is paid on its bill (/v1/bills): it has one that stands, or will. Recording a payment on the order is refused, and while the bill stands owed_kobo is 0."
+        not_told:
+          type: boolean
+          description: 'Sent, but its supplier was told nothing: the text messages of the month are used up. Gone once it is confirmed.'
         offer:
           type: boolean
           description: Sent at our own prices (a deal, chat tools phase 7), not the supplier's
@@ -73199,6 +73316,13 @@ components:
           type: integer
         available:
           type: boolean
+        hidden:
+          type: boolean
+          description: Its product does not show on the seller's storefront, or is gone from its catalogue, so no buyer is offered it (the seller's own view only)
+        kept_until:
+          type: string
+          format: date-time
+          description: When this link's own price ends by itself (Keep this price for them), on the seller's view of one link. Sent back as it is, it still ends then
         overridden:
           type: boolean
           description: This link's own price, not the list's

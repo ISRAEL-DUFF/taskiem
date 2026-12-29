@@ -3,7 +3,7 @@
 // order in the seller's business (GET /v1/trade-orders), and the seller's
 // side of it as the buyer's purchase order shows it.
 
-import { answersDelivery, type Purchase } from "./purchases";
+import { answersDelivery, purchaseWrong, type Purchase, type PurchaseLine } from "./purchases";
 import type { SaidLine } from "./ridervoice";
 import { byWords, draftPays, refundLine, refundOf, orderToBePaid, waitsWords, type OrderLater, type OrderPay, type OrderWaits } from "./orderpay";
 
@@ -196,8 +196,8 @@ export function sellerAsk(o: TradeOrder): string {
 }
 
 /** The seller's side of a purchase order to a linked supplier, in words. */
-export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways"> & { status?: string }): string {
-  if (!p.link_id) return "";
+export function sellerLine(p: Pick<Purchase, "supplier" | "seller_status" | "link_id" | "cancel_asked_at" | "pay" | "later" | "pay_ways"> & { status?: string; not_told?: boolean; lines?: PurchaseLine[] }): string {
+  if (!p.link_id) return purchaseWrong(p);
   // Written, and not sent: how it is paid once it is.
   if (p.status === "drafted" && !p.seller_status) return draftPays(p.pay_ways);
   const back = refundOf(p);

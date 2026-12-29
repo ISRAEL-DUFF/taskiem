@@ -8,6 +8,7 @@ import 'dart:typed_data';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/product_form.dart';
 import 'package:taskiem/chat/stock_items.dart' show CountedBySheet;
@@ -131,6 +132,17 @@ void main() {
     await t.pumpAndSettle();
     expect(r.sent, isEmpty);
     expect(r.said.single, isNull);
+  });
+
+  testWidgets('who counts stock but does not manage the shop: its price said, never a box; what shows is not theirs', (t) async {
+    await open(t, (chats, said) {
+      chats.auth.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': ['table.read', 'table.edit']});
+      return ProductForm(auth: chats.auth, item: rice, onSaved: said.add, onCancel: () {});
+    });
+    expect(find.text('An owner or an admin changes what things sell for.'), findsOneWidget);
+    expect(find.text('₦78,000'), findsOneWidget);
+    expect(find.text('Show on your storefront'), findsNothing);
+    await looks(t, 'product-form-counts');
   });
 
   testWidgets('a product: each change sent', (t) async {

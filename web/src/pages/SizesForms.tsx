@@ -24,6 +24,7 @@ import {
   type Choice,
   type Variant,
 } from "../lib/variants";
+import { useAuth } from "../auth";
 import { ErrorBox, useLoad } from "../ui";
 import { FormFrame, formKey, type Saver } from "./FormFrame";
 import { PhotoAdd } from "./PhotoAdd";
@@ -91,6 +92,9 @@ export function SizesEditor({
   onSaved: (line: string | null) => void;
   onCancel: () => void;
 }) {
+  const { can } = useAuth();
+  // What things sell for is for who manages the storefront.
+  const mayPrice = can("storefront.manage");
   const all = useLoad(
     () => get<StockView>("/v1/stock").then((r) => r.items),
     [],
@@ -123,7 +127,15 @@ export function SizesEditor({
     if (k in counts) return counts[k] ?? "";
     const o = old(v);
     if (o && !o.available) return "";
-    return o ? String(o.stock ?? 0) : "0";
+    if (o) return String(o.stock ?? 0);
+    // Left empty when its sizes were set up: not sold, and still not. One
+    // whose value was only just added is new.
+    const w = asWas(v, cs, was);
+    const known =
+      was.length > 0 &&
+      was.length === cs.length &&
+      was.every((c) => c.values.includes(w[c.name] ?? ""));
+    return known ? "" : "0";
   };
   const priceOf = (v: Variant) => {
     const k = keyOf(v);
@@ -164,7 +176,11 @@ export function SizesEditor({
           return {
             id: old(v)?.id,
             variant: v,
-            count: Number(countOf(v)),
+            // One counted already is counted again only when its box was
+            // typed in: a sale made meanwhile is not undone.
+            ...(old(v)?.available && !(keyOf(v) in counts)
+              ? {}
+              : { count: Number(countOf(v)) }),
             ...(p ? { price_kobo: nairaKobo(p) } : {}),
           };
         }),
@@ -281,6 +297,7 @@ export function SizesEditor({
           <label className="tk-check">
             <input
               type="checkbox"
+              disabled={!mayPrice}
               checked={own}
               onChange={(e) => setOwn(e.target.checked)}
             />
@@ -317,6 +334,7 @@ export function SizesEditor({
                       {own && (
                         <input
                           inputMode="decimal"
+                          disabled={!mayPrice}
                           className="tk-grid-price"
                           aria-label={`${label(v, cs)}: its own price in naira`}
                           placeholder={
@@ -480,8 +498,8 @@ function StopSizes({
   return sure ? (
     <div className="tk-stop-sizes">
       <p>
-        Take all its sizes and colours off sale? Their sales stay in your
-        records.
+        Take all its sizes and colours off sale? What is left of them is
+        counted together as {item.name}. Their sales stay in your records.
       </p>
       <button
         type="button"

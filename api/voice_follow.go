@@ -363,7 +363,7 @@ func (s *Server) voiceLetGoTx(ctx context.Context, tx pgx.Tx, j voiceJob, id uui
 			return "", err
 		}
 		if !gone {
-			if err := voiceUndoErr(s.voiceUndoTx(ctx, tx, j.tenant, l.kind, *l.made, by.Actor())); err != nil {
+			if err := voiceUndoErr(s.voiceUndoTx(ctx, tx, j.tenant, l.kind, *l.made, by.Actor(), saidByMistake)); err != nil {
 				return "", err
 			}
 		}

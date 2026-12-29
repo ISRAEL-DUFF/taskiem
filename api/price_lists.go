@@ -188,10 +188,28 @@ func (s *Server) putPriceListItems(w http.ResponseWriter, r *http.Request) {
 			own[it.ID] = it
 		}
 	}
+	// What it held: for what is gone since, and the diary line
+	// (chat_changes.go).
+	var before links.PriceList
+	held := map[string]bool{}
+	_ = s.tx(r, func(tx pgx.Tx) error {
+		lists, err := links.ListsTx(r.Context(), tx, p.TenantID)
+		for _, l := range lists {
+			if l.ID == id {
+				before = l
+			}
+		}
+		return err
+	})
+	for _, it := range before.Items {
+		held[it.ItemID] = true
+	}
 	list := make([]links.PriceItem, 0, len(in.Items))
 	for _, x := range in.Items {
 		it, ok := own[x.ItemID]
 		switch {
+		case !ok && held[x.ItemID]:
+			continue // on the list, and removed from the catalogue since: off it now
 		case !ok:
 			s.fail(w, r, fmt.Errorf("%w: %q is not one of your items", errBadRequest, x.ItemID))
 			return
@@ -202,7 +220,7 @@ func (s *Server) putPriceListItems(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, fmt.Errorf("%w: %s is a size or colour: put its product on the list, and its sizes and colours come with it", errBadRequest, it.Name))
 			return
 		}
-		pi := links.PriceItem{ItemID: it.ID, Name: it.Name, Unit: it.Unit, Category: it.Category, Description: it.Description, PriceKobo: x.PriceKobo, MinQuantity: max(1, x.MinQuantity), Available: true, Breaks: x.Breaks}
+		pi := links.PriceItem{ItemID: it.ID, Name: it.Name, Unit: it.Unit, Category: it.Category, Description: it.Description, PriceKobo: x.PriceKobo, MinQuantity: max(1, x.MinQuantity), Available: true, Breaks: x.Breaks, Hidden: !onLists(it)}
 		if x.Available != nil {
 			pi.Available = *x.Available
 		}
@@ -240,17 +258,6 @@ func (s *Server) putPriceListItems(w http.ResponseWriter, r *http.Request) {
 		}
 		list = append(list, pi)
 	}
-	// What it held, for the diary line (chat_changes.go).
-	var before links.PriceList
-	_ = s.tx(r, func(tx pgx.Tx) error {
-		lists, err := links.ListsTx(r.Context(), tx, p.TenantID)
-		for _, l := range lists {
-			if l.ID == id {
-				before = l
-			}
-		}
-		return err
-	})
 	if s.priceChange(w, r, "price_list.items", id.String(), map[string]any{"items": len(list)}, func(tx pgx.Tx, tenant uuid.UUID) ([]uuid.UUID, error) {
 		return links.SetListItemsTx(r.Context(), tx, tenant, id, list)
 	}) {

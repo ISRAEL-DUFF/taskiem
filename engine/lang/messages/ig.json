@@ -4861,7 +4861,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Enweghị m ike ịgbanwe ya site n'ide ihe. Mepee ndekọ ahụ gbanwee ya ebe ahụ: ahịa dị na Stock, ego dị na Money, ụgwọ dị na Customers. Maka ihe i kwuru n'olu, mepee ndepụta olu gị pịa Undo.",
+      "text": "Enweghị m ike iweghachi ya site n'ide ihe. Mepee ya weghachi ya ebe ahụ: ahịa na Stock, na Undo this sale; ego na Money, na Take it out; ụgwọ na Customers. Maka ihe i kwuru n'olu, mepee ndepụta olu gị pịa Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -6122,6 +6122,16 @@
       "text": "Ejikọọla ya na ego batara.",
       "reviewed": false
     },
+    "wa.sale.paid_over": {
+      "text": "Edeghị ya: {paid} karịrị {amount} maka {items}. Ọ bụrụ na {name} kwụrụ ha niile, zipu ahịa ahụ na *{amount} cash* ma ọ bụ *{amount} transfer* na njedebe. Ihe ha kwụrụ maka ụgwọ ochie, zipu ya iche: *{name} paid 5,000 cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale on credit, said to have been paid more than it came to"
+    },
+    "wa.sale.which_day": {
+      "text": "Kedu ụbọchị ọ bụ? “{day}” abụghị otu ụbọchị. Zipu ahịa ahụ na *yesterday* ma ọ bụ *on Monday*, ma ọ bụ na-etinyeghị ụbọchị ma ọ bụrụ taa.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale typed with a time past that names no one day"
+    },
     "wa.sale.credit_owes": {
       "text": "{name} ga-eji {total} n'ozuzu.",
       "reviewed": false
@@ -6241,6 +6251,11 @@
       "text": "Etinyela {name}. Zipu *order from {name}* mgbe ngwa ahịa ha dị ala.",
       "reviewed": false
     },
+    "wa.supplier.not_told": {
+      "text": "Etinyela {name}, mana njikọ ahụ *erughị* ha aka: ozi SMS gị nke ọnwa a agwụla. Na peeji Suppliers, pịa Send the link again mgbe ị nwetara ọzọ.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier added, whose text message with the link could not go"
+    },
     "wa.suppliers.none": {
       "text": "Enweghị onye na-ebute ihe ka. Zipu *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
       "reviewed": false
@@ -6268,6 +6283,11 @@
     "wa.order.confirm": {
       "text": "Ịtụ {reference} site na *{supplier}*: {items}, {total}. Zigara ha ya?",
       "reviewed": false
+    },
+    "wa.order.not_told": {
+      "text": "Akwadola {reference}, mana *agwaghị* {supplier}: ozi SMS gị nke ọnwa a agwụla. Kpọọ ha maka ya, mesịa zipu *confirmed {reference}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A purchase order sent, whose text message to the supplier could not go"
     },
     "wa.order.sent": {
       "text": "Ezigara {reference} {supplier}. A ga-agwa gị mgbe ha kwadoro ya.",

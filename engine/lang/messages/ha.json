@@ -4862,7 +4862,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Ba zan iya mayar da shi ta rubutu ba. Buɗe bayanin ka gyara shi a can: tallace-tallace a Stock, kuɗi a Money, bashi a Customers. Abin da ka faɗa da murya, buɗe jerin muryarka ka taɓa Undo.",
+      "text": "Ba zan iya mayar da shi ta rubutu ba. Buɗe shi ka mayar da shi a can: ciniki a Stock, da Undo this sale; kuɗi a Money, da Take it out; bashi a Customers. Abin da ka faɗa da murya, buɗe jerin muryarka ka taɓa Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -6123,6 +6123,16 @@
       "text": "An haɗa shi da kuɗin da ya shigo.",
       "reviewed": false
     },
+    "wa.sale.paid_over": {
+      "text": "Ba a rubuta ba: {paid} ya fi {amount} na {items}. Idan {name} ya biya duka, aika cinikin da *{amount} cash* ko *{amount} transfer* a ƙarshe. Abin da aka biya na tsohon bashi a aika shi dabam: *{name} paid 5,000 cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale on credit, said to have been paid more than it came to"
+    },
+    "wa.sale.which_day": {
+      "text": "Wace rana ce? “{day}” ba rana ɗaya ba ce. Aika cinikin da *yesterday* ko *on Monday*, ko ba tare da rana ba idan yau ne.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale typed with a time past that names no one day"
+    },
     "wa.sale.credit_owes": {
       "text": "{name} zai ci bashin {total} gaba ɗaya.",
       "reviewed": false
@@ -6242,6 +6252,11 @@
       "text": "An ƙara {name}. Aika *order from {name}* idan kayansu sun yi kaɗan.",
       "reviewed": false
     },
+    "wa.supplier.not_told": {
+      "text": "An ƙara {name}, amma *ba a aika* musu mahaɗin ba: saƙonnin rubutunka na wannan wata sun ƙare. A shafin Suppliers, danna Send the link again idan ka samu ƙari.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier added, whose text message with the link could not go"
+    },
     "wa.suppliers.none": {
       "text": "Babu mai kawowa tukuna. Aika *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
       "reviewed": false
@@ -6269,6 +6284,11 @@
     "wa.order.confirm": {
       "text": "Oda {reference} daga *{supplier}*: {items}, {total}. A aika musu?",
       "reviewed": false
+    },
+    "wa.order.not_told": {
+      "text": "An amince da {reference}, amma *ba a sanar da* {supplier} ba: saƙonnin rubutunka na wannan wata sun ƙare. Kira su da shi, sannan ka aika *confirmed {reference}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A purchase order sent, whose text message to the supplier could not go"
     },
     "wa.order.sent": {
       "text": "An aika {reference} zuwa {supplier}. Za a sanar da kai idan sun tabbatar.",

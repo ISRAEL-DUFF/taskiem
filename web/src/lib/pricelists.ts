@@ -18,8 +18,14 @@ export interface PriceItem {
   price_kobo: number;
   min_quantity: number;
   available: boolean;
+  /** Not on the seller's shop, so offered to no buyer (the seller's view). */
+  hidden?: boolean;
+  /** When this buyer's own price ends by itself (the seller's view). */
+  kept_until?: string;
   /** This buyer's own price, not the list's (the seller's view). */
   overridden?: boolean;
+  /** The list's own price, under this buyer's (the seller's view). */
+  list_price_kobo?: number;
   /** Lower prices from a quantity up (none on a buyer's own price). */
   breaks?: Break[];
   /** A product sold in sizes and colours, listed once: its choices and its
@@ -33,6 +39,29 @@ export interface PriceItem {
   photo?: Record<string, string>;
   left?: number;
 }
+
+/** The list's price beside a buyer's own (none said by an older server). */
+export function listedAt(it: PriceItem): string {
+  const kobo = it.overridden ? it.list_price_kobo : it.price_kobo;
+  return kobo ? ` (list: ${formatPrice(kobo)})` : "";
+}
+
+/** Until when a buyer's own price lasts, agreed in chat for some days. */
+export function keptWords(it: PriceItem): string {
+  if (!it.overridden || !it.kept_until) return "";
+  const day = new Date(it.kept_until).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  return `Until ${day}, then the list’s. Another price here stays until you change it.`;
+}
+
+/** Whether buyers are offered it from a list: it shows on the shop, or has
+ * no shop price and so is sold by the list alone (as the server has it). */
+export function onShop(it: { available?: boolean; price_kobo?: number }): boolean {
+  return it.available !== false || it.price_kobo === undefined;
+}
+
+/** Why a buyer is not offered what is on the list. */
+export const HIDDEN_WORDS =
+  "Not offered: it does not show on your storefront. Turn on Show on your storefront for it, and it is offered again.";
 
 export interface PriceSize {
   item_id: string;

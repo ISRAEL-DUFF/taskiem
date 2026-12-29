@@ -151,6 +151,32 @@ void main() {
     expect((body['cells'] as List).map((c) => '${(c as Map)['variant']['Size']}=${c['count']}'), ['Small=null', 'Large=9']);
   });
 
+  testWidgets('one left empty when its sizes were set up stays unsold; a new value is offered; its count alone changes nothing else', (t) async {
+    const kaftan = {
+      'id': 'kaftan',
+      'name': 'Kaftan',
+      'price_kobo': 2500000,
+      'available': true,
+      'choices': [
+        {'name': 'Size', 'values': ['Small', 'Large']},
+        {'name': 'Colour', 'values': ['Black', 'Red']},
+      ],
+    };
+    Map<String, Object> size(String v, String c) => {
+      'id': 'k-$v-$c', 'name': 'Kaftan ($v, $c)', 'variant_of': 'kaftan', 'variant': {'Size': v, 'Colour': c}, 'available': true, 'stock': 4, 'price_kobo': 2500000,
+    };
+    final sent = await open(
+      t,
+      (chats, said) => SizesEditor(auth: chats.auth, item: kaftan, onSaved: said.add, onCancel: () {}),
+      stock: [kaftan, size('Small', 'Black'), size('Small', 'Red'), size('Large', 'Black')],
+    );
+    expect(find.text('3 on sale'), findsOneWidget, reason: 'Large, Red was never sold');
+    await t.tap(find.bySemanticsLabel('Save'));
+    await settle(t);
+    final body = jsonDecode(sent.single.substring(sent.single.indexOf('{'))) as Map<String, dynamic>;
+    expect((body['cells'] as List).length, 3);
+  });
+
   testWidgets('stock in by the grid: the low ones marked, only boxes filled sent', (t) async {
     final sent = await open(
       t,

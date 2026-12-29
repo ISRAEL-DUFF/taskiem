@@ -2,10 +2,15 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ApiError, del, get, post, postOnce, put, whenOff } from "../api";
 import type { LinksView } from "../lib/links";
+import { onceKey } from "../lib/onceKey";
 import { feeInput, feeKobo } from "../lib/orders";
 import { MAX_BREAKS, breaksProblem, priceAt, type Break } from "../lib/deals";
 import {
+  HIDDEN_WORDS,
+  keptWords,
   lineProblem,
+  listedAt,
+  onShop,
   priceWords,
   type PriceItem,
   type PriceList,
@@ -353,6 +358,7 @@ function ListItemsModal({
                 {r.item.name}
                 {r.item.unit ? ` (${r.item.unit})` : ""}
               </label>
+              {r.on && !onShop(r.item) && <p className="hint">{HIDDEN_WORDS}</p>}
               {r.on && (
                 <div className="price-fields">
                   <Field label="Price (₦)">
@@ -689,7 +695,8 @@ function LinkPricesModal({
         view.data.items.map((it) => (
           <Field
             key={it.item_id}
-            label={`${it.name} (list: ${formatPrice(view.data?.items.find((x) => x.item_id === it.item_id && !x.overridden)?.price_kobo ?? it.price_kobo)})`}
+            label={`${it.name}${listedAt(it)}`}
+            hint={keptWords(it) || undefined}
           >
             <input
               inputMode="decimal"
@@ -773,7 +780,7 @@ export function SupplierPricesPage() {
         try {
           out = await postOnce<{ purchase: Purchase }>(
             `/v1/supplier-prices/${link}/order`,
-            `prices-${orderKey}-${JSON.stringify(body)}`,
+            onceKey(`prices-${orderKey}`, body),
             { lines: body },
           );
         } catch (e) {

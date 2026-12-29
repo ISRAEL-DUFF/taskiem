@@ -5021,7 +5021,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "I no fit undo wetin you type. Open the record and change am there: sales dey Stock, money dey Money, debt dey Customers. If na voice you use, open your voice list and tap Undo.",
+      "text": "I no fit undo wetin you type. Open am and undo am there: sale dey Stock, with Undo this sale; money dey Money, with Take it out; debt dey Customers. If na voice you use, open your voice list and tap Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -6309,6 +6309,16 @@
       "text": "E don match di money wey enter.",
       "reviewed": false
     },
+    "wa.sale.paid_over": {
+      "text": "I never record am: {paid} pass the {amount} for {items}. If {name} don pay everything, send the sale with *{amount} cash* or *{amount} transfer* for the end. Wetin dem pay for old debt, send am separate: *{name} paid 5,000 cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale on credit, said to have been paid more than it came to"
+    },
+    "wa.sale.which_day": {
+      "text": "Which day be that? “{day}” no be one day. Send the sale with *yesterday* or *on Monday*, or no put any day if na today.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale typed with a time past that names no one day"
+    },
     "wa.sale.credit_owes": {
       "text": "{name} go owe {total} in all.",
       "reviewed": false
@@ -6430,6 +6440,11 @@
       "text": "{name} don enter. Send *order from {name}* when dia items don low.",
       "reviewed": false
     },
+    "wa.supplier.not_told": {
+      "text": "{name} don enter, but the link *no go* reach dem: your text messages for this month don finish. For the Suppliers page, press Send the link again when you get more.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier added, whose text message with the link could not go"
+    },
     "wa.suppliers.none": {
       "text": "No supplier yet. Send *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
       "reviewed": false
@@ -6458,6 +6473,11 @@
     "wa.order.confirm": {
       "text": "Order {reference} from *{supplier}*: {items}, {total}. Make I send am give dem?",
       "reviewed": false
+    },
+    "wa.order.not_told": {
+      "text": "{reference} don get approval, but {supplier} *never hear*: your text messages for this month don finish. Call dem with am, then send *confirmed {reference}*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A purchase order sent, whose text message to the supplier could not go"
     },
     "wa.order.sent": {
       "text": "{reference} don reach {supplier}. You go hear when dem confirm.",

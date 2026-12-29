@@ -410,6 +410,8 @@ test("an order by hand asks from the name once it settles, and says drafted only
     if (r.method() !== "POST") return route.fulfill(json({ purchases: [] }));
     const body = r.postDataJSON() as { lines: Record<string, unknown>[] };
     orders.push(body);
+    // A key the server takes (datatables_rows.go rowKey), or it refuses all.
+    expect(r.headers()["idempotency-key"]).toMatch(/^[A-Za-z0-9_-]{1,255}$/);
     // As remembered (kept track of), 60 is asked first.
     if (!body.lines[0]?.treatment)
       return route.fulfill(

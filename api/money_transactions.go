@@ -186,6 +186,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	var payer, account string
 	var explained []matching.Explanation
 	var removable, asked, canLabel bool
+	var purchase *purchasePaid
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var found bool
 		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id, payeesFor(principalFrom(r.Context()))); err != nil {
@@ -196,6 +197,13 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 		}
 		if removable, err = moneylog.Removable(r.Context(), tx, tenant, d.MovementID); err != nil {
 			return err
+		}
+		if !removable {
+			// A payment of a supplier's order is taken out with the order's.
+			if purchase, err = supplierPaymentOf(r.Context(), tx, tenant, d.MovementID); err != nil {
+				return err
+			}
+			removable = purchase != nil
 		}
 		if canLabel, err = moneylog.CanLabel(r.Context(), tx, tenant, d.MovementID); err != nil {
 			return err
@@ -233,6 +241,9 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 		payer, account = maskName(payer), maskAccount(account)
 	}
 	out := map[string]any{"entry": d, "explanations": explained, "revealed": reveal, "removable": removable, "ask_again": asked, "can_label": canLabel}
+	if purchase != nil {
+		out["purchase"] = purchase
+	}
 	if payer != "" {
 		out["payer"] = payer
 	}

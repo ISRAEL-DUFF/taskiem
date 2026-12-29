@@ -7,6 +7,7 @@
 import 'dart:async' show unawaited;
 import 'dart:math' as math;
 
+import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show ListStockItemsResponse, StockItemRow;
@@ -28,16 +29,16 @@ import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
-import 'book_sheet.dart' show whenLabel;
+import 'book_sheet.dart' show dayLabel, whenLabel;
 import 'code_scanner.dart';
 import 'groups.dart' show pickOneOf;
-import 'product_form.dart' show SaveKey, sizesWords;
+import 'product_form.dart' show SaveKey, pricesNotYours, sizesWords;
 import 'purchases_page.dart' show PurchasesCard, SuppliesPage;
 import 'sale_page.dart';
 import 'stock_items.dart';
 import 'things_page.dart' show ThingsPage;
 import 'tools.dart' show tileLetters;
-import 'words.dart' show CardTone, naira;
+import 'words.dart' show CardTone, dayKey, naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
 int? _int(Object? v) => (v as num?)?.toInt();
@@ -191,6 +192,12 @@ class _StockPageState extends State<_StockPageOpen> {
   String? _listError;
   StockShow _show = StockShow.all;
   Map<String, dynamic>? _sales;
+
+  /// Another day's sales, to look at or to undo a wrong one of them: which
+  /// ("2026-12-28"; empty, today) and what it sold.
+  String _soldOn = '';
+  Map<String, dynamic>? _soldThen;
+  String? _soldError;
   List<Map<String, dynamic>>? _moves;
 
   /// The latest shelf count, for its tile.
@@ -228,6 +235,7 @@ class _StockPageState extends State<_StockPageOpen> {
         }
         final s = await _t.send('GET', '/v1/stock/sales');
         if (mounted) setState(() => _sales = (s as Map?)?.cast<String, dynamic>());
+        if (_soldOn.isNotEmpty) await _loadThen();
         try {
           final c = (await _t.send('GET', '/v1/stock/counts') as Map).cast<String, dynamic>();
           if (mounted) setState(() => _lastCount = _maps(c['counts']).firstOrNull);
@@ -239,6 +247,25 @@ class _StockPageState extends State<_StockPageOpen> {
       if (mounted) setState(() => _error = _why(e));
     }
     await _loadMoves();
+  }
+
+  Future<void> _loadThen() async {
+    final on = _soldOn;
+    try {
+      final s = await _t.send('GET', '/v1/stock/sales', query: {'day': on});
+      if (mounted && on == _soldOn) setState(() => (_soldThen = (s as Map?)?.cast<String, dynamic>(), _soldError = null));
+    } on Object catch (e) {
+      if (mounted && on == _soldOn) setState(() => _soldError = _why(e));
+    }
+  }
+
+  Future<void> _pickSoldOn() async {
+    final now = DateTime.now();
+    final today = DateTime.tryParse(_sales?['day'] as String? ?? '') ?? DateTime(now.year, now.month, now.day);
+    final d = await showDatePicker(context: context, initialDate: DateTime.tryParse(_soldOn) ?? today, firstDate: DateTime(today.year - 3), lastDate: today);
+    if (d == null || !mounted) return;
+    setState(() => (_soldOn = dayKey(d) == dayKey(today) ? '' : dayKey(d), _soldThen = null, _soldError = null));
+    if (_soldOn.isNotEmpty) await _loadThen();
   }
 
   Future<void> _loadMoves() async {
@@ -686,8 +713,9 @@ class _StockPageState extends State<_StockPageOpen> {
   List<Widget> _salesLists(Map<String, dynamic> day, List<Map<String, dynamic>> items) {
     final look = TkLook.of(context);
     final unsold = _maps(day['unsold']);
-    final sales = _maps(day['sales']);
-    final byVoice = (day['by_voice'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
+    final shown = _soldOn.isEmpty ? day : _soldThen;
+    final sales = _maps(shown?['sales']);
+    final byVoice = (shown?['by_voice'] as Map?)?.cast<String, dynamic>() ?? const <String, dynamic>{};
     return [
       if (unsold.isNotEmpty)
         TkSection(
@@ -703,9 +731,10 @@ class _StockPageState extends State<_StockPageOpen> {
               ),
           ],
         ),
-      if (sales.isNotEmpty)
-        TkSection(
-          title: 'Sold today',
+      TkSection(
+          title: _soldOn.isEmpty ? 'Sold today' : 'Sold on ${dayLabel(_soldOn)}',
+          trailing: TkInWords(label: 'Another day', semantics: 'See the sales of another day', size: 15, onTap: () => unawaited(_pickSoldOn())),
+          empty: _soldError ?? (shown == null ? 'Loading…' : _soldOn.isEmpty ? 'Nothing recorded yet today.' : 'No sale was recorded on this day.'),
           children: [
             for (final x in sales)
               () {
@@ -719,7 +748,10 @@ class _StockPageState extends State<_StockPageOpen> {
                   amountKobo: _int(x['amount_kobo']) ?? 0,
                   status: x['status'] == 'waiting' ? 'Waiting' : null,
                   statusAccent: (fill: look.orange, ink: look.orangeInk),
-                  onTap: () => tkPush<void>(context, SalePage(auth: _page.auth, sale: x, voiceId: voice)),
+                  onTap: () async {
+                    // Undone there: the day, the counts and the changes again.
+                    if (await tkPush<bool>(context, SalePage(auth: _page.auth, sale: x, voiceId: voice)) == true && mounted) await _reload();
+                  },
                 );
               }(),
           ],
@@ -943,6 +975,8 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
   Widget build(BuildContext context) {
     final problem = _name.text.isEmpty ? null : _problem;
     final cost = TkMoneyField(label: 'Cost price', controller: _cost, hint: '0');
+    // What things sell for is for who manages the storefront.
+    final mayPrice = widget.auth.can('storefront.manage');
     return TkFormSheet(
       title: 'Change ${_it['name']}',
       fit: true,
@@ -956,9 +990,13 @@ class _ItemFormState extends State<_ItemForm> with TkSending {
           children: [
             TkTwoFields(_field('Name', _name, max: 120), _field('Unit', _unit, max: 30, hint: 'carton'), wide: 1.4),
             const TkFieldNote('One word: bag, carton, yard. Leave it empty to count pieces.'),
-            if (_material) cost else TkTwoFields(cost, TkMoneyField(label: 'Selling price', controller: _price, hint: '0')),
+            if (_material || !mayPrice) cost else TkTwoFields(cost, TkMoneyField(label: 'Selling price', controller: _price, hint: '0')),
             TkFieldNote(
-              'Cost is what you pay for one, for the value of your stock and what you lose.${_material ? '' : ' The selling price shows on your page once it is published; without one, the item is not shown.'}',
+              'Cost is what you pay for one, for the value of your stock and what you lose.${_material
+                  ? ''
+                  : !mayPrice
+                  ? ' $pricesNotYours'
+                  : ' The selling price shows on your page once it is published; without one, the item is not shown.'}',
             ),
             TkTwoFields(_field('Low at', _reorder, number: true, hint: '0'), _field('Order up to', _target, number: true, hint: '0')),
             const TkFieldNote('At this or less it is low and you are told each morning. A low item is ordered back up to the second number.'),

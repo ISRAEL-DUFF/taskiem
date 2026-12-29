@@ -360,6 +360,63 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('who counts stock but does not manage the shop changes no selling price', (t) async {
+    await open(t, perms: ['table.read', 'table.edit']);
+    await t.tap(find.text('Indomie').first);
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel('Change'));
+    await t.pumpAndSettle();
+    expect(find.text('Selling price'), findsNothing);
+    expect(find.textContaining('An owner or an admin changes what things sell for.'), findsOneWidget);
+  });
+
+  testWidgets('the sales of another day, to find a wrong one', (t) async {
+    final asked = <String>[];
+    await open(
+      t,
+      also: (req) async {
+        final day = req.url.queryParameters['day'];
+        if (req.url.path != '/v1/stock/sales' || day == null) return null;
+        asked.add(day);
+        return http.Response(
+          jsonEncode({
+            'day': day,
+            'sales': [
+              {
+                'id': 'S0',
+                'reference': 'SL-0',
+                'lines': [
+                  {'item': 'Rice', 'quantity': 3, 'unit': 'bag'},
+                ],
+                'amount_kobo': 14400000,
+                'paid_how': 'cash',
+                'status': 'recorded',
+                'sold_at': '${day}T09:00:00Z',
+              },
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      },
+    );
+    expect(find.text('Sold today'), findsOneWidget);
+    await t.ensureVisible(find.text('Another day'));
+    await t.tap(find.text('Another day'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('10'));
+    await t.tap(find.text('OK'));
+    await settle(t);
+    expect(asked, ['2026-11-10']);
+    expect(find.text('Sold on Tue 10 Nov'), findsOneWidget);
+    expect(find.textContaining('SL-0'), findsOneWidget);
+    expect(find.textContaining('SL-1'), findsNothing);
+    await looks(t, 'stock-sold-another-day');
+    await t.tap(find.textContaining('3 bags').first);
+    await t.pumpAndSettle();
+    expect(find.text('Recorded by mistake? Undo this sale'), findsOneWidget);
+  });
+
   testWidgets('an item changed: only what changed sent; History filters every change', (t) async {
     final sent = await open(t);
     sent.clear();

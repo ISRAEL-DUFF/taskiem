@@ -1,3 +1,4 @@
+import { dayLabel, lagosDay } from "../lib/bookings";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { get, patch, post, postOnce } from "../api";
@@ -20,7 +21,9 @@ import {
   PAID_HOW,
   REASON,
   SHOW,
+  UNDO_SALE_BODY,
   addRequest,
+  undoSalePath,
   byHowLine,
   emptySale,
   saleProblem,
@@ -30,6 +33,7 @@ import {
   saleTotal,
   unsoldSale,
   type PaidHow,
+  type Sale,
   type SaleForm,
   type SalesDay,
   type UnsoldEntry,
@@ -66,6 +70,7 @@ import { formatPrice } from "../lib/storefront";
 import { THINGS_PATH, thingsCount, type ThingsView } from "../lib/things";
 import { naira } from "../lib/invoices";
 import { useAuth } from "../auth";
+import { useConfirm } from "./ConfirmSheet";
 import { areaOn } from "../lib/areas";
 import { itemPage } from "../lib/madeDaily";
 import { sizesWords } from "../lib/variants";
@@ -115,6 +120,7 @@ export function StorefrontStock() {
   const [moving, setMoving] = useState<StockItemRow | null>(null);
   const [selling, setSelling] = useState<{ entry?: UnsoldEntry } | null>(null);
   const act = useAction();
+  const { confirm, node: confirmNode } = useConfirm();
   const sales = useLoad(
     () =>
       v?.keeps_stock ? get<SalesDay>("/v1/stock/sales") : Promise.resolve(null),
@@ -126,6 +132,21 @@ export function StorefrontStock() {
     everything.reload();
     moves.reload();
     sales.reload();
+  };
+  const undoSale = async (x: Sale): Promise<boolean> => {
+    if (
+      !(await confirm({
+        title: `Undo this sale of ${formatPrice(x.amount_kobo)}?`,
+        body: UNDO_SALE_BODY,
+        ok: "Undo the sale",
+        cancel: "Keep it",
+      }))
+    )
+      return false;
+    return act.run(
+      async () => (await post(undoSalePath(x.id), {}), reload()),
+      "Sale undone, and its items are back in stock",
+    );
   };
   const low = all?.items.filter((r) => r.low) ?? [];
   // What can be sold: products, not materials.
@@ -153,6 +174,7 @@ export function StorefrontStock() {
       />
       <StorefrontTabs />
       <ErrorBox error={view.error} />
+      {confirmNode}
       {!v && !view.error && <Skeleton rows={4} label="Loading your stock…" />}
       {v && !v.keeps_stock && (
         <section className="card" aria-labelledby="stock-start">
@@ -188,11 +210,14 @@ export function StorefrontStock() {
       {v?.keeps_stock && (
         <>
           <ErrorBox error={sales.error} />
+          <ErrorBox error={act.error} />
           {sales.data && (
             <SalesToday
               day={sales.data}
               onSell={(entry) => setSelling({ entry })}
               canSell={sellable.length > 0}
+              onUndo={can("table.edit") ? undoSale : undefined}
+              undoing={act.busy}
             />
           )}
           <section className="card" aria-labelledby="stock-low">
@@ -506,12 +531,29 @@ function SalesToday({
   day,
   onSell,
   canSell,
+  onUndo,
+  undoing,
 }: {
   day: SalesDay;
   onSell: (entry?: UnsoldEntry) => void;
   canSell: boolean;
+  /** Undo a sale recorded by mistake; none for who may not. */
+  onUndo?: (x: Sale) => Promise<boolean>;
+  undoing: boolean;
 }) {
   const by = byHowLine(day);
+  // Another day's sales, to look at or to undo a wrong one of them.
+  const today = lagosDay(Date.now());
+  const [on, setOn] = useState(today);
+  const other = useLoad(
+    () =>
+      on === today
+        ? Promise.resolve(null)
+        : get<SalesDay>(`/v1/stock/sales?day=${on}`),
+    [on, today],
+  );
+  const shown = on === today ? day : other.data;
+  const heading = on === today ? "Sold today" : `Sold on ${dayLabel(on)}`;
   return (
     <>
       <section
@@ -579,13 +621,27 @@ function SalesToday({
           </Items>
         </section>
       )}
-      {day.sales.length > 0 && (
-        <section className="card" aria-labelledby="sales-list">
+      <section className="card" aria-labelledby="sales-list">
           <h2 id="sales-list" style={{ marginTop: 0 }}>
-            Sold today
+            {heading}
           </h2>
-          <Items label="Sold today">
-            {day.sales.map((x) => (
+          <Field label="Day">
+            <input
+              type="date"
+              value={on}
+              max={today}
+              onChange={(e) => e.target.value && setOn(e.target.value)}
+            />
+          </Field>
+          <ErrorBox error={other.error} />
+          {shown && shown.sales.length === 0 && (
+            <p className="hint">
+              {on === today ? "Nothing recorded yet today." : "No sale was recorded on this day."}
+            </p>
+          )}
+          {shown && shown.sales.length > 0 && (
+          <Items label={heading}>
+            {shown.sales.map((x) => (
               <Row
                 key={x.id}
                 letter={x.lines[0]?.item ?? "₦"}
@@ -600,13 +656,23 @@ function SalesToday({
                 sub={
                   <span className="sub">
                     {saleSub(x)}
-                    {day.by_voice?.[x.id] && " · by voice"}
+                    {shown.by_voice?.[x.id] && " · by voice"}
                   </span>
                 }
                 testid="sale"
               >
-                {day.by_voice?.[x.id] && (
-                  <Link to={`/voice/${day.by_voice[x.id]}`}>
+                {onUndo && (
+                  <button
+                    type="button"
+                    className="small"
+                    disabled={undoing}
+                    onClick={() => void onUndo(x).then((ok) => ok && on !== today && other.reload())}
+                  >
+                    Undo<span className="sr-only"> the sale {saleTitle(x)}</span>
+                  </button>
+                )}
+                {shown.by_voice?.[x.id] && (
+                  <Link to={`/voice/${shown.by_voice[x.id]}`}>
                     What was said
                     <span className="sr-only"> for {saleTitle(x)}</span>
                   </Link>
@@ -614,8 +680,8 @@ function SalesToday({
               </Row>
             ))}
           </Items>
-        </section>
-      )}
+          )}
+      </section>
     </>
   );
 }
@@ -996,6 +1062,9 @@ function ChangeModal({
   onSaved: () => void;
 }) {
   const edit = rowEdit(row);
+  // What things sell for is for who manages the storefront.
+  const { can } = useAuth();
+  const mayPrice = can("storefront.manage");
   const [before] = useState(() => rowForm(row));
   const [f, setF] = useState<ItemForm>(before);
   const act = useAction();
@@ -1057,9 +1126,14 @@ function ChangeModal({
         {edit.price && (
           <Field
             label="Selling price (₦)"
-            hint="Shown on your page once it is published. Without one, it is not shown."
+            hint={
+              mayPrice
+                ? "Shown on your page once it is published. Without one, it is not shown."
+                : "An owner or an admin changes what things sell for."
+            }
           >
             <input
+              disabled={!mayPrice}
               value={f.price}
               inputMode="decimal"
               placeholder="9500"

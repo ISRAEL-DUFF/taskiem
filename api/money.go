@@ -385,7 +385,8 @@ func (s *Server) removeStatement(w http.ResponseWriter, r *http.Request) {
 // a person wrote down, or a line of a statement they uploaded, that was a
 // mistake. It stays in the log as reversed and counts in no figure; what
 // was said it was is undone first. 409 for money the bank reported, or
-// that counts for something. Audited.
+// that counts for something. An expense that paid a supplier's order takes
+// that whole payment out, and the order owes it again. Audited.
 func (s *Server) removeMoney(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -398,8 +399,16 @@ func (s *Server) removeMoney(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(amount_kobo, 0) FROM money_entries WHERE tenant_id = $1 AND id = $2`, p.TenantID, id).Scan(&amount); err != nil {
 			return err
 		}
-		if err := s.moneyLog().RemoveTx(r.Context(), tx, p.TenantID, id, p.Actor(), unsayMoney(r.Context(), tx, p)); err != nil {
+		// A payment of a supplier's order goes whole, and the order owes
+		// it again.
+		paid, err := s.removeSupplierPayment(r.Context(), tx, p.TenantID, id, p.Actor())
+		if err != nil {
 			return err
+		}
+		if !paid {
+			if err := s.moneyLog().RemoveTx(r.Context(), tx, p.TenantID, id, p.Actor(), unsayMoney(r.Context(), tx, p)); err != nil {
+				return err
+			}
 		}
 		return auditTx(r, tx, "money.entry_removed", id.String(), map[string]any{"amount_kobo": amount})
 	}); err != nil {

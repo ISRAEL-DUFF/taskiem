@@ -115,13 +115,23 @@ func (l *Log) RemoveTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, 
 	if err := unsay(entry); err != nil {
 		return err
 	}
-	if _, err := l.UndoEnteredTx(ctx, tx, tenant, entry, by, false); err != nil {
+	return l.takeOut(ctx, tx, tenant, entry, by, false)
+}
+
+// TakeOutTx takes out money written down with something else (a payment of
+// a supplier's order) that the caller undoes in the same transaction.
+func (l *Log) TakeOutTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, by string) error {
+	return l.takeOut(ctx, tx, tenant, entry, by, true)
+}
+
+func (l *Log) takeOut(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, by string, counted bool) error {
+	if _, err := l.UndoEnteredTx(ctx, tx, tenant, entry, by, counted); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `UPDATE money_suggestions SET status = 'closed', decided_at = $3 WHERE tenant_id = $1 AND entry_id = $2 AND status = 'open'`, tenant, entry, l.now()); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'matched', $3)
+	_, err := tx.Exec(ctx, `INSERT INTO money_match_state (entry_id, tenant_id, state, considered_at) VALUES ($1, $2, 'matched', $3)
 		ON CONFLICT (entry_id) DO UPDATE SET state = 'matched', considered_at = $3, held_reason = NULL`, entry, tenant, l.now())
 	return err
 }
@@ -218,4 +228,12 @@ func EnteredUndone(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (boo
 	var later bool
 	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries WHERE tenant_id = $1 AND corrects = $2)`, tenant, entry).Scan(&later)
 	return later, err
+}
+
+// StandsAsEntered is whether money a person wrote down stands as they wrote
+// it: not taken out, and no bank line says it is the same money.
+func StandsAsEntered(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (bool, error) {
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT e.source = 'entered' AND `+asEntered+` FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2`, tenant, entry).Scan(&ok)
+	return ok, err
 }

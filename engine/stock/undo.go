@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/moneylog"
+	"github.com/israel-duff/taskiem/engine/spend"
 )
 
 // Undo (docs/spec/voice.md §7): something recorded by mistake is put back
@@ -105,6 +107,51 @@ func UndoSaleTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor stri
 	return x, nil
 }
 
+// UndoPaymentTx takes a payment of a supplier's order out, recorded by
+// mistake: every part of it (one expense per label on the order) is
+// reversed in the money log, and the order owes it again. entry is any of
+// its expenses. ErrNoPurchase when the money paid no order.
+func UndoPaymentTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, actor string, log *moneylog.Log) (Purchase, int64, error) {
+	order, parts, kobo, err := spend.PaymentOfTx(ctx, tx, tenant, entry)
+	if err != nil {
+		return Purchase{}, 0, err
+	}
+	if len(parts) == 0 {
+		return Purchase{}, 0, ErrNoPurchase
+	}
+	x, err := PurchaseTx(ctx, tx, tenant, order, true)
+	if err != nil {
+		return x, 0, err
+	}
+	for _, p := range parts {
+		if err := log.TakeOutTx(ctx, tx, tenant, p, actor); err != nil {
+			return x, 0, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET paid_kobo = GREATEST(paid_kobo - $3, 0), updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, order, kobo); err != nil {
+		return x, 0, err
+	}
+	if err := stockAudit(ctx, tx, tenant, "purchase.payment_undone", x.Reference, map[string]any{"purchase_id": order, "amount_kobo": kobo, "by": actor}); err != nil {
+		return x, 0, err
+	}
+	x, err = PurchaseTx(ctx, tx, tenant, order, false)
+	return x, kobo, err
+}
+
+// PaymentOfTx is the supplier's order an expense paid, and all that
+// payment came to; ErrNoPurchase when it paid none.
+func PaymentOfTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (Purchase, int64, error) {
+	order, parts, kobo, err := spend.PaymentOfTx(ctx, tx, tenant, entry)
+	if err != nil {
+		return Purchase{}, 0, err
+	}
+	if len(parts) == 0 {
+		return Purchase{}, 0, ErrNoPurchase
+	}
+	x, err := PurchaseTx(ctx, tx, tenant, order, false)
+	return x, kobo, err
+}
+
 // UnmatchSaleTx takes a sale's money back from it, in tx: the sale waits for
 // its money again, the money goes back to be matched, and it is not taken
 // for this sale by itself again. Only money matched to the sale: a cash
@@ -122,6 +169,10 @@ func UnmatchSaleTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor s
 		return x, uuid.Nil, fmt.Errorf("%w: no money is matched to that sale", ErrNotUndoable)
 	}
 	entry := *x.EntryID
+	var matched *time.Time
+	if err := tx.QueryRow(ctx, `SELECT matched_at FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&matched); err != nil {
+		return x, uuid.Nil, err
+	}
 	if err := moneylog.LockEntry(ctx, tx, entry); err != nil {
 		return x, uuid.Nil, err
 	}
@@ -133,6 +184,25 @@ func UnmatchSaleTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor s
 	}
 	if err := invoicing.ReopenEntry(ctx, tx, tenant, entry); err != nil {
 		return x, uuid.Nil, err
+	}
+	// A sale recorded by saying what this money was for (its row and its
+	// match written together) has no money of its own to wait for: it goes
+	// with the match, and its stock comes back, so that saying again what
+	// was sold does not take the stock twice. Not once a count has it.
+	var ofIt bool
+	if err := tx.QueryRow(ctx, `SELECT $3::timestamptz = created_at FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id, matched).Scan(&ofIt); err != nil {
+		return x, uuid.Nil, err
+	}
+	if ofIt {
+		item, err := CountedSinceTx(ctx, tx, tenant, id)
+		if err != nil {
+			return x, uuid.Nil, err
+		}
+		if item == "" {
+			if _, err := UndoSaleTx(ctx, tx, tenant, id, actor, nil); err != nil {
+				return x, uuid.Nil, err
+			}
+		}
 	}
 	x, err = GetSaleTx(ctx, tx, tenant, id)
 	return x, entry, err

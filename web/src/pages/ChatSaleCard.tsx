@@ -13,7 +13,10 @@ import {
 } from "../lib/salecard";
 import { formatPrice } from "../lib/storefront";
 import { toast } from "../toast";
-import { ErrorBox, fmtTime, useLoad } from "../ui";
+import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
+import { useAuth } from "../auth";
+import { UNDO_SALE_BODY, undoSalePath } from "../lib/stock";
+import { useConfirm } from "./ConfirmSheet";
 
 // The Sale card in the Taskiem chat (lib/salecard.ts): what a sale from the
 // chat's Sell sheet was, with See the sale (a sheet of the sale as it is
@@ -164,6 +167,25 @@ export function SaleSheet({
     [id],
   );
   const x = one.data?.sale;
+  const { can } = useAuth();
+  const act = useAction();
+  const { confirm, node: confirmNode } = useConfirm();
+  const undo = async () => {
+    if (
+      !x ||
+      !(await confirm({
+        title: `Undo this sale of ${formatPrice(x.amount_kobo)}?`,
+        body: UNDO_SALE_BODY,
+        ok: "Undo the sale",
+        cancel: "Keep it",
+      }))
+    )
+      return;
+    await act.run(
+      async () => (await post(undoSalePath(id), {}), one.reload()),
+      "Sale undone, and its items are back in stock",
+    );
+  };
   return (
     <Sheet
       title={x ? `Sale ${x.reference}` : "Sale"}
@@ -213,6 +235,18 @@ export function SaleSheet({
               </li>
             ))}
           </ul>
+          <ErrorBox error={act.error} />
+          {!x.undone_at && can("table.edit") && (
+            <button
+              type="button"
+              className="tk-alert-soft"
+              disabled={act.busy}
+              onClick={() => void undo()}
+            >
+              Undo this sale
+            </button>
+          )}
+          {confirmNode}
         </div>
       )}
     </Sheet>

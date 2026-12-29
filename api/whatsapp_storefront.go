@@ -284,6 +284,9 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 		if sh.StockChat != nil && sh.StockChat.Count != nil && sh.StockChat.Count.Asking {
 			return s.waStockCountAnswer(ctx, c, text)
 		}
+		if sh.Action == "stock_sale_who" && sh.StockChat != nil && sh.StockChat.SaleAsk != nil {
+			return s.waSaleWho(ctx, c, text)
+		}
 		if sh.Size != nil {
 			return s.waSizeAnswer(ctx, c, text)
 		}
@@ -1246,6 +1249,11 @@ func (s *Server) shopAskChange(ctx context.Context, c *chat, sh *chatShop, it st
 	return s.shopAsk(ctx, c, sh, text)
 }
 
+// firstPrice: something with no price of its own is given one.
+func firstPrice(was, to *int64) bool {
+	return to != nil && *to > 0 && (was == nil || *was <= 0)
+}
+
 // priceCell is a price as the catalogue's price column holds it.
 func priceCell(kobo int64, m storefront.Columns) any {
 	switch {
@@ -1777,6 +1785,18 @@ func (s *Server) shopChangeItem(ctx context.Context, c *chat) error {
 	switch sh.Action {
 	case "price":
 		set[m.Price] = priceCell(*sh.PriceKobo, m)
+		if m.Available != "" && sh.Row != "" {
+			// Added with no price, it was not shown: with one it is.
+			items, err := s.shopItems(ctx, c)
+			if err != nil {
+				return err
+			}
+			for _, it := range items {
+				if it.ID == sh.Row && !it.Available && firstPrice(it.PriceKobo, sh.PriceKobo) {
+					set[m.Available] = true
+				}
+			}
+		}
 	case "hide", "show":
 		set[m.Available] = sh.Action == "show"
 	}

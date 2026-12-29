@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -252,6 +253,43 @@ func partRefs(key string) []string {
 	}
 	return refs
 }
+
+// PaymentOfTx is the payment of a purchase order an expense is of: the
+// order, every expense it wrote (one per label), and their sum. None when
+// the entry paid no order.
+func PaymentOfTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (order uuid.UUID, parts []uuid.UUID, kobo int64, err error) {
+	var ref string
+	err = tx.QueryRow(ctx, `SELECT p.purchase_id, e.reference FROM purchase_payments p JOIN money_entries e ON e.tenant_id = p.tenant_id AND e.id = p.entry_id
+		WHERE p.tenant_id = $1 AND p.entry_id = $2`, tenant, entry).Scan(&order, &ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, nil, 0, nil
+	}
+	if err != nil {
+		return uuid.Nil, nil, 0, err
+	}
+	key := strings.TrimPrefix(ref, "purchase:")
+	if m := partRe.FindStringIndex(key); m != nil {
+		key = key[:m[0]]
+	}
+	rows, err := tx.Query(ctx, `SELECT p.entry_id, p.amount_kobo FROM purchase_payments p JOIN money_entries e ON e.tenant_id = p.tenant_id AND e.id = p.entry_id
+		WHERE p.tenant_id = $1 AND p.purchase_id = $2 AND e.reference = ANY ($3) ORDER BY e.reference, p.id`, tenant, order, partRefs(key))
+	if err != nil {
+		return uuid.Nil, nil, 0, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var n int64
+		if err := rows.Scan(&id, &n); err != nil {
+			return uuid.Nil, nil, 0, err
+		}
+		parts, kobo = append(parts, id), kobo+n
+	}
+	return order, parts, kobo, rows.Err()
+}
+
+// partRe is the end of a payment's part's reference after its first ("/2").
+var partRe = regexp.MustCompile(`/[0-9]{1,2}$`)
 
 // EntryPartsTx is what a purchase's expense bought, by treatment: the
 // entry is found by its purchase_payments row, and its amount is shared

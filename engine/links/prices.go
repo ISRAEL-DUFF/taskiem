@@ -57,6 +57,13 @@ type PriceItem struct {
 	PriceKobo   int64  `json:"price_kobo"`
 	MinQuantity int    `json:"min_quantity"`
 	Available   bool   `json:"available"`
+	// Hidden: its product does not show on the seller's shop (Show on your
+	// storefront is off, or it is gone from the catalogue), so no buyer is
+	// offered it (SyncListedTx): the seller's own view only.
+	Hidden bool `json:"hidden,omitempty"`
+	// KeptUntil is when this link's own price ends by itself (Keep this
+	// price for them): the seller's own view only.
+	KeptUntil *time.Time `json:"kept_until,omitempty"`
 	// Overridden: this link's own price, not the list's (the seller's
 	// view of one link).
 	Overridden bool `json:"overridden,omitempty"`
@@ -255,7 +262,7 @@ func ListsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]PriceList, err
 }
 
 func listItemsTx(ctx context.Context, tx pgx.Tx, list uuid.UUID) ([]PriceItem, error) {
-	rows, err := tx.Query(ctx, `SELECT item_id, name, unit, category, description, price_kobo, min_quantity, available, breaks, sizes FROM price_list_items WHERE list_id = $1 ORDER BY position, lower(name)`, list)
+	rows, err := tx.Query(ctx, `SELECT item_id, name, unit, category, description, price_kobo, min_quantity, available, breaks, sizes, hidden FROM price_list_items WHERE list_id = $1 ORDER BY position, lower(name)`, list)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +277,7 @@ func listItemsTx(ctx context.Context, tx pgx.Tx, list uuid.UUID) ([]PriceItem, e
 func scanPriceItem(r pgx.CollectableRow) (PriceItem, error) {
 	var it PriceItem
 	var raw, sizes []byte
-	if err := r.Scan(&it.ItemID, &it.Name, &it.Unit, &it.Category, &it.Description, &it.PriceKobo, &it.MinQuantity, &it.Available, &raw, &sizes); err != nil {
+	if err := r.Scan(&it.ItemID, &it.Name, &it.Unit, &it.Category, &it.Description, &it.PriceKobo, &it.MinQuantity, &it.Available, &raw, &sizes, &it.Hidden); err != nil {
 		return it, err
 	}
 	if err := scanBreaks(raw, &it); err != nil {
@@ -347,9 +354,9 @@ func SetListItemsTx(ctx context.Context, tx pgx.Tx, tenant, list uuid.UUID, item
 		return nil, err
 	}
 	for i, it := range items {
-		if _, err := tx.Exec(ctx, `INSERT INTO price_list_items (tenant_id, list_id, item_id, name, unit, price_kobo, min_quantity, available, position, breaks, category, description, sizes)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`, tenant, list, it.ItemID, cutRunes(it.Name, 120), cutRunes(it.Unit, 40), it.PriceKobo, it.MinQuantity, it.Available, i,
-			breaksJSON(it.Breaks), cutRunes(it.Category, 60), cutRunes(it.Description, 500), sizesJSON(it)); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO price_list_items (tenant_id, list_id, item_id, name, unit, price_kobo, min_quantity, available, position, breaks, category, description, sizes, hidden)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`, tenant, list, it.ItemID, cutRunes(it.Name, 120), cutRunes(it.Unit, 40), it.PriceKobo, it.MinQuantity, it.Available, i,
+			breaksJSON(it.Breaks), cutRunes(it.Category, 60), cutRunes(it.Description, 500), sizesJSON(it), it.Hidden); err != nil {
 			return nil, err
 		}
 	}
@@ -457,6 +464,32 @@ func OverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (map[st
 	return out, rows.Err()
 }
 
+// keptPrice is a link's own price that ends by itself.
+type keptPrice struct {
+	price int64
+	until time.Time
+}
+
+// keptPricesTx is a link's own prices that end by themselves (KeepPricesTx)
+// and have not yet, by the seller's item.
+func keptPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (map[string]keptPrice, error) {
+	rows, err := tx.Query(ctx, `SELECT item_id, price_kobo, until FROM price_list_overrides WHERE tenant_id = $1 AND link_id = $2 AND until > now()`, tenant, link)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]keptPrice{}
+	for rows.Next() {
+		var id string
+		var k keptPrice
+		if err := rows.Scan(&id, &k.price, &k.until); err != nil {
+			return nil, err
+		}
+		out[id] = k
+	}
+	return out, rows.Err()
+}
+
 // SetOverridesTx replaces a link's own prices (item -> price; none for the
 // list's) and puts the link on the list to mirror.
 func SetOverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, prices map[string]int64, by string) error {
@@ -466,6 +499,12 @@ func SetOverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, pric
 	if len(prices) > MaxListItems {
 		return fmt.Errorf("%w: up to %d prices", ErrInvalid, MaxListItems)
 	}
+	// A price kept for a while, sent back as it is, still ends when it was
+	// to; a new one stands until it is changed.
+	kept, err := keptPricesTx(ctx, tx, tenant, link)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM price_list_overrides WHERE tenant_id = $1 AND link_id = $2`, tenant, link); err != nil {
 		return err
 	}
@@ -473,8 +512,12 @@ func SetOverridesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, pric
 		if id == "" || p <= 0 {
 			return fmt.Errorf("%w: a price for a link is more than ₦0", ErrInvalid)
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO price_list_overrides (tenant_id, link_id, item_id, price_kobo, updated_by) VALUES ($1, $2, $3, $4, $5)`,
-			tenant, link, id, p, by); err != nil {
+		var until *time.Time
+		if k, ok := kept[id]; ok && k.price == p {
+			until = &k.until
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO price_list_overrides (tenant_id, link_id, item_id, price_kobo, updated_by, until) VALUES ($1, $2, $3, $4, $5, $6)`,
+			tenant, link, id, p, by, until); err != nil {
 			return err
 		}
 	}
@@ -510,7 +553,8 @@ func LinkPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (name 
 }
 
 // ListPricesTx puts the list's own price on each of items that has the
-// link's own over it, for the seller to see what it was changed from.
+// link's own over it, for the seller to see what it was changed from, and
+// when a price kept for a while ends.
 func ListPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, items []PriceItem) error {
 	var list uuid.UUID
 	err := tx.QueryRow(ctx, `SELECT list_id FROM price_list_shares WHERE tenant_id = $1 AND link_id = $2`, tenant, link).Scan(&list)
@@ -528,9 +572,16 @@ func ListPricesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, items 
 	for _, it := range own {
 		was[it.ItemID] = it.PriceKobo
 	}
+	kept, err := keptPricesTx(ctx, tx, tenant, link)
+	if err != nil {
+		return err
+	}
 	for i := range items {
 		if items[i].Overridden {
 			items[i].ListPriceKobo = was[items[i].ItemID]
+			if k, ok := kept[items[i].ItemID]; ok {
+				items[i].KeptUntil = &k.until
+			}
 		}
 	}
 	return nil
@@ -607,7 +658,8 @@ func shopHash(items []PriceItem) string {
 func ShopPricesTx(ctx context.Context, tx pgx.Tx, seller, link uuid.UUID) (name string, items []PriceItem, storefrontPrices, ok bool, err error) {
 	name, items, ok, err = LinkPricesTx(ctx, tx, seller, link)
 	if err != nil || ok {
-		return name, items, false, ok, err
+		// What is hidden from the shop is on no list a buyer sees.
+		return name, slices.DeleteFunc(items, func(it PriceItem) bool { return it.Hidden }), false, ok, err
 	}
 	if items, err = storefrontItemsTx(ctx, tx, seller); err != nil || len(items) == 0 {
 		return "", nil, false, false, err
@@ -1113,6 +1165,54 @@ func sameSizes(raw []byte, it PriceItem) bool {
 		return false
 	}
 	return reflect.DeepEqual(was.Choices, now.Choices) && reflect.DeepEqual(was.Sizes, now.Sizes)
+}
+
+// SyncListedTx hides from the business's price lists what its shop does
+// not show, and shows again what it does: shown is whether a product
+// shows. It puts the links those lists are shared with on the list to
+// mirror, and answers them; a list already right is left alone.
+func SyncListedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, shown func(item string) bool) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT item_id FROM price_list_items WHERE tenant_id = $1`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var hide, show []string
+	for _, id := range ids {
+		if shown(id) {
+			show = append(show, id)
+		} else {
+			hide = append(hide, id)
+		}
+	}
+	rows, err = tx.Query(ctx, `UPDATE price_list_items SET hidden = NOT hidden WHERE tenant_id = $1
+		AND (item_id = ANY ($2) AND NOT hidden OR item_id = ANY ($3) AND hidden) RETURNING list_id`, tenant, hide, show)
+	if err != nil {
+		return nil, err
+	}
+	lists, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	var out []uuid.UUID
+	for _, l := range union(nil, lists) {
+		ls, err := sharedDueTx(ctx, tx, tenant, l)
+		if err != nil {
+			return nil, err
+		}
+		out = union(out, ls)
+	}
+	return out, nil
+}
+
+// ListedTx reports whether the business's price lists hold anything.
+func ListedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (bool, error) {
+	var any bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM price_list_items WHERE tenant_id = $1)`, tenant).Scan(&any)
+	return any, err
 }
 
 // ListedSizedTx is the products the business's price lists hold with

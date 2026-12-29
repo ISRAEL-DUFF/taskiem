@@ -219,6 +219,25 @@ func TestMoneyRecordedAsSaleAPI(t *testing.T) {
 		t.Errorf("stock.sale_unmatched audited %d times", n)
 	}
 
+	// Said wrong, the sale made of this money goes with its undo, and its
+	// stock comes back: said again, the stock is not taken twice.
+	wrong, had := money("pos_sale", "MNFY-WRONG", 2700000, now), stockOf("Rice")
+	said := func(n int, key string) map[string]any {
+		return owner.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{map[string]any{"item_id": rice, "quantity": n}}, "amount_kobo": 2700000,
+			"paid_how": "pos", "entry_id": wrong}, "Idempotency-Key", key)["sale"].(map[string]any)
+	}
+	made := said(2, "wr1")
+	if got := stockOf("Rice"); got != had-2 {
+		t.Fatalf("taken off: %v, had %v", got, had)
+	}
+	if got := owner.must(200, "POST", "/v1/money/sales/"+made["id"].(string)+"/undo", nil)["sale"].(map[string]any); got["undone_at"] == nil || stockOf("Rice") != had {
+		t.Fatalf("goes with its money: %v, %v on the shelf", got, stockOf("Rice"))
+	}
+	said(1, "wr2")
+	if got := stockOf("Rice"); got != had-1 {
+		t.Errorf("said again: %v, had %v", got, had)
+	}
+
 	// Money that names an invoice is the invoice's, never a sale's of the
 	// same amount; money that names nothing still goes to the sale.
 	inv := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Bola", "phone": "08031230000"}, "amount_kobo": 3100000})

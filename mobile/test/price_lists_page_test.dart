@@ -25,7 +25,7 @@ void main() {
     expect(breaksProblem(1, 4000, [(qty: 10, price: 4000)]), 'Each price is lower than the one before it.');
   });
 
-  Future<List<String>> open(WidgetTester t) async {
+  Future<List<String>> open(WidgetTester t, {bool riceShown = true}) async {
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -58,7 +58,7 @@ void main() {
             '/v1/stock' => ok({
               'keeps_stock': true,
               'items': [
-                {'id': 'rice', 'name': 'Rice', 'unit': 'bag', 'available': true, 'stock': 9, 'price_kobo': 4500000},
+                {'id': 'rice', 'name': 'Rice', 'unit': 'bag', 'available': riceShown, 'stock': 9, 'price_kobo': 4500000},
                 {'id': 'beans', 'name': 'Beans', 'unit': 'bag', 'available': true, 'stock': 3, 'price_kobo': 3000000},
               ],
             }),
@@ -102,6 +102,19 @@ void main() {
       '{"item_id":"beans","price_kobo":3000000,"min_quantity":1,"available":true,"breaks":[]}]}',
     );
     await t.pump(const Duration(seconds: 5));
+  });
+
+  test('until when their own price lasts', () {
+    expect(keptWords({'overridden': true, 'kept_until': '2026-11-20T09:00:00Z'}), 'Until 20 Nov, then the list’s. Another price here stays until you change it.');
+    expect(keptWords({'overridden': true}), '');
+  });
+
+  testWidgets('something hidden from the shop: said on the list that holds it', (t) async {
+    await open(t, riceShown: false);
+    await t.tap(find.bySemanticsLabel(RegExp('^Items of Trade')));
+    await settle(t);
+    expect(find.text(hiddenWords), findsOneWidget);
+    await looks(t, 'price-list-hidden');
   });
 
   testWidgets('shared with one more; a new list made; the discount limit', (t) async {

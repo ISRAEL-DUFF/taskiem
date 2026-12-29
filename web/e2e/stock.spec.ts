@@ -570,6 +570,32 @@ test("sales on the Stock page: today's total, Record a sale, Say what was sold",
     amount_kobo: 450000,
     entry_id: "8d0c4a8e-2f7b-4a11-9a53-3c1e7a0f9b10",
   });
+
+  // A wrong sale of another day: found by its day, and undone after a yes.
+  const asked: string[] = [];
+  let undone = 0;
+  await page.route("**/v1/stock/sales?day=*", (route) => {
+    asked.push(new URL(route.request().url()).searchParams.get("day") ?? "");
+    return route.fulfill(json({ ...sales, sales: undone ? [] : [{ ...sales.sales[0], id: "old1", reference: "S-OLD111" }] }));
+  });
+  await page.route("**/v1/stock/sales/old1/undo", (route) => {
+    undone++;
+    return route.fulfill(json({ sale: sales.sales[0] }));
+  });
+  await page.getByLabel("Day", { exact: true }).fill("2026-10-05");
+  await expect(page.getByRole("heading", { name: "Sold on Mon 5 Oct" })).toBeVisible();
+  const old = page.getByTestId("sale");
+  await expect(old).toHaveCount(1);
+  await expect(old).toContainText("S-OLD111");
+  await old.getByRole("button", { name: /^Undo/ }).click();
+  await axeBoth(page, "undo a sale");
+  await page.getByRole("button", { name: "Keep it" }).click();
+  expect(undone).toBe(0);
+  await old.getByRole("button", { name: /^Undo/ }).click();
+  await page.getByRole("button", { name: "Undo the sale", exact: true }).click();
+  await expect(page.getByText("No sale was recorded on this day.")).toBeVisible();
+  expect(undone).toBe(1);
+  expect(asked[0]).toBe("2026-10-05");
 });
 
 const purchases = {

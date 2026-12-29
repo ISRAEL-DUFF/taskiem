@@ -790,6 +790,9 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 			s.Logger.Warn("chat: naming a supplier on items", "tenant", c.tenant.ID, "err", err)
 		}
 		msg = c.t("wa.supplier.added", "name", whatsapp.SafeText(x.Name))
+		if x.Reached == "sms" && x.InvitedAt == nil {
+			msg = c.t("wa.supplier.not_told", "name", whatsapp.SafeText(x.Name))
+		}
 	case "stock_order":
 		x, second, err := s.chatSendOrder(ctx, c, pc.Purchase, 0, 1)
 		if err == nil && second {

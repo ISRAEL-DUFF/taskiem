@@ -323,6 +323,10 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
 
   bool get _mayEdit => _page.auth.can('table.edit');
 
+  /// What things sell for, and what shows, are for who manages the
+  /// storefront.
+  bool get _mayPrice => _mayEdit && _page.auth.can('storefront.manage');
+
   @override
   void initState() {
     super.initState();
@@ -375,6 +379,7 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
   void _askOnce(List<Product> all) {
     final name = _page.name?.trim().toLowerCase() ?? '';
     if (_asked || (_page.does != ProductsDo.price && _page.does != ProductsDo.count) || name.isEmpty) return;
+    if (_page.does == ProductsDo.price && !_mayPrice) return;
     _asked = true;
     final same = all.where((p) => p.name.toLowerCase() == name).toList();
     final like = same.isNotEmpty ? same : all.where((p) => p.name.toLowerCase().contains(name)).toList();
@@ -507,8 +512,8 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
         leading: photo,
         chevron: false,
         semanticsLabel: '${p.name}, $words',
-        onTap: _mayEdit ? () => unawaited(_toggle(p, !p.shown)) : null,
-        trailing: TkSwitch(label: 'Show ${p.name} on your page', on: p.shown, onChanged: _mayEdit ? (v) => unawaited(_toggle(p, v)) : null),
+        onTap: _mayPrice ? () => unawaited(_toggle(p, !p.shown)) : null,
+        trailing: TkSwitch(label: 'Show ${p.name} on your page', on: p.shown, onChanged: _mayPrice ? (v) => unawaited(_toggle(p, v)) : null),
       );
     }
     if (_page.does == ProductsDo.count) {
@@ -544,7 +549,7 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
       amountColor: p.priceKobo == null ? TkTheme.tokens(context).muted : null,
       amountSub: under,
       amountSubColor: under == 'Low' || under == 'Out' ? look.orange : null,
-      onTap: _page.does == ProductsDo.price ? (_mayEdit ? () => unawaited(_price(p)) : null) : () => unawaited(_open(p)),
+      onTap: _page.does == ProductsDo.price ? (_mayPrice ? () => unawaited(_price(p)) : null) : () => unawaited(_open(p)),
     );
   }
 

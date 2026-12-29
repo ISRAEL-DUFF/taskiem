@@ -817,6 +817,7 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableRead)).Get("/stock/sales", s.getSales)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales", s.recordSale)
 			r.With(s.need(PermTableRead)).Get("/stock/sales/{id}", s.getSale)
+			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/sales/{id}/undo", s.undoSale)
 			// Counts and shrinkage (stock_counts.go, K4).
 			r.With(s.need(PermTableRead)).Get("/stock/counts", s.listCounts)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/counts", s.recordCount)
@@ -841,6 +842,7 @@ func (s *Server) Handler() http.Handler {
 			// What a business buys, U1 (stock_purchases_u1.go): a line's
 			// treatment, the memory of a supplier's items, Things we have.
 			r.With(s.need(PermTableEdit), s.tenantWide).Patch("/stock/purchases/{id}/lines/{position}", s.setPurchaseLine)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/stock/purchases/{id}/lines/{position}/price", s.pricePurchaseLine)
 			r.With(s.need(PermTableRead)).Get("/stock/suppliers/{id}/items", s.listSupplierItems)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/stock/suppliers/{id}/items", s.putSupplierItem)
 			r.With(s.need(PermStorefrontManage), s.tenantWide).Delete("/stock/suppliers/{id}/items", s.deleteSupplierItem)

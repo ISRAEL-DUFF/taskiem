@@ -8455,7 +8455,7 @@ class TaskiemPurchaseOrder {
 }
 
 class PurchaseOrder {
-  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, this.deliveryKobo, required this.draftedBy, this.fulfilment, required this.id, this.invoicedAt, this.later, required this.lines, this.linkId, this.note, this.offer, required this.owedKobo, required this.paidKobo, this.pay, this.payWays, this.pickupPlace, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo, this.zone});
+  const PurchaseOrder({this.approvedBy, this.cancelAskedAt, this.cancelledAt, this.change, this.confirmedAt, this.confirmedHow, this.counter, this.counterAt, required this.createdAt, this.dealHistory, this.dealUntil, this.deliveredAt, this.deliveryKobo, required this.draftedBy, this.fulfilment, required this.id, this.invoicedAt, this.later, required this.lines, this.linkId, this.notTold, this.note, this.offer, this.onBill, required this.owedKobo, required this.paidKobo, this.pay, this.payWays, this.pickupPlace, this.receivedAt, required this.receivedKobo, required this.reference, this.sellerNote, this.sellerStatus, this.sentAt, this.short, this.shortAgreedAt, this.shortAt, required this.status, required this.supplier, required this.supplierId, required this.totalKobo, this.zone});
 
   final Object? approvedBy;
   /// We asked the linked supplier to cancel it after it accepted
@@ -8487,9 +8487,16 @@ class PurchaseOrder {
   final List<PurchaseLine> lines;
   /// Sent to a linked supplier, through this link (business links L2)
   final String? linkId;
+  /// Sent, but its supplier was told nothing: the text messages of the month
+  /// are used up. Gone once it is confirmed.
+  final bool? notTold;
   final String? note;
   /// Sent at our own prices (a deal, chat tools phase 7), not the supplier's
   final bool? offer;
+  /// A linked supplier's order that is paid on its bill (/v1/bills): it has one
+  /// that stands, or will. Recording a payment on the order is refused, and
+  /// while the bill stands owed_kobo is 0.
+  final bool? onBill;
   final int owedKobo;
   final int paidKobo;
   final OrderPay? pay;
@@ -8540,8 +8547,10 @@ class PurchaseOrder {
         later: j['later'] == null ? null : OrderLater.fromJson(j['later'] as Map<String, dynamic>),
         lines: (j['lines'] as List).map((e) => PurchaseLine.fromJson(e as Map<String, dynamic>)).toList(),
         linkId: j['link_id'] == null ? null : j['link_id'] as String,
+        notTold: j['not_told'] == null ? null : j['not_told'] as bool,
         note: j['note'] == null ? null : j['note'] as String,
         offer: j['offer'] == null ? null : j['offer'] as bool,
+        onBill: j['on_bill'] == null ? null : j['on_bill'] as bool,
         owedKobo: (j['owed_kobo'] as num).toInt(),
         paidKobo: (j['paid_kobo'] as num).toInt(),
         pay: j['pay'] == null ? null : OrderPay.fromJson(j['pay'] as Map<String, dynamic>),
@@ -8584,8 +8593,10 @@ class PurchaseOrder {
         'later': ?later?.toJson(),
         'lines': lines.map((e) => e.toJson()).toList(),
         'link_id': ?linkId,
+        'not_told': ?notTold,
         'note': ?note,
         'offer': ?offer,
+        'on_bill': ?onBill,
         'owed_kobo': owedKobo,
         'paid_kobo': paidKobo,
         'pay': ?pay?.toJson(),
@@ -13772,7 +13783,7 @@ class LinkChatItemsResponse {
 }
 
 class PriceItem {
-  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, required this.itemId, this.left, this.listPriceKobo, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
+  const PriceItem({required this.available, this.breaks, this.category, this.choices, this.description, this.hidden, required this.itemId, this.keptUntil, this.left, this.listPriceKobo, required this.minQuantity, required this.name, this.overridden, this.photo, required this.priceKobo, this.sizes, this.unit, this.variant, this.variantOf});
 
   final bool available;
   /// Lower prices from a quantity up (from 10 bags ₦39,500), quantity going
@@ -13785,8 +13796,14 @@ class PriceItem {
   final List<VariantChoice>? choices;
   /// The seller's words for it (its storefront description), for search
   final String? description;
+  /// Its product does not show on the seller's storefront, or is gone from its
+  /// catalogue, so no buyer is offered it (the seller's own view only)
+  final bool? hidden;
   /// The seller's own item
   final String itemId;
+  /// When this link's own price ends by itself (Keep this price for them), on
+  /// the seller's view of one link. Sent back as it is, it still ends then
+  final DateTime? keptUntil;
   /// On a storefront offered to a linked business, how many are left where the
   /// storefront counts them
   final int? left;
@@ -13816,7 +13833,9 @@ class PriceItem {
         category: j['category'] == null ? null : j['category'] as String,
         choices: j['choices'] == null ? null : (j['choices'] as List).map((e) => VariantChoice.fromJson(e as Map<String, dynamic>)).toList(),
         description: j['description'] == null ? null : j['description'] as String,
+        hidden: j['hidden'] == null ? null : j['hidden'] as bool,
         itemId: j['item_id'] as String,
+        keptUntil: j['kept_until'] == null ? null : DateTime.parse(j['kept_until'] as String),
         left: j['left'] == null ? null : (j['left'] as num).toInt(),
         listPriceKobo: j['list_price_kobo'] == null ? null : (j['list_price_kobo'] as num).toInt(),
         minQuantity: (j['min_quantity'] as num).toInt(),
@@ -13836,7 +13855,9 @@ class PriceItem {
         'category': ?category,
         'choices': ?choices?.map((e) => e.toJson()).toList(),
         'description': ?description,
+        'hidden': ?hidden,
         'item_id': itemId,
+        'kept_until': ?keptUntil?.toUtc().toIso8601String(),
         'left': ?left,
         'list_price_kobo': ?listPriceKobo,
         'min_quantity': minQuantity,
@@ -29229,7 +29250,7 @@ class MoneyTotals {
 }
 
 class GetMoneyEntryResponse {
-  const GetMoneyEntryResponse({this.askAgain, this.canLabel, required this.entry, this.explanations, this.payer, this.payerAccount, this.removable, required this.revealed});
+  const GetMoneyEntryResponse({this.askAgain, this.canLabel, required this.entry, this.explanations, this.payer, this.payerAccount, this.purchase, this.removable, required this.revealed});
 
   /// A statement line was said to be this money, or this line to be money of
   /// its own, and can be asked about again (POST
@@ -29246,6 +29267,9 @@ class GetMoneyEntryResponse {
   final String? payer;
   /// The account they paid from; masked unless revealed.
   final String? payerAccount;
+  /// The supplier's order this expense paid. Taking it out takes that whole
+  /// payment out, and the order owes it again.
+  final GetMoneyEntryResponsePurchase? purchase;
   /// Someone who manages money may take it out (POST
   /// /v1/money/entries/{id}/remove), for money a person added by mistake.
   final bool? removable;
@@ -29258,6 +29282,7 @@ class GetMoneyEntryResponse {
         explanations: j['explanations'] == null ? null : (j['explanations'] as List).map((e) => MoneyExplanation.fromJson(e as Map<String, dynamic>)).toList(),
         payer: j['payer'] == null ? null : j['payer'] as String,
         payerAccount: j['payer_account'] == null ? null : j['payer_account'] as String,
+        purchase: j['purchase'] == null ? null : GetMoneyEntryResponsePurchase.fromJson(j['purchase'] as Map<String, dynamic>),
         removable: j['removable'] == null ? null : j['removable'] as bool,
         revealed: j['revealed'] as bool,
       );
@@ -29269,6 +29294,7 @@ class GetMoneyEntryResponse {
         'explanations': ?explanations?.map((e) => e.toJson()).toList(),
         'payer': ?payer,
         'payer_account': ?payerAccount,
+        'purchase': ?purchase?.toJson(),
         'removable': ?removable,
         'revealed': revealed,
       };
@@ -29655,6 +29681,29 @@ class MoneyExplanationSentBack {
         'by_name': ?byName,
         'entry_id': ?entryId,
         'note': ?note,
+      };
+}
+
+/// The supplier's order this expense paid. Taking it out takes that whole
+/// payment out, and the order owes it again.
+class GetMoneyEntryResponsePurchase {
+  const GetMoneyEntryResponsePurchase({required this.amountKobo, required this.reference, required this.supplier});
+
+  /// All that payment came to, over every label it was shared among
+  final int amountKobo;
+  final String reference;
+  final String supplier;
+
+  factory GetMoneyEntryResponsePurchase.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponsePurchase(
+        amountKobo: (j['amount_kobo'] as num).toInt(),
+        reference: j['reference'] as String,
+        supplier: j['supplier'] as String,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'amount_kobo': amountKobo,
+        'reference': reference,
+        'supplier': supplier,
       };
 }
 

@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
+import { toast } from "../toast";
 import { useConfirm } from "./ConfirmSheet";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
@@ -341,14 +342,15 @@ export function MoneyTransaction() {
   const undoSale = async (c: { id: string; number: string; amount_kobo: number }) =>
     (await confirm({
       title: `Undo sale ${c.number}?`,
-      body: `${naira(c.amount_kobo)} no longer pays this sale. The money goes back to To match, and the sale waits for its money again.`,
+      body: `${naira(c.amount_kobo)} no longer pays this sale. The money goes back to To match, and the sale waits for its money again. A sale recorded by saying what this money was for is undone, and its stock comes back.`,
       ok: "Undo",
       cancel: "Keep it",
     })) &&
     undoing.run(async () => {
-      await post(`/v1/money/sales/${encodeURIComponent(c.id)}/undo`, {});
+      const r = await post<{ sale?: { undone_at?: string } }>(`/v1/money/sales/${encodeURIComponent(c.id)}/undo`, {});
+      toast(r?.sale?.undone_at ? `Sale ${c.number} is undone, and its stock is back` : `Sale ${c.number} waits for its money again`);
       one.reload();
-    }, `Sale ${c.number} waits for its money again`);
+    }, false);
   const go = useNavigate();
   const [again, setAgain] = useState(false);
   const [labelling, setLabelling] = useState(false);
@@ -358,8 +360,8 @@ export function MoneyTransaction() {
   const takeOut = async () =>
     m &&
     (await confirm({
-      title: `Take out ${naira(m.amount_kobo ?? 0)}?`,
-      body: "It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.",
+      title: `Take out ${naira(a?.purchase?.amount_kobo ?? m.amount_kobo ?? 0)}?`,
+      body: (a?.purchase ? `This paid ${a.purchase.supplier} for order ${a.purchase.reference}: the whole payment is taken out, and the order owes it again. ` : "") + "It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.",
       ok: "Take it out",
       cancel: "Keep it",
     })) &&

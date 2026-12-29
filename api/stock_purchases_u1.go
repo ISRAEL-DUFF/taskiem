@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -59,6 +60,27 @@ func (s *Server) setPurchaseLine(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"purchase": x})
+}
+
+// pricePurchaseLine is PUT /v1/stock/purchases/{id}/lines/{position}/price
+// {cost_kobo}: what one of a line costs, where the order went out with no
+// price for it (stock.PriceLineTx).
+func (s *Server) pricePurchaseLine(w http.ResponseWriter, r *http.Request) {
+	pos, err := strconv.Atoi(chi.URLParam(r, "position"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		CostKobo int64 `json:"cost_kobo"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.purchaseStep(w, r, "purchase.line_priced", func(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor string) (stock.Purchase, error) {
+		return stock.PriceLineTx(ctx, tx, tenant, id, pos, in.CostKobo, actor)
+	})
 }
 
 // listSupplierItems is GET /v1/stock/suppliers/{id}/items: what the

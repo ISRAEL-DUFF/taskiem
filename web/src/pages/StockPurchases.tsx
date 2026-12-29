@@ -4,7 +4,9 @@ import { ApiError, get, post, postOnce } from "../api";
 import { ErrorBox, Field, Items, Modal, Row, useAction, useLoad } from "../ui";
 import { toast } from "../toast";
 import { keyFor } from "../lib/things";
+import { onceKey } from "../lib/onceKey";
 import {
+  purchaseWrong,
   STATUS,
   payProblem,
   purchaseActions,
@@ -72,8 +74,14 @@ export function PurchasesCard({ onChanged }: { onChanged: () => void }) {
     pay?: PayHow,
   ) =>
     void act.run(
-      async () => (await post(`/v1/stock/purchases/${p.id}/${what}`, pay && { pay }), reload()),
-      done,
+      async () => {
+        const r = await post<{ purchase: Purchase }>(`/v1/stock/purchases/${p.id}/${what}`, pay && { pay });
+        reload();
+        // Not said as sent when the supplier was told nothing.
+        const wrong = what === "send" && r?.purchase?.not_told;
+        toast(wrong ? purchaseWrong({ ...r.purchase, lines: [] }) : done, wrong ? "error" : undefined);
+      },
+      false,
     );
   // No suppliers on this Taskiem (no text messages): no card.
   if (list.error instanceof ApiError && list.error.status === 503) return null;
@@ -532,7 +540,7 @@ function OrderByHandModal({
       try {
         out = await postOnce<{ purchase: Purchase }>(
           "/v1/stock/purchases",
-          `${key}-${JSON.stringify(body)}`,
+          onceKey(key, body),
           { supplier_id: supplier, lines: body },
         );
       } catch (e) {

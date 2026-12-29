@@ -114,6 +114,9 @@ void main() {
     expect(payProblem('4250'), isNull);
     expect(supplierProblem('Dayo', '0803', true), 'Enter a mobile number, like 0803 123 4567.');
     expect(supplierProblem('Dayo', '', false), isNull);
+    expect(supplierAdded('Dayo', {'reached': 'sms', 'invited_at': '2026-11-10T09:00:00Z'}), 'Dayo added; the link is on its way by SMS');
+    expect(supplierAdded('Dayo', {'reached': 'sms', 'invited_at': null}), startsWith('Dayo added, but the link was not sent:'));
+    expect(supplierAdded('Dayo', {'reached': 'whatsapp', 'invited_at': null}), isNot(contains('SMS')));
     expect(
       supplierSub({'phone': '0803', 'reached': 'link', 'open': 2}, 50000),
       '0803 · Linked on Taskiem: orders go straight to their business · 2 open orders · you owe ₦500',
@@ -920,6 +923,39 @@ void main() {
     expect(find.byType(PurchasePage), findsOneWidget);
     expect(find.textContaining('PO-0012'), findsWidgets);
     expect(find.text('Confirmed Wed 11 Nov, 10:00 · marked confirmed'), findsOneWidget);
+  });
+
+  test('what is wrong with an order to a supplier not on Taskiem', () {
+    final bare = _purchase(link: '', lines: [{..._line(0, 'Pepper'), 'cost_kobo': 0}]);
+    expect(sellerLine(bare), 'No price yet for Pepper, so nothing is owed for it. Set the price on the order.');
+    expect(sellerLine({..._purchase(link: ''), 'not_told': true}), 'Bayo Rice Mills was not told: your text messages for this month are used up. Call them with this order.');
+    expect(sellerLine({...bare, 'status': 'cancelled'}), '');
+    expect(unpriced({...bare, 'link_id': 'L1'}), isEmpty, reason: 'a supplier on Taskiem has their own prices');
+  });
+
+  testWidgets('an order sent whose supplier could not be told says so, never that it was sent', (t) async {
+    final draft = {..._purchase(link: '', status: 'drafted'), 'sent_at': null};
+    await open(t, (c) => SuppliesPage(auth: c.auth, items: const []), list: [draft],
+        answer: (req) => http.Response(jsonEncode({'purchase': {...draft, 'status': 'sent', 'not_told': true}}), 200, headers: {'content-type': 'application/json'}));
+    await t.tap(find.bySemanticsLabel('Approve and send PO-0012'));
+    await settle(t);
+    expect(find.textContaining('Bayo Rice Mills was not told'), findsOneWidget);
+    expect(find.textContaining('sent to Bayo'), findsNothing);
+    await t.pump(const Duration(seconds: 12));
+  });
+
+  testWidgets('an item ordered with no cost price: its price set', (t) async {
+    final bare = _purchase(link: '', lines: [{..._line(0, 'Pepper', quantity: 4, received: 4), 'cost_kobo': 0}, _line(1, 'Rice 50kg')]);
+    final sent = await open(t, (c) => PurchasePage(auth: c.auth, id: 'P1', backLabel: 'Back'), purchase: bare);
+    expect(find.text('No price'), findsOneWidget);
+    await sheetLooks(t, 'purchase-no-price');
+    await tapOn(t, find.bySemanticsLabel('Set the price of Pepper'));
+    await t.enterText(find.descendant(of: find.byType(TkSheet), matching: find.byType(EditableText)), '5000');
+    await t.pumpAndSettle();
+    await sheetLooks(t, 'purchase-set-price');
+    await tapOn(t, find.bySemanticsLabel('Set the price').last);
+    expect(sent.last, 'PUT /v1/stock/purchases/P1/lines/0/price {"cost_kobo":500000}');
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('M8 fixes 2: Supplies read again on return from an order', (t) async {

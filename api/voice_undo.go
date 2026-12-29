@@ -198,8 +198,12 @@ func voiceEntryUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, co
 	return !others, err
 }
 
-// voiceUndoTx undoes the record a command made, in tx.
-func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID, by string) error {
+// saidByMistake is why a record a voice command made was undone.
+const saidByMistake = "Undone: said by voice by mistake"
+
+// voiceUndoTx undoes the record a command made, or a sale however it was
+// recorded, in tx; why is kept with it.
+func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID, by, why string) error {
 	can, err := s.voiceCanUndoTx(ctx, tx, tenant, kind, id)
 	if err != nil {
 		return err
@@ -207,7 +211,6 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 	if !can {
 		return fmt.Errorf("%w: it was paid, matched, sent, counted or changed since; change it where it is kept", errConflict)
 	}
-	const why = "Undone: said by voice by mistake"
 	switch kind {
 	case "sale":
 		x, err := stock.UndoSaleTx(ctx, tx, tenant, id, by, s.moneyLog())
@@ -343,7 +346,7 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 		if !p.Can(voiceUndoPerm[*kind]) {
 			return fmt.Errorf("%w: undoing this needs %s", errForbidden, voiceUndoPerm[*kind])
 		}
-		if err := voiceUndoErr(s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor())); err != nil {
+		if err := voiceUndoErr(s.voiceUndoTx(r.Context(), tx, p.TenantID, *kind, *made, p.Actor(), saidByMistake)); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(r.Context(), `UPDATE voice_commands SET state = 'undone', sorted_by = $3, sorted_at = now(), updated_at = now()

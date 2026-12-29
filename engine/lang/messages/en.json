@@ -5600,9 +5600,9 @@
       "context": "Own number: the person is not in that organisation"
     },
     "wa.undo.how": {
-      "text": "I can't undo by typing. Open the record and undo or change it there: sales in Stock, money in Money, debts in Customers. For something you said by voice, open your voice list and tap Undo.",
+      "text": "I can't undo by typing. Open it and undo it there: a sale in Stock, with Undo this sale; money in Money, with Take it out; a debt in Customers. For something you said by voice, open your voice list and tap Undo.",
       "reviewed": true,
-      "context": "Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
+      "context": "Typed \"undo that\": where to undo. Stock, Money, Customers, Undo this sale, Take it out and Undo are page and button names"
     },
     "wa.not_understood": {
       "text": "Sorry, I did not understand that.",
@@ -7139,6 +7139,16 @@
       "reviewed": true,
       "context": "A sale whose money was found at once"
     },
+    "wa.sale.paid_over": {
+      "text": "Not recorded: {paid} is more than the {amount} for {items}. If {name} paid for it all, send the sale with *{amount} cash* or *{amount} transfer* at the end. What they pay toward an older debt goes in apart: *{name} paid 5,000 cash*.",
+      "reviewed": true,
+      "context": "a sale on credit, said to have been paid more than it came to"
+    },
+    "wa.sale.which_day": {
+      "text": "Which day was it? “{day}” is not one day. Send the sale with *yesterday* or *on Monday*, or with no day for today.",
+      "reviewed": true,
+      "context": "a sale typed with a time past that names no one day"
+    },
     "wa.sale.credit_owes": {
       "text": "{name} will owe {total} in all.",
       "reviewed": true,
@@ -7284,6 +7294,11 @@
       "reviewed": true,
       "context": "A supplier added"
     },
+    "wa.supplier.not_told": {
+      "text": "Added {name}, but the link was *not sent* to them: your text messages for this month are used up. On the Suppliers page, press Send the link again once you have more.",
+      "reviewed": true,
+      "context": "A supplier added, whose text message with the link could not go"
+    },
     "wa.suppliers.none": {
       "text": "No suppliers yet. Send *add supplier Dangote Depot 0803 123 4567 for rice, indomie*.",
       "reviewed": true,
@@ -7318,6 +7333,11 @@
       "text": "Order {reference} from *{supplier}*: {items}, {total}. Send it to them?",
       "reviewed": true,
       "context": "Confirming a drafted purchase order before it is sent"
+    },
+    "wa.order.not_told": {
+      "text": "{reference} is approved, but {supplier} was *not told*: your text messages for this month are used up. Call them with it, then send *confirmed {reference}*.",
+      "reviewed": true,
+      "context": "A purchase order sent, whose text message to the supplier could not go"
     },
     "wa.order.sent": {
       "text": "Sent {reference} to {supplier}. You are told when they confirm.",

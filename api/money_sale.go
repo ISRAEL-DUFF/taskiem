@@ -171,7 +171,8 @@ func (s *Server) takeWaitingSale(w http.ResponseWriter, r *http.Request, entry, 
 // money matched to a counter sale, by itself or by a person, was not that
 // sale's. The sale waits for its money again, the money goes back to To
 // match, and it is not taken for that sale by itself again; the stock does
-// not move. 409 not_matched when no money is matched to it (undone
+// not move, except of a sale recorded by saying what that money was for: it
+// is undone with it, and its stock comes back. 409 not_matched when no money is matched to it (undone
 // already). Audited (stock.sale_unmatched).
 func (s *Server) undoSaleMatch(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
@@ -199,7 +200,11 @@ func (s *Server) undoSaleMatch(w http.ResponseWriter, r *http.Request) {
 	if s.saleFromMoneyRefused(w, r, err) {
 		return
 	}
-	s.diaryChange(r.Context(), p, "Took back the money matched to sale "+sale.Reference+": it waits for its money again")
+	line := "Took back the money matched to sale " + sale.Reference + ": it waits for its money again"
+	if sale.UndoneAt != nil {
+		line = "Undid sale " + sale.Reference + ", said of money that was not for it: its stock is back"
+	}
+	s.diaryChange(r.Context(), p, line)
 	writeJSON(w, http.StatusOK, map[string]any{"sale": sale, "entry_id": entry})
 }
 

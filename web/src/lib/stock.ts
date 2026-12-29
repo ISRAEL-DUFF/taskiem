@@ -344,6 +344,13 @@ export interface SalesDay {
   by_voice?: Record<string, string>;
 }
 
+/** The question before a sale is undone, and what undoing it does. */
+export const UNDO_SALE_BODY =
+  "For a sale recorded by mistake. What was sold goes back into your stock, and the money for it stops counting: cash comes out, and a debt made for it is taken off. The sale stays in your records, marked undone. This cannot be reversed, but you can record the right sale after.";
+
+export const undoSalePath = (id: string) =>
+  `/v1/stock/sales/${encodeURIComponent(id)}/undo`;
+
 /** How a sale was paid, as a word. */
 export const PAID_HOW: Record<PaidHow, string> = {
   cash: "Cash",

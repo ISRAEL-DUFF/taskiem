@@ -1523,7 +1523,7 @@ func (s *Server) voiceUnmakeTx(r *http.Request, tx pgx.Tx, j *voiceJob, reread b
 		if !p.Can(voiceUndoPerm[j.madeKind]) {
 			return fmt.Errorf("%w: what it made is undone first, which needs %s", errForbidden, voiceUndoPerm[j.madeKind])
 		}
-		if err := voiceUndoErr(s.voiceUndoTx(ctx, tx, j.tenant, j.madeKind, *j.madeID, p.Actor())); err != nil {
+		if err := voiceUndoErr(s.voiceUndoTx(ctx, tx, j.tenant, j.madeKind, *j.madeID, p.Actor(), saidByMistake)); err != nil {
 			return err
 		}
 	default:

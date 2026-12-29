@@ -79,6 +79,8 @@ void main() {
           switch ('${req.method} ${req.url.path}') {
             case 'GET /v1/stock/sales/s1':
               return http.Response(jsonEncode(_sale), 200, headers: _json);
+            case 'POST /v1/stock/sales/s1/undo':
+              return http.Response(jsonEncode({'sale': _sale['sale'] ?? _sale}), 200, headers: _json);
             case 'POST /v1/chat-diary':
               return http.Response(
                 jsonEncode({
@@ -167,6 +169,25 @@ void main() {
     expect(find.byType(SalePage), findsOneWidget);
     expect(find.text('₦144,000'), findsWidgets);
     expect(a.calls.where((c) => c.url.path == '/v1/stock/sales/s1'), hasLength(1));
+  });
+
+  testWidgets('a sale recorded by mistake: undone after a yes, never without one', (t) async {
+    final a = api();
+    await pump(t, a.auth);
+    await t.tap(find.text('See the sale'));
+    await settle(t);
+    await looks(t, 'sale-page-undo');
+    Iterable<http.Request> undone() => a.calls.where((c) => c.url.path == '/v1/stock/sales/s1/undo');
+    await t.ensureVisible(find.text('Recorded by mistake? Undo this sale'));
+    await t.tap(find.text('Recorded by mistake? Undo this sale'));
+    await settle(t);
+    expect(find.textContaining('goes back into your stock'), findsOneWidget);
+    expect(undone(), isEmpty);
+    await t.tap(find.text('Undo the sale'));
+    await settle(t);
+    expect(undone(), hasLength(1));
+    expect(find.text('Sale undone, and its items are back in stock'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('Send receipt shares the link; shared, the chat says so', (t) async {

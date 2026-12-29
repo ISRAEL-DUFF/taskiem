@@ -375,6 +375,8 @@ func (c *chat) paidWhen(x stock.Purchase) string {
 func (c *chat) orderSentWords(x stock.Purchase) string {
 	args := []string{"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier), "when", c.paidWhen(x)}
 	switch {
+	case x.NotTold:
+		return c.t("wa.order.not_told", args...)
 	case x.LinkID == nil:
 		return c.t("wa.order.sent", args...)
 	case c.paidWhen(x) != "":
@@ -400,6 +402,10 @@ func (s *Server) sendDrafted(ctx context.Context, c *chat, ids []uuid.UUID) (str
 			return "", err
 		case second:
 			waiting = append(waiting, x.Reference)
+			continue
+		}
+		if x.NotTold {
+			not = append(not, c.orderSentWords(x))
 			continue
 		}
 		line := c.t("wa.mention.sent_one", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier))

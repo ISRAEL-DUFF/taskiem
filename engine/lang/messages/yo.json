@@ -4862,7 +4862,7 @@
       "reviewed": false
     },
     "wa.undo.how": {
-      "text": "Mi ò lè yí i padà nípa títẹ̀. Ṣí àkọsílẹ̀ náà kí o sì yí i padà níbẹ̀: títà wà ní Stock, owó wà ní Money, gbèsè wà ní Customers. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o sì tẹ Undo.",
+      "text": "Mi ò lè yí i padà nípa títẹ̀. Ṣí i kí o sì yí i padà níbẹ̀: títà ní Stock, pẹ̀lú Undo this sale; owó ní Money, pẹ̀lú Take it out; gbèsè ní Customers. Fún ohun tí o fi ohùn sọ, ṣí àkójọ ohùn rẹ kí o sì tẹ Undo.",
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
@@ -6124,6 +6124,16 @@
       "text": "A ti so ó pọ̀ mọ́ owó tó wọlé.",
       "reviewed": false
     },
+    "wa.sale.paid_over": {
+      "text": "A kò kọ ọ́ sílẹ̀: {paid} ju {amount} fún {items} lọ. Bí {name} bá ti san gbogbo rẹ̀, fi títà náà ránṣẹ́ pẹ̀lú *{amount} cash* tàbí *{amount} transfer* ní ìparí. Ohun tí wọ́n san fún gbèsè àtijọ́, fi ránṣẹ́ lọ́tọ̀: *{name} paid 5,000 cash*.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale on credit, said to have been paid more than it came to"
+    },
+    "wa.sale.which_day": {
+      "text": "Ọjọ́ wo ni? “{day}” kì í ṣe ọjọ́ kan ṣoṣo. Fi títà náà ránṣẹ́ pẹ̀lú *yesterday* tàbí *on Monday*, tàbí láìsí ọjọ́ bó bá jẹ́ òní.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: a sale typed with a time past that names no one day"
+    },
     "wa.sale.credit_owes": {
       "text": "{name} yóò jẹ {total} lápapọ̀.",
       "reviewed": false
@@ -6243,6 +6253,11 @@
       "text": "A ti fi {name} kún un. Fi *order from {name}* ránṣẹ́ nígbà tí ọjà wọn bá kéré.",
       "reviewed": false
     },
+    "wa.supplier.not_told": {
+      "text": "A ti fi {name} kún un, ṣùgbọ́n ìjápọ̀ náà *kò lọ* sọ́dọ̀ wọn: àwọn ọ̀rọ̀ ìfiránṣẹ́ SMS rẹ fún oṣù yìí ti tán. Ní ojú ìwé Suppliers, tẹ Send the link again nígbà tí o bá ní sí i.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A supplier added, whose text message with the link could not go"
+    },
     "wa.suppliers.none": {
       "text": "Kò sí olùpèsè síbẹ̀. Fi *add supplier Dangote Depot 0803 123 4567 for rice, indomie* ránṣẹ́.",
       "reviewed": false
@@ -6270,6 +6285,11 @@
     "wa.order.confirm": {
       "text": "Àṣẹ {reference} láti ọ̀dọ̀ *{supplier}*: {items}, {total}. Ṣé kí a fi ránṣẹ́ sí wọn?",
       "reviewed": false
+    },
+    "wa.order.not_told": {
+      "text": "A ti fọwọ́ sí {reference}, ṣùgbọ́n a *kò sọ fún* {supplier}: àwọn ọ̀rọ̀ ìfiránṣẹ́ SMS rẹ fún oṣù yìí ti tán. Pè wọ́n nípa rẹ̀, lẹ́yìn náà fi *confirmed {reference}* ránṣẹ́.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A purchase order sent, whose text message to the supplier could not go"
     },
     "wa.order.sent": {
       "text": "A ti fi {reference} ránṣẹ́ sí {supplier}. A ó sọ fún ọ nígbà tí wọn bá fìdí rẹ̀ múlẹ̀.",

@@ -32,6 +32,7 @@ import { serviceRow } from "../lib/bookings";
 import type { Service, ServiceColumns } from "../lib/bookings";
 import { DELIVERY_STEPS, ORDER_STEPS } from "../lib/cardframe";
 import {
+  HIDDEN_WORDS,
   itemsWithPrice,
   listFor,
   listLabel,
@@ -125,22 +126,28 @@ function Stepper({
   );
 }
 
+/** Said where a price cannot be changed by who looks at it. */
+const PRICES_WORDS = "An owner or an admin changes what things sell for.";
+
 function Money({
   label,
   value,
   onChange,
   hint,
+  off,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   hint?: string;
+  off?: boolean;
 }) {
   return (
     <KitField label={label} hint={hint}>
       <span className="tk-money">
         <span aria-hidden="true">₦</span>
         <input
+          disabled={off}
           inputMode="decimal"
           value={value}
           aria-label={`${label} in naira`}
@@ -528,7 +535,13 @@ export function ProductForm({
           )}
         </>
       ) : (
-        <Money label="Price" value={price} onChange={setPrice} />
+        <Money
+          label="Price"
+          value={price}
+          onChange={setPrice}
+          off={!trade}
+          hint={trade ? undefined : PRICES_WORDS}
+        />
       )}
       {hasSizes(item) ? null : (
         <div className="tk-form-row">
@@ -566,15 +579,19 @@ export function ProductForm({
           </Link>
         </div>
       )}
-      <Switch
-        label="Show on your storefront"
-        hint="And on price lists you share"
-        on={shown}
-        onChange={setShown}
-      />
-      {/* Its choices to pick when ordering (shopping plan P7), after what it
-          costs and whether it shows, as the app has them. */}
-      <OptionsEditor kit value={options} onChange={setOptions} />
+      {trade && (
+        <>
+          <Switch
+            label="Show on your storefront"
+            hint="And on price lists you share"
+            on={shown}
+            onChange={setShown}
+          />
+          {/* Its choices to pick when ordering (shopping plan P7), after what
+              it costs and whether it shows, as the app has them. */}
+          <OptionsEditor kit value={options} onChange={setOptions} />
+        </>
+      )}
       {optionsWrong && <p className="error-text">{optionsWrong}</p>}
       {chosen && (
         <p className="tk-share-note">
@@ -1154,6 +1171,8 @@ export function PriceListForm({
         price_kobo: to,
         min_quantity: it.min_quantity,
         available: it.available,
+        // Lower prices for more stay as they are: set on the list's page.
+        breaks: it.breaks ?? [],
         ...ownSizePrices(it),
       };
     });
@@ -1173,6 +1192,7 @@ export function PriceListForm({
         <Money
           key={it.item_id}
           label={`${it.name}${it.unit ? `, a ${it.unit}` : ""}`}
+          hint={it.hidden ? HIDDEN_WORDS : undefined}
           value={prices[i] ?? ""}
           onChange={(v) =>
             setPrices((cur) => cur.map((p, j) => (j === i ? v : p)))

@@ -1200,6 +1200,19 @@ func (s *Server) patchStockItem(w http.ResponseWriter, r *http.Request) {
 			in.Options = nil // none to clear
 		}
 	}
+	// What it sells for, and whether it shows, are for who manages the
+	// storefront, as in chat: staff who count stock change the rest.
+	if !p.Can(PermStorefrontManage) && (in.PriceKobo != nil && (before.PriceKobo == nil || *before.PriceKobo != *in.PriceKobo) ||
+		in.Available != nil && *in.Available != before.Available || in.Options != nil) {
+		s.fail(w, r, errPricesNotYours)
+		return
+	}
+	// Added with no price, it was not shown: with one it is, as adding it
+	// said ("It shows on your page once it has a price").
+	if firstPrice(before.PriceKobo, in.PriceKobo) && !before.Available && in.Available == nil && sh.cols().Available != "" {
+		on := true
+		in.Available = &on
+	}
 	m := sh.cols()
 	// A product's own columns go to its catalogue row; what is counted
 	// (unit, cost, levels, supplier), and a material's name and category,

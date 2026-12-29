@@ -173,6 +173,15 @@ func TestChatTrade(t *testing.T) {
 	if cs := cards(buyer, link, "bill"); len(cs) == 0 || cs[len(cs)-1]["reference"] != number {
 		t.Fatalf("step 4, the buyer's bill card: %v", cs)
 	}
+	// The order is paid on that bill, and nowhere else: a payment recorded
+	// on the order too would count the money twice.
+	if p := buyer.must(200, "GET", "/v1/stock/purchases/"+po["id"].(string), nil)["purchase"].(map[string]any); p["on_bill"] != true || p["owed_kobo"] != float64(0) {
+		t.Fatalf("step 4, the order is on its bill: %v", p)
+	}
+	if got := buyer.must(400, "POST", "/v1/stock/purchases/"+po["id"].(string)+"/pay", map[string]any{"amount_kobo": 23400000, "paid_how": "transfer"},
+		"Idempotency-Key", "twice"); !strings.Contains(got["error"].(string), "on that bill in Money, Bills") {
+		t.Fatalf("step 4, paid on the order too: %v", got)
+	}
 	if err := db.InTenantTx(ctx, w.env.DB.App, []uuid.UUID{uuid.MustParse(sellerID)}, func(tx pgx.Tx) error {
 		_, _, err := w.srv.Invoices.RecordPayment(ctx, tx, uuid.MustParse(sellerID), number,
 			invoicing.PaymentIn{AmountKobo: 23400000, PaymentID: "checkout-1", How: "exact", By: "provider"})

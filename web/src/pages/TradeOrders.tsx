@@ -44,7 +44,9 @@ import {
   linesWords,
   sizeParents,
   STATUS,
+  unpriced,
   type Purchase,
+  type PurchaseLine,
   type PurchaseDeliverTo,
 } from "../lib/purchases";
 import type { LinksView } from "../lib/links";
@@ -1238,7 +1240,11 @@ export function PurchasePage() {
                     </td>
                     <td data-label="Ordered">{quantity(l.quantity, l.unit)}</td>
                     <td className="sf-price" data-label="Price each">
-                      {naira(l.cost_kobo)}
+                      {can("storefront.manage") && unpriced(p).includes(l) ? (
+                        <SetPrice p={p} line={l} onDone={reload} />
+                      ) : (
+                        naira(l.cost_kobo)
+                      )}
                     </td>
                     {p.delivered_at && (
                       <td data-label="Delivered">{l.delivered ?? 0}</td>
@@ -1392,6 +1398,49 @@ function ConfirmProposed({ p, onDone, onPay }: { p: Purchase; onDone: () => void
 /** How each line of an order is treated when it comes: those not yet
  * confirmed asked, the others changed for this order (or remembered), each
  * locked once something on it came. */
+/** What one of a line costs, where it was ordered with no cost price. */
+function SetPrice({ p, line, onDone }: { p: Purchase; line: PurchaseLine; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [price, setPrice] = useState("");
+  const act = useAction();
+  const kobo = toKobo(price);
+  return (
+    <>
+      <button type="button" className="small" onClick={() => setOpen(true)}>
+        Set the price<span className="sr-only"> of {line.item}</span>
+      </button>
+      {open && (
+        <Modal title={`What does ${line.item} cost?`} onClose={() => setOpen(false)}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act
+                .run(() => put(`/v1/stock/purchases/${encodeURIComponent(p.id)}/lines/${line.position ?? p.lines.indexOf(line)}/price`, { cost_kobo: kobo }), "Price set")
+                .then((ok) => ok && (setOpen(false), onDone()));
+            }}
+          >
+            <p className="hint">
+              It was ordered with no cost price. What you owe {p.supplier} follows it: {quantity(line.quantity, line.unit)} ordered, {line.received} received.
+            </p>
+            <Field label="Price of one (₦)">
+              <input value={price} inputMode="decimal" placeholder="8500" autoFocus onChange={(e) => setPrice(e.target.value)} />
+            </Field>
+            <ErrorBox error={act.error} />
+            <div className="toolbar">
+              <button type="submit" className="primary" disabled={act.busy || !kobo}>
+                Set the price
+              </button>
+              <button type="button" onClick={() => setOpen(false)}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
+  );
+}
+
 function LinesTreatCard({ p, onDone }: { p: Purchase; onDone: () => void }) {
   const treat = useSheetTreat();
   const act = useAction();

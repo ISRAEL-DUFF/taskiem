@@ -8,6 +8,9 @@ import {
   purchaseActions,
   purchaseItems,
   purchaseSub,
+  purchaseWrong,
+  supplierAdded,
+  unpriced,
   receiveForm,
   receiveProblem,
   receiveRequest,
@@ -200,5 +203,27 @@ describe("lines in words", () => {
         { item_id: "i2", item: "Indomie – Onion", quantity: 3, unit: "carton" },
       ]),
     ).toBe("5 cartons Indomie – Chicken, 3 cartons Indomie – Onion");
+  });
+});
+
+describe("what is wrong with an order to a supplier not on Taskiem", () => {
+  const bare = { ...po, lines: [{ ...po.lines[0]!, cost_kobo: 0 }, po.lines[1]!] };
+  it("says what has no price, so nothing is owed for it", () => {
+    expect(purchaseWrong(po)).toBe("");
+    expect(purchaseWrong(bare)).toBe("No price yet for Indomie, so nothing is owed for it. Set the price on the order.");
+    expect(unpriced(bare).map((l) => l.item)).toEqual(["Indomie"]);
+    expect(unpriced({ ...bare, status: "cancelled" })).toEqual([]);
+    expect(unpriced({ ...bare, link_id: "l1" })).toEqual([]);
+  });
+  it("says when they were told nothing", () => {
+    expect(purchaseWrong({ ...po, not_told: true })).toBe("Dangote Depot was not told: your text messages for this month are used up. Call them with this order.");
+  });
+});
+
+describe("a supplier added", () => {
+  it("says whether the link went to them", () => {
+    expect(supplierAdded("Dayo", { reached: "sms", invited_at: "2026-11-10T09:00:00Z" })).toBe("Dayo added; the link is on its way by SMS");
+    expect(supplierAdded("Dayo", { reached: "sms", invited_at: null })).toMatch(/^Dayo added, but the link was not sent:/);
+    expect(supplierAdded("Dayo", { reached: "whatsapp", invited_at: null })).not.toMatch(/SMS/);
   });
 });

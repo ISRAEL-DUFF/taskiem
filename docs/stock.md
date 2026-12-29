@@ -71,10 +71,10 @@ A **supplier** is a person or business outside yours ([decision 0039](decisions/
 A **purchase order** is a supplier, lines (an item, how many, the price of one: the item's last cost price when drafted) and a total. It is:
 
 1. **Drafted**, by hand or from the low list: **Order what is low** (`order from Dangote` in chat, `draft_purchase` in a workflow) drafts one order per supplier for the low items naming them and on no open order, each for how many to order (up to its order-up-to level, else twice its reorder level). A low item whose supplier Taskiem does not know is named, not guessed.
-2. **Approved and sent** in one step. Above the business's limit (**Suppliers > Approving orders**), the person who drafted it may not send it, nor may a workflow: another owner or admin does. Sent, it goes to the supplier on the chat app they tapped in on, with **Confirm** and **Change**; outside WhatsApp's 24-hour window as the update template, which says to reply CONFIRM or CHANGE. A supplier not yet tapped in gets it by SMS with the link.
+2. **Approved and sent** in one step. Above the business's limit (**Suppliers > Approving orders**), the person who drafted it may not send it, nor may a workflow: another owner or admin does. Sent, it goes to the supplier on the chat app they tapped in on, with **Confirm** and **Change**; outside WhatsApp's 24-hour window as the update template, which says to reply CONFIRM or CHANGE. A supplier not yet tapped in gets it by SMS with the link; when no SMS can go (the month's are used up), the order says the supplier was not told (`not_told`).
 3. **Confirmed** by the supplier's tap or word (CONFIRM), which works from their own number only, or marked confirmed by the owner when they answered by phone. **Change** asks them to send `change P-7QX4KD` and what they can supply instead; it is kept on the order and the owners are told. Their words find their order across businesses through a definer function that answers only orders they may still answer.
 4. **Received**, in part or in full (**Goods came in**, `received 10 bags of rice` in chat, `receive` with `purchase` in a workflow): a `received` movement per item naming the order, the item's cost price set to the order's, and the value received owed to the supplier until paid. Once every line has come, the order is received.
-5. **Paid**, in cash or by transfer (**Record a payment**, `paid Dangote 425,000 transfer`): an `expense` in the [money log](money-log.md) with the supplier as its vendor and the order in its description. What is received and not yet paid is owed to the supplier, shown on **Suppliers** and in chat (`suppliers`).
+5. **Paid**, in cash or by transfer (**Record a payment**, `paid Dangote 425,000 transfer`): an `expense` in the [money log](money-log.md) with the supplier as its vendor and the order in its description. What is received and not yet paid is owed to the supplier, shown on **Suppliers** and in chat (`suppliers`). A payment recorded by mistake is taken out from its page in **Transactions**, and the order owes it again. An order billed on Taskiem is paid by its bill, never here.
 
 An order takes no more than it ordered. Goods received beyond what is still to come on a line are refused, with how many are still to come: record that many on the order, and the rest as goods received on their own (`add 2 bags of rice`). A payment beyond what is left of the order's total is refused, with what is left. Neither is recorded in part. (A linked supplier's delivery is counted by **All came** and **Not all came**, as below.)
 
@@ -149,7 +149,7 @@ Items are found as `price` finds them: the exact name, else the one the words st
 | `PUT`/`DELETE /v1/stock/products/{id}/counted-by` | What a product is counted by (`stock_item_id`, `uses`), or none |
 | `POST /v1/stock/setup` | Keep my stock (`storefront.manage` and `table.edit`) |
 | `POST /v1/stock/items` | Something to count and how many there are, with an `Idempotency-Key`: a product counted by a new stock item, or with `material: true` a material; 409 `item_exists` with its id |
-| `PATCH /v1/stock/items/{id}` | An item's name, prices, unit, levels or supplier; its stock changes by movements only |
+| `PATCH /v1/stock/items/{id}` | An item's name, prices, unit, levels or supplier; its stock changes by movements only. What it sells for, whether it shows and its choices need `storefront.manage` too |
 | `GET /v1/stock/movements` | Movements, the latest to land first, by `item`, `reason`, `since`, `until` |
 | `POST /v1/stock/movements` | Goods received, an adjustment or a count, with an `Idempotency-Key`; 202 while it has not reached the table |
 | `POST /v1/stock/sales` | A sale, with an `Idempotency-Key`: `lines` (`item_id`, `quantity`, `price_kobo`), `amount_kobo`, `paid_how`, `note`; `entry_id` gives a terminal's sale its items (409 when that money counts for something already) |
@@ -160,7 +160,9 @@ Items are found as `price` finds them: the exact name, else the one the words st
 | `GET`/`POST /v1/stock/purchases`, `POST /v1/stock/purchases/low` | Orders, drafted by hand or for what is low, with an `Idempotency-Key` |
 | `GET /v1/stock/purchases/{id}` | One order, with a linked supplier's side of it |
 | `POST /v1/stock/purchases/{id}/send`, `/confirm`, `/cancel`, `/receive`, `/pay` | An order's steps; `receive` and `pay` take an `Idempotency-Key` |
+| `PUT /v1/stock/purchases/{id}/lines/{position}/price` | What one costs, on a line ordered with no price (`storefront.manage`; a supplier not on Taskiem) |
 | `PUT /v1/stock/suppliers/{id}/link`; `POST /v1/stock/purchases/{id}/accept-change`, `/all-came`, `/not-all-came` | A linked supplier, and an order's steps with it ([business links](spec/business-links.md) §16.3) |
+| `POST /v1/stock/sales/{id}/undo` | A sale recorded by mistake, however it was recorded: its items back in stock, its cash out of the money log, its debt voided; 409 says why one cannot be (its money is matched, or an item was counted since). A sale on credit needs `invoice.manage` too |
 | `GET /v1/stock/sales?day=2026-10-29` | A day's sales (today in Lagos by default), added up by how paid, the top items, how many wait, and the terminal's sales with no items |
 
 ## In workflows: `stock@1`

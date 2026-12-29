@@ -81,9 +81,26 @@ void openSuppliers(BuildContext context, Auth auth) => _push(context, SuppliersP
   _ => (label: s, tone: CardTone.plain),
 };
 
+/// purchases.ts unpriced: the lines ordered with no cost price, whose price
+/// can be said: at ₦0, nothing would be owed for what comes.
+List<Map<String, dynamic>> unpriced(Map<String, dynamic> p) =>
+    _str(p['link_id']).isNotEmpty || p['status'] == 'cancelled' ? const [] : _maps(p['lines']).where((l) => l['cost_kobo'] == 0).toList();
+
+/// purchases.ts purchaseWrong: a supplier not on Taskiem was told nothing,
+/// or something ordered has no price; '' when nothing is wrong.
+String purchaseWrong(Map<String, dynamic> p) {
+  if (_str(p['link_id']).isNotEmpty) return '';
+  final none = [for (final l in unpriced(p)) _str(l['item'])];
+  return [
+    if (p['not_told'] == true) '${p['supplier']} was not told: your text messages for this month are used up. Call them with this order.',
+    if (none.isNotEmpty)
+      'No price yet for ${none.length > 2 ? '${none.length} items' : none.join(' and ')}, so nothing is owed for ${none.length > 1 ? 'them' : 'it'}. Set the price on the order.',
+  ].join(' ');
+}
+
 /// tradeorders.ts sellerLine: the seller's side, in words.
 String sellerLine(Map<String, dynamic> p) {
-  if (_str(p['link_id']).isEmpty) return '';
+  if (_str(p['link_id']).isEmpty) return purchaseWrong(p);
   final s = _str(p['supplier']);
   final cancel = _str(p['cancel_asked_at']).isNotEmpty;
   final now = DateTime.now();
@@ -125,7 +142,8 @@ bool linkedOrder(Map<String, dynamic> p) => _str(p['link_id']).isNotEmpty && _st
     confirm: s == 'sent' && !linked,
     receive: (s == 'sent' || s == 'confirmed' || s == 'part_received') && !linkedOrder(p),
     answerDelivery: answersDelivery(p),
-    pay: s != 'drafted' && s != 'cancelled',
+    // A linked supplier's order is paid on its bill, or when it was sent.
+    pay: s != 'drafted' && s != 'cancelled' && p['pay'] == null && p['on_bill'] != true,
     cancel: (s == 'drafted' || s == 'sent' || s == 'confirmed') && !(linked && (_str(p['cancel_asked_at']).isNotEmpty || p['seller_status'] == 'delivered')),
   );
 }
@@ -167,6 +185,14 @@ String? payProblem(String amount) {
   final k = feeKobo(amount);
   if (amount.trim().isEmpty || k == null || k <= 0) return 'Enter the amount paid, like 425000.';
   return null;
+}
+
+/// What is said when a supplier was added: whether the link went to them
+/// (web lib/purchases.ts supplierAdded).
+String supplierAdded(String name, Object? supplier) {
+  if (supplier is! Map || supplier['invited_at'] != null) return '$name added; the link is on its way by SMS';
+  if (supplier['reached'] != 'sms') return '$name added. They get your messages already, so your orders go there too.';
+  return '$name added, but the link was not sent: your text messages for this month are used up. Tap Send the link again once you have more.';
 }
 
 /// purchases.ts supplierProblem.
@@ -402,6 +428,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     final ref = _str(p['reference']);
     final lines = _maps(p['lines']);
     final change = _maps(p['change']);
+    final none = lines.where((l) => l['cost_kobo'] == 0 && unpriced(p).isNotEmpty).toList();
     final seller = sellerLine(p);
     final manage = _auth.can('storefront.manage');
     final receive = _auth.can('table.edit');
@@ -495,6 +522,9 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                       if (delivered && _int(l['delivered']) != _int(l['quantity'])) 'they delivered ${_int(l['delivered'])}',
                     ].join(' · ');
                     final goes = _choices.ready ? LineMark.words(_str(l['treatment']), lineLabel(l, _choices)) : '';
+                    if (manage && none.contains(l)) {
+                      return TkInWords(label: 'Set the price', semantics: 'Set the price of ${l['item']}', size: 15, flush: true, onTap: _busy ? null : () => unawaited(_setPrice(p, l)));
+                    }
                     if (came.isEmpty && goes.isEmpty) return null;
                     final all = _int(l['received']) == _int(l['quantity']) && (!delivered || _int(l['delivered']) == _int(l['quantity']));
                     return Text.rich(
@@ -507,7 +537,7 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
                       style: quiet,
                     );
                   }(),
-                  amount: naira(_int(l['quantity']) * _int(l['cost_kobo'])),
+                  amount: none.contains(l) ? 'No price' : naira(_int(l['quantity']) * _int(l['cost_kobo'])),
                 ),
               ?_delivery(p),
             ],
@@ -737,6 +767,14 @@ class _PurchasePageState extends State<_PurchasePageOpen> with Polling {
     if (await payOrder(context, auth: _auth, order: orderToPay(p)) && mounted) await _load();
   }
 
+  /// What one of a line costs, where it was ordered with no cost price.
+  Future<void> _setPrice(Map<String, dynamic> p, Map<String, dynamic> l) async {
+    final done = await showTkOpenSheet<bool>(context, (_) => _LinePriceSheet(auth: _auth, purchase: p, line: l));
+    if (done != true || !mounted) return;
+    showTkToast(context, 'Price set');
+    await _load();
+  }
+
   Future<void> _short(Map<String, dynamic> p) async {
     final done = await showNotAllCame(context, _auth, p);
     if (!done || !mounted) return;
@@ -860,6 +898,61 @@ class _CameSheetState extends State<_CameSheet> with TkSending {
             ],
           ),
         if (error != null || problem != null) TkWrong(error ?? problem!),
+      ],
+    );
+  }
+}
+
+/// TradeOrders.tsx SetPrice: what one of a line costs, said after it was
+/// ordered with no cost price. Pops true once set.
+class _LinePriceSheet extends StatefulWidget {
+  const _LinePriceSheet({required this.auth, required this.purchase, required this.line});
+  final Auth auth;
+  final Map<String, dynamic> purchase;
+  final Map<String, dynamic> line;
+
+  @override
+  State<_LinePriceSheet> createState() => _LinePriceSheetState();
+}
+
+class _LinePriceSheetState extends State<_LinePriceSheet> with TkSending {
+  late final _price = TextEditingController()..addListener(() => setState(() {}));
+
+  @override
+  void dispose() {
+    _price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.purchase, l = widget.line;
+    final kobo = feeKobo(_price.text) ?? 0;
+    return TkFormSheet(
+      title: 'What does ${l['item']} cost?',
+      crumb: _str(p['reference']),
+      fit: true,
+      action: busy ? 'Saving…' : 'Set the price',
+      onAction: busy || kobo <= 0
+          ? null
+          : () => sending(() async {
+              await widget.auth.transport.send('PUT', _purchasePath(_str(p['id']), '/lines/${_int(l['position'])}/price'), body: {'cost_kobo': kobo});
+              return true;
+            }),
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      children: [
+        TkSheetWords('It was ordered with no cost price. What you owe ${p['supplier']} follows it: ${_int(l['quantity'])} ordered, ${_int(l['received'])} received.'),
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'Price of one',
+              child: TkTextBox(controller: _price, money: true, prefix: '₦', figure: 31, hint: '0', autofocus: true),
+            ),
+          ],
+        ),
+        if (error != null) TkWrong(error!),
       ],
     );
   }
@@ -1112,8 +1205,15 @@ class _SuppliesPageState extends State<_SuppliesPageOpen> {
     await _reload();
   }
 
-  Future<void> _step(Map<String, dynamic> p, String what, String done, [Map<String, String> body = const {}]) =>
-      _run(() => _auth.transport.send('POST', _purchasePath(_str(p['id']), '/$what'), body: body), done);
+  Future<void> _step(Map<String, dynamic> p, String what, String done, [Map<String, String> body = const {}]) async {
+    var told = true;
+    await _run(() async {
+      final r = await _auth.transport.send('POST', _purchasePath(_str(p['id']), '/$what'), body: body);
+      told = !(what == 'send' && r is Map && r['purchase'] is Map && (r['purchase'] as Map)['not_told'] == true);
+    }, done);
+    // Not said as sent when the supplier was told nothing.
+    if (!told && mounted) showTkToast(context, purchaseWrong({'supplier': p['supplier'], 'not_told': true}), error: true);
+  }
 
   /// Approve and send: where the supplier lets us pay later, how first.
   Future<void> _send(Map<String, dynamic> p) async {
@@ -2029,8 +2129,8 @@ class _SupplierFormState extends State<_SupplierForm> with TkSending {
       await widget.auth.transport.send('PATCH', '/v1/stock/suppliers/${Uri.encodeComponent(_str(s['id']))}', body: {'name': name});
       return 'Saved';
     }
-    await widget.auth.transport.send('POST', '/v1/stock/suppliers', body: {'name': name, 'phone': _phone.text.trim(), 'items': _picked.toList()});
-    return '$name added; the link is on its way by SMS';
+    final v = await widget.auth.transport.send('POST', '/v1/stock/suppliers', body: {'name': name, 'phone': _phone.text.trim(), 'items': _picked.toList()});
+    return supplierAdded(name, v is Map ? v['supplier'] : null);
   });
 
   @override

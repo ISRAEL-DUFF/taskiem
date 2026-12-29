@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, del, get, patch, post, put, whenOff } from "../api";
 import { useAuth } from "../auth";
+import { toast } from "../toast";
 import {
   choiceProblem,
   choiceWords,
@@ -31,6 +32,7 @@ import {
 import {
   limitInput,
   limitRequest,
+  supplierAdded,
   supplierProblem,
   supplierSub,
   type Supplier,
@@ -541,21 +543,20 @@ function SupplierModal({
           e.preventDefault();
           void act.run(
             async () => {
-              if (adding)
-                await post("/v1/stock/suppliers", {
+              if (adding) {
+                const v = await post<{ supplier?: Supplier }>("/v1/stock/suppliers", {
                   name: f.name.trim(),
                   phone: f.phone.trim(),
                   items: f.items,
                 });
-              else
+                toast(supplierAdded(f.name.trim(), v?.supplier));
+              } else
                 await patch(`/v1/stock/suppliers/${supplier.id}`, {
                   name: f.name.trim(),
                 });
               onSaved();
             },
-            adding
-              ? `${f.name.trim()} added; the link is on its way by SMS`
-              : "Saved",
+            adding ? false : "Saved",
           );
         }}
       >

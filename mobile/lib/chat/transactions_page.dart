@@ -1054,15 +1054,16 @@ class _TransactionState extends State<_Transaction> {
       context,
       title: 'Undo sale ${c.number}?',
       sum: ('This money', naira(c.amountKobo)),
-      body: 'It no longer pays this sale. The money goes back to To match, and the sale waits for its money again.',
+      body: 'It no longer pays this sale. The money goes back to To match, and the sale waits for its money again. A sale recorded by saying what this money was for is undone, and its stock comes back.',
       ok: 'Undo the match',
       icon: 'undo',
       cancel: 'Keep it',
     );
     if (!yes || !mounted) return;
     try {
-      await _page.auth.transport.send('POST', '/v1/money/sales/${Uri.encodeComponent(c.id)}/undo', body: const {});
-      if (mounted) showTkToast(context, 'Sale ${c.number} waits for its money again');
+      final r = await _page.auth.transport.send('POST', '/v1/money/sales/${Uri.encodeComponent(c.id)}/undo', body: const {});
+      final undone = r is Map && r['sale'] is Map && (r['sale'] as Map)['undone_at'] != null;
+      if (mounted) showTkToast(context, undone ? 'Sale ${c.number} is undone, and its stock is back' : 'Sale ${c.number} waits for its money again');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -1071,11 +1072,12 @@ class _TransactionState extends State<_Transaction> {
 
   /// Money a person added by mistake: a slip in the amount, a wrong file.
   Future<void> _takeOut(GetMoneyEntryResponseEntry d) async {
+    final paid = _a?.purchase;
     final yes = await askSure(
       context,
       title: 'Take this money out?',
-      sum: ('Added by mistake', naira(d.amountKobo ?? 0)),
-      body: 'It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.',
+      sum: ('Added by mistake', naira(paid?.amountKobo ?? d.amountKobo ?? 0)),
+      body: '${paid == null ? '' : 'This paid ${paid.supplier} for order ${paid.reference}: the whole payment is taken out, and the order owes it again. '}It counts in no figure any more. It stays in Transactions as reversed, so everyone can see what happened. This cannot be undone, but you can add the right one after.',
       ok: 'Take it out',
       icon: 'undo',
       cancel: 'Keep it',

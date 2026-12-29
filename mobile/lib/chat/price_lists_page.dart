@@ -25,6 +25,7 @@ import '../kit/mobile.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
+import 'invoices_page.dart' show shortDay;
 import 'product_form.dart' show hasSizes, sizesWords;
 import 'sizes_forms.dart' show choicesOf, sizesOf, variantLabel, variantOf;
 import 'stock_page.dart' show feeKobo;
@@ -287,6 +288,19 @@ class _PriceListsPageState extends State<_PriceListsPageOpen> with Polling {
 /// commas back).
 String _money(int kobo) => nairaText(kobo);
 
+/// pricelists.ts onShop: whether buyers are offered it from a list: it shows
+/// on the shop, or has no shop price and so is sold by the list alone.
+bool _onShop(Map<String, dynamic> it) => it['available'] != false || it['price_kobo'] == null;
+
+/// pricelists.ts HIDDEN_WORDS.
+const hiddenWords = 'Not offered: it does not show on your storefront. Turn on Show on your storefront for it, and it is offered again.';
+
+/// pricelists.ts keptWords: until when a buyer's own price lasts, agreed in
+/// chat for some days.
+String keptWords(Map<String, dynamic> it) => it['overridden'] == true && it['kept_until'] is String
+    ? 'Until ${shortDay(it['kept_until'] as String)}, then the list’s. Another price here stays until you change it.'
+    : '';
+
 class _Row {
   _Row(this.item, Map<String, dynamic>? on, VoidCallback changed)
     : on = on != null,
@@ -445,6 +459,7 @@ class _ListItemsState extends State<_ListItems> with TkSending {
                   onTap: () => setState(() => r.on = !r.on),
                 ),
               )),
+              if (r.on && !_onShop(r.item)) ...const [TkQuiet(hiddenWords), SizedBox(height: 10)],
               if (r.on) ...[_open(r), const SizedBox(height: 8)],
             ],
           ),
@@ -667,6 +682,7 @@ class _LinkPricesState extends State<_LinkPrices> with TkSending {
             for (final it in items ?? const <Map<String, dynamic>>[])
               TkKitField(
                 label: '${it['name']}${listed(it)}',
+                hint: keptWords(it).isEmpty ? null : keptWords(it),
                 child: TkTextBox(controller: _prices[it['item_id']]!, money: true, prefix: '₦', hint: 'The list’s'),
               ),
           ],

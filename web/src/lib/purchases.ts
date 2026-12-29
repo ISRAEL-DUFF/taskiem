@@ -28,6 +28,13 @@ export interface Supplier {
   retired_at: string | null;
 }
 
+/** What is said when a supplier was added: whether the link went to them. */
+export function supplierAdded(name: string, s?: Pick<Supplier, "reached" | "invited_at">): string {
+  if (!s || s.invited_at) return `${name} added; the link is on its way by SMS`;
+  if (s.reached !== "sms") return `${name} added. They get your messages already, so your orders go there too.`;
+  return `${name} added, but the link was not sent: your text messages for this month are used up. Press Send the link again once you have more.`;
+}
+
 export interface StockSettings {
   /** Orders above it need a second person to send them. */
   purchase_limit_kobo: number | null;
@@ -64,6 +71,26 @@ export interface PurchaseLine {
   seller_item_id?: string;
   /** Taskiem's suggestion, not yet confirmed. */
   unconfirmed?: boolean;
+}
+
+/** The lines of an order ordered with no cost price, whose price can be
+ * said: at ₦0, nothing would be owed for what comes. A supplier on Taskiem
+ * has their own prices. */
+export function unpriced(p: { link_id?: string; status?: string; lines?: PurchaseLine[] }): PurchaseLine[] {
+  return p.link_id || p.status === "cancelled" ? [] : (p.lines ?? []).filter((l) => l.cost_kobo === 0);
+}
+
+/** What is wrong with an order to a supplier not on Taskiem: they were told
+ * nothing, or something on it has no price; "" when nothing is. */
+export function purchaseWrong(p: { supplier: string; link_id?: string; status?: string; not_told?: boolean; lines?: PurchaseLine[] }): string {
+  if (p.link_id) return "";
+  const none = unpriced(p).map((l) => l.item);
+  return [
+    p.not_told ? `${p.supplier} was not told: your text messages for this month are used up. Call them with this order.` : "",
+    none.length ? `No price yet for ${none.length > 2 ? `${none.length} items` : none.join(" and ")}, so nothing is owed for ${none.length > 1 ? "them" : "it"}. Set the price on the order.` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 export type PurchaseStatus =
@@ -117,6 +144,12 @@ export interface Purchase {
   pay_ways?: PayWays;
   /** Paid right after the seller accepts (absent: paid later). */
   pay?: OrderPay;
+  /** A linked supplier's order that is paid on its bill (Money, Bills), so
+   * no payment is recorded on it. */
+  on_bill?: boolean;
+  /** Sent, but the supplier was told nothing: the month's text messages are
+   * used up. */
+  not_told?: boolean;
   /** Paid later: on whose terms, and what goes back for what did not come. */
   later?: OrderLater;
   change?: PurchaseLine[];
@@ -298,7 +331,7 @@ export function purchaseActions(p: Purchase) {
         p.status === "part_received") &&
       !linkedOrder(p),
     answerDelivery: answersDelivery(p),
-    pay: p.status !== "drafted" && p.status !== "cancelled" && !p.pay,
+    pay: p.status !== "drafted" && p.status !== "cancelled" && !p.pay && !p.on_bill,
     cancel:
       (p.status === "drafted" ||
         p.status === "sent" ||

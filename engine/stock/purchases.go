@@ -528,8 +528,10 @@ func (p *Purchases) InviteSupplierTx(ctx context.Context, tx pgx.Tx, tenant, id 
 	if x.InvitedAt != nil && p.now().Sub(*x.InvitedAt) < InviteEvery {
 		return x, fmt.Errorf("%w: wait a few minutes before sending it again", ErrTooSoon)
 	}
-	if _, err := p.inviteTx(ctx, tx, tenant, x); err != nil {
+	if sent, err := p.inviteTx(ctx, tx, tenant, x); err != nil {
 		return Supplier{}, err
+	} else if !sent && p.Messages != nil && x.Phone != "" && x.Phone != pii.Erased {
+		return x, fmt.Errorf("%w: the link to %s was not sent: your text messages for this month are used up, or their number takes none. Send it once you have more, or call them", ErrPurchase, x.Name)
 	}
 	if err := stockAudit(ctx, tx, tenant, "supplier.invited", x.Name, map[string]any{"supplier_id": id, "by": actor}); err != nil {
 		return Supplier{}, err
@@ -685,6 +687,14 @@ type Purchase struct {
 	// Later is on whose terms it is paid later, when a linked supplier lets
 	// us pay later; nil when it is paid now, or does not.
 	Later *Later `json:"later,omitempty"`
+	// OnBill is a linked supplier's order that is paid on its bill (Money,
+	// Bills): it has one that stands, or will. PayTx refuses it: the
+	// money would count twice.
+	OnBill bool `json:"on_bill,omitempty"`
+	// NotTold is an order sent whose supplier was told nothing: the
+	// business's text messages for the month are used up. Gone once the
+	// order is confirmed.
+	NotTold bool `json:"not_told,omitempty"`
 	// Ways is how an order not sent yet can be paid (WaysTx).
 	Ways *PayWays `json:"pay_ways,omitempty"`
 }
@@ -785,19 +795,26 @@ const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.
 	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place,
 	o.pay = 'now', o.pay_by, o.pay_paid_at, COALESCE(o.pay_paid_how, ''), o.pay_bill,
 	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand, o.refund_missing,
-	(SELECT jsonb_build_object('terms_days', t.terms_days) FROM supplier_terms t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id)`
+	(SELECT jsonb_build_object('terms_days', t.terms_days) FROM supplier_terms t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id),
+	` + billedSQL + `, COALESCE(o.seller_status, 'cancelled') NOT IN ('cancelled', 'declined') AND o.link_id IN (SELECT l.id FROM taskiem_links_of() l WHERE l.state = 'active'),
+	o.not_told AND o.status = 'sent'`
+
+// billedSQL is whether a linked supplier's order (o) has a bill that stands:
+// what it owes is then the bill's, and never counted on the order too.
+const billedSQL = `(o.link_id IS NOT NULL AND EXISTS (SELECT 1 FROM bills b WHERE b.tenant_id = o.tenant_id AND b.purchase_id = o.id AND NOT b.voided))`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
 	var change, short, terms []byte
 	var now *bool
+	var billed, willBill bool
 	pay, back := Pay{How: PayNow}, PayRefund{}
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
 		&x.ConfirmedAt, &x.ConfirmedHow, &x.Counter, &x.CounterAt, &x.ReceivedAt, &x.CancelledAt, &x.ReceivedKobo, &x.PaidKobo, &x.CreatedAt,
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
 		&x.Offer, &x.DealHistory, &x.DealUntil,
 		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace,
-		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing, &terms)
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing, &terms, &billed, &willBill, &x.NotTold)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}
@@ -805,6 +822,9 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 		return x, err
 	}
 	x.OwedKobo = max(0, x.ReceivedKobo-x.PaidKobo)
+	if x.OnBill = billed || willBill; billed {
+		x.OwedKobo = 0 // its bill says what is owed
+	}
 	if now != nil && *now {
 		x.Pay = &pay
 		x.OwedKobo = 0 // paid before it was prepared, never owed
@@ -920,10 +940,10 @@ type PurchaseTotals struct {
 func PurchaseTotalsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, linkedOnly bool) (PurchaseTotals, error) {
 	var x PurchaseTotals
 	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE open), COALESCE(sum(total_kobo) FILTER (WHERE open), 0)::bigint,
-		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled' AND pay IS DISTINCT FROM 'now'), 0)::bigint,
+		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled' AND pay IS DISTINCT FROM 'now' AND NOT billed), 0)::bigint,
 		count(*) FILTER (WHERE open AND NOT coming AND status = 'drafted'), count(*) FILTER (WHERE open AND NOT coming AND status = 'sent'),
 		count(*) FILTER (WHERE open AND NOT coming AND status = 'confirmed'), count(*) FILTER (WHERE open AND coming)
-		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.pay, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
+		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.pay, `+billedSQL+` AS billed, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
 			(o.status = 'part_received' OR COALESCE(o.seller_status, '') IN ('dispatched', 'delivered')) AS coming
 			FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
 			WHERE o.tenant_id = $1 AND (NOT $2 OR o.link_id IS NOT NULL OR s.link_id IS NOT NULL)) x`, tenant, linkedOnly).
@@ -1319,9 +1339,74 @@ func (p *Purchases) queueTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x 
 	_, err = p.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeNotice, To: s.Phone, SenderName: business,
 		Text: text, Key: key})
 	if errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrInvalid) {
-		return nil
+		_, err = tx.Exec(ctx, `UPDATE purchase_orders SET not_told = true WHERE tenant_id = $1 AND id = $2`, tenant, x.ID)
 	}
 	return err
+}
+
+// PriceLineTx says what one of a line costs, on an order to a supplier not
+// on Taskiem: a line ordered with no cost price is worth ₦0, and nothing
+// would be owed for what came. What the order comes to, and what is owed
+// for what came already, follow; an item with no cost price takes it. Once
+// the order is sent, only a line with no price takes one: another price is
+// the supplier's to agree.
+func PriceLineTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, position int, cost int64, actor string) (Purchase, error) {
+	x, err := PurchaseTx(ctx, tx, tenant, id, true)
+	if err != nil {
+		return x, err
+	}
+	switch {
+	case x.LinkID != nil || x.Proposed():
+		return x, fmt.Errorf("%w: %s sells on Taskiem, so %s is at their prices", ErrPurchase, x.Supplier, x.Reference)
+	case x.Status == Cancelled:
+		return x, fmt.Errorf("%w: %s is %s", ErrPurchase, x.Reference, StatusWords[x.Status])
+	case position < 0 || position >= len(x.Lines):
+		return x, fmt.Errorf("%w: %s has no line %d", ErrPurchase, x.Reference, position)
+	case cost <= 0 || cost > MaxPurchaseKobo:
+		return x, fmt.Errorf("%w: the price of one is more than ₦0", ErrPurchase)
+	}
+	l := x.Lines[position]
+	if cost == l.CostKobo {
+		return x, nil
+	}
+	if l.CostKobo > 0 && x.Status != Drafted {
+		return x, fmt.Errorf("%w: %s went out with %s at %s each", ErrPurchase, x.Reference, l.Item, storefront.FormatNaira(l.CostKobo))
+	}
+	more := cost - l.CostKobo
+	if l.Quantity > 0 && cost > MaxPurchaseKobo/l.Quantity || x.TotalKobo+l.Quantity*more > MaxPurchaseKobo {
+		return x, fmt.Errorf("%w: an order is at most %s", ErrPurchase, storefront.FormatNaira(MaxPurchaseKobo))
+	}
+	total := x.TotalKobo + l.Quantity*more
+	if x.Status != Drafted && actor == x.DraftedBy {
+		// Sent at ₦0, it passed the limit: priced above it, a second person
+		// says so, as when it is sent.
+		s, err := SettingsTx(ctx, tx, tenant)
+		if err != nil {
+			return x, err
+		}
+		if s.PurchaseLimitKobo != nil && total > *s.PurchaseLimitKobo {
+			return x, fmt.Errorf("%w: at that price %s is above your limit of %s, and you drafted it", ErrSecondApproval, x.Reference, storefront.FormatNaira(*s.PurchaseLimitKobo))
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE purchase_lines SET cost_kobo = $3 WHERE tenant_id = $1 AND id = $2`, tenant, l.ID, cost); err != nil {
+		return x, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET total_kobo = $3, received_kobo = received_kobo + $4, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+		tenant, id, total, l.Received*more); err != nil {
+		return x, err
+	}
+	if l.Treatment == AddToStock && l.StockItemID != nil {
+		if one := cost / max(l.Uses, 1); one > 0 {
+			if _, err := tx.Exec(ctx, `UPDATE stock_items SET cost_kobo = $3 WHERE tenant_id = $1 AND id = $2 AND cost_kobo IS NULL`, tenant, *l.StockItemID, one); err != nil {
+				return x, err
+			}
+		}
+	}
+	if err := stockAudit(ctx, tx, tenant, "purchase.line_priced", x.Reference, map[string]any{"purchase_id": id, "position": position, "was_kobo": l.CostKobo,
+		"cost_kobo": cost, "by": actor}); err != nil {
+		return x, err
+	}
+	return PurchaseTx(ctx, tx, tenant, id, false)
 }
 
 // ConfirmTx marks a sent order confirmed: by the supplier's tap, or by the
@@ -1684,6 +1769,9 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 		// Its bill is what is paid: recorded here too, the money would go
 		// out twice.
 		return x, fmt.Errorf("%w: %s is paid through its bill", ErrPurchase, x.Reference)
+	}
+	if x.OnBill {
+		return x, fmt.Errorf("%w: %s sells on Taskiem and bills you for %s. Pay it, or say you paid another way, on that bill in Money, Bills, so it is not counted twice", ErrPurchase, x.Supplier, x.Reference)
 	}
 	if key == "" || log == nil {
 		return x, fmt.Errorf("%w: an idempotency key", ErrPurchase)

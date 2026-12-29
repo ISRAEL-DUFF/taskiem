@@ -44,6 +44,9 @@ import 'tools.dart' show tileLetters;
 import 'words.dart' show naira, toneOf;
 import 'pick_problem.dart';
 
+/// Said where a price cannot be changed by who looks at it.
+const pricesNotYours = 'An owner or an admin changes what things sell for.';
+
 /// PhotoStrip.tsx MAX_GALLERY: a product's photos past its main one.
 const maxGallery = 5;
 
@@ -1144,7 +1147,9 @@ class _ProductFormState extends State<ProductForm> {
     final name = _it['name'] as String? ?? '';
     final linked = _linked ?? const <Map<String, dynamic>>[];
     final wide = MediaQuery.textScalerOf(context).scale(10) > 13;
-    final shop = TkMoneyField(label: chosen == null ? 'Price' : 'Storefront price', controller: _price, hint: '0');
+    final Widget shop = _trade
+        ? TkMoneyField(label: chosen == null ? 'Price' : 'Storefront price', controller: _price, hint: '0')
+        : TkFormRow(title: 'Price', sub: pricesNotYours, trailing: Text(_price.text.isEmpty ? 'None' : '₦${_price.text}', style: tkText(size: 16.5, weight: 500, color: TkTheme.tokens(context).text)));
     final trade = chosen == null ? null : TkMoneyField(label: listLabel(chosen['name'] as String? ?? ''), controller: _tradePrice, hint: '0');
     return TkToolForm(
       save: _save,
@@ -1155,7 +1160,7 @@ class _ProductFormState extends State<ProductForm> {
       children: [
         const SizedBox(height: 2),
         ProductPhotos(auth: widget.auth, row: _id, name: name, canEdit: widget.canEdit, pickers: widget.pickers),
-        TkFormGroup(
+        if (!_trade) TkSection(inset: 12, children: [shop]) else TkFormGroup(
           title: chosen == null ? null : 'Prices',
           children: [
             if (trade == null)
@@ -1252,7 +1257,7 @@ class _ProductFormState extends State<ProductForm> {
                     )
                   : const SizedBox.shrink(),
             ),
-            TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
+            if (_trade) TkSwitchRow(label: 'Show on your storefront', hint: 'And on price lists you share', on: _shown, onChanged: (v) => setState(() => _shown = v)),
           ],
         ),
         if (widget.auth.can('storefront.manage|order.handle')) TkFormLive(child: HowItIsSold(auth: widget.auth, id: _id, name: name)),
@@ -1266,11 +1271,11 @@ class _ProductFormState extends State<ProductForm> {
             CategoryField(transport: _t, controller: _category),
           ],
         ),
-        if (widget.canEdit && _it['material'] != true) ...[
+        if (widget.canEdit && _trade && _it['material'] != true) ...[
           OptionGroupsEditor(groups: _groups, what: name, onChanged: () => setState(() {})),
           if (_groupsChanged && optionsProblem(_groups) != null) TkWrong(optionsProblem(_groups)!),
         ],
-        if (!widget.canEdit && _it['material'] != true) OptionGroupsView(groups: _groups),
+        if (!(widget.canEdit && _trade) && _it['material'] != true) OptionGroupsView(groups: _groups),
         if (chosen != null)
           TkQuiet('Saving posts a line in this chat and updates the price for every business on the ${listLabel(chosen['name'] as String? ?? '')}.'),
       ],
