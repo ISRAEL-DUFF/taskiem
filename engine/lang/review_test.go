@@ -105,6 +105,7 @@ func TestCheckText(t *testing.T) {
 		{"menu.now_keep", "{value} *same* \ufffd", "did not survive"},
 		{"menu.now_keep", " ", "no words"},
 		{"button.approve", "Ọ̀rọ̀ tó gùn jù fún bọ́tìnì kan", "a button holds 20"},
+		{"rider.btn.accept", "Mo gbà láti gbé e lọ báyìí", "a button holds 20"},
 		{"words.phrases.help", "\n", "no words"},
 		{"words.phrases.help", "status", "in English already"},
 		{"words.phrases.help", "a, b", "one on each line"},

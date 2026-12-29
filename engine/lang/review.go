@@ -265,12 +265,38 @@ func place(id string) int {
 }
 
 const (
-	buttonMax = 20
+	buttonMax = 20 // WhatsApp cuts the rest
+	slackMax  = 75
 	screenMax = 160
 	textMax   = 2000
 	listMax   = 60 // words in a list
 	wordMax   = 60 // letters in one
 )
+
+// Buttons are the messages under "button." and these: a whole id, or what the
+// ids of a group start with. TestEveryButtonIsKnown finds one left out.
+var (
+	buttonIDs = map[string]bool{"terms.button": true, "slack.link.button": true, "menu.choose": true, "menu.more": true, "menu.all": true, "connect.form_cta": true,
+		"payroll.staff.add_cta": true, "wa.explain.other": true, "wa.order_paid.cash": true, "wa.order_paid.transfer": true, "wa.own.cash": true, "wa.own.transfer": true,
+		"wa.own.send": true, "wa.own.change_to": true, "wa.office.end_yes": true, "wa.office.in_an_hour": true, "wa.office.this_evening": true,
+		"wa.office.tomorrow_morning": true, "wa.office.list_new": true, "wa.office.refund_yes": true}
+	buttonGroups = []string{"button.", "bill.button_", "customer.order_button_", "door.button_", "invite.button_", "link.button_", "order.link.button_", "payroll.button.",
+		"rider.btn.", "signup.button_", "signup.tpl.", "supplier.btn.", "wa.explain.reason."}
+	// Slack's alone, which holds more.
+	slackButtons = map[string]bool{"invite.button_ask": true, "slack.install.button_separate": true, "slack.install.button_new": true}
+)
+
+// ButtonMax is how many letters a message has room for as a button's words;
+// 0 when it is not a button's.
+func ButtonMax(id string) int {
+	switch {
+	case slackButtons[id]:
+		return slackMax
+	case buttonIDs[id] || slices.ContainsFunc(buttonGroups, func(p string) bool { return strings.HasPrefix(id, p) }):
+		return buttonMax
+	}
+	return 0
+}
 
 func onScreen(id string) bool {
 	return strings.HasPrefix(id, "ussd.") || strings.HasPrefix(id, "sms.")
@@ -281,9 +307,10 @@ func where(id, context string) string {
 		r, n := utf8.DecodeRuneInString(context)
 		context = string(unicode.ToUpper(r)) + context[n:]
 	}
+	n := ButtonMax(id)
 	switch {
-	case strings.HasPrefix(id, "button."):
-		return fmt.Sprintf("A button, up to %d letters. %s", buttonMax, context)
+	case n > 0:
+		return fmt.Sprintf("A button, up to %d letters. %s", n, context)
 	case onScreen(id):
 		return fmt.Sprintf("A text message or a phone screen, up to %d letters. %s", screenMax, context)
 	}
@@ -341,6 +368,7 @@ func CheckText(t Tag, id, text string) string {
 // checkMessage checks a message's text. now is the words it takes the place
 // of: a word to type that both they and English have in *stars* stays.
 func checkMessage(id, en, now, text string) string {
+	button := ButtonMax(id)
 	switch n := utf8.RuneCountInString(text); {
 	case strings.TrimSpace(text) == "":
 		return "it has no words"
@@ -348,8 +376,8 @@ func checkMessage(id, en, now, text string) string {
 		return "it has letters that did not survive being saved, or that nobody can see: save the sheet as Excel (.xlsx) and load that"
 	case n > textMax:
 		return fmt.Sprintf("it is longer than %d letters", textMax)
-	case strings.HasPrefix(id, "button.") && n > buttonMax:
-		return fmt.Sprintf("a button holds %d letters, and this has %d", buttonMax, n)
+	case button > 0 && n > button:
+		return fmt.Sprintf("a button holds %d letters, and this has %d", button, n)
 	}
 	want, have := Placeholders(en), Placeholders(text)
 	for _, p := range want {

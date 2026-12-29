@@ -14034,8 +14034,9 @@
       "context": "Draft, not reviewed: A payment link asked for with no one named. It comes with an invoice"
     },
     "wa.office.list_new": {
-      "text": "New list wey be {list}",
+      "text": "New list: {list}",
       "reviewed": false,
+      "same": true,
       "context": "Draft, not reviewed: A button: make a new list of that name"
     },
     "wa.office.list_none": {
