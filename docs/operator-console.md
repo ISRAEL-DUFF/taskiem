@@ -121,7 +121,7 @@ Some changes take two people: one asks, another approves, each with their passke
 | [Replace a lost owner](#replace-a-lost-owner) of a business | Support, Owner | An Owner |
 | [Close a business](#close-a-business), or open it again | Support, Finance, Owner | An Owner |
 | Settle a stuck payment ([money alarms](#money-alarms)) | Finance, Owner | Another in Finance, or an Owner |
-| Send back [money nobody owns](#money-to-send-back) | Finance, Owner | Another in Finance, or an Owner |
+| Send back [money nobody owns](#money-to-send-back), or say how it ended | Finance, Owner | Another in Finance, or an Owner |
 | Send a business [its payment](#payments-to-taskiem) back | Support, Finance, Owner | Another in Finance, or an Owner |
 | Send back some of a paid invoice, with a [credit note](#credit-notes) | Support, Finance, Owner | Another in Finance, or an Owner |
 | Turn [payments out](#payouts-on-hold) back on | Finance, Owner | Another in Finance, or an Owner |
@@ -678,7 +678,11 @@ In code: [`api/ops_money.go`](../api/ops_money.go), [`engine/moneywatch`](../eng
 - **Send it back to who paid it**: nobody holds the wallet. iswallet's records say which bank account it came from, or which Taskiem wallet; staff cannot choose another.
 - **Send it to the person**: what is left in a closed account's wallet, to a bank account they give. The bank says whose it is, and it must be in the name the wallet was in. Payments from others that came in after it closed go back first.
 
-Sending takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The bank's fee comes out of it. Each can go only once: after a lost answer, iswallet is asked what became of it first. The alarm says how it stands, cannot be closed while the money is on its way, and closes by itself when it arrives. If the bank refuses it, look it up and ask again. [Holds on payments out](#payouts-on-hold) stop it too. The account number is sealed until then, and forgotten after ([decision 0086](decisions/0086-money-sent-back.md)).
+Sending takes [two people](#two-people); an Owner who is [alone](#one-owner) waits a day. The bank's fee comes out of it. Each can go only once: after a lost answer, iswallet is asked what became of it first. The alarm says how it stands, cannot be closed while the money is on its way, and closes by itself when it arrives. If the bank refuses it, look it up and ask again. A [hold](#payouts-on-hold) makes it wait. One to a [frozen account](#freeze-a-bank-account), or out of a wallet that has its owner again, does not go. One that may have left before is only looked up then.
+
+When iswallet's records do not say how it ended after a day, ask them, then say on the alarm what they told you (`money.returned`). That takes two people too: arrived closes the alarm, and not arrived lets it be sent again.
+
+ The account number is sealed until then, and forgotten after ([decision 0086](decisions/0086-money-sent-back.md)).
 
 In code: [`api/ops_returns.go`](../api/ops_returns.go).
 
@@ -689,7 +693,7 @@ Every morning Taskiem compares yesterday with what the payment companies have, f
 - **Every Taskiem wallet, against iswallet.** Each payment in and out that iswallet lists, against the wallet's own money log.
 - **What businesses paid Taskiem, against Paystack.** Each payment that went through, by its reference. A payment on the same Paystack account whose reference is not Taskiem's is left out. Off while billing is.
 
-It starts at 4 in the morning, Lagos time. Payments are paired by the company's own id, else by amount, the nearest in time; for Paystack only by reference. Both sides are read a day further each way, so a payment on either side of midnight is no difference. One that is still on its way is not either.
+It starts at 4 in the morning, Lagos time. Days of the last week it missed are looked at with it. Payments are paired by the company's own id, else by amount, the nearest in time; for Paystack only by reference. Both sides are read a day further each way, so a payment on either side of midnight is no difference. One that is still on its way is not either.
 
 What came into a wallet and is not here is read back from iswallet first. What still differs is looked at once more two hours later. Then the day raises one [money alarm](#money-alarms), however many wallets differ. A wallet that could not be looked at is tried every hour for a day, and counts in the alarm if it never could.
 
@@ -1053,6 +1057,7 @@ While a hold stands:
 
 - **Nothing new is sent**, whoever or whatever starts it: a person, a schedule, a workflow, a chat. What is started by hand is refused in plain words before anyone is asked to approve it. A run that reaches its payment fails there, saying so; it is not sent by itself later, so whoever wants it sends it again.
 - **Money going back to a linked business** for an order that was cancelled or came short waits, and goes by itself once the hold is off.
+- **A payroll in Payrolla** cannot be locked, paid now or sent again from Taskiem, under a hold on all payments. One locked before still pays on its date: only Payrolla can stop it.
 - **A payment sent before the hold goes on**, and its end is recorded. One that may or may not have left is only asked after, and never sent again until the hold is off.
 - **Money that comes in is recorded**, invoices are matched and orders move on. That is the difference from [suspending](governance.md#suspended-tenants), which refuses the messages that say money came.
 

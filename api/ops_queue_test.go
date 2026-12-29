@@ -2,6 +2,8 @@ package api_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/netip"
 	"net/url"
@@ -241,17 +243,31 @@ func TestOpsPhotos(t *testing.T) {
 
 	// Those that are fine leave the list; the passkey is for exactly those.
 	third, fourth := put(3), put(4)
-	both := third + "," + fourth
+	both := manyTarget(third, fourth)
 	mod.must(403, "POST", "/v1/ops/photos/seen", map[string]any{"ids": []string{third, fourth, dish}, "step_up": mod.stepUp(k, "ops.photo.seen", both)})
 	if out := mod.must(200, "POST", "/v1/ops/photos/seen", map[string]any{"ids": []string{third, fourth}, "step_up": mod.stepUp(k, "ops.photo.seen", both)}); fmt.Sprint(out["marked"]) != "2" {
 		t.Errorf("marked: %v", out)
 	}
+	// A whole page of them, however long their list: the passkey is taken,
+	// and some of these are not there.
+	page := []string{third, fourth}
+	for len(page) < 50 {
+		page = append(page, uuid.NewString())
+	}
+	mod.must(404, "POST", "/v1/ops/photos/seen", map[string]any{"ids": page, "step_up": mod.stepUp(k, "ops.photo.seen", manyTarget(page...))})
 	if l := list("unreviewed"); len(l) != 0 {
 		t.Errorf("still new: %v", l)
 	}
 	mod.must(422, "POST", "/v1/ops/photos/seen", map[string]any{"ids": []string{}})
 	fin, _ := enrolOperator(t, w.world, "fin@taskiem.test", "finance")
 	fin.must(403, "GET", "/v1/ops/photos", nil)
+}
+
+// manyTarget is what the console asks a passkey for when it is for many
+// things at once (web/src/ops/client.ts).
+func manyTarget(ids ...string) string {
+	sum := sha256.Sum256([]byte(strings.Join(ids, ",")))
+	return hex.EncodeToString(sum[:])
 }
 
 // Closing someone's account takes a second person.

@@ -33,7 +33,7 @@ CREATE TABLE wallet_returns (
 );
 -- One on its way, or gone, for each alarm.
 CREATE UNIQUE INDEX wallet_returns_one ON wallet_returns (alarm_id) WHERE state IN ('sending', 'sent', 'paid');
-CREATE INDEX wallet_returns_due ON wallet_returns (next_at) WHERE state IN ('sending', 'sent');
+CREATE INDEX wallet_returns_due ON wallet_returns (next_at) WHERE state IN ('sending', 'sent', 'paid');
 ALTER TABLE wallet_returns ENABLE ROW LEVEL SECURITY;
 ALTER TABLE wallet_returns FORCE ROW LEVEL SECURITY;
 CREATE POLICY no_direct_access ON wallet_returns TO taskiem_app USING (false) WITH CHECK (false);
@@ -94,16 +94,17 @@ END $$;
 -- The last one two people agreed to for each open alarm, as staff see them.
 -- One only asked for waits in Requests.
 CREATE FUNCTION taskiem_ops_wallet_returns()
-RETURNS TABLE (alarm_id uuid, id uuid, how text, bank text, last4 text, account_name text, amount_kobo bigint, state text, error text, asked_by text, approved_by text, at timestamptz)
+RETURNS TABLE (alarm_id uuid, id uuid, how text, bank text, last4 text, account_name text, amount_kobo bigint, state text, error text, asked_by text, approved_by text, at timestamptz, went_at timestamptz)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
   PERFORM taskiem_platform_check();
   RETURN QUERY
-  SELECT DISTINCT ON (r.alarm_id) r.alarm_id, r.id, r.how, r.bank, r.last4, r.account_name, r.amount_kobo, r.state, r.error, r.asked_by, r.approved_by, COALESCE(r.done_at, r.first_sent_at, r.created_at)
+  SELECT DISTINCT ON (r.alarm_id) r.alarm_id, r.id, r.how, r.bank, r.last4, r.account_name, r.amount_kobo, r.state, r.error, r.asked_by, r.approved_by, COALESCE(r.done_at, r.first_sent_at, r.created_at), r.first_sent_at
     FROM wallet_returns r JOIN money_alarms a ON a.id = r.alarm_id AND a.closed_at IS NULL WHERE r.approved_by IS NOT NULL ORDER BY r.alarm_id, r.created_at DESC;
 END $$;
 
--- Those to send or to ask after, each taken for two minutes.
+-- Those to send or to ask after, each taken for two minutes; and those that
+-- arrived, while their alarm is still open.
 CREATE FUNCTION taskiem_wallet_returns_due(p_limit int)
 RETURNS TABLE (id uuid, alarm_id uuid, from_wallet text, how text, to_tenant uuid, to_wallet text, bank text, last4 text, account_name text, sealed text, kms_key text,
   amount_kobo bigint, state text, provider_id text, first_sent_at timestamptz, tries int, approved_by text)
@@ -114,7 +115,8 @@ BEGIN
   UPDATE wallet_returns w SET state = 'failed', error = 'lapsed', sealed = NULL, kms_key = NULL, done_at = now() WHERE w.state = 'asked' AND w.created_at < now() - interval '8 days';
   RETURN QUERY
   UPDATE wallet_returns r SET next_at = now() + interval '2 minutes'
-   WHERE r.id IN (SELECT d.id FROM wallet_returns d WHERE d.state IN ('sending', 'sent') AND d.next_at <= now() ORDER BY d.next_at LIMIT p_limit FOR UPDATE SKIP LOCKED)
+   WHERE r.id IN (SELECT d.id FROM wallet_returns d WHERE d.next_at <= now() AND (d.state IN ('sending', 'sent')
+                 OR d.state = 'paid' AND EXISTS (SELECT 1 FROM money_alarms a WHERE a.id = d.alarm_id AND a.closed_at IS NULL)) ORDER BY d.next_at LIMIT p_limit FOR UPDATE SKIP LOCKED)
   RETURNING r.id, r.alarm_id, r.from_wallet, r.how, r.to_tenant, r.to_wallet, r.bank, r.last4, r.account_name, r.sealed, r.kms_key, r.amount_kobo, r.state, r.provider_id, r.first_sent_at, r.tries, r.approved_by;
 END $$;
 
@@ -138,6 +140,18 @@ BEGIN
       next_at = now() + LEAST(interval '1 minute' * power(2, LEAST(r.tries, 6)), interval '1 hour')
    WHERE r.id = p_id AND r.state IN ('sending', 'sent');
 END $$;
+
+-- Two agreed on what iswallet told them of one whose end its records never
+-- say: that it arrived, or that it did not. False when it ended meanwhile.
+CREATE FUNCTION taskiem_ops_wallet_return_settle(p_id uuid, p_paid boolean)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  PERFORM taskiem_platform_check();
+  UPDATE wallet_returns r SET state = CASE WHEN p_paid THEN 'paid' ELSE 'failed' END, error = CASE WHEN NOT p_paid THEN 'told' END,
+         sealed = NULL, kms_key = NULL, done_at = now(), next_at = now()
+   WHERE r.id = p_id AND r.state IN ('sending', 'sent') AND r.first_sent_at < now() - interval '1 day';
+  RETURN FOUND;
+END $$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
@@ -148,7 +162,8 @@ BEGIN
     'taskiem_ops_wallet_holder(text, uuid)', 'taskiem_ops_money_alarm(uuid)',
     'taskiem_ops_wallet_return_ask(uuid, text, text, uuid, text, text, text, text, text, text, bigint, text)',
     'taskiem_ops_wallet_return_go(uuid, text)', 'taskiem_ops_wallet_returns()', 'taskiem_wallet_returns_due(integer)',
-    'taskiem_wallet_return_sending(uuid)', 'taskiem_wallet_return_went(uuid, text, text, text)'] LOOP
+    'taskiem_wallet_return_sending(uuid)', 'taskiem_wallet_return_went(uuid, text, text, text)',
+    'taskiem_ops_wallet_return_settle(uuid, boolean)'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO taskiem_dispatch', f);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION %s TO taskiem_app', f);
@@ -157,6 +172,7 @@ END $$;
 -- +goose StatementEnd
 
 -- +goose Down
+DROP FUNCTION taskiem_ops_wallet_return_settle(uuid, boolean);
 DROP FUNCTION taskiem_wallet_return_went(uuid, text, text, text);
 DROP FUNCTION taskiem_wallet_return_sending(uuid);
 DROP FUNCTION taskiem_wallet_returns_due(integer);

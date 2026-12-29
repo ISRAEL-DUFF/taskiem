@@ -1151,7 +1151,7 @@ func (s *Server) opsAgentUndo(w http.ResponseWriter, r *http.Request) {
 		names[i] = v.String()
 	}
 	reason, ok := opsReason(w, req.Reason)
-	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.agent.undo", id.String()+"/"+strings.Join(names, ",")) {
+	if !ok || !s.checkOpsStepUp(w, r, req.StepUp, "ops.agent.undo", id.String()+"/"+manyTarget(names)) {
 		return
 	}
 	ctx, o := r.Context(), operatorFrom(r.Context())

@@ -717,6 +717,7 @@ taskiem_money_checks_wrong()	@ISRAEL-DUFF (operator-console; to review)	The days
 taskiem_ops_money_checks(integer)	@ISRAEL-DUFF (operator-console; to review)	How each day's records stand against the payment companies', for staff: counts and sums (02150)
 taskiem_ops_money_checks_wrong(date,text,uuid)	@ISRAEL-DUFF (operator-console; to review)	The wallets and days that do not agree, for staff: amounts, times and payment ids (02150)
 taskiem_ops_plan_payers(text,text[],timestamp with time zone)	@ISRAEL-DUFF (operator-console; to review)	Which businesses paid Taskiem through a provider, for the check of a day's records: ids only (02150)
+taskiem_ops_wallet_return_settle(uuid,boolean)	@ISRAEL-DUFF (operator-console; to review)	Ends one iswallet's records never say the end of, as two of the staff were told (02130)
 taskiem_ops_wallet_returned(text,timestamp with time zone,timestamp with time zone)	@ISRAEL-DUFF (operator-console; to review)	What staff sent back out of a wallet, for the check of a day's records (02150)
 taskiem_account_locked(uuid)	@ISRAEL-DUFF (operator-console; to review)	Whether staff locked someone's account: yes or no (02160)
 taskiem_ops_account_lock(uuid,uuid[],text,text)	@ISRAEL-DUFF (operator-console; to review)	Locks someone's account for staff: ends its sessions, and holds their payments out (02160)

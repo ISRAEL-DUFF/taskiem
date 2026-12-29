@@ -34,21 +34,25 @@ ALTER TABLE money_alarms ADD CONSTRAINT money_alarms_kind_check CHECK (kind IN (
 
 
 -- What to look at now: p_day's rows are made the first time, one for each
--- wallet in use then. Each is taken for ten minutes.
+-- wallet in use then, with those of days in the last week the job missed.
+-- Each is taken for ten minutes.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_money_checks_due(p_day date, p_mode text, p_paystack boolean, p_limit integer)
 RETURNS TABLE (day date, source text, tenant_id uuid, wallet_id text, mode text)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE
+  -- Not before the first day ever looked at.
+  v_from timestamp := GREATEST(LEAST((SELECT min(c.day) FROM money_checks c), p_day), p_day - 6);
 BEGIN
   PERFORM taskiem_platform_check();
   IF p_mode <> '' THEN
     INSERT INTO money_checks (day, source, tenant_id, wallet_id, mode)
-    SELECT p_day, 'iswallet', r.tenant_id, r.wallet_id, r.mode FROM receive_money r
-     WHERE r.mode = p_mode AND r.created_at < (p_day + 1)::timestamp AT TIME ZONE 'Africa/Lagos'
+    SELECT g.day::date, 'iswallet', r.tenant_id, r.wallet_id, r.mode FROM generate_series(v_from, p_day::timestamp, interval '1 day') g(day), receive_money r
+     WHERE r.mode = p_mode AND r.created_at < (g.day + interval '1 day') AT TIME ZONE 'Africa/Lagos'
     ON CONFLICT DO NOTHING;
   END IF;
   IF p_paystack THEN
-    INSERT INTO money_checks (day, source) VALUES (p_day, 'paystack') ON CONFLICT DO NOTHING;
+    INSERT INTO money_checks (day, source) SELECT g.day::date, 'paystack' FROM generate_series(v_from, p_day::timestamp, interval '1 day') g(day) ON CONFLICT DO NOTHING;
   END IF;
   DELETE FROM money_checks c WHERE c.day < p_day - 400;
   RETURN QUERY

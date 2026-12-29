@@ -91,6 +91,12 @@ export async function opsApi<T = unknown>(method: string, path: string, body?: u
 export const opsGet = <T>(path: string) => opsApi<T>("GET", path);
 export const opsPost = <T>(path: string, body?: unknown) => opsApi<T>("POST", path, body ?? {});
 
+/** What a passkey is asked for when it is for many things at once: a digest of their ids, in the order sent (manyTarget in api/ops.go). */
+export async function manyTarget(ids: string[]): Promise<string> {
+  const sum = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ids.join(",")));
+  return Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 /** Sends a write with a passkey assertion bound to its operation and
  * target: the server refuses the write without it. */
 export async function withStepUp<T>(operation: string, target: string, path: string, body: Record<string, unknown>): Promise<T> {
@@ -657,8 +663,10 @@ export interface MoneyReturn {
   last4: string | null;
   account_name: string | null;
   amount_kobo: number;
-  state: "sending" | "sent" | "failed";
+  state: "sending" | "sent" | "paid" | "failed";
   error: string | null;
+  /** A day has passed: staff may say what iswallet told them. */
+  told: boolean;
   asked_by: string;
   approved_by: string;
   at: string;

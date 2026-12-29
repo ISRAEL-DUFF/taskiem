@@ -53,7 +53,7 @@ func (s *Server) opsMoneyAlarms(w http.ResponseWriter, r *http.Request) {
 	}
 	returning := map[string]bool{}
 	for _, q := range asked {
-		if q.Kind == "money.return" {
+		if q.Kind == "money.return" || q.Kind == "money.returned" {
 			returning[q.Target] = true
 		}
 	}

@@ -185,8 +185,8 @@ func TestStuckWithdrawalTheBankNeverConfirmed(t *testing.T) {
 		}
 		return run
 	}
-	first, second, third := unknown(200_000), unknown(210_000), unknown(220_000)
-	if list := w.stuck(t); len(list) != 3 || list[0].State != "unknown" {
+	first, second, third, fourth := unknown(200_000), unknown(210_000), unknown(220_000), unknown(230_000)
+	if list := w.stuck(t); len(list) != 4 || list[0].State != "unknown" {
 		t.Fatalf("the list: %+v", list)
 	}
 	outs := w.sv.Outflows()
@@ -208,10 +208,16 @@ func TestStuckWithdrawalTheBankNeverConfirmed(t *testing.T) {
 	w.sv.SettleOutflow(outs[2].ID, "unresolved")
 	w.refused(t, third, "the person asked", "", "say what they told you")
 	w.settle(t, third, api.StuckNotPaid, api.StuckNotPaid)
-	if w.state(t, third) != "failed" || len(w.stuck(t)) != 0 {
+	if w.state(t, third) != "failed" {
 		t.Fatalf("told by iswallet: %s", w.state(t, third))
 	}
-	if n := w.count(t, `SELECT count(*) FROM audit_log WHERE action = 'payment.settle' AND actor_type = 'platform_admin' AND detail->>'told' = 'true' AND detail->>'records' = 'on_its_way'`); n != 1 {
+	// Told it was paid: it is on Transactions, as any paid one.
+	w.sv.SettleOutflow(outs[3].ID, "unresolved")
+	w.settle(t, fourth, api.StuckPaid, api.StuckPaid)
+	if w.state(t, fourth) != "paid" || w.movedOut(t, 230_000) != 1 || len(w.stuck(t)) != 0 {
+		t.Fatalf("told it was paid: %s, %d on Transactions", w.state(t, fourth), w.movedOut(t, 230_000))
+	}
+	if n := w.count(t, `SELECT count(*) FROM audit_log WHERE action = 'payment.settle' AND actor_type = 'platform_admin' AND detail->>'told' = 'true' AND detail->>'records' = 'on_its_way'`); n != 2 {
 		t.Fatalf("what we were told is recorded %d times", n)
 	}
 }
@@ -284,6 +290,19 @@ func TestStuckPaymentsOnYou(t *testing.T) {
 	}
 	outs := w.sv.Outflows()
 	w.sv.SettleOutflow(outs[len(outs)-1].ID, "confirmed")
+	// It is settled with its record, or not at all.
+	refuse := func(sql string) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(context.Background(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refuse(`CREATE FUNCTION no_settle() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'no record'; END $$;
+		CREATE TRIGGER no_settle BEFORE INSERT ON audit_log FOR EACH ROW WHEN (NEW.action = 'payment.settle' AND NEW.actor_type = 'system') EXECUTE FUNCTION no_settle()`)
+	if _, err := w.srv.SettleStuckPayment(context.Background(), run, "Ticket 12", "cli:ada", ""); err == nil || status(id)["status"] != "unknown" {
+		t.Fatalf("settled with no record of it: %v, %v", err, status(id))
+	}
+	refuse(`DROP TRIGGER no_settle ON audit_log; DROP FUNCTION no_settle()`)
 	w.settle(t, run, "", api.StuckPaid)
 	if p := status(id); p["status"] != "paid" || w.movedOut(t, 420_000) != 1 || len(w.stuck(t)) != 0 {
 		t.Fatalf("confirmed late: %v, stuck %v", p, w.stuck(t))

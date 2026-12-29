@@ -267,7 +267,7 @@ func TestFieldAgents(t *testing.T) {
 	}
 	undo := map[string]any{"visits": []string{visitID}, "reason": "Nobody was there"}
 	op.must(403, "POST", "/v1/ops/agents/"+agentID+"/undo", undo)
-	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+visitID)
+	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(visitID))
 	if got := op.must(200, "POST", "/v1/ops/agents/"+agentID+"/undo", undo); got["undone"] != float64(1) || got["unverified"] != float64(1) {
 		t.Fatalf("undone: %v", got)
 	}
@@ -277,8 +277,14 @@ func TestFieldAgents(t *testing.T) {
 	if x := agentVisits(); len(x) != 1 || x[0].(map[string]any)["reason"] != "Nobody was there" || x[0].(map[string]any)["removed_at"] == nil {
 		t.Errorf("visits after: %v", x)
 	}
-	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+visitID)
+	undo["step_up"] = op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(visitID))
 	op.must(409, "POST", "/v1/ops/agents/"+agentID+"/undo", undo)
+	// Many at once, however long their list: the passkey is taken.
+	many := []string{visitID}
+	for len(many) < 20 {
+		many = append(many, uuid.NewString())
+	}
+	op.must(409, "POST", "/v1/ops/agents/"+agentID+"/undo", map[string]any{"visits": many, "reason": "x", "step_up": op.stepUp(a, "ops.agent.undo", agentID+"/"+manyTarget(many...))})
 	audit := toJSON(op.must(200, "GET", "/v1/ops/audit", nil))
 	for _, x := range []string{"ops.agent.undo", "ops.agent.add", "ops.agent.suspend", "ops.agent.retire"} {
 		if !strings.Contains(audit, x) {

@@ -15,6 +15,9 @@ const TROUBLE: Record<string, string> = {
   ON_HOLD: "payments out are on hold",
   INSUFFICIENT_FUNDS: "the wallet does not hold enough for it and the bank’s fee",
   LIMIT_EXCEEDED: "it is over the wallet’s limit at iswallet",
+  ACCOUNT_FROZEN: "the bank account is frozen",
+  WALLET_TAKEN: "the wallet has its owner again, so the money is theirs",
+  told: "iswallet told us so",
 };
 
 export function returnWords(r: MoneyReturn): string {
@@ -22,6 +25,7 @@ export function returnWords(r: MoneyReturn): string {
   const what = `${naira(r.amount_kobo)} to ${to}`;
   const why = r.error ? (TROUBLE[r.error] ?? (r.error === "OTHER" ? "" : `iswallet says ${r.error}`)) : "";
   if (r.state === "failed") return `${what} did not go${why ? `: ${why}` : ": the bank sent it back"}. Look it up and ask again.`;
+  if (r.state === "paid") return `${what} arrived. This closes by itself in a few minutes.`;
   if (r.state === "sent") return `${what} is with the bank. This closes by itself when it arrives.`;
   return `${what} is being sent${why ? `, but ${why}` : ""}. Taskiem keeps trying, and it can go only once.`;
 }
@@ -38,7 +42,7 @@ export function SendBack({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) 
   if (a.returning) {
     return (
       <p>
-        Sending it back waits in <Link to="/ops/requests">Requests</Link>.
+        {a.return ? "How it ended" : "Sending it back"} waits in <Link to="/ops/requests">Requests</Link>.
       </p>
     );
   }
@@ -58,6 +62,7 @@ export function SendBack({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) 
           {returnWords(a.return)} <span className="hint">{fmtTime(a.return.at)}</span>
         </p>
       )}
+      {a.return?.told && <HowItEnded a={a} onDone={onDone} />}
       {!going && (
         <button type="button" disabled={act.busy} onClick={() => void look()}>
           {f ? "Look it up again" : "Look it up"}
@@ -124,5 +129,41 @@ export function SendBack({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) 
       )}
       <ErrorBox error={act.error} />
     </>
+  );
+}
+
+/** What iswallet told staff of a return its records never say the end of. */
+function HowItEnded({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void }) {
+  const alone = useAlone();
+  const [told, setTold] = useState("");
+  const [reason, setReason] = useState("");
+  const act = useAction();
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void act.run(async () => {
+          const out = await ask("money.returned", a.id, reason.trim(), { told });
+          onDone(askedWords(out, "Recorded.", "Asked. Someone else in Finance, or an Owner, approves it in Requests."));
+        }, false);
+      }}
+    >
+      <p>It has been more than a day, and iswallet’s records do not say how it ended. Ask them, then say what they told you.</p>
+      <Field label="What iswallet told you" hint="If it did not arrive, it can be sent again.">
+        <select value={told} onChange={(e) => setTold(e.target.value)}>
+          <option value="">Choose</option>
+          <option value="paid">It arrived</option>
+          <option value="not_paid">It did not arrive, and is back in the wallet</option>
+        </select>
+      </Field>
+      <Field label="Who told you, and when" hint="No account number or phone number.">
+        <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} placeholder="iswallet support, ticket 81, 3 January" />
+      </Field>
+      <p className="hint">{alone ? "You are alone, so it waits a day, and you can take it back until then." : "It takes two people: someone else approves it."}</p>
+      <ErrorBox error={act.error} />
+      <button className="primary" disabled={act.busy || !told || !reason.trim()}>
+        {alone ? "Record with passkey" : "Ask to record with passkey"}
+      </button>
+    </form>
   );
 }

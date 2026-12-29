@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
@@ -893,6 +894,14 @@ func (s *Server) opsAssertOptions(w http.ResponseWriter, r *http.Request, op, ta
 // opsStepUp is the passkey assertion every operator write carries.
 type opsStepUp struct {
 	Passkey *credentialJSON `json:"passkey,omitempty"`
+}
+
+// manyTarget is what a passkey is asked for when it is for many things at
+// once: a digest of their ids in the order sent, as their list is too long
+// for a target. The console makes the same (manyTarget in web/src/ops).
+func manyTarget(ids []string) string {
+	sum := sha256.Sum256([]byte(strings.Join(ids, ",")))
+	return hex.EncodeToString(sum[:])
 }
 
 // checkOpsStepUp verifies the write's step-up for op and target; on

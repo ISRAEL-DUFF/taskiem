@@ -415,7 +415,7 @@ func (s *Server) opsPhotosSeen(w http.ResponseWriter, r *http.Request) {
 	for i, id := range req.IDs {
 		names[i] = id.String()
 	}
-	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.photo.seen", strings.Join(names, ",")) {
+	if !s.checkOpsStepUp(w, r, req.StepUp, "ops.photo.seen", manyTarget(names)) {
 		return
 	}
 	got, err := s.opsPhotosByID(r.Context(), req.IDs...)

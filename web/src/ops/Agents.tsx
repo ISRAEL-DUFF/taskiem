@@ -7,7 +7,7 @@ import { Badge, ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { actorLabel } from "../lib/ops";
 import { many } from "./business";
 import { when } from "./work";
-import { opsGet, withStepUp, type OpsAgent, type OpsAgentBusiness, type OpsAgentVisit } from "./client";
+import { manyTarget, opsGet, withStepUp, type OpsAgent, type OpsAgentBusiness, type OpsAgentVisit } from "./client";
 
 type Action = "suspend" | "reactivate" | "retire";
 
@@ -305,7 +305,7 @@ function Visits({ agent, onDone }: { agent: OpsAgent; onDone: () => void }) {
           onSubmit={(e) => {
             e.preventDefault();
             void act.run(async () => {
-              await withStepUp("ops.agent.undo", `${agent.id}/${ids.join(",")}`, `/agents/${agent.id}/undo`, { visits: ids, reason: reason.trim() });
+              await withStepUp("ops.agent.undo", `${agent.id}/${await manyTarget(ids)}`, `/agents/${agent.id}/undo`, { visits: ids, reason: reason.trim() });
               setPick({});
               setReason("");
               reload();

@@ -1820,7 +1820,11 @@ func PaymentsOps(store *runtime.Store, inv *invoicing.Invoices, reg *connector.R
 // server (tests).
 func (s *Server) PaymentsOps() payconn.Ops { return &payOps{s: s} }
 
-type payOps struct{ s *Server }
+type payOps struct {
+	s *Server
+	// also is written with how a payment ended, in the same transaction.
+	also func(pgx.Tx) error
+}
 
 // Prepare makes a payment a business's own workflow asks for: prepared,
 // for a person who may pay to confirm; it sends nothing.
@@ -1980,6 +1984,11 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 			}
 			if marked {
 				refunded, refundKobo = *order, amount
+			}
+		}
+		if o.also != nil && now == status {
+			if err := o.also(tx); err != nil {
+				return err
 			}
 		}
 		// Told in the chat it was prepared from, with its end (once).

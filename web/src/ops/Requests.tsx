@@ -54,7 +54,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (q.kind === "person.close" && can("trust")) return <Link to={`/ops/people/persons/${q.target}`}>{name}</Link>;
   if (["person.unlock", "person.recover", "number.release", "chat.unlink"].includes(q.kind) && can("person.view")) return <Link to={`/ops/accounts/${q.target.split("/")[0]}`}>{name}</Link>;
   if (q.kind === "payment.settle" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
-  if (q.kind === "money.return" && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
+  if (["money.return", "money.returned"].includes(q.kind) && can("money.alarms")) return <Link to="/ops/money">{name}</Link>;
   if (q.kind === "billing.refund" && can("revenue.view")) return <Link to={`/ops/payments/${q.target}`}>{name}</Link>;
   if (q.kind === "billing.note" && can("revenue.view")) return <Link to={`/ops/invoices/${q.target}`}>{name}</Link>;
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
@@ -191,6 +191,11 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
           {q.detail.closed_account ? "What is left in a closed account’s wallet" : "Money that came in for a wallet nobody holds"}
           {q.detail.account_name ? `, to ${String(q.detail.account_name)}` : ""}. {q.detail.closed_account ? "Moderators closed the account: read why before you approve. " : ""}
           Money sent cannot be called back.
+        </p>
+      )}
+      {q.kind === "money.returned" && (
+        <p>
+          Someone at iswallet told them that {naira(Number(q.detail.amount_kobo))} sent back {q.detail.told === "paid" ? "arrived. The alarm closes." : "did not arrive. It can be sent again, so be sure it is back in the wallet."} Because:
         </p>
       )}
       {q.kind === "payouts.lift" && (

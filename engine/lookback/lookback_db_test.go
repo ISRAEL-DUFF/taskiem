@@ -31,9 +31,10 @@ var (
 
 // fakeRails lists the credits it is given, for any window.
 type fakeRails struct {
-	credits   []any
-	err       error
-	truncated bool
+	invoicing.CapabilityRails // what the tests do not ask of it
+	credits                   []any
+	err                       error
+	truncated                 bool
 	// stillTruncated: the quarters do not fit either.
 	stillTruncated bool
 	calls          []map[string]any

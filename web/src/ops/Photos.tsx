@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { smallest } from "../lib/trust";
 import { ErrorBox, fmtTime, useAction, useLoad } from "../ui";
 import { useCan } from "./can";
-import { opsGet, withStepUp, type OpsPhoto } from "./client";
+import { manyTarget, opsGet, withStepUp, type OpsPhoto } from "./client";
 import { Pager } from "./Queue";
 import { Ask } from "./Remind";
 
@@ -28,7 +28,7 @@ export function Photos() {
   const ids = data?.photos.map((p) => p.id).filter((id) => shown[id]) ?? [];
   const seen = () =>
     void act.run(async () => {
-      await withStepUp("ops.photo.seen", ids.join(","), "/photos/seen", { ids });
+      await withStepUp("ops.photo.seen", await manyTarget(ids), "/photos/seen", { ids });
       // The marked ones leave the list, so the next are its first page.
       setPage(1);
       reload();

@@ -515,12 +515,7 @@ func (s *Server) settleUnknownBill(ctx context.Context, c *StuckCheck, verdict, 
 		if p.Status != status {
 			return stuckRefused("it is %s already", p.Status)
 		}
-		if status == "paid" {
-			if err := s.stuckWorker().RecordEndedPayoutTx(ctx, tx, c.answer, true); err != nil {
-				return err
-			}
-		}
-		if err := s.stuckPaidTx(ctx, tx, c); err != nil {
+		if err := s.stuckPaidTx(ctx, tx, c, verdict); err != nil {
 			return err
 		}
 		return stuckAuditTx(ctx, tx, c, verdict, note, by)
@@ -575,7 +570,7 @@ func (s *Server) settleUnknownWithdrawal(ctx context.Context, c *StuckCheck, ver
 			c.Tenant, sp.Key, outcome, words); err != nil {
 			return err
 		}
-		if err := s.stuckPaidTx(ctx, tx, c); err != nil {
+		if err := s.stuckPaidTx(ctx, tx, c, verdict); err != nil {
 			return err
 		}
 		return stuckAuditTx(ctx, tx, c, verdict, note, by)
@@ -603,7 +598,12 @@ func (s *Server) settleUnknownPayment(ctx context.Context, c *StuckCheck, verdic
 			reason = strings.Replace(reason, "in your wallet", "with "+c.Provider, 1)
 		}
 	}
-	o := &payOps{s: s}
+	o := &payOps{s: s, also: func(tx pgx.Tx) error {
+		if err := s.stuckPaidTx(ctx, tx, c, verdict); err != nil {
+			return err
+		}
+		return stuckAuditTx(ctx, tx, c, verdict, note, by)
+	}}
 	if token, _ := c.answer.Payout["token"].(string); token != "" && status == "paid" {
 		if err := o.Bill(ctx, c.Tenant, c.Run, c.payment, token, ""); err != nil {
 			return err
@@ -616,22 +616,18 @@ func (s *Server) settleUnknownPayment(ctx context.Context, c *StuckCheck, verdic
 	if out["status"] != status {
 		return stuckRefused("it is %v already", out["status"])
 	}
-	return s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
-		if c.Business != "" && status == "paid" {
-			if err := s.stuckWorker().RecordEndedPayoutTx(ctx, tx, c.answer, true); err != nil {
-				return err
-			}
-		}
-		if err := s.stuckPaidTx(ctx, tx, c); err != nil {
-			return err
-		}
-		return stuckAuditTx(ctx, tx, c, verdict, note, by)
-	})
+	return nil
 }
 
-// stuckPaidTx writes the payment's line in the money log when the company's
-// own records say it was paid (its event would have, had it come).
-func (s *Server) stuckPaidTx(ctx context.Context, tx pgx.Tx, c *StuckCheck) error {
+// stuckPaidTx writes the line in the money log of a payment that was paid,
+// by the company's own records or by what someone there told staff (its
+// event would have, had it come).
+func (s *Server) stuckPaidTx(ctx context.Context, tx pgx.Tx, c *StuckCheck, verdict string) error {
+	if verdict == StuckPaid && (c.Verdict != StuckPaid || c.Kind == "bill") {
+		if err := s.stuckWorker().RecordEndedPayoutTx(ctx, tx, c.answer, true); err != nil {
+			return err
+		}
+	}
 	return s.stuckWorker().RecordFoundPayoutTx(ctx, tx, c.answer)
 }
 

@@ -18,7 +18,7 @@ import (
 )
 
 // payRails is a payments account that pays bank accounts and checks names.
-type payRails struct{}
+type payRails struct{ invoicing.CapabilityRails }
 
 var payRail = invoicing.Rail{Connector: "paystack", Connection: "main", Name: "Paystack", Events: map[string]bool{},
 	Caps: map[string]connector.CapabilityMap{"pay_bank": {}, "resolve_account": {}}}

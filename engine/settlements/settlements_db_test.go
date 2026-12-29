@@ -26,14 +26,15 @@ const channel = "paystack/main"
 
 // fakeRail answers the payouts and payments it is given.
 type fakeRail struct {
-	list     []any
-	payments map[string][]any
-	cut      bool // the payouts are more than one read holds
-	cutOne   string
-	err      error
-	errOne   map[string]error // payouts whose payments cannot be read
-	calls    []map[string]any
-	hears    bool // lists no payouts, only the payments in one
+	invoicing.CapabilityRails // what the tests do not ask of it
+	list                      []any
+	payments                  map[string][]any
+	cut                       bool // the payouts are more than one read holds
+	cutOne                    string
+	err                       error
+	errOne                    map[string]error // payouts whose payments cannot be read
+	calls                     []map[string]any
+	hears                     bool // lists no payouts, only the payments in one
 }
 
 func (f *fakeRail) rail() invoicing.Rail {

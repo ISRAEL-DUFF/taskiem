@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -209,7 +210,8 @@ func (s *Server) returnGoing(ctx context.Context, alarm uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if x, ok := list[alarm]; ok && x.State != "failed" {
+	// One that arrived closes its alarm by itself, and by hand if that failed.
+	if x, ok := list[alarm]; ok && x.State != "failed" && x.State != "paid" {
 		return refuse("the money is on its way back: wait until it says how it ended")
 	}
 	return nil
@@ -479,6 +481,24 @@ type moneyReturn struct {
 	Closed     bool      `json:"closed_account"`
 	// Holder is whose wallet it was; nil's for one Taskiem has no record of.
 	Holder uuid.UUID `json:"holder"`
+	Wallet string    `json:"wallet"`
+}
+
+// numberFrozen is that staff froze this bank account (ops_frozen.go).
+func (s *Server) numberFrozen(ctx context.Context, number string) (frozen bool, err error) {
+	err = platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
+		held, err := s.PayAccounts.Check(ctx, tx, []string{number})
+		frozen = held != nil
+		return err
+	})
+	return frozen, err
+}
+
+// walletTaken is that a wallet nobody held has its owner again: the money in
+// it is theirs.
+func (s *Server) walletTaken(ctx context.Context, wallet string) (bool, error) {
+	h, err := s.opsWalletHolder(ctx, &wallet, nil)
+	return h != nil && h.Status != "deleted", err
 }
 
 func (s *Server) returnHeld(ctx context.Context, holder uuid.UUID) error {
@@ -496,6 +516,13 @@ func (s *Server) returnHeld(ctx context.Context, holder uuid.UUID) error {
 
 // opsMoneyReturn sends it back. It cannot be undone.
 var opsMoneyReturn = opsRequestKind{title: "Send money back", ask: ops.MoneyAlarms, approve: ops.MoneyAlarms, forGood: true,
+	// Whose account it is stays out of the record, which is kept for good.
+	logged: func(detail json.RawMessage) any {
+		var d moneyReturn
+		_ = json.Unmarshal(detail, &d)
+		d.Name = ""
+		return d
+	},
 	check: func(s *Server, r *http.Request, target string, detail json.RawMessage) (string, string, any, error) {
 		ctx := r.Context()
 		id, err := uuid.Parse(target)
@@ -552,7 +579,7 @@ var opsMoneyReturn = opsRequestKind{title: "Send money back", ask: ops.MoneyAlar
 		if err := s.returnHeld(ctx, x.tenant); err != nil {
 			return "", "", nil, err
 		}
-		out.Holder = x.tenant
+		out.Holder, out.Wallet = x.tenant, x.wallet
 		var sealed, kms, last4 *string
 		if x.number != "" {
 			ans, err := s.ownKeyAction(ctx, "", x.mode, "name_enquiry", map[string]any{"bank_code": x.code, "account_number": x.number}, "", 1, time.Time{})
@@ -567,6 +594,11 @@ var opsMoneyReturn = opsRequestKind{title: "Send money back", ask: ops.MoneyAlar
 			}
 			if out.Closed && !samePerson(out.Name, x.holder) {
 				return "", "", nil, refuse("the bank says that account is in another name: it can only go to an account of the person whose wallet it was")
+			}
+			if frozen, err := s.numberFrozen(ctx, x.number); err != nil {
+				return "", "", nil, err
+			} else if frozen {
+				return "", "", nil, refuse("that bank account is frozen: Taskiem pays nothing to it")
 			}
 			raw, err := json.Marshal(map[string]string{"code": x.code, "number": x.number})
 			if err != nil {
@@ -601,6 +633,11 @@ var opsMoneyReturn = opsRequestKind{title: "Send money back", ask: ops.MoneyAlar
 		if err := s.returnHeld(r.Context(), d.Holder); err != nil {
 			return nil, err
 		}
+		if taken, err := s.walletTaken(r.Context(), d.Wallet); err != nil {
+			return nil, err
+		} else if taken {
+			return nil, refuse("the wallet has its owner again, so the money is theirs: refuse this, and look the alarm up again")
+		}
 		actor := operatorFrom(r.Context()).Actor()
 		var goes bool
 		if err := tx.QueryRow(r.Context(), `SELECT taskiem_ops_wallet_return_go($1, $2)`, d.ID, actor).Scan(&goes); err != nil {
@@ -621,6 +658,56 @@ var opsMoneyReturn = opsRequestKind{title: "Send money back", ask: ops.MoneyAlar
 			})
 		}, nil
 	}}
+
+// returnUnknownFor is how long iswallet's records are asked how a return
+// ended before what someone there says may end it.
+const returnUnknownFor = 24 * time.Hour
+
+// opsMoneyReturned ends a return whose end iswallet's records never say, as
+// someone there told staff: it arrived, or it did not and may be sent again.
+var opsMoneyReturned = opsRequestKind{title: "Say how money sent back ended", ask: ops.MoneyAlarms, approve: ops.MoneyAlarms, forGood: true,
+	check: func(s *Server, r *http.Request, target string, detail json.RawMessage) (string, string, any, error) {
+		var in moneyReturned
+		id, err := uuid.Parse(target)
+		if err != nil || json.Unmarshal(detail, &in) != nil || in.Told != StuckPaid && in.Told != StuckNotPaid {
+			return "", "", nil, fmt.Errorf("%w: name the alarm, and say what iswallet told you: %s or %s", errBadRequest, StuckPaid, StuckNotPaid)
+		}
+		// Its records may say by now.
+		if err := s.SendReturns(r.Context()); err != nil {
+			return "", "", nil, err
+		}
+		list, err := s.opsReturns(r.Context())
+		if err != nil {
+			return "", "", nil, err
+		}
+		x, ok := list[id]
+		if !ok || !x.Told {
+			return "", "", nil, refuse("nothing sent back for this alarm waits for more than a day to hear how it ended")
+		}
+		in.ID, in.AmountKobo = x.ID, x.AmountKobo
+		return id.String(), invoicing.Naira(x.AmountKobo) + " sent back", in, nil
+	},
+	do: func(_ *Server, r *http.Request, tx pgx.Tx, _ func(uuid.UUID) error, q ops.Request) (func(map[string]any), error) {
+		var d moneyReturned
+		if err := json.Unmarshal(q.Detail, &d); err != nil {
+			return nil, err
+		}
+		var ended bool
+		if err := tx.QueryRow(r.Context(), `SELECT taskiem_ops_wallet_return_settle($1, $2)`, d.ID, d.Told == StuckPaid).Scan(&ended); err != nil {
+			return nil, err
+		}
+		if !ended {
+			return nil, refuse("iswallet's records said how it ended meanwhile: refuse this one")
+		}
+		return nil, ops.AuditTx(r.Context(), tx, operatorFrom(r.Context()).Actor(), "money.returned", q.Target,
+			map[string]any{"return": d.ID, "amount_kobo": d.AmountKobo, "told": d.Told, "reason": q.Reason, "asked_by": q.AskedBy})
+	}}
+
+type moneyReturned struct {
+	ID         uuid.UUID `json:"return"`
+	AmountKobo int64     `json:"amount_kobo"`
+	Told       string    `json:"told"`
+}
 
 // samePerson is whether a bank's name for an account is the holder's: two
 // of their names, or their only one. One name shared is too common a thing.
@@ -649,7 +736,12 @@ type walletReturn struct {
 	By                    *string
 }
 
-var errReturnHeld = errors.New("payments out are on hold")
+// Why one waits, or does not go.
+var (
+	errReturnHeld   = errors.New("payments out are on hold")
+	errReturnFrozen = errors.New("the bank account it goes to is frozen")
+	errReturnTaken  = errors.New("the wallet has its owner again")
+)
 
 // SendReturns sends what two of the staff said yes to, and asks after what
 // is with the bank. Each is sent under one key, so it leaves once however
@@ -677,8 +769,13 @@ func (s *Server) SendReturns(ctx context.Context) error {
 		var code *string
 		if err != nil {
 			c := "OTHER"
-			if errors.Is(err, errReturnHeld) {
+			switch {
+			case errors.Is(err, errReturnHeld):
 				c = "ON_HOLD"
+			case errors.Is(err, errReturnFrozen):
+				c = "ACCOUNT_FROZEN"
+			case errors.Is(err, errReturnTaken):
+				c = "WALLET_TAKEN"
 			}
 			if k := iswallet.ErrorCode(err); k != "" {
 				c = k
@@ -710,18 +807,15 @@ func (s *Server) sendReturn(ctx context.Context, x walletReturn) (state, provide
 	if h != nil {
 		mode, holder = h.Mode, h.Tenant
 	}
+	if x.State == "paid" { // it arrived, and its alarm did not close
+		return x.State, cmp.Or(deref(x.Provider), "return:"+x.ID.String()), nil
+	}
 	if x.State == "sent" {
 		out, err := s.ownKeyAction(ctx, x.From, mode, "get_payout", map[string]any{"outflow_id": deref(x.Provider)}, "", 1, time.Time{})
 		if err != nil {
 			return x.State, "", err
 		}
 		return outflowState(out), "", nil
-	}
-	// Put on hold since: it waits, unless it may have gone already.
-	if x.First == nil {
-		if held, err := s.walletHeld(ctx, holder); err != nil || held != nil {
-			return x.State, "", errors.Join(err, errReturnHeld)
-		}
 	}
 	action, in := "transfer", map[string]any{"from_wallet_id": x.From, "to_wallet_id": deref(x.ToWallet), "amount": x.AmountKobo, "narration": "Money sent back by Taskiem"}
 	if x.How == "bank" {
@@ -747,6 +841,27 @@ func (s *Server) sendReturn(ctx context.Context, x walletReturn) (state, provide
 	if err != nil {
 		return x.State, "", err
 	}
+	// Something may stop it since two agreed. One that may have gone already
+	// is looked up then, and not sent again.
+	if stop, err := s.returnStopped(ctx, x, h, holder, in); err != nil {
+		return x.State, "", err
+	} else if stop != nil {
+		if x.First != nil {
+			out, err := s.ownKeyAction(ctx, x.From, mode, "find_request", in, key, 1, time.Time{})
+			if err == nil {
+				state, id := x.answer(out)
+				return state, id, nil
+			}
+			// "No record" is not believed of one sent a moment ago.
+			if !errors.Is(err, connector.ErrNotFound) || time.Since(*x.First) < 10*time.Minute {
+				return x.State, "", errors.Join(stop, err)
+			}
+		}
+		if errors.Is(stop, errReturnHeld) {
+			return x.State, "", stop // it goes once the hold is lifted
+		}
+		return "failed", "", stop
+	}
 	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `SELECT taskiem_wallet_return_sending($1)`, x.ID)
 		return err
@@ -766,15 +881,38 @@ func (s *Server) sendReturn(ctx context.Context, x walletReturn) (state, provide
 		}
 		return x.State, "", err
 	}
+	state, provider = x.answer(out)
+	return state, provider, nil
+}
+
+// answer is how iswallet says it went, and its id for it.
+func (x walletReturn) answer(out map[string]any) (state, provider string) {
 	if x.How == "wallet" {
 		id, _ := out["transfer_id"].(string)
 		if out["status"] == "failed" || out["status"] == "reversed" {
-			return "failed", id, nil
+			return "failed", id
 		}
-		return "paid", id, nil
+		return "paid", id
 	}
 	id, _ := out["outflow_id"].(string)
-	return outflowState(out), id, nil
+	return outflowState(out), id
+}
+
+// returnStopped is why it must not be sent now, nil when nothing stops it.
+func (s *Server) returnStopped(ctx context.Context, x walletReturn, h *walletHolder, holder uuid.UUID, in map[string]any) (stop, err error) {
+	if h != nil && h.Status != "deleted" {
+		return errReturnTaken, nil
+	}
+	if number, _ := in["account_number"].(string); number != "" {
+		if frozen, err := s.numberFrozen(ctx, number); err != nil || frozen {
+			return errReturnFrozen, err
+		}
+	}
+	held, err := s.walletHeld(ctx, holder)
+	if err != nil || held == nil {
+		return nil, err
+	}
+	return errReturnHeld, nil
 }
 
 // outflowState reads a bank payout's status as the connector's own mapping does.
@@ -831,6 +969,10 @@ type opsReturn struct {
 	AskedBy    string    `json:"asked_by"`
 	ApprovedBy *string   `json:"approved_by"`
 	At         time.Time `json:"at"`
+	// WentAt is when it was first sent; Told, that it was a day ago, so staff
+	// may say what iswallet told them (opsMoneyReturned).
+	WentAt *time.Time `json:"-"`
+	Told   bool       `json:"told" db:"-"`
 }
 
 func (s *Server) opsReturns(ctx context.Context) (map[uuid.UUID]opsReturn, error) {
@@ -838,6 +980,7 @@ func (s *Server) opsReturns(ctx context.Context) (map[uuid.UUID]opsReturn, error
 	err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 		list, err := opsRows[opsReturn](ctx, tx, `SELECT * FROM taskiem_ops_wallet_returns()`)
 		for _, x := range list {
+			x.Told = (x.State == "sending" || x.State == "sent") && x.WentAt != nil && time.Since(*x.WentAt) > returnUnknownFor
 			out[x.Alarm] = x
 		}
 		return err
