@@ -93,29 +93,6 @@ const esc = (s) => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").re
 const svg = async (f) => (await readFile(path.join(brand, f), "utf8")).trim();
 const MARK = await svg("mark.svg"), MARKREV = await svg("mark-reversed.svg"), WORD = await svg("wordmark.svg"), WORDREV = await svg("wordmark-reversed.svg");
 
-// ---------- the blog ----------
-// One file per article in blog/: a <!--post {...}--> line (title, description,
-// date, topic, author; "draft": true keeps it off the site), then its words.
-// An article is about the owner's problem; Taskiem comes last, in <aside class="us">,
-// and says only what the product does today (README, "The blog").
-const drafts = process.argv.includes("--drafts");
-const day = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const posts = [];
-for (const f of (await readdir(path.join(here, "blog"))).filter((f) => f.endsWith(".html"))) {
-  const src = await readFile(path.join(here, "blog", f), "utf8");
-  const m = src.match(/^<!--post (\{.*?\})-->\n/);
-  if (!m) throw new Error(`blog/${f}: no <!--post {...}--> line`);
-  const p = JSON.parse(m[1]);
-  for (const k of ["title", "description", "date", "topic", "author"]) if (!p[k]) throw new Error(`blog/${f}: no ${k}`);
-  if (p.draft && !drafts) continue;
-  if (p.soon && !drafts) throw new Error(`blog/${f}: "soon" has no words yet; it can only be a draft`);
-  const art = src.match(/<!--art (\w+)-->([\s\S]*?)<!--\/art-->\n?/);
-  if (!art) throw new Error(`blog/${f}: no <!--art ground-->…<!--/art--> picture`);
-  const words = src.slice(m[0].length).replace(art[0], "");
-  posts.push({ ...p, art: `<div class="art g-${art[1]}" aria-hidden="true"><div>${art[2]}</div></div>`, path: `/blog/${f.slice(0, -5)}`, words, minutes: Math.max(1, Math.round(words.replace(/<[^>]*>/g, " ").split(/\s+/).length / 220)) });
-}
-posts.sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title));
-
 // ---------- shared parts ----------
 const NAV = [["What it does", "/#control"], ["Voice", "/#voice"], ["Inventory", "/inventory"], ["E-commerce", "/ecommerce"], ["Trade", "/#trade"], ["Your page", "/storefront"], ["Schools", "/schools"], ["Pricing", "/pricing"]];
 const header = (current) => `<header class="top">
@@ -145,7 +122,7 @@ const footer = `<footer class="foot">
       <nav class="foot-cols" aria-label="Footer">
         <div><p class="label">Product</p><a href="/#control">What it does</a><a href="/#voice">Voice</a><a href="/#pay">Pay and bills</a><a href="/#you">For you</a><a href="/#trade">Trade</a><a href="/storefront">Your page</a><a href="/pricing">Pricing</a></div>
         <div><p class="label">Features</p><a href="/inventory">Inventory</a><a href="/ecommerce">E-commerce</a><a href="/security">Security</a><a href="/tables">Your records</a><a href="/schools">Schools</a></div>
-        <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a>${posts.length ? `<a href="/blog">Blog</a>` : ""}<a href="/contact">Contact</a>${legal}</div>
+        <div><p class="label">Company</p><a href="/partners">For fintechs</a><a href="/about">About</a><a href="/contact">Contact</a>${legal}</div>
       </nav>
     </div>
     <div class="foot-co">
@@ -210,8 +187,6 @@ const embed = (f, title, source) => `<div class="tform">
       </div>`;
 
 // ---------- pages ----------
-// The address visitors are on: taskiem.ng redirects here, and search engines are given one address.
-const SITE = "https://www.taskiem.ng";
 const page = (meta, own, body) => `<!doctype html>
 <html lang="en">
 <head>
@@ -219,13 +194,13 @@ const page = (meta, own, body) => `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(meta.title)}</title>
 <meta name="description" content="${esc(meta.description)}">
-<link rel="canonical" href="${SITE}${meta.path}">
-<meta property="og:type" content="${meta.post ? "article" : "website"}">
+<link rel="canonical" href="https://taskiem.ng${meta.path}">
+<meta property="og:type" content="website">
 <meta property="og:site_name" content="Taskiem">
 <meta property="og:title" content="${esc(meta.title)}">
 <meta property="og:description" content="${esc(meta.description)}">
-<meta property="og:url" content="${SITE}${meta.path}">
-<meta property="og:image" content="${SITE}/img/og.png">
+<meta property="og:url" content="https://taskiem.ng${meta.path}">
+<meta property="og:image" content="https://taskiem.ng/img/og.png">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0d3b2e">
 <link rel="icon" href="/img/mark-small.svg" type="image/svg+xml">
@@ -234,8 +209,7 @@ const page = (meta, own, body) => `<!doctype html>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
 <link rel="stylesheet" href="/style.css">
-${meta.ld ? `<script type="application/ld+json">${JSON.stringify(meta.ld).replaceAll("<", "\\u003c")}</script>
-` : ""}${own}
+${own}
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -288,43 +262,6 @@ for (const f of (await readdir(path.join(here, "pages"))).filter((f) => f.endsWi
   await writeFile(path.join(dist, f), page(meta, own, body));
   console.log(`dist/${f}`);
 }
-
-// ---------- the blog's pages ----------
-if (posts.length) await mkdir(path.join(dist, "blog"), { recursive: true });
-const card = (p) => `<li class="${p.soon ? "soon" : ""}"><${p.soon ? "div" : `a href="${p.path}"`}>${p.art}<small>${esc(p.topic)}</small><b>${esc(p.card || p.title)}</b><span>${esc(p.description)}</span>${p.soon ? "<em>Being written</em>" : ""}</${p.soon ? "div" : "a"}></li>`;
-const face = (n) => esc(n.split(" ").map((w) => w[0]).join("").slice(0, 2));
-for (const p of posts.filter((x) => !x.soon)) {
-  const join = `<a class="btn btn-lime btn-big mag" href="${webFrom(p.path)}">${startWords} <span class="arr">→</span></a>`;
-  const more = posts.filter((x) => x !== p).sort((a, b) => (b.topic === p.topic) - (a.topic === p.topic)).slice(0, 3);
-  const share = `https://wa.me/?text=${encodeURIComponent(`${p.title}\n${SITE}${p.path}`)}`;
-  const ld = { "@context": "https://schema.org", "@type": "BlogPosting", headline: p.title, description: p.description, datePublished: p.date, dateModified: p.updated || p.date, author: { "@type": "Person", name: p.author }, publisher: { "@type": "Organization", name: "Taskiem", url: SITE }, mainEntityOfPage: SITE + p.path };
-  await writeFile(path.join(dist, `${p.path.slice(1)}.html`), page({ title: `${p.title} · Taskiem`, description: p.description, path: p.path, post: true, ld }, "", `${header("/blog")}
-<main><i class="read" id="read" aria-hidden="true"></i>
-  <article>
-    <header class="hero phero posth"><div class="hero-bleed" id="hero"><div class="wrap"><div class="hero-panel"><div class="hero-copy"><p class="label"><a href="/blog">Blog</a> · ${esc(p.topic)}</p><h1>${esc(p.title)}</h1><p class="lede">${esc(p.description)}</p><p class="by"><i>${face(p.author)}</i><span><b>${esc(p.author)}</b><time datetime="${p.date}">${day(p.date)}</time> · ${p.minutes} minute read</span></p></div>${p.art}</div></div></div></header>
-    <div class="prose">${p.words.replace("{{JOIN}}", join)}
-<p class="share"><b>Know someone who needs this?</b><a class="btn btn-main" href="${share}">Send it on WhatsApp</a></p></div>
-  </article>
-  ${more.length ? `<section class="wrap more"><h2 class="h2">Read next</h2><ul class="posts">${more.map(card).join("")}</ul></section>` : ""}
-</main>
-${footer}`));
-  console.log(`dist${p.path}.html`);
-}
-if (posts.length) {
-  const [lead, ...rest] = [...posts].sort((a, b) => !!a.soon - !!b.soon);
-  await writeFile(path.join(dist, "blog.html"), page({ title: "Blog · Taskiem", description: "Plain, useful writing for people who run a business in Nigeria: getting paid, stock, staff, selling on WhatsApp and running a school.", path: "/blog" }, "", `${header("/blog")}
-<main>
-  <section class="hero phero blogh"><div class="hero-bleed" id="hero"><div class="wrap"><h1>For people who <em>run a business.</em></h1><p class="lede">Getting paid, stock, staff and selling in the chat. Plain advice you can use today.</p>
-    <a class="top1" href="${lead.path}">${lead.art}<div><small>${esc(lead.topic)}</small><b>${esc(lead.title)}</b><span>${esc(lead.description)}</span><p class="by"><i>${face(lead.author)}</i><span><b>${esc(lead.author)}</b>${day(lead.date)} · ${lead.minutes} minute read</span></p></div></a></div></div></section>
-  ${rest.length ? `<section class="wrap more"><ul class="posts">${rest.map(card).join("")}<li><div class="next"><b>What should we write about next?</b><span>Tell us what is giving you trouble in your business. The best questions become articles.</span><a class="btn btn-main" href="/contact">Ask us</a></div></li></ul></section>` : ""}
-</main>
-${footer}`));
-}
-
-// For search engines: every page of the site, and where the list is.
-const listed = [...(await readdir(dist)).filter((f) => f.endsWith(".html") && f !== "404.html").map((f) => (f === "index.html" ? "/" : `/${f.slice(0, -5)}`)).sort().map((u) => [u]), ...posts.filter((p) => !p.soon).map((p) => [p.path, p.updated || p.date])];
-await writeFile(path.join(dist, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${listed.map(([u, d]) => `<url><loc>${SITE}${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}</url>`).join("\n")}\n</urlset>\n`);
-await writeFile(path.join(dist, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
 
 // Clean addresses (/pricing, not pricing.html). The privacy notice and account
 // deletion live in the app; Google Play keeps these two addresses.

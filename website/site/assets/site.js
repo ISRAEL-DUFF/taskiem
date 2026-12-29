@@ -86,17 +86,3 @@
     }
   });
 })();
-
-(() => {
-  // An article: how far it has been read, and its ticks kept on this device.
-  const bar = document.getElementById("read"), prose = document.querySelector(".prose");
-  if (!bar || !prose) return;
-  const move = () => { const r = prose.getBoundingClientRect(); bar.style.setProperty("--r", Math.min(1, Math.max(0, (window.innerHeight - r.top) / r.height)).toFixed(4)); };
-  addEventListener("scroll", move, { passive: true });
-  move();
-  prose.querySelectorAll(".todo input").forEach((i) => {
-    const k = `tk-do${window.location.pathname}-${i.id}`;
-    try { i.checked = localStorage.getItem(k) === "1"; } catch { /* storage blocked: starts unticked */ }
-    i.addEventListener("change", () => { try { localStorage.setItem(k, i.checked ? "1" : "0"); } catch { /* not remembered */ } });
-  });
-})();
