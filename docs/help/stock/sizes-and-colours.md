@@ -175,13 +175,13 @@ You cannot do this by typing. Use the web or the phone.
 
 1. Open the product in the **Products** tool. Beside **Sizes and colours**, press **Change**.
 2. Press **Stop selling it in sizes and colours**, then **Yes, take them off sale**.
-3. Open the product again and set **In stock** to how many you have in all.
+3. Open the product again and check **In stock**. It is what was left of all the sizes together.
 
 **On the phone**
 
 1. Open the product in the **Products** tool. Beside **Sizes and colours**, tap **Change**.
 2. Tap **Stop selling it in sizes and colours**, then **Yes, take them off sale**.
-3. Open the product again and set **In stock**.
+3. Open the product again and check **In stock**.
 
 **In chat**
 
@@ -240,7 +240,7 @@ You cannot do this by typing. Use the web or the phone.
 - **Choices:** off, or on with a price for each one that differs.
 - **Starts as:** off. Every size has the product's price.
 - **When you change it:** your shop page shows the price of the size the customer picks. If you turn it off and save, every size goes back to the product's price.
-- **Who can change it:** an owner, admin, shift manager, cashier or builder.
+- **Who can change it:** an owner or an admin.
 - **Where:** the **Products** tool, the product, **Sizes and colours**.
 
 ### A photo for each colour

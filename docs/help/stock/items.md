@@ -51,7 +51,7 @@ Some items are things you sell. Others are things you only use, such as packagin
 
 An owner, admin, shift manager, cashier and builder can add and change items. An operator, auditor and viewer can see them but not change them. When they try, the web says "You do not have access to this. An owner can give it to you, under Team."
 
-Only an owner or an admin can remove a product, or change a price or hide a product by typing. Everyone who can see items can open the **Products** tool.
+Only an owner or an admin can change what an item sells for, hide a product or remove one. Everyone who can see items can open the **Products** tool.
 
 The **Stock** part of Taskiem must be on. An owner turns it on in Settings, under **What your business uses**. WhatsApp and Telegram may not be on yet for every business.
 
