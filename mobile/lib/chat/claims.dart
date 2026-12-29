@@ -141,6 +141,10 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
   bool _busy = false;
   bool _changing = false;
   bool _useWaiting = true;
+
+  /// Where a payment counted already could be this one: it is (nothing
+  /// more is counted), or it is another; null until they say.
+  bool? _same;
   String _how = 'transfer';
   late DateTime _on;
   final _amount = TextEditingController();
@@ -187,6 +191,12 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
     return w is Map ? w.cast<String, dynamic>() : null;
   }
 
+  /// A payment of theirs counted already that could be this one.
+  Map<String, dynamic>? get _counted {
+    final w = _c?['counted'];
+    return w is Map ? w.cast<String, dynamic>() : null;
+  }
+
   Future<void> _pickHow() async {
     final v = await pickOneOf(
       context,
@@ -213,26 +223,35 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
 
   Future<void> _count() async {
     final c = _c;
-    final kobo = _kobo;
-    if (c == null) return;
+    final counted = _counted;
+    final same = counted != null && _same == true;
+    final kobo = same ? (c?['amount_kobo'] as num?)?.toInt() : _kobo;
+    if (c == null || (counted != null && _same == null)) return;
     if (kobo == null || kobo <= 0) return setState(() => _error = 'Say how much came in.');
     final w = _waiting;
-    final use = w != null && _useWaiting && _covers(kobo);
+    final use = !same && w != null && _useWaiting && _covers(kobo);
     setState(() => (_busy = true, _error = null));
     try {
       final on = _on;
-      await widget.auth.transport.send(
+      final r = await widget.auth.transport.send(
         'POST',
         _invoicePath(widget.invoice, '/claims/${Uri.encodeComponent(widget.claim)}/confirm'),
         body: {
           'amount_kobo': kobo,
-          'how': _how,
-          'paid_on': '${on.year}-${on.month.toString().padLeft(2, '0')}-${on.day.toString().padLeft(2, '0')}',
-          if (use) 'entry_id': w['entry_id'],
+          'how': same ? c['how'] : _how,
+          if (!same) 'paid_on': '${on.year}-${on.month.toString().padLeft(2, '0')}-${on.day.toString().padLeft(2, '0')}',
+          if (same) 'same_entry_id': counted['entry_id'] else if (use) 'entry_id': w['entry_id'] else 'apart': true,
         },
       );
       if (!mounted) return;
-      showTkToast(context, 'Counted ${naira(kobo)} on ${c['invoice_number']}');
+      showTkToast(
+        context,
+        r is Map && r['code'] == 'needs_approval'
+            ? 'Sent for a second person to approve. Nothing is counted until they do'
+            : same
+            ? 'Closed: it was counted on ${counted['on_number']} already'
+            : 'Counted ${naira(kobo)} on ${c['invoice_number']}',
+      );
       Navigator.of(context).pop(true);
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
@@ -253,8 +272,21 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
     }
     final number = c['invoice_number'] as String? ?? '';
     final left = (c['left_kobo'] as num?)?.toInt() ?? 0;
+    // Confirmed already, by a school that has a second person approve it.
+    if (c['waits_approval'] == true) {
+      return TkFormSheet(
+        title: 'Confirm payment',
+        crumb: 'On $number',
+        fit: true,
+        action: 'Close',
+        onAction: () => Navigator.of(context).pop(false),
+        children: const [TkSheetWords('You confirmed it. It is waiting for a second person to approve, and nothing is counted until they do.')],
+      );
+    }
     final kobo = _kobo ?? 0;
     final w = _waiting;
+    final counted = _counted;
+    final same = counted != null && _same == true;
     final after = left - kobo;
     final foot = [
       after > 0 ? '${naira(after)} left after this' : (after == 0 ? 'Paid in full after this' : '${naira(-after)} more than is left: kept as their credit'),
@@ -275,12 +307,21 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
       title: 'Confirm payment',
       crumb: 'Counted on $number · ${naira(left)} to pay',
       fit: true,
-      action: _busy ? 'Counting…' : (kobo > 0 ? 'Count ${naira(kobo)} on $number' : 'Count it'),
-      onAction: _busy ? null : _count,
-      foot: foot,
+      action: _busy
+          ? 'Counting…'
+          : same
+          ? 'Close it: counted already'
+          : (kobo > 0 ? 'Count ${naira(kobo)} on $number' : 'Count it'),
+      onAction: _busy || (counted != null && _same == null) ? null : _count,
+      foot: same
+          ? 'Nothing more is counted, and no new receipt goes out'
+          : counted != null && _same == null
+          ? 'Say which payment it is first'
+          : foot,
       children: [
         const SizedBox(height: 0),
-        tkOnLine(
+        if (counted != null) _CountedNote(counted: counted, same: _same, onPick: (v) => setState(() => _same = v), now: _now),
+        if (!same) tkOnLine(
           _changing
               ? TkKitField(
                   label: 'Received',
@@ -303,7 +344,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
                   ],
                 ),
         ),
-        TkSection(
+        if (!same) TkSection(
           inset: 48,
           children: [
             line('b-person', 'From', widget.from),
@@ -311,7 +352,7 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
             line('b-calendar', 'On', _day(_on), change('the day', _pickDay)),
           ],
         ),
-        if (w != null) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting && _covers(kobo), short: _covers(kobo) ? null : kobo, onPick: (v) => setState(() => _useWaiting = v), now: _now),
+        if (w != null && !same) _WaitingNote(waiting: w, from: widget.from, use: _useWaiting && _covers(kobo), short: _covers(kobo) ? null : kobo, onPick: (v) => setState(() => _useWaiting = v), now: _now),
         if ((c['note'] as String? ?? '').isNotEmpty) TkQuiet('“${c['note']}”'),
         if (_error != null) TkErrorBox(_error!),
       ],
@@ -320,6 +361,55 @@ class _ConfirmClaimSheetState extends State<ConfirmClaimSheet> {
 }
 
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// When money came, in a line: "today, 13:40", "14 Nov".
+String _cameWhen(Map<String, dynamic> money, DateTime now) {
+  final at = DateTime.tryParse(money['received_at'] as String? ?? '')?.toLocal();
+  if (at == null) return '';
+  return at.year == now.year && at.month == now.month && at.day == now.day
+      ? 'today, ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'
+      : '${at.day} ${_months[at.month - 1]}';
+}
+
+/// A payment of theirs counted already that could be the one they say they
+/// made: what it is, and which it is asked, nothing chosen for them, so the
+/// same money is never counted twice.
+class _CountedNote extends StatelessWidget {
+  const _CountedNote({required this.counted, required this.same, required this.onPick, required this.now});
+  final Map<String, dynamic> counted;
+  final bool? same;
+  final ValueChanged<bool> onPick;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final when = _cameWhen(counted, now);
+    final by = counted['by_name'] as String? ?? '';
+    Widget way(bool v, String words) => same == v
+        ? TkSmallButton(label: words, primary: true, roomy: true, semantics: '$words, chosen', onPressed: () => onPick(v))
+        : TkInWords(label: words, size: 15, semantics: words, room: const EdgeInsets.symmetric(vertical: 10), onTap: () => onPick(v));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TkOpenLine(dashed: true),
+        TkListRow(
+          title: '${naira((counted['on_kobo'] as num).toInt())} was counted on ${counted['on_number']} already',
+          titleLines: 3,
+          sub: [if (by.isNotEmpty && by != 'Taskiem') 'By $by', if (when.isNotEmpty) when, 'Is it this payment?'].join(' · '),
+          subLines: 3,
+          icon: 'b-money-in',
+          chevron: false,
+          merge: false,
+        ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(MediaQuery.sizeOf(context).width < 385 ? 4 : 52, 2, 0, 16),
+          child: Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [way(true, 'It’s the same payment'), way(false, 'It’s another payment')]),
+        ),
+        const TkOpenLine(dashed: true),
+      ],
+    );
+  }
+}
 
 /// Money already in To match that could be this payment: where and when
 /// it came, and the choice to use it or record this apart.
@@ -337,12 +427,7 @@ class _WaitingNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final at = DateTime.tryParse(waiting['received_at'] as String? ?? '')?.toLocal();
-    final when = at == null
-        ? ''
-        : (at.year == now.year && at.month == now.month && at.day == now.day
-              ? 'today, ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')}'
-              : '${at.day} ${_months[at.month - 1]}');
+    final when = _cameWhen(waiting, now);
     final channel = (waiting['channel'] as String? ?? '').split('/').first;
     final into = channel.isEmpty || channel == 'cash' || channel == 'bank' || channel == 'upload' ? ' in' : ' into ${_bankName(channel)}';
     final title = '${naira((waiting['amount_kobo'] as num).toInt())} came$into${when.isEmpty ? '' : ' $when'}';

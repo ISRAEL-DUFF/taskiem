@@ -32,6 +32,8 @@ const cardVerbs = <String, String>{
   'queried': 'queried invoice',
   'resolved': 'settled the query on invoice',
   'reminder': 'sent a reminder about invoice',
+  'amended': 'changed invoice',
+  'voided': 'cancelled invoice',
 };
 
 /// A delivery's event, from either side.

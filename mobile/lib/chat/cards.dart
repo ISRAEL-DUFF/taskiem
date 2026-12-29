@@ -519,7 +519,8 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
     case 'invoice:queried':
       // The buyer queried our invoice: settled on its screen.
       if (can('invoice.manage')) return all([slipAnswer('Settle the query', acts.onOpen == null ? null : () => acts.onOpen!(card), said: 'Settle the query $ref')]);
-    case 'bill:bill':
+    // A bill sent, or changed since: Pay is on the newest of its cards.
+    case 'bill:bill' || 'bill:amended':
       if (can('invoice.manage')) {
         // Read live: Pay by transfer and Pay from wallet, as the bill says
         // it can be paid now; nothing once paid; the old Pay where the
@@ -552,7 +553,8 @@ CardAnswers cardAnswers(LinkDocCard card, CardActs acts, VoidCallback changed, {
         }
         return all([
           slipAnswer(
-            'Pay${card.amountKobo != null ? ' ${naira(card.amountKobo!)}' : ''}',
+            // A changed bill's figure is its new total, not what is left.
+            'Pay${card.amountKobo != null && card.event == 'bill' ? ' ${naira(card.amountKobo!)}' : ''}',
             acts.onPay != null ? () => acts.onPay!(card) : (acts.onOpen == null ? null : () => acts.onOpen!(card)),
             said: 'Pay $ref',
           ),

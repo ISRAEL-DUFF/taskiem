@@ -125,7 +125,7 @@ String lineNote(Map<String, dynamic> l) => [
 
 /// invoices.ts voidProblem.
 String? voidProblem(String reason) {
-  if (reason.trim().isEmpty) return 'Say why it is void. The customer’s page shows the reason.';
+  if (reason.trim().isEmpty) return 'Say why it is void. The reason is for you and your staff.';
   if (reason.trim().length > 300) return 'The reason is at most 300 characters.';
   return null;
 }
@@ -677,13 +677,14 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
     await _load();
   }
 
-  /// Void asks why in a sheet: the reason is on the customer's page.
+  /// Void asks why in a sheet: the reason is the business's own.
   Future<void> _void(Map<String, dynamic> x) async {
     final done = await showTkOpenSheet<bool>(
       context,
       (_) => _VoidSheet(
         number: _str(x['number']),
         due: _int(x['due_kobo']),
+        sent: _str(x['sent_at']).isNotEmpty,
         onVoid: (reason) => _auth.transport.send('POST', invoicePath(_str(x['id']), '/void'), body: {'reason': reason}),
       ),
     );
@@ -794,6 +795,7 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
             final kobo = _int(c['amount_kobo']);
             final from = _str(c['from']);
             final open = c['status'] == 'open';
+            final waits = c['waits_approval'] == true;
             final claim = _str(c['id']);
             return TkListRow(
               title: '${naira(kobo)} ${claimHowWords(_str(c['how']))}',
@@ -802,11 +804,12 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
                 '$from said so',
                 fmtTime(_str(c['created_at'])),
                 if (!open) 'not received',
+                if (waits) 'waiting for a second person to approve',
               ].where((s) => s.isNotEmpty).join(' · '),
               subLines: 4,
               chevron: false,
               merge: false,
-              foot: !may
+              foot: !may || waits
                   ? null
                   : Padding(padding: open ? const EdgeInsets.fromLTRB(6, 10, 0, 14) : const EdgeInsets.fromLTRB(6, 0, 0, 2), child: Wrap(
                       spacing: 14,
@@ -1110,9 +1113,12 @@ class _InvoicePageState extends State<_InvoicePageOpen> with Polling {
 /// Void an invoice: what it does, what is still due on it, and why, which
 /// the customer's page shows.
 class _VoidSheet extends StatefulWidget {
-  const _VoidSheet({required this.number, required this.due, required this.onVoid});
+  const _VoidSheet({required this.number, required this.due, required this.sent, required this.onVoid});
   final String number;
   final int due;
+
+  /// The customer has it: they are told it was cancelled.
+  final bool sent;
   final Future<Object?> Function(String reason) onVoid;
 
   @override
@@ -1160,7 +1166,7 @@ class _VoidSheetState extends State<_VoidSheet> with TkSending {
             Semantics(header: true, child: Text(title, textAlign: TextAlign.center, style: tkOpenType(title, size: 25, lineHeight: 1.2, color: t.text))),
             const SizedBox(height: 9),
             TkEvenText(
-              'A void invoice takes no new payment, and its page tells the customer why. It cannot be undone: to ask for the money again, send a new invoice.',
+              'A void invoice takes no new payment. ${widget.sent ? 'The customer gets a message that it was cancelled, without your reason. ' : ''}It cannot be undone: to ask for the money again, send a new invoice.',
               style: tkText(size: 15.5, lineHeight: 1.45, color: t.muted),
             ),
             const SizedBox(height: 18),
@@ -1310,7 +1316,13 @@ class _AmendSheetState extends State<_AmendSheet> with TkSending {
               ),
             ),
         ],
-        tkOnLine(TkKitField(label: 'Reason', child: TkTextBox(controller: _reason, lines: 2, max: 300))),
+        tkOnLine(
+          TkKitField(
+            label: 'Reason',
+            hint: 'The invoice’s page shows it. The customer gets a message with the new total.',
+            child: TkTextBox(controller: _reason, lines: 2, max: 300),
+          ),
+        ),
         if (_tried && _problem != null) TkWrong(_problem!),
         if (error != null) TkErrorBox(error!),
       ],

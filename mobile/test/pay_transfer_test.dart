@@ -181,6 +181,11 @@ void main() {
     expect(cardLine(sold, false, 'Ada’s Kitchen'), 'Ada’s Kitchen paid ₦83,000 by transfer');
     expect(cardLine(soldPart, false, 'Ada’s Kitchen'), 'Ada’s Kitchen paid part by transfer');
     expect((cardStatus(paid, _at).word, cardStatus(part, _at).word), ('Paid', 'Part paid'));
+    // A bill its supplier changed or cancelled since.
+    LinkDocCard of(String event) => LinkDocCard.fromJson({'doc': 'bill', 'event': event, 'reference': 'INV-0042', 'id': 'INV-0042', 'amount_kobo': 2800000});
+    expect((cardStatus(of('amended'), _at).word, cardStatus(of('voided'), _at).word), ('Changed', 'Cancelled'));
+    expect(cardLine(of('amended'), false, 'Dangote Stores'), 'Dangote Stores changed invoice INV-0042');
+    expect(slipLine(of('voided'), false, 'Dangote Stores'), 'Dangote Stores cancelled it');
     expect(isDiary(paid, true) || isDiary(part, true), isFalse, reason: 'the buyer’s card shows');
     // The seller's card stops saying paying once paid into.
     final until = _at.add(const Duration(minutes: 30)).toIso8601String();

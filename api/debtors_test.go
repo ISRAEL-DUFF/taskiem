@@ -113,6 +113,17 @@ func TestDebtors(t *testing.T) {
 	if l := owner.must(200, "GET", "/v1/debtors", nil)["debtors"].([]any); len(l) != 3 {
 		t.Errorf("ispend owes again: %v", l)
 	}
+	// A transfer recorded by hand is taken back the same way, once.
+	moved := map[string]any{}
+	for k, v := range pay {
+		moved[k] = v
+	}
+	moved["how"], moved["channel"] = "transfer", "gtbank/current"
+	by := admin.must(200, "POST", "/v1/debtors/payments", moved, "Idempotency-Key", "pay:moved")["entry_id"].(string)
+	if u := admin.must(200, "POST", "/v1/debtors/payments/"+by+"/undo", nil); u["owed_kobo"] != float64(1780000) || u["credit_kobo"] != float64(0) {
+		t.Fatalf("a transfer undone: %v", u)
+	}
+	admin.must(409, "POST", "/v1/debtors/payments/"+by+"/undo", nil)
 	// From the chat's sheet: the card kept in the Taskiem chat.
 	pay["in_chat"] = true
 	admin.must(200, "POST", "/v1/debtors/payments", pay, "Idempotency-Key", "pay:2")

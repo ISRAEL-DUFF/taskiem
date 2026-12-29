@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -183,11 +184,63 @@ func TestMoneyRecordedAsSaleAPI(t *testing.T) {
 		t.Fatalf("taken twice: %v", got)
 	}
 
+	// Not that sale's after all: undone on the money's page, once. The sale
+	// waits again, the money is back in To match, and it is not taken for
+	// the sale by itself; a person may still say it is.
+	counts := func(entry string) []any {
+		return owner.must(200, "GET", "/v1/money/entries/"+entry, nil)["entry"].(map[string]any)["counts"].([]any)
+	}
+	if c := counts(late); len(c) != 1 || c[0].(map[string]any)["what"] != "sale" || c[0].(map[string]any)["can_undo"] != true || c[0].(map[string]any)["id"] != waiting["id"] {
+		t.Fatalf("what it paid for: %v", c)
+	}
+	undo := "/v1/money/sales/" + waiting["id"].(string) + "/undo"
+	addMember(t, w.world, owner, "viv", "viewer").must(403, "POST", undo, nil)
+	back := owner.must(200, "POST", undo, nil)
+	if x := back["sale"].(map[string]any); back["entry_id"] != late || x["status"] != "waiting" || x["entry_id"] != nil {
+		t.Fatalf("undone: %v", back)
+	}
+	if got := owner.must(409, "POST", undo, nil); got["code"] != "not_matched" {
+		t.Fatalf("undone twice: %v", got)
+	}
+	owner.must(404, "POST", "/v1/money/sales/"+uuid.NewString()+"/undo", nil)
+	match := func() int {
+		t.Helper()
+		n, err := (&stock.Stock{Pool: w.env.DB.App}).MatchSales(context.Background(), tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := match(); n != 0 || len(counts(late)) != 0 {
+		t.Fatalf("taken back by itself: %d, %v", n, counts(late))
+	}
+	owner.must(200, "POST", "/v1/money/entries/"+late+"/sale", map[string]any{"sale_id": waiting["id"]})
+	if n := accessAudited(t, w.world, "stock.sale_unmatched", "tenant_id = '"+tenant.String()+"'"); n != 1 {
+		t.Errorf("stock.sale_unmatched audited %d times", n)
+	}
+
+	// Money that names an invoice is the invoice's, never a sale's of the
+	// same amount; money that names nothing still goes to the sale.
+	inv := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Bola", "phone": "08031230000"}, "amount_kobo": 3100000})
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE customer_invoices SET status = 'sent', sent_at = now() WHERE id = $1`, inv["id"]); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(201, "POST", "/v1/stock/sales", map[string]any{"lines": []any{map[string]any{"item_id": rice, "quantity": 1}}, "amount_kobo": 3100000,
+		"paid_how": "transfer"}, "Idempotency-Key", "w2")
+	named := money("payment", "TRF/"+strings.ToLower(strings.ReplaceAll(inv["number"].(string), "-", ""))+"/RICE", 3100000, now)
+	if n := match(); n != 0 || len(counts(named)) != 0 {
+		t.Fatalf("a sale took the invoice's money: %d, %v", n, counts(named))
+	}
+	unnamed := money("payment", "PSK-NOBODY", 3100000, now)
+	if n := match(); n != 1 || len(counts(unnamed)) != 1 {
+		t.Fatalf("the sale's own money: %d, %v", n, counts(unnamed))
+	}
+
 	// The audit log.
 	if n := accessAudited(t, w.world, "money.explain", "tenant_id = '"+tenant.String()+"'"); n != 2 {
 		t.Errorf("money.explain audited %d times", n)
 	}
-	if n := accessAudited(t, w.world, "stock.sale_matched", "tenant_id = '"+tenant.String()+"'"); n != 1 {
+	if n := accessAudited(t, w.world, "stock.sale_matched", "tenant_id = '"+tenant.String()+"'"); n != 2 {
 		t.Errorf("stock.sale_matched audited %d times", n)
 	}
 

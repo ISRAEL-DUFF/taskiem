@@ -51,7 +51,7 @@ void main() {
 
   /// The seller's chat with Mama Tunde's Market, its newest card the claim
   /// in [status]; what is sent kept.
-  Future<List<String>> open(WidgetTester t, String status, {bool waiting = true, TkMode mode = TkMode.light}) async {
+  Future<List<String>> open(WidgetTester t, String status, {bool waiting = true, bool counted = false, bool waits = false, bool second = false, TkMode mode = TkMode.light}) async {
     t.view.physicalSize = const Size(360, 780);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -71,11 +71,15 @@ void main() {
             'id': 'cl-1', 'invoice_id': 'I1', 'invoice_number': 'INV-0001', 'source': 'link', 'from': 'Mama Tunde\'s Market', 'amount_kobo': 800000,
             'how': 'transfer', 'status': status, 'created_at': '2026-11-11T12:25:00Z', 'left_kobo': 2500000,
             if (waiting) 'waiting': {'entry_id': 'e-9', 'amount_kobo': 800000, 'channel': 'gtbank/current', 'received_at': '2026-11-11T13:40:00Z', 'name_matches': true},
+            if (counted)
+              'counted': {'entry_id': 'e-1', 'amount_kobo': 800000, 'channel': 'cash', 'received_at': '2026-11-10T09:00:00Z', 'by_name': 'Sam', 'on_kobo': 800000, 'on_number': 'INV-0003', 'here': false},
+            if (waits) 'waits_approval': true,
           });
         }
         if (req.method == 'GET') return null;
         if (p.endsWith('/read')) return answer({'read': 0});
         sent.add('${req.method} $p ${req.body}');
+        if (second) return http.Response(jsonEncode({'code': 'needs_approval', 'request': <String, Object>{'id': 'r-1'}}), 202, headers: {'content-type': 'application/json'});
         return answer(<String, Object>{'claim': <String, Object>{}, 'told': true});
       }),
       now: () => f.at,
@@ -135,6 +139,7 @@ void main() {
     final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
     expect(body['amount_kobo'], 900000);
     expect(body.containsKey('entry_id'), isFalse);
+    expect(body['apart'], isTrue, reason: 'said to be another payment, so it is not asked again');
     await t.pump(const Duration(seconds: 5));
   });
 
@@ -157,6 +162,58 @@ void main() {
     final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
     expect(body.containsKey('entry_id'), isFalse);
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the confirm sheet: a payment counted already asks which it is; the same one counts nothing more', (t) async {
+    final sent = await open(t, 'open', counted: true);
+    final confirm = find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001');
+    await seeInThread(t, confirm);
+    await t.tap(confirm);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.text('₦8,000 was counted on INV-0003 already'), findsOneWidget);
+    expect(find.text('Say which payment it is first'), findsOneWidget);
+    await looks(t, 'claim-counted-already');
+    await t.tap(find.text('Count ₦8,000 on INV-0001'));
+    await settle(t);
+    expect(sent.where((s) => s.contains('/confirm')), isEmpty, reason: 'nothing is chosen for them');
+    await t.tap(find.text('It’s the same payment'));
+    await t.pump();
+    expect(find.text('Nothing more is counted, and no new receipt goes out'), findsOneWidget);
+    await t.tap(find.text('Close it: counted already'));
+    await settle(t);
+    final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
+    expect(body['same_entry_id'], 'e-1');
+    expect(body.containsKey('entry_id') || body.containsKey('apart'), isFalse);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('the confirm sheet: another payment is counted; a school’s second person approves it first', (t) async {
+    final sent = await open(t, 'open', counted: true, waiting: false, second: true);
+    final confirm = find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001');
+    await seeInThread(t, confirm);
+    await t.tap(confirm);
+    await settle(t);
+    await t.pumpAndSettle();
+    await t.tap(find.text('It’s another payment'));
+    await t.pump();
+    await t.tap(find.text('Count ₦8,000 on INV-0001'));
+    await settle(t);
+    final body = jsonDecode(sent.singleWhere((s) => s.contains('/confirm')).split(' ').skip(2).join(' ')) as Map<String, dynamic>;
+    expect(body['apart'], isTrue);
+    expect(find.text('Sent for a second person to approve. Nothing is counted until they do'), findsOneWidget);
+    await t.pump(const Duration(seconds: 7));
+  });
+
+  testWidgets('the confirm sheet: confirmed already and waiting for a second person, it says so', (t) async {
+    await open(t, 'open', waits: true);
+    final confirm = find.bySemanticsLabel('Confirm ₦8,000 received for INV-0001');
+    await seeInThread(t, confirm);
+    await t.tap(confirm);
+    await settle(t);
+    await t.pumpAndSettle();
+    expect(find.textContaining('It is waiting for a second person to approve'), findsOneWidget);
+    expect(find.textContaining('Count ₦8,000'), findsNothing);
   });
 
   testWidgets('I didn’t get it: the words to send, changeable; nothing counted', (t) async {

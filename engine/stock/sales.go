@@ -445,6 +445,19 @@ func matchedTx(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) error {
 	return err
 }
 
+// saidSQL is the words money e came with; namesOtherSQL says they name an
+// invoice of the business that was sent, or an order, ignoring case and
+// punctuation, as matching reads a reference (engine/matching: mentions).
+const (
+	saidSQL  = `e.reference || ' ' || COALESCE(e.description, '') || ' ' || COALESCE(e.note, '')`
+	plainSQL = `, '[^[:alnum:]]', '', 'g')`
+
+	namesOtherSQL = `EXISTS (SELECT 1 FROM (SELECT i.number AS n FROM customer_invoices i WHERE i.tenant_id = e.tenant_id AND i.status <> 'draft'
+			UNION ALL SELECT o.reference FROM storefront_orders o WHERE o.tenant_id = e.tenant_id) d
+		WHERE length(regexp_replace(d.n` + plainSQL + `) >= 4
+		  AND position(regexp_replace(lower(d.n)` + plainSQL + ` IN regexp_replace(lower(` + saidSQL + `)` + plainSQL + `) > 0)`
+)
+
 // MatchWindow is how far from the sale its money may be: the money a rail
 // reports for a counter sale comes within hours.
 const MatchWindow = 12 * time.Hour
@@ -453,7 +466,10 @@ const MatchWindow = 12 * time.Hour
 // money the rails reported: a transfer in, or a terminal's sale, of the
 // sale's amount, counting for nothing yet, within MatchWindow of the sale;
 // the one naming the sale's reference first, else the nearest in time.
-// Each entry counts for one sale. It answers how many it matched.
+// Money that names an invoice or an order (its number in the reference or
+// the words with it) is theirs, never a sale's by its amount alone; and
+// what a person took back from a sale (UnmatchSaleTx) is not taken for it
+// again. Each entry counts for one sale. It answers how many it matched.
 func (s *Stock) MatchSales(ctx context.Context, tenant uuid.UUID) (int, error) {
 	n := 0
 	err := s.inTx(ctx, tenant, func(tx pgx.Tx) error {
@@ -469,14 +485,16 @@ func (s *Stock) MatchSales(ctx context.Context, tenant uuid.UUID) (int, error) {
 		for _, x := range waiting {
 			var entry uuid.UUID
 			var how string
-			err := tx.QueryRow(ctx, `SELECT e.id, CASE WHEN position(lower($6) IN lower(e.reference || ' ' || COALESCE(e.description, '') || ' ' || COALESCE(e.note, ''))) > 0
+			err := tx.QueryRow(ctx, `SELECT e.id, CASE WHEN position(lower($6) IN lower(`+saidSQL+`)) > 0
 					THEN 'reference' ELSE 'amount' END
 				FROM money_entries e WHERE e.tenant_id = $1 AND e.direction = 'in' AND e.status = 'settled' AND e.kind = ANY ($2)
 				  AND `+countableSQL+` = $3 AND COALESCE(e.occurred_at, e.recorded_at) BETWEEN $4 AND $5 AND `+freeSQL+`
-				ORDER BY (position(lower($6) IN lower(e.reference || ' ' || COALESCE(e.description, '') || ' ' || COALESCE(e.note, ''))) > 0) DESC,
+				  AND NOT EXISTS (SELECT 1 FROM stock_sale_refusals f WHERE f.sale_id = $8 AND f.entry_id = e.id)
+				  AND (position(lower($6) IN lower(`+saidSQL+`)) > 0 OR NOT `+namesOtherSQL+`)
+				ORDER BY (position(lower($6) IN lower(`+saidSQL+`)) > 0) DESC,
 				  abs(extract(epoch FROM COALESCE(e.occurred_at, e.recorded_at) - $7)), e.id
 				LIMIT 1 FOR UPDATE OF e SKIP LOCKED`,
-				tenant, kindsFor(x.PaidHow), x.AmountKobo, x.SoldAt.Add(-MatchWindow), x.SoldAt.Add(MatchWindow), x.Reference, x.SoldAt).Scan(&entry, &how)
+				tenant, kindsFor(x.PaidHow), x.AmountKobo, x.SoldAt.Add(-MatchWindow), x.SoldAt.Add(MatchWindow), x.Reference, x.SoldAt, x.ID).Scan(&entry, &how)
 			if errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}

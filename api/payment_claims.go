@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -27,8 +28,13 @@ import (
 // on the invoice. Nothing counts until the seller confirms it:
 //
 //   - POST /v1/invoices/{id}/claims/{claim}/confirm {amount_kobo, how,
-//     paid_on, entry_id?}: counted through matching (money already waiting
-//     in To match, entry_id, or a new money log entry), so paid_kobo, the
+//     paid_on, entry_id?, same_entry_id?, apart?}: counted through matching
+//     (money already waiting in To match, entry_id, or a new money log
+//     entry), or closed with a payment counted already (same_entry_id),
+//     counting nothing. Where one of those could be it and the request
+//     says none (nor apart), it is refused (409), so nothing counts twice.
+//     A school's at or above its cash threshold waits for a second person
+//     (202 needs_approval). So paid_kobo, the
 //     receipt, the buyer's bill, the sales lists and the money log follow;
 //     once per claim (confirming it again answers it as it was);
 //   - POST /v1/invoices/{id}/claims/{claim}/decline {words}: not received,
@@ -83,6 +89,9 @@ func (s *Server) claimsOfTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, re
 		claimFrom(c, x, true) // the payer's name is compared whole
 		if c.Status != matching.ClaimConfirmed && x.Status != "void" {
 			if c.Waiting, err = m.WaitingFor(ctx, tx, tenant, *c); err != nil {
+				return x, nil, err
+			}
+			if c.Counted, err = m.CountedFor(ctx, tx, tenant, *c, nil); err != nil {
 				return x, nil, err
 			}
 		}
@@ -150,10 +159,14 @@ func (s *Server) getPaymentClaim(w http.ResponseWriter, r *http.Request) {
 }
 
 type claimConfirmIn struct {
-	AmountKobo int64      `json:"amount_kobo"`
-	How        string     `json:"how"`
-	PaidOn     string     `json:"paid_on"`
-	EntryID    *uuid.UUID `json:"entry_id"`
+	AmountKobo int64  `json:"amount_kobo"`
+	How        string `json:"how"`
+	PaidOn     string `json:"paid_on"`
+	// EntryID is the money waiting in To match that it is, SameID the
+	// payment counted already that it is, and Apart says it is neither.
+	EntryID *uuid.UUID `json:"entry_id"`
+	SameID  *uuid.UUID `json:"same_entry_id"`
+	Apart   bool       `json:"apart"`
 }
 
 // confirmPaymentClaim is POST /v1/invoices/{id}/claims/{claim}/confirm.
@@ -191,34 +204,32 @@ func (s *Server) confirmPaymentClaim(w http.ResponseWriter, r *http.Request) {
 	var c matching.PaidClaim
 	var fresh bool
 	var after func(context.Context) error
+	var held *matching.Held
 	err = s.tx(r, func(tx pgx.Tx) error {
 		x, err := s.Invoices.Get(ctx, tx, p.TenantID, chi.URLParam(r, "id"))
 		if err != nil {
 			return invoiceErr(err)
 		}
-		payer := ""
-		if c, err = matching.PaidClaimTx(ctx, tx, p.TenantID, id, &x.ID, false); err != nil {
-			return invoiceErr(err)
-		}
-		if c.Source == matching.ClaimFromPerson {
-			payer = x.Customer.Name
-		}
 		if err := auditTx(r, tx, "invoice.claim.confirm", x.Number, map[string]any{"claim": id, "amount_kobo": in.AmountKobo, "how": in.How}); err != nil {
 			return err
 		}
 		c, fresh, after, err = m.ConfirmPaidClaimTx(ctx, tx, p.TenantID, x.ID, id, matching.ClaimConfirm{AmountKobo: in.AmountKobo, How: in.How, PaidOn: paidOn,
-			Entry: in.EntryID, Log: s.moneyLog(), Payer: payer}, p.Actor())
+			Entry: in.EntryID, Same: in.SameID, Apart: in.Apart, Log: s.moneyLog()}, p.Actor())
+		if errors.As(err, &held) {
+			return nil // the request for a second person is kept
+		}
 		if err != nil {
 			return err
 		}
 		claimFrom(&c, x, false)
 		return nil
 	})
-	if s.matchHeld(w, r, err) {
-		return
-	}
 	if err != nil {
 		s.fail(w, r, invoiceErr(err))
+		return
+	}
+	if held != nil {
+		s.matchHeld(w, r, held)
 		return
 	}
 	if after != nil {
@@ -228,7 +239,11 @@ func (s *Server) confirmPaymentClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	if fresh {
 		s.claimTold(ctx, p, c)
-		s.diaryChange(ctx, p, fmt.Sprintf("Counted %s on %s, paid outside Taskiem", naira(*c.CountedKobo), c.InvoiceNumber))
+		if c.Same {
+			s.diaryChange(ctx, p, "Said the payment they told us about on "+c.InvoiceNumber+" was counted already")
+		} else {
+			s.diaryChange(ctx, p, fmt.Sprintf("Counted %s on %s, paid outside Taskiem", naira(*c.CountedKobo), c.InvoiceNumber))
+		}
 	}
 	writeJSON(w, http.StatusOK, c)
 }
@@ -353,7 +368,10 @@ func (s *Server) claimTold(ctx context.Context, p *Principal, c matching.PaidCla
 				_ = tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, p.UserID).Scan(&name)
 			}
 			line := fmt.Sprintf("You counted %s on %s · %s left", naira(*c.CountedKobo), c.InvoiceNumber, naira(c.LeftKobo))
-			if c.LeftKobo == 0 {
+			switch {
+			case c.Same:
+				line = fmt.Sprintf("You said their %s on %s was counted already · %s left", naira(c.AmountKobo), c.InvoiceNumber, naira(c.LeftKobo))
+			case c.LeftKobo == 0:
 				line = fmt.Sprintf("You counted %s on %s · paid in full", naira(*c.CountedKobo), c.InvoiceNumber)
 			}
 			if _, err := links.DiaryTx(ctx, tx, p.TenantID, *c.LinkID, line, links.Sender{ID: p.Actor(), FirstName: firstWord(name)}); err != nil {

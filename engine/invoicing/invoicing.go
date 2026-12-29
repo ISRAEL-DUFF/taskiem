@@ -285,6 +285,9 @@ type Invoices struct {
 	// invoice's customer that is a linked business has no phone or email:
 	// it is told in its own business, L5), once the transaction commits.
 	Reminded func(ctx context.Context, tenant uuid.UUID, x Invoice, text string)
+	// Voided, when set, tells the customer of a sent invoice a workflow
+	// voided, once the transaction commits.
+	Voided func(ctx context.Context, tenant uuid.UUID, x Invoice)
 	// OrderRequested issues what a storefront order's status page asked
 	// for (N3): the storefront checks the order and calls IssueForOrder.
 	// OrderReceived counts a payment the checker found into an order's
@@ -823,6 +826,17 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	return s.Get(ctx, tx, tenant, cur.ID.String())
 }
 
+// VoidSent is Void, reporting whether its customer has it to be told of:
+// it was sent, and this voided it (not a call before).
+func (s *Invoices) VoidSent(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNumber, reason, by string) (Invoice, bool, error) {
+	was, err := s.Get(ctx, tx, tenant, idOrNumber)
+	if err != nil {
+		return Invoice{}, false, err
+	}
+	x, err := s.Void(ctx, tx, tenant, was.ID.String(), reason, by)
+	return x, err == nil && was.Status != "void" && was.SentAt != nil, err
+}
+
 // Void cancels an invoice that is not paid. Payments recorded against it
 // stay; money that still arrives for it is not counted (CountPayment
 // refuses it, ErrState), and is left for a person to match. Its accounts
@@ -1105,8 +1119,21 @@ func sendText(business string, x Invoice, link string) string {
 	return b.String()
 }
 
-// deliver queues a message to the invoice's customer by SMS and email.
+// deliver queues a message to the invoice's customer by SMS and email. One
+// too long for an SMS goes in plain letters, and without the business's
+// name said twice (the SMS starts with it); still too long, it is refused.
 func (s *Invoices) deliver(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, business, text, subject, key string) ([]string, bool, error) {
+	sms, ok := sender.WholeSMS(business, text, strings.Replace(text, " from "+business, "", 1))
+	if !ok {
+		sms = text
+	}
+	return s.deliverAs(ctx, tx, tenant, x, business, sms, text, subject, key, false)
+}
+
+// deliverAs is deliver with the SMS's words its own. alone: an SMS the
+// sender will not take (a number it cannot send to) is left out, and the
+// email goes all the same.
+func (s *Invoices) deliverAs(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, business, sms, text, subject, key string, alone bool) ([]string, bool, error) {
 	if s.Messages == nil {
 		return nil, false, errors.New("invoicing: messages to customers are not configured")
 	}
@@ -1114,8 +1141,9 @@ func (s *Invoices) deliver(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x I
 	over := false
 	if x.Customer.Phone != "" {
 		queued, err := s.Messages.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeLink,
-			To: x.Customer.Phone, SenderName: business, Text: text, Key: key + ":sms"})
+			To: x.Customer.Phone, SenderName: business, Text: sms, Key: key + ":sms"})
 		switch {
+		case alone && errors.Is(err, sender.ErrInvalid):
 		case errors.Is(err, sender.ErrAllowance):
 			over = true
 		case errors.Is(err, sender.ErrRecipientLimit):
@@ -1640,14 +1668,18 @@ func (s Service) Read(ctx context.Context, tenant uuid.UUID, idOrNumber string) 
 	return x, err
 }
 
-// Cancel voids an invoice.
+// Cancel voids an invoice, and tells its customer.
 func (s Service) Cancel(ctx context.Context, tenant uuid.UUID, idOrNumber, reason, by string) (Invoice, error) {
 	var x Invoice
+	var tell bool
 	err := s.in(ctx, tenant, func(tx pgx.Tx) error {
 		var err error
-		x, err = s.Void(ctx, tx, tenant, idOrNumber, reason, by)
+		x, tell, err = s.VoidSent(ctx, tx, tenant, idOrNumber, reason, by)
 		return err
 	})
+	if err == nil && tell && s.Voided != nil {
+		s.Voided(ctx, tenant, x)
+	}
 	return x, err
 }
 

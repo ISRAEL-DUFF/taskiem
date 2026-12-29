@@ -63,7 +63,7 @@ export interface MovementDetail extends Movement {
   note?: string;
   source: string;
   history: { status: string; kind: string; amount_kobo?: number; at: string; source: string }[];
-  counts: { what: "invoice" | "order" | "sale"; id: string; number: string; amount_kobo: number }[];
+  counts: { what: "invoice" | "order" | "sale"; id: string; number: string; amount_kobo: number; can_undo?: boolean }[];
 }
 
 export interface MovementAnswer {

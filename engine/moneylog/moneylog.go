@@ -116,7 +116,13 @@ func (e Entry) Key() string {
 		if e.AmountKobo != nil {
 			amount = *e.AmountKobo
 		}
-		return fmt.Sprintf("%s|statement|%s|%s%d|%s", e.Channel, day, e.Direction, amount, e.Reference)
+		key := fmt.Sprintf("%s|statement|%s|%s%d|%s", e.Channel, day, e.Direction, amount, e.Reference)
+		if e.Corrects != nil && e.Status == "reversed" {
+			// Its undoing is an entry of its own, not the line again
+			// (UndoEnteredTx: a transfer recorded by hand).
+			key += "|reversed"
+		}
+		return key
 	}
 	what := e.Event
 	if what == "" {

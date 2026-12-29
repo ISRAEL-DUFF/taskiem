@@ -34,6 +34,8 @@ import {
 import { Pill } from "../kit";
 import { useStepUp } from "../stepup";
 import { BankPicker } from "./PaySheet";
+import { ConfirmClaimSheet } from "./ConfirmClaim";
+import { claimHowWords, type PaymentClaim } from "../lib/claims";
 import type { BankList } from "../lib/saved";
 import {
   BANK_ACCOUNT_PATH,
@@ -1885,9 +1887,11 @@ export function InvoicePage() {
             <section className="card" aria-labelledby="void-title">
               <h2 id="void-title">Void {x.number}?</h2>
               <p>
-                A void invoice takes no new payment, and its page tells the
-                customer why. It cannot be undone: to ask for the money again,
-                send a new invoice.
+                A void invoice takes no new payment.{" "}
+                {x.sent_at &&
+                  "The customer gets a message that it was cancelled, without your reason. "}
+                It cannot be undone: to ask for the money again, send a new
+                invoice.
               </p>
               <Field label="Reason">
                 <VoiceTextarea
@@ -2299,7 +2303,10 @@ function Amend({
               )}
             </>
           )}
-          <Field label="Reason">
+          <Field
+            label="Reason"
+            hint="The invoice's page shows it. The customer gets a message with the new total."
+          >
             <VoiceTextarea
               value={f.reason}
               rows={2}
@@ -2334,29 +2341,19 @@ function Amend({
   );
 }
 
-/** A payment they say they made outside Taskiem (PaymentClaim). */
-interface PaymentClaim {
-  id: string;
-  from: string;
-  amount_kobo: number;
-  how: string;
-  status: "open" | "confirmed" | "not_received";
-  created_at: string;
-}
-
 /** They say they paid (invoices-and-money-log.md §6.10): each claim still
- * to confirm, with Confirm received (counted through matching) and I
- * didn't get it (they are told in the chat; nothing is counted). */
+ * to confirm, with Confirm received (the sheet that asks how much, and
+ * which money it is: ConfirmClaim.tsx) and I didn't get it (they are told in the chat; nothing is counted). */
 function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoice; manage: boolean; onChange: () => void }) {
   const claims = useLoad(
     () => get<{ claims: PaymentClaim[] }>(invoicePath(invoice.id, "/claims")),
     [invoice.id, invoice.paid_kobo],
   );
   const act = useAction();
+  const [confirming, setConfirming] = useState<string>();
   const open = (claims.data?.claims ?? []).filter((c) => c.status !== "confirmed");
   if (open.length === 0) return null;
   const base = (c: PaymentClaim) => invoicePath(invoice.id, `/claims/${encodeURIComponent(c.id)}`);
-  const how = (h: string) => (h === "cash" ? "in cash" : h === "other" ? "another way" : "by transfer");
   return (
     <section className="card" aria-labelledby="inv-claims">
       <h2 id="inv-claims">They say they paid</h2>
@@ -2364,26 +2361,16 @@ function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoi
         {open.map((c) => (
           <li key={c.id} data-testid="claim">
             <strong>
-              {naira(c.amount_kobo)} {how(c.how)}
+              {naira(c.amount_kobo)} {claimHowWords(c.how)}
             </strong>
             <div className="hint">
               {c.from} said so · {fmtTime(c.created_at)}
               {c.status === "not_received" ? " · not received" : ""}
+              {c.waits_approval ? " · confirmed, waiting for a second person to approve" : ""}
             </div>
-            {manage && (
+            {manage && !c.waits_approval && (
               <span className="row-actions">
-                <button
-                  type="button"
-                  className="small primary"
-                  disabled={act.busy}
-                  onClick={() =>
-                    void act.run(async () => {
-                      await post(`${base(c)}/confirm`, { amount_kobo: c.amount_kobo, how: c.how });
-                      claims.reload();
-                      onChange();
-                    }, `Counted ${naira(c.amount_kobo)} on ${invoice.number}`)
-                  }
-                >
+                <button type="button" className="small primary" disabled={act.busy} onClick={() => setConfirming(base(c))}>
                   {c.status === "open" ? "Confirm received" : "It came after all: confirm"}
                   <span className="sr-only"> {naira(c.amount_kobo)} from {c.from}</span>
                 </button>
@@ -2410,6 +2397,7 @@ function TheySayTheyPaid({ invoice, manage, onChange }: { invoice: CustomerInvoi
         ))}
       </ul>
       {!!act.error && <ErrorBox error={act.error} />}
+      {confirming && <ConfirmClaimSheet path={confirming} onClose={() => setConfirming(undefined)} onDone={() => (claims.reload(), onChange())} />}
     </section>
   );
 }

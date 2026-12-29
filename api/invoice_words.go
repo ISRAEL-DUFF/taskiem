@@ -180,9 +180,10 @@ func (s *Server) waVoidReply(ctx context.Context, c *chat, cmd string) error {
 		return err
 	}
 	var x invoicing.Invoice
+	var tell bool
 	err := s.waBookIn(ctx, c, func(tx pgx.Tx) error {
 		var err error
-		x, err = s.Invoices.Void(ctx, tx, c.tenant.ID, v.Invoice.String(), "Voided from the chat", "user:"+c.p.UserID.String())
+		x, tell, err = s.Invoices.VoidSent(ctx, tx, c.tenant.ID, v.Invoice.String(), "Voided from the chat", "user:"+c.p.UserID.String())
 		return err
 	})
 	if errors.Is(err, invoicing.ErrState) {
@@ -190,6 +191,9 @@ func (s *Server) waVoidReply(ctx context.Context, c *chat, cmd string) error {
 	}
 	if err != nil {
 		return err
+	}
+	if tell {
+		s.InvoiceVoided(ctx, c.tenant.ID, x)
 	}
 	return c.say(ctx, s, c.t("wa.invoice.voided", "number", x.Number))
 }

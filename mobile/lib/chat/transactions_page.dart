@@ -19,7 +19,7 @@ import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter/widgets.dart';
 
-import '../api/api.g.dart' show GetMoneyEntryResponse, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
+import '../api/api.g.dart' show GetMoneyEntryResponse, GetMoneyEntryResponseEntryCountsItem, MoneyExplanation, ListMoneyEntriesResponse, ListMoneyEntriesResponseEntriesItem, MoneyTotals;
 import '../app/auth.dart';
 import '../kit/filters.dart' show TkChoiceChips, TkFilterBar;
 import '../kit/forms.dart' show TkSwitchRow, errorWords;
@@ -40,7 +40,7 @@ import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
 import 'book_sheet.dart' show lagosDay, lagosTime;
 import 'chat_link_page.dart' show shareWords;
-import 'groups.dart' show pickOneOf;
+import 'groups.dart' show askSure, pickOneOf;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
 import 'money_in.dart' show WhatItWasSection, offerStopRule, showExplainSheet, undoExplanation;
@@ -1045,6 +1045,28 @@ class _TransactionState extends State<_Transaction> {
     if (mounted) await offerStopRule(context, _page.auth, x);
   }
 
+  /// A sale matched to the wrong money: both wait again, and the two are
+  /// not put together by themselves a second time.
+  Future<void> _undoSale(GetMoneyEntryResponseEntryCountsItem c) async {
+    final yes = await askSure(
+      context,
+      title: 'Undo sale ${c.number}?',
+      sum: ('This money', naira(c.amountKobo)),
+      body: 'It no longer pays this sale. The money goes back to To match, and the sale waits for its money again.',
+      ok: 'Undo the match',
+      icon: 'undo',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    try {
+      await _page.auth.transport.send('POST', '/v1/money/sales/${Uri.encodeComponent(c.id)}/undo', body: const {});
+      if (mounted) showTkToast(context, 'Sale ${c.number} waits for its money again');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
+
   void _openPayout(String id) => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: _page.auth, id: id, now: _page.now)));
 
   Future<void> _copy(String ref) async {
@@ -1255,6 +1277,12 @@ class _TransactionState extends State<_Transaction> {
                   square: c.what == 'invoice' ? look.blue : look.teal,
                   amountKobo: c.amountKobo,
                   chevron: c.what != 'sale',
+                  foot: c.canUndo == true && manage
+                      ? Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TkInWords(label: 'Undo', size: 15, semantics: 'Undo: this money did not pay sale ${c.number}', room: const EdgeInsets.symmetric(vertical: 8), onTap: () => _undoSale(c)),
+                        )
+                      : null,
                   onTap: switch (c.what) {
                     'invoice' => () => openInvoice(context, _page.auth, c.id),
                     'order' => () => openStorefrontOrder(context, _page.auth, c.number),

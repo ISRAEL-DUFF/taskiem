@@ -191,6 +191,10 @@ void main() {
     final auth = f.auth(
       also: (req) async {
         final p = req.url.path;
+        if (req.method == 'POST' && p == '/v1/money/sales/S1/undo') {
+          sent.add('POST $p');
+          return ok({'sale': 'S1', 'entry_id': 'E9'});
+        }
         if (req.method != 'GET') return null;
         sent.add('GET $p ${req.url.query}');
         final q = req.url.queryParameters;
@@ -206,6 +210,12 @@ void main() {
         }
         if (p == '/v1/money/entries/P1') return ok({'revealed': false, 'entry': {..._paid[1], 'category': 'refund', 'recorded_at': '2026-11-24T20:26:00Z', 'source': 'event', 'history': [], 'counts': []}});
         if (p == '/v1/money/entries/E2') return ok({'revealed': false, 'entry': {..._first[1], 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'entered', 'history': [], 'counts': []}});
+        // Matched to a sale, until it is undone.
+        if (p == '/v1/money/entries/E9') {
+          return ok({'revealed': false, 'entry': {..._first[1], 'to_match': false, 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'event', 'history': [], 'counts': [
+            if (!sent.any((s) => s.startsWith('POST'))) {'what': 'sale', 'id': 'S1', 'number': 'S-7QX4KD', 'amount_kobo': 1234500, 'can_undo': true},
+          ]}});
+        }
         if (p.startsWith('/v1/money/entries/')) return ok(q['reveal'] == 'true' ? {..._detail, 'revealed': true, 'payer': 'Bola Ade', 'payer_account': '0123456789'} : _detail);
         if (p == '/v1/money/exports/log') return http.Response(q['format'] == 'pdf' ? '%PDF-1.4' : 'date,amount\n', 200, headers: {'content-type': q['format'] == 'pdf' ? 'application/pdf' : 'text/csv'});
         if (p == '/v1/money/summary') return ok({'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'channels': [], 'invoices_paid': 0, 'invoices_paid_kobo': 0, 'leaks_opened': 0, 'leaks_opened_kobo': 0, 'leaks_open': 0, 'leaks_open_kobo': 0, 'recovered_kobo': 0, 'unit': 'hour', 'buckets': []});
@@ -405,6 +415,22 @@ void main() {
     expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
     expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
     expect(find.bySemanticsLabel(RegExp('^Show who paid')), findsNothing);
+  });
+
+  testWidgets('matched to a sale it did not pay: Undo asks, then both wait again', (t) async {
+    final sent = await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E9', now: () => _now), height: 1100);
+    expect(find.text('Sale S-7QX4KD'), findsOneWidget);
+    await looks(t, 'transaction-sale');
+    await t.tap(find.bySemanticsLabel('Undo: this money did not pay sale S-7QX4KD'));
+    await t.pumpAndSettle();
+    expect(find.text('Undo sale S-7QX4KD?'), findsOneWidget);
+    expect(sent.where((s) => s.startsWith('POST')), isEmpty);
+    await t.tap(find.text('Undo the match'));
+    await settle(t);
+    expect(sent.where((s) => s.startsWith('POST')), ['POST /v1/money/sales/S1/undo']);
+    expect(find.text('Sale S-7QX4KD waits for its money again'), findsOneWidget);
+    expect(find.text('Sale S-7QX4KD'), findsNothing, reason: 'read again');
+    await t.pump(const Duration(seconds: 5));
   });
 
   testWidgets('one not matched yet: Match is its button, Share receipt in words at the foot', (t) async {

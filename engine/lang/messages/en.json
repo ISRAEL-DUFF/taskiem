@@ -564,6 +564,41 @@
       "reviewed": true,
       "context": "what the business must do about it; {what} is the invoice or order, {how} bank transfer or card"
     },
+    "invoice.changed.left": {
+      "text": "Invoice {number} was changed. It is now {total}, with {left} still to pay.",
+      "reviewed": true,
+      "context": "A sent invoice's total was changed; to its customer, from the business (its name is before the words)"
+    },
+    "invoice.changed.settled": {
+      "text": "Invoice {number} was changed. It is now {total}, and nothing is left to pay.",
+      "reviewed": true,
+      "context": "A sent invoice's total was changed and what was paid covers it"
+    },
+    "invoice.changed.see": {
+      "text": "See it: {link}",
+      "reviewed": true,
+      "context": "The invoice's page, on its own line"
+    },
+    "invoice.changed.subject": {
+      "text": "Invoice {number} from {business} was changed",
+      "reviewed": true,
+      "context": "The subject of the email saying an invoice was changed"
+    },
+    "invoice.cancelled": {
+      "text": "Invoice {number} for {total} was cancelled. You do not need to pay it.",
+      "reviewed": true,
+      "context": "A sent invoice was voided; to its customer, from the business"
+    },
+    "invoice.cancelled.part": {
+      "text": "Invoice {number} for {total} was cancelled. You do not need to pay the rest. You paid {paid} on it: ask {business} about that money.",
+      "reviewed": true,
+      "context": "A sent invoice was voided after part of it was paid"
+    },
+    "invoice.cancelled.subject": {
+      "text": "Invoice {number} from {business} was cancelled",
+      "reviewed": true,
+      "context": "The subject of the email saying an invoice was voided"
+    },
     "invoice.chat.account": {
       "text": "Pay {amount} for invoice {number} by bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nValid until {until}. Use it for this payment only.",
       "reviewed": true,
@@ -10713,6 +10748,31 @@
       "text": "{references} are above your limit: another owner or admin sends them, from the Suppliers page.",
       "reviewed": true,
       "context": "Orders that need a second person to send them"
+    },
+    "bill.amended_title": {
+      "text": "{from} changed bill {reference}",
+      "reviewed": true,
+      "context": "A linked supplier changed a sent invoice; the title"
+    },
+    "bill.amended": {
+      "text": "*{from}* changed bill {reference}. It is now {total}, with {left} still to pay.",
+      "reviewed": true,
+      "context": "A linked supplier changed a sent invoice; to the buyer's people"
+    },
+    "bill.amended_settled": {
+      "text": "*{from}* changed bill {reference}. It is now {total}, and nothing is left to pay.",
+      "reviewed": true,
+      "context": "A linked supplier changed a sent invoice and what was paid covers it; to the buyer's people"
+    },
+    "bill.voided_title": {
+      "text": "{from} cancelled bill {reference}",
+      "reviewed": true,
+      "context": "A linked supplier voided a sent invoice; the title"
+    },
+    "bill.voided": {
+      "text": "*{from}* cancelled bill {reference} for {total}. You do not need to pay it.",
+      "reviewed": true,
+      "context": "A linked supplier voided a sent invoice; to the buyer's people"
     },
     "bill.reminder_title": {
       "text": "{from}: a reminder about {reference}",

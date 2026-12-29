@@ -394,15 +394,19 @@ func (s *Server) voidInvoice(w http.ResponseWriter, r *http.Request) {
 	}
 	p := principalFrom(r.Context())
 	var x invoicing.Invoice
+	var tell bool
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		x, err = s.Invoices.Void(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"), req.Reason, p.Actor())
+		x, tell, err = s.Invoices.VoidSent(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"), req.Reason, p.Actor())
 		return invoiceErr(err)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.diaryChange(r.Context(), p, "Cancelled invoice "+x.Number)
+	if tell {
+		s.InvoiceVoided(r.Context(), p.TenantID, x)
+	}
 	maskInvoice(&x)
 	writeJSON(w, http.StatusOK, x)
 }

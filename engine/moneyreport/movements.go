@@ -505,6 +505,9 @@ type Counted struct {
 	ID         uuid.UUID `json:"id"`
 	Number     string    `json:"number"` // INV-0104, the order's or sale's reference
 	AmountKobo int64     `json:"amount_kobo"`
+	// CanUndo: a sale's match with this money may be taken back
+	// (POST /v1/money/sales/{id}/undo).
+	CanUndo bool `json:"can_undo,omitempty"`
 }
 
 // Detail is one movement on its own page.
@@ -567,15 +570,15 @@ func MovementOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, payees 
 		return d, false, err
 	}
 	rows, err = tx.Query(ctx, `WITH es AS (SELECT id FROM money_entries WHERE tenant_id = $1 AND (id = $2 OR corrects = $2))
-		SELECT 'invoice', i.id, i.number, sum(p.amount_kobo)::bigint FROM customer_invoice_payments p JOIN customer_invoices i ON i.id = p.invoice_id
+		SELECT 'invoice', i.id, i.number, sum(p.amount_kobo)::bigint, false FROM customer_invoice_payments p JOIN customer_invoices i ON i.id = p.invoice_id
 		 WHERE p.tenant_id = $1 AND p.entry_id IN (SELECT id FROM es) AND p.undoes IS NULL
 		   AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) GROUP BY i.id, i.number
 		UNION ALL
-		SELECT 'order', o.id, o.reference, sum(p.amount_kobo)::bigint FROM storefront_order_payments p JOIN storefront_orders o ON o.id = p.order_id
+		SELECT 'order', o.id, o.reference, sum(p.amount_kobo)::bigint, false FROM storefront_order_payments p JOIN storefront_orders o ON o.id = p.order_id
 		 WHERE p.tenant_id = $1 AND p.entry_id IN (SELECT id FROM es) AND p.undoes IS NULL
 		   AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id) GROUP BY o.id, o.reference
 		UNION ALL
-		SELECT 'sale', s.id, s.reference, s.amount_kobo FROM stock_sales s WHERE s.tenant_id = $1 AND s.entry_id IN (SELECT id FROM es)
+		SELECT 'sale', s.id, s.reference, s.amount_kobo, s.status = 'matched' FROM stock_sales s WHERE s.tenant_id = $1 AND s.entry_id IN (SELECT id FROM es)
 		ORDER BY 1, 3`, tenant, movement)
 	if err != nil {
 		return d, false, err

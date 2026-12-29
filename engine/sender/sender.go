@@ -243,9 +243,7 @@ func (q *Queue) check(m *Message) (to, category string, err error) {
 		if m.Subject != "" || m.ReplyTo != "" {
 			return "", "", fmt.Errorf("%w: an SMS has no subject or reply-to", ErrInvalid)
 		}
-		if !strings.HasPrefix(m.Text, m.SenderName) {
-			m.Text = m.SenderName + ": " + m.Text
-		}
+		m.Text = signedSMS(m.SenderName, m.Text)
 		if n := Segments(m.Text); n > MaxSegments {
 			return "", "", fmt.Errorf("%w: the SMS is %d parts, at most %d", ErrInvalid, n, MaxSegments)
 		}

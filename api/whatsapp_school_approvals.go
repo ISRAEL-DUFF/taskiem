@@ -262,6 +262,8 @@ func (s *Server) waSchoolDecide(ctx context.Context, c *chat, tenant tenantRef, 
 	if err := s.schoolsSvc().DecidedAfter(ctx, tenant.ID, d); err != nil {
 		s.Logger.Warn("schools: after a decision from chat", "request", cl.Run, "err", err)
 	}
+	s.schoolDecided(ctx, p, d.Request)
+
 	step := c.t("wa.school.kind."+d.Request.Kind) + " · " + invoicing.Naira(d.Request.AmountKobo)
 	if approve {
 		return say(c.t("wa.approval.recorded_approved", "step", step) + " " + c.t("wa.approval.result_approved"))

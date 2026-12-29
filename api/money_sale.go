@@ -23,7 +23,8 @@ import (
 // sale that names the sale; undoing the explanation
 // (POST /v1/money/explanations/{id}/undo) undoes the sale and gives the
 // stock back. Or the sale recorded that day and waiting for money of this
-// amount (To match's offered_sale) is matched to it.
+// amount (To match's offered_sale) is matched to it; undone, it waits
+// again (POST /v1/money/sales/{id}/undo).
 
 // saleFromMoneyBody is POST /v1/money/entries/{id}/sale's body: the items
 // sold (lines; amount_kobo, else their prices; a note), or sale_id, a
@@ -164,6 +165,42 @@ func (s *Server) takeWaitingSale(w http.ResponseWriter, r *http.Request, entry, 
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sale": sale})
+}
+
+// undoSaleMatch serves POST /v1/money/sales/{id}/undo (invoice.manage):
+// money matched to a counter sale, by itself or by a person, was not that
+// sale's. The sale waits for its money again, the money goes back to To
+// match, and it is not taken for that sale by itself again; the stock does
+// not move. 409 not_matched when no money is matched to it (undone
+// already). Audited (stock.sale_unmatched).
+func (s *Server) undoSaleMatch(w http.ResponseWriter, r *http.Request) {
+	if !s.invoicesOn(w, r) {
+		return
+	}
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	p := principalFrom(r.Context())
+	var sale stock.CounterSale
+	var entry uuid.UUID
+	err = s.tx(r, func(tx pgx.Tx) error {
+		var err error
+		if sale, entry, err = stock.UnmatchSaleTx(r.Context(), tx, p.TenantID, id, p.Actor()); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "stock.sale_unmatched", sale.Reference, map[string]any{"sale_id": sale.ID, "entry": entry.String(), "amount_kobo": sale.AmountKobo})
+	})
+	if errors.Is(err, stock.ErrNotUndoable) {
+		writeJSON(w, http.StatusConflict, map[string]string{"code": "not_matched", "error": "No money is matched to that sale: it was undone already."})
+		return
+	}
+	if s.saleFromMoneyRefused(w, r, err) {
+		return
+	}
+	s.diaryChange(r.Context(), p, "Took back the money matched to sale "+sale.Reference+": it waits for its money again")
+	writeJSON(w, http.StatusOK, map[string]any{"sale": sale, "entry_id": entry})
 }
 
 // saleFromMoneyRefused answers an error of saleFromMoney, reporting

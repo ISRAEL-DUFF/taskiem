@@ -53,7 +53,8 @@ import (
 // in the same places. Cards read live: an invoice or order card says its
 // state now, a receipt card whether it still stands (liveCardsTx).
 
-// outboxReceipt is the chat outbox kind of a receipt, its voiding or a
+// outboxReceipt is the chat outbox kind of a receipt, its voiding, a change
+// to an invoice (invoice_changes.go) or a
 // credit note to a customer (reach_reference: rct:, void: or crn: and the id).
 const outboxReceipt = "receipt"
 
@@ -348,11 +349,12 @@ func (s *Server) tellReceipt(ctx context.Context, tenant uuid.UUID, r receipts.R
 		// Reached by neither the app nor a chat app: SMS and email, with
 		// the customer's own orders link (orders_link.go).
 		words := receiptWords(p.l, r, p.what(p.l), voiding)
-		text := words + linkLine(p.l, r.Link)
+		check := linkLine(p.l, r.Link)
+		texts := []string{words + check, words}
 		if !voiding {
-			text = s.withOrdersLinkSMS(ctx, tx, tenant, p, words, linkLine(p.l, r.Link))
+			texts = s.withOrdersLinkSMS(ctx, tx, tenant, p, words, check)
 		}
-		_, err = s.Invoices.Deliver(ctx, tx, tenant, *p.invoice, p.business, "["+p.business+"] "+text, tr(p.l, "receipt.email_subject", "number", r.Number, "business", p.business), ref)
+		_, err = s.Invoices.Deliver(ctx, tx, tenant, *p.invoice, p.business, tr(p.l, "receipt.email_subject", "number", r.Number, "business", p.business), ref, texts...)
 		return err
 	})
 	if err != nil {
@@ -428,8 +430,9 @@ func (s *Server) tellCredit(ctx context.Context, tenant uuid.UUID, c receipts.Cr
 		if err != nil || ch != "" || len(p.threads) > 0 {
 			return err
 		}
-		text := creditNoteWords(p.l, c, p.what(p.l), p.business) + linkLine(p.l, c.Link)
-		_, err = s.Invoices.Deliver(ctx, tx, tenant, *p.invoice, p.business, "["+p.business+"] "+text, tr(p.l, "credit.email_subject", "number", c.Number, "business", p.business), ref)
+		words := creditNoteWords(p.l, c, p.what(p.l), p.business)
+		_, err = s.Invoices.Deliver(ctx, tx, tenant, *p.invoice, p.business, tr(p.l, "credit.email_subject", "number", c.Number, "business", p.business), ref,
+			words+linkLine(p.l, c.Link), words)
 		return err
 	})
 	if err != nil {
@@ -551,6 +554,9 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if s.Invoices == nil || !s.Reach.Ready() || it.Contact == nil || it.Invoice == nil || it.Reference == nil {
 		return fmt.Errorf("%w: incomplete", whatsapp.ErrNothingToSend)
 	}
+	if invoiceChangeRef(*it.Reference) {
+		return s.sendInvoiceChangeItem(ctx, it)
+	}
 	kind, idText, _ := strings.Cut(*it.Reference, ":")
 	id, err := uuid.Parse(idText)
 	if err != nil {
@@ -586,7 +592,7 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 		if err != nil {
 			return err
 		}
-		if addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reach.Target{Channel: it.Channel, Contact: *it.Contact}); err != nil || kind == "void" {
+		if addr, err = s.Reach.AddressTx(ctx, tx, it.Tenant, reachTarget(it)); err != nil || kind == "void" {
 			return err
 		}
 		// The customer's own orders link (orders_link.go), under it.
@@ -638,6 +644,18 @@ func (s *Server) sendReceiptItem(ctx context.Context, it whatsapp.OutboxItem) er
 	}
 	m.Text = ch.Prefix(business) + m.Text
 	_, err = ch.Send(ctx, addr, m)
+	return s.customerSendOutcome(ctx, it, addr, err)
+}
+
+// reachTarget is the customer's chat a queued item goes to.
+func reachTarget(it whatsapp.OutboxItem) reach.Target {
+	return reach.Target{Channel: it.Channel, Contact: *it.Contact}
+}
+
+// customerSendOutcome is what a send to a customer's chat app came to:
+// outside WhatsApp's window, and to a customer who blocked the bot, there
+// is nothing to send again.
+func (s *Server) customerSendOutcome(ctx context.Context, it whatsapp.OutboxItem, addr string, err error) error {
 	switch {
 	case err == nil:
 		return nil

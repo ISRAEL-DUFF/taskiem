@@ -322,7 +322,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel('Void invoice'));
     await t.pump();
-    expect(find.text('Say why it is void. The customer’s page shows the reason.'), findsOneWidget);
+    expect(find.text('Say why it is void. The reason is for you and your staff.'), findsOneWidget);
     expect(sent.where((s) => s.contains('/void')), isEmpty);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Reason')), matching: find.byType(EditableText)), 'Wrong customer');
     await t.pump();

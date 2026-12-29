@@ -493,6 +493,34 @@
       "text": "Oníbàárà kan gbìyànjú láti san {what} nípa {how}, ṣùgbọ́n kò sí iṣẹ́ ìsanwó yín tó lè ṣe bẹ́ẹ̀, nítorí náà a ní kí wọ́n sanwó fún yín tààrà. Ẹ so Paystack, Flutterwave, OPay tàbí iṣẹ́ ìsanwó mìíràn pọ̀ lábẹ́ Connections, wọn yóò sì lè sanwó lórí ayélujára.",
       "reviewed": false
     },
+    "invoice.changed.left": {
+      "text": "A ti yí ìwé owó {number} padà. Ó ti di {total}, ó ku {left} láti san.",
+      "reviewed": false
+    },
+    "invoice.changed.settled": {
+      "text": "A ti yí ìwé owó {number} padà. Ó ti di {total}, kò sí ohun tó kù láti san.",
+      "reviewed": false
+    },
+    "invoice.changed.see": {
+      "text": "Wò ó: {link}",
+      "reviewed": false
+    },
+    "invoice.changed.subject": {
+      "text": "A ti yí ìwé owó {number} láti ọ̀dọ̀ {business} padà",
+      "reviewed": false
+    },
+    "invoice.cancelled": {
+      "text": "A ti fagi lé ìwé owó {number} ti {total}. Ẹ kò nílò láti san án mọ́.",
+      "reviewed": false
+    },
+    "invoice.cancelled.part": {
+      "text": "A ti fagi lé ìwé owó {number} ti {total}. Ẹ kò nílò láti san èyí tó kù. Ẹ ti san {paid} lórí rẹ̀: ẹ bi {business} nípa owó náà.",
+      "reviewed": false
+    },
+    "invoice.cancelled.subject": {
+      "text": "A ti fagi lé ìwé owó {number} láti ọ̀dọ̀ {business}",
+      "reviewed": false
+    },
     "invoice.chat.account": {
       "text": "Ẹ san {amount} fún invoice {number} nípa bank transfer sí:\nNọ́mbà àkáǹtì: {account}\nBáńkì: {bank}\nOrúkọ àkáǹtì: {name}\nÓ wà títí di {until}. Ẹ lò ó fún ìsanwó yìí nìkan.",
       "reviewed": false
@@ -9072,6 +9100,26 @@
     },
     "wa.mention.second": {
       "text": "{references} kọja opin rẹ: oniwun miiran tabi admin yoo fi wọn ranṣẹ, lati oju-iwe Suppliers.",
+      "reviewed": false
+    },
+    "bill.amended_title": {
+      "text": "{from} yí owo-ipe {reference} padà",
+      "reviewed": false
+    },
+    "bill.amended": {
+      "text": "*{from}* yí owo-ipe {reference} padà. Ó ti di {total}, ó ku {left} láti san.",
+      "reviewed": false
+    },
+    "bill.amended_settled": {
+      "text": "*{from}* yí owo-ipe {reference} padà. Ó ti di {total}, kò sí ohun tó kù láti san.",
+      "reviewed": false
+    },
+    "bill.voided_title": {
+      "text": "{from} fagi lé owo-ipe {reference}",
+      "reviewed": false
+    },
+    "bill.voided": {
+      "text": "*{from}* fagi lé owo-ipe {reference} ti {total}. Ẹ kò nílò láti san án mọ́.",
       "reviewed": false
     },
     "bill.reminder_title": {

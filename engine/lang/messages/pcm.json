@@ -518,6 +518,34 @@
       "text": "One customer try pay {what} by {how}, but no payments service of yours fit do am, so we tell dem make dem pay you direct. Connect Paystack, Flutterwave, OPay or another payments service under Connections, and dem go fit pay online.",
       "reviewed": false
     },
+    "invoice.changed.left": {
+      "text": "Dem don change invoice {number}. E don turn {total}, {left} remain to pay.",
+      "reviewed": false
+    },
+    "invoice.changed.settled": {
+      "text": "Dem don change invoice {number}. E don turn {total}, nothing remain to pay.",
+      "reviewed": false
+    },
+    "invoice.changed.see": {
+      "text": "See am: {link}",
+      "reviewed": false
+    },
+    "invoice.changed.subject": {
+      "text": "Invoice {number} from {business} don change",
+      "reviewed": false
+    },
+    "invoice.cancelled": {
+      "text": "Dem don cancel invoice {number} wey be {total}. You no need pay am again.",
+      "reviewed": false
+    },
+    "invoice.cancelled.part": {
+      "text": "Dem don cancel invoice {number} wey be {total}. You no need pay wetin remain. You don pay {paid} for am: ask {business} about that money.",
+      "reviewed": false
+    },
+    "invoice.cancelled.subject": {
+      "text": "Dem don cancel invoice {number} from {business}",
+      "reviewed": false
+    },
     "invoice.chat.account": {
       "text": "Pay {amount} for invoice {number} with bank transfer to:\nAccount number: {account}\nBank: {bank}\nAccount name: {name}\nE go work reach {until}. Use am for dis payment only.",
       "reviewed": false
@@ -9350,6 +9378,26 @@
     },
     "wa.mention.second": {
       "text": "{references} pass your limit: another owner or admin go send dem, from Suppliers page.",
+      "reviewed": false
+    },
+    "bill.amended_title": {
+      "text": "{from} don change bill {reference}",
+      "reviewed": false
+    },
+    "bill.amended": {
+      "text": "*{from}* don change bill {reference}. E don turn {total}, {left} remain to pay.",
+      "reviewed": false
+    },
+    "bill.amended_settled": {
+      "text": "*{from}* don change bill {reference}. E don turn {total}, nothing remain to pay.",
+      "reviewed": false
+    },
+    "bill.voided_title": {
+      "text": "{from} don cancel bill {reference}",
+      "reviewed": false
+    },
+    "bill.voided": {
+      "text": "*{from}* don cancel bill {reference} wey be {total}. You no need pay am again.",
       "reviewed": false
     },
     "bill.reminder_title": {

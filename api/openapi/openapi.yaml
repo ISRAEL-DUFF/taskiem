@@ -2281,7 +2281,7 @@ paths:
       tags:
       - Invoices
       summary: Void an invoice
-      description: With the reason. A paid invoice cannot be voided (409). A void invoice takes no new payment.
+      description: With the reason. A paid invoice cannot be voided (409). A void invoice takes no new payment. When it was sent, the customer or linked business is told it was cancelled, without the reason.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -2322,7 +2322,7 @@ paths:
       tags:
       - Invoices
       summary: Amend a sent invoice
-      description: 'A recorded change with a reason, added as a line of its own: a line added (add, with description and amount_kobo, optionally pass_through_for), an earlier item taken out (remove, with line, its position from 0) or a discount (discount, with amount_kobo; never of money collected for others). The total and status follow from the lines and the payments counted: the total never goes below what was paid (409), and a paid invoice whose total rises is part-paid again. A draft is changed instead (409). Where the Schools area is on, a discount at or above the school''s discount threshold waits for a second person instead: 202 with code needs_approval and the request recorded; the invoice is amended when someone with school.approve approves it. Audited.'
+      description: 'A recorded change with a reason, added as a line of its own: a line added (add, with description and amount_kobo, optionally pass_through_for), an earlier item taken out (remove, with line, its position from 0) or a discount (discount, with amount_kobo; never of money collected for others). The total and status follow from the lines and the payments counted: the total never goes below what was paid (409), and a paid invoice whose total rises is part-paid again. A draft is changed instead (409). The customer or linked business is told the new total. Where the Schools area is on, a discount at or above the school''s discount threshold waits for a second person instead: 202 with code needs_approval and the request recorded; the invoice is amended when someone with school.approve approves it. Audited.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -3561,6 +3561,43 @@ paths:
                 $ref: '#/components/schemas/MoneyExplanation'
         default:
           $ref: '#/components/responses/Error'
+  /v1/money/sales/{id}/undo:
+    post:
+      operationId: undoMoneySaleMatch
+      tags:
+      - Invoices
+      summary: Take back the money matched to a sale
+      description: "For money matched to a counter sale (id the sale's), by itself or by a person, that was not that sale's: the sale waits for its money again, the money goes back to To match, and it is not taken for that sale by itself again. The stock does not move. Refused with 409 not_matched when no money is matched to it. Audited (stock.sale_unmatched)."
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: invoice.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The sale as it is now, and the money it had
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sale, entry_id]
+                properties:
+                  sale:
+                    $ref: '#/components/schemas/StockSale'
+                  entry_id:
+                    type: string
+                    format: uuid
+        default:
+          $ref: '#/components/responses/Error'
   /v1/money/explanations/{id}/sent-back:
     post:
       operationId: sentBackMoney
@@ -3795,6 +3832,9 @@ paths:
                               description: The invoice's number, the order's or the sale's reference.
                             amount_kobo:
                               type: integer
+                            can_undo:
+                              type: boolean
+                              description: A sale's match with this money may be taken back (POST /v1/money/sales/{id}/undo, id the sale's)
         default:
           $ref: '#/components/responses/Error'
   /v1/money/entries/{id}/match:
@@ -13877,7 +13917,7 @@ paths:
       tags:
       - Invoices
       summary: Payments they say they made outside Taskiem
-      description: 'An invoice''s claims, oldest first (docs/spec/invoices-and-money-log.md §6.10): each a linked business''s or a person''s word that it paid some other way, open until the business confirms it or says it did not get it. Nothing counts until it is confirmed. A claim still to confirm carries `waiting`: money already in To match that could be it, offered so nothing is counted twice (never matched by itself). A person''s name is masked unless `reveal` (pii.reveal).'
+      description: 'An invoice''s claims, oldest first (docs/spec/invoices-and-money-log.md §6.10): each a linked business''s or a person''s word that it paid some other way, open until the business confirms it or says it did not get it. Nothing counts until it is confirmed. A claim still to confirm carries `waiting`: money already in To match that could be it, offered so nothing is counted twice (never matched by itself), and `counted`: a payment of theirs counted already that could be it (recorded by hand, or matched from the bank). A person''s name is masked unless `reveal` (pii.reveal).'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -13952,7 +13992,7 @@ paths:
       tags:
       - Invoices
       summary: Confirm a payment made outside Taskiem
-      description: 'Counts what came in on the invoice through the money log and matching, as any payment is counted (part paid or paid, a receipt, a linked buyer''s bill, the sales lists): `entry_id` is money already waiting in To match (Use this payment), else a new entry is written (Record it apart; transfer, cash or other, on `paid_on`). The business''s figure wins over the claim''s; more than is left is the customer''s credit. Once per claim: confirming it again answers the claim as it is, counting nothing. A claim not received may still be confirmed. 202 `needs_approval` where a school''s cash threshold holds it for a second person.'
+      description: 'Counts what came in on the invoice through the money log and matching, as any payment is counted (part paid or paid, a receipt, a linked buyer''s bill, the sales lists): `entry_id` is money already waiting in To match (Use this payment), `same_entry_id` a payment counted already that it is (the claim is confirmed with it, counting nothing more), else a new entry is written (Record it apart; transfer, cash or other, on `paid_on`). Where money waiting or a payment counted already could be it, the request says which it is, or `apart`: else 409, and nothing is counted. The business''s figure wins over the claim''s; more than is left is the customer''s credit. Once per claim: confirming it again answers the claim as it is, counting nothing. A claim not received may still be confirmed. 202 `needs_approval` where a school''s cash threshold holds it for a second person: nothing is recorded until they approve it (POST /v1/schools/approvals/{id}), and the claim says `waits_approval`.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -13995,6 +14035,13 @@ paths:
                   type: string
                   format: uuid
                   description: Money already waiting in To match that is this payment
+                same_entry_id:
+                  type: string
+                  format: uuid
+                  description: The payment counted already that it is (the claim's `counted`)
+                apart:
+                  type: boolean
+                  description: It is another payment than the money waiting and the one counted already
       responses:
         '200':
           description: The claim, confirmed
@@ -72622,6 +72669,36 @@ components:
               format: date-time
             name_matches:
               type: boolean
+        counted:
+          type: object
+          additionalProperties: false
+          required: [entry_id, amount_kobo, channel, received_at, on_kobo, on_number, here]
+          description: A payment of theirs counted already that could be this one (recorded by hand, or matched from the bank)
+          properties:
+            entry_id:
+              type: string
+              format: uuid
+            amount_kobo:
+              type: integer
+            channel:
+              type: string
+            received_at:
+              type: string
+              format: date-time
+            by_name:
+              type: string
+              description: Who counted it
+            on_kobo:
+              type: integer
+              description: What of it is counted on the invoice named
+            on_number:
+              type: string
+            here:
+              type: boolean
+              description: That invoice is the claim's
+        waits_approval:
+          type: boolean
+          description: Confirmed, and waiting for a second person (a school's cash threshold)
     ClaimCard:
       type: object
       additionalProperties: false

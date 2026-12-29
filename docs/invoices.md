@@ -38,7 +38,7 @@ Over the API a line can also say who it is collected for (`pass_through_for`, su
 | Part-paid | Some of it paid |
 | Paid | Paid in full |
 | Overdue | Past its due date and not paid in full |
-| Void | Cancelled, with the reason; it takes no new payment |
+| Void | Cancelled, with the reason; it takes no new payment. Whoever it was sent to is told, the same ways as [an amendment](#amending-a-sent-invoice), without the reason; when they had paid part, to ask the business about that money |
 
 Taskiem works the status out from the invoice and its payments; an invoice becomes overdue the day after its due date or, when it is due by a time (`due_time`, HH:MM in Lagos, beside `due_on`), at that time. The time is optional everywhere: without one, a day is due by its end. Pages, the PDF, chat and the customer's page say it ("24 Dec 2026, by 5:00 pm"); reminders go as before, the day after the due date. The list's **Show** filter has each status and **Notebook debts** (`GET /v1/invoices?kind=credit`); a notebook debt's own page says it was recorded in chat, and **Send** sends it like a draft.
 
@@ -77,6 +77,7 @@ The total is then the sum of the lines, and the status follows from it and the p
 - A paid invoice whose total rises is **part-paid** again, for what the amendment added; a discount that brings the total down to what was paid makes it **paid**, and starts the workflows that start on an invoice being paid, once, as a payment would.
 - The total stays at least ₦1: to cancel what is left, void the invoice.
 - A draft is not amended: change it instead.
+- **The customer is told.** Whoever has the invoice hears its new total and what is left, with its link ("Invoice INV-0042 was changed. It is now ₦45,000, with ₦30,000 still to pay."), once for each amendment: in their chat in the Taskiem app when the invoice's card is there, else by SMS, email and their chat app, the ways the invoice was sent. A linked business has a card on the bill in both conversations, a notice in its bell and chat. The reason is on the invoice's page and is not in the message. A draft or a debt only recorded tells nobody.
 - Every amendment is in the audit log (`invoice.amended`, with who, the amount and the reason) and in the [invoices export](money-reports.md#invoices) (`amended`).
 - Where the [Schools](schools.md) area is on, a discount or a line taken out at or above the school's discount threshold is recorded as a request for a second person instead of made (202, `code: needs_approval`), and made when they approve it ([discounts](schools.md#discounts)). What is weighed is what the amendment takes off the invoice together with what earlier amendments took off it without a second person and, on a student's invoice, with what the student was given without one within the current term (and at least the last 24 hours): their standing discounts and the reductions of their other invoices ([the second person](schools.md#the-second-person)).
 

@@ -171,6 +171,8 @@ const _slipVerbs = {
   'queried': 'queried it',
   'resolved': 'settled the query',
   'reminder': 'sent a reminder',
+  'amended': 'changed it',
+  'voided': 'cancelled it',
 };
 
 const _slipDelivery = {
@@ -408,6 +410,8 @@ const Map<String, CardStatus> _invoice = {
   'queried': (word: 'Queried', tone: CardTone.warn, step: null),
   'resolved': (word: 'Settled', tone: CardTone.lime, step: null),
   'reminder': (word: 'Reminder', tone: CardTone.warn, step: null),
+  'amended': (word: 'Changed', tone: CardTone.warn, step: null),
+  'voided': (word: 'Cancelled', tone: CardTone.danger, step: null),
   'transfer': (word: 'Paying', tone: CardTone.plain, step: null),
   'transfer_paid': (word: 'Paid', tone: CardTone.lime, step: null),
   'transfer_part': (word: 'Part paid', tone: CardTone.warn, step: null),

@@ -303,3 +303,174 @@ func TestPaymentClaimsPersonDeclined(t *testing.T) {
 		t.Fatalf("counted: %v", inv["paid_kobo"])
 	}
 }
+
+// Nothing is counted twice: a claim whose money the seller recorded by
+// hand, or that waits in To match, is not confirmed until they say which
+// it is; the same payment closes it counting nothing more, another counts.
+func TestPaymentClaimsNotTwice(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	w.srv.AccountRails = &linkRails{}
+	seller, buyer, sellerID, buyerID := linkedPair(t, w)
+	x := seller.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Ada's Kitchen", "key": "link:" + buyerID},
+		"amount_kobo": 2500000}, "Idempotency-Key", "nt-1")
+	seller.must(200, "POST", "/v1/invoices/"+x["id"].(string)+"/send", nil, "Idempotency-Key", "nt-s-1")
+	if _, err := w.srv.LinkMirrorTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.WaitBackground()
+	num := x["number"].(string)
+	declare := func(kobo int) map[string]any {
+		t.Helper()
+		buyer.must(200, "POST", "/v1/bills/"+num+"/declare", map[string]any{"amount_kobo": kobo, "how": "transfer"})
+		w.srv.WaitBackground()
+		list := seller.must(200, "GET", "/v1/invoices/"+num+"/claims", nil)["claims"].([]any)
+		return list[len(list)-1].(map[string]any)
+	}
+	confirm := func(status int, c map[string]any, body map[string]any) map[string]any {
+		t.Helper()
+		return seller.must(status, "POST", "/v1/invoices/"+num+"/claims/"+c["id"].(string)+"/confirm", body)
+	}
+	paid := func() float64 {
+		t.Helper()
+		return seller.must(200, "GET", "/v1/invoices/"+num, nil)["invoice"].(map[string]any)["paid_kobo"].(float64)
+	}
+
+	// Said, then recorded by hand from Who owes you.
+	c := declare(800000)
+	if c["counted"] != nil {
+		t.Fatalf("nothing is counted yet: %v", c["counted"])
+	}
+	debtors := seller.must(200, "GET", "/v1/debtors", nil)["debtors"].([]any)
+	rec := seller.must(200, "POST", "/v1/debtors/payments", map[string]any{"customer_id": debtors[0].(map[string]any)["customer_id"], "amount_kobo": 800000, "how": "transfer",
+		"channel": "gtbank/current"}, "Idempotency-Key", "nt-pay-1")
+	c = seller.must(200, "GET", "/v1/invoices/"+num+"/claims/"+c["id"].(string), nil)
+	n, _ := c["counted"].(map[string]any)
+	if n == nil || n["entry_id"] != rec["entry_id"] || n["on_kobo"] != float64(800000) || n["on_number"] != num || n["here"] != true || n["by_name"] == "" {
+		t.Fatalf("the payment counted already: %v", c)
+	}
+	if e := confirm(409, c, map[string]any{"amount_kobo": 800000}); !strings.Contains(e["error"].(string), "₦8,000 was counted on "+num+" already") {
+		t.Fatalf("counted twice: %v", e)
+	}
+	confirm(409, c, map[string]any{"amount_kobo": 800000, "same_entry_id": uuid.New()})
+	got := confirm(200, c, map[string]any{"amount_kobo": 800000, "same_entry_id": n["entry_id"]})
+	if got["status"] != "confirmed" || got["entry_id"] != rec["entry_id"] || got["counted_kobo"] != float64(800000) || got["left_kobo"] != float64(1700000) || paid() != 800000 {
+		t.Fatalf("the same payment: %v, paid %v", got, paid())
+	}
+	if n := claimRows(t, w, `SELECT count(*) FROM link_messages WHERE tenant_id = $1 AND kind = 'diary' AND body LIKE 'You said their ₦8,000 on '||$2||' was counted already%'`, sellerID, num); n != 1 {
+		t.Fatalf("the diary line: %d", n)
+	}
+	if claimCardStatus(t, w, buyerID, c["id"].(string)) != "confirmed" {
+		t.Fatal("the buyer's card does not say confirmed")
+	}
+
+	// The same amount again: the payment the first claim is, is not
+	// offered to the second, which is new money.
+	c = declare(800000)
+	if c["counted"] != nil {
+		t.Fatalf("another claim's payment offered: %v", c["counted"])
+	}
+	confirm(200, c, map[string]any{"amount_kobo": 800000})
+	if paid() != 1600000 {
+		t.Fatalf("the second: %v", paid())
+	}
+
+	// Money waiting in To match: said which, or refused; apart counts both.
+	kobo := int64(500000)
+	mlog := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	entry, _, err := mlog.Record(ctx, uuid.MustParse(sellerID), moneylog.Entry{Direction: "in", Kind: "payment", Status: "settled", Channel: "gtbank/current",
+		Reference: "stmt-91", Source: "upload", AmountKobo: &kobo, PayerName: "ADA'S KITCHEN"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = declare(500000)
+	if waiting, _ := c["waiting"].(map[string]any); waiting == nil || waiting["entry_id"] != entry.String() {
+		t.Fatalf("money matching has not looked at yet is not offered: %v", c)
+	}
+	if e := confirm(409, c, map[string]any{"amount_kobo": 500000}); !strings.Contains(e["error"].(string), "waiting in To match") {
+		t.Fatalf("waiting money passed over: %v", e)
+	}
+	got = confirm(200, c, map[string]any{"amount_kobo": 500000, "apart": true})
+	if got["entry_id"] == entry.String() || paid() != 2100000 {
+		t.Fatalf("recorded apart: %v, paid %v", got, paid())
+	}
+}
+
+// A school's claim at or above its cash threshold waits for a second
+// person: nothing is recorded until they approve it, it is not confirmed
+// or refused meanwhile, and declined it is open again.
+func TestPaymentClaimsSchoolSecondPerson(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	w.srv.AccountRails = &linkRails{}
+	seller, buyer, sellerID, buyerID := linkedPair(t, w)
+	seller.must(200, "PUT", "/v1/settings/schools", map[string]any{"enabled": true, "cash_threshold_naira": 10000})
+	second := addMember(t, w.world, seller, "bola", "owner")
+	x := seller.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Ada's Kitchen", "key": "link:" + buyerID},
+		"amount_kobo": 5000000}, "Idempotency-Key", "sc-1")
+	seller.must(200, "POST", "/v1/invoices/"+x["id"].(string)+"/send", nil, "Idempotency-Key", "sc-s-1")
+	if _, err := w.srv.LinkMirrorTick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	w.srv.WaitBackground()
+	num := x["number"].(string)
+	// The invoice is a student's term invoice (its term is not checked).
+	seller.must(201, "POST", "/v1/schools/classes", map[string]any{"name": "JSS 1", "arm": "A", "order": 7})
+	csv := "Name,Admission number,Class,Guardian name,Phone\nEbube Eze,GCA/001,JSS 1 A,Ngozi Eze,08031234567\n"
+	plan := seller.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": csv})
+	seller.must(200, "POST", "/v1/schools/students/import", map[string]any{"csv": csv, "confirm": plan["hash"]})
+	tx, err := w.env.DB.Admin.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`SET LOCAL session_replication_role = replica`,
+		`INSERT INTO school_term_invoices (tenant_id, term_id, student_id, class_id, invoice_id, created_by)
+		 SELECT tenant_id, gen_random_uuid(), id, class_id, '` + x["id"].(string) + `', 'test' FROM school_students WHERE tenant_id = '` + sellerID + `'`} {
+		if _, err := tx.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	buyer.must(200, "POST", "/v1/bills/"+num+"/declare", map[string]any{"amount_kobo": 1500000, "how": "cash"})
+	w.srv.WaitBackground()
+	c := seller.must(200, "GET", "/v1/invoices/"+num+"/claims", nil)["claims"].([]any)[0].(map[string]any)
+	path := "/v1/invoices/" + num + "/claims/" + c["id"].(string)
+	entries := func() int {
+		return claimRows(t, w, `SELECT count(*) FROM money_entries WHERE tenant_id = $1`, sellerID)
+	}
+	ask := func() string {
+		t.Helper()
+		code, out := seller.do("POST", path+"/confirm", map[string]any{"amount_kobo": 1500000, "how": "cash"})
+		if code != 202 || out["code"] != "needs_approval" || out["request"].(map[string]any)["invoice_number"] != num {
+			t.Fatalf("at the threshold: %d %v", code, out)
+		}
+		return out["request"].(map[string]any)["id"].(string)
+	}
+	id := ask()
+	if c = seller.must(200, "GET", path, nil); c["status"] != "open" || c["waits_approval"] != true || entries() != 0 {
+		t.Fatalf("while it waits: %v, %d entries", c, entries())
+	}
+	seller.must(409, "POST", path+"/confirm", map[string]any{"amount_kobo": 1500000, "how": "cash"})
+	seller.must(409, "POST", path+"/decline", map[string]any{})
+	seller.must(409, "POST", "/v1/schools/approvals/"+id, map[string]any{"decision": "approved"})
+	second.must(200, "POST", "/v1/schools/approvals/"+id, map[string]any{"decision": "declined", "reason": "Not in the box"})
+	if c = seller.must(200, "GET", path, nil); c["status"] != "open" || c["waits_approval"] == true {
+		t.Fatalf("declined: %v", c)
+	}
+	res := second.must(200, "POST", "/v1/schools/approvals/"+ask(), map[string]any{"decision": "approved"})["request"].(map[string]any)["result"].(map[string]any)
+	if c = seller.must(200, "GET", path, nil); c["status"] != "confirmed" || c["counted_kobo"] != float64(1500000) || c["entry_id"] != res["entry_id"] || entries() != 1 {
+		t.Fatalf("approved: %v, %d entries, %v", c, entries(), res)
+	}
+	if inv := seller.must(200, "GET", "/v1/invoices/"+num, nil)["invoice"].(map[string]any); inv["paid_kobo"] != float64(1500000) {
+		t.Fatalf("the invoice: %v", inv["paid_kobo"])
+	}
+	if claimCardStatus(t, w, buyerID, c["id"].(string)) != "confirmed" {
+		t.Fatal("the buyer's card does not say confirmed")
+	}
+}

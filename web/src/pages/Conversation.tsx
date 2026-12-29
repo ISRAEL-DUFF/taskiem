@@ -56,6 +56,7 @@ import { meetPlaces, NOT_CONNECTED, NOT_TAKING, type Meet } from "../lib/meet";
 import { MeetSlip, readFacts, useMeet, type MeetAct } from "./Meet";
 import { ChatAvatar } from "./ChatAvatar";
 import { ContactInfo } from "./ContactInfo";
+import { ConfirmClaimSheet } from "./ConfirmClaim";
 import { useConfirm } from "./ConfirmSheet";
 import { DealActions, DealHistory } from "./ChatDeal";
 import { useChatTools } from "../lib/useChatTools";
@@ -149,23 +150,18 @@ const PAGE = 50;
 /** What can be attached: a photo or a PDF (a voice note is recorded). */
 
 /** A payment they say they made outside Taskiem (invoices-and-money-log.md
- * §6.10), on our invoice's card: Confirm ₦N received (counted through
- * matching, once) and I didn't get it (they are told in this chat; nothing
+ * §6.10), on our invoice's card: Confirm ₦N received (ConfirmClaim.tsx
+ * asks how much, and which money it is) and I didn't get it (they are told in this chat; nothing
  * counted); once not received, It came after all: confirm. */
 function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; onDone: () => void }) {
   const { can } = useAuth();
   const act = useAction();
   const { confirm, node: confirmNode } = useConfirm();
+  const [confirming, setConfirming] = useState(false);
   const claim = card.claim;
   if (!claim || claim.status === "confirmed" || !can("invoice.manage")) return null;
   const base = `/v1/invoices/${encodeURIComponent(card.id ?? card.reference)}/claims/${encodeURIComponent(claim.id)}`;
   const amount = formatPrice(claim.amount_kobo);
-  const yes = async () =>
-    (await confirm({ title: `Count ${amount} on ${card.reference}?`, ok: `Count ${amount}` })) &&
-    void act.run(
-      async () => (await post(`${base}/confirm`, { amount_kobo: claim.amount_kobo, how: claim.how }), onDone()),
-      `Counted ${amount} on ${card.reference}`,
-    );
   const no = async () =>
     (await confirm({ title: `You didn't get ${amount}? ${other} is told in this chat; nothing is counted.`, ok: "Tell them" })) &&
     void act.run(
@@ -181,7 +177,7 @@ function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; o
     <span className="row-actions" style={{ marginTop: 4 }} data-testid="claim-actions">
       {claim.status === "open" ? (
         <>
-          <button type="button" className="small primary" disabled={act.busy} onClick={() => void yes()}>
+          <button type="button" className="small primary" disabled={act.busy} onClick={() => setConfirming(true)}>
             Confirm {amount} received<span className="sr-only"> for {card.reference}</span>
           </button>
           <button type="button" className="small" disabled={act.busy} onClick={() => void no()}>
@@ -189,10 +185,11 @@ function ClaimActions({ card, other, onDone }: { card: DocCard; other: string; o
           </button>
         </>
       ) : (
-        <button type="button" className="small" disabled={act.busy} onClick={() => void yes()}>
+        <button type="button" className="small" disabled={act.busy} onClick={() => setConfirming(true)}>
           It came after all: confirm<span className="sr-only"> {amount} for {card.reference}</span>
         </button>
       )}
+      {confirming && <ConfirmClaimSheet path={base} onClose={() => setConfirming(false)} onDone={onDone} />}
       {confirmNode}
       {!!act.error && <ErrorBox error={act.error} />}
     </span>
@@ -488,6 +485,7 @@ function CardActions({
         );
       break;
     case "bill:bill":
+    case "bill:amended":
       if (can("invoice.manage"))
         // The bill read live: Pay from wallet beside Pay where the server
         // offers it; a payment under way in words, no Pay (BillPayNow.tsx).
@@ -507,7 +505,7 @@ function CardActions({
                   }
                 >
                   Pay
-                  {card.amount_kobo !== undefined
+                  {card.amount_kobo !== undefined && card.event !== "amended"
                     ? ` ${formatPrice(card.amount_kobo)}`
                     : ""}
                   {who}

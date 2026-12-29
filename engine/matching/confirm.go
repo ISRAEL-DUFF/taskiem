@@ -149,6 +149,8 @@ type Split struct {
 	CreditKobo int64
 	// Rest is what the rest was said to be, when it was (explain.go).
 	Rest *Explanation
+	// Entry is the money a claim approved became (approveClaim).
+	Entry *uuid.UUID
 }
 
 // SplitReason is the reason a part of a split gives, beside the

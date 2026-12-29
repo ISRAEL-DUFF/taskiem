@@ -38,6 +38,8 @@ var ErrHeld = errors.New("matching: needs approval")
 type Held struct {
 	RequestID  uuid.UUID
 	AmountKobo int64
+	// Whose it is: the first student's, and the invoice of theirs.
+	student, invoice *uuid.UUID
 }
 
 func (e *Held) Error() string {
@@ -218,27 +220,38 @@ func (m *Matcher) holdMatch(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c 
 		return nil, fmt.Errorf("%w: a match of this payment already waits for a second person's approval", invoicing.ErrState)
 	}
 	raw, _ := json.Marshal(heldRequest{Entry: c.entry, Suggestion: c.suggestion, Parts: c.parts, CreditRest: c.creditRest, How: c.how, Reasons: c.reasons})
+	h := &Held{AmountKobo: towards, student: student, invoice: invoice}
+	return h, h.ask(ctx, tx, tenant, raw, c.by)
+}
+
+// ask records the request a held match waits with (details, what
+// ApproveHeld makes), asked for by by.
+func (h *Held) ask(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, details []byte, by string) error {
 	// The person who asked: a user, or the owner of the API key that
 	// asked (taskiem_actor_human), so they never approve it themselves.
 	var user *uuid.UUID
 	var human string
-	if err := tx.QueryRow(ctx, `SELECT taskiem_actor_human($1)`, c.by).Scan(&human); err != nil {
-		return nil, err
+	if err := tx.QueryRow(ctx, `SELECT taskiem_actor_human($1)`, by).Scan(&human); err != nil {
+		return err
 	}
 	if id, err := uuid.Parse(human); err == nil {
 		user = &id
 	}
-	h := &Held{RequestID: uuid.New(), AmountKobo: towards}
-	_, err = tx.Exec(ctx, `INSERT INTO school_pending_postings (id, tenant_id, kind, status, student_id, invoice_id, amount_kobo, details, requested_by, requested_user)
-		VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9)`, h.RequestID, tenant, RequestKind, student, invoice, towards, raw, c.by, user)
-	return h, err
+	h.RequestID = uuid.New()
+	_, err := tx.Exec(ctx, `INSERT INTO school_pending_postings (id, tenant_id, kind, status, student_id, invoice_id, amount_kobo, details, requested_by, requested_user)
+		VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9)`, h.RequestID, tenant, RequestKind, h.student, h.invoice, h.AmountKobo, details, by, user)
+	return err
 }
 
 // ApproveHeld makes a held match a second person approved (details are
-// its request's), in tx, as its requester (by) asked for it. Call after
-// once tx commits.
+// its request's), in tx, as its requester (by) asked for it: a match, or a
+// payment they said they made, confirmed (heldClaim). Call after once tx
+// commits.
 func (m *Matcher) ApproveHeld(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, details map[string]any, by string) (Split, func(context.Context) error, error) {
 	raw, _ := json.Marshal(details)
+	if _, ok := details["claim"]; ok {
+		return m.approveClaim(ctx, tx, tenant, raw, by)
+	}
 	var r heldRequest
 	if err := json.Unmarshal(raw, &r); err != nil {
 		return Split{}, nil, err

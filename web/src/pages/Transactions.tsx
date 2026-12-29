@@ -1,9 +1,10 @@
 import { useEffect, useId, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { get } from "../api";
+import { get, post } from "../api";
+import { useConfirm } from "./ConfirmSheet";
 import { useAuth } from "../auth";
-import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { periodWords } from "../lib/money";
 import {
@@ -323,6 +324,21 @@ export function MoneyTransaction() {
   const [explaining, setExplaining] = useState(false);
   const [said, setSaid] = useState("");
   const one = useLoad(() => get<MovementAnswer>(txEntryPath(id, reveal)), [id, reveal]);
+  const undoing = useAction();
+  const { confirm, node: confirmNode } = useConfirm();
+  // A sale matched to the wrong money: both wait again, and the two are not
+  // put together by themselves a second time.
+  const undoSale = async (c: { id: string; number: string; amount_kobo: number }) =>
+    (await confirm({
+      title: `Undo sale ${c.number}?`,
+      body: `${naira(c.amount_kobo)} no longer pays this sale. The money goes back to To match, and the sale waits for its money again.`,
+      ok: "Undo",
+      cancel: "Keep it",
+    })) &&
+    undoing.run(async () => {
+      await post(`/v1/money/sales/${encodeURIComponent(c.id)}/undo`, {});
+      one.reload();
+    }, `Sale ${c.number} waits for its money again`);
   const a = one.data;
   const m = a?.entry;
   const hero = m ? txHero(m) : undefined;
@@ -372,6 +388,8 @@ export function MoneyTransaction() {
               )}
             </p>
           )}
+          {!!undoing.error && <ErrorBox error={undoing.error} />}
+          {confirmNode}
           {explaining && (
             <ExplainSheet
               payment={{ entry_id: m.id, amount_kobo: m.amount_kobo ?? null, left_kobo: m.left_kobo, currency: m.currency, received_at: m.when, kind: m.kind, hasPayer: !!(a?.payer || a?.payer_account) }}
@@ -487,7 +505,13 @@ export function MoneyTransaction() {
                   return to ? (
                     <Item key={c.id} to={to} icon={c.what === "invoice" ? "invoices" : "orders"} title={countTitle(c)} side={naira(c.amount_kobo)} testid="tx-count" />
                   ) : (
-                    <Row key={c.id} icon="tag" title={countTitle(c)} side={naira(c.amount_kobo)} testid="tx-count" />
+                    <Row key={c.id} icon="tag" title={countTitle(c)} side={naira(c.amount_kobo)} testid="tx-count">
+                      {c.can_undo && explainAccess(can).act && (
+                        <button type="button" className="small" disabled={undoing.busy} onClick={() => void undoSale(c)} aria-label={`Undo: this money did not pay sale ${c.number}`}>
+                          Undo
+                        </button>
+                      )}
+                    </Row>
                   );
                 })}
               </Items>

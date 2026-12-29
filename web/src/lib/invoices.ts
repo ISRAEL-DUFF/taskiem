@@ -418,7 +418,7 @@ export function lineNote(l: InvoiceLine): string {
 
 /** Why a void would be refused here, or null. */
 export function voidProblem(reason: string): string | null {
-  if (!reason.trim()) return "Say why it is void. The customer's page shows the reason.";
+  if (!reason.trim()) return "Say why it is void. The reason is for you and your staff.";
   if (reason.trim().length > INVOICE_LIMITS.voided) return `The reason is at most ${INVOICE_LIMITS.voided} characters.`;
   return null;
 }

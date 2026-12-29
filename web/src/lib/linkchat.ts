@@ -315,6 +315,8 @@ const VERB: Record<string, string> = {
   queried: "queried invoice",
   resolved: "settled the query on invoice",
   reminder: "sent a reminder about invoice",
+  amended: "changed invoice",
+  voided: "cancelled invoice",
 };
 
 /** A delivery's events, from either side (docs/spec/chat-riders.md). */

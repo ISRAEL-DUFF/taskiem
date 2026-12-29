@@ -26,6 +26,7 @@ func (s *Server) moneyExplainRoutes(r chi.Router) {
 	r.With(manage, s.tenantWide).Post("/money/explanations/{id}/sent-back", s.sentBackMoney)
 	// Record it as a sale (money_sale.go): explaining, and recording a sale.
 	r.With(manage, s.need(PermTableEdit), s.tenantWide).Post("/money/entries/{id}/sale", s.saleFromMoney)
+	r.With(manage, s.tenantWide).Post("/money/sales/{id}/undo", s.undoSaleMatch)
 	// Recognised on their own (money_recognise.go, phase 4).
 	s.moneyRecogniseRoutes(r)
 	// Payouts of sales counted twice, and terminals (money_settlements.go).

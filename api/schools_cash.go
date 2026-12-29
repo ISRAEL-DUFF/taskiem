@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/schools"
 )
@@ -237,9 +239,36 @@ func (s *Server) decideSchoolApproval(w http.ResponseWriter, r *http.Request) {
 	if err := s.schoolsSvc().DecidedAfter(r.Context(), p.TenantID, d); err != nil {
 		s.Logger.Warn("schools: after a decision", "request", id, "err", err)
 	}
+	s.schoolDecided(r.Context(), p, d.Request)
+
 	req2 := d.Request
 	maskPosting(&req2)
 	writeJSON(w, http.StatusOK, map[string]any{"request": req2})
+}
+
+// schoolDecided tells the customer's side what an approved request did,
+// once it is committed: a payment they said they made is counted (their
+// card says so). Kept apart from the decision: what cannot be told is
+// logged.
+func (s *Server) schoolDecided(ctx context.Context, p *Principal, r schools.Posting) {
+	if r.Status != schools.StatePosted {
+		return
+	}
+	if r.Kind == schools.KindDiscountAmendment && r.Result != nil && r.Result.AmendmentID != nil && r.Result.InvoiceID != nil {
+		s.invoiceAmended(ctx, p.TenantID, *r.Result.AmendmentID, *r.Result.InvoiceID)
+	}
+	raw, _ := r.Details["claim"].(string)
+	if id, err := uuid.Parse(raw); err == nil {
+		var c matching.PaidClaim
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) (err error) {
+			c, err = matching.PaidClaimTx(ctx, tx, p.TenantID, id, nil, false)
+			return err
+		}); err != nil {
+			s.warn("schools: telling of a claim approved", "err", err)
+			return
+		}
+		s.claimTold(ctx, p, c)
+	}
 }
 
 // listSchoolReceipts serves GET /v1/schools/receipts: by student, term,

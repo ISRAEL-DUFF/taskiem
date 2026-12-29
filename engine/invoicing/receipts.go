@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/receipts"
+	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -208,11 +209,14 @@ func (s *Invoices) QueueChatRef(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 
 // Deliver sends words about an invoice to its customer by SMS and email,
 // as Send does (the business's sender name; the customer's limits): for a
-// customer no chat reaches. It answers the channels queued.
-func (s *Invoices) Deliver(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, business, text, subject, key string) ([]string, error) {
-	if s.Messages == nil {
+// customer no chat reaches. texts are its wordings, best first: the email
+// has the first, the SMS the first that goes in one (sender.FitSMS). A
+// number no SMS goes to does not keep the email back. It answers the
+// channels queued.
+func (s *Invoices) Deliver(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, business, subject, key string, texts ...string) ([]string, error) {
+	if s.Messages == nil || len(texts) == 0 {
 		return nil, nil
 	}
-	channels, _, err := s.deliver(ctx, tx, tenant, x, business, text, subject, key)
+	channels, _, err := s.deliverAs(ctx, tx, tenant, x, business, sender.FitSMS(business, texts...), texts[0], subject, key, true)
 	return channels, err
 }

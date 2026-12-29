@@ -493,6 +493,34 @@
       "text": "Onye ahịa nwara ịkwụ {what} site na {how}, mana ọ dịghị ọrụ ịkwụ ụgwọ gị nwere ike ime nke ahụ, ya mere a gwara ha ka ha kwụọ gị ozugbo. Jikọọ Paystack, Flutterwave, OPay ma ọ bụ ọrụ ịkwụ ụgwọ ọzọ n'okpuru Connections, ha ga-enwe ike ịkwụ n'ịntanetị.",
       "reviewed": false
     },
+    "invoice.changed.left": {
+      "text": "Agbanwela akwụkwọ ụgwọ {number}. Ọ bụzi {total}, ọ fọdụrụ {left} ịkwụ.",
+      "reviewed": false
+    },
+    "invoice.changed.settled": {
+      "text": "Agbanwela akwụkwọ ụgwọ {number}. Ọ bụzi {total}, ọ nweghị ihe fọdụrụ ịkwụ.",
+      "reviewed": false
+    },
+    "invoice.changed.see": {
+      "text": "Lee ya: {link}",
+      "reviewed": false
+    },
+    "invoice.changed.subject": {
+      "text": "Agbanwela akwụkwọ ụgwọ {number} sitere na {business}",
+      "reviewed": false
+    },
+    "invoice.cancelled": {
+      "text": "Akagbuola akwụkwọ ụgwọ {number} nke {total}. Ị gaghị akwụ ya ọzọ.",
+      "reviewed": false
+    },
+    "invoice.cancelled.part": {
+      "text": "Akagbuola akwụkwọ ụgwọ {number} nke {total}. Ị gaghị akwụ nke fọdụrụ. Ị kwụrụ {paid} na ya: jụọ {business} maka ego ahụ.",
+      "reviewed": false
+    },
+    "invoice.cancelled.subject": {
+      "text": "Akagbuola akwụkwọ ụgwọ {number} sitere na {business}",
+      "reviewed": false
+    },
     "invoice.chat.account": {
       "text": "Kwụọ {amount} maka invoice {number} site na bank transfer gaa na:\nNọmba akaụntụ: {account}\nBank: {bank}\nAha akaụntụ: {name}\nỌ ga-arụ ọrụ ruo {until}. Jiri ya maka ịkwụ ụgwọ a naanị.",
       "reviewed": false
@@ -9070,6 +9098,26 @@
     },
     "wa.mention.second": {
       "text": "{references} karịrị oke gị: onye nwe ọzọ ma ọ bụ admin ga-eziga ha, site na ibe Suppliers.",
+      "reviewed": false
+    },
+    "bill.amended_title": {
+      "text": "{from} gbanwere ụgwọ {reference}",
+      "reviewed": false
+    },
+    "bill.amended": {
+      "text": "*{from}* gbanwere ụgwọ {reference}. Ọ bụzi {total}, ọ fọdụrụ {left} ịkwụ.",
+      "reviewed": false
+    },
+    "bill.amended_settled": {
+      "text": "*{from}* gbanwere ụgwọ {reference}. Ọ bụzi {total}, ọ nweghị ihe fọdụrụ ịkwụ.",
+      "reviewed": false
+    },
+    "bill.voided_title": {
+      "text": "{from} kagburu ụgwọ {reference}",
+      "reviewed": false
+    },
+    "bill.voided": {
+      "text": "*{from}* kagburu ụgwọ {reference} nke {total}. Ị gaghị akwụ ya ọzọ.",
       "reviewed": false
     },
     "bill.reminder_title": {

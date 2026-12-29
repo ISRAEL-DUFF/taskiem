@@ -29339,9 +29339,12 @@ class GetMoneyEntryResponseEntry {
 }
 
 class GetMoneyEntryResponseEntryCountsItem {
-  const GetMoneyEntryResponseEntryCountsItem({required this.amountKobo, required this.id, required this.number, required this.what});
+  const GetMoneyEntryResponseEntryCountsItem({required this.amountKobo, this.canUndo, required this.id, required this.number, required this.what});
 
   final int amountKobo;
+  /// A sale's match with this money may be taken back (POST
+  /// /v1/money/sales/{id}/undo, id the sale's)
+  final bool? canUndo;
   final String id;
   /// The invoice's number, the order's or the sale's reference.
   final String number;
@@ -29349,6 +29352,7 @@ class GetMoneyEntryResponseEntryCountsItem {
 
   factory GetMoneyEntryResponseEntryCountsItem.fromJson(Map<String, dynamic> j) => GetMoneyEntryResponseEntryCountsItem(
         amountKobo: (j['amount_kobo'] as num).toInt(),
+        canUndo: j['can_undo'] == null ? null : j['can_undo'] as bool,
         id: j['id'] as String,
         number: j['number'] as String,
         what: j['what'] as String,
@@ -29356,6 +29360,7 @@ class GetMoneyEntryResponseEntryCountsItem {
 
   Map<String, dynamic> toJson() => {
         'amount_kobo': amountKobo,
+        'can_undo': ?canUndo,
         'id': id,
         'number': number,
         'what': what,

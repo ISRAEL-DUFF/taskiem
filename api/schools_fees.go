@@ -459,12 +459,12 @@ func (s *Server) amendInvoice(w http.ResponseWriter, r *http.Request) {
 		defer release()
 	}
 	var out invoicing.Amended
+	var had bool
 	var needs *schools.ApprovalNeeded
 	err := s.tx(r, func(tx pgx.Tx) error {
 		if in.Key != "" {
 			// Made with this key already: that amendment is the answer,
 			// before a school's threshold is looked at a second time.
-			var had bool
 			var err error
 			if out, had, err = s.Invoices.AmendedWith(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"), in.Key); err != nil || had {
 				return invoiceErr(err)
@@ -501,6 +501,9 @@ func (s *Server) amendInvoice(w http.ResponseWriter, r *http.Request) {
 		if err := s.Invoices.Paid(r.Context(), p.TenantID, out.Invoice); err != nil {
 			s.Logger.Warn("invoices: paid signal after an amendment", "invoice", out.Invoice.Number, "err", err)
 		}
+	}
+	if !had {
+		s.invoiceAmended(r.Context(), p.TenantID, out.Amendment.ID, out.Invoice.ID)
 	}
 	maskInvoice(&out.Invoice)
 	writeJSON(w, http.StatusCreated, out)

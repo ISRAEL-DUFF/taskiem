@@ -493,6 +493,34 @@
       "text": "Wani abokin ciniki ya yi ƙoƙarin biyan {what} ta {how}, amma babu sabis ɗin biyan kuɗinka da zai iya yin haka, don haka an ce su biya ka kai tsaye. Haɗa Paystack, Flutterwave, OPay ko wani sabis na biyan kuɗi a ƙarƙashin Connections, kuma za su iya biya ta intanet.",
       "reviewed": false
     },
+    "invoice.changed.left": {
+      "text": "An canza takardar kuɗi {number}. Yanzu {total} ne, saura {left} a biya.",
+      "reviewed": false
+    },
+    "invoice.changed.settled": {
+      "text": "An canza takardar kuɗi {number}. Yanzu {total} ne, babu abin da ya rage a biya.",
+      "reviewed": false
+    },
+    "invoice.changed.see": {
+      "text": "Duba ta: {link}",
+      "reviewed": false
+    },
+    "invoice.changed.subject": {
+      "text": "An canza takardar kuɗi {number} daga {business}",
+      "reviewed": false
+    },
+    "invoice.cancelled": {
+      "text": "An soke takardar kuɗi {number} ta {total}. Ba sai kun biya ta ba.",
+      "reviewed": false
+    },
+    "invoice.cancelled.part": {
+      "text": "An soke takardar kuɗi {number} ta {total}. Ba sai kun biya sauran ba. Kun biya {paid} a kanta: ku tambayi {business} game da kuɗin.",
+      "reviewed": false
+    },
+    "invoice.cancelled.subject": {
+      "text": "An soke takardar kuɗi {number} daga {business}",
+      "reviewed": false
+    },
     "invoice.chat.account": {
       "text": "Ku biya {amount} na invoice {number} ta bank transfer zuwa:\nLambar asusu: {account}\nBanki: {bank}\nSunan asusu: {name}\nTana aiki har zuwa {until}. Ku yi amfani da ita don wannan biyan kawai.",
       "reviewed": false
@@ -9071,6 +9099,26 @@
     },
     "wa.mention.second": {
       "text": "{references} sun wuce iyakarka: wani mai shi ko admin zai aika su, daga shafin Suppliers.",
+      "reviewed": false
+    },
+    "bill.amended_title": {
+      "text": "{from} ya canza lissafi {reference}",
+      "reviewed": false
+    },
+    "bill.amended": {
+      "text": "*{from}* ya canza lissafi {reference}. Yanzu {total} ne, saura {left} a biya.",
+      "reviewed": false
+    },
+    "bill.amended_settled": {
+      "text": "*{from}* ya canza lissafi {reference}. Yanzu {total} ne, babu abin da ya rage a biya.",
+      "reviewed": false
+    },
+    "bill.voided_title": {
+      "text": "{from} ya soke lissafi {reference}",
+      "reviewed": false
+    },
+    "bill.voided": {
+      "text": "*{from}* ya soke lissafi {reference} na {total}. Ba sai kun biya shi ba.",
       "reviewed": false
     },
     "bill.reminder_title": {

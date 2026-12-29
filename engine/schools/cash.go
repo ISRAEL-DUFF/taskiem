@@ -773,6 +773,8 @@ func (s *Schools) apply(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, d *Dec
 		res := PostingResult{Parts: []PostedPart{}}
 		if id, err := uuid.Parse(str(p.Details, "entry_id")); err == nil {
 			res.EntryID = &id
+		} else {
+			res.EntryID = sp.Entry
 		}
 		for i, x := range sp.Parts {
 			if x.Invoice != nil {

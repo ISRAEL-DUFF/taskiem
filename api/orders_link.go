@@ -1032,24 +1032,18 @@ func (s *Server) ordersLinkOfThread(ctx context.Context, tenant, thread uuid.UUI
 	return link
 }
 
-// withOrdersLinkSMS is a receipt's SMS with the customer's orders link:
-// after its check link when the SMS still fits its three parts, else in
-// its place (the orders page has the receipt and its PDF), else none.
-// A link that cannot be made is logged, never in the receipt's way.
-func (s *Server) withOrdersLinkSMS(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *docPlaces, words, check string) string {
+// withOrdersLinkSMS is a receipt's words by SMS and email, best first:
+// with its check link and the customer's orders link; with the orders link
+// alone (the orders page has the receipt and its PDF); with the check link
+// alone; and the words. A link that cannot be made is logged, never in the
+// receipt's way.
+func (s *Server) withOrdersLinkSMS(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p *docPlaces, words, check string) []string {
 	orders, err := s.ordersLinkSafeTx(ctx, tx, tenant, func(tx pgx.Tx) (string, error) { return s.ordersLinkSMSTx(ctx, tx, tenant, *p.invoice) })
 	if err != nil || orders == "" {
-		return words + check
+		return []string{words + check, words}
 	}
 	line := ordersLinkLine(p.l, p.business, orders)
-	fits := func(text string) bool { return sender.Segments("["+p.business+"] "+text) <= sender.MaxSegments }
-	switch {
-	case fits(words + check + line):
-		return words + check + line
-	case fits(words + line):
-		return words + line
-	}
-	return words + check
+	return []string{words + check + line, words + line, words + check, words}
 }
 
 // ordersLinkSafeTx runs fn (making a link) in a savepoint of tx: a link
