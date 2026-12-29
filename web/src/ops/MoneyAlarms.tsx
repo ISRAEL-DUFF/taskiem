@@ -76,7 +76,7 @@ function Alarm({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => void })
   const [note, setNote] = useState("");
   const act = useAction();
   const k = ALARMS[a.kind];
-  const going = a.returning || (a.return && a.return.state !== "failed");
+  const going = a.returning || (a.return && ["sending", "sent"].includes(a.return.state));
   return (
     <article className="card" style={{ marginTop: 16 }} data-testid="ops-money-alarm">
       <h3 style={{ marginTop: 0 }}>{k.title}</h3>

@@ -611,7 +611,7 @@ test("Finance looks up money nobody owns, records it or sends it back", async ({
     r.fulfill({
       json: {
         alarms: [
-          { ...alarm, id: nobody, ref: "iswallet:a", return: { ...back, state: "sent" } },
+          { ...alarm, id: nobody, ref: "iswallet:a", return: { ...back, state: "sent", told: true } },
           { ...alarm, id: closed, ref: "iswallet:b", return: { ...back, state: "sending", error: "ON_HOLD" } },
           { ...alarm, id: theirs, ref: "iswallet:c", return: { ...back, state: "failed", error: "INSUFFICIENT_FUNDS" } },
           { ...alarm, id: shop, ref: "iswallet:d", returning: true },
@@ -625,7 +625,15 @@ test("Finance looks up money nobody owns, records it or sends it back", async ({
   await expect(owner.getByText("is being sent, but payments out are on hold.")).toBeVisible();
   await expect(owner.getByText("did not go: the wallet does not hold enough")).toBeVisible();
   await expect(owner.getByRole("button", { name: "Close with passkey" })).toHaveCount(1);
+  // One whose end iswallet's records do not say after a day.
+  const late = owner.getByRole("form", { name: "How it ended" });
+  await expect(late.getByRole("button")).toBeDisabled();
+  await late.getByLabel(/^What iswallet told you/).selectOption("not_paid");
+  await late.getByLabel(/^Who told you/).fill("iswallet support, ticket 81");
+  await expect(late.getByRole("button")).toBeEnabled();
   await check(owner, "money-back", 1280);
+  await owner.setViewportSize({ width: 390, height: 844 });
+  await check(owner, "money-told", 390);
   sql(`UPDATE money_alarms SET closed_at = now(), closed_by = 'e2e', note = 'e2e' WHERE id IN ('${nobody}', '${closed}', '${theirs}')`);
 });
 

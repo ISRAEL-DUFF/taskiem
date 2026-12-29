@@ -140,6 +140,7 @@ function HowItEnded({ a, onDone }: { a: MoneyAlarm; onDone: (told: string) => vo
   const act = useAction();
   return (
     <form
+      aria-label="How it ended"
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
