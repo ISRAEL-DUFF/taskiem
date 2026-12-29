@@ -4,7 +4,9 @@
 
 import { useState, type FormEvent } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ApiError } from "../api";
 import { actorLabel } from "../lib/ops";
+import { sendIds } from "../lib/outbox";
 import { ErrorBox, Field, Item, Items, fmtTime, useAction, useLoad } from "../ui";
 import { useCan } from "./can";
 import { ABOUT, caseFrom, caseStands, sentWords, SOURCE, TABS } from "./cases";
@@ -98,12 +100,13 @@ export function NewCase() {
   const tenant = params.get("tenant") ?? "";
   const [f, setF] = useState({ contact: "", about: "orders", subject: "", said: "" });
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  const [ids] = useState(sendIds);
   const act = useAction();
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void act.run(async () => {
       const { contact, ...rest } = f;
-      const out = await withStepUp<{ id: number }>("ops.case.open", "new", "/cases", { ...rest, ...(person ? { person } : { contact: contact.trim() }), ...(tenant ? { tenant } : {}) });
+      const out = await withStepUp<{ id: number }>("ops.case.open", "new", "/cases", { ...rest, ...(person ? { person } : { contact: contact.trim() }), ...(tenant ? { tenant } : {}), client_id: ids.of(JSON.stringify(f)) });
       nav(`/ops/cases/${out.id}`, { replace: true });
     }, "Written down.");
   };
@@ -200,7 +203,8 @@ function OneCase({ id }: { id: string }) {
             {c.entries.map((e) =>
               e.kind === "event" ? (
                 <li key={e.id} className="event hint">
-                  {e.text}, by {e.by === "person" ? "them" : actorLabel(e.by)}, {fmtTime(e.at)}
+                  {e.text}
+                  {e.by === "taskiem" ? "" : `, by ${e.by === "person" ? "them" : actorLabel(e.by)}`}, {fmtTime(e.at)}
                 </li>
               ) : (
                 <li key={e.id} className={e.kind === "reply" ? "ours" : e.kind === "note" ? "kept" : ""} data-testid={`ops-case-${e.kind}`}>
@@ -226,12 +230,12 @@ function OneCase({ id }: { id: string }) {
                 <Step c={c} what="reopen" label="Open it again with passkey" hint="They can open it again too, by writing in it." onDone={() => done()} />
               ) : (
                 <>
-                  <Write c={c} kind="reply" onDone={done} />
+                  <Write c={c} kind="reply" onDone={done} onStale={reload} />
                   <Assign key={c.assignee ?? ""} c={c} staff={data.staff ?? []} onDone={() => done()} />
                 </>
               )}
               <Write c={c} kind="note" onDone={done} />
-              {c.state !== "closed" && <Step c={c} what="close" label="Close with passkey" hint="Close it when there is nothing more to say. They are not told, and it opens again if they write." onDone={() => done()} />}
+              {c.state !== "closed" && <Step c={c} what="close" label="Close with passkey" hint="Close it when there is nothing more to say. They are not told, and it opens again if they write." onDone={() => done()} onStale={reload} />}
             </>
           )}
         </>
@@ -240,9 +244,26 @@ function OneCase({ id }: { id: string }) {
   );
 }
 
-function Write({ c, kind, onDone }: { c: OpsCase; kind: "reply" | "note"; onDone: (msg?: string) => void }) {
+/** The last thing said or done in the case as it is shown: the server refuses an answer to less than all of it. */
+const lastSeen = (c: OpsCaseFull) => c.entries[c.entries.length - 1]?.id;
+
+/**
+ * Runs it; when the case moved on meanwhile (409), shows it as it is now,
+ * with what staff typed still there.
+ */
+async function orStale<T>(fn: () => Promise<T>, onStale?: () => void): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409) onStale?.();
+    throw e;
+  }
+}
+
+function Write({ c, kind, onDone, onStale }: { c: OpsCaseFull; kind: "reply" | "note"; onDone: (msg?: string) => void; onStale?: () => void }) {
   const [text, setText] = useState("");
   const [close, setClose] = useState(false);
+  const [ids] = useState(sendIds);
   const act = useAction();
   const reply = kind === "reply";
   return (
@@ -252,7 +273,10 @@ function Write({ c, kind, onDone }: { c: OpsCase; kind: "reply" | "note"; onDone
       onSubmit={(e) => {
         e.preventDefault();
         void act.run(async () => {
-          const out = await withStepUp<{ sent_to: string[] } | undefined>(`ops.case.${kind}`, String(c.id), `/cases/${c.id}/${kind}`, { text: text.trim(), ...(reply && close ? { close } : {}) });
+          const said = text.trim();
+          const more = reply ? { ...(close ? { close } : {}), client_id: ids.of(said), seen: lastSeen(c) } : {};
+          const out = await orStale(() => withStepUp<{ sent_to: string[] | null } | undefined>(`ops.case.${kind}`, String(c.id), `/cases/${c.id}/${kind}`, { text: said, ...more }), onStale);
+          ids.sent();
           setText("");
           setClose(false);
           onDone(reply ? sentWords(out?.sent_to ?? null, !!c.person_id) : "");
@@ -299,8 +323,6 @@ function Assign({ c, staff, onDone }: { c: OpsCase; staff: { id: string; name: s
       <Field label="Person" hint="They are told by email, and each time the person writes again.">
         <select value={to} onChange={(e) => setTo(e.target.value)}>
           <option value="">Nobody</option>
-          {/* Someone whose role no longer answers cases may still have it. */}
-          {c.assignee && !staff.some((s) => s.id === c.assignee) && <option value={c.assignee}>{c.assignee_email}</option>}
           {staff.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name ? `${s.name} (${s.email})` : s.email}
@@ -314,7 +336,7 @@ function Assign({ c, staff, onDone }: { c: OpsCase; staff: { id: string; name: s
   );
 }
 
-function Step({ c, what, label, hint, onDone }: { c: OpsCase; what: "close" | "reopen"; label: string; hint: string; onDone: () => void }) {
+function Step({ c, what, label, hint, onDone, onStale }: { c: OpsCaseFull; what: "close" | "reopen"; label: string; hint: string; onDone: () => void; onStale?: () => void }) {
   const act = useAction();
   return (
     <section className="card">
@@ -327,7 +349,7 @@ function Step({ c, what, label, hint, onDone }: { c: OpsCase; what: "close" | "r
         disabled={act.busy}
         onClick={() =>
           void act.run(async () => {
-            await withStepUp(`ops.case.${what}`, String(c.id), `/cases/${c.id}/${what}`, {});
+            await orStale(() => withStepUp(`ops.case.${what}`, String(c.id), `/cases/${c.id}/${what}`, what === "close" ? { seen: lastSeen(c) } : {}), onStale);
             onDone();
           }, false)
         }

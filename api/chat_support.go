@@ -174,9 +174,9 @@ func (s *Server) supportTold(ctx context.Context, c *chat, id int64, text string
 	var err error
 	added := id != 0
 	if added {
-		err = s.addSupport(ctx, c.p.UserID, id, text)
+		err = s.addSupport(ctx, c.p.UserID, id, uuid.Nil, text)
 	} else {
-		id, due, err = s.openSupport(ctx, c.p.UserID, tenant, "other", supportFrom(c), text)
+		id, due, err = s.openSupport(ctx, c.p.UserID, tenant, uuid.Nil, "other", supportFrom(c), text)
 	}
 	var full *pgconn.PgError
 	if errors.As(err, &full) && full.Code == "55000" {

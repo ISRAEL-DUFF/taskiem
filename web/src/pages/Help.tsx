@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { get, post } from "../api";
+import { sendIds } from "../lib/outbox";
 import { ErrorBox, Field, fmtTime, Item, Items, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 
 export interface SupportCase {
@@ -44,6 +45,7 @@ export function HelpPage() {
   const { data, error } = useLoad(() => get<{ cases: SupportCase[]; email: string }>("/v1/me/support"), []);
   const [text, setText] = useState("");
   const [about, setAbout] = useState("orders");
+  const [ids] = useState(sendIds);
   const act = useAction();
   return (
     <>
@@ -54,7 +56,7 @@ export function HelpPage() {
         onSubmit={(e) => {
           e.preventDefault();
           void act.run(async () => {
-            const out = await post<{ id: number }>("/v1/me/support", { text: text.trim(), about, from: "web" });
+            const out = await post<{ id: number }>("/v1/me/support", { text: text.trim(), about, from: "web", client_id: ids.of(text.trim()) });
             nav(`/you/help/${out.id}`);
           }, false);
         }}
@@ -115,6 +117,7 @@ function OneHelp({ id }: { id: string }) {
   const path = `/v1/me/support/${encodeURIComponent(id)}`;
   const { data: c, error, reload } = useLoad(() => get<SupportCase>(path), [path], true);
   const [text, setText] = useState("");
+  const [ids] = useState(sendIds);
   const act = useAction();
   return (
     <>
@@ -145,7 +148,8 @@ function OneHelp({ id }: { id: string }) {
             onSubmit={(e) => {
               e.preventDefault();
               void act.run(async () => {
-                await post<SupportCase>(path, { text: text.trim() });
+                await post<SupportCase>(path, { text: text.trim(), client_id: ids.of(text.trim()) });
+                ids.sent();
                 setText("");
                 reload();
               }, false);

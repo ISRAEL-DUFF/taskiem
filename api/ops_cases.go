@@ -248,6 +248,7 @@ func (s *Server) opsCaseOpen(w http.ResponseWriter, r *http.Request) {
 		About   string     `json:"about"`
 		Subject string     `json:"subject"`
 		Said    string     `json:"said"`
+		Client  uuid.UUID  `json:"client_id"`
 		StepUp  *opsStepUp `json:"step_up,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
@@ -295,8 +296,9 @@ func (s *Server) opsCaseOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	err = platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) (err error) {
-		if id, err = openCaseTx(ctx, tx, box, b, newCase{head: caseHead{Subject: subject, Contact: contact}, said: said, about: req.About, source: "staff", person: req.Person, tenant: req.Tenant,
-			due: support.Due(time.Now(), support.FirstReply), by: o.Actor(), assignee: &o.ID}); err != nil {
+		made := false
+		if id, _, made, err = openCaseTx(ctx, tx, box, b, newCase{entry: entryID(req.Client), head: caseHead{Subject: subject, Contact: contact}, said: said, about: req.About, source: "staff", person: req.Person, tenant: req.Tenant,
+			due: support.Due(time.Now(), support.FirstReply), by: o.Actor(), assignee: &o.ID}); err != nil || !made {
 			return err
 		}
 		return ops.AuditTx(ctx, tx, o.Actor(), "ops.case.open", fmt.Sprint(id), caseDetail(req.Tenant, map[string]any{"person": req.Person, "about": req.About}))
@@ -330,6 +332,7 @@ func caseContact(s string) (string, error) {
 
 // opsCaseReply writes to the person: in their cases on Taskiem, and to
 // each way they can be reached by. With close, nothing more is expected.
+// One sent twice (client_id) is written and sent once.
 func (s *Server) opsCaseReply(w http.ResponseWriter, r *http.Request) {
 	id, ok := opsCaseID(w, r)
 	if !ok {
@@ -338,6 +341,8 @@ func (s *Server) opsCaseReply(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Text   string     `json:"text"`
 		Close  bool       `json:"close"`
+		Client uuid.UUID  `json:"client_id"`
+		Seen   uuid.UUID  `json:"seen"` // the last thing they saw in the case
 		StepUp *opsStepUp `json:"step_up,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
@@ -353,13 +358,15 @@ func (s *Server) opsCaseReply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, o := r.Context(), operatorFrom(r.Context())
-	entry, box, sealed, err := s.sealSupport(ctx, text)
+	entry := entryID(req.Client)
+	box, sealed, err := s.sealSupportAs(ctx, entry, text)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	fresh := false
 	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT taskiem_ops_case_add($1, $2, 'reply', $3, $4, $5, $6, $7)`, entry, id, box, sealed, o.ID, o.Actor(), req.Close); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_case_add($1, $2, 'reply', $3, $4, $5, $6, $7, $8)`, entry, id, box, sealed, o.ID, o.Actor(), req.Close, req.Seen).Scan(&fresh); err != nil || !fresh {
 			return err
 		}
 		return ops.AuditTx(ctx, tx, o.Actor(), "ops.case.reply", fmt.Sprint(id), map[string]any{"closed": req.Close})
@@ -372,6 +379,10 @@ func (s *Server) opsCaseReply(w http.ResponseWriter, r *http.Request) {
 	sent := []string{}
 	if c, err := s.opsCaseRow(ctx, id); err != nil {
 		s.Logger.Error("a support reply was not sent", "case", id, "err", err)
+	} else if !fresh { // sent already: how the first went, null while not known
+		if i := slices.IndexFunc(c.Entries, func(e *opsCaseEntry) bool { return e.ID == entry }); i >= 0 {
+			sent = c.Entries[i].SentTo
+		}
 	} else {
 		sent = s.sendCaseReply(ctx, id, c, text)
 		if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
@@ -413,7 +424,7 @@ func (s *Server) opsCaseNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT taskiem_ops_case_add($1, $2, 'note', $3, $4, $5, $6, false)`, entry, id, box, sealed, o.ID, o.Actor()); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT taskiem_ops_case_add($1, $2, 'note', $3, $4, $5, $6, false, NULL)`, entry, id, box, sealed, o.ID, o.Actor()); err != nil {
 			return err
 		}
 		return ops.AuditTx(ctx, tx, o.Actor(), "ops.case.note", fmt.Sprint(id), nil)
@@ -489,6 +500,7 @@ func (s *Server) opsCaseState(closed bool) http.HandlerFunc {
 			return
 		}
 		var req struct {
+			Seen   uuid.UUID  `json:"seen"` // the last thing they saw in the case
 			StepUp *opsStepUp `json:"step_up,omitempty"`
 		}
 		if err := decodeBody(r, &req); err != nil {
@@ -501,7 +513,7 @@ func (s *Server) opsCaseState(closed bool) http.HandlerFunc {
 		ctx, o := r.Context(), operatorFrom(r.Context())
 		if err := platformTx(ctx, s.Store.Pool, func(tx pgx.Tx) error {
 			var changed bool
-			if err := tx.QueryRow(ctx, `SELECT taskiem_ops_case_state($1, $2, $3)`, id, closed, o.Actor()).Scan(&changed); err != nil || !changed {
+			if err := tx.QueryRow(ctx, `SELECT taskiem_ops_case_state($1, $2, $3, $4)`, id, closed, o.Actor(), req.Seen).Scan(&changed); err != nil || !changed {
 				return err
 			}
 			return ops.AuditTx(ctx, tx, o.Actor(), op, fmt.Sprint(id), nil)

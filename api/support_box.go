@@ -110,6 +110,7 @@ func (s *Server) openCaseHead(ctx context.Context, box, ref uuid.UUID, sealed []
 
 // newCase is one to open.
 type newCase struct {
+	entry    uuid.UUID // its first message's id
 	head     caseHead
 	said     string
 	about    string
@@ -121,35 +122,50 @@ type newCase struct {
 	assignee *uuid.UUID
 }
 
-// openCaseTx seals a case and keeps it; the caller's scope says who may.
+// openCaseTx seals a case and keeps it; the caller's scope says who may. It
+// is not made when it is one sent twice, by its entry.
 // The key is had before the transaction, with supportBox.
-func openCaseTx(ctx context.Context, tx pgx.Tx, box uuid.UUID, b peoplesafety.Box, c newCase) (id int64, err error) {
-	ref, entry := uuid.New(), uuid.Must(uuid.NewV7())
+func openCaseTx(ctx context.Context, tx pgx.Tx, box uuid.UUID, b peoplesafety.Box, c newCase) (id int64, due time.Time, made bool, err error) {
+	ref := uuid.New()
 	raw, err := json.Marshal(c.head)
 	if err != nil {
-		return 0, err
+		return 0, due, false, err
 	}
 	head, err := b.Seal(headRow(ref), raw)
 	if err != nil {
-		return 0, err
+		return 0, due, false, err
 	}
-	said, err := b.Seal(textRow(entry), []byte(c.said))
+	said, err := b.Seal(textRow(c.entry), []byte(c.said))
 	if err != nil {
-		return 0, err
+		return 0, due, false, err
 	}
-	err = tx.QueryRow(ctx, `SELECT taskiem_support_open($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-		ref, entry, box, head, said, c.about, c.source, c.person, c.tenant, c.due, c.by, c.assignee).Scan(&id)
-	return id, err
+	err = tx.QueryRow(ctx, `SELECT number, due, made FROM taskiem_support_open($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+		ref, c.entry, box, head, said, c.about, c.source, c.person, c.tenant, c.due, c.by, c.assignee).Scan(&id, &due, &made)
+	return id, due, made, err
+}
+
+// entryID is a message's id: the one its sender's device made, so that the
+// same message sent twice is kept once, or a new one.
+func entryID(client uuid.UUID) uuid.UUID {
+	if client != uuid.Nil {
+		return client
+	}
+	return uuid.Must(uuid.NewV7())
 }
 
 // sealSupport seals one text under a new id.
 func (s *Server) sealSupport(ctx context.Context, text string) (id, box uuid.UUID, sealed []byte, err error) {
-	id = uuid.Must(uuid.NewV7())
+	id = entryID(uuid.Nil)
+	box, sealed, err = s.sealSupportAs(ctx, id, text)
+	return id, box, sealed, err
+}
+
+func (s *Server) sealSupportAs(ctx context.Context, id uuid.UUID, text string) (box uuid.UUID, sealed []byte, err error) {
 	box, b, err := s.supportBox(ctx, uuid.Nil)
 	if err == nil {
 		sealed, err = b.Seal(textRow(id), []byte(text))
 	}
-	return id, box, sealed, err
+	return box, sealed, err
 }
 
 // hexBytes is a bytea as jsonb has it.

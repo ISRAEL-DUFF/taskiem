@@ -22,6 +22,10 @@ func (c *opsClient) caseDo(key *webauthntest.Authenticator, want int, id any, wh
 	if body == nil {
 		body = map[string]any{}
 	}
+	if _, ok := body["seen"]; !ok && (what == "reply" || what == "close") {
+		all := c.must(200, "GET", fmt.Sprintf("/v1/ops/cases/%v", id), nil)["case"].(map[string]any)["entries"].([]any)
+		body["seen"] = all[len(all)-1].(map[string]any)["id"]
+	}
 	body["step_up"] = c.stepUp(key, "ops.case."+what, target)
 	return c.must(want, "POST", fmt.Sprintf("/v1/ops/cases/%v/%s", id, what), body)
 }
@@ -234,5 +238,139 @@ func TestSupportCase(t *testing.T) {
 	}
 	if w.one(t, `SELECT count(*) FROM support_cases WHERE id = $1`, chi) != 0 || w.one(t, `SELECT count(*) FROM support_cases WHERE id = $1`, ngozi) != 1 {
 		t.Error("kept past its year, or an open one gone")
+	}
+}
+
+// Whoever answers or closes a case has read all of it, a message sent twice
+// is there once, a case left with someone whose role changed is nobody's,
+// and one answered and left alone closes by itself.
+func TestSupportCaseIsNotLost(t *testing.T) {
+	ctx := context.Background()
+	w := opsWorld(t)
+	sms := &fakeSMS{}
+	w.srv.CodeSMS, w.srv.LoginBurst = sms, 100
+	mail := mailWorld(t, w)
+	exec := func(q string, args ...any) {
+		t.Helper()
+		if _, err := w.env.DB.Admin.Exec(ctx, q, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tolu, made := phoneIn(t, w, sms, "+2348031230971", nil)
+	exec(`UPDATE users SET email = 'tolu@example.test', email_verified_at = now() WHERE id = $1`, made["user_id"])
+	other, _ := phoneIn(t, w, sms, "+2348031230972", nil)
+	sup, sk := enrolOperator(t, w, "sup@taskiem.test", ops.Support)
+	fin, _ := enrolOperator(t, w, "fin@taskiem.test", ops.Finance)
+
+	// Sent twice, asked once, and staff told once.
+	before := len(mail.all())
+	asked := map[string]any{"text": "My order never came", "client_id": uuid.NewString()}
+	first := tolu.must(201, "POST", "/v1/me/support", asked)
+	if again := tolu.must(201, "POST", "/v1/me/support", asked); toJSON(again) != toJSON(first) {
+		t.Errorf("asked twice: %v, then %v", first, again)
+	}
+	n := first["id"]
+	mine := fmt.Sprintf("/v1/me/support/%v", n)
+	more := map[string]any{"text": "Since Monday", "client_id": uuid.NewString()}
+	tolu.must(200, "POST", mine, more)
+	if c := tolu.must(200, "POST", mine, more); len(c["messages"].([]any)) != 2 {
+		t.Errorf("written twice: %v", c)
+	}
+	if got := sentTo(t, w, mail, before, "sup@taskiem.test"); len(got) != 1 {
+		t.Errorf("staff told %d times", len(got))
+	}
+	other.must(409, "POST", "/v1/me/support", asked) // another's id
+	if got := other.must(200, "GET", "/v1/me/support", nil)["cases"].([]any); len(got) != 0 {
+		t.Errorf("another's: %v", got)
+	}
+
+	// They write while staff type: the answer waits until it is read.
+	at := fmt.Sprintf("/v1/ops/cases/%v", n)
+	last := func() any {
+		t.Helper()
+		all := sup.must(200, "GET", at, nil)["case"].(map[string]any)["entries"].([]any)
+		return all[len(all)-1].(map[string]any)["id"]
+	}
+	seen := last()
+	tolu.must(200, "POST", mine, map[string]any{"text": "It came just now"})
+	for _, x := range []any{seen, nil} {
+		if out := sup.caseDo(sk, 409, n, "reply", fmt.Sprint(n), map[string]any{"text": "It is on its way", "seen": x}); !strings.Contains(fmt.Sprint(out["error"]), "wrote again") {
+			t.Errorf("answered unread: %v", out)
+		}
+		sup.caseDo(sk, 409, n, "close", fmt.Sprint(n), map[string]any{"seen": x})
+	}
+	// A note of staff's own does not count as read or unread.
+	seen = last()
+	sup.caseDo(sk, 204, n, "note", fmt.Sprint(n), map[string]any{"text": "It came"})
+	before = len(mail.all())
+	answer := func() map[string]any {
+		t.Helper()
+		return sup.caseDo(sk, 200, n, "reply", fmt.Sprint(n), map[string]any{"text": "Good to hear", "seen": seen, "client_id": "0a7f1c52-6f0b-4c59-9d0e-3f6f6f1f2a11"})
+	}
+	if one, two := answer(), answer(); toJSON(one) != `{"sent_to":["email"]}` || toJSON(two) != toJSON(one) {
+		t.Errorf("answered twice: %v, then %v", one, two)
+	}
+	if got := sentTo(t, w, mail, before, "tolu@example.test"); len(got) != 1 {
+		t.Errorf("they got %d answers", len(got))
+	}
+	if c := tolu.must(200, "GET", mine, nil); len(c["messages"].([]any)) != 4 {
+		t.Errorf("the case: %v", c)
+	}
+	if k := w.one(t, `SELECT count(*) FROM audit_log WHERE action = 'ops.case.reply'`); k != 1 {
+		t.Errorf("%d answers on the record", k)
+	}
+
+	// Whoever looks after it no longer answers cases: it is nobody's, and
+	// those in Support hear of what comes. Each role as roles.go has it.
+	sup.caseDo(sk, 204, n, "assign", fmt.Sprintf("%v/%s", n, fin.id()), map[string]any{"to": fin.id()})
+	for _, role := range []ops.Role{ops.Owner, ops.Support, ops.Finance, ops.Moderator, ops.Engineer, ops.Content, ops.ReadOnly} {
+		exec(`UPDATE operators SET roles = ARRAY[$1::text] WHERE email = 'fin@taskiem.test'`, string(role))
+		does := ops.Can([]ops.Role{role}, ops.CaseManage)
+		c := sup.must(200, "GET", at, nil)["case"].(map[string]any)
+		free := sup.must(200, "GET", "/v1/ops/cases?state=unassigned", nil)["cases"].([]any)
+		if (c["assignee"] != nil) != does || (len(free) == 0) != does {
+			t.Errorf("left with %s: %v, nobody's %d", role, c["assignee"], len(free))
+		}
+	}
+	before = len(mail.all())
+	tolu.must(200, "POST", mine, map[string]any{"text": "One more thing"})
+	if got := sentTo(t, w, mail, before, "sup@taskiem.test"); len(got) != 1 || len(sentTo(t, w, mail, before, "fin@taskiem.test")) != 0 {
+		t.Errorf("Support was told %d times", len(got))
+	}
+	sup.caseDo(sk, 200, n, "reply", fmt.Sprint(n), map[string]any{"text": "Yes?"})
+	if c := sup.must(200, "GET", at, nil)["case"].(map[string]any); c["assignee_email"] != "sup@taskiem.test" {
+		t.Errorf("whoever answered does not have it: %v", c["assignee_email"])
+	}
+
+	// Only what waits for us counts to five.
+	for i := range 5 {
+		tolu.must(201, "POST", "/v1/me/support", map[string]any{"text": fmt.Sprint("Question ", i)})
+	}
+	tolu.must(409, "POST", "/v1/me/support", map[string]any{"text": "A sixth"})
+
+	// Answered and left alone for two weeks, it closes and says so.
+	state := func(days int) string {
+		t.Helper()
+		exec(`UPDATE support_cases SET updated_at = now() - make_interval(days => $1)`, days)
+		if err := w.srv.SafetyTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return tolu.must(200, "GET", mine, nil)["state"].(string)
+	}
+	if s := state(13); s != "waiting" {
+		t.Errorf("after 13 days: %s", s)
+	}
+	if s := state(15); s != "closed" {
+		t.Errorf("after 15 days: %s", s)
+	}
+	if k := w.one(t, `SELECT count(*) FROM support_cases WHERE state = 'open'`); k != 5 {
+		t.Errorf("%d still wait for us, want 5", k)
+	}
+	all := sup.must(200, "GET", at, nil)["case"].(map[string]any)["entries"].([]any)
+	if e := all[len(all)-1].(map[string]any); e["kind"] != "event" || e["by"] != "taskiem" || !strings.Contains(fmt.Sprint(e["text"]), "by itself") {
+		t.Errorf("the case does not say so: %v", e)
+	}
+	if s := tolu.must(200, "POST", mine, map[string]any{"text": "I am back"}); s["state"] != "open" {
+		t.Errorf("written in: %v", s["state"])
 	}
 }

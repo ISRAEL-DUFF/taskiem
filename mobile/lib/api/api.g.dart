@@ -19151,9 +19151,12 @@ class SupportCaseMessagesItem {
 }
 
 class AskSupportRequest {
-  const AskSupportRequest({this.about, this.from, required this.text});
+  const AskSupportRequest({this.about, this.clientId, this.from, required this.text});
 
   final String? about;
+  /// An id the sender made; the same question sent again is answered with the
+  /// first and opens nothing.
+  final String? clientId;
   final String? from;
   /// What you need help with, at most 3,000 characters. It starts with what
   /// names the question.
@@ -19161,12 +19164,14 @@ class AskSupportRequest {
 
   factory AskSupportRequest.fromJson(Map<String, dynamic> j) => AskSupportRequest(
         about: j['about'] == null ? null : j['about'] as String,
+        clientId: j['client_id'] == null ? null : j['client_id'] as String,
         from: j['from'] == null ? null : j['from'] as String,
         text: j['text'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'about': ?about,
+        'client_id': ?clientId,
         'from': ?from,
         'text': text,
       };
@@ -19190,15 +19195,19 @@ class AskSupportResponse {
 }
 
 class WriteSupportRequest {
-  const WriteSupportRequest({required this.text});
+  const WriteSupportRequest({this.clientId, required this.text});
 
+  /// An id the sender made; the same message sent again is not added twice.
+  final String? clientId;
   final String text;
 
   factory WriteSupportRequest.fromJson(Map<String, dynamic> j) => WriteSupportRequest(
+        clientId: j['client_id'] == null ? null : j['client_id'] as String,
         text: j['text'] as String,
       );
 
   Map<String, dynamic> toJson() => {
+        'client_id': ?clientId,
         'text': text,
       };
 }

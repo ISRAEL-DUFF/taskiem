@@ -535,10 +535,11 @@ Someone who needs a person at Taskiem opens a case: from **Help** in Taskiem (`/
 
 - **Answer** it as Taskiem support: the person never sees who wrote. The answer is in Help, and goes to their phone or browser as a notification, to the WhatsApp and Telegram chats they linked, and to their email when it is confirmed. The case says which of these it went to. To someone without an account it goes to their email; when they gave a phone number, call or write yourself and note it.
 - **A note** in a case, and **Staff notes** on a business's or a person's page, are for staff alone. Whoever wrote one, or an Owner, may take it away.
-- **Look after it**, or give it to someone who may answer cases. They are told by email, and each time the person writes again; when nobody looks after it, everyone in Support is told, or the Owners when there is none. Those emails name no one and quote nothing.
-- **Close** it when nothing more is needed. The person is not told, and writing in it opens it again.
+- **Look after it**, or give it to someone who may answer cases. They are told by email, and each time the person writes again; when nobody looks after it, everyone in Support is told, or the Owners when there is none. A case with someone who left, or whose role no longer answers cases, is nobody's. Those emails name no one and quote nothing.
+- **Close** it when nothing more is needed. The person is not told, and writing in it opens it again. One we answered that nobody writes or changes anything in for 14 days closes by itself, and says so in the case.
+- When the person wrote after you opened the case, your answer or your closing is not taken: the page shows what they wrote, with your words still there to change or send. An answer sent twice, because the network broke, reaches them once.
 
-A person may have 5 cases open and write 20 messages an hour. What is written is sealed under a key the platform's KMS keeps, and everything staff do here is in [the record](#the-record) without the words (`ops.case.*`, `ops.note.*`). A case is deleted a year after it closed; when a person deletes their account, their cases and the notes about them go with it. Never write down a password, a PIN or a code.
+A person may have 5 cases waiting for our answer and write 20 messages an hour. What is written is sealed under a key the platform's KMS keeps, and everything staff do here is in [the record](#the-record) without the words (`ops.case.*`, `ops.note.*`). A case is deleted a year after it closed; when a person deletes their account, their cases and the notes about them go with it. Never write down a password, a PIN or a code.
 
 There is no live chat, no calls and no rating.
 

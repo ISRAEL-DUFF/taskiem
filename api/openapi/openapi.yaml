@@ -48788,7 +48788,8 @@ paths:
       - You
       summary: What you asked Taskiem's support
       description: 'Your questions to the people who work at Taskiem, the last touched first (50), with how each stands: `open` (we have yet
-        to answer), `waiting` (we answered) or `closed`. `email` is where to write if you cannot sign in, empty when there is none.'
+        to answer), `waiting` (we answered) or `closed`, which one we answered also becomes when
+        nothing is written in it for 14 days. `email` is where to write if you cannot sign in, empty when there is none.'
       security:
       - sessionCookie: []
       - sessionToken: []
@@ -48818,7 +48819,7 @@ paths:
       summary: Ask a person at Taskiem
       description: 'Opens a question with its first message. A person answers, in support hours (Monday to Saturday, 8am to 6pm in
         Lagos): `reply_due_at` is when the first answer is due. The answer comes to this question, to your devices, your linked
-        chats and your confirmed email. From a business you belong to, the question says which. 409 with five open already.'
+        chats and your confirmed email. From a business you belong to, the question says which. 409 with five that wait for our answer already.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -48842,6 +48843,10 @@ paths:
                 from:
                   type: string
                   enum: [web, app]
+                client_id:
+                  type: string
+                  format: uuid
+                  description: An id the sender made; the same question sent again is answered with the first and opens nothing.
       responses:
         '201':
           description: Asked
@@ -48913,6 +48918,10 @@ paths:
               properties:
                 text:
                   type: string
+                client_id:
+                  type: string
+                  format: uuid
+                  description: An id the sender made; the same message sent again is not added twice.
       responses:
         '200':
           description: The question, as it now is

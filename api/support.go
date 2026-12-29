@@ -145,7 +145,8 @@ func (s *Server) askSupport(w http.ResponseWriter, r *http.Request) {
 		About string `json:"about"`
 		Text  string `json:"text"`
 		// From is "app" from the phone app.
-		From string `json:"from"`
+		From   string    `json:"from"`
+		Client uuid.UUID `json:"client_id"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -155,7 +156,7 @@ func (s *Server) askSupport(w http.ResponseWriter, r *http.Request) {
 		req.From = "web"
 	}
 	tenant := principalFrom(r.Context()).TenantID
-	id, due, err := s.openSupport(r.Context(), person, tenant, req.About, req.From, req.Text)
+	id, due, err := s.openSupport(r.Context(), person, tenant, req.Client, req.About, req.From, req.Text)
 	if err != nil {
 		s.supportFail(w, r, err)
 		return
@@ -163,8 +164,9 @@ func (s *Server) askSupport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "reply_due_at": due})
 }
 
-// openSupport opens a case for its person, and tells the staff.
-func (s *Server) openSupport(ctx context.Context, person, tenant uuid.UUID, about, from, text string) (id int64, due time.Time, err error) {
+// openSupport opens a case for its person, and tells the staff. One sent
+// twice, by client, opens nothing and gives the first.
+func (s *Server) openSupport(ctx context.Context, person, tenant, client uuid.UUID, about, from, text string) (id int64, due time.Time, err error) {
 	if about == "" {
 		about = "other"
 	}
@@ -183,13 +185,16 @@ func (s *Server) openSupport(ctx context.Context, person, tenant uuid.UUID, abou
 	if err != nil {
 		return 0, due, err
 	}
+	made := false
 	if err = db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) (err error) {
-		id, err = openCaseTx(ctx, tx, box, b, newCase{head: caseHead{Subject: support.Subject(text)}, said: text, about: about, source: from, person: &person, tenant: business, due: due, by: "person"})
+		id, due, made, err = openCaseTx(ctx, tx, box, b, newCase{entry: entryID(client), head: caseHead{Subject: support.Subject(text)}, said: text, about: about, source: from, person: &person, tenant: business, due: due, by: "person"})
 		return err
 	}); err != nil {
 		return 0, due, err
 	}
-	s.tellCaseStaff(ctx, id, "")
+	if made {
+		s.tellCaseStaff(ctx, id, "")
+	}
 	return id, due, nil
 }
 
@@ -207,13 +212,14 @@ func (s *Server) writeSupport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Text string `json:"text"`
+		Text   string    `json:"text"`
+		Client uuid.UUID `json:"client_id"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if err := s.addSupport(r.Context(), person, id, req.Text); err != nil {
+	if err := s.addSupport(r.Context(), person, id, req.Client, req.Text); err != nil {
 		s.supportFail(w, r, err)
 		return
 	}
@@ -225,12 +231,13 @@ func (s *Server) writeSupport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list[0])
 }
 
-func (s *Server) addSupport(ctx context.Context, person uuid.UUID, id int64, text string) error {
+func (s *Server) addSupport(ctx context.Context, person uuid.UUID, id int64, client uuid.UUID, text string) error {
 	text, err := support.Text(text, "your message", personSupport)
 	if err != nil {
 		return refuse("%s", err)
 	}
-	entry, box, sealed, err := s.sealSupport(ctx, text)
+	entry := entryID(client)
+	box, sealed, err := s.sealSupportAs(ctx, entry, text)
 	if err != nil {
 		return err
 	}
