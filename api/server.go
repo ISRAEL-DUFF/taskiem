@@ -32,6 +32,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/content"
 	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
@@ -325,6 +326,9 @@ type Server struct {
 	// Costs counts sign-in codes sent on Telegram; nil counts nothing (the
 	// other ways count themselves as they send).
 	Costs *costs.Recorder
+	// Content is what staff set for everyone: translations, ready workflows
+	// taken down, the terms and privacy notice; nil: nothing.
+	Content *content.Watch
 	// Switches is what staff switched off for everyone; nil: nothing.
 	Switches *switches.Watch
 	// Slack is Taskiem's Slack app, for approvals in a business's workspace
@@ -1136,6 +1140,10 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermWorkflowPublish), s.tenantWide).Post("/workflows/{wf}/versions/{v}/git-request", s.retryProposal)
 		})
 	})
+	for document := range legalTitles { // for anyone (legal.go)
+		r.Get("/"+document, s.legalPage(document))
+		r.Head("/"+document, s.legalPage(document))
+	}
 	if s.Static != nil {
 		r.Handle("/*", s.Static)
 	} else {

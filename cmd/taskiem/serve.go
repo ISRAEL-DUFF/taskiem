@@ -47,6 +47,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/channelwatch"
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/connector"
+	"github.com/israel-duff/taskiem/engine/content"
 	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
@@ -805,6 +806,7 @@ type engine struct {
 	calls    *stuckwatch.Recorder
 	costs    *costs.Recorder
 	switches *switches.Watch
+	content  *content.Watch
 	cfg      config
 	log      *slog.Logger
 	pool     *pgxpool.Pool
@@ -911,7 +913,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		Platform: secrets.PlatformClients{"iswallet": cfg.ISWallet.credentials()}}
 	off := &switches.Watch{Pool: pool, Log: log}
 	egress.SetStops(off.Purpose)
-	e := &engine{switches: off, channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log, Off: off.AI}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
+	e := &engine{switches: off, content: &content.Watch{Pool: pool, Log: log}, channels: &channelwatch.Recorder{Pool: pool, Log: log}, calls: &stuckwatch.Recorder{Pool: pool, Log: log}, costs: &costs.Recorder{Pool: pool, Log: log, Off: off.AI}, cfg: cfg, log: log, pool: pool, registry: reg, vault: vault, connectors: src, linkOps: linkOps,
 		store: &runtime.Store{Pool: pool, Registry: reg, PII: vault, Defaults: &cfg.Limits, Billing: cfg.Billing.On, MoneyLog: &moneylog.Log{Pool: pool, PII: vault}, PayoutSent: bills, HooksURL: cfg.HooksURL,
 			WakeInterval: cfg.Wake.Interval, WakeInTx: cfg.Wake.InTx}}
 	// A business's saved things its workflows read, at each run's start
@@ -1320,7 +1322,11 @@ func serve(ctx context.Context, args []string) error {
 	if err != nil {
 		return fmt.Errorf("serve: %w", err)
 	}
-	var tasks []func(context.Context) error
+	// What staff set for everyone, before anything is said or offered.
+	if err := e.content.Look(ctx); err != nil {
+		log.Warn("reading what staff set for everyone; it is tried again", "err", err)
+	}
+	tasks := []func(context.Context) error{e.content.Run}
 	if is("api") && cfg.Cloud.ReadDSN != "" {
 		// Run lists and dashboards read from the replica while it keeps
 		// up (decision 0024).
@@ -1986,6 +1992,7 @@ func (e *engine) chat(srv *api.Server) {
 	srv.Channels = e.channels
 	srv.Costs = e.costs
 	srv.Switches = e.switches
+	srv.Content = e.content
 	srv.Push = e.push
 	if e.cfg.SlackSigningSecret != "" {
 		srv.Slack = &api.SlackApp{SigningSecret: e.cfg.SlackSigningSecret}

@@ -40,7 +40,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** /privacy: the privacy notice. */
+/** /privacy: the privacy notice, until one is published in the staff console (api/legal.go). */
 export function PrivacyPage() {
   const email = useSupportEmail();
   return (
@@ -302,7 +302,7 @@ export function DeleteAccountPage() {
       </Section>
 
       <p className="legal-links">
-        <Link to="/privacy">Privacy notice</Link> · <Link to="/login">Back to Taskiem</Link>
+        <a href="/privacy">Privacy notice</a> · <Link to="/login">Back to Taskiem</Link>
       </p>
     </article>
   );

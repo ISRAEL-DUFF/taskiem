@@ -60,6 +60,16 @@ type TermsConfig struct {
 	PrivacyVersion string
 }
 
+// terms are the terms and the privacy notice in force: those published in
+// the staff console, once both are (docs/operator-console.md#terms-and-privacy);
+// else the ones this server was set up with.
+func (s *Server) terms() TermsConfig {
+	if terms, privacy := s.Content.Versions(); terms != "" && privacy != "" && s.PublicURL != "" {
+		return TermsConfig{URL: strings.TrimRight(s.PublicURL, "/") + "/terms", Version: terms, PrivacyVersion: privacy}
+	}
+	return s.Terms
+}
+
 // On reports whether there are terms to agree to.
 func (t TermsConfig) On() bool { return t.Version != "" && t.PrivacyVersion != "" }
 
@@ -132,7 +142,7 @@ func (s *Server) suSay(ctx context.Context, sc *signupChat, text string, buttons
 // it on, the terms are set, and it is a shared channel (a stranger on a
 // business's own number is its customer).
 func (s *Server) signupOn(ch chatChannel) bool {
-	return ch != nil && ch.OwnTenant() == uuid.Nil && s.Terms.On() && slices.Contains(s.ChatSignup.Channels, ch.Name())
+	return ch != nil && ch.OwnTenant() == uuid.Nil && s.terms().On() && slices.Contains(s.ChatSignup.Channels, ch.Name())
 }
 
 func signupKey(addr string) []byte {
@@ -869,16 +879,16 @@ func telegramPlaceholderEmail(id int64) string {
 // termsAcceptTx records a person's Yes to the current terms and privacy
 // notice, in a tenant's audit log too.
 func (s *Server) termsAcceptTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, channel string, at *time.Time) error {
-	if !s.Terms.On() {
+	if !s.terms().On() {
 		return nil
 	}
-	if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.Terms.Version, s.Terms.PrivacyVersion, channel); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.terms().Version, s.terms().PrivacyVersion, channel); err != nil {
 		return err
 	}
 	if tenant == uuid.Nil {
 		return nil // someone in no business yet, answering invitations
 	}
-	detail := map[string]any{"channel": channel, "terms": s.Terms.Version, "privacy": s.Terms.PrivacyVersion}
+	detail := map[string]any{"channel": channel, "terms": s.terms().Version, "privacy": s.terms().PrivacyVersion}
 	if at != nil {
 		detail["agreed_at"] = at.Format(time.RFC3339)
 	}
@@ -898,12 +908,12 @@ func (s *Server) signupDone(ctx context.Context, sc *signupChat, st *signupState
 		// Nothing of selling: work for a person or a team.
 		ids, starters = []string{"daily-reminder", "leave-request"}, "signup.starters_workflows"
 	}
-	for i, id := range ids {
+	for _, id := range ids {
 		tpl, ok := templates.Default().Get(id)
-		if !ok {
+		if !ok || tpl.Hidden() {
 			continue
 		}
-		fmt.Fprintf(&list, "%d. *%s*: %s\n", i+1, sc.t("signup.tpl."+id), tpl.Summary)
+		fmt.Fprintf(&list, "%d. *%s*: %s\n", len(buttons)+1, sc.t("signup.tpl."+id), tpl.Summary)
 		buttons = append(buttons, whatsapp.Button{ID: signupTplPrefix + id, Title: sc.t("signup.tpl." + id)})
 	}
 	head := sc.t("signup.done", "business", whatsapp.SafeText(st.Business))
@@ -966,7 +976,7 @@ func (s *Server) chatTemplateBuild(ctx context.Context, c *chat, id string) erro
 		return c.say(ctx, s, c.t("wa.build.denied", "org", c.tenant.Name))
 	}
 	tpl, ok := templates.Default().Get(id)
-	if !ok || tpl.SupersededBy != "" {
+	if !ok || tpl.SupersededBy != "" || tpl.Hidden() {
 		return c.say(ctx, s, c.t("wa.build.gone"))
 	}
 	params, missing := map[string]any{}, []string{}

@@ -1,4 +1,13 @@
-package schools
+// Package workbook is a small Excel (.xlsx) writer: schools' score sheets
+// (docs/spec/school-results.md 5.1) and the translations a reviewer checks
+// (docs/languages.md), with the standard library alone: an .xlsx is a zip of
+// XML parts. It writes what they need and no more: text and numbers as inline
+// cells, a few styles (a title, a bold grey heading, locked grey cells, open
+// cells), column widths, a hidden column, a protected sheet (no password:
+// protection here guards against slips, not people), and checks on cells so
+// Excel itself warns as people type. Files are read back with
+// engine/datatables.
+package workbook
 
 import (
 	"archive/zip"
@@ -9,56 +18,53 @@ import (
 	"strings"
 )
 
-// A small Excel (.xlsx) writer for score sheet templates
-// (docs/spec/school-results.md 5.1), with the standard library alone: an
-// .xlsx is a zip of XML parts. It writes what a template needs and no
-// more: text and numbers as inline cells, a few styles (a title, a bold
-// grey heading, locked grey cells, open cells), column widths, a hidden
-// column, a protected sheet (no password: protection here guards against
-// slips, not people), and number checks on cells so Excel itself warns as
-// teachers type. Files are read back with engine/datatables.
-
-// xlStyle is a cell's look.
-type xlStyle int
+// Style is a cell's look.
+type Style int
 
 const (
-	xlPlain   xlStyle = iota // open: may be typed in
-	xlTitle                  // bold, larger, locked
-	xlHeading                // bold on grey, locked
-	xlLocked                 // grey, locked
-	xlNote                   // grey text, locked
+	Plain       Style = iota // open: may be typed in
+	Title                    // bold, larger, locked
+	Heading                  // bold on grey, locked
+	Locked                   // grey, locked
+	Note                     // grey text, locked
+	Words                    // open, its words wrapped
+	LockedWords              // grey, locked, its words wrapped
 )
 
-// xlCell is a cell: Text, or Num when IsNum.
-type xlCell struct {
+// Cell is a cell: Text, or Num when IsNum.
+type Cell struct {
 	Text  string
 	Num   float64
 	IsNum bool
-	Style xlStyle
+	Style Style
 }
 
-// xlCheck warns in Excel when a cell of Ref (a range such as "C4:C40") is
-// not a number from Min to Max (whole numbers when Whole).
-type xlCheck struct {
+// Check warns in Excel when a cell of Ref (a range such as "C4:C40") is
+// not a number from Min to Max (whole numbers when Whole), or not one of
+// Choices.
+type Check struct {
 	Ref      string
 	Min, Max float64
 	Whole    bool
 	Message  string
+	// Choices, when set, are the words a cell may have instead: Excel offers
+	// them. None may have a comma or a quote in it.
+	Choices []string
 }
 
-// xlSheet is one sheet.
-type xlSheet struct {
+// Sheet is one sheet.
+type Sheet struct {
 	Name    string
-	Rows    [][]xlCell
+	Rows    [][]Cell
 	Widths  []float64 // by column, in characters; 0: Excel's own
 	Hidden  []int     // columns hidden (0-based)
-	Checks  []xlCheck
+	Checks  []Check
 	Protect bool
 	Freeze  int // rows kept in view at the top (the heading)
 }
 
-// colName is a column's letters: 0 is A, 26 is AA.
-func colName(i int) string {
+// ColName is a column's letters: 0 is A, 26 is AA.
+func ColName(i int) string {
 	s := ""
 	for i++; i > 0; i = (i - 1) / 26 {
 		s = string(rune('A'+(i-1)%26)) + s
@@ -72,7 +78,7 @@ func xmlText(s string) string {
 	return b.String()
 }
 
-func (sh xlSheet) xml() string {
+func (sh Sheet) xml() string {
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 		`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`)
@@ -106,7 +112,7 @@ func (sh xlSheet) xml() string {
 	for r, row := range sh.Rows {
 		fmt.Fprintf(&b, `<row r="%d">`, r+1)
 		for c, cell := range row {
-			ref := colName(c) + strconv.Itoa(r+1)
+			ref := ColName(c) + strconv.Itoa(r+1)
 			switch {
 			case cell.IsNum:
 				fmt.Fprintf(&b, `<c r="%s" s="%d"><v>%s</v></c>`, ref, cell.Style, strconv.FormatFloat(cell.Num, 'f', -1, 64))
@@ -127,6 +133,11 @@ func (sh xlSheet) xml() string {
 	if len(sh.Checks) > 0 {
 		fmt.Fprintf(&b, `<dataValidations count="%d">`, len(sh.Checks))
 		for _, k := range sh.Checks {
+			if len(k.Choices) > 0 {
+				fmt.Fprintf(&b, `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Check this answer" error="%s" sqref="%s"><formula1>"%s"</formula1></dataValidation>`,
+					xmlAttr(k.Message), k.Ref, xmlText(strings.Join(k.Choices, ",")))
+				continue
+			}
 			kind := "decimal"
 			if k.Whole {
 				kind = "whole"
@@ -146,24 +157,26 @@ func xmlAttr(s string) string {
 	return strings.ReplaceAll(b.String(), `"`, "&#34;")
 }
 
-// The styles, in xlStyle's order: fonts 0 plain, 1 bold, 2 title, 3 grey;
+// The styles, in Style's order: fonts 0 plain, 1 bold, 2 title, 3 grey;
 // fills 0 and 1 Excel's own, 2 light grey; cellXfs locked or not.
-const xlStyles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 	`<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">` +
 	`<fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF666666"/><name val="Calibri"/></font></fonts>` +
 	`<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEDED"/><bgColor indexed="64"/></patternFill></fill></fills>` +
 	`<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD4D4D4"/></left><right style="thin"><color rgb="FFD4D4D4"/></right><top style="thin"><color rgb="FFD4D4D4"/></top><bottom style="thin"><color rgb="FFD4D4D4"/></bottom><diagonal/></border></borders>` +
 	`<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
-	`<cellXfs count="5">` +
+	`<cellXfs count="7">` +
 	`<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyProtection="1"><protection locked="0"/></xf>` +
 	`<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
 	`<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>` +
 	`<xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1"/>` +
 	`<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>` +
+	`<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1" applyProtection="1"><alignment wrapText="1" vertical="top"/><protection locked="0"/></xf>` +
+	`<xf numFmtId="0" fontId="0" fillId="2" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment wrapText="1" vertical="top"/></xf>` +
 	`</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`
 
-// xlWorkbook writes the sheets as an .xlsx.
-func xlWorkbook(sheets ...xlSheet) ([]byte, error) {
+// Write writes the sheets as an .xlsx.
+func Write(sheets ...Sheet) ([]byte, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	put := func(name, body string) error {
@@ -192,7 +205,7 @@ func xlWorkbook(sheets ...xlSheet) ([]byte, error) {
 			`<sheets>` + list.String() + `</sheets></workbook>`},
 		{"xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 			rels.String() + fmt.Sprintf(`<Relationship Id="rId%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`, n+1) + `</Relationships>`},
-		{"xl/styles.xml", xlStyles},
+		{"xl/styles.xml", styles},
 	}
 	for _, p := range parts {
 		if err := put(p.name, p.body); err != nil {

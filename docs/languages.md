@@ -98,7 +98,9 @@ It has the sentences voice is tested on, the numbers, every word and what Taskie
 
 ## Reviewing a language
 
-A native speaker of the language, ideally two who check each other, reviews it.
+A native speaker of the language, ideally two who check each other, reviews it. They need no code: in the operator console, Content downloads a sheet of the language, they fill it in Excel or Google Sheets, and Content loads it back ([translations](operator-console.md#translations), [decision 0097](decisions/0097-content-set-in-the-console.md)). It is used within a minute, over what is in the files.
+
+What was loaded in the console holds only where it was loaded. To keep it for every installation, or to review in the files instead:
 
 1. Open `engine/lang/messages/<language>.json` beside `en.json`. For each entry, read the English `context` (where it is sent) and the draft. Fix the text. Keep every `{placeholder}` and every `*command*` word exactly as in English: commands are matched in English as well. Keep it short: buttons hold 20 characters, and USSD and SMS texts are folded to ASCII and must fit 160 characters (the tests check both).
 2. Set `"reviewed": true` on each entry you checked.

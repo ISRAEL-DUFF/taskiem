@@ -1894,6 +1894,77 @@ export interface OpsAnnouncement {
   businesses: number;
 }
 
+/** What Taskiem says in one language, and how much is reviewed (api/ops_translations.go). */
+export interface OpsLanguage {
+  tag: string;
+  name: string;
+  on: boolean;
+  texts: number;
+  reviewed: number;
+  lists: number;
+  lists_reviewed: number;
+  changed: number;
+}
+
+export interface OpsTranslationLoad {
+  id: string;
+  language: string;
+  reviewer: string;
+  file: string;
+  by: string;
+  at: string;
+  agreed: number;
+  better: number;
+  undone_at: string | null;
+  undone_by: string | null;
+  undone_why: string | null;
+}
+
+/** What a filled translation sheet says. */
+export interface OpsSheetRead {
+  agreed: number;
+  better: number;
+  empty: number;
+  not_right: OpsSheetLine[];
+  faults: OpsSheetLine[];
+}
+
+export interface OpsSheetLine {
+  line: number;
+  id: string;
+  what: string;
+}
+
+/** A ready workflow, and how much it is used (api/ops_workflow_templates.go). */
+export interface OpsWorkflowTemplate {
+  id: string;
+  title: string;
+  summary: string;
+  replaced_by?: string;
+  workflows: number;
+  live: number;
+  businesses: number;
+  lately: number;
+  runs: number;
+  failed: number;
+  hidden: { reason: string; by: string; at: string } | null;
+}
+
+/** A version of the terms or the privacy notice (api/legal.go). */
+export interface OpsLegalText {
+  id: string;
+  document: "terms" | "privacy";
+  starts_on: string;
+  words: string;
+  asked_by: string;
+  approved_by: string;
+  published_at: string;
+  withdrawn_at: string | null;
+  withdrawn_by: string | null;
+  withdrawn_why: string | null;
+  people: number;
+}
+
 export interface OpsSwitches {
   off: OpsSwitch[];
   past: OpsSwitch[];

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
+	"github.com/israel-duff/taskiem/engine/content"
 	"github.com/israel-duff/taskiem/engine/costs"
 	"github.com/israel-duff/taskiem/engine/forms"
 	"github.com/israel-duff/taskiem/engine/publicweb"
@@ -316,8 +317,9 @@ func servePublic(ctx context.Context, cfg config, log *slog.Logger) error {
 	// Not ready without its database: every page and form needs it.
 	internal.HandleFunc("/readyz", readiness(draining, pool))
 	internal.HandleFunc("/tls/ask", srv.TLSAsk)
-	profiling(internal, log) // TASKIEM_PPROF (pprof.go)
-	return runTasks(runCtx, stopRun, []func(context.Context) error{task, httpTask("metrics", cfg.MetricsListen, internal, log)}, log)
+	profiling(internal, log)                     // TASKIEM_PPROF (pprof.go)
+	said := &content.Watch{Pool: pool, Log: log} // what customers are told, in their language
+	return runTasks(runCtx, stopRun, []func(context.Context) error{task, said.Run, httpTask("metrics", cfg.MetricsListen, internal, log)}, log)
 }
 
 // sameLogin reports whether two DSNs log in as the same user.

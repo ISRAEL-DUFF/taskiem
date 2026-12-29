@@ -213,12 +213,15 @@ func (s *Server) opsRoutes(r chi.Router) {
 		r.Post("/money/alarms/{id}/close", s.opsMoneyAlarmClose)
 		r.Post("/money/alarms/{id}/look", s.opsMoneyLook) // ops_returns.go
 		r.Post("/money/alarms/{id}/record", s.opsMoneyRecord)
-		s.opsSwitchRoutes(r)       // the emergency switches (ops_switches.go)
+		s.opsSwitchRoutes(r) // the emergency switches (ops_switches.go)
 		// How many trials pay, what is used, who goes quiet (ops_growth.go).
 		r.Get("/growth", s.opsGrowth)
 		r.Get("/growth/quiet", s.opsQuiet)
-		s.opsAnnouncementRoutes(r) // what everyone is told in the app (announcements.go)
-		s.opsHealthRoutes(r)       // jobs, queues and backups (ops_health.go)
+		s.opsAnnouncementRoutes(r)     // what everyone is told in the app (announcements.go)
+		s.opsTranslationRoutes(r)      // what native speakers check (ops_translations.go)
+		s.opsWorkflowTemplateRoutes(r) // the ready workflows (ops_workflow_templates.go)
+		s.opsLegalRoutes(r)            // the terms and the privacy notice (legal.go)
+		s.opsHealthRoutes(r)           // jobs, queues and backups (ops_health.go)
 		s.opsStuckRoutes(r)
 		s.opsCostRoutes(r)    // work that waits, connected services (ops_stuck.go)
 		s.opsChannelRoutes(r) // WhatsApp, texts, email and the others (ops_channels.go)
@@ -778,6 +781,10 @@ func (s *Server) opsEnrol(w http.ResponseWriter, r *http.Request) {
 //	ops.price.set            <kind>/<what>/<calling code>/<first day>
 //	ops.switch.off           signup, publishing or ai
 //	ops.announcement.stop    <announcement id>
+//	ops.translation.load     <language>
+//	ops.translation.undo     <sheet id>
+//	ops.workflow_template.hide, ops.workflow_template.show   <template id>
+//	ops.legal.withdraw       <text id>
 //	ops.invoice.send         <invoice id>
 //	ops.invoice.cancel       <invoice id>/<end, or <plan>/<interval>>, or the id
 //	ops.invoice.issuer       invoices
@@ -815,6 +822,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.review.take": true, "ops.review.leave": true, "ops.review.note": true, "ops.review.note_remove": true,
 	"ops.contact.stop": true, "ops.contact.allow": true, "ops.signup.stop": true, "ops.signup.allow": true,
 	"ops.agent.undo": true, "ops.key.revoke": true, "ops.job.off": true, "ops.channel.off": true, "ops.whatsapp.stop": true, "ops.template.submit": true, "ops.stuck.again": true, "ops.price.set": true, "ops.switch.off": true, "ops.announcement.stop": true,
+	"ops.translation.load": true, "ops.translation.undo": true, "ops.workflow_template.hide": true, "ops.workflow_template.show": true, "ops.legal.withdraw": true,
 	"ops.photo.reject": true, "ops.photo.restore": true, "ops.photo.seen": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

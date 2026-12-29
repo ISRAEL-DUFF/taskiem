@@ -141,7 +141,15 @@ const (
 	GrowthView Permission = "growth.view"
 	// Announce is telling everyone something in the app: writing it, saying
 	// yes to another's, and taking one down (api/announcements.go).
-	Announce  Permission = "announce"
+	Announce Permission = "announce"
+	// Translate is sending out what Taskiem says in a language, and loading
+	// what a native speaker checked (api/ops_translations.go).
+	Translate Permission = "translate"
+	// Templates is how much each ready workflow is used, and taking a broken
+	// one down (api/ops_workflow_templates.go).
+	Templates Permission = "templates"
+	// Legal is publishing the terms and the privacy notice (api/legal.go).
+	Legal     Permission = "legal"
 	AuditView Permission = "audit"
 	// AuditMoney is searching the record of money changes only (MoneyActions).
 	AuditMoney Permission = "audit.money"
@@ -195,6 +203,9 @@ var grants = map[Permission][]Role{
 	Lawful:             {},
 	FeaturedRow:        {Content},
 	Announce:           {Content},
+	Translate:          {Content},
+	Templates:          {Content, Engineer},
+	Legal:              {},
 	GrowthView:         {Support, Content},
 	AuditView:          {},
 	AuditMoney:         {Finance},

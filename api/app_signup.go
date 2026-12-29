@@ -82,7 +82,7 @@ func (*appChannel) Touch(context.Context, string, bool, bool, *uuid.UUID) error 
 
 // appSignupOn reports whether the app may sign people up here.
 func (s *Server) appSignupOn() bool {
-	return s.WhatsApp != nil && s.Terms.On() && slices.Contains(s.ChatSignup.Channels, "app")
+	return s.WhatsApp != nil && s.terms().On() && slices.Contains(s.ChatSignup.Channels, "app")
 }
 
 func appAddr(number string) string { return "app:" + number }

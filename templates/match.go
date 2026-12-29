@@ -150,8 +150,8 @@ func (l *Library) Match(goal string, n int) []Match {
 	total := float64(len(l.list))
 	var out []Match
 	for i, t := range l.list {
-		if t.SupersededBy != "" {
-			continue // replaced: its successor is offered instead
+		if t.SupersededBy != "" || t.Hidden() {
+			continue // replaced: its successor is offered instead; or taken down
 		}
 		score := 0.0
 		var matched []string
@@ -219,7 +219,7 @@ func (l *Library) MatchFor(goal string, n int, holds map[string]bool) []Match {
 	at := map[string]int{}
 	for _, m := range l.Match(goal, 0) {
 		if by := m.Template.ReplacedWhere.By(holds); by != "" {
-			if t, ok := l.Get(by); ok {
+			if t, ok := l.Get(by); ok && !t.Hidden() {
 				if _, seen := at[by]; !seen {
 					at[by] = len(out)
 					out = append(out, Match{Template: t, Score: m.Score, Matched: m.Matched})

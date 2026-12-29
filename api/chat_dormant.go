@@ -212,7 +212,7 @@ func (s *Server) waFlowChatPin(ctx context.Context, row flowRow, req whatsapp.Fl
 // (as a message of its own, then the person's message goes on), and takes
 // their agreement: the button, or "I agree". true: answered.
 func (s *Server) termsInChat(ctx context.Context, c *chat, text string) (bool, error) {
-	if !s.Terms.On() {
+	if !s.terms().On() {
 		return false, nil
 	}
 	if c.in.Reply == "terms:agree" || normalizeCommand(text) == "i agree" {
@@ -224,18 +224,18 @@ func (s *Server) termsInChat(ctx context.Context, c *chat, text string) (bool, e
 		}
 		return true, c.say(ctx, s, c.t("terms.thanks"))
 	}
-	key := c.p.UserID.String() + "|" + s.Terms.Version + "|" + s.Terms.PrivacyVersion
+	key := c.p.UserID.String() + "|" + s.terms().Version + "|" + s.terms().PrivacyVersion
 	if _, seen := s.termsAsked.Load(key); seen {
 		return false, nil
 	}
 	var accepted, asked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, c.p.UserID, s.Terms.Version, s.Terms.PrivacyVersion).
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, c.p.UserID, s.terms().Version, s.terms().PrivacyVersion).
 		Scan(&accepted, &asked); err != nil {
 		return true, err
 	}
 	if !accepted && !asked {
 		var first bool
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_terms_asked($1, $2, $3, $4)`, c.p.UserID, s.Terms.Version, s.Terms.PrivacyVersion, c.ch.Name()).
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_terms_asked($1, $2, $3, $4)`, c.p.UserID, s.terms().Version, s.terms().PrivacyVersion, c.ch.Name()).
 			Scan(&first); err != nil {
 			return true, err
 		}
@@ -251,8 +251,8 @@ func (s *Server) termsInChat(ctx context.Context, c *chat, text string) (bool, e
 
 // termsLink is where the terms and privacy notice are read.
 func (s *Server) termsLink() string {
-	if s.Terms.URL != "" {
-		return s.Terms.URL
+	if s.terms().URL != "" {
+		return s.terms().URL
 	}
 	if s.PublicURL != "" {
 		return s.PublicURL + "/terms"

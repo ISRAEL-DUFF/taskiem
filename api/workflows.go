@@ -635,7 +635,7 @@ func (s *Server) getWorkflow(w http.ResponseWriter, r *http.Request) {
 	}
 	// Made from a template another now replaces: offer the new one.
 	if t, ok := templates.Default().Get(from); ok && t.SupersededBy != "" {
-		if next, ok := templates.Default().Get(t.SupersededBy); ok {
+		if next, ok := templates.Default().Get(t.SupersededBy); ok && !next.Hidden() {
 			out["upgrade"] = map[string]string{"template": next.ID, "title": next.Title}
 		}
 	}

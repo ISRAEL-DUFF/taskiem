@@ -458,8 +458,8 @@ func (s *Server) phoneCreate(w http.ResponseWriter, r *http.Request) {
 		if err := tx.QueryRow(ctx, `SELECT taskiem_auth_phone_signup_source($1, $2, $3)`, user, number, phoneCodeSegments()).Scan(&kept); err != nil {
 			return err
 		}
-		if s.Terms.On() {
-			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.Terms.Version, s.Terms.PrivacyVersion, channel); err != nil {
+		if s.terms().On() {
+			if _, err := tx.Exec(ctx, `SELECT taskiem_terms_accept($1, $2, $3, $4)`, user, s.terms().Version, s.terms().PrivacyVersion, channel); err != nil {
 				return err
 			}
 		}

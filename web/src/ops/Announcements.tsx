@@ -114,7 +114,10 @@ function Write({ onDone }: { onDone: () => void }) {
   if (!open)
     return (
       <p>
-        <button type="button" className="primary" onClick={() => {
+        <button
+          type="button"
+          className="primary"
+          onClick={() => {
             setF((x) => (x.title || x.words ? x : blank()));
             setOpen(true);
           }}

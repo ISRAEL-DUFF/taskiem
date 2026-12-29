@@ -367,7 +367,7 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 	if action == "yes" {
 		now := time.Now().UTC()
 		agreed = &now
-	} else if ic.user == uuid.Nil && s.Terms.On() {
+	} else if ic.user == uuid.Nil && s.terms().On() {
 		return ic.say(ctx, s, ic.t("invite.terms", "org", inv.Business, "link", s.termsLink()),
 			whatsapp.Button{ID: invPrefix + "yes:" + inv.ID.String(), Title: ic.t("button.yes")}, whatsapp.Button{ID: invPrefix + "no:" + inv.ID.String(), Title: ic.t("button.no")})
 	}

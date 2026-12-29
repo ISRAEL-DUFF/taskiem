@@ -10,6 +10,9 @@ import { Agents } from "./Agents";
 import { Account, FindPerson } from "./Accounts";
 import { Announcements } from "./Announcements";
 import { Audit } from "./Audit";
+import { Translations } from "./Translations";
+import { WorkflowTemplates } from "./WorkflowTemplates";
+import { Legal } from "./Legal";
 import { Bills, Purchase, RiderPay } from "./Bills";
 import { ContactStops } from "./Contact";
 import { Keys } from "./Keys";
@@ -71,6 +74,9 @@ export type Permission =
   | "connectors.view"
   | "data.requests"
   | "announce"
+  | "translate"
+  | "templates"
+  | "legal"
   | "growth.view"
   | "featured"
   | "home"
@@ -221,11 +227,14 @@ export const PAGES: readonly OpsPage[] = [
 
   { path: "/ops/growth", needs: ["growth.view"], element: () => <Growth />, menu: { group: "Growth and content", label: "Growth", icon: "reports" } },
   { path: "/ops/announcements", needs: ["announce"], element: () => <Announcements />, menu: { group: "Growth and content", label: "Announcements", icon: "bell" } },
+  { path: "/ops/translations", needs: ["translate"], element: () => <Translations />, menu: { group: "Growth and content", label: "Translations", icon: "chat" } },
+  { path: "/ops/workflow-templates", needs: ["templates"], element: () => <WorkflowTemplates />, menu: { group: "Growth and content", label: "Ready workflows", icon: "templates" } },
+  { path: "/ops/legal", needs: ["legal"], element: () => <Legal />, menu: { group: "Growth and content", label: "Terms and privacy", icon: "note" } },
   { path: "/ops/featured", needs: ["featured"], element: () => <Featured />, menu: { group: "Growth and content", label: "Featured in Explore", icon: "star" } },
 
   {
     path: "/ops/requests",
-    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce"],
+    needs: ["staff", "business.suspend", "business.suspend.ask", "limit.raise", "limit.approve", "data.requests", "money.alarms", "announce", "legal"],
     element: () => <Requests />,
     menu: { group: "Staff and audit", label: "Requests", icon: "approvals" },
   },

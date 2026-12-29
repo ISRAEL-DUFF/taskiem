@@ -167,7 +167,7 @@ type signupReq struct {
 // the SMS sender's approvals are pending (docs/onboarding.md).
 func (s *Server) signupOptions(w http.ResponseWriter, _ *http.Request) {
 	out := map[string]any{"enabled": s.AllowSignup, "phone_codes": s.canSendPhoneCodes()}
-	if s.Terms.On() {
+	if s.terms().On() {
 		out["terms"] = s.termsOut()
 	}
 	if s.slackInstallOn() {
@@ -179,7 +179,7 @@ func (s *Server) signupOptions(w http.ResponseWriter, _ *http.Request) {
 
 // termsOut is the terms people are asked to agree to.
 func (s *Server) termsOut() map[string]any {
-	return map[string]any{"url": s.termsLink(), "terms_version": s.Terms.Version, "privacy_version": s.Terms.PrivacyVersion}
+	return map[string]any{"url": s.termsLink(), "terms_version": s.terms().Version, "privacy_version": s.terms().PrivacyVersion}
 }
 
 // signup creates a tenant with its owner, a default workspace, and the dev
@@ -248,7 +248,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 		refuse("bad_password", http.StatusBadRequest, "a password needs 12 to 1024 characters and must not be your email")
 		return
 	}
-	if s.Terms.On() && !req.AcceptTerms {
+	if s.terms().On() && !req.AcceptTerms {
 		refuse("no_terms", http.StatusBadRequest, "agree to the terms and privacy notice to sign up (accept_terms)")
 		return
 	}
@@ -633,11 +633,11 @@ func (s *Server) dismissOnboarding(w http.ResponseWriter, r *http.Request) {
 // agreed to the current versions, until they answer once, on the web or
 // in chat; nil otherwise.
 func (s *Server) meTerms(ctx context.Context, user uuid.UUID) map[string]any {
-	if !s.Terms.On() || user == uuid.Nil {
+	if !s.terms().On() || user == uuid.Nil {
 		return nil
 	}
 	var accepted, asked bool
-	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, user, s.Terms.Version, s.Terms.PrivacyVersion).
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT accepted, asked FROM taskiem_terms_state($1, $2, $3)`, user, s.terms().Version, s.terms().PrivacyVersion).
 		Scan(&accepted, &asked); err != nil || accepted || asked {
 		return nil
 	}
@@ -652,7 +652,7 @@ func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusForbidden, "the terms are agreed to by a person, not an API key")
 		return
 	}
-	if !s.Terms.On() {
+	if !s.terms().On() {
 		s.fail(w, r, fmt.Errorf("%w: this deployment asks no terms", errConflict))
 		return
 	}
@@ -666,11 +666,11 @@ func (s *Server) answerTerms(w http.ResponseWriter, r *http.Request) {
 	var err error
 	switch {
 	case req.Accept && p.TenantID == uuid.Nil:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, 'web')`, p.UserID, s.Terms.Version, s.Terms.PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_accept($1, $2, $3, 'web')`, p.UserID, s.terms().Version, s.terms().PrivacyVersion)
 	case req.Accept:
 		err = s.tx(r, func(tx pgx.Tx) error { return s.termsAcceptTx(r.Context(), tx, p.TenantID, p.UserID, "web", nil) })
 	default:
-		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, 'web')`, p.UserID, s.Terms.Version, s.Terms.PrivacyVersion)
+		_, err = s.Store.Pool.Exec(r.Context(), `SELECT taskiem_terms_asked($1, $2, $3, 'web')`, p.UserID, s.terms().Version, s.terms().PrivacyVersion)
 	}
 	if err != nil {
 		s.fail(w, r, err)

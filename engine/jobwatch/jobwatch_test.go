@@ -217,6 +217,7 @@ var notJobs = map[string]string{
 	"api/pages_live.go":              "an open stream's",
 	"api/people_live.go":             "an open stream's",
 	"api/codegate.go":                "a lock's, while a request holds it",
+	"engine/content/content.go":      "every process's look at what staff set; what stood before stands",
 	"engine/runtime/worker.go":       "a worker's, watched as a queue",
 	"engine/runtime/listen.go":       "the wake-ups; the scheduler looks without them",
 	"engine/publicweb/visits.go":     "the public pages' process, which may not write here (docs/runbooks/background-jobs.md)",

@@ -155,6 +155,21 @@ var opsPermissions = map[string]ops.Permission{
 	// What everyone is told in the app (announcements.go).
 	"GET /announcements":            ops.Announce,
 	"POST /announcements/{id}/stop": ops.Announce,
+	// What Taskiem says in each language (ops_translations.go); checking a
+	// sheet changes nothing.
+	"GET /translations":                       ops.Translate,
+	"GET /translations/{language}/sheet.xlsx": ops.Translate,
+	"POST /translations/{language}/check":     ops.Translate,
+	"POST /translations/{language}/load":      ops.Translate,
+	"POST /translations/loads/{id}/undo":      ops.Translate,
+	// The ready workflows (ops_workflow_templates.go).
+	"GET /workflow-templates":            ops.Templates,
+	"POST /workflow-templates/{id}/hide": ops.Templates,
+	"POST /workflow-templates/{id}/show": ops.Templates,
+	// The terms and the privacy notice (legal.go).
+	"GET /legal":                ops.Legal,
+	"POST /legal/preview":       ops.Legal,
+	"POST /legal/{id}/withdraw": ops.Legal,
 
 	"GET /switches":      ops.HealthView,
 	"POST /switches/off": ops.HealthManage, // a service off, and any back on, are asked for (opsRequestKinds)

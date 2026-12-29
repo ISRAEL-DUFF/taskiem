@@ -144,7 +144,10 @@ func TestPublicRoleReachesNothingElse(t *testing.T) {
 		definers = append(definers, n)
 	}
 	rows.Close()
-	allowed := map[string]bool{"taskiem_public_host(text)": true, "taskiem_public_embed_origins(uuid)": true,
+	allowed := map[string]bool{
+		// Taskiem's own words in each language, as native speakers checked them (02350).
+		"taskiem_content()": true, "taskiem_translations()": true,
+		"taskiem_public_host(text)": true, "taskiem_public_embed_origins(uuid)": true,
 		"taskiem_public_storefront(uuid)": true, "taskiem_public_storefront_catalogue(uuid)": true,
 		// Fronts (F3): a front's list, by its table.
 		"taskiem_public_storefront_list(uuid,text)": true,

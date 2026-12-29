@@ -2,6 +2,7 @@
 // what waits for a second person, what was decided, and asking.
 
 import { AnnouncementAsked } from "./AnnouncementAsked";
+import { LegalAsked } from "./LegalAsked";
 import { OwnerAsked } from "./ownerAsked";
 import { RecoverAsked } from "./recoverAsked";
 import { useState } from "react";
@@ -57,6 +58,7 @@ function Target({ q }: { q: OpsRequest }) {
   if (["payouts.lift", "account.unfreeze"].includes(q.kind) && can("wallet.view")) return <Link to="/ops/wallets">{name}</Link>;
   if (["connector.off", "switch.on"].includes(q.kind) && can("health.view")) return <Link to="/ops/switches">{name}</Link>;
   if (q.kind === "announcement.post" && can("announce")) return <Link to="/ops/announcements">{name}</Link>;
+  if (q.kind === "legal.publish" && can("legal")) return <Link to="/ops/legal">{name}</Link>;
   return (q.kind.startsWith("business.") || q.kind === "whatsapp.start") && can("business.view") ? <Link to={`/ops/tenants/${q.target.split("/")[0]}`}>{name}</Link> : <>{name}</>;
 }
 
@@ -198,6 +200,7 @@ function RequestCard({ q, onDone }: { q: OpsRequest; onDone: (note: string) => v
       )}
       {q.kind === "connector.off" && <p>{offWhat("connector")} Off because:</p>}
       {q.kind === "announcement.post" && <AnnouncementAsked d={q.detail} />}
+      {q.kind === "legal.publish" && <LegalAsked document={q.target} d={q.detail} waiting={q.state === "waiting"} />}
       {q.kind === "switch.on" && (
         <p>
           Switched off {when(String(q.detail.off_at))} by {String(q.detail.off_by).replace(/^operator:/, "")}: {String(q.detail.off_for)}

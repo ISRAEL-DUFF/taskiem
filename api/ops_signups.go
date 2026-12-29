@@ -139,5 +139,5 @@ type opsTerms struct {
 
 func (s *Server) opsTermsTx(ctx context.Context, tx pgx.Tx, id uuid.UUID) ([]opsTerms, error) {
 	return opsRows[opsTerms](ctx, tx, `SELECT document, version, channel, asked_at, accepted_at,
-		version = CASE document WHEN 'terms' THEN $2 ELSE $3 END FROM taskiem_ops_terms($1)`, id, s.Terms.Version, s.Terms.PrivacyVersion)
+		version = CASE document WHEN 'terms' THEN $2 ELSE $3 END FROM taskiem_ops_terms($1)`, id, s.terms().Version, s.terms().PrivacyVersion)
 }

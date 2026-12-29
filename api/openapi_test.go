@@ -30,6 +30,8 @@ var notInSpec = []struct{ route, why string }{
 	{"/channels/", "provider callbacks for WhatsApp and USSD (role edge), signed by the provider (docs/whatsapp.md, docs/ussd.md)"},
 	{"/git-hooks/", "push notifications from Git hosts, signed per connection (docs/git.md)"},
 	{"/scim/v2/", "the standard SCIM 2.0 protocol (RFC 7644) for identity providers, not Taskiem's own API (docs/governance.md)"},
+	{"/terms", "the terms as a page people read (docs/operator-console.md#terms-and-privacy)"},
+	{"/privacy", "the privacy notice as a page people read (docs/operator-console.md#terms-and-privacy)"},
 	{"/embed/", "the embedded builder's script and frame pages, not JSON (docs/embedding.md)"},
 	{"POST /v1/billing/webhooks/{provider}", "payment providers' callbacks, signed by them (docs/billing.md)"},
 	{"/v1/status/admin/", "the status page's operator API, with operator tokens rather than tenant credentials (docs/reliability.md#status-page)"},

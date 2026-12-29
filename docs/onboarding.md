@@ -104,7 +104,9 @@ With `slack` in `TASKIEM_CHAT_SIGNUP` and Taskiem's Slack app registered ([Slack
 
 ## The terms
 
-With `TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION` set, every way in records which versions a person agreed to, when and where (`terms_acceptances`: `web`, `whatsapp`, `telegram`, `slack`): the web form's checkbox, **Yes** in a chat sign-up. An account from before them is asked once: on the web, a banner with **I agree** and **Not now** (`terms` on `GET /v1/me`, answered with `POST /v1/me/terms`); in chat, one message with **I agree**. Nothing is held back meanwhile, and a new version is asked for once in whichever door the person uses next.
+An Owner publishes the terms and the privacy notice in the operator console, each with the day it starts, which is its version ([terms and privacy](operator-console.md#terms-and-privacy)). Once both are in force they are at `/terms` and `/privacy`, and are what people agree to. Until then it is what the server was set up with, below.
+
+With either, or with `TASKIEM_TERMS_VERSION` and `TASKIEM_PRIVACY_VERSION` set, every way in records which versions a person agreed to, when and where (`terms_acceptances`: `web`, `whatsapp`, `telegram`, `slack`): the web form's checkbox, **Yes** in a chat sign-up. An account from before them is asked once: on the web, a banner with **I agree** and **Not now** (`terms` on `GET /v1/me`, answered with `POST /v1/me/terms`); in chat, one message with **I agree**. Nothing is held back meanwhile, and a new version is asked for once in whichever door the person uses next.
 
 ## Confirming the email
 

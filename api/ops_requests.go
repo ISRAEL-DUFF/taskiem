@@ -66,6 +66,7 @@ var opsRequestKinds = map[string]opsRequestKind{
 	"connector.off":     opsConnectorOff,  // ops_switches.go
 	"switch.on":         opsSwitchOn,
 	"announcement.post": opsAnnouncementPost, // announcements.go
+	"legal.publish":     opsLegalPublish,     // legal.go
 	"account.unfreeze":  opsUnfreeze,         // ops_frozen.go
 	"money.return":      opsMoneyReturn,      // ops_returns.go
 	"billing.refund":    opsRefund,           // ops_refunds.go
