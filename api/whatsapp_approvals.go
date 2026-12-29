@@ -213,8 +213,12 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			   AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = c.run_id AND d.step_id = c.step_id
 			                     AND (d.level = c.level OR c.distinct_ap) AND (d.user_id = c.user_id OR d.on_behalf_of = c.user_id))
 			   AND NOT (c.forbid_self AND c.user_id::text IN (COALESCE(taskiem_actor_human(r.started_by), ''),
-			                COALESCE(taskiem_actor_human(wv.created_by), ''), COALESCE(taskiem_actor_human(wv.published_by::text), ''))
-			            AND (c.forbid_sole OR NOT taskiem_sole_approver(c.role, c.user_id)))
+			                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.created_by), '') END,
+			                CASE WHEN wv.kept THEN '' ELSE COALESCE(taskiem_actor_human(wv.published_by::text), '') END)
+			            AND (c.forbid_sole OR NOT taskiem_sole_approver(c.role, c.user_id))
+			            -- One of the two owners a withdrawal takes (vote).
+			            AND NOT (wv.kept AND c.distinct_ap AND taskiem_approvers_short(c.role, c.user_id,
+			                (SELECT CASE WHEN jsonb_typeof(a.levels) = 'array' THEN jsonb_array_length(a.levels) ELSE 0 END FROM approvals a WHERE a.run_id = c.run_id AND a.step_id = c.step_id))))
 			 LIMIT 200`, channel, holdingAll(PermOrders))
 		if err != nil {
 			return err

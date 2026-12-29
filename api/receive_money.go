@@ -23,10 +23,13 @@ import (
 	"github.com/israel-duff/taskiem/engine/effects"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/policy"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/templates"
 )
 
@@ -610,6 +613,7 @@ type withdrawalsReq struct {
 	// TwoAboveKobo: withdrawals of this much or more take two owners (0:
 	// one).
 	TwoAboveKobo int64 `json:"two_approvers_above_kobo"`
+	withdrawProofIn
 }
 
 // putWithdrawals answers PUT /v1/settings/receive-money/withdrawals
@@ -621,7 +625,9 @@ type withdrawalsReq struct {
 // governance holds: with four-eyes on approval rules the rule waits for a
 // second person, with four-eyes on publishing so does the new account, and
 // a gated prod takes it only when promoted. Until then the account in
-// force is the one before.
+// force is the one before. All the wallet's money goes to this account,
+// automatic transfers with nobody approving them: the owner confirms the
+// change as a withdrawal, never an API key, and every owner is told.
 func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if !slices.Contains(p.Roles, "owner") {
@@ -683,13 +689,25 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: withdrawals are not available here", errConflict))
 		return
 	}
+	// Asked once the account is known to be right, so putting a wrong
+	// number right does not spend another code.
+	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": "where withdrawals go is changed by an owner who confirms it, not with an API key", "step_up": "required"})
+		return
+	}
+	with, ok := s.withdrawProof(w, r, req.withdrawProofIn, withdrawToProof)
+	if !ok {
+		return
+	}
 	var view receiveMoneyView
+	moved, limited := false, false
 	err = s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
 		// One change at a time: two owners saving at once make one workflow.
 		var m receiveMoney
-		if err := tx.QueryRow(ctx, `SELECT wallet_id, withdraw_workflow_id FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID).
-			Scan(&m.WalletID, &m.WithdrawWorkflow); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT wallet_id, withdraw_workflow_id, COALESCE(payout_bank_code, '') <> $2 OR COALESCE(payout_account_number, '') <> $3,
+			two_approvers_above_kobo <> $4 FROM receive_money WHERE tenant_id = $1 FOR UPDATE`, p.TenantID, req.BankCode, req.AccountNumber, req.TwoAboveKobo).
+			Scan(&m.WalletID, &m.WithdrawWorkflow, &moved, &limited); err != nil {
 			return err
 		}
 		g, err := governanceTx(ctx, tx)
@@ -718,7 +736,7 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if err := auditTx(r, tx, "settings.receive_money.withdrawals", receiveChannel, map[string]any{"bank_code": req.BankCode,
-			"account_number": req.AccountNumber, "account_name": name, "two_approvers_above_kobo": req.TwoAboveKobo, "workflow_id": wf, "version": v}); err != nil {
+			"account_number": req.AccountNumber, "account_name": name, "two_approvers_above_kobo": req.TwoAboveKobo, "workflow_id": wf, "version": v, "confirmed_with": with}); err != nil {
 			return err
 		}
 		view, err = s.receiveMoneyView(ctx, tx, p.TenantID)
@@ -728,7 +746,29 @@ func (s *Server) putWithdrawals(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	if moved || limited {
+		to := strings.TrimSpace(strings.TrimSpace(req.BankName) + " ••" + saved.Last4(req.AccountNumber))
+		s.tellWithdrawTo(context.WithoutCancel(r.Context()), p.TenantID, to, name, req.TwoAboveKobo, moved, view.WithdrawWaiting != "")
+	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// tellWithdrawTo tells the business's owners that the account its wallet's
+// money goes to changed (moved; waits: once a second person approves it),
+// or from how much two owners approve: a change none of them made is seen.
+func (s *Server) tellWithdrawTo(ctx context.Context, tenant uuid.UUID, to, name string, twoAbove int64, moved, waits bool) {
+	s.tellPeopleSent(ctx, tenant, func(tx pgx.Tx) ([]uuid.UUID, error) { return ownersTx(ctx, tx) }, "withdraw-to:"+uuid.NewString(), "/settings/payments#withdraw",
+		func(l lang.Tag) (string, string) {
+			switch {
+			case moved && waits:
+				return tr(l, "withdraw_to.asked.title"), tr(l, "withdraw_to.asked.body", "account", to, "name", name)
+			case moved:
+				return tr(l, "withdraw_to.changed.title"), tr(l, "withdraw_to.changed.body", "account", to, "name", name)
+			case twoAbove > 0:
+				return tr(l, "withdraw_to.owners.title"), tr(l, "withdraw_to.owners.two", "amount", storefront.FormatNaira(twoAbove))
+			}
+			return tr(l, "withdraw_to.owners.title"), tr(l, "withdraw_to.owners.one")
+		}, nil, nil)
 }
 
 // writeWithdrawPolicyTx keeps the approval rule withdrawals use: an owner
@@ -849,7 +889,7 @@ func (s *Server) withdrawWorkflowTx(r *http.Request, tx pgx.Tx, tpl *templates.T
 	if err != nil {
 		return uuid.Nil, 0, err
 	}
-	return s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Withdraw to my bank", Template: tpl.ID, What: "where withdrawals go"}, doc, have, fourEyes)
+	return s.managedWorkflowTx(r, tx, managedWorkflow{Name: "Withdraw to my bank", Template: tpl.ID, What: "where withdrawals go", Kept: true}, doc, have, fourEyes)
 }
 
 // managedWorkflow is a workflow Taskiem makes and keeps for a business
@@ -857,6 +897,8 @@ func (s *Server) withdrawWorkflowTx(r *http.Request, tx pgx.Tx, tpl *templates.T
 // from ("" for none) and, for a refusal, what changing it changes.
 type managedWorkflow struct {
 	Name, Template, What string
+	// Kept: who saves its setting is not its maker (insertKeptVersionTx).
+	Kept bool
 }
 
 // managedWorkflowTx makes a workflow Taskiem keeps for the business, or
@@ -876,7 +918,12 @@ func (s *Server) managedWorkflowTx(r *http.Request, tx pgx.Tx, mw managedWorkflo
 	} else if wf, err = s.createWorkflowTx(ctx, tx, p, mw.Name); err != nil {
 		return uuid.Nil, 0, err
 	}
-	if err := insertVersionTx(ctx, tx, p.TenantID, wf, v, doc, nil, p.Actor(), ""); err != nil {
+	if mw.Kept {
+		err = insertKeptVersionTx(ctx, tx, p.TenantID, wf, v, doc, p.Actor())
+	} else {
+		err = insertVersionTx(ctx, tx, p.TenantID, wf, v, doc, nil, p.Actor(), "")
+	}
+	if err != nil {
 		return uuid.Nil, 0, err
 	}
 	if mw.Template != "" {
@@ -978,25 +1025,35 @@ func workflowWaiting(ctx context.Context, tx pgx.Tx, wf *uuid.UUID, name, change
 
 type withdrawReq struct {
 	AmountKobo int64 `json:"amount_kobo"`
-	// A person confirms the withdrawal: their PIN (the phone's pad), or a
-	// passkey or authenticator code for receive_money.withdraw on the
-	// business (the web's step-up).
+	withdrawProofIn
+}
+
+// withdrawProofIn is how a person confirms a withdrawal, or where
+// withdrawals go: their PIN (the phone's pad), or a passkey or
+// authenticator code for its operation on the business (the web's step-up).
+type withdrawProofIn struct {
 	PIN     string          `json:"pin,omitempty"`
 	TOTP    string          `json:"totp,omitempty"`
 	Passkey *credentialJSON `json:"passkey,omitempty"`
 }
 
-// withdrawStepUp is the step-up a withdrawal is confirmed for.
-const withdrawStepUp = "receive_money.withdraw"
+// proofFor is what a person confirms: its step-up operation, and what the
+// refusals call it.
+type proofFor struct{ op, what, doing, confirm string }
 
-// withdrawProof holds a person's withdrawal to their PIN, passkey or
+var (
+	withdrawingProof = proofFor{"receive_money.withdraw", "Withdrawals", "withdrawing", "the withdrawal"}
+	withdrawToProof  = proofFor{"receive_money.withdraw_to", "Changes to where withdrawals go", "changing where withdrawals go", "the change"}
+)
+
+// withdrawProof holds a person's withdrawal (or a change to where they go: x) to their PIN, passkey or
 // authenticator code (the founder, 2 December 2026: as a bank app asks for
 // the PIN before money leaves). Wrong PINs count with every other PIN try
 // (five in 15 minutes lock it). With no proof it answers 403 step_up with
 // the ways the person has, "pin" first. An API key is not asked: it has no
 // second factor, and the approval rule still holds what it starts. It
 // returns how it was confirmed ("" for a key), or false once it answered.
-func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withdrawReq) (string, bool) {
+func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withdrawProofIn, x proofFor) (string, bool) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil || p.KeyID != uuid.Nil || p.EndUser != nil {
 		return "", true
@@ -1016,10 +1073,10 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 			return "", false
 		case !t.Right:
 			if err := s.tx(r, func(tx pgx.Tx) error {
-				if err := auditTx(r, tx, "receive_money.withdraw.pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
+				if err := auditTx(r, tx, x.op+".pin_fail", target, map[string]any{"failures": t.Failures, "via": p.AuthMethod}); err != nil || !t.NowLocked {
 					return err
 				}
-				return auditTx(r, tx, "receive_money.withdraw.pin_locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
+				return auditTx(r, tx, x.op+".pin_locked", target, map[string]any{"minutes": int(waPinWindow.Minutes()), "via": p.AuthMethod})
 			}); err != nil {
 				s.fail(w, r, err)
 				return "", false
@@ -1034,7 +1091,7 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 		return payStepUpPIN, true
 	}
 	if req.Passkey != nil || req.TOTP != "" {
-		return s.personStepUp(w, r, stepUpProof{TOTP: req.TOTP, Passkey: req.Passkey}, withdrawStepUp, target, "Withdrawals", "withdrawing")
+		return s.personStepUp(w, r, stepUpProof{TOTP: req.TOTP, Passkey: req.Passkey}, x.op, target, x.what, x.doing)
 	}
 	methods := []string{}
 	if _, err := s.pinForPay(r.Context(), p.UserID); err == nil {
@@ -1051,11 +1108,11 @@ func (s *Server) withdrawProof(w http.ResponseWriter, r *http.Request, req withd
 	if f.TOTP {
 		methods = append(methods, "totp")
 	}
-	msg := "confirm the withdrawal with your PIN, passkey or authenticator code"
+	msg := "confirm " + x.confirm + " with your PIN, passkey or authenticator code"
 	if len(methods) == 0 {
-		msg = "set a PIN, or add a passkey under Account, first: withdrawing needs one"
+		msg = "set a PIN, or add a passkey under Account, first: " + x.doing + " needs one"
 	}
-	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": withdrawStepUp, "target": target})
+	writeJSON(w, http.StatusForbidden, map[string]any{"error": msg, "step_up": "required", "methods": methods, "operation": x.op, "target": target})
 	return "", false
 }
 
@@ -1088,7 +1145,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: choose the bank account withdrawals go to first", errConflict))
 		return
 	}
-	with, ok := s.withdrawProof(w, r, req)
+	with, ok := s.withdrawProof(w, r, req.withdrawProofIn, withdrawingProof)
 	if !ok {
 		return
 	}

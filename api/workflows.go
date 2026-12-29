@@ -462,10 +462,21 @@ func insertVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int
 	return insertMadeVersionTx(ctx, tx, tenant, wf, v, doc, layout, by, commit, nil, false)
 }
 
+// insertKeptVersionTx writes a version Taskiem keeps for the business from
+// a setting (where withdrawals go): whoever saved the setting is not its
+// maker, so may approve what others ask of it (engine/runtime, vote).
+func insertKeptVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, by string) error {
+	return insertVersionAsTx(ctx, tx, tenant, wf, v, doc, nil, by, "", nil, false, true)
+}
+
 // insertMadeVersionTx writes a version that Git deployed, with the
 // members behind its commits and push (makers), or the fact that they
 // are not all known.
 func insertMadeVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, layout json.RawMessage, by, commit string, makers []uuid.UUID, unknown bool) error {
+	return insertVersionAsTx(ctx, tx, tenant, wf, v, doc, layout, by, commit, makers, unknown, false)
+}
+
+func insertVersionAsTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v int, doc []byte, layout json.RawMessage, by, commit string, makers []uuid.UUID, unknown, kept bool) error {
 	if makers == nil {
 		makers = []uuid.UUID{}
 	}
@@ -474,8 +485,8 @@ func insertMadeVersionTx(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, v
 	if len(layout) > 0 {
 		lay = layout
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, layout, digest, created_by, git_commit, makers, maker_unknown)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10)`, wf, v, tenant, doc, lay, sum[:], by, commit, makers, unknown); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO workflow_versions (workflow_id, version, tenant_id, definition, layout, digest, created_by, git_commit, makers, maker_unknown, kept)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, NULLIF($8, ''), $9, $10, $11)`, wf, v, tenant, doc, lay, sum[:], by, commit, makers, unknown, kept); err != nil {
 		return err
 	}
 	// The templates its template steps use, as the library has them now:

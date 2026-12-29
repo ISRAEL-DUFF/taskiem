@@ -14247,6 +14247,34 @@
     "wa.smarto.deleted": {
       "text": "Ewepụla Smarto @{name}. Ndị a ka echekwara: {parts}.",
       "reviewed": false
+    },
+    "withdraw_to.changed.title": {
+      "text": "Ego unu na-ewepụ na-aga n'akaụntụ ọzọ ugbu a",
+      "reviewed": false
+    },
+    "withdraw_to.changed.body": {
+      "text": "Ego unu na-ewepụ na nke na-aga n'onwe ya site na wallet unu na-aga ugbu a na {account}, {name}. Ọ bụrụ na ọ bụghị onye nwe ahịa mere nke a, gbanwee ya azụ ugbu a ma lelee onye nwere ike ịbanye.",
+      "reviewed": false
+    },
+    "withdraw_to.asked.title": {
+      "text": "Akaụntụ ọhụrụ maka iwepụ ego na-eche nkwado",
+      "reviewed": false
+    },
+    "withdraw_to.asked.body": {
+      "text": "Mmadụ rịọrọ ka ego unu na-ewepụ na nke na-aga n'onwe ya gaa na {account}, {name}. Ọ ga-agbanwe mgbe onye nke abụọ kwadoro ya. Ọ bụrụ na ọ bụghị onye nwe ahịa rịọrọ ya, akwadola ya, ma lelee onye nwere ike ịbanye.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.title": {
+      "text": "Onye na-akwado iwepụ ego agbanweela",
+      "reviewed": false
+    },
+    "withdraw_to.owners.two": {
+      "text": "Ndị nwe ahịa abụọ na-akwado ugbu a iwepụ ego ruru {amount} ma ọ bụ karịa. Ọ bụrụ na o rughị ya, otu onye nwe ahịa na-akwado ya.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.one": {
+      "text": "Otu onye nwe ahịa na-akwado ugbu a iwepụ ego ọ bụla, ego ole ọ bụla ọ bụ. Ọ bụrụ na ọ bụghị onye nwe ahịa mere nke a, gbanwee ya azụ.",
+      "reviewed": false
     }
   }
 }

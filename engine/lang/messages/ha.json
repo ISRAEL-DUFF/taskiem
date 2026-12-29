@@ -14247,6 +14247,34 @@
     "wa.smarto.deleted": {
       "text": "An cire Smarto @{name}. Har yanzu suna ajiye: {parts}.",
       "reviewed": false
+    },
+    "withdraw_to.changed.title": {
+      "text": "Kuɗin da kuke cirewa yanzu yana zuwa wani asusu",
+      "reviewed": false
+    },
+    "withdraw_to.changed.body": {
+      "text": "Kuɗin da kuke cirewa da wanda yake tafiya da kansa daga wallet ɗinku yanzu yana zuwa {account}, {name}. Idan babu wani daga cikin masu kasuwancin da ya yi haka, ku mayar da shi yanzu ku duba wanda zai iya shiga.",
+      "reviewed": false
+    },
+    "withdraw_to.asked.title": {
+      "text": "Sabon asusun cire kuɗi yana jiran amincewa",
+      "reviewed": false
+    },
+    "withdraw_to.asked.body": {
+      "text": "Wani ya nemi kuɗin da kuke cirewa da wanda yake tafiya da kansa su riƙa zuwa {account}, {name}. Zai canza idan mutum na biyu ya amince. Idan babu wani daga cikin masu kasuwancin da ya nema, kada ku amince, ku duba wanda zai iya shiga.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.title": {
+      "text": "Wanda yake amincewa da cire kuɗi ya canza",
+      "reviewed": false
+    },
+    "withdraw_to.owners.two": {
+      "text": "Yanzu masu kasuwanci biyu ne suke amincewa da cire kuɗi da ya kai {amount} ko fiye. Idan bai kai haka ba, mai kasuwanci ɗaya ne.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.one": {
+      "text": "Yanzu mai kasuwanci ɗaya ne yake amincewa da kowane cire kuɗi, komai yawansa. Idan babu wani daga cikin masu kasuwancin da ya yi haka, ku mayar da shi.",
+      "reviewed": false
     }
   }
 }

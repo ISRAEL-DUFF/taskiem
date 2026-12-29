@@ -16293,6 +16293,41 @@
       "text": "The Smarto @{name} is removed. Still saved: {parts}.",
       "reviewed": true,
       "context": "A Smarto removed; its parts named"
+    },
+    "withdraw_to.changed.title": {
+      "text": "Withdrawals now go to another account",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the bank account their Taskiem wallet's money goes to was set or changed"
+    },
+    "withdraw_to.changed.body": {
+      "text": "Withdrawals and automatic transfers from your wallet now go to {account}, {name}. If none of your owners did this, change it back now and check who can sign in.",
+      "reviewed": true,
+      "context": "Notice body; {account} is the bank and the account's last four digits, e.g. GTBank ••6789; {name} the name the bank has for it"
+    },
+    "withdraw_to.asked.title": {
+      "text": "A new account for withdrawals waits for approval",
+      "reviewed": true,
+      "context": "Notice to a business's owners: a change to where withdrawals go waits for a second person"
+    },
+    "withdraw_to.asked.body": {
+      "text": "Someone asked for withdrawals and automatic transfers to go to {account}, {name}. It changes when a second person approves it. If none of your owners asked, do not approve it, and check who can sign in.",
+      "reviewed": true,
+      "context": "Notice body; {account} and {name} as in withdraw_to.changed.body"
+    },
+    "withdraw_to.owners.title": {
+      "text": "Who approves withdrawals changed",
+      "reviewed": true,
+      "context": "Notice to a business's owners: the amount from which two owners approve a withdrawal changed"
+    },
+    "withdraw_to.owners.two": {
+      "text": "Two owners now approve a withdrawal of {amount} or more. Below that, one owner does.",
+      "reviewed": true,
+      "context": "Notice body; {amount} is naira, e.g. ₦500,000"
+    },
+    "withdraw_to.owners.one": {
+      "text": "One owner now approves every withdrawal, whatever the amount. If none of your owners did this, change it back.",
+      "reviewed": true,
+      "context": "Notice body: two owners no longer approve large withdrawals"
     }
   }
 }

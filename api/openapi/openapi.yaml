@@ -55869,8 +55869,11 @@ paths:
       summary: Where withdrawals go, and who approves them
       description: |
         Owners only. The bank account withdrawals go to, its name found by the bank and kept; and the amount at which a withdrawal
-        takes two owners instead of one (the approval rule taskiem_withdrawals). The first time, the workflow that withdraws is made
-        from the withdraw-to-bank template and published.
+        takes two owners instead of one (the approval rule taskiem_withdrawals; in a business with two owners, the one who asked is
+        one of the two). The first time, the workflow that withdraws is made from the withdraw-to-bank template and published. The
+        owner confirms the change as a withdrawal: with their PIN, or a passkey or authenticator code for the step-up
+        receive_money.withdraw_to on the business; with none, 403 step_up required names the ways they have. An API key cannot
+        change it. Every owner is told when the account or the amount changes.
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -55897,6 +55900,16 @@ paths:
                   format: int64
                   minimum: 0
                   description: Withdrawals of this much or more take two owners; 0 for one.
+                pin:
+                  type: string
+                  description: The owner's PIN, typed in the app's own pad
+                totp:
+                  type: string
+                  description: An authenticator code, for the step-up receive_money.withdraw_to
+                passkey:
+                  type: object
+                  additionalProperties: true
+                  description: A passkey assertion for a challenge asked for receive_money.withdraw_to on the business
       responses:
         '200':
           description: The setting now.

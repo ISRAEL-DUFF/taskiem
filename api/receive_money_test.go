@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -299,6 +300,15 @@ func TestReceiveMoneyCreditReachesTheBusiness(t *testing.T) {
 // withdrawal workflow itself, under the approval rule; a withdrawal is a
 // run waiting for an owner, asking again with its key is the same one, and
 // nobody starting the workflow another way can send the money elsewhere.
+// setPIN gives the person behind c the PIN a withdrawal, and where they go,
+// is confirmed with.
+func setPIN(t *testing.T, w *world, c *client, pin string) {
+	t.Helper()
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, c), pinHash(pin)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReceiveMoneyWithdraws(t *testing.T) {
 	w, _ := receiveWorld(t)
 	owner := w.tenant(t, "Ada Obi Stores", "ada@obi.test")
@@ -315,11 +325,35 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 		t.Errorf("two approvers with one owner: %d %v", st, out)
 	}
 	addMember(t, w, owner, "bola", "owner")
-	st := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "bank_name": "GTBank", "account_number": "0123456789",
-		"two_approvers_above_kobo": 50000000})
+	// All the wallet's money goes there: the owner confirms it, as a
+	// withdrawal, and an owner's key cannot change it.
+	to1 := map[string]any{"bank_code": "058", "bank_name": "GTBank", "account_number": "0123456789", "two_approvers_above_kobo": 50000000}
+	if st, e := owner.do("PUT", "/v1/settings/receive-money/withdrawals", to1); st != 403 || e["step_up"] != "required" || e["operation"] != "receive_money.withdraw_to" {
+		t.Fatalf("where withdrawals go, with no proof: %d %v", st, e)
+	}
+	if st, e := owner.do("PUT", "/v1/settings/receive-money/withdrawals", withPIN(to1, "4829")); st != 403 || e["code"] != "no_pin" {
+		t.Fatalf("a PIN with none set: %d %v", st, e)
+	}
+	setPIN(t, w, owner, "4829")
+	if st, e := owner.do("PUT", "/v1/settings/receive-money/withdrawals", withPIN(to1, "1111")); st != 403 || e["code"] != "pin_wrong" {
+		t.Fatalf("a wrong PIN: %d %v", st, e)
+	}
+	if st, e := keyFor(t, owner, "", "run.start", "invoice.manage").do("PUT", "/v1/settings/receive-money/withdrawals", to1); st != 403 {
+		t.Fatalf("a key changed where withdrawals go: %d %v", st, e)
+	}
+	if to := owner.must(200, "GET", "/v1/settings/receive-money", nil)["withdraw_to"]; to != nil {
+		t.Fatalf("an account was saved unconfirmed: %v", to)
+	}
+	st := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(to1, "4829"))
 	to, _ := st["withdraw_to"].(map[string]any)
 	if to == nil || to["account_name"] != "ADA OBI STORES" || st["two_approvers_above_kobo"] != float64(50000000) || st["withdraw_workflow_id"] == nil || st["withdraw_waiting"] != nil {
 		t.Fatalf("withdrawals: %v", st)
+	}
+	// Every owner is told.
+	var told int
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(DISTINCT user_id) FROM notifications WHERE title = 'Withdrawals now go to another account' AND body LIKE '%GTBank ••6789%'`).
+		Scan(&told); err != nil || told != 2 {
+		t.Errorf("owners told of the new account: %d %v", told, err)
 	}
 	wf := st["withdraw_workflow_id"].(string)
 	var doc string
@@ -340,7 +374,7 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 		t.Errorf("the account is not written into the workflow: %s", def)
 	}
 	// A new account is a new version of the one workflow.
-	st2 := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456780", "two_approvers_above_kobo": 50000000})
+	st2 := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(map[string]any{"bank_code": "058", "account_number": "0123456780", "two_approvers_above_kobo": 50000000}, "4829"))
 	if st2["withdraw_workflow_id"] != wf || !strings.Contains(deployed(), `"0123456780"`) {
 		t.Errorf("a new account: %v", st2)
 	}
@@ -349,12 +383,6 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	// starts it.
 	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || e["step_up"] != "required" || e["operation"] != "receive_money.withdraw" {
 		t.Fatalf("a withdrawal with no proof: %d %v", st, e)
-	}
-	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000, "pin": "4829"}); st != 403 || e["code"] != "no_pin" {
-		t.Fatalf("a PIN with none set: %d %v", st, e)
-	}
-	if _, err := w.env.DB.Admin.Exec(context.Background(), `SELECT taskiem_wa_pin_set($1, $2)`, userID(t, owner), pinHash("4829")); err != nil {
-		t.Fatal(err)
 	}
 	if st, e := owner.do("POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": 1500000}); st != 403 || fmt.Sprint(e["methods"]) != "[pin]" {
 		t.Fatalf("the ways with a PIN set: %d %v", st, e)
@@ -381,7 +409,7 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	}
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "partner@adaobi.test", "password": "correct horse battery", "roles": []string{"owner"}})
 	path := "/v1/approvals/" + run["run_id"].(string) + "/" + step
-	if st, body := owner.do("POST", path, map[string]any{"decision": "approved"}); st != 403 || !strings.Contains(toJSON(body), "maker") {
+	if st, body := owner.do("POST", path, map[string]any{"decision": "approved"}); st != 403 || !strings.Contains(toJSON(body), "another owner") {
 		t.Errorf("the owner who asked approved their own withdrawal: %d %v", st, body)
 	}
 	w.login(t, "partner@adaobi.test", "correct horse battery").must(200, "POST", path, map[string]any{"decision": "approved"})
@@ -397,13 +425,87 @@ func TestReceiveMoneyWithdraws(t *testing.T) {
 	// Four-eyes: a change waits for a second person, the account before
 	// stays in force.
 	owner.must(200, "PUT", "/v1/governance", map[string]any{"four_eyes_publish": true, "four_eyes_policies": true})
-	st3 := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456781"})
+	st3 := owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(map[string]any{"bank_code": "058", "account_number": "0123456781"}, "4829"))
 	if waiting, _ := st3["withdraw_waiting"].(string); !strings.Contains(waiting, "second person") || !strings.Contains(deployed(), `"0123456780"`) {
 		t.Errorf("under four-eyes: %v", st3)
 	}
 	var pending int
 	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM approval_policies WHERE name = 'taskiem_withdrawals' AND state = 'pending'`).Scan(&pending); err != nil || pending != 1 {
 		t.Errorf("the rule under four-eyes: %d %v", pending, err)
+	}
+}
+
+// withPIN is a request with the person's PIN.
+func withPIN(body map[string]any, pin string) map[string]any {
+	out := maps.Clone(body)
+	out["pin"] = pin
+	return out
+}
+
+// Two owners can always withdraw: whichever of them saved the bank account,
+// the other approves what one asks; and from the amount two owners approve,
+// the one who asked is one of the two and the other must agree. With a
+// third owner, the two are never the one who asked.
+func TestReceiveMoneyTwoOwnersApprove(t *testing.T) {
+	w, _ := receiveWorld(t)
+	ada := w.tenant(t, "Ada Obi Stores", "ada@obi.test")
+	ada.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "ada@obi.test", "bvn": "22212345678"})
+	bola := addMember(t, w, ada, "bola", "owner")
+	setPIN(t, w, ada, "4829")
+	setPIN(t, w, bola, "5930")
+	ada.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(map[string]any{"bank_code": "058", "account_number": "0123456789", "two_approvers_above_kobo": 50000000}, "4829"))
+	ask := func(c *client, pin string, kobo int) string {
+		t.Helper()
+		run := c.must(201, "POST", "/v1/receive-money/withdraw", map[string]any{"amount_kobo": kobo, "pin": pin})["run_id"].(string)
+		w.env.Drain(t)
+		var step string
+		if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT step_id FROM approvals WHERE run_id = $1`, run).Scan(&step); err != nil {
+			t.Fatal(err)
+		}
+		return "/v1/approvals/" + run + "/" + step
+	}
+	yes := map[string]any{"decision": "approved"}
+	status := func(path string) (s string) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT status FROM approvals WHERE run_id = $1`, strings.Split(path, "/")[3]).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	// Bola asks; Ada, who saved the account, approves.
+	small := ask(bola, "5930", 1500000)
+	if st, e := bola.do("POST", small, yes); st != 403 {
+		t.Fatalf("Bola approved what Bola asked: %d %v", st, e)
+	}
+	ada.must(200, "POST", small, yes)
+	if s := status(small); s != "approved" {
+		t.Fatalf("one owner's OK: %s", s)
+	}
+	// Two owners, whichever is first: both, and never one alone.
+	for i, order := range [][2]*client{{bola, ada}, {ada, bola}} {
+		big := ask(bola, "5930", 60000000)
+		order[0].must(200, "POST", big, yes)
+		if s := status(big); s != "open" {
+			t.Fatalf("%d: approved by one owner: %s", i, s)
+		}
+		if st, e := order[0].do("POST", big, yes); st < 400 {
+			t.Fatalf("%d: one owner approved twice: %d %v", i, st, e)
+		}
+		order[1].must(200, "POST", big, yes)
+		if s := status(big); s != "approved" {
+			t.Fatalf("%d: approved by both owners: %s", i, s)
+		}
+	}
+	// A third owner: who asked is not one of the two.
+	chidi := addMember(t, w, ada, "chidi", "owner")
+	big := ask(bola, "5930", 60000000)
+	if st, e := bola.do("POST", big, yes); st != 403 {
+		t.Fatalf("who asked is one of the two with a third owner: %d %v", st, e)
+	}
+	ada.must(200, "POST", big, yes)
+	chidi.must(200, "POST", big, yes)
+	if s := status(big); s != "approved" {
+		t.Fatalf("two of three owners: %s", s)
 	}
 }
 
@@ -467,9 +569,10 @@ func TestReceiveMoneySweeps(t *testing.T) {
 	ctx := context.Background()
 	owner := w.tenant(t, "Ada Obi Stores", "ada@obi.test")
 	owner.must(201, "POST", "/v1/settings/receive-money", map[string]any{"business_email": "ada@obi.test", "bvn": "22212345678"})
+	setPIN(t, w, owner, "4829")
 	weekly := map[string]any{"mode": "weekly", "day": "friday", "time": "17:00", "keep_kobo": 2000000}
 	owner.must(409, "PUT", "/v1/settings/receive-money/sweep", weekly)
-	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456789"})
+	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(map[string]any{"bank_code": "058", "account_number": "0123456789"}, "4829"))
 	for _, bad := range []map[string]any{{"mode": "daily"}, {"mode": "weekly", "day": "friday"}, {"mode": "above", "above_kobo": 5000}} {
 		owner.must(400, "PUT", "/v1/settings/receive-money/sweep", bad)
 	}
@@ -509,7 +612,7 @@ func TestReceiveMoneySweeps(t *testing.T) {
 		t.Errorf("hourly: %q", cron)
 	}
 	// A new bank account goes into the sweep in the same change.
-	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", map[string]any{"bank_code": "058", "account_number": "0123456780"})
+	owner.must(200, "PUT", "/v1/settings/receive-money/withdrawals", withPIN(map[string]any{"bank_code": "058", "account_number": "0123456780"}, "4829"))
 	if def, _ := deployed(); !strings.Contains(def, `"0123456780"`) || strings.Contains(def, `"0123456789"`) {
 		t.Errorf("the sweep kept the old account: %s", def)
 	}

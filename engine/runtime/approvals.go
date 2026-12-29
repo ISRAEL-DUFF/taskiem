@@ -219,15 +219,20 @@ func (s *Store) vote(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v 
 	if forbidSelf {
 		var startedBy, createdBy, publishedBy *string
 		var gitMakers []string
-		var makerUnknown bool
+		var makerUnknown, kept bool
 		// Makers are the people behind them: a run started, a version
 		// written or published with an API key is its owner's; a version
-		// Git deployed is the commits' authors' and the pusher's.
+		// Git deployed is the commits' authors' and the pusher's. One
+		// Taskiem keeps from a setting (kept: where withdrawals go) has no
+		// maker but who asks: the setting's owner saw nothing of this run.
 		if err := tx.QueryRow(ctx, `SELECT taskiem_actor_human(r.started_by), taskiem_actor_human(wv.created_by), taskiem_actor_human(wv.published_by::text),
-				wv.makers::text[], wv.maker_unknown FROM runs r
+				wv.makers::text[], wv.maker_unknown, wv.kept FROM runs r
 			JOIN workflow_versions wv ON wv.workflow_id = r.workflow_id AND wv.version = r.version WHERE r.id = $1`, ref.ID).
-			Scan(&startedBy, &createdBy, &publishedBy, &gitMakers, &makerUnknown); err != nil {
+			Scan(&startedBy, &createdBy, &publishedBy, &gitMakers, &makerUnknown, &kept); err != nil {
 			return err
+		}
+		if kept {
+			createdBy, publishedBy = nil, nil
 		}
 		makers := []*string{startedBy, createdBy, publishedBy}
 		for i := range gitMakers {
@@ -260,6 +265,20 @@ func (s *Store) vote(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v 
 					res.SelfApproved = true
 					break
 				}
+			}
+			// An amount two owners approve, in a business with two: the one
+			// who asked is one of them, and the other must still agree.
+			if kept && distinct && a.role != nil && onBehalfOf == nil {
+				var short bool
+				if err := tx.QueryRow(ctx, `SELECT taskiem_approvers_short($1, $2, $3)`, *a.role, v.UserID, len(a.levels)).Scan(&short); err != nil {
+					return err
+				}
+				if short {
+					break
+				}
+			}
+			if kept {
+				return fmt.Errorf("you asked for this, so another owner approves it: %w", ErrNotAllowed)
 			}
 			return fmt.Errorf("the maker of a run or workflow cannot approve it, nor can someone acting for them: %w", ErrNotAllowed)
 		}

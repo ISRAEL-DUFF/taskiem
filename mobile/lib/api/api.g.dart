@@ -32166,11 +32166,18 @@ class PutReceiveMoneySweepRequest {
 }
 
 class PutReceiveMoneyWithdrawalsRequest {
-  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.twoApproversAboveKobo});
+  const PutReceiveMoneyWithdrawalsRequest({required this.accountNumber, required this.bankCode, this.bankName, this.passkey, this.pin, this.totp, this.twoApproversAboveKobo});
 
   final String accountNumber;
   final String bankCode;
   final String? bankName;
+  /// A passkey assertion for a challenge asked for receive_money.withdraw_to on
+  /// the business
+  final Map<String, dynamic>? passkey;
+  /// The owner's PIN, typed in the app's own pad
+  final String? pin;
+  /// An authenticator code, for the step-up receive_money.withdraw_to
+  final String? totp;
   /// Withdrawals of this much or more take two owners; 0 for one.
   final int? twoApproversAboveKobo;
 
@@ -32178,6 +32185,9 @@ class PutReceiveMoneyWithdrawalsRequest {
         accountNumber: j['account_number'] as String,
         bankCode: j['bank_code'] as String,
         bankName: j['bank_name'] == null ? null : j['bank_name'] as String,
+        passkey: j['passkey'] == null ? null : j['passkey'] as Map<String, dynamic>,
+        pin: j['pin'] == null ? null : j['pin'] as String,
+        totp: j['totp'] == null ? null : j['totp'] as String,
         twoApproversAboveKobo: j['two_approvers_above_kobo'] == null ? null : (j['two_approvers_above_kobo'] as num).toInt(),
       );
 
@@ -32185,6 +32195,9 @@ class PutReceiveMoneyWithdrawalsRequest {
         'account_number': accountNumber,
         'bank_code': bankCode,
         'bank_name': ?bankName,
+        'passkey': ?passkey,
+        'pin': ?pin,
+        'totp': ?totp,
         'two_approvers_above_kobo': ?twoApproversAboveKobo,
       };
 }

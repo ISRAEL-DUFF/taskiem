@@ -14248,6 +14248,34 @@
     "wa.smarto.deleted": {
       "text": "A ti yọ Smarto @{name} kúrò. Èyí ṣì wà ní ìpamọ́: {parts}.",
       "reviewed": false
+    },
+    "withdraw_to.changed.title": {
+      "text": "Owó tí ẹ bá yọ ń lọ sí àkáǹtì mìíràn báyìí",
+      "reviewed": false
+    },
+    "withdraw_to.changed.body": {
+      "text": "Owó tí ẹ bá yọ àti èyí tó ń lọ fúnra rẹ̀ láti inú wọ́lẹ́ẹ̀tì yín ń lọ sí {account}, {name} báyìí. Bí kò bá ṣe ọ̀kan nínú àwọn olówó ló ṣe èyí, yí i padà nísinsìnyí kí ẹ sì wo ẹni tó lè wọlé.",
+      "reviewed": false
+    },
+    "withdraw_to.asked.title": {
+      "text": "Àkáǹtì tuntun fún yíyọ owó ń dúró de ìfọwọ́sí",
+      "reviewed": false
+    },
+    "withdraw_to.asked.body": {
+      "text": "Ẹnìkan béèrè pé kí owó tí ẹ bá yọ àti èyí tó ń lọ fúnra rẹ̀ máa lọ sí {account}, {name}. Yóò yí padà nígbà tí ẹnìkejì bá fọwọ́ sí i. Bí kò bá ṣe ọ̀kan nínú àwọn olówó ló béèrè, ẹ má fọwọ́ sí i, kí ẹ sì wo ẹni tó lè wọlé.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.title": {
+      "text": "Ẹni tó ń fọwọ́ sí yíyọ owó ti yí padà",
+      "reviewed": false
+    },
+    "withdraw_to.owners.two": {
+      "text": "Olówó méjì ni yóò máa fọwọ́ sí yíyọ owó tó bá tó {amount} tàbí jù bẹ́ẹ̀ lọ. Bí kò bá tó bẹ́ẹ̀, olówó kan ló ń fọwọ́ sí i.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.one": {
+      "text": "Olówó kan ni yóò máa fọwọ́ sí gbogbo yíyọ owó báyìí, iye yòówù kó jẹ́. Bí kò bá ṣe ọ̀kan nínú àwọn olówó ló ṣe èyí, yí i padà.",
+      "reviewed": false
     }
   }
 }

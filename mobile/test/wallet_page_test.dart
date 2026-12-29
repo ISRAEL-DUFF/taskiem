@@ -410,11 +410,31 @@ void main() {
     t.view.physicalSize = const Size(390, 900);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
-    final auth = signIn(<String>[], owner: true, write: (req) async => http.Response(jsonEncode(_receive), 200, headers: {'content-type': 'application/json'}));
+    final sent = <Map<String, dynamic>>[];
+    http.Response said(Object body, int status) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+    final auth = signIn(
+      <String>[],
+      owner: true,
+      write: (req) async {
+        final b = jsonDecode(req.body) as Map<String, dynamic>;
+        sent.add(b);
+        return b['pin'] == '4829' ? said(_receive, 200) : said({'error': 'That PIN is not right. 4 tries left.', 'code': 'pin_wrong'}, 403);
+      },
+    );
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: WithdrawalAccountPage(auth: auth, setting: ReceiveMoney.fromJson(_receive))));
     await settle(t);
+    // All the wallet's money goes there: nothing is saved before the PIN.
     await t.tap(find.text('Save'));
     await settle(t);
+    expect(find.byType(PinPadSheet), findsOneWidget);
+    expect(sent, isEmpty);
+    await typePin(t, '1111');
+    await settle(t);
+    expect(find.textContaining('That PIN is not right'), findsOneWidget);
+    await typePin(t, '4829');
+    await settle(t);
+    expect(sent.last['pin'], '4829');
+    expect(sent.last['account_number'], isNotEmpty);
     expect(find.text('Done'), findsOneWidget);
     await t.enterText(find.descendant(of: find.byKey(const ValueKey('withdraw-two')), matching: find.byType(EditableText)), '750000');
     await settle(t);

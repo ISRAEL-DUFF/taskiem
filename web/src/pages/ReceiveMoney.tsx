@@ -550,9 +550,12 @@ function WithdrawTo({ r, onDone }: { r: ReceiveMoney; onDone: () => void }) {
     r.two_approvers_above_kobo ? String(r.two_approvers_above_kobo / 100) : "",
   );
   const act = useAction();
+  // The owner confirms it is them: all the wallet's money goes here.
+  const step = useStepUp();
   const problem = number ? accountProblem(number) : "";
   return (
     <div data-testid="withdraw-to-form">
+      {step.modal}
       <ErrorBox error={banks.error} />
       <div className="saved-fill-line">
         <SavedFill
@@ -597,7 +600,7 @@ function WithdrawTo({ r, onDone }: { r: ReceiveMoney; onDone: () => void }) {
       </Field>
       <Field
         label="Two owners approve from (₦, optional)"
-        hint="Below this, one owner approves a withdrawal. Leave it empty for one owner always."
+        hint="Below this, one owner approves a withdrawal. Leave it empty for one owner always. With only two owners, the one who asks is one of the two."
       >
         <input
           value={two}
@@ -622,13 +625,16 @@ function WithdrawTo({ r, onDone }: { r: ReceiveMoney; onDone: () => void }) {
                   "The amount for two owners is a number of naira, such as 500000.",
                 );
               const bank = list.find((b) => b.code === code);
-              await plainly(
-                put("/v1/settings/receive-money/withdrawals", {
-                  bank_code: code,
-                  bank_name: bank?.name ?? "",
-                  account_number: number,
-                  two_approvers_above_kobo: twoKobo,
-                }),
+              await step.request("where withdrawals go", (proof) =>
+                plainly(
+                  put("/v1/settings/receive-money/withdrawals", {
+                    bank_code: code,
+                    bank_name: bank?.name ?? "",
+                    account_number: number,
+                    two_approvers_above_kobo: twoKobo,
+                    ...proof,
+                  }),
+                ),
               );
               onDone();
             }, false)

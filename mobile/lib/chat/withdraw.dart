@@ -10,7 +10,8 @@
 //     withdrawProof), then what became of it: waiting for the approvers'
 //     OK, as every withdrawal does (the approval rule taskiem_withdrawals).
 //   - The withdrawal account (owners): the bank, the number, and from how
-//     much two owners approve; saved, the bank's name for it in the accent.
+//     much two owners approve; confirmed with the PIN or passkey, then
+//     saved, the bank's name for it in the accent.
 //     Withdrawals and automatic transfers only ever go to it.
 //   - Automatic transfers (owners): Off, every week on a day at a time, or
 //     whenever the wallet holds more than an amount; what to keep in the
@@ -352,48 +353,17 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
   /// Withdraw: the PIN on its own sheet (the passkey instead, from it).
   Future<void> _withdraw() async {
     setState(() => (_busy = true, _error = null));
-    var refused = '';
     try {
-      final to = _page.setting.withdrawTo!;
-      final outcome = await askPin(
+      final refused = await _confirmIt(
         context,
-        PinAsk(
-          line: 'Withdraw ${naira(_page.amountKobo)} to ${to.accountName}',
-          passkey: true,
-          submit: (digits) async {
-            try {
-              await _send(pin: digits);
-              return const PinOk();
-            } on ApiError catch (e) {
-              if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
-              refused = _wrong(e);
-              return const PinStop();
-            } on Object catch (e) {
-              refused = _wrong(e);
-              return const PinStop();
-            }
-          },
-        ),
+        _auth,
+        line: 'Withdraw ${naira(_page.amountKobo)} to ${_page.setting.withdrawTo!.accountName}',
+        operation: 'receive_money.withdraw',
+        wrong: _wrong,
+        send: ({pin, passkey}) => _send(pin: pin, passkey: passkey),
+        done: () => mounted ? setState(() => _asked = true) : null,
       );
-      if (!mounted) return;
-      switch (outcome) {
-        case PinOutcome.done:
-          setState(() => _asked = true);
-        case PinOutcome.passkey:
-          final target = _auth.me?.tenantId?.toString() ?? '';
-          final proof = await passkeyProof(_auth, 'receive_money.withdraw', target);
-          await _send(passkey: proof);
-          if (mounted) setState(() => _asked = true);
-        case PinOutcome.forgot:
-          openPinSettings(context, _auth);
-        case PinOutcome.fingerprint:
-        case PinOutcome.cancelled:
-          if (refused.isNotEmpty) setState(() => _error = refused);
-      }
-    } on PasskeyCancelled {
-      // Closed the phone's passkey sheet: nothing asked for.
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = _wrong(e));
+      if (mounted && refused != null) setState(() => _error = refused);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -470,6 +440,61 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
   }
 }
 
+/// A withdrawal, or where withdrawals go, confirmed: the PIN on its own
+/// sheet, or the passkey instead from it, given to [send]. [done] once it
+/// went through; else what went wrong, or null when it was closed.
+Future<String?> _confirmIt(
+  BuildContext context,
+  Auth auth, {
+  required String line,
+  required String operation,
+  required String Function(Object) wrong,
+  required Future<void> Function({String? pin, Map<String, dynamic>? passkey}) send,
+  required void Function() done,
+}) async {
+  String? refused;
+  try {
+    final outcome = await askPin(
+      context,
+      PinAsk(
+        line: line,
+        passkey: true,
+        submit: (digits) async {
+          try {
+            await send(pin: digits);
+            return const PinOk();
+          } on ApiError catch (e) {
+            if (e.body['code'] == 'pin_wrong') return PinWrong(e.message);
+            refused = wrong(e);
+            return const PinStop();
+          } on Object catch (e) {
+            refused = wrong(e);
+            return const PinStop();
+          }
+        },
+      ),
+    );
+    if (!context.mounted) return null;
+    switch (outcome) {
+      case PinOutcome.done:
+        done();
+      case PinOutcome.passkey:
+        await send(passkey: await passkeyProof(auth, operation, auth.me?.tenantId?.toString() ?? ''));
+        done();
+      case PinOutcome.forgot:
+        openPinSettings(context, auth);
+      case PinOutcome.fingerprint:
+      case PinOutcome.cancelled:
+        return refused;
+    }
+  } on PasskeyCancelled {
+    // Closed the phone's passkey sheet: nothing was done.
+  } on Object catch (e) {
+    return wrong(e);
+  }
+  return null;
+}
+
 /// The withdrawal account (owners): the bank, the number, from how much
 /// two owners approve; saved, the bank's name for it. Closes with the
 /// setting saved.
@@ -541,18 +566,35 @@ class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
     setState(() => (_bankCode = b.code, _bankName = b.name, _saved = null));
   }
 
+  /// Saved once the owner confirms with their PIN or passkey: all the
+  /// wallet's money goes here.
   Future<void> _save() async {
     setState(() => (_busy = true, _error = null));
+    final two = _two.text.trim().isEmpty ? 0 : dealKobo(_two.text);
+    ReceiveMoney? r;
     try {
-      final two = dealKobo(_two.text);
-      final r = await _page.auth.api.putReceiveMoneyWithdrawals(
-        body: PutReceiveMoneyWithdrawalsRequest(bankCode: _bankCode!, bankName: _bankName, accountNumber: _digits, twoApproversAboveKobo: _two.text.trim().isEmpty ? 0 : two),
+      final refused = await _confirmIt(
+        context,
+        _page.auth,
+        line: 'Send withdrawals to ${_bankName ?? 'your bank'} ${_masked(_digits)}',
+        operation: 'receive_money.withdraw_to',
+        wrong: errorWords,
+        send: ({pin, passkey}) async => r = await _page.auth.api.putReceiveMoneyWithdrawals(
+          body: PutReceiveMoneyWithdrawalsRequest(
+            bankCode: _bankCode!,
+            bankName: _bankName,
+            accountNumber: _digits,
+            twoApproversAboveKobo: two,
+            pin: pin,
+            passkey: passkey,
+          ),
+        ),
+        done: () {},
       );
       if (!mounted) return;
-      setState(() => _saved = r);
-      if ((r.withdrawWaiting ?? '').isEmpty) showTkToast(context, 'Saved: withdrawals go to ${r.withdrawTo?.accountName ?? 'this account'}');
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = errorWords(e));
+      final saved = r;
+      setState(() => (_error = refused, _saved = saved));
+      if (saved != null && (saved.withdrawWaiting ?? '').isEmpty) showTkToast(context, 'Saved: withdrawals go to ${saved.withdrawTo?.accountName ?? 'this account'}');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -572,7 +614,7 @@ class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
       onBack: () => Navigator.of(context).pop(saved),
       foot: saved != null
           ? TkCta(label: 'Done', onTap: () => Navigator.of(context).pop(saved))
-          : TkCta(label: _busy ? 'Checking with the bank…' : 'Save', onTap: _busy || !ready ? null : _save),
+          : TkCta(label: _busy ? 'Saving…' : 'Save', onTap: _busy || !ready ? null : _save),
       children: [
         if ((waiting ?? '').isNotEmpty) Semantics(liveRegion: true, child: _said(waiting!, look.orangeInk)),
         TkFormGroup(

@@ -14543,6 +14543,34 @@
     "wa.smarto.deleted": {
       "text": "The Smarto @{name} don comot. Dem still dey saved: {parts}.",
       "reviewed": false
+    },
+    "withdraw_to.changed.title": {
+      "text": "Withdrawal money dey go another account now",
+      "reviewed": false
+    },
+    "withdraw_to.changed.body": {
+      "text": "Withdrawals and automatic transfers from your wallet go now dey enter {account}, {name}. If no be any of una owners do am, change am back now and check who fit sign in.",
+      "reviewed": false
+    },
+    "withdraw_to.asked.title": {
+      "text": "New account for withdrawals dey wait for approval",
+      "reviewed": false
+    },
+    "withdraw_to.asked.body": {
+      "text": "Person ask make withdrawals and automatic transfers dey enter {account}, {name}. E go change when second person approve am. If no be any of una owners ask, no approve am, and check who fit sign in.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.title": {
+      "text": "Who dey approve withdrawals don change",
+      "reviewed": false
+    },
+    "withdraw_to.owners.two": {
+      "text": "Two owners go now approve any withdrawal wey reach {amount}. If e no reach, one owner go approve am.",
+      "reviewed": false
+    },
+    "withdraw_to.owners.one": {
+      "text": "One owner go now approve every withdrawal, no matter how much. If no be any of una owners do am, change am back.",
+      "reviewed": false
     }
   }
 }
