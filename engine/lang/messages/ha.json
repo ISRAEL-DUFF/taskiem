@@ -5210,6 +5210,10 @@
       "text": "Ba a canza komai ba.",
       "reviewed": false
     },
+    "wa.shop.left_order": {
+      "text": "An bar odar {ref} yadda take.",
+      "reviewed": false
+    },
     "wa.shop.no_address": {
       "text": "Ba a sami adireshin da babu kowa ba don {name}. Zaɓi ɗaya a ƙarƙashin Storefront a manhajar yanar gizo.",
       "reviewed": false
@@ -13649,6 +13653,10 @@
     },
     "wa.finish.not_out_needs_taking": {
       "text": "Odar {ref} ba ta fita ba tukuna. Ba mai kai kaya: *order {ref} to Musa*. Ko ka kai da kanka: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_accepting": {
+      "text": "Ba a karɓi odar {ref} ba tukuna. Karɓe ta tukuna: *accept order {ref}*",
       "reviewed": false
     },
     "wa.finish.not_out_rider_asked": {

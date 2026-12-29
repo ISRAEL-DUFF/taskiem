@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -72,6 +73,9 @@ type chatShop struct {
 	Size *sizeAsk `json:"size,omitempty"`
 	// Nonce is the row write's idempotency key.
 	Nonce string `json:"nonce,omitempty"`
+	// Ask is the question waiting for yes, said again when what is sent
+	// answers something else.
+	Ask string `json:"ask,omitempty"`
 	// StockChat is a stock change being confirmed (whatsapp_stock.go).
 	StockChat *stockChat `json:"stock_chat,omitempty"`
 	// Fronts (chat_fronts.go): the front a change is to, by id and name,
@@ -310,12 +314,32 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 			}
 			return c.say(ctx, s, c.t("wa.shop.left"))
 		}
-		return c.say(ctx, s, c.t("wa.shop.confirm_reminder"), shopButtons(c, sh.Action)...)
+		if sh.Reference != "" && saysOrderCommand(cmd) {
+			// Another order's command while one waits for yes: that one is
+			// left as it was, so a yes after is never read as its answer.
+			if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+				return err
+			}
+			c.note = c.t("wa.shop.left_order", "ref", sh.Reference)
+			return s.waCommand(ctx, c)
+		}
+		ask := c.t("wa.shop.confirm_reminder")
+		if sh.Ask != "" {
+			ask = sh.Ask + "\n\n" + ask
+		}
+		return c.say(ctx, s, ask, shopButtons(c, sh.Action)...)
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.not_understood")+" "+s.waHelp(c))
+}
+
+// saysOrderCommand reports whether cmd is a command to an order by its
+// reference.
+func saysOrderCommand(cmd string) bool {
+	return slices.ContainsFunc([]*regexp.Regexp{orderCmd, orderStepCmd, orderGotCmd, orderPaidCmd, orderCashUndoCmd, orderRefund, orderRefunded},
+		func(re *regexp.Regexp) bool { return re.MatchString(cmd) })
 }
 
 func shopButtons(c *chat, action string) []whatsapp.Button {
@@ -330,7 +354,7 @@ func shopButtons(c *chat, action string) []whatsapp.Button {
 
 // shopAsk keeps a change in the session and asks for yes.
 func (s *Server) shopAsk(ctx context.Context, c *chat, sh *chatShop, text string) error {
-	sh.Nonce = uuid.NewString()
+	sh.Nonce, sh.Ask = uuid.NewString(), text
 	if err := s.saveSession(ctx, c, stateConfirming, chatData{Shop: sh}, waPendingTTL); err != nil {
 		return err
 	}
@@ -1463,8 +1487,12 @@ func (s *Server) waShopOrders(ctx context.Context, c *chat) error {
 func (s *Server) shopListOrders(ctx context.Context, c *chat, front *uuid.UUID, frontName string, names map[uuid.UUID]string) error {
 	var list []storefront.Order
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-		var err error
-		list, err = s.Orders.ListOrdersOn(ctx, tx, c.tenant.ID, front, "open", "", shopOrdersShown)
+		// One limited to places is shown their places' orders (phase 7).
+		mine, err := myPlacesTx(ctx, tx, c.p)
+		if err != nil {
+			return err
+		}
+		list, err = s.Orders.ListOrdersOn(ctx, tx, c.tenant.ID, front, mine, "open", "", shopOrdersShown)
 		return err
 	}); err != nil {
 		return err
@@ -1979,7 +2007,13 @@ func (s *Server) shopReady(ctx context.Context, c *chat, ref string) error {
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		// The queue's stage moves with it (busy day): ready, as the
 		// Orders tab's Mark ready does. Already ready or further on,
-		// or someone else on it, it stays where it is.
+		// or someone else on it, it stays where it is; so too where the
+		// business does not use Ready.
+		if set, err := orderqueue.SettingsTx(ctx, tx, c.tenant.ID); err != nil {
+			return err
+		} else if o.Fulfilment == "pickup" && !slices.Contains(set.Used(), orderqueue.Ready) {
+			return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.order_ready", ref, map[string]any{"queued": out["queued"]})
+		}
 		if _, err := orderqueue.MoveTx(ctx, tx, c.tenant.ID, ref, orderqueue.Ready, c.p.UserID, false); err != nil &&
 			!errors.Is(err, orderqueue.ErrMove) && !errors.Is(err, orderqueue.ErrClosed) && !errors.Is(err, orderqueue.ErrNotYours) {
 			return err

@@ -5209,6 +5209,10 @@
       "text": "Ọ dịghị ihe agbanwere.",
       "reviewed": false
     },
+    "wa.shop.left_order": {
+      "text": "Ahapụrụ ọda {ref} otú ọ dị.",
+      "reviewed": false
+    },
     "wa.shop.no_address": {
       "text": "Ahụghị adreesị efu maka {name}. Họrọ otu n'okpuru Storefront na ngwa weebụ.",
       "reviewed": false
@@ -13649,6 +13653,10 @@
     },
     "wa.finish.not_out_needs_taking": {
       "text": "Ọda {ref} apụbeghị. Nye ya onye na-ebu ibu: *order {ref} to Musa*. Ma ọ bụ buru ya n'onwe gị: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_accepting": {
+      "text": "Anabatabeghị ọda {ref}. Buru ụzọ nabata ya: *accept order {ref}*",
       "reviewed": false
     },
     "wa.finish.not_out_rider_asked": {

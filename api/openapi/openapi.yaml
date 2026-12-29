@@ -22871,7 +22871,7 @@ paths:
       tags:
       - Storefront
       summary: One action on many orders
-      description: 'Takes action on up to 500 orders, each as the one-order action takes it (an order''s approval answered, a linked order''s step), each in its own transaction: the customer told, a payment link sent, stock taken and approval cards closed as when the order is handled alone. accept and decline answer orders to accept; take and let_go are I''m on it; working, working2, ready and on_the_way move accepted orders on (ready tells the customer); deliver_self puts an order for delivery on the way with the business itself, no rider (the customer is told; not while a rider was asked or has it), used or not the On the way stage; done marks them delivered or collected, an order for delivery only once a rider picked it up or the business took it out ("Give it to a rider first, or say you will deliver it yourself."). moved lists the orders taken; not_moved each other with why, in a sentence ("Ada is on it.", "It is already ready."). Sent again with the same key it answers what it answered and moves nothing again; 409 while the first is still running.'
+      description: 'Takes action on up to 500 orders, each as the one-order action takes it (an order''s approval answered, a linked order''s step), each in its own transaction: the customer told, a payment link sent, stock taken and approval cards closed as when the order is handled alone. accept and decline answer orders to accept; take and let_go are I''m on it; working, working2, ready and on_the_way move accepted orders on (ready tells the customer); tell_ready tells the customer of an order to collect that it is ready, where the business does not use the Ready stage or the order shows in it already; deliver_self puts an order for delivery on the way with the business itself, no rider (the customer is told; not while a rider was asked or has it), used or not the On the way stage; done marks them delivered or collected, an order for delivery only once a rider picked it up or the business took it out ("Give it to a rider first, or say you will deliver it yourself."). moved lists the orders taken; not_moved each other with why, in a sentence ("Ada is on it.", "It is already ready."). Sent again with the same key it answers what it answered and moves nothing again; 409 while the first is still running.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -22890,7 +22890,7 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [accept, decline, take, let_go, working, working2, ready, on_the_way, deliver_self, done]
+                  enum: [accept, decline, take, let_go, working, working2, ready, tell_ready, on_the_way, deliver_self, done]
                 references:
                   type: array
                   minItems: 1
@@ -81590,7 +81590,7 @@ components:
           type: string
         next:
           type: string
-          description: The stage a swipe moves it to
+          description: 'The stage a swipe moves it to; deliver_self and tell_ready are actions of POST /v1/orders/batch (tell_ready: an order to collect whose customer was not told it is ready)'
         next_name:
           type: string
         who:
@@ -82156,6 +82156,14 @@ components:
         accepted_by_itself:
           type: boolean
           description: Its place accepts every order, and accepted it so
+        refund_due_kobo:
+          type: integer
+          format: int64
+          description: What is owed back to the customer (what they paid, less what was given back already), while the status is refund_due
+        ready_told_at:
+          type: string
+          format: date-time
+          description: When the customer was told it is ready to collect
         customer:
           type: object
           properties:

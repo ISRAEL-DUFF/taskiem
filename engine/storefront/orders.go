@@ -253,6 +253,10 @@ type Order struct {
 	// PartRefundedKobo is what was given back (or is owed back) for items
 	// taken off the order once paid (RemoveItem, "We're out for today").
 	PartRefundedKobo int64 `json:"part_refunded_kobo,omitempty"`
+	// RefundDueKobo is what is owed back to the customer, while it is.
+	RefundDueKobo int64 `json:"refund_due_kobo,omitempty"`
+	// ReadyToldAt is when the customer was told it is ready to collect.
+	ReadyToldAt *time.Time `json:"ready_told_at,omitempty"`
 	// OnIt is who is on it now, filled by the order's own page.
 	OnIt        any `json:"taken,omitempty"`
 	subject     string
@@ -282,7 +286,7 @@ const orderCols = `id, reference, kind, status, customer, subject_id, basket, to
 	  ELSE 'other' END, storefront_orders.person_id, storefront_orders.paid_in_shares, COALESCE(storefront_orders.source, ''),
 	storefront_orders.discount_kobo, COALESCE(storefront_orders.discount_code, ''), storefront_orders.commitment_kobo,
 	storefront_orders.stage, storefront_orders.place_id, storefront_orders.taken_by, storefront_orders.taken_at, storefront_orders.taken_active_at,
-	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo`
+	storefront_orders.accepted_by_itself, storefront_orders.part_refunded_kobo, storefront_orders.ready_told_at`
 
 func scanOrder(r pgx.Row) (Order, error) {
 	var x Order
@@ -291,7 +295,7 @@ func scanOrder(r pgx.Row) (Order, error) {
 		&x.paymentRef, &x.PaidAt, &x.RunID, &x.Note, &x.DecidedBy, &x.DecidedAt, &x.ExpiresAt, &x.CreatedAt, &x.storefront,
 		&x.ServiceID, &x.ServiceName, &x.StartsAt, &x.EndsAt, &x.Version, &x.DepositKobo, &change, &x.Zone, &x.DeliveryKobo, &x.action, &x.FrontID,
 		&x.ExtraKobo, &x.PaidKobo, &x.PayToKobo, &x.PayStepKobo, &x.PaySeq, &x.ReturnedAt, &x.Instalments, &x.Waitlist, &x.PaidBy, &x.PersonID, &x.PaidInShares, &x.Source, &x.DiscountKobo, &x.DiscountCode, &x.CommitmentKobo,
-		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo)
+		&x.Stage, &x.PlaceID, &x.TakenBy, &x.TakenAt, &x.TakenActiveAt, &x.AcceptedByItself, &x.PartRefundedKobo, &x.ReadyToldAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Order{}, ErrNoOrder
 	}
@@ -306,6 +310,9 @@ func scanOrder(r pgx.Row) (Order, error) {
 	}
 	if x.Basket == nil {
 		x.Basket = []Line{}
+	}
+	if x.Status == "refund_due" {
+		x.RefundDueKobo = x.RefundKobo()
 	}
 	return x, nil
 }
@@ -336,7 +343,7 @@ func (o *Orders) GetOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 // ListOrders reads the newest orders, with the customer opened. Status
 // "open" is every order still needing the owner; kind narrows to one form.
 func (o *Orders) ListOrders(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit int) ([]Order, error) {
-	return o.ListOrdersOn(ctx, tx, tenant, nil, status, kind, limit)
+	return o.ListOrdersOn(ctx, tx, tenant, nil, nil, status, kind, limit)
 }
 
 // ListOrdersPage is ListOrders (every status, every kind) from offset on,
@@ -413,12 +420,16 @@ func (o *Orders) OrdersBetween(ctx context.Context, tx pgx.Tx, tenant uuid.UUID,
 
 // ListOrdersOn is ListOrders for one front's submissions (fronts F3; nil
 // for every front's).
-func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, front *uuid.UUID, status, kind string, limit int) ([]Order, error) {
+func (o *Orders) ListOrdersOn(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, front *uuid.UUID, places []uuid.UUID, status, kind string, limit int) ([]Order, error) {
 	q := `SELECT ` + orderCols + ` FROM storefront_orders WHERE tenant_id = $1`
 	args := []any{tenant}
 	if front != nil {
 		args = append(args, *front)
 		q += fmt.Sprintf(` AND front_id = $%d`, len(args))
+	}
+	if places != nil {
+		args = append(args, places)
+		q += fmt.Sprintf(` AND (place_id IS NULL OR place_id = ANY ($%d))`, len(args))
 	}
 	if kind != "" {
 		args = append(args, kind)

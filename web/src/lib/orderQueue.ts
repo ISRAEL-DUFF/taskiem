@@ -82,7 +82,7 @@ export interface OrdersToday {
   to_make?: boolean;
 }
 
-export type BatchAction = "accept" | "decline" | "take" | "let_go" | "working" | "working2" | "ready" | "on_the_way" | "deliver_self" | "done";
+export type BatchAction = "accept" | "decline" | "take" | "let_go" | "working" | "working2" | "ready" | "tell_ready" | "on_the_way" | "deliver_self" | "done";
 
 export interface BatchResult {
   action: string;
@@ -218,6 +218,9 @@ export function stageActions(stage: Stage, rows: QueueRow[], tabs: QueueTab[]): 
   const n = rows.length;
   const self = rows.filter((r) => r.next === "deliver_self").map((r) => r.reference);
   const done = rows.filter(canFinish).map((r) => r.reference);
+  // To collect, and the customer not told yet.
+  const tell = rows.filter((r) => r.next === "tell_ready").map((r) => r.reference);
+  const telling: StageAction[] = tell.length > 0 ? [{ action: "tell_ready", label: tell.length === 1 ? "Tell them it's ready" : `Tell ${tell.length} it's ready`, references: tell }] : [];
   const nameOf = (s: string, fallback: string) => tabs.find((t) => t.stage === s)?.name ?? fallback;
   switch (stage) {
     case "to_accept":
@@ -228,12 +231,13 @@ export function stageActions(stage: Stage, rows: QueueRow[], tabs: QueueTab[]): 
     case "working":
     case "working2": {
       // An order to take out ourselves is its own button.
-      const moves = rows.filter((r) => r.next && r.next !== "deliver_self");
+      const moves = rows.filter((r) => r.next && r.next !== "deliver_self" && r.next !== "tell_ready");
       const next = moves[0]?.next;
       const out: StageAction[] = [{ action: "take", label: `Take ${n}`, references: refs }];
       if (next && next !== "done")
         out.push({ action: next as BatchAction, label: `Mark ${nameOf(next, moves[0]?.next_name ?? next).toLowerCase()}`, references: moves.map((r) => r.reference), kind: "primary" });
       if (self.length > 0) out.push({ action: "deliver_self", label: `I'll deliver ${self.length}`, references: self, ...(next && next !== "done" ? {} : { kind: "primary" as const }) });
+      out.push(...telling.map((a) => (out.some((x) => x.kind === "primary") ? a : { ...a, kind: "primary" as const })));
       return out;
     }
     case "ready": {
@@ -241,6 +245,7 @@ export function stageActions(stage: Stage, rows: QueueRow[], tabs: QueueTab[]): 
       const onWay = rows.filter((r) => r.next === "on_the_way").map((r) => r.reference);
       if (onWay.length > 0) out.push({ action: "on_the_way", label: nameOf("on_the_way", "On the way"), references: onWay });
       if (self.length > 0) out.push({ action: "deliver_self", label: `I'll deliver ${self.length}`, references: self });
+      out.push(...telling);
       if (done.length > 0) out.push({ action: "done", label: "Delivered", references: done });
       const main = out[out.length - 1];
       if (main) main.kind = "primary";
@@ -285,6 +290,8 @@ function doneWords(action: string, n: number, moveName?: string): string {
       return `Delivered ${n}`;
     case "deliver_self":
       return `You're delivering ${n}`;
+    case "tell_ready":
+      return n === 1 ? "The customer is told it's ready" : `${n} customers are told`;
     default:
       return `Moved ${n} to ${(moveName ?? action).toLowerCase()}`;
   }

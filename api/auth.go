@@ -188,6 +188,13 @@ func (p *Principal) mayDecide(role *string) bool {
 	return role != nil && slices.Contains(p.businessRoles(), *role)
 }
 
+// mayDecideStep is mayDecide for one approval: those who work the orders
+// decide the shop's own order steps too, whatever role they name
+// (orderVoteRoles, which their vote is cast with).
+func (s *Server) mayDecideStep(ctx context.Context, p *Principal, run uuid.UUID, step string, role *string) bool {
+	return p.mayDecide(role) || len(s.orderVoteRoles(ctx, p, run, step)) > len(p.Roles)
+}
+
 // mayDecideAny reports whether the principal may decide some approvals.
 func (p *Principal) mayDecideAny() bool {
 	// Working the orders decides the shop's own order steps (orderVoteRoles).

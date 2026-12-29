@@ -13,6 +13,7 @@ import 'package:taskiem/api/api.g.dart' show Me;
 import 'package:taskiem/app/links.dart';
 import 'package:taskiem/chat/bookings_page.dart' show orderStatus;
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/order_pickers.dart' show refundKoboOf;
 import 'package:taskiem/chat/trade_orders_page.dart' show TradeOrdersPage;
 import 'package:taskiem/chat/storefront_orders_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone, Tone;
@@ -545,6 +546,16 @@ void main() {
     await settle(t);
     expect(r.sent.single, 'POST /v1/storefront/orders/OR-5K2Q/release {}');
     await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('a refund due says what was paid, not the order’s total', (t) async {
+    await serve(
+      t,
+      (c) => StorefrontOrderPage(auth: c.auth, reference: 'OR-5K2Q', now: () => _now),
+      order: _order(status: 'refund_due', more: {'paid_by': 'transfer', 'total_kobo': 1050000, 'refund_due_kobo': 300000}),
+    );
+    expect(find.text('The customer is owed ₦3,000 back.'), findsOneWidget);
+    expect(refundKoboOf({'total_kobo': 1050000, 'refund_due_kobo': 300000}), 300000);
   });
 
   testWidgets('a refund due by transfer: marked refunded after yes', (t) async {

@@ -266,7 +266,7 @@ func (s *Server) notifyApprovalsOn(ctx context.Context, tenant uuid.UUID, channe
 			p, _ = s.principalOf(ctx, tenant, t.user)
 			allowed[t.user] = p
 		}
-		if p == nil || !p.mayDecide(t.role) {
+		if p == nil || !p.mayDecide(t.role) && !(t.orderStep && t.role != nil && p.Can(PermOrders)) {
 			// In the bell, one who may not decide it is set aside once, so
 			// the same candidates do not fill every look (and crowd out
 			// those after them).
@@ -386,6 +386,9 @@ func (s *Server) waQueueApproval(ctx context.Context, tenant uuid.UUID, t approv
 				return err
 			}
 			title, body, link, err := s.finishNotice(ctx, tx, tenant, t)
+			if err == nil && title == "" && t.orderStep {
+				title, body, link, err = s.newOrderNotice(ctx, tx, tenant, t)
+			}
 			if err != nil {
 				return err
 			}
@@ -510,7 +513,7 @@ func (s *Server) waSendApprovalItem(ctx context.Context, it whatsapp.OutboxItem)
 	}); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if p, _ := s.principalOf(ctx, it.Tenant, it.User); p == nil || !p.mayDecide(role) {
+	if p, _ := s.principalOf(ctx, it.Tenant, it.User); p == nil || !s.mayDecideStep(ctx, p, *it.Run, *it.Step, role) {
 		return fmt.Errorf("%w: the person no longer decides approvals", whatsapp.ErrNothingToSend)
 	}
 	_, addr, err := s.chatAddrOf(ctx, it.Channel, it.Tenant, it.User)
@@ -756,13 +759,21 @@ func (s *Server) waResendApprovals(ctx context.Context, c *chat) error {
 	}
 	var targets []approvalTarget
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, a.level FROM approvals a WHERE a.status = 'open'
-			AND ($3 OR a.role = ANY ($1))
-			AND (a.role IS NULL OR a.role = ANY ($1) OR 'owner' = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
+		// Those who work the orders decide the shop's order steps too, at
+		// the places they work.
+		mine, err := myPlacesTx(ctx, tx, c.p)
+		if err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT a.run_id, a.step_id, a.level FROM approvals a JOIN runs r ON r.id = a.run_id WHERE a.status = 'open'
+			AND (($3 OR a.role = ANY ($1))
+			  AND (a.role IS NULL OR a.role = ANY ($1) OR 'owner' = ANY ($1) OR EXISTS (SELECT 1 FROM delegations g WHERE g.to_user = $2 AND a.role = ANY (g.roles)
 			    AND g.revoked_at IS NULL AND g.starts_at <= now() AND g.ends_at > now()
 			    AND EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = g.from_user AND m.role IN (a.role, 'owner'))))
+			  OR $4 AND a.role IS NOT NULL AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
+			AND ($5::uuid[] IS NULL OR NOT EXISTS (SELECT 1 FROM storefront_orders o WHERE o.run_id = a.run_id AND o.place_id IS NOT NULL AND NOT o.place_id = ANY ($5)))
 			AND NOT EXISTS (SELECT 1 FROM approval_decisions d WHERE d.run_id = a.run_id AND d.step_id = a.step_id AND d.level = a.level AND d.user_id = $2)
-			ORDER BY a.requested_at LIMIT 3`, c.p.Roles, c.p.UserID, c.p.Can(PermApprovalDecide))
+			ORDER BY a.requested_at LIMIT 3`, c.p.Roles, c.p.UserID, c.p.Can(PermApprovalDecide), c.p.Can(PermOrders), mine)
 		if err != nil {
 			return err
 		}
@@ -933,7 +944,7 @@ func (s *Server) waDecide(ctx context.Context, c *chat, tok string) error {
 		return say(c.t("wa.approval.already", "status", c.t("approval.status."+status)))
 	case level != row.claims.Level:
 		return say(c.t("wa.approval.next_level"))
-	case !p.mayDecide(role):
+	case !s.mayDecideStep(ctx, p, row.claims.Run, row.claims.Step, role):
 		return say(c.t("wa.approval.denied", "org", tenant.Name))
 	}
 	return s.waVote(ctx, c, tenant, p, row.claims, "", "button")

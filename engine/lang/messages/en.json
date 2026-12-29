@@ -6014,6 +6014,11 @@
       "reviewed": true,
       "context": "No to a storefront change"
     },
+    "wa.shop.left_order": {
+      "text": "Order {ref} is left as it was.",
+      "reviewed": true,
+      "context": "Another order command came while one waited for yes: that one was not done"
+    },
     "wa.shop.no_address": {
       "text": "No free address was found for {name}. Choose one under Storefront in the web app.",
       "reviewed": true,
@@ -15548,6 +15553,11 @@
       "text": "Order {ref} has not gone out yet. Give it to a rider: *order {ref} to Musa*. Or take it out yourself: *order {ref} on the way*",
       "reviewed": true,
       "context": "order <ref> delivered, refused: nobody took it out yet"
+    },
+    "wa.finish.not_out_needs_accepting": {
+      "text": "Order {ref} is not accepted yet. Accept it first: *accept order {ref}*",
+      "reviewed": true,
+      "context": "order <ref> delivered, refused: nobody accepted it yet"
     },
     "wa.finish.not_out_rider_asked": {
       "text": "{rider} has been asked to take order {ref} and has not accepted yet. To take it back: *release {ref}*",

@@ -5210,6 +5210,10 @@
       "text": "Kò sí ohun tí a yí padà.",
       "reviewed": false
     },
+    "wa.shop.left_order": {
+      "text": "A fi ìbéèrè {ref} sílẹ̀ bí ó ṣe wà.",
+      "reviewed": false
+    },
     "wa.shop.no_address": {
       "text": "A kò rí àdírẹ́sì tó ṣófo fún {name}. Yan ọ̀kan lábẹ́ Storefront nínú ètò wẹ́ẹ̀bù.",
       "reviewed": false
@@ -13650,6 +13654,10 @@
     },
     "wa.finish.not_out_needs_taking": {
       "text": "Ìbéèrè {ref} kò tíì jáde. Fún ọlọ́kadà: *order {ref} to Musa*. Tàbí gbé e lọ fúnra rẹ: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_accepting": {
+      "text": "A kò tíì gba ìbéèrè {ref}. Kọ́kọ́ gbà á: *accept order {ref}*",
       "reviewed": false
     },
     "wa.finish.not_out_rider_asked": {

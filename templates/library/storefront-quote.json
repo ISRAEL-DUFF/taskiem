@@ -148,7 +148,7 @@
         "config": {
           "event": "storefront.quote",
           "correlation": "=trigger.body.reference",
-          "timeout": "336h"
+          "timeout": "2160h"
         }
       },
       {
@@ -288,7 +288,7 @@
       }
     ],
     "settings": {
-      "timeout": "4800h"
+      "timeout": "8760h"
     }
   }
 }

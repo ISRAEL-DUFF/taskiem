@@ -22,6 +22,7 @@ import {
   paymentChoices,
   priceChangeLine,
   paymentSummary,
+  refundDue,
   refundLine,
   relativeAge,
   ridersCarry,
@@ -469,6 +470,11 @@ describe("an order as the list reads it", () => {
     expect(priceChangeLine(null)).toBe("");
   });
 
+  it("owes back what was paid, not the order's total", () => {
+    expect(refundDue({ refund_due_kobo: 300000, total_kobo: 1050000 })).toBe(300000);
+    expect(refundDue({ refund_due_kobo: 0, total_kobo: 1050000 })).toBe(0);
+    expect(refundDue({ deposit_kobo: 500000, total_kobo: 1050000 })).toBe(500000);
+  });
   it("says what to refund", () => {
     expect(refundLine(450000)).toBe(
       "₦4,500 is due back to the customer. Refund it here through Paystack, or refund it yourself in Paystack.",

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -164,17 +163,13 @@ func (s *Server) listStorefrontOrders(w http.ResponseWriter, r *http.Request) {
 			}
 			front = &id
 		}
-		list, err = s.Orders.ListOrdersOn(r.Context(), tx, principalFrom(r.Context()).TenantID, front, r.URL.Query().Get("status"), r.URL.Query().Get("kind"), limit)
+		// One limited to places lists their places' orders (phase 7).
+		mine, err := myPlacesTx(r.Context(), tx, principalFrom(r.Context()))
 		if err != nil {
 			return err
 		}
-		// One limited to places lists their places' orders (phase 7).
-		mine, err := myPlacesTx(r.Context(), tx, principalFrom(r.Context()))
-		if err != nil || mine == nil {
-			return err
-		}
-		list = slices.DeleteFunc(list, func(o storefront.Order) bool { return o.PlaceID != uuid.Nil && !slices.Contains(mine, o.PlaceID) })
-		return nil
+		list, err = s.Orders.ListOrdersOn(r.Context(), tx, principalFrom(r.Context()).TenantID, front, mine, r.URL.Query().Get("status"), r.URL.Query().Get("kind"), limit)
+		return err
 	}); err != nil {
 		s.fail(w, r, err)
 		return

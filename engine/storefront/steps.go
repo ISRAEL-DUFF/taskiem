@@ -77,7 +77,18 @@ func (o *Orders) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, st
 	if key == "" {
 		key = "step:" + step + ":" + reference
 	}
-	return o.NotifyCustomer(ctx, tenant, reference, text, subject, key)
+	out, err := o.NotifyCustomer(ctx, tenant, reference, text, subject, key)
+	if step == StepReady {
+		// Kept whether or not it could be sent: the business has said it
+		// is ready, and is not asked to say so again.
+		if merr := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE storefront_orders SET ready_told_at = now() WHERE tenant_id = $1 AND reference = $2 AND ready_told_at IS NULL`, tenant, reference)
+			return err
+		}); merr != nil && err == nil {
+			return out, merr
+		}
+	}
+	return out, err
 }
 
 // NotifySay tells reference's customer one of the catalogue's messages

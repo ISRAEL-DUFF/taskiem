@@ -35,6 +35,7 @@ import 'approve.dart' show ApproveSheet;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords, unmatchedPath;
 import 'bookings_page.dart' show addDays;
 import 'money_page.dart' show MoneyPage, hourWords, lagosDate;
+import 'order_pickers.dart' show refundKoboOf;
 import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersPage;
 import 'pages_page.dart' show pinnedPageRows;
 import 'team_pages.dart' show StaffPage, TasksPage;
@@ -982,7 +983,7 @@ class _TodayTabState extends State<_Today> with Polling {
                 return TkListRow(
                   title: '${refund ? 'Refund' : 'Order'} from $who',
                   sub: '#${o['reference']} · ${shortWhen(_str(o['created_at']), now)}',
-                  amountKobo: _int(o['total_kobo']),
+                  amountKobo: refund ? refundKoboOf(o) : _int(o['total_kobo']),
                   icon: refund ? 'b-refund' : 'b-box',
                   square: refund ? look.orange : look.teal,
                   onTap: () => _go(StorefrontOrderPage(auth: _auth, reference: _str(o['reference']), now: _tab.now, backLabel: 'Back to Today')),

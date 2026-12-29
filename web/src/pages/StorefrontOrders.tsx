@@ -39,6 +39,7 @@ import {
   orderWhat,
   paymentSummary,
   priceChangeLine,
+  refundDue,
   refundLine,
   relativeAge,
   telLink,
@@ -347,7 +348,7 @@ export function StorefrontOrders() {
                   {o.note && <span className="sub">{o.note}</span>}
                   {o.status === "refund_due" && (
                     <span className="sf-refund-line">
-                      {refundLine(o.total_kobo, o.paid_by)}
+                      {refundLine(refundDue(o), o.paid_by)}
                     </span>
                   )}
                 </>
@@ -486,7 +487,7 @@ export function StorefrontOrder() {
             )}
           {o.status === "refund_due" && (
             <div className="sf-refund-note" role="status">
-              {refundLine(o.deposit_kobo ?? o.total_kobo, o.paid_by)}
+              {refundLine(refundDue(o), o.paid_by)}
               {o.note && <div className="hint">{o.note}</div>}
               <div className="toolbar">
                 {(!o.paid_by || o.paid_by === "card") && (
@@ -495,7 +496,7 @@ export function StorefrontOrder() {
                     disabled={refund.busy}
                     onClick={() =>
                       confirm(
-                        `Refund ${formatPrice(o.deposit_kobo ?? o.total_kobo)} to the customer now? It comes from your Paystack balance.`,
+                        `Refund ${formatPrice(refundDue(o))} to the customer now? It comes from your Paystack balance.`,
                       ) &&
                       void refund.run(
                         async () => (
@@ -532,7 +533,7 @@ export function StorefrontOrder() {
                   disabled={refund.busy}
                   onClick={() =>
                     confirm(
-                      `Mark ${o.reference} refunded? Only once you have sent ${formatPrice(o.deposit_kobo ?? o.total_kobo)} back to the customer. They will be told.`,
+                      `Mark ${o.reference} refunded? Only once you have sent ${formatPrice(refundDue(o))} back to the customer. They will be told.`,
                     ) &&
                     void refund.run(
                       async () => (
@@ -555,7 +556,7 @@ export function StorefrontOrder() {
                   title={`Pay back ${o.reference}`}
                   actionId="pay.account"
                   fields={PAY_FIELDS.account}
-                  initial={{ amount: nairaTyped(o.deposit_kobo ?? o.total_kobo), for: "a refund" }}
+                  initial={{ amount: nairaTyped(refundDue(o)), for: "a refund" }}
                   orderReference={o.reference}
                   from="tools"
                   lead={

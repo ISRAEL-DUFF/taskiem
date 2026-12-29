@@ -228,6 +228,14 @@ steps. Requests kept from before become the card when the chat is read.
 In WhatsApp and Telegram the same step is a message saying what it needs,
 with a button for what can be done there.
 
+A customer who collects is **told their order is ready, once**, whatever
+stages the business uses. `ready_told_at` on the order keeps that they
+were. Where Ready is not used, or the order shows in it with nobody having
+pressed anything (Preparing not used), the queue's next step for it is
+`tell_ready` ("Tell them it's ready"), before `done`. Everyone who works
+the orders hears of a new one and may answer it from a chat app, at the
+places they work. An order nobody accepted cannot be finished on any road.
+
 ### Notifications
 
 Each person chooses, per business (`GET`/`PUT /v1/order-notices`,

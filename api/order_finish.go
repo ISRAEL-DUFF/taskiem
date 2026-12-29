@@ -82,7 +82,7 @@ func (s *Server) mayFinish(ctx context.Context, tenant, run uuid.UUID, step, dec
 // nameRiderTx gives a NotOutError the rider's name.
 func (s *Server) nameRiderTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, err error) error {
 	var no *storefront.NotOutError
-	if !errors.As(err, &no) || no.Why == storefront.NeedsTaking || no.Rider != "" || !s.Dispatch.Ready() {
+	if !errors.As(err, &no) || no.Why == storefront.NeedsTaking || no.Why == storefront.NeedsAccepting || no.Rider != "" || !s.Dispatch.Ready() {
 		return err
 	}
 	if d, derr := s.Dispatch.HeldTx(ctx, tx, tenant, order); derr == nil {
@@ -229,11 +229,15 @@ const (
 	nextGiveRider   = "give_rider"
 	nextDeliverSelf = "deliver_self"
 	nextReady       = "ready"
-	nextCollected   = "collected"
-	nextDelivered   = "delivered"
-	alsoAddRider    = "add_rider"
-	alsoGiveOther   = "give_other"
-	alsoPayFee      = "pay_fee"
+	// nextTellReady is the Orders tab's, for an order to collect whose
+	// customer was not told, where no move to Ready would tell them: the
+	// business does not use Ready, or the order is shown in it already.
+	nextTellReady = "tell_ready"
+	nextCollected = "collected"
+	nextDelivered = "delivered"
+	alsoAddRider  = "add_rider"
+	alsoGiveOther = "give_other"
+	alsoPayFee    = "pay_fee"
 	// alsoForRider: marking it delivered for the rider who has it.
 	alsoForRider = "delivered_for_rider"
 )
@@ -257,7 +261,9 @@ func wantsOf(o storefront.Order, d *dispatch.Delivery, riders, manages bool, set
 	if !storefront.TakenOut(o) {
 		switch {
 		case !open:
-		case o.Stage != orderqueue.Ready && slices.Contains(set.Used(), orderqueue.Ready):
+		case o.Stage != orderqueue.Ready && o.ReadyToldAt == nil:
+			// Told by the business even where Ready is not a stage it uses:
+			// accepting the order promised the customer so.
 			w.next = nextReady
 		default:
 			w.next = nextCollected
@@ -388,6 +394,22 @@ func (s *Server) finishNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return o.Reference + " " + is + " and is for delivery", "Say when you take it out.", link, nil
 	}
 	return o.Reference + " " + is + " and is to be collected", "Say when it is ready.", link, nil
+}
+
+// newOrderNotice is the bell's line for an order waiting to be accepted:
+// which it is and what it comes to, opening the order. "" for any other
+// approval.
+func (s *Server) newOrderNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, t approvalTarget) (title, body, link string, err error) {
+	var ref string
+	var total int64
+	err = tx.QueryRow(ctx, `SELECT reference, total_kobo FROM storefront_orders WHERE tenant_id = $1 AND run_id = $2 AND status = 'received'`, tenant, t.run).Scan(&ref, &total)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", "", nil
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	return "New order " + ref + " · " + storefront.FormatNaira(total), "Open it to accept or decline.", "/storefront/orders/" + ref, nil
 }
 
 // finishMessage is what a chat app is sent when an order comes to be

@@ -162,6 +162,14 @@ describe("the selection bar", () => {
       ["Take 1", undefined],
       ["I'll deliver 1", "primary"],
     ]);
+    // To collect, and the customer not told: told first, not Delivered.
+    const untold = row("E", { stage: "ready", fulfilment: "pickup", next: "tell_ready", next_name: "Ready to collect" });
+    expect(stageActions("ready", [untold], TABS)).toEqual([{ action: "tell_ready", label: "Tell them it's ready", references: ["E"], kind: "primary" }]);
+    expect(stageActions("working", [{ ...untold, stage: "working" }, row("F", { stage: "working", next: "tell_ready" })], TABS).map((a) => [a.action, a.label, a.kind])).toEqual([
+      ["take", "Take 2", undefined],
+      ["tell_ready", "Tell 2 it's ready", "primary"],
+    ]);
+    expect(batchNotice({ action: "tell_ready", moved: ["E"], not_moved: [] })).toBe("The customer is told it's ready");
     // One to take out: never Delivered before somebody has it.
     expect(stageActions("ready", [row("C", { stage: "ready", fulfilment: "delivery", next: "deliver_self" })], TABS)).toEqual([
       { action: "deliver_self", label: "I'll deliver 1", references: ["C"], kind: "primary" },

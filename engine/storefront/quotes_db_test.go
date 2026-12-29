@@ -88,6 +88,18 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 		t.Fatalf("what it asks: %q %q", details, by)
 	}
 
+	// Nobody priced it in the time its run waits: the run fails. The price
+	// then goes on with a run that continues it.
+	was := *o.RunID
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE timers SET fire_at = now() - interval '1 minute' WHERE run_id = $1`, was); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Drain(t)
+	var ended string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT status FROM runs WHERE id = $1`, was).Scan(&ended); err != nil || ended != "failed" {
+		t.Fatalf("the wait ended: %s %v", ended, err)
+	}
+
 	// Priced once: ₦45,000, half to accept, for the action's seven days.
 	if _, err := w.orders.Quote(ctx, w.env.Tenant, ref, 50, "user:ada"); !errors.Is(err, storefront.ErrInvalid) {
 		t.Fatalf("below ₦1: %v", err)
@@ -109,6 +121,12 @@ func TestQuoteRequestedPricedAcceptedPaid(t *testing.T) {
 		var why string
 		_ = w.env.DB.Admin.QueryRow(ctx, `SELECT string_agg(type || ' ' || COALESCE(step_id, '') || ' ' || left(COALESCE(payload::text, ''), 300), E'\n' ORDER BY seq) FROM run_events WHERE run_id = $1`, *o.RunID).Scan(&why)
 		t.Fatalf("the run told of the price: %d %v\n%s", signals, err, why)
+	}
+
+	var quoted, received int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE step_id = 'tell_quote'), count(*) FILTER (WHERE step_id = 'tell_received' AND payload->>'replayed_from' IS NULL)
+		FROM run_events WHERE run_id = $1 AND type = 'StepCompleted'`, *o.RunID).Scan(&quoted, &received); err != nil || quoted != 1 || received != 0 || *o.RunID == was || len(told.msgs) != 1 {
+		t.Fatalf("the customer sent the quote %d, told again it arrived %d, the owner told %d, the run %s after %s: %v", quoted, received, len(told.msgs), *o.RunID, was, err)
 	}
 
 	// Accepted on the status page: the deposit is asked at once.

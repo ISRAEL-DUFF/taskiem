@@ -5357,6 +5357,10 @@
       "text": "Nothing change.",
       "reviewed": false
     },
+    "wa.shop.left_order": {
+      "text": "Order {ref} dey as e dey before.",
+      "reviewed": false
+    },
     "wa.shop.no_address": {
       "text": "We no see free address for {name}. Choose one under Storefront for di web app.",
       "reviewed": false
@@ -13920,6 +13924,10 @@
     },
     "wa.finish.not_out_needs_taking": {
       "text": "Order {ref} never comot yet. Give am to rider: *order {ref} to Musa*. Or carry am go yourself: *order {ref} on the way*",
+      "reviewed": false
+    },
+    "wa.finish.not_out_needs_accepting": {
+      "text": "Dem never accept order {ref} yet. First accept am: *accept order {ref}*",
       "reviewed": false
     },
     "wa.finish.not_out_rider_asked": {

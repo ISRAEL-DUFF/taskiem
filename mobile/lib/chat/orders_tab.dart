@@ -171,6 +171,7 @@ String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved,
     'let_go' => ('Let go of $moved', 'None let go'),
     'done' => ('Delivered $moved', 'None delivered'),
     'deliver_self' => ('You’re delivering $moved', 'None taken out'),
+    'tell_ready' => (moved == 1 ? 'The customer is told it’s ready' : '$moved customers are told', 'None told'),
     _ => ('Moved $moved${to.isEmpty ? '' : ' to $to'}', 'None moved'),
   };
   final head = moved == 0 ? none : done;
@@ -655,6 +656,11 @@ class _OrdersTabState extends State<_Orders> with Polling {
       await _single(next, r, said: 'You have ${_str(r['reference'])}. The customer is told it’s on the way', undo: stage);
       return;
     }
+    // To collect, and the customer not told yet: a message is not taken back.
+    if (next == 'tell_ready') {
+      await _single(next, r, said: 'The customer is told ${_str(r['reference'])} is ready');
+      return;
+    }
     await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: next == 'done' ? null : stage);
   }
 
@@ -720,7 +726,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
         ('open', 'Open', 'b-box', false),
         if (open) mine ? ('let_go', 'Let go', 'b-hand', false) : ('take', 'I’m on it', 'b-hand', false),
         if (stage == 'to_accept') ...[('accept', 'Accept', 'b-check', false), ('decline', 'Decline', 'b-x', true)],
-        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', next == 'deliver_self' ? 'I’ll deliver it myself' : 'Move to $nextName', next == 'deliver_self' ? 'b-truck' : 'b-arrow', false),
+        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', switch (next) { 'deliver_self' => 'I’ll deliver it myself', 'tell_ready' => 'Tell them it’s ready', _ => 'Move to $nextName' }, next == 'deliver_self' ? 'b-truck' : 'b-arrow', false),
         // Delivered only once it is out, with a rider or the business.
         if (open && canFinish(r)) ('done', r['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered', 'b-truck', false),
         // Handed to another of the person's places (phase 7).
@@ -740,7 +746,16 @@ class _OrdersTabState extends State<_Orders> with Polling {
       case 'decline':
         await _decline([r]);
       case 'move':
-        await _single(next, r, said: next == 'deliver_self' ? 'You have $ref. The customer is told it’s on the way' : 'Moved to $nextName', undo: stage);
+        await _single(
+          next,
+          r,
+          said: switch (next) {
+            'deliver_self' => 'You have $ref. The customer is told it’s on the way',
+            'tell_ready' => 'The customer is told $ref is ready',
+            _ => 'Moved to $nextName',
+          },
+          undo: next == 'tell_ready' ? null : stage,
+        );
       case 'done':
         await _single('done', r, said: 'Delivered $ref');
       case 'place':
@@ -947,6 +962,8 @@ class _OrdersTabState extends State<_Orders> with Polling {
         ? 'Accept'
         : next == 'deliver_self'
         ? 'I’ll deliver it'
+        : next == 'tell_ready'
+        ? 'Tell them it’s ready'
         : open && next.isNotEmpty
         ? 'Move to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}'
         : null;
@@ -1050,7 +1067,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
     final total = picked.fold<int>(0, (s, r) => s + _int(r['total_kobo']));
     // The next stage of those that have one; an order to take out ourselves
     // is its own button.
-    final moves = [for (final r in picked) if (!const {'', 'deliver_self'}.contains(_str(r['next']))) r];
+    final moves = [for (final r in picked) if (!const {'', 'deliver_self', 'tell_ready'}.contains(_str(r['next']))) r];
     final next = moves.isEmpty ? '' : _str(moves.first['next']);
     final nextName = moves.isEmpty ? '' : (_str(moves.first['next_name']).isEmpty ? _stageName(next) : _str(moves.first['next_name']));
     // Ready: each to what it needs. Out with the business, or delivered;
@@ -1059,6 +1076,14 @@ class _OrdersTabState extends State<_Orders> with Polling {
     final onWay = to((r) => r['next'] == 'on_the_way');
     final self = to((r) => r['next'] == 'deliver_self');
     final done = to(canFinish);
+    // To collect, and the customer not told yet.
+    final tell = to((r) => r['next'] == 'tell_ready');
+    ({String label, String said, bool primary, VoidCallback go}) telling(bool primary) => (
+      label: tell.length == 1 ? 'Tell them it’s ready' : 'Tell ${tell.length} it’s ready',
+      said: tell.length == 1 ? 'Tell the customer it’s ready' : 'Tell ${tell.length} customers it’s ready',
+      primary: primary,
+      go: () => unawaited(_batch('tell_ready', tell)),
+    );
     final acts = <({String label, String said, bool primary, VoidCallback go})>[
       if (_stage == 'to_accept') ...[
         (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(picked))),
@@ -1068,6 +1093,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
         (label: 'Take $n', said: 'Take $n', primary: false, go: () => unawaited(_batch('take', refs))),
         if (self.isNotEmpty) (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: next.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
         if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark ${moves.length} $nextName', primary: true, go: () => unawaited(_batch(next, to((r) => moves.contains(r)), to: nextName))),
+        if (tell.isNotEmpty) telling(next.isEmpty && self.isEmpty),
       ],
       if (_stage == 'ready') ...[
         if (onWay.isNotEmpty)
@@ -1079,6 +1105,7 @@ class _OrdersTabState extends State<_Orders> with Polling {
           ),
         if (self.isNotEmpty)
           (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: done.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
+        if (tell.isNotEmpty) telling(done.isEmpty),
         if (done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),
       ],
       if (_stage == 'on_the_way' && done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),

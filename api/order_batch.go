@@ -221,6 +221,10 @@ func (s *Server) orderQueue(w http.ResponseWriter, r *http.Request) {
 			if n := set.Next(x.Stage, o.Fulfilment == "pickup"); n != "" {
 				x.Next, x.NextName = n, set.Name(n)
 			}
+			if x.Next == orderqueue.Done && o.Kind != "trade" && o.Fulfilment == "pickup" && o.Stage != orderqueue.Ready && o.ReadyToldAt == nil {
+				// Collected only once its customer was told to come.
+				x.Next, x.NextName = nextTellReady, "Ready to collect"
+			}
 			if storefront.TakenOut(o.Order) && x.Next != "" {
 				// Delivered only once somebody took it out: a rider's taps
 				// move it, else the business says it is taking it.
@@ -324,7 +328,7 @@ func slicesContains(list []string, v string) bool {
 var orderBatchActions = map[string]bool{
 	"accept": true, "decline": true, "take": true, "let_go": true,
 	orderqueue.Working: true, orderqueue.Working2: true, orderqueue.Ready: true, orderqueue.OnTheWay: true, "done": true,
-	nextDeliverSelf: true,
+	nextDeliverSelf: true, nextTellReady: true,
 }
 
 // maxOrderBatch is the most orders one batch takes.
@@ -360,7 +364,7 @@ func (s *Server) orderBatch(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case !orderBatchActions[in.Action]:
-		s.fail(w, r, fmt.Errorf("%w: action is accept, decline, take, let_go, working, working2, ready, on_the_way, deliver_self or done", errBadRequest))
+		s.fail(w, r, fmt.Errorf("%w: action is accept, decline, take, let_go, working, working2, ready, tell_ready, on_the_way, deliver_self or done", errBadRequest))
 		return
 	case len(in.References) == 0 || len(in.References) > maxOrderBatch:
 		s.fail(w, r, fmt.Errorf("%w: 1 to %d orders at a time", errBadRequest, maxOrderBatch))
@@ -565,6 +569,27 @@ func (s *Server) batchOne(r *http.Request, p *Principal, ref, action, note strin
 			s.tellMoved(ctx, p.TenantID, ref, orderqueue.OnTheWay)
 		}
 		return why
+	}
+	// To collect, and its customer not told yet, where Ready is not used or
+	// the order shows in it already: told, the stage moved only to Ready
+	// itself.
+	if collect := o.kind != "trade" && o.fulfilment == "pickup"; action == nextTellReady || action == orderqueue.Ready && collect && !slicesContains(set.Used(), action) {
+		if !collect {
+			return "It is not for pickup."
+		}
+		if o.stage == orderqueue.ToAccept || o.stage == orderqueue.Awaiting {
+			return "Accept it first."
+		}
+		if slicesContains(set.Used(), orderqueue.Ready) && o.stage != orderqueue.Ready {
+			if why := s.batchTx(r, func(tx pgx.Tx) error {
+				_, err := orderqueue.MoveTx(ctx, tx, p.TenantID, ref, orderqueue.Ready, p.UserID, false)
+				return err
+			}); why != "" {
+				return why
+			}
+		}
+		s.tellMoved(ctx, p.TenantID, ref, orderqueue.Ready)
+		return ""
 	}
 	// A move a person makes: working, its second step, ready, on the way.
 	if !slicesContains(set.Used(), action) {

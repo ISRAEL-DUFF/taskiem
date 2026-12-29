@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/runtime"
 )
 
 // Quotes (docs/spec/fronts.md §6, F7): a request for a price. The owner
@@ -72,9 +73,19 @@ func (o *Orders) Quote(ctx context.Context, tenant uuid.UUID, reference string, 
 	if err != nil {
 		return ord, err
 	}
+	waits := o.resumeQuote(ctx, tenant, &ord)
 	pay := ord.PriceChange.TotalKobo
 	if ord.PriceChange.DepositKobo > 0 {
 		pay = ord.PriceChange.DepositKobo
+	}
+	if !waits && o.Messages != nil {
+		// Nothing is waiting for the price (no workflow, or one that ended
+		// and cannot go on): the customer is sent it from here.
+		if _, err := o.NotifySay(ctx, tenant, reference, "quote_sent", "quote:"+reference, "reference", reference,
+			"total", FormatNaira(ord.PriceChange.TotalKobo), "now", FormatNaira(pay), "until", Day(until)); err != nil {
+			return ord, err
+		}
+		return ord, nil
 	}
 	if o.Signal != nil {
 		if _, _, err := o.Signal(ctx, tenant, "prod", QuoteSignal, reference, "quote:"+reference,
@@ -84,6 +95,50 @@ func (o *Orders) Quote(ctx context.Context, tenant uuid.UUID, reference string, 
 		}
 	}
 	return ord, nil
+}
+
+// resumeQuote makes sure a run waits for the price: the request's own, or,
+// where that failed (nobody priced it in the time it waits), one that goes
+// on from where it stopped, with what it did kept (runtime.Fork), so the
+// customer is sent the quote, and later asked for the balance, as ever.
+// False when none does.
+func (o *Orders) resumeQuote(ctx context.Context, tenant uuid.UUID, ord *Order) bool {
+	if ord.RunID == nil {
+		return false
+	}
+	var status, env string
+	var wf uuid.UUID
+	var version int
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT status, environment, workflow_id, version FROM runs WHERE id = $1`, *ord.RunID).Scan(&status, &env, &wf, &version)
+	}); err != nil {
+		o.log().Warn("storefront: reading a quote's run", "reference", ord.Reference, "err", err)
+		return false
+	}
+	switch status {
+	case "completed", "cancelled":
+		return false
+	case "failed":
+	default:
+		return true
+	}
+	if o.Start == nil {
+		return false
+	}
+	st, err := o.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: version, Environment: env, StartedBy: "storefront:" + ord.Reference,
+		TriggerID: "storefront/quote-resume", DedupKey: ord.RunID.String(), Fork: &runtime.Fork{Parent: *ord.RunID}})
+	if err != nil {
+		o.log().Warn("storefront: resuming a quote's run", "reference", ord.Reference, "err", err)
+		return false
+	}
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `UPDATE storefront_orders SET run_id = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, st.Ref.ID)
+		return err
+	}); err != nil {
+		o.log().Warn("storefront: a quote's resumed run", "reference", ord.Reference, "err", err)
+	}
+	ord.RunID = &st.Ref.ID
+	return true
 }
 
 // QuoteRequests are the quotes waiting for a price, oldest first.

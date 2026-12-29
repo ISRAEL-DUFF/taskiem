@@ -1105,7 +1105,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
     final booking = kind == 'booking';
     final st = orderStatus(status);
     final starts = _str(o['starts_at']);
-    final refundKobo = _int(o['deposit_kobo']) > 0 ? _int(o['deposit_kobo']) : _int(o['total_kobo']);
+    final refundKobo = o['refund_due_kobo'] != null ? _int(o['refund_due_kobo']) : _int(o['deposit_kobo']) > 0 ? _int(o['deposit_kobo']) : _int(o['total_kobo']);
     final paidBy = o['paid_by'] as String?;
     final card = paidBy == null || paidBy.isEmpty || paidBy == 'card';
     final delivery = o['fulfilment'] == 'delivery';

@@ -171,6 +171,9 @@ export interface Order {
   version?: number;
   /** What a booking pays online when that is a deposit. */
   deposit_kobo?: number;
+  /** What is owed back to the customer, while the status is refund_due:
+   * what they paid, less what was given back already. */
+  refund_due_kobo?: number;
   price_change?: PriceChange | null;
 }
 
@@ -696,6 +699,9 @@ export function paymentSummary(
 }
 
 /** The line a refund_due order carries. */
+/** What is owed back on an order whose refund is due. */
+export const refundDue = (o: Pick<Order, "refund_due_kobo" | "deposit_kobo" | "total_kobo">) => o.refund_due_kobo ?? o.deposit_kobo ?? o.total_kobo;
+
 export const refundLine = (totalKobo: number, paidBy?: Order["paid_by"]) =>
   paidBy && paidBy !== "card"
     ? `${formatPrice(totalKobo)} is due back to the customer. They paid by bank transfer, so send it back from your bank, then mark it refunded.`

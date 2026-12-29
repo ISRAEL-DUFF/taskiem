@@ -79,7 +79,10 @@ Map<String, dynamic> _row(
 
 /// The stand-in server: the queue in its stages, the day, and what is sent.
 class _Server {
-  _Server({this.toAccept = true, this.places = false});
+  _Server({this.toAccept = true, this.places = false, this.untold = false});
+
+  /// Ready two is to be collected and its customer was not told.
+  final bool untold;
 
   /// Two places (phase 7): today lists them, AK-2 at Lekki.
   final bool places;
@@ -128,7 +131,7 @@ class _Server {
     ],
     'ready': [
       _row('RD-1', 'Ready one', stage: 'ready', next: 'on_the_way', nextName: 'On the way', fulfilment: 'delivery'),
-      _row('RD-2', 'Ready two', stage: 'ready', next: 'done', nextName: 'Done'),
+      _row('RD-2', 'Ready two', stage: 'ready', next: untold ? 'tell_ready' : 'done', nextName: untold ? 'Ready to collect' : 'Done'),
       _row('RD-3', 'Ready three', stage: 'ready', next: 'deliver_self', nextName: 'I’ll deliver it', fulfilment: 'delivery'),
     ],
     'on_the_way': [_row('OW-1', 'Out one', stage: 'on_the_way', next: 'done', nextName: 'Done', fulfilment: 'delivery')],
@@ -255,6 +258,8 @@ void main() {
     expect(batchWords('accept', 3, const []), 'Accepted 3');
     expect(batchWords('accept', 2, [{'reference': 'AK-2', 'why': 'Cas is on it.'}]), 'Accepted 2. 1 not: Cas is on it.');
     expect(batchWords('take', 0, [{'why': 'Ada is on it'}, {'why': 'x'}]), 'None taken. 2 not: Ada is on it.');
+    expect(batchWords('tell_ready', 1, const []), 'The customer is told it’s ready');
+    expect(batchWords('tell_ready', 2, const []), '2 customers are told');
     expect(batchWords('ready', 3, const [], to: 'Ready'), 'Moved 3 to Ready');
     expect(waitedWords('2026-11-12T11:20:00Z', now), '40 min');
     expect(waitedWords('2026-11-10T11:00:00Z', now), '2 days');
@@ -568,6 +573,30 @@ void main() {
     await tap(t, find.text('Collected'));
     expect(s.batches.last, containsPair('action', 'done'));
     expect(find.text('Undo'), findsNothing);
+  });
+
+  testWidgets('to collect, the customer not told: a swipe right tells them, no Undo; so do its actions and the bar', (t) async {
+    final s = _Server(untold: true);
+    await show(t, auth(s));
+    await tap(t, find.bySemanticsLabel('Ready 2'));
+    await t.drag(find.text('Ready two'), const Offset(200, 0));
+    await settle(t);
+    expect(s.batches.last, containsPair('action', 'tell_ready'));
+    expect(s.batches.last['references'], ['RD-2']);
+    expect(find.text('The customer is told RD-2 is ready'), findsOneWidget);
+    expect(find.text('Undo'), findsNothing);
+    await t.drag(find.text('Ready two'), const Offset(-200, 0));
+    await settle(t);
+    expect(find.text('Collected'), findsNothing);
+    final n = s.batches.length;
+    await tap(t, find.text('Tell them it’s ready'));
+    expect(s.batches.length, n + 1);
+    expect(s.batches.last, containsPair('action', 'tell_ready'));
+    await t.longPress(find.text('Ready two'));
+    await settle(t);
+    await tap(t, find.text('Tell them it’s ready'));
+    expect(s.batches.length, n + 2);
+    expect(s.batches.last['references'], ['RD-2']);
   });
 
   testWidgets('Take 10 takes the first ten nobody is on; selected in Ready, On the way only for deliveries', (t) async {

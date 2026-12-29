@@ -54,7 +54,7 @@ String customerOf(Map<String, dynamic> o) {
 String _first(String name) => name.contains('•') || name == 'A customer' ? 'the customer' : name.split(' ').first;
 
 /// The money due back: a booking's deposit, else the order's total.
-int refundKoboOf(Map<String, dynamic> o) => _int(o['deposit_kobo']) > 0 ? _int(o['deposit_kobo']) : _int(o['total_kobo']);
+int refundKoboOf(Map<String, dynamic> o) => o['refund_due_kobo'] != null ? _int(o['refund_due_kobo']) : _int(o['deposit_kobo']) > 0 ? _int(o['deposit_kobo']) : _int(o['total_kobo']);
 
 /// Paid by card (through Paystack): refunded here. Else by transfer:
 /// sent back from the bank, then marked.

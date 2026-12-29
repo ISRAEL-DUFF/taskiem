@@ -522,7 +522,7 @@ func (s *Server) waFlowPin(ctx context.Context, row flowRow, req whatsapp.FlowRe
 			return err
 		})
 	}
-	if perr != nil || !p.mayDecide(role) {
+	if perr != nil || !s.mayDecideStep(ctx, p, *row.run, *row.step, role) {
 		const m = "You cannot decide approvals in this organisation any more."
 		return finish("refused", m, m)
 	}
