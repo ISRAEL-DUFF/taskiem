@@ -47,6 +47,14 @@ func TestStepUpIsBoundToItsOperation(t *testing.T) {
 			t.Errorf("options %v: %d %v", body, st, out)
 		}
 	}
+	// Everything a 403 asks a passkey for has a challenge to ask for (the
+	// withdrawals, the invoice account and tools that move money had none).
+	for _, op := range []string{
+		"approval.decide", "account.reauth", "key.rotate", "pii.erase", "money.pay", "money.pay.approve", "money.pay.batch", "payroll.reveal",
+		"rider.bank", "staff.account", "receive_money.withdraw", "receive_money.withdraw_to", "invoice.bank_account", "tool.start",
+	} {
+		options(t, ada, op, "x")
+	}
 	vote := func(run string, decision string, ch []byte) (int, map[string]any) {
 		return ada.do("POST", "/v1/approvals/"+run+"/ok", map[string]any{"decision": decision, "passkey": key.Assert(ch).JSON()})
 	}

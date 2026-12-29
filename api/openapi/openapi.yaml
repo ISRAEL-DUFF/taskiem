@@ -69766,11 +69766,16 @@ components:
           - money.pay.batch
           - staff.account
           - payroll.reveal
+          - receive_money.withdraw
+          - receive_money.withdraw_to
+          - invoice.bank_account
+          - tool.start
         target:
           type: string
           maxLength: 200
           description: 'What the passkey confirms: `{run}/{step}/{decision}` for an approval, the action (`passkey.add`,
-            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`.'
+            `totp.setup`, `password.change`) for `account.reauth`, the rider''s id for `rider.bank`, the subject id for `pii.erase`, `payment:{id}` for `money.pay`,
+            the business''s id for a withdrawal, where withdrawals go and the account invoices are paid into, `tool:{command}` for `tool.start`.'
       additionalProperties: false
     PasskeyLoginRequest:
       type: object

@@ -276,6 +276,7 @@ test("a leak is assigned and closed as recovered", async ({ page }) => {
   await expect(closed.getByTestId("closed-how")).toContainText("Recovered ₦20,000, closed by you");
   await expect(closed).toContainText("The customer paid it back.");
   await expect(closed).toContainText("Recovered");
-  await expect(closed.getByRole("button")).toHaveCount(0);
+  // Closed a moment ago, it can still be opened again, and nothing else.
+  await expect(closed.getByRole("button")).toHaveText(["Undo: open it again"]);
   await axeBoth(page, "/money/leaks?status=closed");
 });

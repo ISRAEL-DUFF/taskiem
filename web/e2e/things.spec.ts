@@ -396,8 +396,8 @@ test("spending by label in the money overview: Bought to keep apart, out of prof
   const rows = card.getByTestId("spending-label");
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText("Machines");
-  await expect(rows.nth(0)).toContainText("₦450,000 bought to keep");
-  await expect(rows.nth(1)).toContainText("bought to sell or make with");
+  await expect(rows.nth(0)).toContainText("₦450,000Bought to keep");
+  await expect(rows.nth(1)).toContainText("Bought to sell or make with");
   await expect(rows.nth(2)).toContainText("Not labelled");
   await expect(card.getByTestId("spending-profit")).toContainText("₦127,000 profit");
   await expect(card.getByTestId("spending-profit")).toContainText("Bought to keep is left out");

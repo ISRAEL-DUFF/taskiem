@@ -527,6 +527,12 @@ func (s *Server) resetPasskeys(w http.ResponseWriter, r *http.Request) {
 //	                      password.change, whatsapp.link, whatsapp.pin
 //	key.rotate, key.byok.enable, key.byok.credentials, key.byok.disable
 //	                      <tenant id>
+//	receive_money.withdraw, receive_money.withdraw_to, invoice.bank_account
+//	                      <tenant id>
+//	tool.start            tool:<its command>
+//
+// Every operation a 403 step_up names must be here (or have options of its
+// own, as saved things do): one left out cannot be confirmed with a passkey.
 //
 // An assertion for one operation and target passes no other.
 var stepUpOps = map[string]bool{
@@ -535,7 +541,9 @@ var stepUpOps = map[string]bool{
 	riderOpBank:  true,
 	"pii.erase":  true,
 	payOpConfirm: true, payOpApprove: true, payOpBatch: true, staffOpAccount: true,
-	payrollOpReveal: true,
+	payrollOpReveal:     true,
+	withdrawingProof.op: true, withdrawToProof.op: true,
+	"invoice.bank_account": true, "tool.start": true,
 }
 
 // stepUpScope is what a step-up challenge is bound to.

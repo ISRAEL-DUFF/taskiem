@@ -83,7 +83,7 @@ async function standIn(page: Page, asked: Asked[]) {
   };
   await page.route("**/v1/money/suggestions", (r) => r.fulfill(json({ suggestions: [] })));
   await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill(json({ invoices: [] })));
-  await page.route("**/v1/money/reasons", (r) => r.fulfill(json(REASONS)));
+  await page.route(/\/v1\/money\/reasons(\?|$)/, (r) => r.fulfill(json(REASONS)));
   await page.route(/\/v1\/money\/unmatched(\?|$)/, (r) =>
     r.fulfill(
       json({
@@ -282,6 +282,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.getByRole("switch", { name: "This is our account: Access savings" }).check();
       await expect.poll(() => asked.at(-1)).toEqual({ method: "PUT", path: `/v1/money/own-accounts/${ACCOUNT2}`, body: { ours: true } });
       await page.getByRole("button", { name: "Stop: A loan: From Mama Bisi, M••• (••4445)" }).click();
+      await page.getByRole("button", { name: "Stop", exact: true }).click();
       await expect.poll(() => asked.at(-1)).toEqual({ method: "DELETE", path: `/v1/money/in-rules/${RULE}`, body: undefined });
       await page.getByRole("button", { name: "Show: Money back from a supplier" }).click();
       await expect.poll(() => asked.at(-1)).toEqual({ method: "PUT", path: "/v1/money/words", body: { words: "Money back from a supplier", hidden: false } });

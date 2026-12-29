@@ -78,7 +78,7 @@ const explanation = (over: Record<string, unknown> = {}) => ({
 async function standIn(page: Page, asked: { path: string; body: unknown }[]) {
   await page.route("**/v1/money/suggestions", (r) => r.fulfill(json({ suggestions: [] })));
   await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill(json({ invoices: [] })));
-  await page.route("**/v1/money/reasons", (r) => r.fulfill(json(REASONS)));
+  await page.route(/\/v1\/money\/reasons(\?|$)/, (r) => r.fulfill(json(REASONS)));
   await page.route(/\/v1\/money\/unmatched(\?|$)/, (r) =>
     r.fulfill(
       json({
@@ -343,7 +343,7 @@ const saleExplanation = (over: Record<string, unknown> = {}) =>
 async function leftoversStandIn(page: Page, asked: { path: string; body: unknown; key?: string }[], sale: { status: number; body: unknown }[]) {
   await page.route("**/v1/money/suggestions", (r) => r.fulfill(json({ suggestions: [] })));
   await page.route(/\/v1\/invoices(\?|$)/, (r) => r.fulfill(json({ invoices: [] })));
-  await page.route("**/v1/money/reasons", (r) => r.fulfill(json(REASONS)));
+  await page.route(/\/v1\/money\/reasons(\?|$)/, (r) => r.fulfill(json(REASONS)));
   await page.route(/\/v1\/stock$/, (r) => r.fulfill(json(STOCK)));
   await page.route(/\/v1\/money\/unmatched(\?|$)/, (r) =>
     r.fulfill(

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
 import { expect, test, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
@@ -8,7 +9,7 @@ import { axe, describe } from "./a11y";
 // Money with its balance, and withdraws to its bank under an approval.
 // iswallet is a fake on the port serve.sh points TASKIEM_ISWALLET_TEST_URL
 // at, answering only Taskiem's own (test) key.
-test.use({ bypassCSP: true }); // axe is injected into the page
+test.use({ bypassCSP: true, baseURL: "http://localhost:18080" }); // axe is injected into the page; a passkey needs a name, not an IP address
 
 const port = 12829;
 let fake: Server;
@@ -117,6 +118,12 @@ test.afterAll(
 
 const H = { "X-Taskiem-Request": "1" };
 
+function sql(text: string): string {
+  const base = process.env.TASKIEM_TEST_DATABASE_URL;
+  if (!base) throw new Error("set TASKIEM_TEST_DATABASE_URL");
+  return execFileSync("psql", [base.replace(/\/[^/?]*(\?.*)?$/, `/${process.env.E2E_DB ?? "taskiem_e2e"}$1`), "-v", "ON_ERROR_STOP=1", "-tAqc", text], { encoding: "utf8" }).trim();
+}
+
 async function signUp(page: Page) {
   const r = await page.request.post("/v1/signup", {
     headers: H,
@@ -188,11 +195,39 @@ test("a business with no payments account receives money with Taskiem and withdr
   await expect(form.getByRole("alert")).toContainText("one owner");
   await form.getByLabel("Two owners approve from (₦, optional)").fill("");
   await form.getByRole("button", { name: "Save", exact: true }).click();
+  // Where the money goes changes only with a PIN or a passkey: an owner with
+  // neither is told so, and nothing is saved.
+  const proof = page.getByRole("dialog", { name: "Confirm: where withdrawals go" });
+  await expect(proof).toContainText("changing where withdrawals go needs one");
+  await page.keyboard.press("Escape");
+  await expect(proof).toHaveCount(0);
   const to = w.getByTestId("withdraw-to");
+  await expect(to).toHaveCount(0);
+  // With a passkey, it is confirmed and saved.
+  const { user } = (await (await page.request.get("/v1/me")).json()) as { user: { id: string } };
+  sql(`UPDATE users SET email_verified_at = now() WHERE id = '${user.id}'`);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  await page.goto("/account");
+  await page.getByLabel("Name for this passkey").fill("Virtual key");
+  await page.getByLabel("Your password, to add or remove a passkey").fill("correct horse battery");
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByTestId("passkey").filter({ hasText: "Virtual key" })).toBeVisible();
+  await page.goto("/settings/payments");
+  await form.getByRole("combobox", { name: /^Your bank/ }).selectOption({ label: "GTBank" });
+  await form.getByLabel("Your account number").fill("0123456789");
+  await form.getByRole("button", { name: "Save", exact: true }).click();
+  await proof.getByRole("button", { name: "Confirm with your passkey" }).click();
   await expect(to).toContainText("ADA OBI STORES");
   await expect(to).toContainText("GTBank · 0123 456 789");
   await expect(to).toContainText("An owner approves each withdrawal.");
   await axeBoth(page, "/settings/payments (on)");
+
+  // From here the owner has no passkey again.
+  sql(`DELETE FROM webauthn_credentials WHERE user_id = '${user.id}'`);
 
   // A withdrawal waits for approval.
   const wd = w.getByTestId("withdraw");
