@@ -238,8 +238,8 @@ for (const width of [390, 360])
     await expect(page.getByTestId("action-answer")).toBeVisible();
     // Nothing found, said so.
     await page.getByTestId("action-answer").getByRole("button", { name: "Done" }).click();
-    await box.fill("zzqx");
-    await expect(page.getByText("Nothing found for “zzqx”.")).toBeVisible();
+    await box.fill("jjhf");
+    await expect(page.getByText("Nothing found for “jjhf”.")).toBeVisible();
   });
 
 test("search everywhere from the chats' head", async ({ page }) => {
