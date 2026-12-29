@@ -10,7 +10,7 @@ Status: **draft for the founder** (19 November 2026). Paste each part into Play 
 | Free or paid | Free (businesses pay for plans on the web; nothing is sold in the app) |
 | Contact email | (the support address) |
 | Website | `https://taskiem.ng` |
-| Privacy policy | `https://app.taskiem.ng/privacy` (web/src/pages/Legal.tsx). `https://taskiem.ng/privacy` forwards there only while the website is built with `SITE_APP` (website/experiment-2/README.md); on 29 December 2026 it was not, and said "Page not found" |
+| Privacy policy | `https://app.taskiem.ng/privacy` (web/src/pages/Legal.tsx); `https://taskiem.ng/privacy` forwards there |
 
 ## Main store listing
 
