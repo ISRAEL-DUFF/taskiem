@@ -55,6 +55,7 @@ func TestWhatWaitsTooLong(t *testing.T) {
 		{"unread", `INSERT INTO inbox_drops (tenant_id, kind, at) VALUES ($1, 'forms', now() - $2::interval)`, "5 days", "1 hour"},
 		{"bill_copies", `INSERT INTO link_mirrors_due (tenant_id, invoice_id, tries) VALUES ($1, gen_random_uuid(), extract(epoch FROM $2::interval)::int)`, "4 seconds", "5 seconds"},
 		{"order_copies", `INSERT INTO link_orders_due (tenant_id, kind, object_id, tries) VALUES ($1, 'stock', gen_random_uuid(), extract(epoch FROM $2::interval)::int)`, "4 seconds", "9 seconds"},
+		{"refunds", `INSERT INTO link_orders_due (tenant_id, kind, object_id, tries) VALUES ($1, 'refund', gen_random_uuid(), extract(epoch FROM $2::interval)::int)`, "4 seconds", "9 seconds"},
 		{"tables", `INSERT INTO data_table_projects (tenant_id, status, project_name, updated_at) VALUES ($1, 'enabling', 'x', now() - $2::interval)`, "2 minutes", "2 hours"},
 	} {
 		exec(t, d, x.sql, a, x.fresh)
@@ -70,7 +71,7 @@ func TestWhatWaitsTooLong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := stuckwatch.Problems(list); len(p) != 4 || slices.ContainsFunc(p, func(l string) bool { return strings.Contains(l, "data tables") }) {
+	if p := stuckwatch.Problems(list); len(p) != 5 || slices.ContainsFunc(p, func(l string) bool { return strings.Contains(l, "data tables") }) {
 		t.Errorf("alarms: %v", p)
 	}
 	// Staff's list is not the app's to read.
@@ -81,6 +82,36 @@ func TestWhatWaitsTooLong(t *testing.T) {
 	defer func() { _ = tx.Rollback(ctx) }()
 	if _, err := stuckwatch.List(ctx, tx, ""); err == nil {
 		t.Error("anyone may read whose work waits")
+	}
+}
+
+// One that fails for good keeps its alarm on: another that begins to fail on
+// a later day changes the line, so someone is told again.
+func TestAnOldOneHidesNoNewOne(t *testing.T) {
+	d := dbtest.New(t)
+	a := d.SeedTenant(t, nil).ID
+	add := func(since string) string {
+		t.Helper()
+		exec(t, d, `INSERT INTO link_orders_due (tenant_id, kind, object_id, tries, failing_since) VALUES ($1, 'stock', gen_random_uuid(), 9, $2)`, a, since)
+		list, err := stuckwatch.Counts(ctx, d.App)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := stuckwatch.Problems(list)
+		if len(p) != 1 {
+			t.Fatal(p)
+		}
+		return p[0]
+	}
+	old := add("2026-03-02T09:00:00+01:00")
+	if !strings.Contains(old, "the last since 2 March") {
+		t.Error(old)
+	}
+	if again := add("2026-03-02T21:00:00+01:00"); again != old {
+		t.Errorf("the same day says it again: %s", again)
+	}
+	if later := add("2026-03-09T00:30:00+01:00"); !strings.Contains(later, "the last since 9 March") {
+		t.Errorf("a new one is hidden: %s", later)
 	}
 }
 

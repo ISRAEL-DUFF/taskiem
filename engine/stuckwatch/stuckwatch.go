@@ -34,6 +34,7 @@ const (
 	Unread      = "unread"
 	BillCopies  = "bill_copies"
 	OrderCopies = "order_copies"
+	Refunds     = "refunds"
 	FormFiles   = "form_files"
 	Webhooks    = "webhooks"
 	Polls       = "polls"
@@ -65,6 +66,7 @@ type Kind struct {
 var Kinds = []Kind{
 	{Orders, "order not taken in", "orders not taken in", Page, true, true},
 	{Forms, "form not taken in", "forms not taken in", Page, true, true},
+	{Refunds, "refund not sent back to a linked business", "refunds not sent back to linked businesses", Ticket, true, true},
 	{Unread, "message to a business that could not be read", "messages to businesses that could not be read", Ticket, false, false},
 	{Family, "request from a family not taken in", "requests from families not taken in", Ticket, true, true},
 	{Emails, "email to a business not taken in", "emails to businesses not taken in", Ticket, true, true},
@@ -93,18 +95,19 @@ type Count struct {
 	Kind
 	N, Businesses int64
 	Oldest        *time.Time
+	Newest        *time.Time // the last that began to wait
 }
 
 // Counts are every kind, those of which nothing waits too.
 func Counts(ctx context.Context, pool *pgxpool.Pool) ([]Count, error) {
-	rows, err := pool.Query(ctx, `SELECT kind, n, businesses, oldest FROM taskiem_stuck_counts()`)
+	rows, err := pool.Query(ctx, `SELECT kind, n, businesses, oldest, newest FROM taskiem_stuck_counts()`)
 	if err != nil {
 		return nil, err
 	}
 	by := map[string]Count{}
 	var name string
 	var c Count
-	if _, err := pgx.ForEachRow(rows, []any{&name, &c.N, &c.Businesses, &c.Oldest}, func() error {
+	if _, err := pgx.ForEachRow(rows, []any{&name, &c.N, &c.Businesses, &c.Oldest, &c.Newest}, func() error {
 		by[name] = c
 		return nil
 	}); err != nil {
@@ -119,13 +122,20 @@ func Counts(ctx context.Context, pool *pgxpool.Pool) ([]Count, error) {
 	return out, nil
 }
 
+var lagos = time.FixedZone("WAT", 3600)
+
 // Problems says each kind that raises an alarm, in a line that stays the
-// same while it lasts.
+// same while nothing new waits: the day of the last one is in it, so that
+// one which fails for good does not hide those that come after it.
 func Problems(counts []Count) []string {
 	var out []string
 	for _, c := range counts {
 		if c.N > 0 && c.Alarm != None {
-			out = append(out, "stuck: "+c.More+": open Stuck work in the staff console")
+			last := ""
+			if c.Newest != nil {
+				last = ", the last since " + c.Newest.In(lagos).Format("2 January")
+			}
+			out = append(out, "stuck: "+c.More+last+": open Stuck work in the staff console")
 		}
 	}
 	return out

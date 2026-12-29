@@ -14,6 +14,7 @@ const ABOUT: Record<string, string> = {
   kept: "Forms people began and did not finish, for the business to write to them.",
   bill_copies: "Invoices that a linked business should see as bills. Tried 5 times or more, and tried again every hour.",
   order_copies: "Orders, prices and stock between two linked businesses. Tried 5 times or more, and tried again every hour.",
+  refunds: "Money a business should send back to a linked business that paid for an order. Tried 5 times or more, and tried again every hour. The buyer is without its money until then, and it is never sent twice.",
   form_files: "Files people sent with a form that has since been deleted. They should have gone within a day: keeping them breaks our privacy promise.",
   table_keys: "The key a business’s data tables use is replaced two weeks before it ends, and could not be. Its tables stop when it ends.",
   tables: "Data tables that did not finish being set up. They are tried again only when the business opens Tables, or from here.",
@@ -27,6 +28,7 @@ export const stuckAbout = (kind: string) => ABOUT[kind] ?? "";
 const WHAT: Record<string, string> = {
   orders: "an order", forms: "a form", family: "a request from a family", emails: "an email", kept: "a form not finished",
   order: "the order", mirror: "how the order stands", invoice: "its invoice", receipt: "its receipt", prices: "the price list", credit: "the credit check", start: "a workflow to start", stock: "the stock", adjust: "a short delivery",
+  unpaid: "an order never paid for, to be closed", accept: "an order to accept by itself", blocked: "the orders of one that was blocked", switch: "a change of who may pay later",
 };
 export const whatWaits = (kind: string, name: string) => (kind === "unread" || kind === "order_copies" ? (WHAT[name] ?? name) : null);
 
@@ -71,7 +73,7 @@ export function keyBadge(k: OpsPlatformKey): { text: string; tone: "ok" | "warn"
 
 const KEY_ABOUT: Record<string, string> = {
   root_key: "Every business’s connections and secrets open with it. Checked every minute.",
-  data_tables: "Makes and renews businesses’ data tables. Checked every 6 hours.",
+  data_tables: "Makes and renews businesses’ data tables. Checked every 6 hours, and every 5 minutes while it fails.",
   speech_model: "Turns voice commands and voice notes into words. Read when the server starts.",
 };
 export function keyWords(k: OpsPlatformKey): string {

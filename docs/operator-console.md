@@ -873,7 +873,7 @@ One that Meta has is changed in WhatsApp Manager. The words of the templates are
 
 ## Stuck work
 
-What Taskiem should have done by now for a business and has not: orders and forms not taken in, bills and orders not copied between businesses, files of deleted forms not deleted, webhooks that are lost, data tables, and businesses' own keys. Each has a count, how long the oldest has waited, whose it is, and the kind of what went wrong. What is in them is never shown. Everyone with platform health sees it.
+What Taskiem should have done by now for a business and has not: orders and forms not taken in, bills and orders not copied between businesses, refunds not sent back to linked businesses, files of deleted forms not deleted, webhooks that are lost, data tables, and businesses' own keys. Each has a count, how long the oldest has waited, whose it is, and the kind of what went wrong. What is in them is never shown. Everyone with platform health sees it.
 
 - What waits because of us raises an alarm by itself. What is most often the business's own, such as a connection that ended, is only shown here.
 - **It is tried again by itself.** An Engineer or an Owner can have it done now (a reason and a passkey; `ops.stuck.again` in the record, and `stuck.again` in the business's own audit log). Nothing in it is changed.
