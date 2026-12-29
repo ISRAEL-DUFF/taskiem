@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders, storefront]
 on: [web, phone, chat]
 sources: [api/chat_fronts.go, api/storefront_orders.go, api/chat_alerts.go, api/server.go, engine/storefront/quotes.go, engine/storefront/orders.go, engine/storefront/bookings.go, engine/storefront/answers.go, engine/storefront/matched.go, engine/storefront/paystack.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, web/src/pages/StorefrontOrders.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/orders.ts, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/approve.dart]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Quotes, questions and call-backs
@@ -120,7 +120,7 @@ Type `quote AD-ME57SV 45000`. You can write `350k` for ₦350,000. Write only th
 
 **What happens next:** Taskiem answers, for example, "Sent AD-ME57SV: ₦45,000, with ₦22,500 to pay on accepting. It stands until Tue 5 Jan." The customer is sent the price with a link to accept it. Their price stands for 7 days.
 
-**To undo it:** you cannot, on the web, on the phone or in chat. If the price was wrong, call the customer, ask them to press **Decline**, and ask them to send a new request.
+**To undo it:** a price cannot be changed. If it was wrong, open the quote and press **Cancel order** before the customer accepts. The customer is told you cannot take it. Call them, and ask them to send a new request.
 
 ### Read a question a customer sent
 
@@ -152,7 +152,7 @@ The card **Mark the question answered** tells you a question came in, but not wh
 
 Answer the customer first. Taskiem does not send your answer for you.
 
-Do not press **Reject** or **Decline** to clear a question. It would stay **New** in your list, with no way to close it.
+If you will not answer it, press **Reject** (on the web) or **Decline** instead. The question is closed as **Declined**. The customer gets no message, but their page says "Your question was closed" and to contact you directly.
 
 **On the web**
 
@@ -194,7 +194,7 @@ Only the owner can see the number and the best time. Showing the details is reco
 
 **In chat**
 
-The card **Mark the call made** is in your chat with Taskiem. Get the number on the web or the phone, make the call, then press **Approve** on the card and **Approve** again. Do not press **Decline** to clear it: the request would stay **New** with no way to close it.
+The card **Mark the call made** is in your chat with Taskiem. Get the number on the web or the phone, make the call, then press **Approve** on the card and **Approve** again. If you will not call, press **Decline**: the request is closed as **Declined**, and the customer's page says so.
 
 **What happens next:** the request becomes **Completed**. The customer's page says that you have called them back.
 
@@ -312,7 +312,7 @@ To the customer, by email if they gave one, or else by text message where it is 
 | They ask for a price | "We have your request AD-ME57SV. You will get a price by SMS, with a link to accept it." |
 | You send the price | "Your quote AD-ME57SV is ready: ₦45,000. Pay ₦22,500 to go ahead, by Tue 5 Jan:" and a link |
 | They accept and pay | "Thank you: AD-ME57SV is accepted and your payment is in. We will tell you when it is ready." |
-| They accept and do not pay in time | "Your quote AD-ME57SV has closed. Contact us if you still want it." |
+| They decline your price, do not accept it in 7 days, or accept and do not pay in time | "Your quote AD-ME57SV has closed. Contact us if you still want it." |
 | You say the work is ready and money is left | "AD-ME57SV is ready. Pay the balance, ₦22,500, here:" and a link |
 | They ask a question | "We have your question" with the reference, "and will reply soon." |
 | They ask for a call | "Thank you. We will call you back soon" with the reference |
@@ -322,11 +322,12 @@ To the owner:
 | When | How |
 | --- | --- |
 | A request for a price | A message headed "Quote request" and the reference, with what they need. It comes on the WhatsApp or Telegram you linked, or by email if you linked neither |
+| The customer declines your price, or does not answer in 7 days | A message that says so, in the same place |
 | A question or a call-back | "Approval waiting" under the bell, and a card in your chat with Taskiem |
 
 ## If something goes wrong
 
-### Your role "does not include managing the storefront"
+### "Your role in Ada's Kitchen does not include this"
 
 You typed `quotes` or `quote` and your role cannot send prices. Ask an owner or admin to send it.
 
@@ -346,7 +347,7 @@ The reference is wrong. Type `quotes` and copy it from there.
 
 ### I sent the wrong price
 
-Call the customer. They can press **Decline** and send a new request. **Cancel order** shows on the quote's page, but it does not work while the customer has not answered. It says "This order can't be cancelled now". Once they accept, it works.
+Open the quote and press **Cancel order**, on the web or the phone. The customer is told you cannot take it. Then call them and ask them to send a new request, so that you can send the right price.
 
 ### The customer says they never got my price
 
@@ -362,7 +363,9 @@ The customer's details are hidden. If you are the owner, press **Show customer's
 
 ### A question stays New though I dealt with it
 
-It was rejected, or nobody approved it within 3 days. It then stays **New** in the list and cannot be closed.
+It waits for the owner to answer **Mark the question answered**. Approve it if you answered, or reject it to close it.
+
+If your page took questions before 30 December 2026, one that was rejected, or left for 3 days, may stay **New** for good.
 
 ## What it does not do
 
@@ -370,7 +373,6 @@ It was rejected, or nobody approved it within 3 days. It then stays **New** in t
 - It does not show what the customer asked for on the quote's own page. Read it by typing `quotes` **before** you send the price. After that it is no longer listed there.
 - It cannot change or take back a price you sent.
 - It cannot send a price with several lines or items. You send one total.
-- It does not tell the customer when a price runs out after 7 days. Their page shows that the request was closed.
 - The phone and the web have no button to send a price. You type it.
 
 ## Questions people ask

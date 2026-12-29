@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/NotificationSettings.tsx, web/src/pages/ChatOrderDay.tsx, web/src/pages/ChatPush.tsx, web/src/lib/orderDay.ts, web/src/lib/push.ts, mobile/lib/chat/order_notices.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/screens/signed_in.dart, api/order_days.go, api/order_finish.go, api/order_refund_due.go, api/order_drafts.go, api/whatsapp_approvals.go, api/approvals.go, api/auth.go, api/bills.go, api/link_orders.go, api/chat_page_order.go, api/areas.go, engine/push/push.go, engine/alerts/alerts.go, engine/dispatch/dispatch.go, engine/access/access.go, engine/db/migrations/00446_push_everywhere.sql, engine/lang/messages/en.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Order notifications
@@ -35,7 +35,7 @@ This page also explains the card and the bar in your chat with Taskiem that coun
 - **Just for you**: your choice changes only what you get. Others in the business choose their own.
 - **Every order**: one message for each order.
 - **Summaries when busy**: one message for each order on a quiet day, and one message for many when it is busy.
-- **Only what needs me**: no message for each new order, no summaries, and no message at the end of the day.
+- **Only what needs me**: no message for each new order that someone else is told of, no summaries, and no message at the end of the day.
 - **The bell**: the list of notifications in Taskiem on the web, at the top of the menu. It has a number when something is new.
 - **Need you**: orders waiting to be accepted.
 - **Today's orders**: a card in your chat with Taskiem that counts the day's orders.
@@ -103,7 +103,7 @@ You cannot change this in chat. Use the web or the phone.
 
 You cannot change this in chat. Use the web or the phone.
 
-**What happens next:** with **Summaries when busy**, you get one message, such as "12 new orders · ₦184,000", at most every 5 minutes while it is busy. With **Only what needs me**, nobody tells you about new orders, so make sure someone else is watching **To accept**. A customer's order that nobody answers in 24 hours is declined.
+**What happens next:** with **Summaries when busy**, you get one message, such as "12 new orders · ₦184,000", at most every 5 minutes while it is busy. With **Only what needs me**, you are not told about new orders while someone else at that place is. If everyone there chose it, the owner is told all the same, or nobody would know. A customer's order that nobody answers in 24 hours is declined.
 
 **To undo it:** choose **Every order**.
 
@@ -174,7 +174,7 @@ If your WhatsApp, Telegram or Slack is linked to Taskiem, the message comes ther
 
 - **What it does:** you get no message for each new customer's order, no message when an accepted order needs finishing, no summary, and no message at the end of the day. The app describes what is left as "Cancellations, failed payments, sold out, complaints".
 - These still come, whichever you choose: orders from linked businesses, a customer who said yes to an order you sent that has since changed or can no longer be placed, and money to send back to a customer (owners and admins).
-- **Choose it if:** someone else looks after the orders. If everyone chooses it, nobody is told about a new order.
+- **Choose it if:** someone else looks after the orders. If everyone at a place chooses it, the owner is still asked to accept each new order there, so that none is missed.
 
 ## Messages it sends
 
@@ -182,7 +182,7 @@ These come to you and your staff. None goes to a customer.
 
 | Message | Who gets it | Does Order notifications change it |
 | --- | --- | --- |
-| "New order AD-3HZ8YY · ₦9,500", with "Open it to accept or decline." | Everyone who can accept orders | Yes |
+| "New order AD-3HZ8YY · ₦9,500", with "Open it to accept or decline." | Everyone who can accept orders | Yes. The owner is still told when nobody else would be |
 | "AD-3HZ8YY is accepted and needs a rider" | The same people | Yes |
 | "AD-3HZ8YY is accepted and is for delivery": say when you take it out | The same people | Yes |
 | "AD-3HZ8YY is accepted and is to be collected": say when it is ready | The same people | Yes |
@@ -204,6 +204,7 @@ Someone who works only at certain places is not told about a customer's order at
 
 1. Does your role include orders? If you do not see **Orders** in the menu, it does not. Ask an owner.
 2. Is **Order notifications** on **Only what needs me**? Choose another.
+   An owner who chose it is told only when nobody else at that place would be.
 3. Is it busy? With **Summaries when busy**, the orders come together, up to 5 minutes later.
 4. Is auto-accept on? Then nothing asks you to accept. You hear only that an accepted order needs finishing.
 5. Did the order come to a place you do not work at?
@@ -240,7 +241,9 @@ Someone who works only at certain places is not told about a customer's order at
 
 **If I choose Only what needs me, will my staff stop getting messages too?** No. It is just for you.
 
-**Will I miss an order if I choose Only what needs me?** You will not be told about new customers' orders. They wait in **To accept**. Someone must look there, because an order nobody answers in 24 hours is declined.
+**Will I miss an order if I choose Only what needs me?** Someone else at that place is told, and the order waits in **To accept**. If nobody else would be told, the owner is. An order nobody answers in 24 hours is declined.
+
+**I am the owner and work alone. I chose Only what needs me and still hear of each order. Why?** Nobody else would be told, and only you can answer. Choose **Summaries when busy** to hear less when many come at once.
 
 **Do my cashier and admin get a message when a customer orders?** Yes, unless they chose **Only what needs me**. If you limited them to some places, they hear only about those places' orders.
 

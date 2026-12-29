@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/CustomerChatSettings.tsx, web/src/pages/Settings.tsx, web/src/pages/TaskiemChat.tsx, web/src/pages/Links.tsx, web/src/pages/ChatLinkPage.tsx, web/src/lib/customerlinks.ts, mobile/lib/chat/chat_link_page.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/chat_link.dart, api/areas.go, api/customer_links.go, api/customer_app.go, api/customer_door.go, engine/chatlinks/settings.go, engine/storefront/store.go, engine/publicweb/publicweb.go, engine/publicweb/templates/shared/shop.html, engine/access/access.go]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Customer chats settings
@@ -164,11 +164,10 @@ This messages many people and cannot be taken back. Each customer can get only t
 
 **On the phone**
 
-The phone does not ask "are you sure?", so read your words first.
-
 1. Open **Settings**, then tap **Customer chats**.
 2. Under **Send an offer**, type your offer under **Your offer**.
-3. Tap **Send the offer**. It goes at once.
+3. Tap **Send the offer**. The phone asks "Send this offer?"
+4. Tap **Send offer**. It goes at once.
 
 **What happens next:** it goes to customers in the Taskiem app who said yes to offers from you, in their chat with you, marked **Offer**. You see how many got it, for example "Sent to 12 customers", and how many were skipped because they had two offers this week or stopped messages. It does not go on WhatsApp.
 

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/audit.ts, web/src/App.tsx, web/src/pages/Audit.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/areas.go, api/order_batch.go, api/order_auto_accept.go, api/approvals.go, api/whatsapp_approvals.go, api/chat_page_order.go, api/chat_order_steps.go, api/chat_named_find.go, api/chat_alerts.go, api/link_orders.go, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/stock.go, engine/orderqueue/orderqueue.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Accepting and declining orders
@@ -236,7 +236,7 @@ In WhatsApp or Telegram, type `approvals`. Taskiem sends what is waiting for you
 
 There is nothing to set up for accepting and declining. Two settings on other pages change how it works:
 
-- **Auto-accept**, on the Orders settings page, accepts new orders without anyone pressing Accept. Only someone who may change Orders settings, such as an owner or an admin, can turn it on.
+- **Auto-accept**, on the Orders settings page, accepts new orders without anyone pressing Accept. Only someone who may change Orders settings, such as an owner or an admin, can turn it on. Taskiem asks first, because the orders waiting are accepted too.
 - **Accept their orders by themselves when every item has a price**, on a linked business's own page, does the same for that business's orders.
 
 ## Messages it sends
@@ -280,7 +280,7 @@ Taskiem says how many did not go through and why. The rest are done.
 | "It is cancelled.", or "It is" and another step | The order has moved on. Open it to see where it is. |
 | "It is another place's order." | It belongs to a place you do not work at. |
 | "There is no such order." | The number is wrong, or the order is not your business's. |
-| "It has no request to accept; open it." | Something stopped this order before it was answered. It cannot be accepted, declined or cancelled in Taskiem. Speak to the customer yourself, and if they still want it, make a new order on the phone or ask them to order again. |
+| "It is still being set up. Try again in a minute." | The order has just come in. Wait a minute, then accept or decline it. |
 | "It waits for the owner to agree the price." | A linked business offered less than your lowest price. An owner decides. |
 | "The buyer priced some lines; someone who sets prices accepts it." | A linked business wrote its own prices. Someone who may set prices has to accept it. |
 | An item "has no price; change the order to give it yours." | Open the linked business's order, press **Change** and add your price. |

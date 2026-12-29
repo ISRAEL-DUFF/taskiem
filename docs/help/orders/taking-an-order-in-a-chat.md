@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/order_drafts.go, api/order_words.go, api/order_zones.go, api/order_drafts_places.go, api/order_buttons.go, api/order_drafts_engine.go, api/item_units.go, api/voice_customers.go, api/customer_chat.go, api/customer_app.go, api/chat_alerts.go, api/areas.go, engine/orders/read/read.go, engine/storefront/chat.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/CustomerOrders.tsx, web/src/lib/customerorders.ts, web/src/pages/CustomerVoice.tsx, web/src/lib/customervoice.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatAlerts.tsx, mobile/lib/chat/customer_orders.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, mobile/lib/voice/voice_customers.dart]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Taking an order in a chat
@@ -211,7 +211,7 @@ The slip on the phone does not show these choices, and you cannot change them th
 
 You cannot do this by typing to Taskiem.
 
-**What happens next:** the price of the line changes. The message sent when you confirm gives the item and its price, but not the choices, so tell them yourself if it matters.
+**What happens next:** the price of the line changes. The message sent when you confirm gives the item with its choices, such as "Jollof rice (Large, Beef)".
 
 **To undo it:** press the other choice, or press an extra again to take it off.
 
@@ -221,7 +221,7 @@ You cannot do this by typing to Taskiem.
 
 1. Open the slip. Under **How they get it**, choose **Delivered** or **They pick it up**.
 2. For delivery, type the address under **Deliver to**. Choose the **Delivery area** if you have areas, and its fee is filled in. To charge something else, type it under **Delivery fee, ₦**.
-3. Press **Save** after typing an address or a fee.
+3. Press **Save** after typing an address or a fee, to see the new total. If you do not, **Confirm** saves it for you first.
 4. For pickup, if you have more than one shop, choose it under **Pick up from**.
 
 **On the phone**
@@ -234,7 +234,7 @@ You cannot do this by typing to Taskiem.
 
 You cannot do this by typing to Taskiem.
 
-**What happens next:** if the address names a place that is one of your areas, the area and the fee are filled in by themselves. If it does not, the fee is ₦0, so check it before you confirm: a delivery with no fee is free. When you pick the area yourself, Taskiem remembers it for that place next time.
+**What happens next:** if the address names a place that is one of your areas, the area and the fee are filled in by themselves. If it is in none of your areas, you are asked for the fee, and you cannot confirm until you give one: type 0 if delivery is free. If you have no areas, the fee starts at ₦0, which tells the customer delivery is free. When you pick the area yourself, Taskiem remembers it for that place next time.
 
 **To undo it:** choose again before you confirm. A confirmed order cannot be changed: cancel it and write a new one.
 
@@ -477,7 +477,7 @@ You cannot write to this customer now, so you cannot start an order. The chat sa
 
 ### The wrong delivery address is on the order
 
-On the web, an address you typed but did not save is not used. The order has the old one. Tell whoever is delivering, and next time press **Save** before **Confirm**.
+A confirmed order cannot be changed. Tell whoever is delivering, or cancel the order and write a new one. Check the address on the slip before you confirm.
 
 ## What it does not do
 
@@ -508,7 +508,9 @@ On the web, an address you typed but did not save is not used. The order has the
 
 **What if they never pay the link?** After 48 hours the order is cancelled and they are told.
 
-**Why is the delivery free?** No area matched the address, so the fee is ₦0. Choose the area or type the fee before you confirm.
+**Why is the delivery free?** The fee was 0. Choose the area or type the fee before you confirm.
+
+**Why can't I confirm this delivery?** It says "this address is in none of your delivery areas". Choose an area or type the fee. Type 0 if it is free.
 
 **Can I have two slips open for one customer?** No. Finish or drop the first.
 

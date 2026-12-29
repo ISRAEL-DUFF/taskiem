@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/PaySheet.tsx, web/src/lib/orders.ts, web/src/pages/Approvals.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/order_pickers.dart, api/server.go, api/auth.go, api/storefront_bookings.go, api/whatsapp_bookings.go, api/chat_order_steps.go, api/chat_actions.go, api/order_refund_due.go, api/payments.go, connectors/storefront/storefront.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/orders.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Cancelling and refunds
@@ -64,7 +64,7 @@ Cancelling never sends the money back by itself. How the money goes back depends
 
 A role of your own making can also cancel if it includes looking after orders, and can refund if it includes managing your shop.
 
-On the web, a cashier or a shift manager sees **Refund through Paystack** and **Mark refunded**, but pressing them only shows "requires storefront.manage". Ask an owner or an admin.
+A cashier or a shift manager sees how much is due back, but no refund buttons. The web says "An owner or an admin gives it back."
 
 The **Orders** part of Taskiem must be on for your business. An owner turns it on in Settings, under **What your business uses**. Paying by card, your shop page, WhatsApp, text messages and email may not be on yet for every business.
 
@@ -72,7 +72,7 @@ The **Orders** part of Taskiem must be on for your business. An owner turns it o
 
 ### Cancel an order
 
-Cancelling cannot be undone, and the customer is told at once. You can cancel an order that is accepted, waiting for payment or paid. A new order is declined instead. A finished order cannot be cancelled.
+Cancelling cannot be undone, and the customer is told at once. You can cancel an order that is accepted, waiting for payment, paid, or waiting for the customer to agree new prices. A new order is declined instead. A finished order cannot be cancelled.
 
 **On the web**
 
@@ -95,7 +95,7 @@ You can also cancel from the order's card in the chat with Taskiem: tap the thre
 1. In your chat with Taskiem, type `cancel order` and the number, for example `cancel order AD-3HZ8YY`.
 2. Taskiem repeats the items and the total and asks you to confirm. Tap **Yes**, or **Cancel** to stop. You see "Order AD-3HZ8YY is cancelled."
 
-Chat says "is cancelled" even when money is due back. If the customer had paid, open the order and look for **Refund due**. If the order was not accepted yet, Taskiem asks to decline it instead.
+If the customer had paid, chat also says how much is due back to them, and that you can reply `refund` and the number. If the order was not accepted yet, Taskiem asks to decline it instead.
 
 **What happens next:** the customer is told you cannot take the order. If they had paid, they are also told that their payment will be refunded, and the order says **Refund due**. If nothing was paid, it says **Cancelled**. If you count stock, the items go back on your stock.
 
@@ -122,8 +122,8 @@ You can also start from the chat: type `menu`, tap **Orders**, then **Refund an 
 **In chat**
 
 1. In your chat with Taskiem, type `refund` and the number, for example `refund AD-3HZ8YY`.
-2. Taskiem shows the amount and asks you to confirm. The button that says yes is called **Yes, save draft**. It is the right one, and it sends the money, not a draft.
-3. Tap it. You see "The refund of ₦9,500 for AD-3HZ8YY has been started. The customer will be told."
+2. Taskiem shows the amount and asks you to confirm.
+3. Tap **Yes**. You see "The refund of ₦9,500 for AD-3HZ8YY has been started. The customer will be told."
 
 **What happens next:** the order says **Refunded**. The customer is told the refund has started and reaches them in about 5 to 10 working days. You do not need to press **Mark refunded**.
 
@@ -154,7 +154,7 @@ You can also type `menu` in the chat with Taskiem, tap **Orders**, then **Refund
 
 1. Send the money from your bank.
 2. In your chat with Taskiem, type `refunded` and the number, for example `refunded AD-3HZ8YY`.
-3. Taskiem asks you to confirm. The button that says yes is called **Yes, save draft**. Tap it. You see "AD-3HZ8YY is marked refunded (₦9,500). The customer is told."
+3. Taskiem asks you to confirm. Tap **Yes**. You see "AD-3HZ8YY is marked refunded (₦9,500). The customer is told."
 
 **What happens next:** the order says **Refunded**. The customer is told the money has been sent back, and to contact you if it has not reached them. Taskiem does not check your bank. It takes your word.
 
@@ -164,7 +164,7 @@ You can also type `menu` in the chat with Taskiem, tap **Orders**, then **Refund
 
 Taskiem cannot give cash back. You do that, then tell Taskiem. Marking it refunded cannot be undone, and the customer is told, so give the cash first.
 
-The order's page may say "They paid by bank transfer, so send it back from your bank" even when the customer paid cash. It is the same amount. Give it back in the way you agree with the customer.
+The order's page says "They paid in cash, so give it back or send it to their bank, then mark it refunded." Give it back in the way you agree with the customer.
 
 **On the web**
 
@@ -182,7 +182,7 @@ The order's page may say "They paid by bank transfer, so send it back from your 
 
 1. Give the customer their cash.
 2. Type `refunded` and the number, for example `refunded AD-3HZ8YY`.
-3. Tap **Yes, save draft**. That is the yes button here.
+3. Taskiem asks you to confirm. Tap **Yes**.
 
 **What happens next:** the order says **Refunded**, and the customer is told the money has been sent back to them.
 
@@ -211,7 +211,7 @@ The order's page may say "They paid by bank transfer, so send it back from your 
 
 You cannot start this from chat. Open the order on the web or the phone.
 
-**What happens next:** when the payment has gone through, Taskiem marks the order **Refunded** and tells the customer. The box says "Then mark the order refunded." Look at the order first. If it already says **Refunded**, there is nothing more to do.
+**What happens next:** when the payment has gone through, Taskiem marks the order **Refunded** and tells the customer. You do not need to press **Mark refunded**.
 
 **To undo it:** a payment that has gone cannot be undone.
 
@@ -274,7 +274,6 @@ If a customer paid only part of an order and it closed before the rest came, the
 | --- | --- |
 | "This order is still to accept: decline it instead." | Decline it from **To accept**. |
 | "This order is" and "already.", such as "This order is cancelled already." | It is finished. Nothing to cancel. |
-| "This order can't be cancelled now: it is price_changed." | The order is waiting for the customer to agree new prices. The button shows but does not work yet at this step. Wait for the customer's answer, or call them. |
 | "A booking is cancelled from Bookings." | Open **Bookings** and cancel it there. |
 | "A linked business's order is cancelled from the order itself." | Press **Open the linked order** and cancel it there. |
 | "Order AD-3HZ8YY is completed: it can't be cancelled here." (in chat) | It has moved past cancelling. |
@@ -283,7 +282,7 @@ If a customer paid only part of an order and it closed before the rest came, the
 
 | What it says | What to do |
 | --- | --- |
-| "requires storefront.manage" or "Changing bookings needs the storefront permission (storefront.manage)." | Your role cannot refund. Ask an owner or an admin. |
+| "Your role does not include this. Ask an owner or an admin." | Your role cannot refund. Ask an owner or an admin. |
 | "Paystack did not refund AD-3HZ8YY" and a reason, or a note on the order "The refund could not be made" | The money has not gone and is still due. Check your Paystack balance, then try again, or refund it inside Paystack and press **Mark refunded**. |
 | "AD-3HZ8YY was paid by bank transfer, so Taskiem cannot send it back." | Send it from your bank, then type `refunded` and the number. |
 | "AD-3HZ8YY was not paid by card, so Taskiem cannot send it back." | Give the money back yourself, then type `refunded` and the number. |
@@ -333,8 +332,6 @@ There is no button for you to cancel an order on the business's page. Contact th
 **I pressed Mark refunded by mistake. What do I do?** It cannot be undone, and the customer was told. Send the money now.
 
 **What is the difference between Refund through Paystack and Mark refunded?** The first sends the money. The second sends nothing. It only records that you have sent it.
-
-**The chat button says "Yes, save draft". Is that right?** Yes. It is the yes button for refunds in chat, and it does the refund.
 
 **Can I refund an order the customer already received?** Not in Taskiem. Send the money back yourself.
 

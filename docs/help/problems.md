@@ -1,6 +1,6 @@
 # Problems found while listing the product
 
-Faults and gaps in Taskiem found on 28 December 2026 while every feature was listed for the help manual. More are added as each page is written. A fault that is fixed is taken off the list. Ten were on 29 December 2026: who hears of a new order and what the bell says, a refund larger than what was paid, one place's staff seeing every place's orders, chat finishing the wrong order, a late price that never reached the customer, and pickup customers not told their order is ready. They were found by reading the code; one marked **tried** was also seen in the running app. **Checked** means a second reading confirmed it; the rest were found once.
+Faults and gaps in Taskiem found on 28 December 2026 while every feature was listed for the help manual. More are added as each page is written. A fault that is fixed is taken off the list. Ten were on 29 December 2026: who hears of a new order and what the bell says, a refund larger than what was paid, one place's staff seeing every place's orders, chat finishing the wrong order, a late price that never reached the customer, and pickup customers not told their order is ready. 47 more were later that day, among them cash left in the records after Undo, deliveries sent as free by mistake, quotes and questions that never closed, and orders nobody was told of. They were found by reading the code; one marked **tried** was also seen in the running app. **Checked** means a second reading confirmed it; the rest were found once.
 
 When one is fixed, take it off this list and correct the help page it touches.
 
@@ -8,17 +8,11 @@ When one is fixed, take it off this list and correct the help page it touches.
 
 | Problem | Where | Checked |
 | --- | --- | --- |
-| "Only you see your photo", on the web and the phone. A person's contacts see it unless they change it | `web/src/pages/YouAccount.tsx:65`, `:283`; `mobile/lib/screens/you_account.dart:134`, `:407`; `engine/db/migrations/00475_people_finding.sql:82` | Yes |
 | Opening a wallet on the phone does not ask whose money it will hold, a choice made once on the web; the server picks one | `mobile/lib/chat/saved_accounts.dart:934`; `web/src/pages/ReceiveMoney.tsx:154`; `api/receive_money.go:296` | Yes |
 | The Payments page says every payment is confirmed with a passkey; a PIN or a fingerprint also works | `web/src/pages/Payments.tsx:96`; `mobile/lib/chat/payments_page.dart:296` | No |
 | The phone says customers' voice notes on Telegram are taken; they are taken on the business's own WhatsApp number and in the app | `mobile/lib/voice/voice_customers.dart:708`; `api/customer_chat.go:213` | No |
 | A new API key ends after 90 days, and the form that makes it does not say so | `api/auth.go:1111`; `web/src/pages/Members.tsx:369` | Partly |
 | Wallet messages on You say to change things "under Account"; You has no such page | `api/you_wallet.go:534`; `mobile/lib/chat/you_wallet.dart:699` | No |
-| Declining on the web asks "Why (if you want to say)" and says "Sent with each order declined." A customer never gets the reason; only a linked business does (tried on 29 December 2026) | `web/src/pages/OrderQueue.tsx:562`; `api/order_batch.go` | Yes |
-| Orders' pages say to accept in Approvals; the Orders page does it | `web/src/pages/StorefrontOrders.tsx:146`; `mobile/lib/chat/storefront_orders_page.dart:101` | No |
-| The phone says "Decide it in Approvals"; it has no Approvals screen | `mobile/lib/chat/approval_card.dart:105` | No |
-| The builder points to "Web addresses"; the section is called "Where it starts" | `web/src/pages/Editor.tsx:943` | No |
-| The gate page says "Members & keys"; the page is called Members | `web/src/pages/SchoolClearance.tsx:567` | No |
 
 ## A person gets stuck
 
@@ -27,8 +21,6 @@ When one is fixed, take it off this list and correct the help page it touches.
 | A brother or sister of a student cannot be added by hand: the page it points to cannot do it, and the same guardian's phone is refused. Only a file works | `web/src/pages/Schools.tsx:309`; `engine/schools/families.go:142` | Yes |
 | "Add a phone" for a family that could not be reached opens a page with nowhere to add one | `web/src/pages/SchoolResultsFamilies.tsx:78`; `mobile/lib/school/results_check.dart:1431` | Yes |
 | Issuing one student's account number through Flutterwave fails on the phone, which never asks for the parent's BVN or NIN | `engine/schools/accounts.go:944`; `mobile/lib/school/students_page.dart:893` | Yes |
-| "Save theirs under Saved", on a staff member's page, opens an address that does not exist | `web/src/pages/StaffPerson.tsx:365` | Yes |
-| An order whose request broke before it was answered stays in To accept for good. It cannot be accepted or declined ("It has no request to accept; open it.") or cancelled ("This order is still to accept: decline it instead."), and its page has no button for it (tried on 29 December 2026) | `api/order_batch.go`; `web/src/pages/StorefrontOrders.tsx:478` | Yes |
 | A rider can say "Could not deliver" only with the chat's button | `api/link_deliveries.go` | No |
 | The voice bell's link always opens Questions, and "Still in Payrolla?" does not open the person | `web/src/pages/Voice.tsx`; `web/src/pages/PayrollTeam.tsx:483` | No |
 | People who may only prepare or approve payroll cannot open it on the phone | `mobile/lib/chat/payroll_page.dart:48`; `api/auth.go:77` | No |
@@ -42,28 +34,14 @@ On 29 December 2026 the 16 Orders pages were written by doing the steps on the w
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **Undo the match** on an order marked paid in cash in chat leaves the cash as real money in. It is then offered as "the ₦9,500 transfer that came in" and shown as "A payment of ₦9,500 is not matched yet" | `api/chat_order_paid.go`; `engine/storefront/matched.go`; `api/matching.go` | Yes |
 | A customer can accept a quote when the business has no way to take money: their page stays on "We are preparing your payment" and the quote closes after 30 minutes. The owner is not told, before or after. The Forms page also has no payment choice for a quote, so a Paystack connection not called "main" cannot be chosen | `engine/storefront/bookings.go` (acceptPrices); `engine/storefront/paystack.go:24`; `web/src/lib/orders.ts:408` | Stuck page yes; the missing choice read |
-| On the web slip, an address or fee typed but not saved is ignored by **Confirm**: the order goes out with the old address and no warning. The phone saves it first | `web/src/pages/CustomerOrders.tsx` | Yes on the web, read on the phone |
-| When no delivery area matches the address, the fee is ₦0 and the customer is told "Delivery to ... free", with nobody asked | `api/order_drafts.go` | Yes |
-| New order on the phone puts an area's fee back to ₦0: the server fills in ₦1,000, then the empty fee box is sent as 0 | `mobile/lib/chat/new_order.dart` (`_next`); `mobile/lib/chat/stock_page.dart:121` | Yes by the same server calls; the phone read |
-| `undo cash` with an order made by New order is answered "has moved on, or the cash was taken back already", though neither is true. The phone's own **Undo** is there for about 3 seconds; after that only **Undo the match** is left, which keeps the cash in the records | `mobile/lib/kit/notice.dart:21`; `api/order_drafts.go` | The chat answer yes, the 3 seconds read |
-| The phone sends an offer to every customer with no "are you sure?"; the web asks "Send this offer?" first. | `mobile/lib/chat/chat_link_page.dart:400` (SendOffer) | Web yes, phone read |
-| Turning on auto-accept accepts every order already waiting and tells those customers, which cannot be undone. Neither the web nor the phone says so before | `api/order_auto_accept.go:102`; `web/src/pages/OrderSettings.tsx:119`; `mobile/lib/chat/orders_settings.dart:390` | Yes on the web, read on the phone |
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **Only what needs me** hides new orders, even when everyone who could accept them chose it. The web says beside it "What only you can answer comes at once, whatever you choose." An unanswered order is declined after 24 hours | `api/order_days.go` (heldOrderRequestsTx); `web/src/pages/NotificationSettings.tsx` | Yes (AD-2YB9ZG: no bell) |
-| Cancelling a paid order in chat answers only "Order AD-... is cancelled.", with no word that the customer's money is due back | `engine/lang/messages/en.json:14662`; `api/chat_order_steps.go` | Yes, state by SQL |
-| Closing a place moves its open orders to the main place without telling the customers who chose to collect there, and the box does not warn of it | `web/src/pages/OrderPlaces.tsx`; `api/order_places.go` | Yes |
-| Rejecting **Mark the question answered** (or **Mark the call made**) leaves the request **New** for good: there is no Cancel or Decline on its page, cancelling it is refused ("This order is still to accept: decline it instead"), and typing `decline` with its number is not understood. The same is left when nobody approves within 72 hours | `templates/library/storefront-enquiry.json`, `templates/library/storefront-callback.json` (`complete` runs only on approved); `engine/storefront/orders.go` | Rejecting yes on a question; the call-back and the 72 hours read |
-| A quote the customer declines, or does not accept in 7 days, closes with no message to them then: the workflow goes on waiting for a payment for up to 61 days before it can say "Your quote has closed". Nothing tells the owner either | `engine/storefront/bookings.go:554` (no signal for a quote); `templates/library/storefront-quote.json` (`wait_pay`, 1464h) | Yes that it still waits (the 7 days were ended by SQL); the late message read |
-| The confirmation sent to the customer leaves out their choices ("2 × Jollof rice", not "(Large, Beef)"), though the message asking them to confirm has them | `api/order_drafts.go` (tellChatOrder) | Yes |
-| The customer's order page never says a pickup order is ready. After **It's ready** it still says the shop is preparing it | `engine/publicweb/status.go` (statusWords) | Yes |
-| After a refund, or when the customer did not come, the customer's order page says only that the shop "will be in touch by SMS" | `engine/publicweb/status.go` (default words) | Yes, state by SQL |
-| The customer's order page always says "by SMS", also to those who are told by email or in a chat | `engine/publicweb/status.go` | Read only |
+| Closing a place moves its open orders to the main place. The box now warns that customers who chose to collect there are not told, but nothing tells them | `web/src/pages/OrderPlaces.tsx`; `api/order_places.go` | Yes |
+| The question, call-back and quote workflows were corrected on 29 December 2026: a question turned down is closed, and a declined quote is told to its customer. A business that turned them on before keeps its old copy until it installs them again | `templates/library/storefront-enquiry.json`, `storefront-callback.json` | Read only |
 | A customer who ordered to pay at once and did not pay is sent nothing when the order closes | `engine/storefront/orders.go` | Read only |
 | Messages about a whole refund, and about changed prices, are always in English, whatever language is chosen for customers | `engine/storefront/refunds.go:110`; `engine/storefront/transfers.go:211`; `engine/storefront/orders.go:764` | Read only |
 | **Only what needs me** is described as "Cancellations, failed payments, sold out, complaints". I found no message to staff for a customer's failed payment or a complaint. Those that exist (linked cancellations, low stock, money to send back) do not depend on the choice | `web/src/lib/orderDay.ts`; `mobile/lib/chat/order_notices.dart` | Read only |
@@ -73,23 +51,18 @@ On 29 December 2026 the 16 Orders pages were written by doing the steps on the w
 | Problem | Where | Tried |
 | --- | --- | --- |
 | What a customer asked for in a quote is not on the quote's page on the web or the phone. It is only in `quotes` (first 160 letters) and the owner's message, and `quotes` drops it once the price is sent | `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart`; `api/chat_fronts.go:1170` | Yes on the web, read on the phone |
-| A price is sent the moment it is typed, with no "are you sure", and cannot be changed or taken back. **Cancel order** is offered on the quote but refused: "This order can't be cancelled now: it is price_changed." (a code word) | `api/chat_fronts.go:1143`; `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart:950` | Yes on the web, read on the phone |
+| A price is sent the moment it is typed, with no "are you sure", and cannot be changed or taken back. The owner can only cancel the quote and ask for a new request | `api/chat_fronts.go:1143`; `web/src/pages/StorefrontOrders.tsx`; `mobile/lib/chat/storefront_orders_page.dart:950` | Yes on the web, read on the phone |
 | Only the owner can read a question, or see the number and best time of a call-back, and only the owner is asked to mark them done. A cashier or shift manager sees that one came in and cannot help | `api/storefront_orders.go:199`; `engine/access/access.go`; the two templates (`approver_role` owner) | Yes as a shift manager; cashier and admin read |
 | The deposit (50%) and how long a price stands (7 days) can be set by the server but on no screen and not in chat | `engine/storefront/actions.go:83`; `web/src/lib/orders.ts:408` | Read only |
 | Neither slip can send a finished order to the customer to confirm the first time. Only New order on the phone can | `web/src/pages/CustomerOrders.tsx:395`; `mobile/lib/chat/customer_orders.dart` | Yes on the web, read on the phone |
 | The phone's slip cannot show or change an item's choices | `mobile/lib/chat/customer_orders.dart` (`_line`) | Read only |
 | An order a customer types in the Taskiem app is not read into a slip; only WhatsApp ones are | `api/customer_chat.go:337` | Yes |
 | No place on either slip to write a note, and the customer's own words are shown as "Note to them" | `web/src/pages/CustomerOrders.tsx`; `mobile/lib/chat/customer_orders.dart` | Read only |
-| Searching customers by a local phone number finds nobody: `08035550101` gives no result, `8035550101` or the +234 form does. The typed digits are compared with the stored +234 number as they are. The phone app asks the same server. | `api/customer_chat.go:1625` | Yes (web) |
 | The web hides **Edit** on replies sent on WhatsApp, while the server supports it (it sends a follow-up) and the phone offers it. | `web/src/lib/edits.ts:72`, `api/message_edits.go:1006`, `mobile/lib/chat/customer.dart:1127` | Read only |
 | The web's page of a customer's sale has no **Send invoice**, **Remind them** or **Invoice this order**, though the server offers these actions and the phone has them. On the web you must go to the invoice's page, and I found no way there to invoice an order that has none. | `web/src/pages/Sales.tsx:394`, `mobile/lib/chat/sales.dart`, `api/sales.go` (actionsOf) | Yes (web), phone read |
 | On the web, **See in chat** on a customer's sale opens the chat, not the message about the sale; the phone goes to the message. | `web/src/lib/sales.ts:133` | Yes (web), phone read |
-| An order whose prices changed shows **Cancel order**, but it is refused: "This order can't be cancelled now: it is price_changed." | `api/storefront_bookings.go:338`; `engine/storefront/orders.go:1748` | Yes, state by SQL |
-| The web shows **Refund through Paystack** and **Mark refunded** to a cashier. Pressing either is refused with "requires storefront.manage". The phone hides them | `web/src/pages/StorefrontOrders.tsx:485`; `api/server.go:782` | Web yes; phone read |
-| After **ready** on a delivery, chat says to reply "delivered" once the customer has it. That is refused, because the order has not gone out | `api/whatsapp_storefront.go:1980` | Yes |
 | The list of orders that need a rider can be opened on the web only from the bar in the Taskiem chat, and only when nothing waits to be accepted | `web/src/pages/ChatOrderDay.tsx:85` | Yes |
 | Typing `orders settings` in chat is answered "No front is called settings. Your fronts: ...", with no way to the page | `api/chat_fronts.go` | Yes |
-| On a place's page, "Your shop has no delivery areas yet. Add them in Delivery areas." links to **What your business uses** (`/settings/areas`), which has no delivery areas. They are in the order form | `web/src/pages/OrderPlaces.tsx:368` | Yes |
 | All customer orders shows only the newest 50 on the web and the phone, with no "more", no search and no dates | `api/storefront_orders.go:151`; `web/src/pages/StorefrontOrders.tsx:154` | Read only |
 | On the Orders page, Enter after pressing a filter presses the filter again instead of opening the order, and after choosing a Place the arrow keys change the place | `web/src/pages/OrderQueue.tsx` | Partly yes |
 
@@ -97,51 +70,25 @@ On 29 December 2026 the 16 Orders pages were written by doing the steps on the w
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| An order paid in cash says "They paid by bank transfer, so send it back from your bank" when its money is due back | `web/src/lib/orders.ts:699` | Yes |
-| An order marked paid in cash still says "No online payment", with nothing to say it is paid | `web/src/lib/orders.ts:692`; `mobile/lib/chat/storefront_orders_page.dart:240` | Web yes; phone read |
-| The yes button for a refund in chat reads "Yes, save draft" | `api/whatsapp_bookings.go:214` | Yes |
-| Refusing an order refund in chat says "Changing bookings needs the storefront permission (storefront.manage)." | `api/whatsapp_bookings.go` | Yes |
-| **Pay it back** says "Then mark the order refunded", but a payment that goes through marks it refunded itself | `web/src/pages/StorefrontOrders.tsx` (refund-pay-lead); `api/payments.go:1960` | Words yes; the rest read |
-| The order's page says "Decided ... by workflow:" and a long code | `web/src/pages/StorefrontOrders.tsx:685` | Yes |
-| **See where the workflow is** is shown to a cashier, who then gets "requires run.read" | `web/src/pages/StorefrontOrders.tsx:693` | Yes |
 | The words for a deposit received ("We have your payment of ... is left to pay.") are in the catalogue, but no ready-made flow sends them | `engine/lang/messages/en.json` (deposit_received) | Read only |
 | A second price is answered "cannot be quoted: not allowed in the order's status: AD-ME57SV is price_changed; ..." (code words) | `api/chat_fronts.go:1153`; `engine/storefront/quotes.go:44` | Yes |
-| A quote, question or call-back says "You accept or decline each one in the approval request Taskiem sends you", and in chat `order` with its number says "waiting for you to accept", though there is nothing to accept. A quote with a price sent shows "Total: ₦0" there | `web/src/pages/StorefrontOrders.tsx` (DecideWhere); `api/whatsapp_storefront.go` | Yes |
+| In chat, `order` with a quote's, question's or call-back's number says "waiting for you to accept", though there is nothing to accept. A quote with a price sent shows "Total: ₦0" there. The message to someone who asks for a price says "by SMS" also when it goes by email | `api/whatsapp_storefront.go`; `engine/lang/messages/en.json` | Yes |
 | The slip's message card keeps an old total after a change (₦9,000 beside ₦10,600), and a chosen extra is not visibly marked on the web | `web/src/pages/CustomerVoice.tsx`; `web/src/pages/CustomerOrders.tsx` | Yes |
 | A failed send shows code words: "whatsapp 400 (code 131026): ...". Two refusals also do: "(pickup_place_id)" and "needs table.edit" | `api/order_drafts_places.go`; `engine/lang/messages/en.json` | The first yes, the refusals read |
 | Two different lists are called **Waiting for the customer**. The one on the Orders page shows 0 while orders sent to confirm wait on All customer orders | `web/src/pages/WaitingOrders.tsx`; `web/src/pages/OrderQueue.tsx` | Yes |
 | **Make the order**, **Confirm** and **Drop** on the web slip have no "are you sure". Confirm messages the customer and Drop cannot be undone | `web/src/pages/CustomerOrders.tsx` | Yes |
-| `order AD-... ready` in chat says "marked ready" when someone else is on it, though the order stays in Preparing | `api/whatsapp_storefront.go:1980` | Yes |
-| `order AD-... on the way` for an order someone else is on says "is accepted and cannot go out now", not who is on it | `api/whatsapp_storefront.go` | Yes |
-| Without the right, chat names an internal right, "(storefront.manage)", though looking after orders is enough | `engine/lang/messages/en.json` (`wa.shop.denied`) | Read only |
 | The box that turns off Orders lists the same step names twice and calls them workflows | `web/src/pages/Areas.tsx` (TurnOff) | Yes |
 | A wrong step in the page's address shows "stage is one of to_accept, awaiting, working..." | the Orders page's server answer | Yes |
-| With **Preparing** not used, a customer's order card in the Taskiem app still says "Preparing" (or its new name), a step that is not among the steps listed on the same card, while the business sees Ready | `api/order_card.go:220` uses `set.Name(x.stage)`, not `set.Shown` | Yes |
 | Removing the second step moves the unfinished orders in it to **Ready** with no warning | `engine/orderqueue/orderqueue.go:150`; `web/src/pages/OrderSettings.tsx` | Yes |
 | **Put in order**: pressing Up on the place under the main one says "Lekki shop moved up. An area two places serve goes to the first.", but nothing moves: the main place is always listed first | `engine/orderqueue/orderqueue.go:539`; `web/src/pages/OrderPlaces.tsx` | Yes |
 | A place's opening hours do nothing but show in the app. An order to collect at a place closed on every day was taken | `engine/db/migrations/01840_pickup_from.sql`; `api/order_places.go` | Yes |
 | Two places can have the same name, so customers and staff cannot tell them apart | `api/order_places.go` | Yes |
 | On All customer orders, an order from a linked business shows "—" for its total, "No online payment" though it is on credit, and "No workflow is deployed for this form: set it up under Storefront." | `web/src/lib/orders.ts` (orderTotal); `engine/storefront/orders.go:1324` | Yes |
-| A cashier who types `orders for Snacks` is told "does not include managing the storefront (storefront.manage)", an internal word, though they may see the same orders | `api/chat_fronts.go:87`; `engine/lang/messages/en.json:5962` | Yes |
 | The clip button in a customer's chat says "Send a photo, PDF or voice note", but nothing there records a voice note: the web can only attach a sound file, and the phone has only a photo and a PDF. | `web/src/pages/CustomerChat.tsx:1061` | Web yes, phone read |
 | On the web, **Send again** on an invoice's page sends to the customer at once, with no question; the phone's **Remind them** asks first. | `web/src/pages/Invoices.tsx:1871` | Yes (web), phone read |
 | The chat's top line "Owes ₦5,500.00 on 1 invoice" and the Sales page's **Still owed** ₦8,500 differ for the same customer: the first leaves out accepted orders with no invoice. An owner can read it as the whole debt. | `web/src/pages/CustomerChat.tsx`; `api/sales.go` | Yes |
 | The web's **Archived** view shows "No archived chats." under an archived customer. | `web/src/pages/Links.tsx:931` | Yes |
 | Minor: **Sales** in the web chat menu is a plain link among menu items, without the menu item role, so a screen reader does not count it. | `web/src/pages/Sales.tsx:86` | Yes |
-| The web's hint for the closed answer says "9:00", the message sent says "09:00". | `web/src/pages/CustomerChatSettings.tsx` | Yes |
-
-## The box takes more than the server does
-
-What is typed is refused when it is sent.
-
-| Box | Box allows | Server allows | Where | Checked |
-| --- | --- | --- | --- | --- |
-| A school's reminder wording, on the phone | 1,000 | 600 | `mobile/lib/school/school_setup.dart:1794`; `engine/schools/chasing.go:121` | Yes |
-| The note when a shift is handed over | 500 | 300 | `web/src/pages/ChatStaff.tsx:461`; `mobile/lib/chat/sell_sheet.dart:671`; `api/chat_briefing.go:562` | Yes |
-| The reply customers get when you are closed, on the web | 500 | 300 | `web/src/pages/CustomerChatSettings.tsx:234`; `api/customer_app.go:1325` | Yes |
-| Why an invoice is void | 500 | 300 | `mobile/lib/chat/invoices_page.dart:129`; `web/src/lib/invoices.ts:187`; `engine/invoicing/invoicing.go:824` | Yes |
-| A place's name, when it is changed. It is answered "Something went wrong on our side" (tried) | 80 | 60 | `web/src/pages/OrderPlaces.tsx`; `api/order_places.go` | Yes |
-| A subject's name, on the phone | 80 | 60 | `mobile/lib/school/results_setup.dart:787`; `engine/schools/results.go:334` | No |
 
 ## Nowhere to do it
 

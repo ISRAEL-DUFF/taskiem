@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/OrderPlaces.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orderCard.ts, web/src/App.tsx, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/door.dart, mobile/lib/kit/open_settings.dart, api/order_queue.go, api/order_auto_accept.go, api/order_batch.go, api/order_card.go, api/order_finish.go, api/order_days.go, api/order_made_daily.go, api/areas.go, api/auth.go, api/whatsapp_approvals.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/queue.go, engine/storefront/made_daily.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01514_auto_accept.sql, engine/db/migrations/01518_order_card.sql]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Orders settings
@@ -66,12 +66,12 @@ Turning it on also accepts the orders already waiting, within a few seconds. The
 
 1. In the menu, choose **Orders**, then **Settings**.
 2. Find **Auto-accept**. With one place, the switch is called **Accept every order by itself**. With several places, there is one switch for each place, with its name.
-3. Press the switch. You see "Auto-accept on" or "Auto-accept off".
+3. Press the switch. Before it turns on, a box asks "Turn on auto-accept?" Press **OK**, or **Cancel** to stop. You see "Auto-accept on" or "Auto-accept off".
 
 **On the phone**
 
 1. Tap the **Orders** tab, then the gear.
-2. With one place, find **Accepting** and tap the switch beside **Accept every order by itself**. You see "Auto-accept on" or "Auto-accept off".
+2. With one place, find **Accepting** and tap the switch beside **Accept every order by itself**. Before it turns on, the phone asks "Turn on auto-accept?" Tap **Turn on**. You see "Auto-accept on" or "Auto-accept off".
 3. With several places, tap **Places**, then the place, and use **Accept orders by itself** there.
 
 **In chat**

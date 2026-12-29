@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderPlaces.tsx, web/src/lib/orderPlaces.ts, web/src/pages/OrderSettings.tsx, web/src/lib/orderSettings.ts, web/src/pages/PickupAddress.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/Storefront.tsx, web/src/lib/storefront.ts, web/src/pages/PersonTools.tsx, web/src/pages/OrderQueue.tsx, web/src/App.tsx, mobile/lib/chat/order_places.dart, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/pickup_address.dart, mobile/lib/chat/discover_settings.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/basket.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/my_chat_tools.dart, mobile/lib/chat/order_sheet.dart, web/src/pages/StorefrontOrders.tsx, api/order_places.go, api/order_auto_accept.go, api/pickup_from.go, api/order_drafts_places.go, api/order_queue.go, api/order_card.go, api/order_days.go, api/customer_door_tools.go, engine/orderqueue/orderqueue.go, engine/publicweb/pickups.go, engine/publicweb/forms.go, engine/storefront/model.go, engine/storefront/actions.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/01509_order_stages.sql, engine/db/migrations/01521_places_fixes.sql, engine/db/migrations/01840_pickup_from.sql]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Places you sell from
@@ -200,7 +200,7 @@ You cannot do this in chat. Use the web or the phone.
 
 ### Close a place
 
-Closing cannot be undone. Its open orders move to your main place, and customers are not told. Before you close it, tell any customer who was going to collect there.
+Closing cannot be undone. Its open orders move to your main place, and customers are not told. The box reminds you of this. Before you close it, tell any customer who was going to collect there.
 
 **On the web**
 
@@ -281,7 +281,7 @@ You choose only when the business has two or more places where you can collect. 
 ### Name
 
 - **What it does:** says what the place is called, for your staff and for customers who collect there.
-- **Choices:** 1 to 60 letters. The box lets you type up to 80, but a name longer than 60 is refused.
+- **Choices:** 1 to 60 letters.
 - **Starts as:** empty for a new place. Your first place is called Main. Customers never see "Main": they see your business's name instead.
 - **When you change it:** it changes everywhere at once.
 - **Who can change it:** an owner, an admin, or a role of your own that manages the shop.
@@ -372,7 +372,6 @@ Nobody is told when you add, change or close a place, or when you change who wor
 | --- | --- |
 | "Give the place a name." | Type a name. |
 | "A place's name is 1 to 60 characters." | Make the name shorter. |
-| "Something went wrong on our side" when you change a name | The new name may be longer than 60 letters. Make it shorter and save again. |
 | "An address is at most 300 characters." | Make the address shorter. |
 | An area "is not one of your shop's delivery areas" | That area was taken off your order form. On the web, press the area to take it off the place, then save. |
 | "At most 50 places." | You have 50 places. Close one first. |
@@ -395,7 +394,7 @@ Someone closed the place. Go back to Orders settings to see the places you have.
 
 ### My shop has no delivery areas yet
 
-Make them first in your order form on the web: **Storefront**, then **Fronts**, then your page, then **Areas you deliver to**. The link on the place's page opens a different page, **What your business uses**.
+Make them first in your order form on the web: **Storefront**, then **Fronts**, then your page, then **Areas you deliver to**. The link on the place's page opens **Storefront**.
 
 ### An order went to the wrong place
 

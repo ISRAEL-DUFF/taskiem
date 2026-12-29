@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/orderPlaces.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/Areas.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, web/src/pages/ChatOrderDay.tsx, web/src/lib/orderDay.ts, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/tool_sheet.dart, api/order_queue.go, api/order_places.go, api/order_drafts.go, api/areas.go, api/whatsapp_storefront.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_spending.go, api/chat_actions.go, engine/storefront/queue.go, engine/storefront/orders.go, engine/orderqueue/orderqueue.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # The Orders page

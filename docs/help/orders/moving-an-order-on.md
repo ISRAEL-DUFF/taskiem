@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/pages/OrderNext.tsx, web/src/lib/pageorder.ts, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_take.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, api/order_queue.go, api/order_batch.go, api/order_finish.go, api/order_places.go, api/areas.go, api/auth.go, api/staff_clock.go, api/whatsapp_storefront.go, api/chat_order_steps.go, api/chat_actions.go, engine/orderqueue/orderqueue.go, engine/storefront/steps.go, engine/storefront/finish.go, engine/storefront/orders.go, engine/dispatch/dispatch.go, engine/links/orders.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # Moving an order on
@@ -185,7 +185,9 @@ If your business does not use **Ready**, or the customer has not been told yet, 
 
 You can also type `menu`, choose **Orders**, then **Mark ready or delivered**, and pick the order.
 
-If someone else is on the order, chat may say it is marked ready but the order stays in **Preparing**. Check the Orders page.
+If someone else is on the order, chat says who, and nothing is changed. Ask them to finish it or let it go.
+
+For a delivery, chat then tells you what comes next: give it to a rider, or say it is on the way if you take it yourself.
 
 **What happens next:** the order moves to **Ready**. For an order to be collected, the customer gets a message that it is ready, with the place to collect it if your business has given its address.
 
@@ -370,7 +372,8 @@ In chat you may see:
 
 - "Order AD-3HZ8YY is waiting for you to accept: only an accepted or paid order can be marked ready.": accept it first.
 - "Order AD-3HZ8YY has not gone out yet.": give it to a rider, or say it is on the way with you.
-- "Order AD-3HZ8YY is accepted and cannot go out now.": someone else may be on it. Look at the order on the web or the phone.
+- "Ada is on order AD-3HZ8YY, so nothing was changed.": ask that person to finish it or let it go.
+- "Order AD-3HZ8YY is accepted and cannot go out now.": look at the order on the web or the phone to see why.
 - "Order AD-3HZ8YY is not accepted yet.": accept it first. Type `accept order AD-3HZ8YY`.
 - "Reply yes to go ahead, or cancel.": Taskiem is waiting for your answer, and shows its question again with the order's number. Say `yes` only if that is the order you mean.
 - "Order AD-3HZ8YY is left as it was.": you typed about another order before you answered. The first order was not changed. Taskiem now asks about the new one.

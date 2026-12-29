@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/voice_commands.go, mobile/lib/voice/voice_customers.dart, mobile/lib/screens/you.dart, api/chat_order_steps.go, engine/lang/messages/en.json, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/shares.go, engine/storefront/matched.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/removed.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/said.go, engine/sender/sender.go, engine/publicweb/status.go, engine/publicweb/changes.go, engine/publicweb/orderrate.go, engine/publicweb/ordertransfer.go, engine/publicweb/templates/kitchen/status.html, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/shared/shop.html, api/order_batch.go, api/pickup_from.go, api/order_drafts.go, api/order_buttons.go, api/order_refund_due.go, api/storefront_bookings.go, api/voice_customers.go, api/ratings.go, api/bills.go, engine/access/access.go, web/src/pages/OrderCard.tsx, web/src/pages/Voice.tsx, mobile/lib/voice/voice_settings.dart, mobile/lib/chat/rating.dart, templates/library/storefront-order.json, templates/library/storefront-one-product.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, templates/library/storefront-hire.json, templates/library/storefront-space.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # What customers are told
@@ -326,7 +326,7 @@ The customer is never told the reason you wrote for declining.
 | They asked for a price | "We have your request AD-3HZ8YY. You will get a price by SMS, with a link to accept it." |
 | You send the price | "Your quote AD-3HZ8YY is ready: ₦80,000. Pay ₦40,000 to go ahead, by" a day, and a link |
 | They accept it and their first payment comes | "Thank you: AD-3HZ8YY is accepted and your payment is in. We will tell you when it is ready." |
-| They did not accept in time | "Your quote AD-3HZ8YY has closed. Contact us if you still want it." |
+| They declined the price, or did not accept or pay in time | "Your quote AD-3HZ8YY has closed. Contact us if you still want it." |
 | The work is ready | "AD-3HZ8YY is ready. Pay the balance, ₦40,000, here:" and a link |
 | The rest of a hire or a space is due | "₦40,000 is left to pay for AD-3HZ8YY. Pay it here:" and a link |
 
@@ -376,7 +376,8 @@ If a customer paid part of an order and it closed, or a share of the money came 
 | "Order received" | The business has it and has not answered yet |
 | "Prices have changed" | Say yes or no to the new total within a day |
 | "Pay for your order" | Accepted, or waiting for you to pay. It says until when |
-| "Your order was accepted" | The business is making it. The page still says this when a pickup order is ready, so watch for the message |
+| "Your order was accepted" | The business is making it |
+| "Your order is ready to collect" | Go and collect it. Show the order's number |
 | "A rider has your order" | A rider has taken it and has not set out yet |
 | "Your order is on its way" | The rider is coming |
 | "Your rider is at the door" | Go and collect it. Pay the rider if you pay at the door |
@@ -385,7 +386,8 @@ If a customer paid part of an order and it closed, or a share of the money came 
 | "Your order was cancelled" | It was stopped. Contact the business if you do not know why |
 | "Your order expired" | It was not paid for in time. You can order again |
 | "Your payment will be refunded" | The order was stopped and the business owes you your money |
-| "Your order" and its number, and that the business "will be in touch by SMS" | If you were waiting for a refund, the business may already have sent it. The page does not say so. Look for the message about your refund, or ask the business |
+| "Your payment was refunded" | The business has sent your money back. If you do not see it, contact them |
+| "You were marked as not coming" | The business says you did not come. Contact them if that is a mistake |
 
 ### If you are a customer and your order page does not open
 

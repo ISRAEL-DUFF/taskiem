@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/pages/OrderNext.tsx, web/src/pages/SaveAfter.tsx, web/src/pages/Saved.tsx, web/src/pages/Sales.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/lib/orders.ts, web/src/lib/saved.ts, web/src/lib/pageorder.ts, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/saved_one.dart, api/server.go, api/auth.go, api/storefront_orders.go, api/customer_app.go, api/matching.go, api/sales.go, api/order_finish.go, api/chat_order_paid.go, api/chat_order_steps.go, api/chat_actions.go, engine/storefront/matched.go, engine/storefront/orders.go, engine/lang/messages/en.json]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # One order
@@ -33,10 +33,10 @@ The same order also shows as a small card in your chat with Taskiem once you hav
 - **Order number**: the letters and numbers that name an order, such as AD-3HZ8YY. An order from a linked business starts with P, such as P-7KM2QX.
 - **Status**: where the order is now, such as **New**, **Waiting for payment**, **Accepted**, **Paid**, **With a rider**, **Completed**, **Cancelled**, **Refund due** or **Refunded**.
 - **Fulfilment**: how the customer gets the order. **Pickup** means they collect it. **Delivery** means it is taken to them.
-- **No online payment**: the customer was not asked to pay online for this order.
+- **No online payment**: the customer was not asked to pay online for this order, and it is not marked paid.
 - **Pays when ordering**, **Pays after you accept**, **Pays at the door**: when the customer is meant to pay.
 - **Payment expires**: when the customer's link to pay stops working.
-- **Decided**: when the order was accepted or declined, and by whom. If Taskiem's own steps wrote it down, you see "by workflow:" and a long code instead of a name.
+- **Decided**: when the order was accepted or declined, and by whom. If Taskiem's own steps wrote it down, no name shows.
 - **Workflow**: the steps Taskiem carries out by itself for the order, such as telling the customer.
 - **Money matched** (on the phone, **Money**): payments that Taskiem or a person has counted for this order.
 - **Undo the match**: take that payment off this order.
@@ -219,9 +219,9 @@ You do this in the chat with Taskiem, not on the order's page. Do it only when y
 1. Type `order AD-3HZ8YY paid`. Taskiem asks "How was AD-3HZ8YY paid (₦9,500)?"
 2. Tap **Cash**, then **Yes**.
 
-**What happens next:** a customer who ordered in a WhatsApp chat or in the Taskiem app is sent the receipt. The order becomes **Paid** for its whole amount, and the payment shows on the order as "marked paid in cash in the chat". The page's payment line can still say **No online payment**. That line is about how the order was placed. Look at the status.
+**What happens next:** a customer who ordered in a WhatsApp chat or in the Taskiem app is sent the receipt. The order becomes **Paid** for its whole amount, and the payment shows on the order as "marked paid in cash in the chat". If the customer was not asked to pay online, the page's payment line now says **Paid in cash**.
 
-**To undo it:** tap **Undo** under Taskiem's answer, or type `undo cash AD-3HZ8YY`. You see "Undone: AD-3HZ8YY is not paid, and the cash is taken back." A customer who was sent the receipt is told that it was voided. Do this rather than **Undo the match** on the order's page, which leaves the cash in your records as if it still came in, waiting for another order or invoice. It cannot be undone once the order has moved on.
+**To undo it:** tap **Undo** under Taskiem's answer, or type `undo cash AD-3HZ8YY`. You see "Undone: AD-3HZ8YY is not paid, and the cash is taken back." A customer who was sent the receipt is told that it was voided. **Undo the match** on the order's page does the same. It cannot be undone once the order has moved on.
 
 ### Mark an order paid by a transfer that came in
 
@@ -255,7 +255,7 @@ Do this when a payment was counted for the wrong order.
 **On the web**
 
 1. Open the order.
-2. Under **Money matched**, press **Undo the match**. A box says the order goes back to unpaid, and the money waits to be matched again.
+2. Under **Money matched**, press **Undo the match**. A box says the order goes back to unpaid, and the money waits to be matched again. Cash you marked for the order is taken out of your records instead.
 3. Press **OK**. You see "Match undone", and the payment is marked **Undone**.
 
 **On the phone**
@@ -347,7 +347,7 @@ You cannot open it from the chat with Taskiem.
 1. Open the order.
 2. Under **Details**, beside **Workflow**, press **See where the workflow is**. A page shows each step Taskiem did for this order. If it says **Not started yet**, there is nothing to see.
 
-Your role may not include this page. Then you see "requires run.read". Ask an owner or an admin to look.
+If your role does not include this page, you see only **Started**. Ask an owner or an admin to look.
 
 **On the phone**
 
@@ -440,7 +440,7 @@ Every message is listed in What customers are told.
 
 **I marked the wrong order paid. What now?** Tap **Undo** under Taskiem's answer, or type `undo cash` and the order number.
 
-**It says Paid and also No online payment. Which is right?** The status, **Paid**. The other line only says the customer was not asked to pay online.
+**What does "No online payment" mean?** The customer was not asked to pay online, and the order is not marked paid. Once you mark it paid in cash, the line says **Paid in cash**.
 
 **Can my cashier see customers' addresses?** Not with the cashier role. An owner can make a role that may see personal data.
 

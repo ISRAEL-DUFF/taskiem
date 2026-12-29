@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [phone]
 sources: [mobile/lib/chat/new_order.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/option_groups.dart, mobile/lib/chat/customer_orders.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/storefront_orders_page.dart, api/order_drafts.go, api/order_drafts_places.go, api/order_buttons.go, api/order_zones.go, api/customer_chat.go, api/areas.go, engine/storefront/chat.go, engine/storefront/orders.go, engine/storefront/matched.go, engine/orders/read/read.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/CustomerOrders.tsx, web/src/pages/ChatTools.tsx, web/src/pages/WaitingOrders.tsx]
-verified: d5aa406fd
+verified: 6f1f8d59d
 ---
 
 # New order
@@ -80,7 +80,7 @@ The web cannot send a new order for the customer to confirm. You can confirm it 
 2. Under **Who is it for?**, tap the customer. To find one, type their name in **Search customers**.
 3. Under **Products**, tap + beside each thing they want, and + again for more. If you have many products, type in **Search your products**.
 4. Under **How it gets to them**, tap **Delivery** or **They pick it up**.
-5. For delivery, check **Deliver to** and type the **Delivery fee**. If you leave the fee empty, the customer is told delivery is free.
+5. For delivery, check **Deliver to** and the **Delivery fee**. If the address is in one of your delivery areas, that area's fee is filled in, and you can change it. If it is in none of them, you are asked for the fee: type 0 if delivery is free.
 6. If you want, write a **Note to them**.
 7. Check the total at the bottom.
 8. Tap the button that says **Send to**, the customer's name, **to confirm**.
@@ -129,7 +129,7 @@ You cannot do this by typing to Taskiem.
 
 **On the web**
 
-There is no **Undo** button like the phone's. An owner, an admin or a shift manager can open the order and, under **Money matched**, press **Undo the match**. The order goes back to not paid, but the cash stays in your money records.
+There is no **Undo** button like the phone's. An owner, an admin or a shift manager can open the order and, under **Money matched**, press **Undo the match**. The order goes back to not paid, and the cash is taken out of your money records.
 
 **On the phone**
 
@@ -138,7 +138,7 @@ There is no **Undo** button like the phone's. An owner, an admin or a shift mana
 
 **In chat**
 
-You cannot do this by typing to Taskiem. `undo cash` works only for cash that was marked in the chat with Taskiem.
+In your chat with Taskiem, type `undo cash` and the order number, for example `undo cash AD-3HZ8YY`.
 
 **What happens next:** the order stays, not paid, and the cash is taken out of Money. The customer gets a message that their receipt was voided because the payment was undone. The message they got before still says "Paid in cash, thank you.", so write to them if it may confuse them.
 
@@ -286,6 +286,7 @@ Something is missing. Check that there is at least one item, that every item has
 | "The order could not be started" | It says why under it. Check your internet, then try again. |
 | "Choose where they'll pick it up" | Tap one of your shops, then **They've already agreed** again. |
 | "Enter an amount, like 1500." | The delivery fee is not a number. |
+| "Not in your delivery areas. Set the fee, 0 if free." | The address is in none of your delivery areas. Type the fee, or 0 if delivery is free. |
 | "A price is at most ₦10,000,000." | The price for one is too high. |
 | "an order has up to 30 lines" | Make a second order for the rest. |
 | "Not in your products: finish it in their chat" | The line came from the customer's words. Settle it on the order in their chat. |
@@ -302,14 +303,13 @@ If there was something on the order, you see "The order is kept in" the customer
 
 ### I tapped Undo too late
 
-The message goes away by itself, and the order then stays paid in cash. Typing `undo cash` in the chat does not work for it. Instead, an owner, an admin or a shift manager can open the order and use **Undo the match**, under **Money matched** on the web or **Money** on the phone. The order goes back to not paid, but the cash stays in your money records, waiting for another order or invoice. If the order had already moved on when you tapped it, **Undo** is refused.
+The message goes away by itself, and the order then stays paid in cash. You can still take it back. In your chat with Taskiem, type `undo cash` and the order number. Or an owner, an admin or a shift manager can open the order and use **Undo the match**, under **Money matched** on the web or **Money** on the phone. Both make the order not paid and take the cash out of your money records. If the order had already moved on when you tapped it, **Undo** is refused.
 
 ## What it does not do
 
 - It is not on the web.
 - It cannot make an order for someone who has never chatted with you.
 - It cannot change the price of a product that has one, and it cannot give a discount.
-- It does not fill in the fee of your delivery areas.
 - It does not make an order that repeats every week.
 - An order has up to 30 lines. The name of something not in your list is up to 120 letters, the address up to 300 letters, and the note up to 500 letters.
 
@@ -327,7 +327,7 @@ The message goes away by itself, and the order then stays paid in cash. Typing `
 
 **Will the customer see the note?** Yes, when you send it to them to confirm. The message for a confirmed order does not repeat it.
 
-**Why did it say delivery is free?** The fee was empty. Type a fee before you send.
+**Why did it say delivery is free?** The fee was 0. If you have not set up delivery areas, an empty fee also means free. Type a fee before you send.
 
 **What is the difference from Record a sale?** Record a sale is for someone paying in front of you. New order is for something you will prepare, deliver or hand over later.
 
