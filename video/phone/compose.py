@@ -390,6 +390,14 @@ def keyboard_layer(ph, cues, t, theme):
             [("?123", 1.5, "q"), (",", 1, "k"), ("space", 5, "s"), (".", 1, "k"), ("\u2713", 1.5, "a")],
         ]
         cols = 10.0
+    elif kind == "symbols":  # the text keyboard's numbers and signs (?123)
+        rows = [
+            [(c, 1, "k") for c in "1234567890"],
+            [(c, 1, "k") for c in "@#\u20a6_&-+()/"],
+            [("=\\<", 1.5, "q")] + [(c, 1, "k") for c in "*\"':;!?"] + [("\u232b", 1.5, "q")],
+            [("ABC", 1.5, "q"), (",", 1, "k"), ("space", 5, "s"), (".", 1, "k"), ("\u2713", 1.5, "a")],
+        ]
+        cols = 10.0
     else:
         rows = [[("1", 1, "k"), ("2", 1, "k"), ("3", 1, "k"), ("\u232b", 1, "q")],
                 [("4", 1, "k"), ("5", 1, "k"), ("6", 1, "k"), ("+", 1, "k")],
@@ -401,10 +409,11 @@ def keyboard_layer(ph, cues, t, theme):
     f = font("Medium", u(23))
     sf = sym_font(u(22))
     small = font("Medium", u(15))
+    full = kind in ("text", "symbols")  # four rows of ten
     for ri, row in enumerate(rows):
         total_w = sum(w for _, w, _ in row)
-        unit = (SCREEN_W - 2 * pad - (len(row) - 1) * gap) / total_w if kind != "text" or ri == 3 else (SCREEN_W - 2 * pad - (cols - 1) * gap) / cols
-        if kind == "text" and ri != 3:
+        unit = (SCREEN_W - 2 * pad - (len(row) - 1) * gap) / total_w if not full or ri == 3 else (SCREEN_W - 2 * pad - (cols - 1) * gap) / cols
+        if full and ri != 3:
             unit = (SCREEN_W - 2 * pad - (cols - 1) * gap) / cols
         x = pad
         if kind == "text" and ri == 1:
@@ -412,8 +421,8 @@ def keyboard_layer(ph, cues, t, theme):
         for label, w, style in row:
             if style == "gap":
                 continue
-            kw = unit * w + (w - 1) * gap if kind == "text" and ri != 3 else unit * w + (w - 1) * gap * 0
-            if kind == "text" and ri == 3:
+            kw = unit * w + (w - 1) * gap if full and ri != 3 else unit * w + (w - 1) * gap * 0
+            if full and ri == 3:
                 kw = unit * w
             y0 = top + pad + ri * (kht + gap)
             on = pressed is not None and (label == pressed or (label == "space" and pressed == " ") or (len(label) == 1 and label == pressed.lower()))
@@ -426,7 +435,7 @@ def keyboard_layer(ph, cues, t, theme):
                 d.line([(cx - u(16), cy - u(3)), (cx - u(16), cy + u(4)), (cx + u(16), cy + u(4)), (cx + u(16), cy - u(3))], fill=ink[:3] + (190,), width=round(u(2)), joint="curve")
             elif label in ("\u232b", "\u2713", "\u21e7"):
                 d.text((cx, cy), label, font=sf, fill=ink, anchor="mm")
-            elif label == "?123":
+            elif label in ("?123", "ABC", "=\\<"):
                 d.text((cx, cy), label, font=small, fill=ink, anchor="mm")
             else:
                 d.text((cx, cy), label, font=f, fill=ink, anchor="mm")

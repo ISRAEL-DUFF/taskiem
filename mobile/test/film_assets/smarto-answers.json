@@ -1,0 +1,668 @@
+{
+ "one": {
+  "/smarto": {
+   "answers": [
+    {
+     "kind": "smarto",
+     "text": "{\"view\":\"list\",\"to_change\":true}"
+    }
+   ]
+  },
+  "/smarto ade": {
+   "answers": [
+    {
+     "kind": "smarto",
+     "text": "{\"view\":\"one\",\"id\":\"id-1\",\"owner\":\"business\",\"name\":\"ade\",\"title\":\"Ade\",\"to_change\":true,\"parts\":[{\"id\":\"id-2\",\"name\":\"ade-gtb\",\"kind\":\"bank_account\",\"group\":\"account\",\"label\":\"GTB\",\"hint\":\"GTBank ••5432\",\"main\":true},{\"id\":\"id-3\",\"name\":\"ade-mtn\",\"kind\":\"person\",\"group\":\"phone\",\"label\":\"MTN\",\"hint\":\"••4567\",\"main\":true},{\"id\":\"id-4\",\"name\":\"ade-email\",\"kind\":\"person\",\"group\":\"email\",\"label\":\"Email\",\"hint\":\"a•••@oluwaseun.example\",\"main\":false},{\"id\":\"id-5\",\"name\":\"ade-ikeja\",\"kind\":\"place\",\"group\":\"address\",\"label\":\"Ikeja\",\"hint\":\"12 Allen Avenue, Ikeja\",\"main\":true}],\"can\":[\"pay\",\"airtime\",\"deliver\",\"invoice\"],\"words\":\"@ade: Ade\\nGTB: GTBank ••5432 (@ade-gtb) (main)\\nMTN: ••4567 (@ade-mtn) (main)\\nEmail: a•••@oluwaseun.example (@ade-email)\\nIkeja (@ade-ikeja) (main)\"}"
+    }
+   ]
+  },
+  "Send ₦500 airtime to @ade": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-8",
+     "payment_kind": "bill",
+     "payment_status": "prepared",
+     "text": "Ready to buy ₦500 MTN airtime for @ade: MTN ••4567.\nBalance after: ₦499,500."
+    }
+   ]
+  },
+  "deliver 2 bags of rice to @ade": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Send order"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "purchase": {
+      "answer": "yes:1",
+      "kind": "confirm",
+      "orders": [
+       {
+        "business_link": "id-9",
+        "connected": true,
+        "deliver_to": "12 Allen Avenue, Ikeja",
+        "may_pay": true,
+        "order": {
+         "approved_by": null,
+         "cancelled_at": null,
+         "confirmed_at": null,
+         "confirmed_how": null,
+         "counter": null,
+         "counter_at": null,
+         "created_at": "2026-12-30T12:00:00Z",
+         "drafted_by": "id-10",
+         "id": "id-11",
+         "lines": [
+          {
+           "cost_kobo": 7200000,
+           "id": "id-12",
+           "item": "Rice",
+           "item_id": "1",
+           "label": "Rice",
+           "label_id": "id-13",
+           "position": 0,
+           "quantity": 2,
+           "received": 0,
+           "seller_item_id": "1",
+           "treatment": "record",
+           "unit": "bag",
+           "uses": 1
+          }
+         ],
+         "offer": false,
+         "owed_kobo": 0,
+         "paid_kobo": 0,
+         "pay_ways": {
+          "default": "now",
+          "now": true
+         },
+         "received_at": null,
+         "received_kobo": 0,
+         "reference": "P-66A735",
+         "sent_at": null,
+         "status": "drafted",
+         "supplier": "Mama Nkechi Foods",
+         "supplier_id": "id-14",
+         "total_kobo": 14400000
+        },
+        "state": "drafted"
+       }
+      ]
+     },
+     "text": "Order P-66A735 from *Mama Nkechi Foods*: 2 bags Rice, ₦144,000.\nDelivered to @ade-ikeja: 12 Allen Avenue, Ikeja.\n\nYou pay once they accept. Send it to them?"
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Sent P-66A735 to Mama Nkechi Foods. You are told when they accept."
+    }
+   ],
+   "sent": {
+    "buttons": [
+     {
+      "title": "Send order"
+     },
+     {
+      "title": "Cancel"
+     }
+    ],
+    "kind": "text",
+    "purchase": {
+     "kind": "confirm",
+     "orders": [
+      {
+       "business_link": "id-9",
+       "connected": true,
+       "deliver_to": "12 Allen Avenue, Ikeja",
+       "may_pay": true,
+       "order": {
+        "approved_by": "id-10",
+        "cancelled_at": null,
+        "confirmed_at": null,
+        "confirmed_how": null,
+        "counter": null,
+        "counter_at": null,
+        "created_at": "2026-12-30T12:00:00Z",
+        "drafted_by": "id-10",
+        "id": "id-11",
+        "lines": [
+         {
+          "cost_kobo": 7200000,
+          "id": "id-12",
+          "item": "Rice",
+          "item_id": "1",
+          "label": "Rice",
+          "label_id": "id-13",
+          "position": 0,
+          "quantity": 2,
+          "received": 0,
+          "seller_item_id": "1",
+          "treatment": "record",
+          "unit": "bag",
+          "uses": 1
+         }
+        ],
+        "link_id": "id-9",
+        "offer": false,
+        "owed_kobo": 0,
+        "paid_kobo": 0,
+        "pay": {
+         "how": "now"
+        },
+        "received_at": null,
+        "received_kobo": 0,
+        "reference": "P-66A735",
+        "sent_at": "2026-12-30T12:00:00Z",
+        "status": "sent",
+        "supplier": "Mama Nkechi Foods",
+        "supplier_id": "id-14",
+        "total_kobo": 14400000
+       },
+       "state": "sent"
+      }
+     ]
+    },
+    "text": "Order P-66A735 from *Mama Nkechi Foods*: 2 bags Rice, ₦144,000.\nDelivered to @ade-ikeja: 12 Allen Avenue, Ikeja.\n\nYou pay once they accept. Send it to them?"
+   }
+  },
+  "Invoice @ade 50k for cleaning services rendered": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Yes, run it"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "Send Ade (a•••@oluwaseun.example) an invoice for ₦50,000: cleaning services rendered?"
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Sent INV-0001 to Ade for ₦50,000. You can see it under Invoices in the web app."
+    }
+   ]
+  },
+  "Send ₦20,000 to @ade": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-6",
+     "payment_kind": "transfer",
+     "payment_status": "prepared",
+     "text": "Ready to pay ₦20,000 to Ade, Guaranty Trust Bank ••5432.\nThe fee shows after paying.\nBalance after: ₦480,000.\nThis is the first payment to this account."
+    }
+   ]
+  }
+ },
+ "two": {
+  "/smarto add ade": {
+   "answers": [
+    {
+     "kind": "smarto",
+     "text": "{\"view\":\"one\",\"open\":\"add\",\"id\":\"id-1\",\"owner\":\"business\",\"name\":\"ade\",\"title\":\"Ade\",\"to_change\":true,\"parts\":[{\"id\":\"id-2\",\"name\":\"ade-gtb\",\"kind\":\"bank_account\",\"group\":\"account\",\"label\":\"GTB\",\"hint\":\"GTBank ••5432\",\"main\":true},{\"id\":\"id-3\",\"name\":\"ade-mtn\",\"kind\":\"person\",\"group\":\"phone\",\"label\":\"MTN\",\"hint\":\"••4567\",\"main\":true},{\"id\":\"id-4\",\"name\":\"ade-email\",\"kind\":\"person\",\"group\":\"email\",\"label\":\"Email\",\"hint\":\"a•••@oluwaseun.example\",\"main\":false},{\"id\":\"id-5\",\"name\":\"ade-ikeja\",\"kind\":\"place\",\"group\":\"address\",\"label\":\"Ikeja\",\"hint\":\"12 Allen Avenue, Ikeja\",\"main\":true}],\"can\":[\"pay\",\"airtime\",\"deliver\",\"invoice\"],\"words\":\"@ade: Ade\\nGTB: GTBank ••5432 (@ade-gtb) (main)\\nMTN: ••4567 (@ade-mtn) (main)\\nEmail: a•••@oluwaseun.example (@ade-email)\\nIkeja (@ade-ikeja) (main)\"}"
+    }
+   ]
+  },
+  "/smarto add ade 09051238890": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Save"
+      },
+      {
+       "id": "mine",
+       "title": "Keep it to myself"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "You already have @ade. Save this too and group them under @ade?\n\nAde\nPhone: +2349051238890\n\nIt goes in Bisi Cleaning Services's saved things. Each keeps its own name too."
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Grouped under @ade: @ade-gtb (GTB), @ade-mtn (MTN), @ade-email (Email), @ade-ikeja (Ikeja), @ade-opay (Opay), @ade-glo (Glo). Type @ade to see them. When there are two of a kind, Taskiem asks which."
+    }
+   ]
+  },
+  "/smarto add ade bookings@adelodge.example": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Save"
+      },
+      {
+       "id": "mine",
+       "title": "Keep it to myself"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "You already have @ade. Save this too and group them under @ade?\n\nAde\nEmail: bookings@adelodge.example\n\nIt goes in Bisi Cleaning Services's saved things. Each keeps its own name too."
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Grouped under @ade: @ade-gtb (GTB), @ade-mtn (MTN), @ade-email (Email), @ade-ikeja (Ikeja), @ade-opay (Opay), @ade-glo (Glo), @ade-email-2 (Email 2). Type @ade to see them. When there are two of a kind, Taskiem asks which."
+    }
+   ]
+  },
+  "/smarto add ade 3 Market Road, Oshodi": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Save"
+      },
+      {
+       "id": "mine",
+       "title": "Keep it to myself"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "You already have @ade. Save this too and group them under @ade?\n\nAde\nAddress: 3 Market Road\nArea: Oshodi\n\nIt goes in Bisi Cleaning Services's saved things. Each keeps its own name too."
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Grouped under @ade: @ade-gtb (GTB), @ade-mtn (MTN), @ade-email (Email), @ade-ikeja (Ikeja), @ade-opay (Opay), @ade-glo (Glo), @ade-email-2 (Email 2), @ade-oshodi (Oshodi). Type @ade to see them. When there are two of a kind, Taskiem asks which."
+    }
+   ]
+  },
+  "/smarto ade": {
+   "answers": [
+    {
+     "kind": "smarto",
+     "text": "{\"view\":\"one\",\"id\":\"id-1\",\"owner\":\"business\",\"name\":\"ade\",\"title\":\"Ade\",\"to_change\":true,\"parts\":[{\"id\":\"id-2\",\"name\":\"ade-gtb\",\"kind\":\"bank_account\",\"group\":\"account\",\"label\":\"GTB\",\"hint\":\"GTBank ••5432\",\"main\":true},{\"id\":\"id-3\",\"name\":\"ade-mtn\",\"kind\":\"person\",\"group\":\"phone\",\"label\":\"MTN\",\"hint\":\"••4567\",\"main\":true},{\"id\":\"id-4\",\"name\":\"ade-email\",\"kind\":\"person\",\"group\":\"email\",\"label\":\"Email\",\"hint\":\"a•••@oluwaseun.example\",\"main\":false},{\"id\":\"id-5\",\"name\":\"ade-ikeja\",\"kind\":\"place\",\"group\":\"address\",\"label\":\"Ikeja\",\"hint\":\"12 Allen Avenue, Ikeja\",\"main\":true},{\"id\":\"id-15\",\"name\":\"ade-opay\",\"kind\":\"bank_account\",\"group\":\"account\",\"label\":\"Opay\",\"hint\":\"OPay ••4410\",\"main\":false},{\"id\":\"id-16\",\"name\":\"ade-glo\",\"kind\":\"person\",\"group\":\"phone\",\"label\":\"Glo\",\"hint\":\"••8890\",\"main\":false},{\"id\":\"id-17\",\"name\":\"ade-email-2\",\"kind\":\"person\",\"group\":\"email\",\"label\":\"Email 2\",\"hint\":\"b•••@adelodge.example\",\"main\":false},{\"id\":\"id-18\",\"name\":\"ade-oshodi\",\"kind\":\"place\",\"group\":\"address\",\"label\":\"Oshodi\",\"hint\":\"3 Market Road, Oshodi\",\"main\":false}],\"can\":[\"pay\",\"airtime\",\"deliver\",\"invoice\"],\"words\":\"@ade: Ade\\nGTB: GTBank ••5432 (@ade-gtb) (main)\\nMTN: ••4567 (@ade-mtn) (main)\\nEmail: a•••@oluwaseun.example (@ade-email)\\nIkeja (@ade-ikeja) (main)\\nOpay: OPay ••4410 (@ade-opay)\\nGlo: ••8890 (@ade-glo)\\nEmail 2: b•••@adelodge.example (@ade-email-2)\\nOshodi (@ade-oshodi)\"}"
+    }
+   ]
+  },
+  "/smarto": {
+   "answers": [
+    {
+     "kind": "smarto",
+     "text": "{\"view\":\"list\",\"to_change\":true,\"count\":1,\"smartos\":[{\"id\":\"id-1\",\"owner\":\"business\",\"name\":\"ade\",\"title\":\"Ade\",\"hint\":\"GTB · MTN · Email · Ikeja · Opay · Glo · Email 2 · Oshodi\",\"count\":8}]}"
+    }
+   ]
+  },
+  "send 20k to @ade for groceries": {
+   "answers": [
+    {
+     "kind": "text",
+     "text": "Which account for @ade?\n1. GTB: GTBank ••5432\n2. Opay: OPay ••4410\n\nReply with the number, the bank or the last digits."
+    }
+   ]
+  },
+  "opay": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-19",
+     "payment_kind": "transfer",
+     "payment_status": "prepared",
+     "text": "Ready to pay ₦20,000 to Ade, OPay Digital Services Limited ••4410, for groceries.\nThe fee shows after paying.\nBalance after: ₦480,000.\nThis is the first payment to this account."
+    }
+   ]
+  },
+  "recharge @ade N500 airtime": {
+   "answers": [
+    {
+     "kind": "text",
+     "text": "Which phone for @ade?\n1. MTN: ••4567\n2. Glo: ••8890\n\nReply with the number, the network or the last digits."
+    }
+   ]
+  },
+  "glo": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-20",
+     "payment_kind": "bill",
+     "payment_status": "prepared",
+     "text": "Ready to buy ₦500 Glo airtime for @ade: Glo ••8890.\nBalance after: ₦499,500."
+    }
+   ]
+  },
+  "deliver 2 bags of rice to @ade": {
+   "answers": [
+    {
+     "kind": "text",
+     "text": "Which address for @ade?\n1. Ikeja\n2. Oshodi\n\nReply with the number or its name."
+    }
+   ]
+  },
+  "oshodi": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Send order"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "purchase": {
+      "answer": "yes:1",
+      "kind": "confirm",
+      "orders": [
+       {
+        "business_link": "id-9",
+        "connected": true,
+        "deliver_to": "3 Market Road, Oshodi",
+        "may_pay": true,
+        "order": {
+         "approved_by": null,
+         "cancelled_at": null,
+         "confirmed_at": null,
+         "confirmed_how": null,
+         "counter": null,
+         "counter_at": null,
+         "created_at": "2026-12-30T12:00:00Z",
+         "drafted_by": "id-10",
+         "id": "id-21",
+         "lines": [
+          {
+           "cost_kobo": 7200000,
+           "id": "id-22",
+           "item": "Rice",
+           "item_id": "1",
+           "label": "Rice",
+           "label_id": "id-13",
+           "position": 0,
+           "quantity": 2,
+           "received": 0,
+           "seller_item_id": "1",
+           "treatment": "record",
+           "unit": "bag",
+           "uses": 1
+          }
+         ],
+         "offer": false,
+         "owed_kobo": 0,
+         "paid_kobo": 0,
+         "pay_ways": {
+          "default": "now",
+          "now": true
+         },
+         "received_at": null,
+         "received_kobo": 0,
+         "reference": "P-M9EV8W",
+         "sent_at": null,
+         "status": "drafted",
+         "supplier": "Mama Nkechi Foods",
+         "supplier_id": "id-14",
+         "total_kobo": 14400000
+        },
+        "state": "drafted"
+       }
+      ]
+     },
+     "text": "Order P-M9EV8W from *Mama Nkechi Foods*: 2 bags Rice, ₦144,000.\nDelivered to @ade-oshodi: 3 Market Road, Oshodi.\nThe rider calls MTN ••4567.\n\nYou pay once they accept. Send it to them?"
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Sent P-M9EV8W to Mama Nkechi Foods. You are told when they accept."
+    }
+   ],
+   "sent": {
+    "buttons": [
+     {
+      "title": "Send order"
+     },
+     {
+      "title": "Cancel"
+     }
+    ],
+    "kind": "text",
+    "purchase": {
+     "kind": "confirm",
+     "orders": [
+      {
+       "business_link": "id-9",
+       "connected": true,
+       "deliver_to": "3 Market Road, Oshodi",
+       "may_pay": true,
+       "order": {
+        "approved_by": "id-10",
+        "cancelled_at": null,
+        "confirmed_at": null,
+        "confirmed_how": null,
+        "counter": null,
+        "counter_at": null,
+        "created_at": "2026-12-30T12:00:00Z",
+        "drafted_by": "id-10",
+        "id": "id-21",
+        "lines": [
+         {
+          "cost_kobo": 7200000,
+          "id": "id-22",
+          "item": "Rice",
+          "item_id": "1",
+          "label": "Rice",
+          "label_id": "id-13",
+          "position": 0,
+          "quantity": 2,
+          "received": 0,
+          "seller_item_id": "1",
+          "treatment": "record",
+          "unit": "bag",
+          "uses": 1
+         }
+        ],
+        "link_id": "id-9",
+        "offer": false,
+        "owed_kobo": 0,
+        "paid_kobo": 0,
+        "pay": {
+         "how": "now"
+        },
+        "received_at": null,
+        "received_kobo": 0,
+        "reference": "P-M9EV8W",
+        "sent_at": "2026-12-30T12:00:00Z",
+        "status": "sent",
+        "supplier": "Mama Nkechi Foods",
+        "supplier_id": "id-14",
+        "total_kobo": 14400000
+       },
+       "state": "sent"
+      }
+     ]
+    },
+    "text": "Order P-M9EV8W from *Mama Nkechi Foods*: 2 bags Rice, ₦144,000.\nDelivered to @ade-oshodi: 3 Market Road, Oshodi.\nThe rider calls MTN ••4567.\n\nYou pay once they accept. Send it to them?"
+   }
+  },
+  "send a 50k invoice to @ade for cleaning services rendered": {
+   "answers": [
+    {
+     "kind": "text",
+     "text": "Which email for @ade?\n1. Email: a•••@oluwaseun.example\n2. Email 2: b•••@adelodge.example\n\nReply with the number or its name."
+    }
+   ]
+  },
+  "bookings": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Yes, run it"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "Send Ade (b•••@adelodge.example) an invoice for ₦50,000: cleaning services rendered?"
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Sent INV-0002 to Ade for ₦50,000. You can see it under Invoices in the web app."
+    }
+   ]
+  },
+  "send 20k to @ade opay for groceries": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-23",
+     "payment_kind": "transfer",
+     "payment_status": "prepared",
+     "text": "Ready to pay ₦20,000 to Ade, OPay Digital Services Limited ••4410, for groceries.\nThe fee shows after paying.\nBalance after: ₦480,000.\nThis is the first payment to this account."
+    }
+   ]
+  },
+  "recharge @ade glo N500 airtime": {
+   "answers": [
+    {
+     "kind": "pay_ready",
+     "payment": "id-24",
+     "payment_kind": "bill",
+     "payment_status": "prepared",
+     "text": "Ready to buy ₦500 Glo airtime for @ade: Glo ••8890.\nBalance after: ₦499,500."
+    }
+   ]
+  },
+  "deliver 2 bags of rice to @ade oshodi": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Send order"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "purchase": {
+      "answer": "yes:1",
+      "kind": "confirm",
+      "orders": [
+       {
+        "business_link": "id-9",
+        "connected": true,
+        "deliver_to": "3 Market Road, Oshodi",
+        "may_pay": true,
+        "order": {
+         "approved_by": null,
+         "cancelled_at": null,
+         "confirmed_at": null,
+         "confirmed_how": null,
+         "counter": null,
+         "counter_at": null,
+         "created_at": "2026-12-30T12:00:00Z",
+         "drafted_by": "id-10",
+         "id": "id-25",
+         "lines": [
+          {
+           "cost_kobo": 7200000,
+           "id": "id-26",
+           "item": "Rice",
+           "item_id": "1",
+           "label": "Rice",
+           "label_id": "id-13",
+           "position": 0,
+           "quantity": 2,
+           "received": 0,
+           "seller_item_id": "1",
+           "treatment": "record",
+           "unit": "bag",
+           "uses": 1
+          }
+         ],
+         "offer": false,
+         "owed_kobo": 0,
+         "paid_kobo": 0,
+         "pay_ways": {
+          "default": "now",
+          "now": true
+         },
+         "received_at": null,
+         "received_kobo": 0,
+         "reference": "P-7CY2WY",
+         "sent_at": null,
+         "status": "drafted",
+         "supplier": "Mama Nkechi Foods",
+         "supplier_id": "id-14",
+         "total_kobo": 14400000
+        },
+        "state": "drafted"
+       }
+      ]
+     },
+     "text": "Order P-7CY2WY from *Mama Nkechi Foods*: 2 bags Rice, ₦144,000.\nDelivered to @ade-oshodi: 3 Market Road, Oshodi.\nThe rider calls MTN ••4567.\n\nYou pay once they accept. Send it to them?"
+    }
+   ]
+  },
+  "send a 50k invoice to @ade bookings for cleaning services rendered": {
+   "answers": [
+    {
+     "buttons": [
+      {
+       "id": "yes:1",
+       "title": "Yes, run it"
+      },
+      {
+       "id": "cancel",
+       "title": "Cancel"
+      }
+     ],
+     "kind": "text",
+     "text": "Send Ade (b•••@adelodge.example) an invoice for ₦50,000: cleaning services rendered?"
+    }
+   ],
+   "press": [
+    {
+     "kind": "text",
+     "text": "Sent INV-0003 to Ade for ₦50,000. You can see it under Invoices in the web app."
+    }
+   ]
+  }
+ }
+}
