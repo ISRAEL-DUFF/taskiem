@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money_sale.go, mobile/lib/chat/transactions_page.dart, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/MoneyIn.tsx, web/src/lib/moneyIn.ts, web/src/lib/moneyRecognise.ts, web/src/lib/moneyincard.ts, web/src/lib/schoolPayments.ts, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatMoneyInCard.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/Transactions.tsx, web/src/pages/Money.tsx, mobile/lib/chat/invoice_match.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_in_card.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/composer.dart, api/matching.go, api/matching_customers.go, api/money_unmatched.go, api/whatsapp_matching.go, api/chat_money_in.go, api/chat_money_in_card.go, api/chat_alerts.go, api/invoices.go, api/areas.go, engine/matching/matching.go, engine/matching/confirm.go, engine/matching/approval.go, engine/matching/unmatched.go, engine/matching/payers.go, engine/matching/customers.go, engine/matching/explain.go, engine/matching/recognise.go, engine/invoicing/invoicing.go, engine/invoicing/customers.go, engine/invoicing/issue.go, engine/stock/sales.go, engine/stock/sales_explained.go, engine/stock/undo.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # Match money to invoices
@@ -47,7 +47,7 @@ When money comes in, Taskiem tries to work out which invoice it pays. If it is s
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Invoices**, then **To match** at the top. The number beside **To match** counts only the payments that have a suggestion. The page can hold more.
-- **Phone:** tap the **Wallet** tab, then **Money**, then **To match**. Or, on the **Money** page, tap **Invoices** under **Go to**. When payments with a suggestion are waiting, a line such as "2 payments to match" shows there with **Match**.
+- **Phone:** tap the **Today** tab, then the **Money in today** amount, then **To match**. Or, on the **Money** page, tap **Invoices** under **Go to**. When payments with a suggestion are waiting, a line such as "2 payments to match" shows there with **Match**.
 - **Chat:** open your chat with Taskiem. Cards ask you about money that came in. There is nothing to type for this: tap the buttons on the cards.
 
 The amount a customer owes, their credit, their own account number and the payers remembered are on the invoice's page, under **The customer's money**.
@@ -79,7 +79,7 @@ Taskiem must know that the money came in. That happens when a payment company yo
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **To match**.
+1. Tap the **Today** tab, then the **Money in today** amount, then **To match**.
 2. Each payment shows its amount, where it came in, its reference and when.
 3. Read **May be for**, with the reasons and "strong", "likely" or "possible" under it. Tap the invoice to open it.
 4. Scroll down for **Could be owed**, **Not explained yet** and **To send back**.
@@ -276,7 +276,7 @@ You cannot do this in chat. Use **To match** on the web or the phone.
 
 **What happens next:** Taskiem says, for example, "₦13,000 matched to sale S-ZW3P8E. It has left To match." An invoice for the same money still shows as not paid.
 
-**To undo it:** under Money, open **Transactions** (on the phone, tap **Wallet**, then **Money**, then **Transactions**) and open the payment. Under **What it paid for**, choose **Undo** beside the sale. Confirm with **Undo** on the web, or **Undo the match** on the phone. The money goes back to **To match**, where you can match it to an invoice. The sale waits for its money again, and Taskiem does not put the same two together again by itself.
+**To undo it:** under Money, open **Transactions** (on the phone, tap the **Today** tab, then **Transactions**) and open the payment. Under **What it paid for**, choose **Undo** beside the sale. Confirm with **Undo** on the web, or **Undo the match** on the phone. The money goes back to **To match**, where you can match it to an invoice. The sale waits for its money again, and Taskiem does not put the same two together again by itself.
 
 ### Say that money was not for an invoice
 
@@ -298,7 +298,7 @@ Use this for your own money, a loan, money moved from another of your accounts, 
 
 **In chat**
 
-There is no button for this in the Taskiem chat. In WhatsApp or Telegram, tap **Not for an invoice** under the message about the payment, then choose what it was.
+Tap **Not for an invoice** under the message about the payment, then choose what it was. This works in WhatsApp and Telegram. In the Taskiem chat on the web and the phone, the button shows only where your Taskiem works with WhatsApp or Telegram, which may not be on yet for every business.
 
 **What happens next:** the money leaves **To match**. Taskiem says, for example, "₦100,000 marked as Owner's money. It has left To match. Undo it on the transaction's page." The customer is not told.
 

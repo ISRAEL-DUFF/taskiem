@@ -18,8 +18,8 @@ Turning stock on, what the Stock page shows, and seeing what is low.
 | One item: how many are left, its cost, its price and what to order | Screen | Stock, the item's row | Stock, tap an item | Type `stock rice` or `how many rice` | `stock/stock-page.md` | To do | `phone:chat/stock_page#_ItemSheet` `chat:stock.one` |
 | An item's history: every change to its number, who made it and why | Screen | Stock, an item, "History" | Stock, an item, "History" | No | `stock/stock-page.md` | To do | `web/src/pages/StorefrontStock.tsx` `mobile/lib/chat/stock_page.dart` |
 | See every change to all items, by reason or by item | Action | Stock, "Every change", "Every reason", "Every item" | Stock, "Every change", "Every reason" | No | `stock/stock-page.md` | To do | `engine/stock/stock.go` |
-| Things you keep but do not count, from Stock | Screen | Stock, "See Things we have" | Stock, "Kept, not counted" | No | `money/things-we-have.md` | To do | `web/src/pages/StorefrontStock.tsx` `mobile/lib/chat/stock_page.dart` |
-| Say who a thing you have was bought from ("From whom") | Action | Things we have, adding a thing, "From whom" | Things we have, adding a thing | No | `money/things-we-have.md` | To do | `web:pages/Things#SupplierSelect` |
+| Things you keep but do not count, from Stock | Screen | Stock, "See Things we have" | Stock, "Kept, not counted" | No | `money/things-we-have.md` | Written | `web/src/pages/StorefrontStock.tsx` `mobile/lib/chat/stock_page.dart` |
+| Say who a thing you have was bought from ("From whom") | Action | Things we have, adding a thing, "From whom"; or the thing, Change the details | Things we have, adding a thing, "From whom"; or the thing, "From" | No | `money/things-we-have.md` | Written | `web:pages/Things#SupplierSelect` |
 | A business counts at most 5,000 items | Limit | Stock, adding an item | Stock, adding an item | Yes, the same | `stock/stock-page.md` | To do | `engine/stock/stock.go` |
 
 ## Adding and changing an item

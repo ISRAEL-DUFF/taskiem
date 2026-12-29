@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money, a payment company or a bank account to pay into]
 on: [web, phone, chat]
 sources: [engine/publicweb/invoice.go, engine/publicweb/invoicepay.go, engine/publicweb/customer.go, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/clean/invoice.html, engine/invoicing/accounts.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/invoicing/receipts.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, api/invoice_chat.go, api/invoice_bank.go, api/customer_invoice_transfer.go, api/pay_unavailable.go, api/receipts.go, web/src/pages/PayByTransfer.tsx, web/src/pages/WalletPay.tsx, web/src/pages/Invoices.tsx, web/src/lib/paybytransfer.ts, web/src/lib/invoicebank.ts, web/src/App.tsx, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/door.dart, mobile/lib/chat/cards.dart, mobile/lib/chat/invoices_page.dart]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # How customers pay an invoice
@@ -68,7 +68,7 @@ Paying by card or transfer through a payment company, paying from a Taskiem wall
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**, and open the invoice.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**, and open the invoice.
 2. Just after you send, tap **Open its page**.
 
 **In chat**
@@ -92,7 +92,7 @@ You get a notification: "A customer could not pay online". It names the invoice,
 **On the phone**
 
 1. Tell the customer how to pay you now.
-2. An owner can add your bank account: **Wallet** tab, **Money**, **Invoices**, then the gear at the top.
+2. An owner can add your bank account: **Today** tab, **Money in today**, **Invoices**, then the gear at the top.
 3. To connect a payment company, use the web.
 
 **In chat**

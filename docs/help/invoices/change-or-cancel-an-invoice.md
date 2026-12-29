@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/invoice_changes.go, web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/ChatOwing.tsx, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/owing.dart, api/invoices.go, api/invoice_words.go, api/schools_fees.go, api/receipts.go, api/bills.go, engine/invoicing/invoicing.go, engine/invoicing/amendments.go, engine/publicweb/invoice.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/schools.md]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # Changing or cancelling an invoice
@@ -48,7 +48,7 @@ Each invoice has its own page. It shows what is due, what it is for, every chang
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Invoices**, then press the invoice.
-- **Phone:** tap the **Wallet** tab, then **Money**, then **Invoices**. Tap the invoice.
+- **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices**. Tap the invoice.
 - **Chat:** in your chat with Taskiem, press the button with four squares beside the message box, then **Invoices**. Tap the invoice.
 
 ## Who can use it
@@ -59,7 +59,7 @@ A cashier, an auditor and a viewer can open an invoice and its PDF from the **In
 
 Most staff see the customer's name and number hidden, such as B••• and •••2222. An owner can show them in full.
 
-The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on in Settings, under **What your business uses**.
+The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on on the web, in **Settings**, **What your business uses**.
 
 Text messages, email, WhatsApp and Telegram may not be on yet for every business.
 
@@ -75,7 +75,7 @@ Text messages, email, WhatsApp and Telegram may not be on yet for every business
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**. Tap the invoice.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**. Tap the invoice.
 2. At the top, read what is still due and how much is paid.
 3. Scroll down to see the customer, the items, the payments, the amendments and the details.
 
@@ -451,7 +451,7 @@ You cannot turn these off or change the words here.
 - No buttons at all: your role can look only. Ask an owner to change your role.
 - "You can see invoices, but not change them.": the same.
 - No **Show customer details**: your role cannot see customers' details. An owner can.
-- "Money and invoices is not turned on for your business.": an owner turns it on in Settings, under **What your business uses**.
+- "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 
 ### The invoice's page says "not found"
 

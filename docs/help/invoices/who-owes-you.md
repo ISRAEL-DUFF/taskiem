@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatOwing.tsx, web/src/pages/WhoOwes.tsx, web/src/lib/owing.ts, web/src/pages/ChatMenu.tsx, web/src/pages/Money.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/TaskiemChat.tsx, mobile/lib/chat/owing.dart, mobile/lib/chat/menu_card.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/invoices_page.dart, api/debtors.go, api/chat_debtors.go, api/chat_actions.go, api/chat_menus.go, api/chat_everyday.go, api/chat_everyday_loose.go, api/chat_everyday_answers.go, api/chat_alerts.go, api/who_search.go, api/receipts.go, api/orders_link.go, api/voice_undo.go, api/invoices.go, api/invoice_chat.go, api/admin.go, api/areas.go, api/money_recognise.go, engine/areas/areas.go, engine/invoicing/owing.go, engine/invoicing/book.go, engine/invoicing/merge.go, engine/invoicing/match.go, engine/invoicing/payplan.go, engine/invoicing/customers.go, engine/invoicing/customerlink.go, engine/invoicing/invoicing.go, engine/invoicing/chat.go, engine/moneylog/undo.go, engine/moneylog/moneylog.go, engine/sender/sender.go, engine/publicweb/customer.go, engine/whatsapp/templates.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/chase-overdue-invoices.json]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # Debtors (who owes you)
@@ -153,7 +153,7 @@ This is done in your chat with Taskiem, on the web or on the phone. There is no 
 
 If the customer is a business linked with yours on Taskiem, Taskiem says that only your business sees the debt. Reply `invoice` instead of `yes` if you want to send them an invoice into their bills.
 
-**To undo it:** a debt cannot be deleted, but you can void it. Open your invoices (on the web, under Money in the menu, choose **Invoices**; on the phone, tap the **Wallet** tab, then **Money**, then **Invoices**). Open the debt by its number, choose **Void**, write why, and confirm. Voiding cannot be undone. If the customer has paid you, do not void the debt. Record the payment instead.
+**To undo it:** a debt cannot be deleted, but you can void it. Open your invoices (on the web, under Money in the menu, choose **Invoices**; on the phone, tap the **Today** tab, then the **Money in today** amount, then **Invoices**). Open the debt by its number, choose **Void**, write why, and confirm. Voiding cannot be undone. If the customer has paid you, do not void the debt. Record the payment instead.
 
 ### Add a customer's phone number
 
@@ -189,7 +189,7 @@ These are your credit terms. They decide when a debt you write down is due, if y
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices** under **Go to**.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices** under **Go to**.
 2. Tap the settings wheel at the top and find **Credit terms**.
 3. Under **Customers have**, choose how long.
 4. To change debts you already wrote down, turn on **Also date the open debts by these terms**.
@@ -269,7 +269,7 @@ For a cash payment you recorded in the Taskiem chat:
 
 For a transfer, or a payment you recorded on the **Debtors** page:
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices** under **Go to**, and open the debt or invoice it paid.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices** under **Go to**, and open the debt or invoice it paid.
 2. Under the payment, tap **Undo**, then **Undo payment**.
 
 **In chat**

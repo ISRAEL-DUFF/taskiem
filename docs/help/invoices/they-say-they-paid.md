@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/payment_claims.go, api/matching.go, api/receipts.go, engine/matching/paid_claims.go, engine/matching/approval.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Invoices.tsx, web/src/pages/Conversation.tsx, web/src/pages/ConfirmClaim.tsx, web/src/lib/claims.ts, engine/schools/cash.go, web/src/pages/Bills.tsx, web/src/lib/invoices.ts, mobile/lib/chat/claims.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/door.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/bills_page.dart, mobile/lib/chat/money_page.dart]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # When they say they paid
@@ -44,7 +44,7 @@ Nothing counts towards the invoice until you confirm it. The customer saying so 
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Invoices** and open the invoice. Look for **They say they paid**. For a linked business, the card is also in your chat with it.
-- **Phone:** tap the **Wallet** tab, then **Money**, then **Invoices**, and open the invoice. The card is also in your chat with the customer or the linked business.
+- **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices**, and open the invoice. The card is also in your chat with the customer or the linked business.
 - **Chat:** you cannot confirm a payment by typing to Taskiem.
 
 The section shows only when someone has said they paid and it is not confirmed yet.
@@ -192,7 +192,7 @@ Use this when your supplier sent you an invoice through Taskiem and you paid it 
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Bills**, and open the bill.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Bills**, and open the bill.
 2. Tap **Paid outside Taskiem**.
 3. Type the **Amount** and choose **How you paid**.
 4. Tap **Record it**.
@@ -287,7 +287,7 @@ Notices in WhatsApp and Telegram, and phone notifications, may not be on yet for
 - If you confirmed it already, it has moved to **Payments** on the same invoice.
 - You are a cashier, an auditor or a viewer: you can look but not answer. Ask an owner, an admin, a shift manager or an operator.
 - You are in a customer's chat on the web: the card there has no buttons. Open the invoice.
-- "Money and invoices is not turned on for your business.": an owner turns it on in Settings, under **What your business uses**.
+- "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 
 ### The customer has no button to say they paid
 

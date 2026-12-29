@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/due.ts, web/src/lib/areas.ts, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/CustomerCards.tsx, web/src/App.tsx, mobile/lib/main.dart, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/due_when.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/sales.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/customer_app.dart, api/invoices.go, api/invoice_chat.go, api/invoice_lines.go, api/chat_invoices_list.go, api/chat_actions.go, api/whatsapp_invoices.go, api/sales.go, api/link_credit.go, api/areas.go, engine/invoicing/invoicing.go, engine/invoicing/due.go, engine/invoicing/chat.go, engine/sender/sender.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # Sending an invoice
@@ -44,7 +44,7 @@ You can save an invoice as a draft first, or send it at once. The **Invoices** p
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Invoices**.
-- **Phone:** tap the **Wallet** tab, then **Money**, then **Invoices** under **Go to**.
+- **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices** under **Go to**.
 - **Chat:** in your chat with Taskiem, type `/invoices` to see the unpaid ones, or `invoice Ngozi 25,000 for 5 bags of rice` to make one.
 
 ## Who can use it
@@ -55,7 +55,7 @@ A cashier, an auditor and a viewer can look at invoices but not make them. On th
 
 Most staff see a customer's name and phone number hidden, such as B••• and •••0001. An owner sees them in full with **Show customer details** on the invoice.
 
-The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on in Settings, under **What your business uses**.
+The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on on the web, in **Settings**, **What your business uses**.
 
 Text messages, email, WhatsApp, Telegram and paying by card or transfer through a payment company may not be on yet for every business.
 
@@ -73,7 +73,7 @@ The web page does not add up what is still due. The phone does.
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**.
 2. At the top, read **Still due**: the money owed on all your unpaid invoices. Under it are **Not due yet** and **Overdue**.
 3. To see one kind, tap it along the top, such as **Overdue** or **Paid**.
 4. Tap an invoice to open it. Tap **Show more** at the end for older ones.
@@ -104,7 +104,7 @@ Sending costs a text message from your plan and tells the customer. A sent invoi
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**.
 2. Tap **+** at the top.
 3. If you see faces of linked businesses, tap one, or **Someone else**.
 4. Fill in **Name**, then **Phone number** or **Email**, or both. Tap **Saved** for someone you saved before, or the person icon beside **Name** to pick from your contacts.
@@ -134,7 +134,7 @@ You can also type `money` and choose **Send an invoice**. It asks who, how much 
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**, then **+**.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**, then **+**.
 2. Fill it in, then tap **Save draft**. You see "Draft saved".
 3. When you are ready, open the draft from **Invoices** and tap **Send**. To change it first, tap the three dots, then **Edit**.
 
@@ -398,7 +398,7 @@ You cannot change the words. To send no message, use **Save draft**.
 ### I can't see Invoices, or I can't make one
 
 - Your role may not include invoices. A cashier, an auditor and a viewer can look only. Ask an owner to change your role.
-- "Money and invoices is not turned on for your business.": an owner turns it on in Settings, under **What your business uses**.
+- "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 - "invoices are not available on this server": invoices are not set up yet for your Taskiem. Nothing you can change on this page fixes it.
 - "You cannot make invoices in" and the business's name (in chat): your role does not include it.
 - "No invoices with this status.": choose **All** under **Show**.

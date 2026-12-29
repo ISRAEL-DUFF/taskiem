@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Invoices.tsx, web/src/lib/invoices.ts, web/src/lib/invoicebank.ts, web/src/App.tsx, mobile/lib/chat/invoices_page.dart, mobile/lib/chat/invoice_bank.dart, api/invoices.go, api/invoice_bank.go, api/chat_debtors.go, engine/invoicing/invoicing.go, engine/invoicing/book.go, engine/matching/matching.go, engine/access/access.go, engine/lang/messages/en.json, docs/invoices.md, docs/matching.md, docs/spec/invoice-bank-account.md]
-verified: debd03645
+verified: 56015c99e
 ---
 
 # Invoice settings
@@ -43,7 +43,7 @@ These choices are for new invoices. An invoice you already made keeps what it ha
 ## Where to find it
 
 - **Web:** in the menu, under Money, choose **Invoices**, then **Settings** at the top.
-- **Phone:** tap the **Wallet** tab, then **Money**, then **Invoices**. Tap the gear at the top.
+- **Phone:** tap the **Today** tab, then the **Money in today** amount, then **Invoices**. Tap the gear at the top.
 - **Chat:** only credit terms. In your chat with Taskiem, type `credit terms 14 days`.
 
 ## Who can use it
@@ -54,7 +54,7 @@ Only an owner can set, change or take off **Your bank account**. They confirm wi
 
 A cashier, an auditor and a viewer can look at the settings but not change them.
 
-The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on in Settings, under **What your business uses**.
+The **Money and invoices** part of Taskiem must be on for your business. An owner turns it on on the web, in **Settings**, **What your business uses**.
 
 Taking card and transfer payments through a payment company, and the Taskiem wallet, may not be on yet for every business.
 
@@ -73,7 +73,7 @@ The next number can only go up. **You cannot bring it back down**, so check it b
 
 **On the phone**
 
-1. Tap the **Wallet** tab, then **Money**, then **Invoices**, then the gear.
+1. Tap the **Today** tab, then the **Money in today** amount, then **Invoices**, then the gear.
 2. Change **Number prefix** and **Next number**. The big number at the top, **Your next invoice**, shows how it will look.
 3. Tap **Save settings**.
 
@@ -337,7 +337,7 @@ Owners see these in Taskiem's notifications, and on WhatsApp or Telegram if they
 
 - "You can see these settings. Someone who manages invoices can change them.": your role can look only. Ask an owner to change it.
 - "Only an owner can set or change it.": the bank account is for owners only.
-- "Money and invoices is not turned on for your business.": an owner turns it on in Settings, under **What your business uses**.
+- "Money and invoices is not turned on for your business.": an owner turns it on on the web, in **Settings**, **What your business uses**.
 
 ### The settings will not save
 

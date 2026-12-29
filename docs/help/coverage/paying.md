@@ -282,13 +282,13 @@ Parts found beside paying whose help is on another area's page.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Paid to your bank: the payouts of each payment company | Screen | Money, Paid to your bank | Money, Payouts | No | `money/paid-to-your-bank.md` | To do | `route:/money/payouts` `phone:chat/payouts_page#PayoutsPage` |
-| One payout and the sales in it | Screen | Paid to your bank, tap a payout | Payouts, tap a payout | No | `money/paid-to-your-bank.md` | To do | `route:/money/payouts/:id` `phone:chat/payouts_page#PayoutPage` |
-| A message to send the payment company about money that did not arrive | Action | The payout, Copy message | The payout, Copy message | No | `money/paid-to-your-bank.md` | To do | `phone:chat/payouts_page#AskCompany` `route:/money/payouts/:id` |
-| A day of sales on your terminals | Screen | Paid to your bank, tap a day | Payouts, tap a day | No | `money/paid-to-your-bank.md` | To do | `route:/money/payouts/terminals/:day` |
-| One sale on a terminal | Screen | The day, tap a sale | The day, tap a sale | No | `money/paid-to-your-bank.md` | To do | `route:/money/payouts/sales/:entry` |
-| Payments: receive money with Taskiem | Screen | Settings, Payments | No | No | `money/receive-money.md` | To do | `route:/settings/payments` |
-| Undo a payment matched to an order | Action | The order, Undo | The order, Undo the match | No | `money/match-money-to-orders.md` | To do | `api:POST /v1/money/order-payments/{id}/undo` |
+| Paid to your bank: the payouts of each payment company | Screen | Money, Paid to your bank | Money, Payouts | No | `money/paid-to-your-bank.md` | Written | `route:/money/payouts` `phone:chat/payouts_page#PayoutsPage` |
+| One payout and the sales in it | Screen | Paid to your bank, tap a payout | Payouts, tap a payout | No | `money/paid-to-your-bank.md` | Written | `route:/money/payouts/:id` `phone:chat/payouts_page#PayoutPage` |
+| A message to send the payment company about money that did not arrive | Action | The payout, Copy message | The payout, Copy message | No | `money/paid-to-your-bank.md` | Written | `phone:chat/payouts_page#AskCompany` `route:/money/payouts/:id` |
+| A day of sales on your terminals | Screen | Paid to your bank, tap a day | Payouts, tap a day | No | `money/paid-to-your-bank.md` | Written | `route:/money/payouts/terminals/:day` |
+| One sale on a terminal | Screen | The day, tap a sale | The day, tap a sale | No | `money/paid-to-your-bank.md` | Written | `route:/money/payouts/sales/:entry` |
+| Payments: receive money with Taskiem | Screen | Settings, Payments | No | No | `money/receive-money.md` | Written | `route:/settings/payments` |
+| Undo a payment matched to an order | Action | The order, Money matched, Undo the match | The order, Money, Undo the match | Undo on "Matched to order", if it was matched from a card | `money/match-money-to-orders.md` | Written | `api:POST /v1/money/order-payments/{id}/undo` |
 | Forget a payer Taskiem remembers for a customer | Action | The invoice, Forget this payer | The invoice, Forget this payer | No | `invoices/match-money-to-invoices.md` | Written | `api:DELETE /v1/money/payers/{id}` |
 | Read handwriting with AI (owners only) | Setting | Settings, reading photos with AI | Settings, For everyone here | No | `settings/reading-photos.md` | To do | `web:pages/AIPhotoReading#AIPhotoReadingSwitch` `api:PUT /v1/settings/ai-photo-reading` `api:POST /v1/photo-text` |
 | At most 30 photos an hour read with AI for one person | Limit | From a photo | Fill from a photo | No | `settings/reading-photos.md` | To do | `api:POST /v1/photo-text` |
