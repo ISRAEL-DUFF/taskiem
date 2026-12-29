@@ -276,7 +276,7 @@ func TestReissuedNumberNewToMe(t *testing.T) {
 func TestSetAsideSweep(t *testing.T) {
 	ctx := context.Background()
 	w, sms := phoneWorld(t)
-	people := map[string]string{"used": "+2348031230911", "waiting": "+2348031230912", "due": "+2348031230913"}
+	people := map[string]string{"used": "+2348031230911", "waiting": "+2348031230912", "due": "+2348031230913", "asked": "+2348031230914"}
 	ids := map[string]string{}
 	anon := &client{t: t, base: w.base}
 	for k, n := range people {
@@ -295,6 +295,12 @@ func TestSetAsideSweep(t *testing.T) {
 	age("used", 95)
 	age("waiting", 85)
 	age("due", 91)
+	// An authority's request about them is open: nothing goes meanwhile.
+	age("asked", 91)
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO lawful_requests (id, authority, reference, legal_basis, person_id, scope_from, scope_to, received_at, recorded_by)
+		VALUES (gen_random_uuid(), 'Police', 'R1', 'Order', $1, now() - interval '9 days', now(), now(), 'x')`, ids["asked"]); err != nil {
+		t.Fatal(err)
+	}
 	// Signed in with their passkey 50 days ago.
 	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at, auth_method, created_at)
 		VALUES (decode(repeat('cd', 32), 'hex'), $1, now() - interval '49 days', 'passkey', now() - interval '50 days')`, ids["used"]); err != nil {
@@ -303,7 +309,7 @@ func TestSetAsideSweep(t *testing.T) {
 	if err := w.srv.SweepSetAside(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for who, want := range map[string][2]int{"used": {1, 0}, "waiting": {1, 1}, "due": {0, 0}} {
+	for who, want := range map[string][2]int{"used": {1, 0}, "waiting": {1, 1}, "due": {0, 0}, "asked": {1, 1}} {
 		live := w.one(t, `SELECT count(*) FROM users WHERE id = $1 AND deleted_at IS NULL AND status = 'active'`, ids[who])
 		aside := w.one(t, `SELECT count(*) FROM accounts_set_aside WHERE user_id = $1`, ids[who])
 		if live != want[0] || (who != "due" && aside != want[1]) {
@@ -314,8 +320,8 @@ func TestSetAsideSweep(t *testing.T) {
 	if err := w.srv.SweepSetAside(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if n := w.one(t, `SELECT count(*) FROM accounts_set_aside`); n != 1 {
-		t.Fatalf("%d left set aside, want the one waiting", n)
+	if n := w.one(t, `SELECT count(*) FROM accounts_set_aside`); n != 2 {
+		t.Fatalf("%d left set aside, want the one waiting and the one asked about", n)
 	}
 }
 

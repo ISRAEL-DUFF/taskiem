@@ -151,7 +151,7 @@ BEGIN
   RETURN QUERY
   UPDATE accounts_set_aside a SET looked_at = now()
    WHERE a.user_id IN (SELECT d.user_id FROM accounts_set_aside d
-                        WHERE d.set_aside_at < now() - p_keep AND NOT taskiem_account_locked(d.user_id) AND (d.looked_at IS NULL OR d.looked_at < now() - interval '1 day')
+                        WHERE d.set_aside_at < now() - p_keep AND NOT taskiem_account_locked(d.user_id) AND NOT taskiem_person_lawful(d.user_id) AND (d.looked_at IS NULL OR d.looked_at < now() - interval '1 day')
                         ORDER BY d.set_aside_at LIMIT least(greatest(p_limit, 1), 1000) FOR UPDATE SKIP LOCKED)
   RETURNING a.user_id;
 END

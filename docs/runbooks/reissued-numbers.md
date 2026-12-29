@@ -34,6 +34,8 @@ Release the number in the operator console (**Release a phone number**, with an 
 
 "an account set aside for 90 days was not deleted: its Taskiem wallet may hold money" in the server's log, once a day, means the wallet has a balance or iswallet could not say. The account is kept, and tried again the next day. Money is never deleted with an account: find out whose it is first.
 
+One an authority's request is open about ([lawful requests](lawful-requests.md)) is kept too, and is deleted once the request is closed.
+
 ## What not to do
 
 - Do not move a number between accounts, or undo a set-aside account, by editing the database: [release the number, or recover the account](../operator-console.md#recover-an-account).
