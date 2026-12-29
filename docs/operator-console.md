@@ -949,9 +949,9 @@ What Taskiem says in Pidgin, Yoruba, Hausa and Igbo was written as drafts. The p
 
 1. **Download** what is left, or everything. Each row has where it is sent, the English, and what Taskiem says now.
 2. The reviewer fills it in Excel or Google Sheets: **yes** where it is right, better words where it is not. What they did not check stays empty, so a language can be done in parts, by more than one person.
-3. **Load it.** The page first says what the sheet would do, and which rows cannot be used and why: a `{placeholder}` or a `*command*` lost, a button over 20 letters, an SMS that no longer fits, a word that already means something else, or a text or its English that changed since the sheet was downloaded. The good rows can be loaded without them. Name the native speaker who checked it.
+3. **Load it.** The page first says what the sheet would do, and which rows cannot be used and why: a `{placeholder}` or a `*command*` lost, a button over 20 letters, an SMS that no longer fits, a word that already means something else (the lists are looked at as they would all stand with this sheet used, so a word moves when both its lists are in it), or a text or its English that changed since the sheet was downloaded. The good rows can be loaded without them. Name the native speaker who checked it.
 
-It is used within a minute, everywhere. When the English of a text changes in a later release, its reviewed words are set aside, and it is listed as changed until it is checked again. **Take it back** puts back what was said before that sheet.
+It is used within a minute, everywhere. When the English of a text changes in a later release, its reviewed words are set aside, and it is listed as changed until it is checked again. The server's log names every checked text it left out, and why. **Take it back** puts back what was said before that sheet.
 
 Turning a language on for every business is still a setting of the server (`TASKIEM_LANGUAGES`); a business turns one on for itself. The words voice listens for have [a sheet of their own](languages.md).
 

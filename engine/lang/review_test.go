@@ -41,7 +41,7 @@ func TestDraftsPassTheirOwnChecks(t *testing.T) {
 }
 
 func TestUseWhatWasReviewed(t *testing.T) {
-	t.Cleanup(func() { _ = lang.Use(nil) })
+	t.Cleanup(func() { _, _ = lang.Use(nil) })
 	en := func(id string) string { return lang.Default().File(lang.EN).Messages[id].Text }
 	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
 	before := lang.Default().Text(lang.YO, "menu.same_word")
@@ -53,8 +53,16 @@ func TestUseWhatWasReviewed(t *testing.T) {
 		{Language: lang.EN, ID: "menu.same_word", Text: "changed", English: "same", Reviewer: "Ada Obi", On: now},
 		{Language: lang.YO, ID: "gone.message", Text: "x", English: "x", Reviewer: "Ada Obi", On: now},
 	}
-	if err := lang.Use(list); err != nil {
+	left, err := lang.Use(list)
+	if err != nil {
 		t.Fatal(err)
+	}
+	why := map[string]string{}
+	for _, l := range left {
+		why[l.ID] = l.Why
+	}
+	if len(left) != 3 || !strings.Contains(why["menu.same_word"], "English changed") || !strings.Contains(why["lang.switched"], "missing") || !strings.Contains(why["gone.message"], "no longer sends") {
+		t.Errorf("left out: %+v", left)
 	}
 	c := lang.Default()
 	if got := c.Text(lang.YO, "menu.now_keep", "value", "5"); got != "Tẹ́lẹ̀: 5. Fi *same* ránṣẹ́." || !c.Reviewed(lang.YO, "menu.now_keep") {
@@ -87,7 +95,7 @@ func TestUseWhatWasReviewed(t *testing.T) {
 		t.Errorf("reviewers %v, all reviewed %v", f.Reviewers, f.Reviewed)
 	}
 	// All of it, every time: nothing is left of what is taken back.
-	if err := lang.Use(nil); err != nil || lang.Default().Reviewed(lang.YO, "menu.now_keep") {
+	if _, err := lang.Use(nil); err != nil || lang.Default().Reviewed(lang.YO, "menu.now_keep") {
 		t.Errorf("still reviewed (%v)", err)
 	}
 	if _, ok := lang.MatchIntent("ẹ gbà mí o", []lang.Tag{lang.YO}); ok {
@@ -116,4 +124,66 @@ func TestCheckText(t *testing.T) {
 			t.Errorf("%s %q: %q, want %q", c.id, c.text, got, c.want)
 		}
 	}
+}
+
+// Word lists are checked as they would all stand together, not against what is
+// used just now: a word moves from one to another, and stays moved after a
+// restart.
+func TestWordListsStandTogether(t *testing.T) {
+	t.Cleanup(func() { _, _ = lang.Use(nil) })
+	rows, err := lang.Rows(lang.YO, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stands := map[string]string{}
+	for _, r := range rows {
+		stands[r.ID] = r.Text
+	}
+	const from, to = "words.phrases.help", "words.phrases.status"
+	word, rest, _ := strings.Cut(stands[from], "\n")
+	if rest == "" {
+		t.Fatal("no two words to move one of")
+	}
+	moved := []lang.ListText{{ID: to, Text: stands[to] + "\n" + word}, {ID: from, Text: rest}}
+	if w := lang.CheckLists(lang.YO, stands, moved); len(w) != 0 {
+		t.Errorf("a word moved: %v", w)
+	}
+	// Without the list it leaves, it is in two.
+	if w := lang.CheckLists(lang.YO, stands, moved[:1]); !strings.Contains(w[to], "already") {
+		t.Errorf("a word in two lists: %v", w)
+	}
+	// The later of two that add one is wrong, and only that.
+	both := []lang.ListText{{ID: from, Text: stands[from] + "\nọ̀rọ̀ tuntun"}, {ID: to, Text: stands[to] + "\nọ̀rọ̀ tuntun"}}
+	if w := lang.CheckLists(lang.YO, stands, both); len(w) != 1 || w[to] == "" {
+		t.Errorf("one word added to two: %v", w)
+	}
+	// Moved, it cannot be put back where it came from alone.
+	after := map[string]string{from: rest, to: stands[to] + "\n" + word}
+	if w := lang.CheckLists(lang.YO, after, []lang.ListText{{ID: from, Text: stands[from]}}); w[from] == "" {
+		t.Error("a word put back into its first list is in two")
+	}
+
+	var list []lang.Checked
+	for _, l := range moved {
+		list = append(list, lang.Checked{Language: lang.YO, ID: l.ID, Text: l.Text, Reviewer: "Ada Obi", On: time.Now()})
+	}
+	means := func(when string, want lang.Intent) {
+		t.Helper()
+		if m, ok := lang.MatchIntent(word, []lang.Tag{lang.YO}); !ok || m.Intent != want {
+			t.Errorf("%s: %q means %+v, want %s", when, word, m, want)
+		}
+	}
+	// Used over what came with Taskiem (a restart), and over themselves.
+	for _, when := range []string{"at first", "again"} {
+		if left, err := lang.Use(list); err != nil || len(left) != 0 {
+			t.Fatalf("%s: left out %+v (%v)", when, left, err)
+		}
+		means(when, lang.IntentStatus)
+	}
+	// What it moved from is taken back: the word is there again, and only there.
+	left, err := lang.Use(list[:1])
+	if err != nil || len(left) != 1 || left[0].ID != to {
+		t.Fatalf("left out %+v (%v)", left, err)
+	}
+	means("taken back", lang.IntentHelp)
 }

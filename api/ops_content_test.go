@@ -1,10 +1,12 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -25,7 +27,7 @@ func contentWorld(t *testing.T) *world {
 	w.srv.Content = &content.Watch{Pool: w.env.Store.Pool}
 	t.Cleanup(func() {
 		templates.Hide(nil)
-		if err := lang.Use(nil); err != nil {
+		if _, err := lang.Use(nil); err != nil {
 			t.Error(err)
 		}
 	})
@@ -140,6 +142,19 @@ func TestANativeSpeakersSheetIsLoadedAndTakenBack(t *testing.T) {
 		t.Errorf("the load: %v", one)
 	}
 	recorded(t, w, "ops.translation.load")
+
+	// The English changes in a release after: what no longer fits is left out,
+	// and the log says so.
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE translation_entries SET english = 'before' WHERE id = 'button.undo'`); err != nil {
+		t.Fatal(err)
+	}
+	var log bytes.Buffer
+	if err := (&content.Watch{Pool: w.env.Store.Pool, Log: slog.New(slog.NewTextHandler(&log, nil))}).Look(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := log.String(); !strings.Contains(got, "count=1") || !strings.Contains(got, "yo button.undo: its English changed") {
+		t.Errorf("the log says %q", got)
+	}
 
 	id := one["id"].(string)
 	undo := func(want int) {

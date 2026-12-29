@@ -102,6 +102,34 @@ func TestASheetGoesOutAndComesBack(t *testing.T) {
 	}
 }
 
+// A word moves from one list to another in one sheet, and not in half of one.
+func TestAWordMovesBetweenLists(t *testing.T) {
+	info, _ := lang.Lookup(lang.YO)
+	rows, err := lang.Rows(lang.YO, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := content.Sheet(info, rows)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const from, to = "words.phrases.help", "words.phrases.status"
+	text := map[string]string{}
+	for _, r := range rows {
+		text[r.ID] = r.Text
+	}
+	word, rest, _ := strings.Cut(text[from], "\n")
+	half := map[string][2]string{to: {"no", text[to] + "\n" + word}, "lang.switched": {"yes", ""}}
+	read, err := content.ReadSheet(lang.YO, rows, "yo.xlsx", fill(t, file, half))
+	if err != nil || len(read.Faults) != 1 || read.Faults[0].ID != to || read.Faults[0].Line < 2 || read.Better != 0 || read.Agreed != 1 || len(read.Entries) != 1 {
+		t.Fatalf("half a move: %+v (%v)", read, err)
+	}
+	half[from] = [2]string{"no", rest}
+	if read, err = content.ReadSheet(lang.YO, rows, "yo.xlsx", fill(t, file, half)); err != nil || len(read.Faults) != 0 || read.Better != 2 {
+		t.Fatalf("a move: %+v (%v)", read, err)
+	}
+}
+
 func TestSheetsThatAreNot(t *testing.T) {
 	for name, c := range map[string]struct{ data, want string }{
 		"yo.csv":  {"Id,English\na,b\n", "no column"},

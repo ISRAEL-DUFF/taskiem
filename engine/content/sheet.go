@@ -126,6 +126,8 @@ func ReadSheet(t lang.Tag, rows []lang.Row, name string, data []byte) (*Read, er
 		now[r.ID] = r
 	}
 	out, seen := &Read{NotRight: []Line{}, Faults: []Line{}}, map[string]bool{}
+	var lists []lang.ListText
+	line := map[string]int{}
 	for i := start; i < len(recs); i++ {
 		cell := func(c string) string {
 			if j := at[c]; j < len(recs[i]) {
@@ -173,13 +175,35 @@ func ReadSheet(t lang.Tag, rows []lang.Row, name string, data []byte) (*Read, er
 				break
 			}
 			out.Entries = append(out.Entries, e)
-			if e.Better {
-				out.Better++
-			} else {
-				out.Agreed++
+			line[id] = i + 1
+			if lang.IsList(id) {
+				lists = append(lists, lang.ListText{ID: id, Text: e.Text})
 			}
 		}
 		seen[id] = true
+	}
+	// The word lists once more, as they would all stand with this sheet used.
+	stands := map[string]string{}
+	for _, r := range rows {
+		if lang.IsList(r.ID) {
+			stands[r.ID] = r.Text
+		}
+	}
+	wrong := lang.CheckLists(t, stands, lists)
+	out.Entries = slices.DeleteFunc(out.Entries, func(e Entry) bool {
+		why := wrong[e.ID]
+		if why != "" {
+			out.Faults = append(out.Faults, Line{line[e.ID], e.ID, why})
+		}
+		return why != ""
+	})
+	slices.SortStableFunc(out.Faults, func(a, b Line) int { return a.Line - b.Line })
+	for _, e := range out.Entries {
+		if e.Better {
+			out.Better++
+		} else {
+			out.Agreed++
+		}
 	}
 	return out, nil
 }
