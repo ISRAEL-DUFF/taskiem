@@ -67,7 +67,7 @@ void main() {
     };
     await settings(t, api);
     // Calm: said to a screen reader with the photo's link, not a line under it.
-    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.hint == 'Only you see your photo. Businesses never do.'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.hint == 'Your contacts see your photo. Businesses never do.'), findsOneWidget);
     await press(t, find.text('Add a photo'));
     final put = api.sent('PUT', '/v1/me/photo').single;
     expect(put.headers['content-type'], startsWith('multipart/form-data'));
@@ -132,7 +132,7 @@ void main() {
     await press(t, find.text('Privacy'));
     await snap(t, 'you-privacy');
     await looks(t, 'you-privacy');
-    expect(find.text('Never. Only you see it.'), findsOneWidget);
+    expect(find.text('Never shown to a business'), findsOneWidget);
     expect(find.text('2 orders · last 15 Nov'), findsOneWidget);
     expect(find.text('Each business keeps its own records. Ask each one in its chat to erase your details.'), findsOneWidget);
     await press(t, find.bySemanticsLabel('Ask Mama’s Kitchen to erase your details'));
