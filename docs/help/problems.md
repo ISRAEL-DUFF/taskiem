@@ -90,6 +90,95 @@ On 29 December 2026 the 16 Orders pages were written by doing the steps on the w
 | The web's **Archived** view shows "No archived chats." under an archived customer. | `web/src/pages/Links.tsx:931` | Yes |
 | Minor: **Sales** in the web chat menu is a plain link among menu items, without the menu item role, so a screen reader does not count it. | `web/src/pages/Sales.tsx:86` | Yes |
 
+## Found while writing the Invoices pages
+
+On 29 December 2026 the web and chat steps on the 7 Invoices pages were tried in demo businesses, except where a page's writer could only read the code; phone steps were read in the code and its pictures. No payment company can be connected there, so paying online was read only. **Tried** says which. The first four rows matter most.
+
+### Money counted twice, lost, or on the wrong person
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| On the web, **Confirm received** counts a new payment even when the same money is already waiting in To match. The bank money stays there and can be matched again, so it is counted twice. The phone offers **Use this payment**; the web says nothing. | `web/src/pages/Invoices.tsx:2376`, `web/src/pages/Conversation.tsx:62` (no `entry_id`, the `waiting` the server sends is not shown) | Yes (the bank money was put in by SQL) |
+| Recording a customer's payment yourself, in the chat or its Invoices tool, does not clear their "I paid" line. **Confirm received** still shows, and pressing it counts the same money again. In the try, one payment of ₦15,000 took ₦30,000 off the invoice. | `engine/matching/paid_claims.go` (nothing closes a claim when the invoice is paid another way), `web/src/pages/Invoices.tsx:2353` | Yes |
+| A transfer that names an invoice is taken by a stock sale of the same amount. A ₦45,000 transfer with "INV-0011" in its reference, a 100 of 100 match, went to a counter sale of ₦45,000 waiting for its money within 12 hours. The invoice still asks the customer to pay, nobody is told, and the match to the sale cannot be undone. It happened three times in one try (₦45,000, ₦9,000 and ₦8,000), twice to money that named an invoice. | `engine/stock/sales.go:457` (`MatchSales`), `engine/stock/undo.go:65` (only a sale with no matched money can be undone) | Yes |
+| On the web, **Confirm received** on the invoice counts the exact amount and way the customer said, today, with no question and no way to change them. A claim of ₦99,000 on ₦35,000 due is counted in full, and ₦64,000 becomes the customer's credit. | `web/src/pages/Invoices.tsx:2376` | Yes |
+| In chat, a list of items with a due date is misread. `invoice Zainab cake 5,000 and delivery 1,500 by Friday` offers an invoice to a customer called "Zainab cake 5,000 and delivery" for ₦1,500. | `api/whatsapp_invoices.go:130` | Yes |
+| A payment recorded as a transfer can never be undone from its **Payment recorded** card. It says "it was undone already", though it was not, and the customer goes on showing as paid. Cash works. Undo on the invoice's page takes it off the invoice, but the money still counts as received, so a payment recorded by mistake stays in the books. | `engine/moneylog/moneylog.go:107` (the key of a "statement" entry leaves out its status), `engine/moneylog/undo.go:70` | Yes |
+| Voiding a part-paid invoice leaves the money on the void invoice. It is not offered as credit, for a refund or in To match, and nothing warns you first. "The customer's money" then says Credit: None. The person must know to press Undo on the payment. Typing "void INV-0010" in chat refuses for this reason, but **Cancel invoice** in the chat's Invoices tool does it with no warning. | `web/src/pages/Invoices.tsx` (void box), `web/src/pages/ChatMoney.tsx` (`cancel`), `mobile/lib/chat/money_sheets.dart`, `engine/invoicing/invoicing.go` (`Void`) | Yes (web), phone read |
+| **This is it** matches money to a sale with no warning and no way back. The payment's page shows the sale with no **Undo**. | `web/src/pages/Invoices.tsx:473`, `web/src/pages/Transactions.tsx:467` | Yes |
+| "It could be for INV-… (it takes part payments)" shows for almost any smaller payment and names whichever invoice comes first, whoever the customer is. It invites a match to the wrong customer, who then gets a receipt. | `engine/matching/unmatched.go` | Yes |
+| Undoing, on the invoice's page, a payment recorded by hand for a customer loses whose money it was. It goes to **To match** with a reference such as "chat:ee18e634-…" and "It could be for INV-0006", another customer's invoice. | `engine/invoicing/invoicing.go:1511` | Yes |
+| **Record payment** on a linked business counts on their invoice and puts a receipt in the shared chat. Taskiem's chat says "Their invoices on Taskiem are not changed: they pay those from their bills". The page and the chat also show different amounts for the same business (₦96,000 and ₦0). | `api/debtors.go:460`, `api/chat_debtors.go`, `api/who_search.go` | Yes |
+| There is no way to remove or correct an account number given to a customer. | `engine/invoicing/customers.go:94`, `web/src/pages/Invoices.tsx` (`GiveAccount`) | Yes |
+
+### Someone who should be told is not
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A customer reached only by text message often never gets their receipt. The words with the ₦ sign and the receipt's link come to 4 SMS parts and the sender takes 3, so the message is refused. The email is given up with it, and Taskiem tries again and again until it stops. If the payment is later undone, they are not told that either. In the try, 4 of 7 receipts were not sent (two part payments, one paid in full, one from a payment typed in chat). Nobody in the business is told. | `api/receipts.go:327` (`tellReceipt`), `api/orders_link.go:1039` (`withOrdersLinkSMS` falls back to words and link without checking they fit), `engine/sender/sender.go:249` | Yes |
+| Nobody is told when an invoice is amended or voided. A customer who has the old message may pay the old amount, or pay a cancelled invoice by bank transfer. A linked business's bill changes amount or becomes Cancelled with no notification and no card in the chat. The app does not say that nothing is sent. | `api/invoices.go:384`, `api/schools_fees.go:438`, `api/bills.go` (`mirrorInvoice`) | Yes |
+| The customer is not told why an invoice was voided, though the app says so three times: "its page tells the customer why", "The customer's page shows the reason.". The page says only "This invoice was cancelled." `docs/invoices.md:94` says the reason is not shown, so the words on the void box are the wrong part, unless the page should show it. | `web/src/pages/Invoices.tsx` (void box), `web/src/lib/invoices.ts:416`, `mobile/lib/chat/invoices_page.dart:1163`, `engine/publicweb/invoice.go:189` | Yes (web), phone read |
+| A customer who presses **Pay by transfer** on an invoice's card in the Taskiem app, when the business has no payment company, is sent to the invoice's page, which cannot take it either. The business is never told. It is told only when the page or a WhatsApp or Telegram button was used. | `api/customer_invoice_transfer.go`, `engine/invoicing/accounts.go:755` | Yes |
+| After **I didn't get it**, the web says "Told" and the customer's name even when the server answers that the message was not sent (`told: false`). | `web/src/pages/Invoices.tsx:2395`, `api/payment_claims.go:294` | Read only |
+| The notice to the seller, and the buyer's form on the web, say a payment made outside Taskiem counts "when the money reaches you and is matched". It counts when the seller confirms it. A seller can wait for something that never happens. | `engine/lang/messages/en.json:9668`, `web/src/pages/Bills.tsx:362` | Yes |
+| Recording a payment, or matching one, can send the customer a receipt. Undoing it tells them it was voided. The buttons and boxes do not say so first. | `web/src/pages/ChatOwing.tsx`, `web/src/pages/Invoices.tsx`, `api/receipts.go` | Yes |
+| A payment larger than the invoice, matched in one press, is said to be matched in full on the web and the phone ("₦40,800 matched to INV-0015"). The chat says "It is now paid." Neither says that the rest is still waiting. | `web/src/lib/invoices.ts` (`matchedLine`), `api/chat_money_in_card.go:523` | Yes in chat; web and phone read only |
+| A payment made for a customer who owes nothing becomes their credit, and the web does not say so. The message reads "Recorded ₦4,000 from" with no name. | `api/debtors.go` | Yes |
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| In a school, confirming a payment at or above the cash threshold fails with "Something went wrong on our side." The request for a second person is written and then rolled back with the same transaction, so nobody is asked to approve it and it can never be confirmed there. The phone calls the same server. | `engine/matching/paid_claims.go:371`, `api/payment_claims.go:209`, `api/matching.go:416` | Yes on the web (school, student and claim made by SQL) |
+| An invoice whose number has a / in it cannot be opened. The settings allow / in the prefix ("Up to 12 letters, digits, -, _ or /."), but the invoice's page then says "not found", so it cannot be edited, amended or its payments undone. Only the short view in the Taskiem chat opens it, because it uses the invoice's id. Seen with AK/26-0100. | `engine/invoicing/invoicing.go:388` (`validPrefix`), `api/invoices.go:34` (the routes' `{id}`), `web/src/pages/Invoices.tsx:1756`; the phone builds the same path (read only) | Yes (web and server) |
+| Money from a bank statement dated the same day the invoice was sent is never suggested, even with the exact amount and the invoice's number. A statement line has no time, so it counts as midnight, before the invoice. A ₦20,100 transfer with "INV-0017" in its reference showed "It could be for INV-0015 (it takes part payments)", another customer's invoice. | `engine/matching/matching.go:623` | Yes |
+| A mistyped phone number cannot be corrected: the invoice counts as Sent though nothing went out, so it cannot be edited. It has to be voided and made again. | `engine/invoicing/invoicing.go:880` | Read only |
+| Linked businesses cannot be reminded from **Who owes you**: "the customer has no phone number or email to send to". | `engine/invoicing/customerlink.go:249` | Yes |
+| When money is matched, explained or taken by a sale on the **To match** page, the card in the Taskiem chat goes on asking. Pressing it gives "this suggestion was closed" or "this suggestion was confirmed". | `api/chat_money_in_card.go` (only answers given in chat change the cards) | Yes |
+| A suggestion stays after its invoice is paid by other money. Pressing **Match** then says "Nothing is due on invoice INV-0012; it takes no more." | `engine/matching/confirm.go` (only the payment's own suggestions are closed) | Yes |
+| The web's list under **Match to another invoice or order…** looks only at the newest 50 invoices, paid ones too. An old invoice, the one most likely to be waiting for money, is not offered. The phone reads them all. | `web/src/pages/Invoices.tsx:262`, `engine/invoicing/invoicing.go:530` | Read only |
+| The chat's list for matching leaves out debts written in the debt book. The web's list leaves out those never sent. Only the chat's **Money** tool offers them. | `api/chat_alerts.go:924`, `web/src/lib/invoices.ts:967` | Yes |
+| In chat, only numbers that start with INV- can be voided by typing. A business that changed its prefix gets "Sorry, I did not understand that." for `void AK-0101`. | `api/invoice_words.go:33` | Yes |
+| "void the last invoice for Femi" is not understood when Femi is saved as "Femi Ade" and has two open invoices: Taskiem lists what he owes and does not say that nothing was voided. | `api/invoice_words.go` | Yes |
+| Saving any invoice setting sends the next number as it was when the page opened. If someone made an invoice since, ticking a box is refused with "The next number cannot go back below 104.", which seems to have nothing to do with it. | `web/src/pages/Invoices.tsx` (`SettingsEditor`), `engine/invoicing/invoicing.go` (`SaveSettings`) | Yes |
+| On the web, a customer's "I paid another way" card in their chat is labelled "PRODUCT" and has no **Confirm received** or **I didn't get it**. The seller must open the invoice. | the web's customer chat cards | Yes |
+| A customer on Taskiem's website has no **I paid another way** button. Only the phone app has it. | the web's customer chat cards; `mobile/lib/chat/door.dart:526` | Yes |
+| The web lists only the newest 50 invoices, with no search and nothing to load more. | `web/src/pages/Invoices.tsx` | Read only |
+| The invoice's link shows only just after sending. Later there is no way to copy it without sending the customer another message. | `web/src/pages/Invoices.tsx:1841`, `mobile/lib/chat/invoices_page.dart:723` | Yes (web), phone read |
+| A bad phone number is refused only when the invoice is sent. By then a draft is already saved, and trying again can make a second one. | `web/src/pages/Invoices.tsx`, `engine/invoicing/invoicing.go` | Yes (draft saved), second one read |
+| When chat asks for the customer's phone number or email, "no" and new commands are taken as a wrong number. Only `cancel` stops it. | `api/whatsapp_invoices.go` | Yes |
+| **Merge** on the web's **Who owes you** page says "You can undo it" but then shows no message and no **Undo**. On the chat card, **Undo** is gone once the page is opened again. There is no list of merges. | `web/src/pages/WhoOwes.tsx:115`, `web/src/pages/ChatOwing.tsx:365` | Yes |
+| **Forget this payer** forgets at once, with no question and no undo. | `web/src/pages/Invoices.tsx:988` | Yes |
+| A payer is never remembered from an uploaded bank statement, though the page says "Taskiem remembers the payer". The invoice's number in the bank's description is not read either, only in the reference. | `engine/matching/payers.go:126`, `engine/matching/matching.go:418` | Yes (payers), description read only |
+| A payment recorded on the web's **Who owes you** page has no **Undo** there. | `web/src/pages/WhoOwes.tsx` | Yes |
+| Searching **Who owes you** with a full phone number finds nobody. Only the last three or four digits work. | `web/src/lib/owing.ts` (`owedFilter`), `api/debtors.go:78`, `mobile/lib/chat/owing.dart` | Yes (web), phone read |
+| The form for a new debt has no box for the day it is due. It can only be said in words. | the **Someone owes you** form | Yes |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A cashier sees customers' full names in chat with `/invoices`, though the Invoices page hides them. | `api/chat_invoices_list.go:27` | Yes |
+| Sending an invoice to a linked business says "Nothing was sent: the customer has no phone number or email we can use.", though it reached its Bills. | `web/src/lib/invoices.ts:428`, `mobile/lib/chat/invoices_page.dart:113` | Yes (web), phone read |
+| When one person has had too many messages in an hour, **Send again** gives the same wrong reason: "the customer has no phone number or email we can use." | `web/src/lib/invoices.ts:428`, `engine/sender/sender.go` | Yes |
+| When too many messages went out, chat says "They have paid since, or have no phone.", which is not the reason. The web says nothing went, without why. | `api/chat_everyday_answers.go`, `engine/lang/messages/en.json` (`wa.everyday.reminded_not`) | Yes |
+| After sending, the page does not say when an invoice went by WhatsApp or Telegram. If only those were used, it says nothing was sent. | `web/src/lib/invoices.ts:428`, `mobile/lib/chat/invoices_page.dart:113` | Read only |
+| The customer's note, such as "Paid at the shop to Musa", is not shown under **They say they paid** on the web. | `web/src/pages/Invoices.tsx:2358` | Yes |
+| On a void invoice, the web still shows **Confirm received** for a payment the customer said they made. Pressing it is refused. | `web/src/pages/Invoices.tsx:2353` | Yes (list seen on the web, refusal from the server) |
+| New invoice says "Once sent, it cannot be changed." A sent invoice can be changed with **Amend…**. | `web/src/pages/Invoices.tsx:1678`, `mobile/lib/chat/invoices_page.dart:2058` | Yes |
+| An item's price over ₦1,000,000,000 is refused with "needs a quantity of at least 1 and a price of at least 1 kobo", which is not the reason. | `engine/invoicing/invoicing.go:627` | Yes |
+| Right after voiding, "The customer's money" on the same page still lists the void invoice as owed, until the page is opened again. | `web/src/pages/Invoices.tsx` (`CustomerDetails`) | Yes |
+| The chat's hint when you cancel an invoice ("Kept with the invoice. The customer can no longer pay it.") does not say it cannot be undone. The box takes 500 letters, and the server refuses a reason over 300. | `web/src/pages/ChatMoney.tsx:184`, `mobile/lib/chat/money_sheets.dart:436` | Yes (the hint); the length read only |
+| Settling a query with an amount off takes a **Why** of 500 letters on the phone, but it is saved as an amendment's reason, which may have 300. | `mobile/lib/chat/invoices_page.dart:1409`, `api/bills.go:1299` | Read only |
+| After setting credit terms in chat, answering "no" to "Apply them to the debts already recorded too" gets no answer at all. | `api/chat_debtors.go:1234` | Yes |
+| The draft editor and the "Only a draft can be changed" note tell people to void a sent invoice and send a new one. They do not mention **Amend…**. | `web/src/pages/Invoices.tsx:1362` | Yes |
+| After **Match these parts** with the rest explained, the web does not say that the rest was marked. The phone does. | `web/src/lib/invoices.ts:782` (`splitLine`) | Yes (web), phone read |
+| Refusals in chat use words from the code, such as "(it takes invoice.manage)". | `api/chat_debtors.go` | Yes |
+| Typing `undo` says debts are "in Customers", which is not where they are. | `engine/lang/messages/en.json` | Yes |
+| "Last paid ₦5,000" shows after a payment of ₦6,000 that was shared over two debts. | `api/chat_debtors.go` (`waStatement`) | Yes |
+| The chat's record of a match made on the web shows a long code in place of the invoice's number ("Matched a payment to invoice 9b204a29-…"). | `api/matching.go` | Yes |
+| With no credit terms, chat says "Customers now have No fixed time (no reminders) to pay". | `api/chat_debtors.go` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

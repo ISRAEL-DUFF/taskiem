@@ -317,10 +317,10 @@ A customer who paid an invoice outside Taskiem: confirming it, or telling them i
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Confirm a payment a customer says they made: how much, how and when | Action | The invoice › They say they paid, or its card in the customer's chat | The customer's chat, the invoice's card › Confirm received | No | `invoices/they-say-they-paid.md` | To do | `phone:chat/claims#ConfirmClaimSheet` `web/src/pages/Invoices.tsx` `api:POST /v1/invoices/{id}/claims/{claim}/confirm` |
-| Use money already waiting in To match for it, or record it apart | Setting | No | Confirm payment › Use this payment, Record it apart | No | `invoices/they-say-they-paid.md` | To do | `phone:chat/claims#ConfirmClaimSheet` |
-| Tell the customer you didn't get it | Action | The invoice › They say they paid, or its card in the customer's chat | The customer's chat, the invoice's card › I didn't get it | No | `invoices/they-say-they-paid.md` | To do | `phone:chat/claims#DeclineClaimSheet` `api:POST /v1/invoices/{id}/claims/{claim}/decline` |
-| Tell a business you paid its invoice another way: Transfer, Cash or Other | Action | No | The business's chat, the invoice's card › I paid another way | No | `invoices/they-say-they-paid.md` | To do | `phone:chat/claims#PaidAnotherWaySheet` |
+| Confirm a payment a customer says they made; on the phone also change how much, how and when | Action | The invoice, They say they paid, Confirm received; or the card in your chat with a linked business | The invoice, They say they paid; or the card in your chat with them, Confirm received | No | `invoices/they-say-they-paid.md` | Written | `phone:chat/claims#ConfirmClaimSheet` `web/src/pages/Invoices.tsx` `api:POST /v1/invoices/{id}/claims/{claim}/confirm` |
+| Use money already waiting in To match for it, or record it apart | Setting | No | Confirm payment › Use this payment, Record it apart | No | `invoices/they-say-they-paid.md` | Written | `phone:chat/claims#ConfirmClaimSheet` |
+| Tell the customer you didn't get it | Action | The invoice, They say they paid; or the card in your chat with a linked business | The invoice, They say they paid; or the card in your chat with them, I didn't get it | No | `invoices/they-say-they-paid.md` | Written | `phone:chat/claims#DeclineClaimSheet` `api:POST /v1/invoices/{id}/claims/{claim}/decline` |
+| Tell a business you paid its invoice another way: Transfer, Cash or Other (a linked business does it on its bill) | Action | Only a linked business: Bills, the bill, Paid outside Taskiem | The business's chat, the invoice's card, I paid another way; a linked business: the bill, Paid outside Taskiem | No | `invoices/they-say-they-paid.md` | Written | `phone:chat/claims#PaidAnotherWaySheet` |
 
 ## Exam clearance
 

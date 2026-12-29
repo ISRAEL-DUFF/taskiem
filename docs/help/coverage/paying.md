@@ -289,7 +289,7 @@ Parts found beside paying whose help is on another area's page.
 | One sale on a terminal | Screen | The day, tap a sale | The day, tap a sale | No | `money/paid-to-your-bank.md` | To do | `route:/money/payouts/sales/:entry` |
 | Payments: receive money with Taskiem | Screen | Settings, Payments | No | No | `money/receive-money.md` | To do | `route:/settings/payments` |
 | Undo a payment matched to an order | Action | The order, Undo | The order, Undo the match | No | `money/match-money-to-orders.md` | To do | `api:POST /v1/money/order-payments/{id}/undo` |
-| Forget a payer Taskiem remembers for a customer | Action | The invoice, Forget this payer | The invoice, Forget this payer | No | `invoices/match-money-to-invoices.md` | To do | `api:DELETE /v1/money/payers/{id}` |
+| Forget a payer Taskiem remembers for a customer | Action | The invoice, Forget this payer | The invoice, Forget this payer | No | `invoices/match-money-to-invoices.md` | Written | `api:DELETE /v1/money/payers/{id}` |
 | Read handwriting with AI (owners only) | Setting | Settings, reading photos with AI | Settings, For everyone here | No | `settings/reading-photos.md` | To do | `web:pages/AIPhotoReading#AIPhotoReadingSwitch` `api:PUT /v1/settings/ai-photo-reading` `api:POST /v1/photo-text` |
 | At most 30 photos an hour read with AI for one person | Limit | From a photo | Fill from a photo | No | `settings/reading-photos.md` | To do | `api:POST /v1/photo-text` |
 | Payment on a form: none, when they order or book, or after you accept | Setting | The page's form, Payment | No | No | `shop/form-payments.md` | To do | `web:pages/StorefrontForms#PaymentOptions` |
@@ -297,5 +297,5 @@ Parts found beside paying whose help is on another area's page.
 | Deposit (per cent) | Setting | The page's form, Payment | No | No | `shop/form-payments.md` | To do | `web:pages/StorefrontForms#PaymentOptions` |
 | Keep the deposit when a customer cancels a paid booking | Setting | The page's booking form, Payment | No | No | `shop/form-payments.md` | To do | `web:pages/StorefrontForms#PaymentOptions` |
 | Saved addresses: where your own orders are delivered | Screen | You, Your addresses | You, Saved addresses | No | `you/saved-addresses.md` | To do | `phone:chat/addresses#SavedAddressesPage` |
-| When is it due: pick the day, and the end of the day or a time | Action | The due date box on an invoice | New invoice, When is it due? | Add "by Friday 5pm" to the message | `invoices/send-an-invoice.md` | To do | `phone:chat/due_when#DueByChips` `phone:chat/due_when#_DueSheet` `phone:chat/due_when#_ClockSheet` |
+| When is it due: pick the day, and the end of the day or a time | Action | New invoice, Due date | New invoice, When is it due? | Add "by Friday 5pm" to a message with one amount | `invoices/send-an-invoice.md` | Written | `phone:chat/due_when#DueByChips` `phone:chat/due_when#_DueSheet` `phone:chat/due_when#_ClockSheet` |
 | What this code starts: scan a code and choose what it opens or runs | Screen | No | Home, Scan a code | No | `chat/scan-a-code.md` | To do | `phone:chat/scan_start#ScanOffersScreen` `phone:chat/scan_start#_ScanOffersScreenOpen` |

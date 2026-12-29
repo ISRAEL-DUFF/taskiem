@@ -30,7 +30,7 @@ The Money page: what came in and went out in a period, where it came from, and w
 | Get the week's statement (PDF) from its card | Action | The card on Monday, Get the statement (PDF) | The card on Monday, Statement (PDF) | No | `money/money.md` | To do | `web/src/pages/ChatMoneyWeekCard.tsx` `mobile/lib/chat/money_week_card.dart` |
 | Money went back to the payer, so an invoice is open again | Message | The bell | The bell | The chat you linked, for owners | `money/money.md` | To do | `bell:engine/matching/reversals#tellReversed` |
 | Money went back, and Taskiem could not find the payment it was for | Message | The bell, for owners | The bell, for owners | The chat you linked, for owners | `money/money.md` | To do | `engine/matching/reversals.go` |
-| Is this payment for this invoice? Yes, match or No | Message | No | No | WhatsApp, to those who match money | `invoices/match-money-to-invoices.md` | To do | `whatsapp:taskiem_match_question` |
+| Is this payment for this invoice? Yes, match or No | Message | No | No | WhatsApp and Telegram, to those who match money | `invoices/match-money-to-invoices.md` | Written | `whatsapp:taskiem_match_question` |
 
 ## Transactions
 
