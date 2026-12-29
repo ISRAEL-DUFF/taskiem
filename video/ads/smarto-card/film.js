@@ -172,9 +172,9 @@ const scene = {
   phone,
   road(s, t) {
     little(t, { cars: 1 }); ground(0.5, 0.42); light(0); W.h1.position.set(0, 0, -19.4); W.h1.scale.setScalar(1);
-    const u = io(span(t, s.at[1] - 0.9, 2.2)); pose(W.cam, NEAR, ROAD, u); W.cam.position.x += Math.sin(t * 0.25) * 0.5;
+    const u = io(span(t, s.at[1] - 0.9, 2.2)); const v = soft(span(t, 0, s.at[1])); pose(W.cam, [[lerp(-5.5, 2.2, v), lerp(5.4, 7.2, v), lerp(-1.5, 4.5, v)], [0, lerp(5.0, 4.6, v), -19.4]], ROAD, u); W.cam.position.x += Math.sin(t * 0.25) * 0.5 * u; W.cam.updateMatrixWorld();
     W.cars.forEach((c, i) => { c.position.z = 9.4 - (i >> 1) * 3.75 - (i % 2 ? 1.5 : 0) - Math.max(0, Math.sin(t * 0.9 - (i >> 1) * 0.5 + 2)) * 0.25; c.rotation.x = Math.sin(t * 9 + i) * 0.002; });
-    const q = pop(t, s.at[2] - 0.1, 0.8); show(W.clock, q > 0); W.clock.position.set(3.4, 2.6 + Math.sin(t * 1.4) * 0.08, 12.2); W.clock.scale.setScalar(Math.max(0.001, q * 0.9)); W.clock.lookAt(W.cam.position); const h = lerp(3.4, 6, io(span(t, s.at[2], 1.6))); W.hh.rotation.z = (-h * Math.PI) / 6; W.mh.rotation.z = -h * Math.PI * 2;
+    const q = pop(t, s.at[2] - 0.1, 0.8); show(W.clock, q > 0); W.clock.position.set(3.0, 3.7 + Math.sin(t * 1.4) * 0.08, 12.2); W.clock.scale.setScalar(Math.max(0.001, q * 0.72)); W.clock.lookAt(W.cam.position); const h = lerp(3.4, 6, io(span(t, s.at[2], 1.6))); W.hh.rotation.z = (-h * Math.PI) / 6; W.mh.rotation.z = -h * Math.PI * 2;
     finish3d(W.s, W.cam);
     const [x, y] = at2(new V3(W.ade.position.x, 1.6, W.ade.position.z), W.cam), p = pop(t, s.at[1] + 0.5, 0.6); note("ade", "pin", "Ade", x, y - 14, cl(p * 2), Math.max(0.01, p)); heads(s, t);
   },

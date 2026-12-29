@@ -248,8 +248,8 @@ NONE, ALL = dict.fromkeys(KINDS, 1e6), dict.fromkeys(KINDS, -9)
 # ==== PART ONE: One name ====
 s = Scene("road", "road").hold(.7).say("a1")
 s.d["at"] = [s.when("a1", "ade"), s.when("a1", "today"), s.when("a1", "guests")]
-s.t = s.when("a1", "ade") - .1
-s.head("Ade runs a small", "*guest house*").until(s.when("a1", "today") - .2).head("Today, he is", "*stuck on the road*").until(s.when("a1", "guests") - .5).head("And his guests arrive", "at *six*").until(s.when("a1") + .5).end(.4)
+s.t = .3
+s.head("Saturday *afternoon*").until(s.when("a1", "ade") - .1).head("Ade runs a small", "*guest house*").until(s.when("a1", "today") - .2).head("Today, he is", "*stuck on the road*").until(s.when("a1", "guests") - .5).head("And his guests arrive", "at *six*").until(s.when("a1") + .5).end(.4)
 
 s = Scene("needs", "needs").hold(.4).say("b1")
 s.head("So, he calls *Bisi*").until(s.when("b1", "he", 1) - .1).head("He needs", "*four things*")
