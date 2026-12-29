@@ -999,7 +999,7 @@ In code: [`api/ops_payout_reads.go`](../api/ops_payout_reads.go).
 
 How many phones used the app, signed in, in the last 30 days, by the version they run and by Android or iPhone. Never whose. An app from before it said which version it is counts as "Not known".
 
-Below **the lowest version served**, the app says "Update Taskiem" and does nothing else. Engineers and Owners change it:
+Below **the lowest version served**, the app says "Update Taskiem" and does nothing else. It asks when it is opened, and when it is come back to after ten minutes or more, so an app left open hears of it too. "Update Taskiem" asks again on **Try again** and every time the app is come back to, and goes away once the version is served. Engineers and Owners change it:
 
 - **Raising it takes [two people](#two-people)**, who both read how many phones would have to update. It can be raised only to a version that a phone of every kind in use already runs, which shows that it is in the stores. An Owner who is [alone](#one-owner) does it at once.
 - **Lowering it takes one**, at once: people are let back in.
