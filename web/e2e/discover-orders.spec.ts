@@ -609,6 +609,33 @@ for (const width of [390, 360])
     await expect(page).toHaveURL(/\/you\/chats\/c2$/);
   });
 
+test("Discover: a business tapped just as the typing settles opens, and stays open", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await ctx.newPage();
+  const business = "0192e2e0-0000-7000-8000-0000000d0001";
+  const shown = { business, name: "Shop 1", category: "food", category_name: "Food and drinks", area: "Yaba", open_now: true, line: "Open now, closes at 18:00", can_chat: true };
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/discover/categories", (r) => r.fulfill(json({ categories: [{ key: "food", name: "Food and drinks" }] })));
+  await page.route("**/v1/discover/search", (r) => r.fulfill(json({ results: [{ ...shown, photo: {} }], more: false })));
+  await page.route(`**/v1/discover/${business}`, (r) => r.fulfill(json({ ...shown, tagline: "Fresh bread", photos: [], hours: { days: [null, null, null, null, null, null, null] }, shop: "", has_shop: false })));
+  await page.goto("/you/discover");
+  const link = page.getByTestId("discover-result").getByRole("link", { name: "Shop 1", exact: true });
+  await expect(link).toBeVisible();
+  await page.getByTestId("discover-search").fill("Shop 1");
+  // A slow phone: the tap is taken, and the rest after typing ends before
+  // the business is drawn.
+  await link.evaluate((a: HTMLElement) => {
+    a.click();
+    const until = performance.now() + 600;
+    while (performance.now() < until);
+  });
+  await expect(page.getByRole("heading", { name: "Shop 1", level: 1 })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(new RegExp(`/you/discover/${business}$`));
+  await expect(page.getByRole("heading", { name: "Shop 1", level: 1 })).toBeVisible();
+  await ctx.close();
+});
+
 test("Discover with stand-ins: Near me sends the place in the body only, more results, a refused search, a business not taking chats, and a report", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 360, height: 800 }, geolocation: { latitude: 6.5095, longitude: 3.3711 }, permissions: ["geolocation"] });
   const page = await ctx.newPage();

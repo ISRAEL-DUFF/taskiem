@@ -73,7 +73,10 @@ async function linked(browser: Browser, side: "buyer" | "seller", width = 1080) 
   for (const p of ["**/v1/link-chats", "**/v1/links", "**/v1/link-chats?*"])
     await page.route(p, async (r) => {
       if (r.request().method() !== "GET") return r.fallback();
-      const x = await r.fetch();
+      // The page asks again by itself while it is open, after its test too:
+      // a connection lost then is that request's, not the next test's failure.
+      const x = await r.fetch().catch(() => undefined);
+      if (!x) return r.abort("connectionfailed").catch(() => undefined);
       await r.fulfill({ response: x, body: (await x.text()).replaceAll(` ${stamp}`, "") });
     });
   await page.route("**/v1/chat/stream", (r) => r.abort("connectionfailed"));

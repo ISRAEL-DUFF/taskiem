@@ -6,6 +6,7 @@ import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Item, Items, PageHeader, Row, Skeleton, fmtTime, useLiveRefresh, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { periodWords } from "../lib/money";
+import { stillHere } from "../lib/stillhere";
 import {
   DIRECTIONS,
   MATCHED,
@@ -85,7 +86,10 @@ export function MoneyTransactions() {
   // The search is sent a moment after typing stops.
   useEffect(() => {
     if (typed === f.q) return;
-    const t = setTimeout(() => setParams(txParams({ ...f, q: typed }), { replace: true }), 350);
+    const here = stillHere();
+    const t = setTimeout(() => {
+      if (here()) setParams(txParams({ ...f, q: typed }), { replace: true });
+    }, 350);
     return () => clearTimeout(t);
   }, [typed, f, setParams]);
   const page = first.data;

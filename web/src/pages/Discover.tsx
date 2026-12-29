@@ -28,6 +28,7 @@ import {
   type DiscoverResult,
 } from "../lib/discover";
 import { hoursLines, type ChatLinkCard } from "../lib/personchat";
+import { stillHere } from "../lib/stillhere";
 import { ShareToPerson } from "./People";
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { ChatAvatar } from "./ChatAvatar";
@@ -148,10 +149,12 @@ export function Discover() {
   const type = (s: DiscoverQuery) => {
     setQ(s);
     clearTimeout(timer.current);
-    // The latest typing when the rest ends, whatever was typed since.
+    const here = stillHere();
+    // The latest typing when the rest ends, whatever was typed since; not
+    // when a business was opened meanwhile, which it would close again.
     timer.current = setTimeout(() => {
       timer.current = undefined;
-      settle(typed.current);
+      if (here()) settle(typed.current);
     }, QUIET_MS);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
