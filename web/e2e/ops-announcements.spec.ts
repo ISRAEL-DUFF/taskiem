@@ -11,6 +11,10 @@ test.describe.configure({ mode: "serial" });
 const stamp = Date.now().toString(36);
 const H = { "X-Taskiem-Request": "1" };
 const clean = () => sql(`DELETE FROM announcements; DELETE FROM operator_requests WHERE kind = 'announcement.post'`);
+// Pages an earlier spec left open look for one now and then, and see it
+// too (Announcement.tsx, AGAIN): only its own person's view is
+// counted here, and the exact counts are in api/announcements_test.go.
+const mine = (and: string) => sql(`SELECT count(*) FROM announcement_views v JOIN users u ON u.id = v.user_id WHERE u.email = 'ada-${stamp}@e2e.test' ${and}`);
 let con: Page;
 let boss: Page;
 let owner: Page;
@@ -65,10 +69,11 @@ test("a business sees it at the top until it closes it, and it is counted", asyn
   await check(owner, "announcement-business", 390);
   await owner.setViewportSize({ width: 1280, height: 900 });
   await check(owner, "announcement-business", 1280);
-  await expect.poll(() => sql(`SELECT count(*) FROM announcement_views`)).toBe("1");
+  await expect.poll(() => mine("")).toBe("1");
   const closed = owner.waitForResponse((r) => r.url().includes("/v1/me/announcement/") && r.request().method() === "POST");
   await a.getByRole("button", { name: "Close" }).click();
   expect((await closed).status()).toBe(204);
+  await expect.poll(() => mine("AND v.closed_at IS NOT NULL")).toBe("1");
   await expect(a).toHaveCount(0);
   await owner.goto("/workflows");
   await expect(owner.getByRole("heading", { level: 1 }).first()).toBeVisible();
@@ -76,8 +81,8 @@ test("a business sees it at the top until it closes it, and it is counted", asyn
 
   await con.reload();
   const one = con.getByTestId("ops-announcement");
-  await expect(one).toContainText("Reached 1 of");
-  await expect(one).toContainText("1 person has seen it, and 1 closed it.");
+  await expect(one).toContainText(/Reached [1-9]\d* of/);
+  await expect(one).toContainText(/[1-9]\d* (person has|people have) seen it, and [1-9]\d* closed it\./);
   await check(con, "announcements", 390);
   await boss.goto(`${base}/ops/announcements`);
   await expect(boss.getByTestId("ops-announcement")).toBeVisible();
