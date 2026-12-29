@@ -169,8 +169,10 @@ export const useSplit = () => useMediaQuery(SPLIT_FROM);
 
 /** A list, and the one of its rows that is open beside it. The list keeps
  * its place, its filters and what was read; the address is the open one's,
- * so a link and Back work. `closed` is the list's own address. */
-export function Split({ list, open, label, closed }: { list: ReactNode; open?: ReactNode; label: string; closed: string }) {
+ * so a link and Back work. `closed` is the list's own address; `at` says which
+ * is open, when it is not the address's path that does. A row that opens one
+ * is an Item, or a link with `split-row` on it. */
+export function Split({ list, open, label, closed, at, className }: { list: ReactNode; open?: ReactNode; label: string; closed: string; at?: string; className?: string }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -182,15 +184,15 @@ export function Split({ list, open, label, closed }: { list: ReactNode; open?: R
     panel.current?.scrollTo?.(0, 0);
     if (byKey.current && open) panel.current?.focus();
     byKey.current = false;
-  }, [pathname]);
+  }, [at ?? pathname]);
   const close = () => {
-    const row = listRef.current?.querySelector<HTMLElement>('.item[aria-current="true"]');
+    const row = listRef.current?.querySelector<HTMLElement>(':is(.item, .split-row)[aria-current="true"]');
     navigate(closed);
     row?.focus({ preventScroll: true });
   };
   return (
-    <div className={open ? "split open" : "split"}>
-      <div className="split-list" ref={listRef} onClickCapture={(e) => (byKey.current = e.detail === 0 && !!(e.target as Element).closest("a.item"))}>
+    <div className={["split", open ? "open" : "", className ?? ""].filter(Boolean).join(" ")}>
+      <div className="split-list" ref={listRef} onClickCapture={(e) => (byKey.current = e.detail === 0 && !!(e.target as Element).closest("a.item, a.split-row"))}>
         {list}
       </div>
       {open && (

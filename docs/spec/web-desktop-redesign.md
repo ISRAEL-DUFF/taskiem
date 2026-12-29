@@ -2,7 +2,7 @@
 
 Asked for by the founder, 29 December 2026: the dashboard should be as
 beautiful as the phone app, modern, and **designed for a desktop**, not the
-old pages in new colours. This is the plan; the founder said yes to phase 1 the same day.
+old pages in new colours. This is the plan; the founder said yes to phase 1 the same day, and to phase 2 after it.
 Phases 0 and 1 are built. Each phase is recorded here as it lands.
 
 ## What is wrong today
@@ -119,8 +119,8 @@ cost, sold as. A row opens its history and its actions beside the table.
 | Phase | What is built | Pages |
 |---|---|---|
 | **0. The look** (built) | Colours, type, rows, faces, the pine hero, light and dark | All |
-| **1. The frame** | Side menu, top bar, search with Ctrl K, New, full width; a list with the open one beside it, first on Transactions | All |
-| **2. Home and Orders** | The designs above | Home, Orders, one order, orders from linked businesses |
+| **1. The frame** (built) | Side menu, top bar, search with Ctrl K, New, full width; a list with the open one beside it, first on Transactions | All |
+| **2. Home and Orders** (built) | The designs above | Home, Orders, one order, orders from linked businesses |
 | **3. Money** | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
 | **4. Selling** | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
 | **5. People and work** | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
@@ -186,3 +186,24 @@ there (`web/src/lib/look.ts`); on a computer they have it too.
 
 Tests: `web/e2e/desktop-frame.spec.ts` (at 1440 px, by keyboard, axe in both
 themes) and `web/src/lib/frame.test.ts`.
+
+## Phase 2: Home and Orders (29 December 2026)
+
+`web/src/pages/OrderBoard.tsx`, `lib/orderBoard.ts` and `desk.css`; Home, one
+order and the two full lists changed where they were.
+
+- **Home** as drawn, from 1,360 px wide: orders now, the last 7 days' money
+  and who owes in the middle, what needs an answer on the right, always in
+  view. Narrower computers have the same in two columns.
+- **Orders** as drawn: the board, or the list, whichever was chosen last. An
+  order opens beside the board and is accepted or declined there. **Waiting
+  for the customer** is a column only while something waits; **Done** and
+  **Cancelled** are links to the list, with their counts.
+- **All customer orders** and **All linked orders** keep their place with the
+  open order beside them, as Transactions does.
+- **One order** on a page of its own has two columns from 1,100 px.
+- **The phone is as it was**, and asks the server for nothing more.
+
+Tests: `web/e2e/desktop-orders.spec.ts` (at 1440 px, by keyboard, empty, axe in
+both themes) and `web/src/lib/orderBoard.test.ts`. The first test of
+`order-queue.spec.ts` now chooses **List** before it starts.

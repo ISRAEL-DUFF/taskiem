@@ -85,8 +85,8 @@ import { PageScreen, Pages, pageIcon } from "./pages/Pages";
 import { PageEditor } from "./pages/PageEditor";
 import { Storefront } from "./pages/Storefront";
 import { Look } from "./pages/Look";
-import { StorefrontOrder, StorefrontOrders } from "./pages/StorefrontOrders";
-import { OrderQueuePage } from "./pages/OrderQueue";
+import { StorefrontOrdersPage } from "./pages/StorefrontOrders";
+import { OrdersPage } from "./pages/OrderBoard";
 import { PayLaterPage } from "./pages/PayLater";
 import { OrderSettingsPage } from "./pages/OrderSettings";
 import { OrderPlacePage, OrderStaffPage } from "./pages/OrderPlaces";
@@ -106,8 +106,7 @@ import { BillPage, BillsPage } from "./pages/Bills";
 import { SaleDetailPage, SalesListPage } from "./pages/Sales";
 import {
   PurchasePage,
-  TradeOrderPage,
-  TradeOrdersPage,
+  TradeOrdersRoute,
 } from "./pages/TradeOrders";
 import { StorefrontPriceLists, SupplierPricesPage } from "./pages/PriceLists";
 import { StatementPage } from "./pages/Statement";
@@ -1023,7 +1022,7 @@ function SignedIn() {
                       path="/storefront/fronts/:id"
                       element={<StorefrontFront />}
                     />
-                    <Route path="/orders" element={<OrderQueuePage />} />
+                    <Route path="/orders" element={<OrdersPage />} />
                     <Route path="/orders/settings" element={<OrderSettingsPage />} />
                     <Route path="/orders/settings/places/:id" element={<OrderPlacePage />} />
                     <Route path="/orders/settings/pay-later/:link" element={<PayLaterPage />} />
@@ -1032,12 +1031,8 @@ function SignedIn() {
                     <Route path="/orders/send-back" element={<SendBackPage />} />
                     <Route path="/orders/items/:id" element={<ItemSoldPage />} />
                     <Route
-                      path="/storefront/orders"
-                      element={<StorefrontOrders />}
-                    />
-                    <Route
-                      path="/storefront/orders/:reference"
-                      element={<StorefrontOrder />}
+                      path="/storefront/orders/:reference?"
+                      element={<StorefrontOrdersPage />}
                     />
                     <Route
                       path="/storefront/bookings"
@@ -1079,11 +1074,7 @@ function SignedIn() {
                     <Route path="/l/:code" element={<LinkCodePage />} />
                     <Route path="/bills" element={<BillsPage />} />
                     <Route path="/bills/:id" element={<BillPage />} />
-                    <Route path="/trade-orders" element={<TradeOrdersPage />} />
-                    <Route
-                      path="/trade-orders/:id"
-                      element={<TradeOrderPage />}
-                    />
+                    <Route path="/trade-orders/:id?" element={<TradeOrdersRoute />} />
                     <Route path="/purchases/:id" element={<PurchasePage />} />
                     <Route
                       path="/links/:id/statement"

@@ -32,7 +32,7 @@ export const SPLIT_FROM = "(min-width: 1360px)";
 
 /** The lists that do, by their address: /money/transactions and
  * /money/transactions/:id are one page there. */
-const SPLIT_LISTS = ["/money/transactions"];
+const SPLIT_LISTS = ["/money/transactions", "/storefront/orders", "/trade-orders"];
 
 /** What a page is kept by. Another address is another page and starts
  * afresh; a list and the one open beside it are the same page. */

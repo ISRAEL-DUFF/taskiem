@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Sheet } from "../kit";
+import { Sheet, useMediaQuery } from "../kit";
+import { useSplit } from "../frame";
 import { MenuCard, useActionRun, useCatalogue } from "./ChatMenu";
 import { Link } from "react-router-dom";
 import { ApiError, get, type Approval, type RunSummary, type WorkflowSummary } from "../api";
@@ -12,14 +13,19 @@ import { waitsForOwner, type Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { greeting, shortWhen } from "../lib/time";
 import { areaOn } from "../lib/areas";
-import { ErrorBox, Skeleton, useCountUp, useLiveRefresh, useLoad } from "../ui";
+import { ErrorBox, Item, Items, Skeleton, useCountUp, useLiveRefresh, useLoad } from "../ui";
 import type { FormRequest } from "./FormFill";
 import { Decide } from "./Approvals";
-import { MoneyCard } from "./MoneyParts";
+import { MoneyBars, MoneyCard } from "./MoneyParts";
+import { WHO_OWES_PATH } from "./ChatOwing";
+import { ORDERS } from "./OrderQueue";
 import { channelWords, invoiceAccess, naira, UNMATCHED_PATH, type UnmatchedMoney } from "../lib/invoices";
-import { SUMMARY_PATH, usualDayPaths, type MoneySummary } from "../lib/money";
+import { SUMMARY_PATH, lastDaysPath, usualDayPaths, type MoneySummary } from "../lib/money";
 import { bestHour, hourTotals, hourWords, usualDay } from "../lib/moneyChart";
 import { titleClass } from "../lib/face";
+import { boardStages } from "../lib/orderBoard";
+import type { OrdersToday } from "../lib/orderQueue";
+import { isLate, owedSub, rowLine, type DebtorsList } from "../lib/owing";
 import { subjectWords } from "../lib/approvals";
 import { SignInWayCallout } from "./SignInWay";
 
@@ -74,6 +80,16 @@ export function Home() {
     () => (moneyOK ? get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })) : none<{ payments: UnmatchedMoney[] | null }>()),
     [moneyOK],
   );
+  // On a computer only: where today's orders are, the week's money, and who
+  // owes. A phone keeps to the morning's one column.
+  const desk = useMediaQuery("(min-width: 861px)");
+  const wide = useSplit();
+  const works = desk && can(ORDERS) && areaOn(me?.areas, "orders");
+  const now = useLoad(() => (works ? get<OrdersToday>("/v1/orders/today").catch(() => null) : none<OrdersToday>()), [works]);
+  const stagesNow = boardStages(now.data?.stages ?? []);
+  const days = useLoad(() => (desk && moneyOK ? get<MoneySummary>(lastDaysPath(7)).catch(() => null) : none<MoneySummary>()), [desk, moneyOK]);
+  const owed = useLoad(() => (desk && moneyOK ? get<DebtorsList>("/v1/debtors").catch(() => null) : none<DebtorsList>()), [desk, moneyOK]);
+  useLiveRefresh(now.reload);
   useLiveRefresh(runs.reload);
   useLiveRefresh(orders.reload);
   useLiveRefresh(day.reload);
@@ -94,7 +110,273 @@ export function Home() {
   const setup = onboarding && onboarding.self_serve && !onboarding.complete && !onboarding.dismissed ? onboarding : null;
   const live = workflows.data?.workflows.filter((w) => w.active_version) ?? [];
 
-  return (
+  const needsYou = (
+    <section className="panel" aria-labelledby="needs">
+      <div className="panel-head">
+        <h2 id="needs">Needs you</h2>
+        {needs > 0 && <span className="pill-count">{needs}</span>}
+        <span className="grow" />
+        {(approvals.data?.approvals.length ?? 0) > 0 && <Link to="/approvals">See all</Link>}
+      </div>
+      <ErrorBox error={approvals.error} />
+      {needs === 0 && <p className="panel-body hint">Nothing needs you right now.</p>}
+      {approvals.data?.approvals.slice(0, 5).map((a) => (
+        // The row opens Approvals; Approve decides here, in a confirm sheet.
+        <div key={`${a.run_id}/${a.step_id}`} className="list-row has-action">
+          <span className={a.first_payment ? "list-icon warn" : "list-icon"}>
+            <Icon name="approvals" />
+          </span>
+          <Link className="grow row-link" to="/approvals">
+            <span className="title">{approvalTitle(a.step_name, a.subject)}</span>
+            <span className="sub">
+              {a.first_payment ? "First payment to this account" : a.workflow} · asked {shortWhen(new Date(a.requested_at))}
+            </span>
+          </Link>
+          <button type="button" className="primary" aria-label={`Approve ${a.step_name}`} onClick={() => setDeciding(a)}>
+            Approve
+          </button>
+        </div>
+      ))}
+      {deciding && <Decide a={deciding} decision="approved" showSubject onClose={() => setDeciding(null)} onDone={() => (setDeciding(null), approvals.reload())} />}
+      {toFill.data?.requests.slice(0, 3).map((f) => (
+        <Link key={f.id} className="list-row" to={`/forms/requests/${f.id}`}>
+          <span className="list-icon">
+            <Icon name="forms" />
+          </span>
+          <span className="grow">
+            <span className="title">{f.title}</span>
+            <span className="sub">To fill in · {shortWhen(new Date(f.created_at))}</span>
+          </span>
+          <span className="button">Fill in</span>
+        </Link>
+      ))}
+      {toMatch.slice(0, 3).map((p) => (
+        <Link key={p.entry_id} className="list-row" to="/invoices/match">
+          <span className="list-icon warn">
+            <Icon name="money" />
+          </span>
+          <span className="grow">
+            <span className="title">Match {p.amount_kobo === null ? "a payment" : naira(p.left_kobo ?? p.amount_kobo)}</span>
+            <span className="sub">
+              {channelWords(p.channel)} · {shortWhen(new Date(p.received_at))} · no invoice found yet
+            </span>
+          </span>
+          <Icon name="chevron" className="go" />
+        </Link>
+      ))}
+      {waitingOrders.slice(0, 3).map((o) => (
+        <Link key={o.id} className="list-row" to={`/storefront/orders/${o.reference}`}>
+          <span className={o.status === "refund_due" ? "list-icon warn" : "list-icon"}>
+            <Icon name={o.status === "refund_due" ? "refund" : "orders"} />
+          </span>
+          <span className="grow">
+            <span className="title">
+              {o.status === "refund_due" ? "Refund" : "Order"} from {o.customer.name || o.customer.phone || "a customer"}
+            </span>
+            <span className="sub">
+              #{o.reference} · {formatPrice(o.total_kobo)} · {shortWhen(new Date(o.created_at))}
+            </span>
+          </span>
+          <span className="button">Open</span>
+        </Link>
+      ))}
+    </section>
+  );
+  const activity = runsOK && (
+    <section className="panel" aria-labelledby="activity">
+      <div className="panel-head">
+        <h2 id="activity">Activity</h2>
+        <span className="grow" />
+        <Link to="/runs">See all</Link>
+      </div>
+      <ErrorBox error={runs.error} />
+      {!runs.data && !runs.error && <Skeleton rows={3} />}
+      {runs.data?.runs.length === 0 && <p className="panel-body hint">Nothing has run yet. Publish a workflow and its runs show here.</p>}
+      {runs.data?.runs.map((r) => (
+        <Link key={r.id} className="list-row" to={`/runs/${r.id}`}>
+          <span className={`dot ${r.status}`} aria-hidden="true" />
+          <span className="grow">
+            <span className="title" style={{ fontWeight: 400 }}>
+              {r.workflow} {runWords(r.status)}
+            </span>
+          </span>
+          <span className="when">{shortWhen(new Date(r.started_at))}</span>
+        </Link>
+      ))}
+    </section>
+  );
+  const glanceAt = glance && (
+    <section className="panel" aria-labelledby="glance">
+      <div className="panel-head">
+        <h2 id="glance">Today</h2>
+      </div>
+      <div className="stats cross">
+        {counts && (
+          <Link className="stat" to="/orders">
+            <span className="stat-label">Orders today</span>
+            <span className="stat-value">
+              <Count value={counts.count} />
+            </span>
+            <span className={counts.waiting > 0 ? "stat-hint strong" : "stat-hint"}>{counts.waiting > 0 ? `${counts.waiting} waiting for you` : "None waiting for you"}</span>
+          </Link>
+        )}
+        {best && (
+          <Link className="stat" to="/money">
+            <span className="stat-label">Best hour, {hourWords(best.hour)}</span>
+            <span className="stat-value">{naira(best.kobo)}</span>
+            <span className="stat-hint">{paymentsToday === 1 ? "1 payment today" : `${paymentsToday} payments today`}</span>
+          </Link>
+        )}
+        {week.data && (
+          <Link className="stat" to="/runs">
+            <span className="stat-label">Jobs done this week</span>
+            <span className="stat-value">
+              <Count value={week.data.runs.total} />
+            </span>
+            {week.data.runs.failed > 0 ? (
+              <span className="stat-hint warn">
+                <Icon name="alerts" />
+                {week.data.runs.failed === 1 ? "1 needs a look" : `${week.data.runs.failed} need a look`}
+              </span>
+            ) : (
+              <span className="stat-hint">{week.data.runs.total > 0 ? "All went well" : "Nothing yet"}</span>
+            )}
+          </Link>
+        )}
+        {workflows.data && !counts && (
+          <Link className="stat" to="/workflows">
+            <span className="stat-label">Working for you</span>
+            <span className="stat-value">
+              <Count value={live.length} />
+            </span>
+            <span className="stat-hint">{live.length === 1 ? "workflow is live" : "workflows are live"}</span>
+          </Link>
+        )}
+      </div>
+    </section>
+  );
+  const finish = setup && (
+    <section className="panel" aria-labelledby="setup">
+      <div className="panel-head">
+        <h2 id="setup">Finish setting up</h2>
+        <span className="grow" />
+        <span className="hint">
+          {setup.done} of {setup.total}
+        </span>
+      </div>
+      <div className="panel-body">
+        <div className="progress" role="progressbar" aria-label="Set-up progress" aria-valuemin={0} aria-valuemax={setup.total} aria-valuenow={setup.done}>
+          <span style={{ width: `${(100 * setup.done) / Math.max(1, setup.total)}%` }} />
+        </div>
+        <div style={{ marginTop: 10 }}>
+          {setup.items
+            .filter((it) => !it.done)
+            .slice(0, 3)
+            .map((it) => (
+              <Link key={it.id} className="setup-item" to={CHECKLIST[it.id].href}>
+                <span className="ring" aria-hidden="true" />
+                {CHECKLIST[it.id].title}
+                <span className="go" aria-hidden="true">
+                  →
+                </span>
+              </Link>
+            ))}
+        </div>
+        <Link to="/start" className="panel-more">
+          See every step
+        </Link>
+      </div>
+    </section>
+  );
+  const running = (
+    <section className="panel" aria-labelledby="running">
+      <div className="panel-head">
+        <h2 id="running">Running for you</h2>
+        <span className="grow" />
+        <Link to="/workflows">All</Link>
+      </div>
+      {workflows.data && live.length === 0 && (
+        <p className="panel-body hint">
+          Nothing yet. <Link to="/templates">Pick a template</Link> to get started.
+        </p>
+      )}
+      {live.slice(0, 5).map((w) => {
+        const n = w.recent?.reduce((a, b) => a + b, 0) ?? 0;
+        return (
+          <Link key={w.id} className="list-row" to={`/workflows/${w.id}`}>
+            <span className="grow">
+              <span className="title">{w.name}</span>
+              <span className="sub">
+                {triggerWords(w.trigger)} · {n === 0 ? "no runs in 2 weeks" : n === 1 ? "ran once in 2 weeks" : `ran ${n} times in 2 weeks`}
+              </span>
+            </span>
+          </Link>
+        );
+      })}
+    </section>
+  );
+  const ordersNow = desk && stagesNow.some((t) => t.orders > 0) && (
+    <section className="orders-now" aria-labelledby="orders-now" data-testid="orders-now">
+      <div className="panel-head">
+        <h2 id="orders-now">Orders now</h2>
+        <span className="grow" />
+        <Link to="/orders">Open the orders</Link>
+      </div>
+      <ul>
+        {stagesNow.map((t) => (
+          <li key={t.stage}>
+            <Link to={`/orders?stage=${t.stage}`} className={t.stage === "to_accept" && t.orders > 0 ? "asks" : undefined}>
+              <span>{t.name}</span> <strong>{t.orders}</strong>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  const buckets = days.data?.unit === "day" ? (days.data.buckets ?? []) : [];
+  const weekMoney = desk && days.data && buckets.length > 0 && (
+    <section className="panel" aria-labelledby="week" data-testid="home-week">
+      <div className="panel-head">
+        <h2 id="week">Money, last 7 days</h2>
+        <span className="grow" />
+        <Link to="/money">See all</Link>
+      </div>
+      {buckets.every((b) => !b.in_settled_kobo && !b.out_settled_kobo) ? (
+        <p className="panel-body hint">No money in or out yet.</p>
+      ) : (
+        <>
+          <p className="home-figure">
+            {naira(days.data.in_settled_kobo)} <span className="hint">came in</span>
+          </p>
+          <MoneyBars buckets={buckets} unit="day" caption="Money in and out, each of the last 7 days" />
+        </>
+      )}
+    </section>
+  );
+  const owing = desk && owed.data && (
+    <section className="panel" aria-labelledby="owing" data-testid="home-owed">
+      <div className="panel-head">
+        <h2 id="owing">Owed to you</h2>
+        <span className="grow" />
+        {owed.data.debtors.length > 0 && <Link to={WHO_OWES_PATH}>See all</Link>}
+      </div>
+      {owed.data.debtors.length === 0 ? (
+        <p className="panel-body hint">Nobody owes you now.</p>
+      ) : (
+        <>
+          <p className="home-figure">
+            {naira(owed.data.total_kobo)} <span className="hint">{owedSub(owed.data.debtors.length, owed.data.debtors.filter(isLate).length)}</span>
+          </p>
+          <Items label="Who owes you">
+            {owed.data.debtors.slice(0, 4).map((d) => (
+              <Item key={d.customer_id} to={WHO_OWES_PATH} icon="members" face={d.name} title={d.name} side={naira(d.owed_kobo)} sub={rowLine(d)} className={isLate(d) ? "is-late" : undefined} />
+            ))}
+          </Items>
+        </>
+      )}
+    </section>
+  );
+  const top = (
     <>
       {/* The green, where there is money to show: whose day it is on it too. */}
       <div className={green ? "day-hero" : "today-plain"}>
@@ -147,216 +429,44 @@ export function Home() {
         </Sheet>
       )}
       {action.sheet}
-
+      {ordersNow}
+    </>
+  );
+  // On a wide window what needs an answer has a column of its own, in view
+  // all the way down (docs/spec/web-desktop-redesign.md, phase 2).
+  if (wide)
+    return (
+      <div className="home-desk" data-testid="home-desk">
+        <div className="home-main">
+          {top}
+          <div className="home-pair">
+            {weekMoney}
+            {owing}
+            {glanceAt}
+            {running}
+          </div>
+        </div>
+        <div className="home-side">
+          {needsYou}
+          {finish}
+          {activity}
+        </div>
+      </div>
+    );
+  return (
+    <>
+      {top}
       <div className="home-grid">
         <div className="home-col">
-          <section className="panel" aria-labelledby="needs">
-            <div className="panel-head">
-              <h2 id="needs">Needs you</h2>
-              {needs > 0 && <span className="pill-count">{needs}</span>}
-              <span className="grow" />
-              {(approvals.data?.approvals.length ?? 0) > 0 && <Link to="/approvals">See all</Link>}
-            </div>
-            <ErrorBox error={approvals.error} />
-            {needs === 0 && <p className="panel-body hint">Nothing needs you right now.</p>}
-            {approvals.data?.approvals.slice(0, 5).map((a) => (
-              // The row opens Approvals; Approve decides here, in a confirm sheet.
-              <div key={`${a.run_id}/${a.step_id}`} className="list-row has-action">
-                <span className={a.first_payment ? "list-icon warn" : "list-icon"}>
-                  <Icon name="approvals" />
-                </span>
-                <Link className="grow row-link" to="/approvals">
-                  <span className="title">{approvalTitle(a.step_name, a.subject)}</span>
-                  <span className="sub">
-                    {a.first_payment ? "First payment to this account" : a.workflow} · asked {shortWhen(new Date(a.requested_at))}
-                  </span>
-                </Link>
-                <button type="button" className="primary" aria-label={`Approve ${a.step_name}`} onClick={() => setDeciding(a)}>
-                  Approve
-                </button>
-              </div>
-            ))}
-            {deciding && <Decide a={deciding} decision="approved" showSubject onClose={() => setDeciding(null)} onDone={() => (setDeciding(null), approvals.reload())} />}
-            {toFill.data?.requests.slice(0, 3).map((f) => (
-              <Link key={f.id} className="list-row" to={`/forms/requests/${f.id}`}>
-                <span className="list-icon">
-                  <Icon name="forms" />
-                </span>
-                <span className="grow">
-                  <span className="title">{f.title}</span>
-                  <span className="sub">To fill in · {shortWhen(new Date(f.created_at))}</span>
-                </span>
-                <span className="button">Fill in</span>
-              </Link>
-            ))}
-            {toMatch.slice(0, 3).map((p) => (
-              <Link key={p.entry_id} className="list-row" to="/invoices/match">
-                <span className="list-icon warn">
-                  <Icon name="money" />
-                </span>
-                <span className="grow">
-                  <span className="title">Match {p.amount_kobo === null ? "a payment" : naira(p.left_kobo ?? p.amount_kobo)}</span>
-                  <span className="sub">
-                    {channelWords(p.channel)} · {shortWhen(new Date(p.received_at))} · no invoice found yet
-                  </span>
-                </span>
-                <Icon name="chevron" className="go" />
-              </Link>
-            ))}
-            {waitingOrders.slice(0, 3).map((o) => (
-              <Link key={o.id} className="list-row" to={`/storefront/orders/${o.reference}`}>
-                <span className={o.status === "refund_due" ? "list-icon warn" : "list-icon"}>
-                  <Icon name={o.status === "refund_due" ? "refund" : "orders"} />
-                </span>
-                <span className="grow">
-                  <span className="title">
-                    {o.status === "refund_due" ? "Refund" : "Order"} from {o.customer.name || o.customer.phone || "a customer"}
-                  </span>
-                  <span className="sub">
-                    #{o.reference} · {formatPrice(o.total_kobo)} · {shortWhen(new Date(o.created_at))}
-                  </span>
-                </span>
-                <span className="button">Open</span>
-              </Link>
-            ))}
-          </section>
-
-          {runsOK && (
-            <section className="panel" aria-labelledby="activity">
-              <div className="panel-head">
-                <h2 id="activity">Activity</h2>
-                <span className="grow" />
-                <Link to="/runs">See all</Link>
-              </div>
-              <ErrorBox error={runs.error} />
-              {!runs.data && !runs.error && <Skeleton rows={3} />}
-              {runs.data?.runs.length === 0 && <p className="panel-body hint">Nothing has run yet. Publish a workflow and its runs show here.</p>}
-              {runs.data?.runs.map((r) => (
-                <Link key={r.id} className="list-row" to={`/runs/${r.id}`}>
-                  <span className={`dot ${r.status}`} aria-hidden="true" />
-                  <span className="grow">
-                    <span className="title" style={{ fontWeight: 400 }}>
-                      {r.workflow} {runWords(r.status)}
-                    </span>
-                  </span>
-                  <span className="when">{shortWhen(new Date(r.started_at))}</span>
-                </Link>
-              ))}
-            </section>
-          )}
+          {needsYou}
+          {weekMoney}
+          {activity}
         </div>
-
         <div className="home-col">
-          {glance && (
-            <section className="panel" aria-labelledby="glance">
-              <div className="panel-head">
-                <h2 id="glance">Today</h2>
-              </div>
-              <div className="stats cross">
-                {counts && (
-                  <Link className="stat" to="/orders">
-                    <span className="stat-label">Orders today</span>
-                    <span className="stat-value">
-                      <Count value={counts.count} />
-                    </span>
-                    <span className={counts.waiting > 0 ? "stat-hint strong" : "stat-hint"}>{counts.waiting > 0 ? `${counts.waiting} waiting for you` : "None waiting for you"}</span>
-                  </Link>
-                )}
-                {best && (
-                  <Link className="stat" to="/money">
-                    <span className="stat-label">Best hour, {hourWords(best.hour)}</span>
-                    <span className="stat-value">{naira(best.kobo)}</span>
-                    <span className="stat-hint">{paymentsToday === 1 ? "1 payment today" : `${paymentsToday} payments today`}</span>
-                  </Link>
-                )}
-                {week.data && (
-                  <Link className="stat" to="/runs">
-                    <span className="stat-label">Jobs done this week</span>
-                    <span className="stat-value">
-                      <Count value={week.data.runs.total} />
-                    </span>
-                    {week.data.runs.failed > 0 ? (
-                      <span className="stat-hint warn">
-                        <Icon name="alerts" />
-                        {week.data.runs.failed === 1 ? "1 needs a look" : `${week.data.runs.failed} need a look`}
-                      </span>
-                    ) : (
-                      <span className="stat-hint">{week.data.runs.total > 0 ? "All went well" : "Nothing yet"}</span>
-                    )}
-                  </Link>
-                )}
-                {workflows.data && !counts && (
-                  <Link className="stat" to="/workflows">
-                    <span className="stat-label">Working for you</span>
-                    <span className="stat-value">
-                      <Count value={live.length} />
-                    </span>
-                    <span className="stat-hint">{live.length === 1 ? "workflow is live" : "workflows are live"}</span>
-                  </Link>
-                )}
-              </div>
-            </section>
-          )}
-
-          {setup && (
-            <section className="panel" aria-labelledby="setup">
-              <div className="panel-head">
-                <h2 id="setup">Finish setting up</h2>
-                <span className="grow" />
-                <span className="hint">
-                  {setup.done} of {setup.total}
-                </span>
-              </div>
-              <div className="panel-body">
-                <div className="progress" role="progressbar" aria-label="Set-up progress" aria-valuemin={0} aria-valuemax={setup.total} aria-valuenow={setup.done}>
-                  <span style={{ width: `${(100 * setup.done) / Math.max(1, setup.total)}%` }} />
-                </div>
-                <div style={{ marginTop: 10 }}>
-                  {setup.items
-                    .filter((it) => !it.done)
-                    .slice(0, 3)
-                    .map((it) => (
-                      <Link key={it.id} className="setup-item" to={CHECKLIST[it.id].href}>
-                        <span className="ring" aria-hidden="true" />
-                        {CHECKLIST[it.id].title}
-                        <span className="go" aria-hidden="true">
-                          →
-                        </span>
-                      </Link>
-                    ))}
-                </div>
-                <Link to="/start" className="panel-more">
-                  See every step
-                </Link>
-              </div>
-            </section>
-          )}
-
-          <section className="panel" aria-labelledby="running">
-            <div className="panel-head">
-              <h2 id="running">Running for you</h2>
-              <span className="grow" />
-              <Link to="/workflows">All</Link>
-            </div>
-            {workflows.data && live.length === 0 && (
-              <p className="panel-body hint">
-                Nothing yet. <Link to="/templates">Pick a template</Link> to get started.
-              </p>
-            )}
-            {live.slice(0, 5).map((w) => {
-              const n = w.recent?.reduce((a, b) => a + b, 0) ?? 0;
-              return (
-                <Link key={w.id} className="list-row" to={`/workflows/${w.id}`}>
-                  <span className="grow">
-                    <span className="title">{w.name}</span>
-                    <span className="sub">
-                      {triggerWords(w.trigger)} · {n === 0 ? "no runs in 2 weeks" : n === 1 ? "ran once in 2 weeks" : `ran ${n} times in 2 weeks`}
-                    </span>
-                  </span>
-                </Link>
-              );
-            })}
-          </section>
+          {glanceAt}
+          {owing}
+          {finish}
+          {running}
         </div>
       </div>
     </>

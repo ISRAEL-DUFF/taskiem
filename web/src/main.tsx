@@ -9,6 +9,7 @@ import "./kit.css";
 import "./chat.css";
 import "./open.css";
 import "./frame.css";
+import "./desk.css";
 import { App } from "./App";
 import { Skeleton } from "./ui";
 import { applyTheme, savedTheme } from "./theme";
