@@ -17,7 +17,7 @@ import (
 var migrationRoles = []struct {
 	name    string
 	defines bool
-}{{"taskiem_app", false}, {"taskiem_dispatch", true}, {"taskiem_public", false}, {"taskiem_safety", true}, {"taskiem_closing", true}}
+}{{"taskiem_app", false}, {"taskiem_dispatch", true}, {"taskiem_public", false}, {"taskiem_safety", true}, {"taskiem_closing", true}, {"taskiem_revenue", true}}
 
 // prepareOwner lets a schema owner who is not a superuser (a Xenibase
 // project's, with CREATEROLE) apply the migrations, which hand functions

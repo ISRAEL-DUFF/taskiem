@@ -70,6 +70,10 @@ const (
 	BusinessSuspendAsk Permission = "business.suspend.ask"
 	// Revenue is what businesses pay Taskiem: its invoices to them.
 	Revenue Permission = "revenue.view"
+	// BillingManage is cancelling one of them, and saying who they are from;
+	// BillingRemind sending one again (api/ops_invoices.go).
+	BillingManage Permission = "billing.manage"
+	BillingRemind Permission = "billing.remind"
 	// PersonView is finding a person, and opening their account saying why.
 	PersonView Permission = "person.view"
 	// PersonHelp is unlocking someone's sign-in codes, sending the links they
@@ -151,6 +155,8 @@ var grants = map[Permission][]Role{
 	BusinessSuspend:    {Moderator},
 	BusinessSuspendAsk: {Support, Finance},
 	Revenue:            {Support, Finance},
+	BillingManage:      {Finance},
+	BillingRemind:      {Support, Finance},
 	PersonView:         {Support, Finance, Moderator},
 	PersonHelp:         {Support},
 	AccountLock:        {Support, Moderator},
@@ -182,7 +188,7 @@ var grants = map[Permission][]Role{
 // MoneyActions is how the platform chain's money changes begin: what
 // Finance may search of it. A new action that moves or settles money starts
 // with one of these.
-var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts.", "ops.purchase.", "ops.rider_pay.", "ops.price."}
+var MoneyActions = []string{"money.", "payment.", "ops.plan.", "ops.wallet.", "ops.payouts.", "ops.purchase.", "ops.rider_pay.", "ops.price.", "ops.invoice."}
 
 // Can reports whether someone with these roles may do p. A permission not
 // in grants, or none at all, is Owners' only.

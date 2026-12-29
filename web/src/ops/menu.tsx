@@ -24,6 +24,8 @@ import { School, Signups } from "./Signups";
 import { FindOrder, Order, Refunds } from "./Orders";
 import { Featured } from "./Featured";
 import { Home } from "./Home";
+import { Invoice, Invoices } from "./Invoices";
+import { Subscriptions } from "./Subscriptions";
 import { Channels } from "./Channels";
 import { Costs } from "./Costs";
 import { Templates } from "./Templates";
@@ -50,6 +52,8 @@ export type Permission =
   | "account.recover"
   | "audit"
   | "audit.money"
+  | "billing.manage"
+  | "billing.remind"
   | "business.inside"
   | "business.suspend"
   | "business.suspend.ask"
@@ -98,7 +102,7 @@ export interface OpsPage {
 }
 
 /** The menu's groups, in order. */
-export const GROUPS = ["Home", "Support", "Businesses and people", "Trust and safety", "Platform health", "Growth and content", "Staff and audit"] as const;
+export const GROUPS = ["Home", "Support", "Businesses and people", "Trust and safety", "Money", "Platform health", "Growth and content", "Staff and audit"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export const PAGES: readonly OpsPage[] = [
@@ -114,10 +118,6 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/forms", needs: ["work.view"], element: () => <FindForm />, menu: { group: "Support", label: "Find a form", icon: "forms" } },
   { path: "/ops/tenants/:id/reach", needs: ["work.view"], element: () => <Reach /> },
   { path: "/ops/refunds", needs: ["work.view"], element: () => <Refunds />, menu: { group: "Support", label: "Refunds owed", icon: "money" } },
-
-  { path: "/ops/bills", needs: ["wallet.view"], element: () => <Bills />, menu: { group: "Support", label: "Airtime and bills", icon: "money" } },
-  { path: "/ops/purchases/:id", needs: ["wallet.view"], element: () => <Purchase /> },
-  { path: "/ops/rider-pay", needs: ["wallet.view"], element: () => <RiderPay />, menu: { group: "Support", label: "Rider pay", icon: "money" } },
 
   { path: "/ops/tenants", needs: ["business.view"], element: () => <Businesses />, menu: { group: "Businesses and people", label: "All businesses", icon: "store" } },
   { path: "/ops/tenants/:id", needs: ["business.view"], element: () => <Business /> },
@@ -180,6 +180,20 @@ export const PAGES: readonly OpsPage[] = [
     menu: { group: "Trust and safety", label: "Connector reviewers", icon: "eye" },
   },
 
+  { path: "/ops/subscriptions", needs: ["revenue.view"], element: () => <Subscriptions />, menu: { group: "Money", label: "Who pays Taskiem", icon: "store" } },
+  { path: "/ops/invoices", needs: ["revenue.view"], element: () => <Invoices />, menu: { group: "Money", label: "Taskiem’s invoices", icon: "invoices" } },
+  { path: "/ops/invoices/:id", needs: ["revenue.view"], element: () => <Invoice /> },
+  {
+    path: "/ops/money",
+    needs: ["money.alarms"],
+    element: () => <MoneyAlarms />,
+    menu: { group: "Money", label: "Money alarms", icon: "money" },
+  },  { path: "/ops/records", needs: ["money.alarms"], element: () => <Records />, menu: { group: "Money", label: "Records check", icon: "check" } },
+  { path: "/ops/wallets", needs: ["health.view"], element: () => <Wallets />, menu: { group: "Money", label: "Wallets", icon: "money" } },
+  { path: "/ops/bills", needs: ["wallet.view"], element: () => <Bills />, menu: { group: "Money", label: "Airtime and bills", icon: "money" } },
+  { path: "/ops/purchases/:id", needs: ["wallet.view"], element: () => <Purchase /> },
+  { path: "/ops/rider-pay", needs: ["wallet.view"], element: () => <RiderPay />, menu: { group: "Money", label: "Rider pay", icon: "money" } },
+
   { path: "/ops/channels", needs: ["health.view"], element: () => <Channels />, menu: { group: "Platform health", label: "Message channels", icon: "chat" } },
   { path: "/ops/templates", needs: ["health.view"], element: () => <Templates />, menu: { group: "Platform health", label: "Message templates", icon: "templates" } },
   { path: "/ops/stuck", needs: ["health.view"], element: () => <Stuck />, menu: { group: "Platform health", label: "Stuck work", icon: "inbox" } },
@@ -188,14 +202,7 @@ export const PAGES: readonly OpsPage[] = [
   { path: "/ops/costs", needs: ["costs.view"], element: () => <Costs />, menu: { group: "Platform health", label: "AI and message cost", icon: "reports" } },
   { path: "/ops/switches", needs: ["health.view"], element: () => <Switches />, menu: { group: "Platform health", label: "Emergency switches", icon: "lock" } },
   { path: "/ops/status", needs: ["status.view"], element: () => <Status />, menu: { group: "Platform health", label: "Status page", icon: "activity" } },
-  {
-    path: "/ops/money",
-    needs: ["money.alarms"],
-    element: () => <MoneyAlarms />,
-    menu: { group: "Platform health", label: "Money alarms", icon: "money" },
-  },
-  { path: "/ops/records", needs: ["money.alarms"], element: () => <Records />, menu: { group: "Platform health", label: "Records check", icon: "check" } },
-  { path: "/ops/wallets", needs: ["health.view"], element: () => <Wallets />, menu: { group: "Platform health", label: "Wallets", icon: "money" } },
+
   { path: "/ops/keys", needs: ["keys"], element: () => <Keys />, menu: { group: "Platform health", label: "Leaked API keys", icon: "fingerprint" } },
   { path: "/ops/voice", needs: ["health.view"], element: () => <Voice />, menu: { group: "Platform health", label: "Voice", icon: "mic" } },
 

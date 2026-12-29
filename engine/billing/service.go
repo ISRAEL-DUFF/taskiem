@@ -305,6 +305,13 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, sub *Subscription, kind 
 	if meta == nil {
 		meta = map[string]any{}
 	}
+	issuer, err := CurrentIssuer(ctx, tx)
+	if err != nil {
+		return Invoice{}, 0, err
+	}
+	if issuer != nil {
+		meta["issuer"] = issuer
+	}
 	in := Invoice{ID: uuid.Must(uuid.NewV7()), Number: number, Kind: kind, PlanID: p.ID, Interval: interval, PeriodStart: start, PeriodEnd: end,
 		Currency: "NGN", Lines: lines, SubtotalKobo: t.Subtotal, VATRateBP: t.VATBasisPoints, VATKobo: t.VAT, TotalKobo: t.Total,
 		BillTo: map[string]any{"tenant_id": sub.TenantID, "name": name, "email": sub.BillingEmail}, Meta: meta, Status: "open",
@@ -315,7 +322,7 @@ func (s *Service) issue(ctx context.Context, tx pgx.Tx, sub *Subscription, kind 
 	linesRaw, _ := json.Marshal(lines)
 	billTo, _ := json.Marshal(in.BillTo)
 	metaRaw, _ := json.Marshal(meta)
-	_, err := tx.Exec(ctx, `INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo,
+	_, err = tx.Exec(ctx, `INSERT INTO invoices (id, tenant_id, number, kind, plan_id, billing_interval, period_start, period_end, lines, subtotal_kobo,
 		vat_rate_bp, vat_kobo, total_kobo, bill_to, meta, status, issued_at, due_at, paid_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)`,
 		in.ID, sub.TenantID, in.Number, in.Kind, in.PlanID, in.Interval, in.PeriodStart, in.PeriodEnd, linesRaw, in.SubtotalKobo,
@@ -552,13 +559,17 @@ func chargedTwice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref string, 
 // apply puts a paid invoice into effect on its subscription.
 func (s *Service) apply(_ context.Context, _ pgx.Tx, sub *Subscription, in Invoice, now time.Time) error {
 	if in.Kind == "upgrade" || in.Kind == "subscription" {
-		// The invoice used the credit the subscription had; what its lines
-		// left over is the credit now.
+		// A checkout's invoice used the credit the subscription had only on
+		// paper: what its lines left over is the credit now. One it owes (a
+		// trial that ended) took its credit when it was issued, and credit
+		// given since stays.
 		sub.PlanID = in.PlanID
 		sub.PendingPlanID, sub.PendingInterval = "", ""
 		sub.CancelAtPeriodEnd = false
 		sub.TrialEnd = nil
-		sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo")
+		if _, ok := in.Meta["credit_left_kobo"]; ok {
+			sub.CreditKobo = metaInt(in.Meta, "credit_left_kobo")
+		}
 	}
 	// A renewal's plan is already the subscription's.
 	sub.Activate(in.PeriodStart, in.PeriodEnd, in.Interval, now)

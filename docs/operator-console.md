@@ -48,7 +48,8 @@ Each person has one or more roles and may do what any of them allows ([decision 
 | Ask to [replace a lost owner](#replace-a-lost-owner) of a business | Yes | Yes | — | — | — | — | — |
 | Agree to unlock or recover an account, replace a lost owner, release a number or disconnect a chat app | Yes | — | — | — | — | — | — |
 | Remind a business of refunds it owes, an approval or a connection | Yes | Yes | — | — | Yes | — | — |
-| Taskiem's invoices to a business | Yes | Yes | Yes | — | — | — | — |
+| [Who pays Taskiem](#who-pays), and [its invoices](#invoices): look, email one again | Yes | Yes | Yes | — | — | — | — |
+| Cancel one of Taskiem's invoices, say who they are from | Yes | — | Yes | — | — | — | — |
 | [Look inside a business](#look-inside), when its owner says yes | Yes | Yes | — | — | Yes | — | — |
 | Extend a trial | Yes | Yes | Yes | — | — | — | — |
 | Give a plan free, or change a plan | Yes | — | Yes | — | — | — | — |
@@ -223,6 +224,9 @@ Each change asks the browser for the operator's passkey, for that change only: t
 | `ops.template.submit` | the template's name, or `all` |
 | `ops.stuck.again` | `<kind>/<tenant id>` |
 | `ops.switch.off` | `signup`, `publishing` or `ai` |
+| `ops.invoice.send` | the invoice's id |
+| `ops.invoice.cancel` | the invoice's id, and for one that is owed `/end` or `/<plan>/<monthly or annual>` |
+| `ops.invoice.issuer` | `invoices` |
 | `ops.price.set` | `<kind>/<what>/<calling code>/<first day>` |
 | `ops.key.revoke` | the key's id |
 | `ops.tenant.suspend`, `ops.tenant.resume` | the tenant id |
@@ -244,7 +248,7 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 
 ## What the console does
 
-The menu groups the pages (Support, Businesses and people, Trust and safety, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
+The menu groups the pages (Support, Businesses and people, Trust and safety, Money, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
 
 | Page | What | Same as |
 | --- | --- | --- |
@@ -266,6 +270,8 @@ The menu groups the pages (Support, Businesses and people, Trust and safety, Pla
 | Money alarms | [What is wrong with money](#money-alarms), and stuck payments (`/v1/ops/money/alarms`, `/money/stuck`) | [Record or send back](#money-to-send-back) money nobody owns; `taskiem alarms`, `taskiem payments` |
 | Background jobs | [Whether each job, queue and backup goes on](#background-jobs) (`GET /v1/ops/health/jobs`) | Mark a stopped one as switched off on purpose, with a reason (`POST /v1/ops/health/jobs/{job}/off`); `taskiem alarms`, `taskiem ran` |
 | Records check | [Each day's records against iswallet's and Paystack's](#records-check) (`GET /v1/ops/records`) | Look at one again (`POST /v1/ops/records/check`) |
+| Who pays Taskiem | [Each business's plan](#who-pays), and who has not paid (`GET /v1/ops/subscriptions?state=&offset=`) | — |
+| Taskiem's invoices | [All of them](#invoices), and one (`GET /v1/ops/invoices?state=&month=&number=&offset=`, `GET …/{id}`, `…/{id}/pdf`, `GET /v1/ops/invoice-issuer`) | With a reason: email one again (`POST …/{id}/send`), cancel one (`…/{id}/cancel`), say who they are from (`POST /v1/ops/invoice-issuer`) |
 | Emergency switches | [What is off for everyone](#emergency-switches), and what was (`GET /v1/ops/switches`) | Switch new accounts, publishing or AI off (`POST /v1/ops/switches/off`); ask for a connected service off (`connector.off`) or anything back on (`switch.on`) |
 | AI and message cost | [What Taskiem uses and pays for](#costs), by month (`GET /v1/ops/costs?month=`) | Say what something costs from a day on, or take that away (`POST /v1/ops/costs/prices`) |
 | Wallets | [Whether money is being recorded](#wallets), and businesses whose wallet has something wrong (`GET /v1/ops/money/health`, `/money/wallets`) | — |
@@ -733,6 +739,22 @@ Under the channels: each number a business connected itself, with what Meta says
 **Switch it on again** takes a second person ([Requests](#two-people)). In the record: `ops.whatsapp.stop`, `ops.whatsapp.start`.
 
 What to do about each: [the runbook](runbooks/message-channels.md). In code: [`engine/channelwatch`](../engine/channelwatch/channelwatch.go), [`api/ops_channels.go`](../api/ops_channels.go), [migration 02250](../engine/db/migrations/02250_channel_health.sql).
+
+## Who pays
+
+Every business has a plan of Taskiem's, once Taskiem charges for them ([billing](billing.md)). The page counts them by how they stand, with what those that pay come to in a month before VAT, and lists them: which have not paid and since when, what they owe, and what comes next. An unpaid plan stops a business's automation after its grace, and its customers' orders 30 days after it fell due. A business inside another is on that one's plan and is not listed; a person's own money space has none. Support, Finance and Owners see it.
+
+A trial, a plan given free, a change of plan and a limit are on [the business's own page](#plans-trials-and-limits).
+
+## Invoices
+
+What Taskiem asked businesses to pay. They are found by month, by how they stand, or by the whole number. **Not finished** is an invoice for a plan a business chose and did not pay for: nobody owes it, and it is dropped when the business chooses again.
+
+- **Email it again** (Support, Finance): as a PDF, to the business's owners and the address it gave for bills. Not twice in 10 minutes. If the email server does not take it, nothing is recorded as sent.
+- **Cancel it** (Finance): only an unpaid one. An invoice is never changed and never deleted. One that a business owes needs what follows: a **new invoice** for a plan, for the same time and with the same extra use and credit, which gives the business its full time to pay again; or its **plan ends**. Without one of these the plan would stay unpaid with nothing to pay. It waits while a charge to a saved card is unanswered. If a payment for a cancelled invoice still comes in, a [money alarm](#money-alarms) is raised.
+- **Who they are from** (Finance): the registered name, address, tax number and email printed on each new invoice. Those already issued keep what they had. Until someone gives them, an invoice says only "Taskiem".
+
+Each has a reason and a passkey, and is in the business's audit log as well; its owners are emailed when one is cancelled. Nobody sees a card, and the list has no address of a person. In code: [`engine/billing/office.go`](../engine/billing/office.go), [`api/ops_invoices.go`](../api/ops_invoices.go), [migration 02290](../engine/db/migrations/02290_staff_invoices.sql).
 
 ## Message templates
 

@@ -44,6 +44,7 @@ type opsPlan struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	MonthlyKobo int64  `json:"monthly_kobo"`
+	AnnualKobo  int64  `json:"annual_kobo"`
 	Public      bool   `json:"public"`
 }
 
@@ -115,7 +116,7 @@ func (s *Server) opsPlanSideTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, rol
 		}
 		for _, p := range plans {
 			if p.Active && p.ID != billing.InternalPlanID {
-				out.Plans = append(out.Plans, opsPlan{ID: p.ID, Name: p.Name, MonthlyKobo: p.MonthlyKobo, Public: p.Public})
+				out.Plans = append(out.Plans, opsPlan{ID: p.ID, Name: p.Name, MonthlyKobo: p.MonthlyKobo, AnnualKobo: p.AnnualKobo, Public: p.Public})
 			}
 		}
 	}

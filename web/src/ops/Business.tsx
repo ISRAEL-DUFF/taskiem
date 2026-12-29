@@ -413,7 +413,7 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
                       {naira(b.total_kobo)} <Badge value={b.status} />
                     </span>
                     <span className="hint">
-                      {b.number} · {b.plan} · {b.paid_at ? `paid ${fmtTime(b.paid_at)}` : `due ${fmtTime(b.due_at)}`}
+                      <Link to={`/ops/invoices/${b.id}`}>{b.number}</Link> · {b.plan} · {b.paid_at ? `paid ${fmtTime(b.paid_at)}` : `due ${fmtTime(b.due_at)}`}
                     </span>
                   </li>
                 ))}

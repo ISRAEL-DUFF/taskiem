@@ -294,6 +294,7 @@ type opsRoleN struct {
 
 // opsBill is an invoice of Taskiem's to the business.
 type opsBill struct {
+	ID        uuid.UUID  `json:"id"`
 	Number    string     `json:"number"`
 	Kind      string     `json:"kind"`
 	Plan      string     `json:"plan"`
@@ -453,7 +454,7 @@ func opsBusinessCards(ctx context.Context, tx pgx.Tx, id uuid.UUID, on areas.Sta
 		t.Roles = append(t.Roles, opsRoleN{Role: "", Count: others})
 	}
 	if ops.Can(roles, ops.Revenue) {
-		if c.Bills, err = opsRows[opsBill](ctx, tx, `SELECT number, kind, plan_id, status, total_kobo, issued_at, due_at, paid_at FROM invoices WHERE tenant_id = $1 ORDER BY issued_at DESC LIMIT 12`, id); err != nil {
+		if c.Bills, err = opsRows[opsBill](ctx, tx, `SELECT id, number, kind, plan_id, status, total_kobo, issued_at, due_at, paid_at FROM invoices WHERE tenant_id = $1 ORDER BY issued_at DESC LIMIT 12`, id); err != nil {
 			return nil, err
 		}
 	} else {

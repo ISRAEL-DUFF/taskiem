@@ -154,7 +154,7 @@ const NEEDS: Record<string, Said> = {
   closures: { one: "account closing waits for the person’s business", more: "account closings wait for the person’s business", to: "/ops/people" },
   lawful: { one: "lawful request not answered", more: "lawful requests not answered", to: "/ops/lawful" },
   connectors: { one: "connector to review", more: "connectors to review", to: "/ops/catalogue" },
-  unpaid: { one: "business has not paid for its plan", more: "businesses have not paid for their plans", to: "/ops/tenants?filter=unpaid" },
+  unpaid: { one: "business has not paid for its plan", more: "businesses have not paid for their plans", to: "/ops/subscriptions?state=unpaid" },
   trials_ending: { one: "trial ends within a week", more: "trials end within a week", to: "/ops/tenants?filter=ending" },
   trials_stuck: { one: "trial with nothing sold or run after 3 days", more: "trials with nothing sold or run after 3 days", to: "/ops/tenants?filter=stuck" },
   featured_ending: { one: "featured business comes off Explore within a week", more: "featured businesses come off Explore within a week", to: "/ops/featured" },

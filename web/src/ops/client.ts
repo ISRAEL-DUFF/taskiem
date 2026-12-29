@@ -312,6 +312,7 @@ export interface OpsSubscription {
 
 /** An invoice of Taskiem's to a business. */
 export interface OpsBill {
+  id: string;
   number: string;
   kind: string;
   plan: string;
@@ -1244,7 +1245,7 @@ export interface PlanSide {
   given: boolean;
   /** How many more days its trial may get; null when it is not on one. */
   trial_days: number | null;
-  plans: { id: string; name: string; monthly_kobo: number; public: boolean }[];
+  plans: { id: string; name: string; monthly_kobo: number; annual_kobo: number; public: boolean }[];
   limits: { key: string; what: string; now: number; lift: boolean }[];
   raises: { id: string; key: string; value: number; was: number; until: string; reason: string; raised_by: string; raised_at: string }[];
   /** What follows, and when; no plan: it ends. Free: back to its own plan, free with no end. */
@@ -1876,4 +1877,96 @@ export interface OpsSwitches {
   off: OpsSwitch[];
   past: OpsSwitch[];
   services: { connector: string; name: string; asked: boolean }[];
+}
+
+/** A business's plan, and what it owes for it (api/ops_invoices.go). */
+export interface OpsPlanRow {
+  tenant_id: string;
+  name: string;
+  suspended: boolean;
+  plan: string;
+  interval: string;
+  status: string;
+  period_end: string;
+  trial_end: string | null;
+  comp_until: string | null;
+  past_due_since: string | null;
+  ends: boolean;
+  next_plan: string | null;
+  credit_kobo: number;
+  invoice_id: string | null;
+  invoice: string | null;
+  owed_kobo: number | null;
+  due_at: string | null;
+  paused_at: string | null;
+  orders_stop_at: string | null;
+}
+
+export interface OpsPlanRows {
+  billing: boolean;
+  counts: { status: string; plan_id: string; plan: string; n: number; monthly_kobo: number }[];
+  subscriptions: OpsPlanRow[];
+  has_more: boolean;
+}
+
+/** One of Taskiem's invoices. begun: a plan it began to pay for, which nobody owes. */
+export interface OpsInvoiceRow {
+  id: string;
+  tenant_id: string;
+  name: string;
+  number: string;
+  kind: string;
+  plan: string;
+  status: string;
+  begun: boolean;
+  total_kobo: number;
+  vat_kobo: number;
+  issued_at: string;
+  due_at: string;
+  paid_at: string | null;
+}
+
+export interface OpsInvoiceView {
+  /** Taskiem charges for plans here, so one can be cancelled. */
+  billing: boolean;
+  invoice: {
+    id: string;
+    number: string;
+    kind: string;
+    plan: string;
+    interval: string;
+    period_start: string;
+    period_end: string;
+    bill_to: { name?: string; email?: string };
+    lines: { kind: string; description: string; quantity: number; unit_kobo: number; amount_kobo: number }[];
+    meta?: { replaces?: string; issuer?: { name: string } };
+    subtotal_kobo: number;
+    vat_rate_bp: number;
+    vat_kobo: number;
+    total_kobo: number;
+    status: string;
+    issued_at: string;
+    due_at: string;
+    paid_at?: string;
+  };
+  begun: boolean;
+  owed: boolean;
+  closed: boolean;
+  tenant_id: string;
+  name: string;
+  plan_status: string;
+  paused_at: string | null;
+  orders_stop_at: string | null;
+  payments: { id: string; provider: string; reference: string; method: string; amount_kobo: number; status: string; channel: string; failure: string; at: string; verified_at: string | null }[];
+  plans: { id: string; name: string; monthly_kobo: number; annual_kobo: number }[];
+}
+
+/** Who Taskiem's invoices are from. */
+export interface OpsIssuer {
+  name: string;
+  address: string;
+  tin: string;
+  email: string;
+  by: string;
+  at: string;
 }

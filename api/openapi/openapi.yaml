@@ -33530,7 +33530,8 @@ paths:
           type: string
           enum:
           - html
-        description: The printable invoice as HTML
+          - pdf
+        description: The printable invoice, as HTML or as a PDF
       responses:
         '200':
           description: The invoice
@@ -33541,6 +33542,10 @@ paths:
             text/html:
               schema:
                 type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '404':
           description: No such invoice.
           content:
