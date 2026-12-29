@@ -45,8 +45,8 @@ func TestParseStatement(t *testing.T) {
 	// A column that is not DR or CR on every line is not one; amounts with
 	// a sign say it themselves; and a column named must say it.
 	for file, want := range map[string]int64{
-		"date,description,amount,class\n2026-10-20,x,5,D\n2026-10-21,y,6,misc\n":  600,
-		"date,description,amount,class\n2026-10-20,x,-5,C\n2026-10-21,y,-6,C\n":   -600,
+		"date,description,amount,class\n2026-10-20,x,5,D\n2026-10-21,y,6,misc\n":   600,
+		"date,description,amount,class\n2026-10-20,x,-5,C\n2026-10-21,y,-6,C\n":    -600,
 		"date,description,amount,side\n2026-10-20,x,5 CR,D\n2026-10-21,y,6 DR,D\n": -600,
 	} {
 		if lines, err := ParseStatement(strings.NewReader(file), StatementFormat{}); err != nil || lines[1].AmountKobo != want {

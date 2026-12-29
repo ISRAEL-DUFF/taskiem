@@ -62,14 +62,14 @@ type LabelSpend struct {
 // counts its cost when sold: CostsKobo holds the cost of the things whose
 // sale's money came in in the period, so each counts price less cost.
 type Profit struct {
-	InKobo     int64 `json:"in_kobo"`
+	InKobo int64 `json:"in_kobo"`
 	// NotIncomeKobo is the money in left out of InKobo as no income, and
 	// RefundsKobo what was given back to customers, taken off it.
 	NotIncomeKobo int64 `json:"not_income_kobo"`
 	RefundsKobo   int64 `json:"refunds_kobo"`
-	FeesKobo   int64 `json:"fees_kobo"`
-	CostsKobo  int64 `json:"costs_kobo"`
-	ProfitKobo int64 `json:"profit_kobo"`
+	FeesKobo      int64 `json:"fees_kobo"`
+	CostsKobo     int64 `json:"costs_kobo"`
+	ProfitKobo    int64 `json:"profit_kobo"`
 }
 
 // Spending is a period's spending by label.
@@ -88,7 +88,7 @@ type Spending struct {
 // the supplier sent back itself is known only as the money in it made.
 const moneyBack = `o.refund_status = 'sent' AND NOT o.refund_by_hand`
 
-// paidWith is what Pay people's payout m was for ('' for none, or another
+// paidWith is what Pay people's payout m was for (empty for none, or another
 // payout), given the words said for other.
 const paidWith = `COALESCE((SELECT CASE p.purpose WHEN 'bill' THEN 'Bills' WHEN 'wages' THEN 'Wages' WHEN 'delivery' THEN 'Delivery' WHEN 'refund' THEN 'refund'
 	WHEN 'stock' THEN 'Stock bought' WHEN 'airtime' THEN 'Airtime and data' WHEN 'utilities' THEN 'Electricity' WHEN 'subscriptions' THEN 'TV'
