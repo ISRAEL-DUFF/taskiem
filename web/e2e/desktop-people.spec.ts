@@ -39,15 +39,13 @@ async function axeBoth(page: Page, where: string) {
   expect(await sideways(page), where).toBeLessThanOrEqual(0);
 }
 
-async function box(at: Locator) {
-  const b = await at.boundingBox();
-  if (!b) throw new Error("it is not on the page");
-  return b;
-}
-
+/** Asked again until it holds: after a change of width the page is laid out anew, and the two are measured one after the other. */
 async function leftOf(a: Locator, b: Locator) {
-  const [l, r] = [await box(a), await box(b)];
-  expect(l.x + l.width, "one is to the left of the other").toBeLessThanOrEqual(r.x);
+  await expect(async () => {
+    const [l, r] = [await a.boundingBox(), await b.boundingBox()];
+    if (!l || !r) throw new Error("it is not on the page");
+    expect(l.x + l.width, "one is to the left of the other").toBeLessThanOrEqual(r.x);
+  }).toPass({ timeout: 10_000 });
 }
 
 const panel = (page: Page) => page.getByTestId("split-panel");
