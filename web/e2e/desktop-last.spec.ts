@@ -384,3 +384,19 @@ test("the order desk: the orders in a table with the open one beside, its agents
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).toHaveURL(/\/desk$/);
 });
+
+test("Home on a phone: the day's line and its dot stay on the screen, early and near midnight", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
+  for (const time of ["06:01", "13:00", "23:58"]) {
+    await page.clock.setFixedTime(new Date(`${day}T${time}:00+01:00`));
+    await page.goto("/home");
+    const dot = page.getByTestId("day-line-now");
+    await expect(dot).toBeVisible();
+    const at = await dot.boundingBox();
+    if (!at) throw new Error("the dot is not on the page");
+    expect(at.x, `${time}: its left`).toBeGreaterThanOrEqual(0);
+    expect(at.x + at.width, `${time}: its right`).toBeLessThanOrEqual(360);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), time).toBeLessThanOrEqual(360);
+  }
+});

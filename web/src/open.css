@@ -297,7 +297,7 @@ a.stat:hover .stat-value { color: var(--accent); }
 .day-line .area { fill: url(#day-line-fill); }
 .day-line .stroke { fill: none; stroke: var(--brand-dark); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .day-line .usual { fill: none; stroke: var(--pine-soft); stroke-width: 1.6; stroke-dasharray: 3 5; opacity: 0.8; }
-.day-line-now { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #ffffff; box-shadow: 0 0 0 6px rgba(200, 241, 105, 0.3); }
+.day-line-now { position: absolute; left: var(--x); width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; background: #ffffff; box-shadow: 0 0 0 6px rgba(200, 241, 105, 0.3); }
 .day-line-hours { position: relative; height: 18px; margin-top: 10px; font-size: 13px; color: var(--pine-soft); }
 .day-line-hours span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .day-line-hours span:first-child { transform: none; }
@@ -415,6 +415,8 @@ a.stat:hover .stat-value { color: var(--accent); }
   .day-hero .money-card-amount { font-size: 34px; display: inline-block; }
   .day-hero .day-line { margin-top: 16px; }
   .day-line-plot { height: 120px; margin: 0 -20px; }
+  /* The line runs to the screen's edges: the dot and its ring stay on the screen, late and early. */
+  .day-line-now { left: clamp(13px, var(--x), calc(100% - 13px)); }
   .day-hero .money-card-foot { margin-top: 16px; }
   .home-actions .tk-menu-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .home-actions .tk-menu-tile { font-size: 12.5px; }

@@ -3,7 +3,7 @@
 // Colours: the card is the brand's pine with lime on it (the brand
 // guide); the bars' in and out are --chart-in and --chart-out, a pair
 // checked for colour-blind readers, and every figure is also in words.
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { naira, channelWords } from "../lib/invoices";
 import { TERMINALS_PATH, terminalLine, type ChannelSummary, type TerminalSummary } from "../lib/money";
@@ -90,7 +90,7 @@ function DayLine({ totals, usual, hour, weekday }: { totals: number[]; usual: nu
           {c.usual && <path d={c.usual} className="usual" vectorEffect="non-scaling-stroke" />}
           <path d={c.line} className="stroke" vectorEffect="non-scaling-stroke" />
         </svg>
-        <span className="day-line-now" aria-hidden="true" style={{ left: `${c.now.x}%`, top: `${c.now.y}%` }} />
+        <span className="day-line-now" data-testid="day-line-now" aria-hidden="true" style={{ "--x": `${c.now.x}%`, top: `${c.now.y}%` } as CSSProperties} />
       </div>
       <div className="day-line-hours" aria-hidden="true">
         {c.hours.map((h) => (
