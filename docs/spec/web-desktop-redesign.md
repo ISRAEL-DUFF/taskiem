@@ -121,7 +121,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | **0. The look** (built) | Colours, type, rows, faces, the pine hero, light and dark | All |
 | **1. The frame** (built) | Side menu, top bar, search with Ctrl K, New, full width; a list with the open one beside it, first on Transactions | All |
 | **2. Home and Orders** (built) | The designs above | Home, Orders, one order, orders from linked businesses |
-| **3. Money** | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
+| **3. Money** (built) | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
 | **4. Selling** | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
 | **5. People and work** | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
 | **6. Build, Settings and You** | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
@@ -207,3 +207,33 @@ order and the two full lists changed where they were.
 Tests: `web/e2e/desktop-orders.spec.ts` (at 1440 px, by keyboard, empty, axe in
 both themes) and `web/src/lib/orderBoard.test.ts`. The first test of
 `order-queue.spec.ts` now chooses **List** before it starts.
+
+## Phase 3: Money (29 December 2026)
+
+`web/src/pages/Money.tsx`, `Invoices.tsx`, `InvoicePreview.tsx`,
+`Transactions.tsx`, `Bills.tsx`, `Payments.tsx`, `MoneyPayouts.tsx`,
+`WhoOwes.tsx`, `Wallet.tsx`, `Movements.tsx` and `desk.css`.
+
+- **The tabs** (12, and the business's own pages placed under Money) are in four
+  named groups: Your money, Owed and lost, Add by
+  hand, Set up. A phone keeps them in one line.
+- **Money** as drawn. The period and its words are on one line; the bars are
+  taller; what to look at stands on the right.
+- **Invoices** as drawn, with who owes on the right while none is open. The
+  filters used most are one press away, the rest under **Other…**. One invoice
+  on a page of its own has two columns from 1,100 px.
+- **A new invoice** as drawn: what the customer will see, changing as it is
+  typed, in the words of the invoice's own page.
+- **Transactions** is a table from 1,100 px. When one opens, the table keeps
+  its place and gives up the account.
+- **Debtors, Bills, Pay people and Paid to your bank** have the open one
+  beside the list too. While none is open, Bills has how bills are paid and
+  Pay people has what staff may pay.
+- **Wallet, Fees, Cash and expenses, Leaks, To match and both settings pages**
+  are in two columns.
+- **Not built: the button that opens the one beside on its whole page (⤢).** A
+  narrower window has that page already.
+- **The phone is as it was**, and every address still works.
+
+Tests: `web/e2e/desktop-money.spec.ts` (at 1440 px, by keyboard, empty, axe in
+both themes) and `web/src/lib/frame.test.ts`.

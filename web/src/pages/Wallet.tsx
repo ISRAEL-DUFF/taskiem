@@ -17,11 +17,11 @@ import { useAuth } from "../auth";
 import { Icon } from "../icons";
 import { passkeysSupported, assert } from "../passkeys";
 import { toast } from "../toast";
-import { ErrorBox, Field, Item, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
+import { ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
 import { PIN_DIGITS } from "../lib/pin";
 import { periodFor, periodProblem, periodWords, type Period } from "../lib/money";
-import { txAmount, txExportName, txExportPath, txPath, txStatus, txSub, txTitle, type Movement, type MovementPage, type TxFilter } from "../lib/transactions";
+import { txExportName, txExportPath } from "../lib/transactions";
 import type { Balance, ReceiveMoney } from "../lib/receiveMoney";
 import { receiveHero } from "../lib/receiveMoney";
 import {
@@ -46,6 +46,7 @@ import {
 } from "../lib/youMoney";
 import { BillSheet } from "./BillBuy";
 import { MoneyTabs } from "./Money";
+import { ALL_MOVEMENTS, RecentMovements } from "./Movements";
 
 // --- refusals, in plain words ---
 
@@ -306,47 +307,6 @@ export function AddMoney({ number, bank, name }: { number: string; bank?: string
   );
 }
 
-const ALL: TxFilter = { period: "all", from: "", to: "", direction: "", status: "", channel: "", matched: "", q: "" };
-
-/** The latest movements, with See all (Transactions). */
-export function RecentMovements({ seeAll, count = 8 }: { seeAll: string; count?: number }) {
-  const list = useLoad(() => get<MovementPage>(txPath(ALL)), []);
-  const rows = list.data?.entries.slice(0, count);
-  return (
-    <section className="card" aria-labelledby="recent-h" data-testid="wallet-recent">
-      <div className="card-head">
-        <h2 id="recent-h">Latest movements</h2>
-        <Link to={seeAll} data-testid="wallet-see-all">
-          See all
-        </Link>
-      </div>
-      <ErrorBox error={list.error} />
-      {!list.data && !list.error && <Skeleton rows={3} label="Loading the movements…" />}
-      {rows && rows.length === 0 && <p className="hint">No money has moved yet. Add money, and it shows here.</p>}
-      {rows && rows.length > 0 && (
-        <Items label="Latest movements">
-          {rows.map((m: Movement) => {
-            const s = txStatus(m);
-            return (
-              <Item
-                key={m.movement}
-                testid="wallet-move"
-                to={`${seeAll}/${encodeURIComponent(m.id)}`}
-                icon={m.direction === "in" ? "money" : "send"}
-                tone={s.tone === "ok" ? undefined : s.tone}
-                title={txTitle(m)}
-                side={<span className={m.direction === "in" ? "tx-in" : undefined}>{txAmount(m)}</span>}
-                sub={[txSub(m), fmtTime(m.when)].filter(Boolean).join(" · ")}
-                sideSub={<span className={`badge sf-status ${s.tone}`}>{s.label}</span>}
-              />
-            );
-          })}
-        </Items>
-      )}
-    </section>
-  );
-}
-
 /** The statement: the dates, then a PDF to send or print, or a CSV. */
 export function StatementCard() {
   const month = useMemo(() => periodFor("month"), []);
@@ -372,10 +332,10 @@ export function StatementCard() {
         <>
           <p className="hint">{periodWords(p)}</p>
           <div className="toolbar">
-            <a className="button primary" href={apiHref(txExportPath(ALL, p, "pdf"))} download={txExportName(p, "pdf")} data-testid="statement-pdf">
+            <a className="button primary" href={apiHref(txExportPath(ALL_MOVEMENTS, p, "pdf"))} download={txExportName(p, "pdf")} data-testid="statement-pdf">
               PDF statement
             </a>
-            <a className="button" href={apiHref(txExportPath(ALL, p, "csv"))} download={txExportName(p, "csv")} data-testid="statement-csv">
+            <a className="button" href={apiHref(txExportPath(ALL_MOVEMENTS, p, "csv"))} download={txExportName(p, "csv")} data-testid="statement-csv">
               CSV spreadsheet
             </a>
           </div>
@@ -873,26 +833,30 @@ export function BusinessWalletPage() {
         </section>
       )}
       {r.data && on && (
-        <>
-          <WalletHero
-            label="Balance"
-            tag={receiveHero(r.data).tag}
-            balance={balance.data?.available_kobo ?? (balance.error ? null : undefined)}
-            balanceProblem={balance.error ? "Not available just now." : undefined}
-            number={acct?.account_number}
-            bank={acct?.bank_name}
-            name={acct?.account_name}
-          />
-          <WalletActions send={pageLink("/payments")} withdraw="/settings/payments#withdraw" onBills={setBills} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
-          {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
-          <RecentMovements seeAll="/money/transactions" />
-          <StatementCard />
-          <p className="hint">
-            <button type="button" className="link" onClick={() => navigate("/settings/payments#withdraw")}>
-              Where withdrawals go, and who approves them
-            </button>
-          </p>
-        </>
+        <div className="wallet-desk">
+          <div>
+            <WalletHero
+              label="Balance"
+              tag={receiveHero(r.data).tag}
+              balance={balance.data?.available_kobo ?? (balance.error ? null : undefined)}
+              balanceProblem={balance.error ? "Not available just now." : undefined}
+              number={acct?.account_number}
+              bank={acct?.bank_name}
+              name={acct?.account_name}
+            />
+            <WalletActions send={pageLink("/payments")} withdraw="/settings/payments#withdraw" onBills={setBills} onAdd={acct ? () => setAdding(!adding) : undefined} adding={adding} />
+            {adding && acct && <AddMoney number={acct.account_number} bank={acct.bank_name} name={acct.account_name} />}
+            <RecentMovements seeAll="/money/transactions" />
+          </div>
+          <div>
+            <StatementCard />
+            <p className="hint">
+              <button type="button" className="link" onClick={() => navigate("/settings/payments#withdraw")}>
+                Where withdrawals go, and who approves them
+              </button>
+            </p>
+          </div>
+        </div>
       )}
       {bills && <BillSheet rect={bills} onClose={() => setBills(undefined)} onPaid={balance.reload} />}
     </>

@@ -540,6 +540,9 @@ export function JsonInput({ value, onChange, rows = 6, label }: { value: unknown
   );
 }
 
+/** The clock alone, for a list already told by its days: "14:05". */
+export const fmtClock = (s: string) => new Date(s).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 export const fmtTime = (s: string | null | undefined) => (s ? whenWords(new Date(s)) : "—");
 
 /** A number that counts up to `to` when it first shows, then follows it;

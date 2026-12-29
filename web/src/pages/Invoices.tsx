@@ -1,6 +1,6 @@
 import { atClock, DUE_TIME_FIRST } from "../lib/due";
 import { voiceAboutPath } from "../lib/voice";
-import { Fragment, useCallback, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { VoiceOrigin } from "./Voice";
 import { byWords } from "../lib/orderpay";
 import {
@@ -13,6 +13,7 @@ import {
 } from "react-router-dom";
 import { ApiError, del, get, postOnce, put, post, whenOff } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { DocThread } from "./Conversation";
 import { SavedFill } from "./SavedFill";
 import { personFill } from "../lib/saved";
@@ -31,7 +32,9 @@ import {
   useLiveRefresh,
   useLoad,
 } from "../ui";
-import { Pill } from "../kit";
+import { Pill, useMediaQuery } from "../kit";
+import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
+import { InvoicePreview } from "./InvoicePreview";
 import { useStepUp } from "../stepup";
 import { BankPicker } from "./PaySheet";
 import type { BankList } from "../lib/saved";
@@ -157,7 +160,7 @@ import { invoicePDF,
   toKobo,
 } from "../lib/invoices";
 import type { LinksView } from "../lib/links";
-import { isLate, owedSub, type DebtorsList } from "../lib/owing";
+import { isLate, owedSub, rowLine, type DebtorsList } from "../lib/owing";
 import { isMasked, telLink } from "../lib/orders";
 import type { Claim } from "../lib/schoolFamily";
 import { ClaimsToMatch } from "./SchoolFamily";
@@ -308,25 +311,9 @@ export function InvoiceMatch() {
             matched to their invoice as they come in.
           </EmptyState>
         )}
-      {waiting?.map((p) => (
-        <WaitingCard
-          key={p.entry_id}
-          payment={p}
-          manage={manage}
-          open={openInvoices(invoices.data?.invoices)}
-          orders={left.data?.orders}
-          onDone={done}
-        />
-      ))}
-      <ErrorBox error={left.error} />
-      {owed.length > 0 && (
-        <>
-          <h2 data-testid="could-be-owed">Could be owed</h2>
-          <p className="hint">
-            Money that may be for an invoice or order: each says why. Match it,
-            or say what it was if it was not for an invoice.
-          </p>
-          {owed.map((p) => (
+      {!!waiting?.length && (
+        <div className="card-pairs">
+          {waiting.map((p) => (
             <WaitingCard
               key={p.entry_id}
               payment={p}
@@ -336,6 +323,28 @@ export function InvoiceMatch() {
               onDone={done}
             />
           ))}
+        </div>
+      )}
+      <ErrorBox error={left.error} />
+      {owed.length > 0 && (
+        <>
+          <h2 data-testid="could-be-owed">Could be owed</h2>
+          <p className="hint">
+            Money that may be for an invoice or order: each says why. Match it,
+            or say what it was if it was not for an invoice.
+          </p>
+          <div className="card-pairs">
+            {owed.map((p) => (
+              <WaitingCard
+                key={p.entry_id}
+                payment={p}
+                manage={manage}
+                open={openInvoices(invoices.data?.invoices)}
+                orders={left.data?.orders}
+                onDone={done}
+              />
+            ))}
+          </div>
         </>
       )}
       {notExplained.length > 0 && (
@@ -346,16 +355,18 @@ export function InvoiceMatch() {
             leak. Say what it was, or match it by hand if you know the invoice
             or order.
           </p>
-          {notExplained.map((p) => (
-            <WaitingCard
-              key={p.entry_id}
-              payment={p}
-              manage={manage}
-              open={openInvoices(invoices.data?.invoices)}
-              orders={left.data?.orders}
-              onDone={done}
-            />
-          ))}
+          <div className="card-pairs">
+            {notExplained.map((p) => (
+              <WaitingCard
+                key={p.entry_id}
+                payment={p}
+                manage={manage}
+                open={openInvoices(invoices.data?.invoices)}
+                orders={left.data?.orders}
+                onDone={done}
+              />
+            ))}
+          </div>
         </>
       )}
       <ToSendBackList list={sendBack} manage={manage} onDone={done} />
@@ -1203,20 +1214,98 @@ function GiveAccount({
 
 // --- the list ---
 
+/** /invoices and /invoices/:id: the list, and one of them; on a wide window
+ * the one beside the list, and who owes while none is open. */
+export function InvoicesPage() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const split = useSplit();
+  // A press on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  const onChanged = useCallback(() => setChanged((n) => n + 1), []);
+  // What is still owed on all of them: the list is a page of the newest, so
+  // its own rows cannot say it. Without the permission it is left out.
+  const owed = useLoad(
+    () => (id && !split ? Promise.resolve(undefined) : get<DebtorsList>("/v1/debtors").catch(() => undefined)),
+    [id && !split],
+  );
+  useEffect(() => {
+    if (changed) owed.reload();
+  }, [changed, owed.reload]);
+  if (!split) return id ? <InvoicePage /> : <Invoices owed={owed.data} onReload={owed.reload} />;
+  return (
+    <Split
+      list={<Invoices owed={owed.data} onReload={owed.reload} openId={id} changed={changed} beside />}
+      open={id && <InvoicePage key={id} onChanged={onChanged} />}
+      rest={!!owed.data?.debtors.length && <WhoOwes list={owed.data} />}
+      label="The open invoice"
+      closed={`/invoices${search}`}
+    />
+  );
+}
+
+/** Beside the list while no invoice is open: who owes, the latest first. */
+function WhoOwes({ list }: { list: DebtorsList }) {
+  return (
+    <section aria-labelledby="who-owes-h" data-testid="invoices-who-owes">
+      <div className="panel-head">
+        <h2 id="who-owes-h">Who owes you</h2>
+        <Link to="/money/owed">See all</Link>
+      </div>
+      <Items label="Who owes you">
+        {list.debtors.slice(0, 8).map((d) => (
+          <Item
+            key={d.customer_id}
+            to={`/money/owed?customer=${encodeURIComponent(d.customer_id)}`}
+            icon="members"
+            face={d.name}
+            title={d.name}
+            side={naira(d.owed_kobo)}
+            sub={rowLine(d)}
+            className={isLate(d) ? "is-late" : undefined}
+          />
+        ))}
+      </Items>
+    </section>
+  );
+}
+
+/** One press away on a computer; the rest are under "Other". */
+const QUICK_FILTERS = INVOICE_FILTERS.filter((f) =>
+  ["", "draft", "sent", "overdue", "paid"].includes(f.value),
+);
+
 /** The business's invoices (GET /v1/invoices), newest first, customers masked. */
-export function Invoices() {
+function Invoices({
+  owed,
+  onReload,
+  openId,
+  changed = 0,
+  beside,
+}: {
+  owed: DebtorsList | undefined;
+  onReload: () => void;
+  openId?: string;
+  changed?: number;
+  beside?: boolean;
+}) {
   const { can } = useAuth();
+  const desk = useMediaQuery(DESK_FROM);
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const list = useLoad(
     () => get<{ invoices: CustomerInvoice[] | null }>(invoicesPath(status)),
     [status],
   );
-  // What is still owed on all of them: the list is a page of the newest, so
-  // its own rows cannot say it. Without the permission it is left out.
-  const owed = useLoad(() => get<DebtorsList>("/v1/debtors").catch(() => undefined), []);
-  const reload = () => (list.reload(), owed.reload());
+  const reload = () => (list.reload(), onReload());
   useLiveRefresh(reload);
+  useEffect(() => {
+    if (changed) list.reload();
+  }, [changed, list.reload]);
+  // Beside the open one the list keeps what it shows.
+  const kept = beside && status ? `?${params}` : "";
+  const choose = (v: string) =>
+    setParams(v ? { status: v } : {}, { replace: true });
   const invoices = list.data ? (list.data.invoices ?? []) : undefined;
   const newButton = invoiceAccess(can).manage ? (
     <Link className="button primary" to="/invoices/new">
@@ -1231,38 +1320,58 @@ export function Invoices() {
         actions={newButton}
       />
       <InvoiceTabs />
-      {owed.data && owed.data.total_kobo > 0 && (
+      {owed && owed.total_kobo > 0 && (
         <section className="hero" aria-label="Owed to you" data-testid="invoices-owed">
           <div className="hero-top">
             <span className="hero-label">Owed to you</span>
             <Link to="/money/owed">See who owes</Link>
           </div>
-          <div className="hero-amount">{naira(owed.data.total_kobo)}</div>
-          <p className="hero-sub">{owedSub(owed.data.debtors.length, owed.data.debtors.filter(isLate).length)}</p>
+          <div className="hero-amount">{naira(owed.total_kobo)}</div>
+          <p className="hero-sub">{owedSub(owed.debtors.length, owed.debtors.filter(isLate).length)}</p>
         </section>
       )}
-      <div className="filters" role="search" aria-label="Filter invoices">
-        <label>
-          Show{" "}
+      {desk ? (
+        <div className="period-bar" role="search" aria-label="Filter invoices">
+          <div className="segmented" role="group" aria-label="Show">
+            {QUICK_FILTERS.map((f) => (
+              <button key={f.label} type="button" aria-pressed={status === f.value} onClick={() => choose(f.value)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
           <select
-            value={status}
-            onChange={(e) =>
-              setParams(e.target.value ? { status: e.target.value } : {}, {
-                replace: true,
-              })
-            }
+            aria-label="Other invoices"
+            value={QUICK_FILTERS.some((f) => f.value === status) ? "" : status}
+            onChange={(e) => e.target.value && choose(e.target.value)}
           >
-            {INVOICE_FILTERS.map((f) => (
+            <option value="">Other…</option>
+            {INVOICE_FILTERS.filter((f) => !QUICK_FILTERS.includes(f)).map((f) => (
               <option key={f.label} value={f.value}>
                 {f.label}
               </option>
             ))}
           </select>
-        </label>
-        <button type="button" onClick={reload}>
-          Refresh
-        </button>
-      </div>
+          <button type="button" onClick={reload}>
+            Refresh
+          </button>
+        </div>
+      ) : (
+        <div className="filters" role="search" aria-label="Filter invoices">
+          <label>
+            Show{" "}
+            <select value={status} onChange={(e) => choose(e.target.value)}>
+              {INVOICE_FILTERS.map((f) => (
+                <option key={f.label} value={f.value}>
+                  {f.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="button" onClick={reload}>
+            Refresh
+          </button>
+        </div>
+      )}
       <ErrorBox error={list.error} />
       {invoices === undefined && !list.error && (
         <Skeleton rows={5} label="Loading invoices…" />
@@ -1280,7 +1389,8 @@ export function Invoices() {
             <Item
               key={x.id}
               testid="invoice"
-              to={`/invoices/${encodeURIComponent(x.number)}`}
+              to={`/invoices/${encodeURIComponent(x.number)}${kept}`}
+              current={!!openId && (x.number === openId || x.id === openId)}
               icon="invoices"
               face={x.customer.name || undefined}
               title={invoiceCustomerLine(x.customer)}
@@ -1327,7 +1437,10 @@ export function InvoiceNew() {
           can.
         </p>
       ) : ready ? (
-        <InvoiceEditor initial={newInvoiceForm(settings.data ?? null)} />
+        <InvoiceEditor
+          initial={newInvoiceForm(settings.data ?? null)}
+          number={settings.data ? numberPreview(settings.data.prefix, settings.data.next_number) : ""}
+        />
       ) : (
         <Skeleton rows={4} label="Loading…" />
       )}
@@ -1395,11 +1508,15 @@ export function InvoiceEdit() {
 function InvoiceEditor({
   initial,
   existing,
+  number = "",
 }: {
   initial: InvoiceForm;
+  /** The number a new one would take, for the preview beside the form. */
+  number?: string;
   existing?: CustomerInvoice;
 }) {
   const navigate = useNavigate();
+  const cols = useMediaQuery(COLUMNS_FROM);
   const [form, setForm] = useState(initial);
   const [tried, setTried] = useState(false);
   // One key for this form, so a retried save makes one invoice; and one per send.
@@ -1449,244 +1566,247 @@ function InvoiceEditor({
   };
 
   return (
-    <form
-      className="card"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        save(false);
-      }}
-    >
-      <div className="saved-fill-head">
-        <h2>Customer</h2>
-        {!form.linked && (
-          <SavedFill
-            kind="person"
-            label="the customer"
-            onPick={(x) => set({ linked: undefined, ...personFill(x) })}
-          />
-        )}
-      </div>
-      {buyers.length > 0 && (
-        <Field
-          label="Who is it for?"
-          hint={
-            form.linked
-              ? "A linked business: the invoice reaches it as a bill in its business."
-              : undefined
-          }
-        >
-          <select
-            value={form.linked ?? ""}
-            onChange={(e) => {
-              const b = buyers.find((l) => l.business === e.target.value);
-              set(
-                b
-                  ? { linked: b.business, name: b.name, phone: "", email: "" }
-                  : { linked: undefined, name: "" },
-              );
-            }}
-          >
-            <option value="">Someone else</option>
-            {buyers.map((l) => (
-              <option key={l.business} value={l.business}>
-                {l.name} (linked)
-              </option>
-            ))}
-          </select>
-        </Field>
-      )}
-      {!form.linked && (
-        <>
-          <Field label="Name">
-            <input
-              value={form.name}
-              maxLength={INVOICE_LIMITS.name}
-              autoComplete="off"
-              onChange={(e) => set({ name: e.target.value })}
-              required
+    <div className="inv-desk">
+      <form
+        className="card"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          save(false);
+        }}
+      >
+        <div className="saved-fill-head">
+          <h2>Customer</h2>
+          {!form.linked && (
+            <SavedFill
+              kind="person"
+              label="the customer"
+              onPick={(x) => set({ linked: undefined, ...personFill(x) })}
             />
+          )}
+        </div>
+        {buyers.length > 0 && (
+          <Field
+            label="Who is it for?"
+            hint={
+              form.linked
+                ? "A linked business: the invoice reaches it as a bill in its business."
+                : undefined
+            }
+          >
+            <select
+              value={form.linked ?? ""}
+              onChange={(e) => {
+                const b = buyers.find((l) => l.business === e.target.value);
+                set(
+                  b
+                    ? { linked: b.business, name: b.name, phone: "", email: "" }
+                    : { linked: undefined, name: "" },
+                );
+              }}
+            >
+              <option value="">Someone else</option>
+              {buyers.map((l) => (
+                <option key={l.business} value={l.business}>
+                  {l.name} (linked)
+                </option>
+              ))}
+            </select>
           </Field>
-          <div className="row">
-            <Field label="Phone number" hint="For the SMS.">
+        )}
+        {!form.linked && (
+          <>
+            <Field label="Name">
               <input
-                type="tel"
-                inputMode="tel"
-                value={form.phone}
+                value={form.name}
+                maxLength={INVOICE_LIMITS.name}
                 autoComplete="off"
-                onChange={(e) => set({ phone: e.target.value })}
+                onChange={(e) => set({ name: e.target.value })}
+                required
               />
             </Field>
-            <Field label="Email" hint="For the email.">
+            <div className="row">
+              <Field label="Phone number" hint="For the SMS.">
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={form.phone}
+                  autoComplete="off"
+                  onChange={(e) => set({ phone: e.target.value })}
+                />
+              </Field>
+              <Field label="Email" hint="For the email.">
+                <input
+                  type="email"
+                  value={form.email}
+                  autoComplete="off"
+                  onChange={(e) => set({ email: e.target.value })}
+                />
+              </Field>
+            </div>
+            <p className="hint" style={{ marginTop: -8 }}>
+              Give a phone number or an email, or both.
+            </p>
+          </>
+        )}
+
+        <h2>What it is for</h2>
+        <fieldset className="sf-choices">
+          <legend>Charge</legend>
+          <label className="row">
+            <input
+              type="radio"
+              name="mode"
+              checked={form.mode === "amount"}
+              onChange={() => set({ mode: "amount" })}
+            />
+            <span>One amount</span>
+          </label>
+          <label className="row">
+            <input
+              type="radio"
+              name="mode"
+              checked={form.mode === "items"}
+              onChange={() => set({ mode: "items" })}
+            />
+            <span>A list of items</span>
+          </label>
+        </fieldset>
+        {form.mode === "amount" ? (
+          <div className="row">
+            <Field label="Amount (₦)">
               <input
-                type="email"
-                value={form.email}
-                autoComplete="off"
-                onChange={(e) => set({ email: e.target.value })}
+                inputMode="decimal"
+                value={form.amount}
+                placeholder="25,000"
+                onChange={(e) => set({ amount: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Description"
+              hint="What it is for, such as Catering for 12 October. Optional."
+            >
+              <input
+                value={form.description}
+                maxLength={INVOICE_LIMITS.description}
+                onChange={(e) => set({ description: e.target.value })}
               />
             </Field>
           </div>
-          <p className="hint" style={{ marginTop: -8 }}>
-            Give a phone number or an email, or both.
-          </p>
-        </>
-      )}
-
-      <h2>What it is for</h2>
-      <fieldset className="sf-choices">
-        <legend>Charge</legend>
-        <label className="row">
-          <input
-            type="radio"
-            name="mode"
-            checked={form.mode === "amount"}
-            onChange={() => set({ mode: "amount" })}
+        ) : (
+          <ItemsEditor
+            items={form.items}
+            onChange={setItem}
+            onAdd={() =>
+              setForm((f) => ({ ...f, items: [...f.items, emptyItem()] }))
+            }
+            onRemove={(i) =>
+              setForm((f) => ({ ...f, items: f.items.filter((_, n) => n !== i) }))
+            }
           />
-          <span>One amount</span>
-        </label>
-        <label className="row">
-          <input
-            type="radio"
-            name="mode"
-            checked={form.mode === "items"}
-            onChange={() => set({ mode: "items" })}
-          />
-          <span>A list of items</span>
-        </label>
-      </fieldset>
-      {form.mode === "amount" ? (
-        <div className="row">
-          <Field label="Amount (₦)">
-            <input
-              inputMode="decimal"
-              value={form.amount}
-              placeholder="25,000"
-              onChange={(e) => set({ amount: e.target.value })}
-            />
-          </Field>
-          <Field
-            label="Description"
-            hint="What it is for, such as Catering for 12 October. Optional."
-          >
-            <input
-              value={form.description}
-              maxLength={INVOICE_LIMITS.description}
-              onChange={(e) => set({ description: e.target.value })}
-            />
-          </Field>
-        </div>
-      ) : (
-        <ItemsEditor
-          items={form.items}
-          onChange={setItem}
-          onAdd={() =>
-            setForm((f) => ({ ...f, items: [...f.items, emptyItem()] }))
-          }
-          onRemove={(i) =>
-            setForm((f) => ({ ...f, items: f.items.filter((_, n) => n !== i) }))
-          }
-        />
-      )}
-      <p className="sf-price" aria-live="polite">
-        Total {naira(total)}
-      </p>
-
-      <h2>When and a note</h2>
-      <div className="row">
-        <Field label="Due date" hint="Optional.">
-          <input
-            type="date"
-            value={form.dueOn}
-            onChange={(e) => set({ dueOn: e.target.value })}
-          />
-        </Field>
-        {form.dueOn && (
-          <Field
-            label="Due by (Lagos time)"
-            hint="Optional. Without a time, the end of that day."
-          >
-            <input
-              type="time"
-              value={form.dueTime}
-              onChange={(e) => set({ dueTime: e.target.value })}
-            />
-          </Field>
         )}
-        <Field label="Note for the customer" hint="Optional.">
-          <VoiceTextarea
-            value={form.note}
-            maxLength={INVOICE_LIMITS.note}
-            rows={2}
-            onChange={(e) => set({ note: e.target.value })}
-          />
-        </Field>
-      </div>
+        <p className="sf-price" aria-live="polite">
+          Total {naira(total)}
+        </p>
 
-      <details style={{ marginBottom: 16 }}>
-        <summary>More payment options</summary>
-        <div style={{ marginTop: 12 }}>
-          <Field
-            label="Payments connection"
-            hint="The connection that takes payments for this invoice. Leave it empty for your usual one."
-          >
+        <h2>When and a note</h2>
+        <div className="row">
+          <Field label="Due date" hint="Optional.">
             <input
-              value={form.connection}
-              placeholder="main"
-              onChange={(e) => set({ connection: e.target.value })}
+              type="date"
+              value={form.dueOn}
+              onChange={(e) => set({ dueOn: e.target.value })}
             />
           </Field>
-          <fieldset className="sf-choices">
-            <legend>Who pays the transfer fee</legend>
-            {FEE_CHOICES.map((c) => (
-              <label className="row" key={c.value}>
-                <input
-                  type="radio"
-                  name="fee"
-                  checked={form.feePaidBy === c.value}
-                  onChange={() => set({ feePaidBy: c.value })}
-                />
-                <span>
-                  {c.label} <span className="hint">{c.help}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <label className="row">
-            <input
-              type="checkbox"
-              checked={form.partPayments}
-              onChange={(e) => set({ partPayments: e.target.checked })}
+          {form.dueOn && (
+            <Field
+              label="Due by (Lagos time)"
+              hint="Optional. Without a time, the end of that day."
+            >
+              <input
+                type="time"
+                value={form.dueTime}
+                onChange={(e) => set({ dueTime: e.target.value })}
+              />
+            </Field>
+          )}
+          <Field label="Note for the customer" hint="Optional.">
+            <VoiceTextarea
+              value={form.note}
+              maxLength={INVOICE_LIMITS.note}
+              rows={2}
+              onChange={(e) => set({ note: e.target.value })}
             />
-            <span>The customer may pay part of it</span>
-          </label>
+          </Field>
         </div>
-      </details>
 
-      {tried && problem && (
-        <div className="error" role="alert">
-          {problem}
+        <details style={{ marginBottom: 16 }}>
+          <summary>More payment options</summary>
+          <div style={{ marginTop: 12 }}>
+            <Field
+              label="Payments connection"
+              hint="The connection that takes payments for this invoice. Leave it empty for your usual one."
+            >
+              <input
+                value={form.connection}
+                placeholder="main"
+                onChange={(e) => set({ connection: e.target.value })}
+              />
+            </Field>
+            <fieldset className="sf-choices">
+              <legend>Who pays the transfer fee</legend>
+              {FEE_CHOICES.map((c) => (
+                <label className="row" key={c.value}>
+                  <input
+                    type="radio"
+                    name="fee"
+                    checked={form.feePaidBy === c.value}
+                    onChange={() => set({ feePaidBy: c.value })}
+                  />
+                  <span>
+                    {c.label} <span className="hint">{c.help}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={form.partPayments}
+                onChange={(e) => set({ partPayments: e.target.checked })}
+              />
+              <span>The customer may pay part of it</span>
+            </label>
+          </div>
+        </details>
+
+        {tried && problem && (
+          <div className="error" role="alert">
+            {problem}
+          </div>
+        )}
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" disabled={act.busy}>
+            Save draft
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={act.busy}
+            onClick={() => save(true)}
+          >
+            Save and send
+          </button>
         </div>
-      )}
-      <ErrorBox error={act.error} />
-      <div className="toolbar">
-        <button type="submit" disabled={act.busy}>
-          Save draft
-        </button>
-        <button
-          type="button"
-          className="primary"
-          disabled={act.busy}
-          onClick={() => save(true)}
-        >
-          Save and send
-        </button>
-      </div>
-      <p className="hint">
-        {form.linked
-          ? `Sending puts it in ${form.name}'s bills on Taskiem. Once sent, it cannot be changed.`
-          : "Sending sends it to the customer by SMS and email, with a link to its page. Once sent, it cannot be changed."}
-      </p>
-    </form>
+        <p className="hint">
+          {form.linked
+            ? `Sending puts it in ${form.name}'s bills on Taskiem. Once sent, it cannot be changed.`
+            : "Sending sends it to the customer by SMS and email, with a link to its page. Once sent, it cannot be changed."}
+        </p>
+      </form>
+      {cols && <InvoicePreview form={form} number={saved?.number ?? number} />}
+    </div>
   );
 }
 
@@ -1761,7 +1881,13 @@ function ItemsEditor({
 // --- one invoice ---
 
 /** One invoice (GET /v1/invoices/{id}): its lines and totals, payments, and what can be done with it. */
-export function InvoicePage() {
+function InvoicePage({
+  onChanged,
+}: {
+  /** Told of a press here: the list beside it reads again. */
+  onChanged?: () => void;
+}) {
+  const cols = useMediaQuery(COLUMNS_FROM);
   const { id = "" } = useParams();
   const { can, me } = useAuth();
   const location = useLocation();
@@ -1778,11 +1904,15 @@ export function InvoicePage() {
   const voidAct = useAction();
   const undo = useAction();
   const reveal = useAction();
-  const { data, error, reload } = useLoad(
+  const { data, error, reload: again } = useLoad(
     () => get<{ invoice: CustomerInvoice; revealed: boolean }>(invoicePath(id)),
     [id],
   );
-  useLiveRefresh(reload);
+  useLiveRefresh(again);
+  const reload = () => {
+    again();
+    onChanged?.();
+  };
   const x = data?.invoice;
   // A school's receipts for the payments counted (docs/schools.md#receipts).
   const receipts = useLoad(
@@ -1808,6 +1938,184 @@ export function InvoicePage() {
       setSendKey(newRequestKey());
       reload();
     }, "Invoice sent");
+
+  // The parts under the green. A phone reads them in one line; with two
+  // columns, or beside the list, the money comes first, then who and how.
+  const what = x && (
+    <section className="card" aria-labelledby="inv-what">
+      <h2 id="inv-what">What it is for</h2>
+      {(x.lines ?? []).length > 0 ? (
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Description</th>
+              <th scope="col">Quantity</th>
+              <th scope="col">Price each</th>
+              <th scope="col">Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(x.lines ?? []).map((l, i) => (
+              <tr key={i}>
+                <td>
+                  {l.description}
+                  {lineNote(l) && (
+                    <div className="hint">{lineNote(l)}</div>
+                  )}
+                </td>
+                <td>{l.quantity}</td>
+                <td className="sf-price">
+                  {l.kind ? "" : naira(l.unit_kobo)}
+                </td>
+                <td className="sf-price">
+                  {naira(l.quantity * l.unit_kobo)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="hint">No items.</p>
+      )}
+      <p className="lines-total">
+        <span>Total</span>
+        <strong className="sf-price">{naira(x.total_kobo)}</strong>
+      </p>
+    </section>
+  );
+  const amend = x && may.amend && <Amend invoice={x} onDone={reload} />;
+  const details = x && (
+    <section className="card" aria-labelledby="inv-details">
+      <h2 id="inv-details">Details</h2>
+      <dl className="kv">
+        <dt>Status</dt>
+        <dd>
+          <StatusPill status={x.status} />
+        </dd>
+        <dt>{x.status === "awaiting_payment" && x.pay_by ? "Pay by" : "Due"}</dt>
+        <dd>
+          {(x.status === "awaiting_payment" && x.pay_by ? byWords(x.pay_by) : dueLong(x.due_on, x.due_time)) || <span className="hint">None</span>}
+        </dd>
+        <dt>Made</dt>
+        <dd>{fmtTime(x.created_at)}</dd>
+        <dt>Sent</dt>
+        <dd>
+          {x.sent_at ? (
+            fmtTime(x.sent_at)
+          ) : (
+            <span className="hint">Not yet</span>
+          )}
+        </dd>
+        {x.paid_at && (
+          <>
+            <dt>Paid</dt>
+            <dd>{fmtTime(x.paid_at)}</dd>
+          </>
+        )}
+        {x.voided_at && (
+          <>
+            <dt>Voided</dt>
+            <dd>
+              {fmtTime(x.voided_at)}
+              {x.void_reason && <div>{x.void_reason}</div>}
+            </dd>
+          </>
+        )}
+        {x.note && (
+          <>
+            <dt>Note</dt>
+            <dd style={{ whiteSpace: "pre-wrap" }}>{x.note}</dd>
+          </>
+        )}
+        <dt>Payments connection</dt>
+        <dd>{x.connection}</dd>
+        <dt>Transfer fee</dt>
+        <dd>
+          {x.fee_paid_by === "customer"
+            ? "Paid by the customer"
+            : "Paid by the business"}
+        </dd>
+        <dt>Part payments</dt>
+        <dd>{x.allow_part_payments ? "Allowed" : "Not allowed"}</dd>
+      </dl>
+    </section>
+  );
+  const customer = x && (
+    <section className="card" aria-labelledby="inv-customer">
+      <h2 id="inv-customer">Customer</h2>
+      <CustomerDetails c={(revealed ?? x).customer} />
+      <p>
+        <a className="button" href={invoicePDF(x.id, !!revealed)} target="_blank" rel="noopener" data-testid="invoice-pdf">
+          Open the PDF<span className="sr-only"> of invoice {x.number}</span>
+        </a>
+      </p>
+      {!revealed && may.reveal && (
+        <>
+          <ErrorBox error={reveal.error} />
+          <button
+            disabled={reveal.busy}
+            onClick={() =>
+              void reveal.run(async () => {
+                const r = await get<{
+                  invoice: CustomerInvoice;
+                  revealed: boolean;
+                }>(invoicePath(x.id, "?reveal=true"));
+                setRevealed(r.invoice);
+              }, false)
+            }
+          >
+            Show customer details
+          </button>
+          <p className="hint">
+            Showing them is recorded in the audit log.
+          </p>
+        </>
+      )}
+      {!revealed && !may.reveal && (
+        <p className="hint">
+          The customer's details are hidden. Someone who may see personal
+          data can show them.
+        </p>
+      )}
+    </section>
+  );
+  const matching = x && x.status !== "draft" && (
+    <CustomerMatching invoice={x} manage={invoiceAccess(can).manage} />
+  );
+  const say = x && x.status !== "draft" && (
+    <TheySayTheyPaid invoice={x} manage={invoiceAccess(can).manage} onChange={reload} />
+  );
+  const payments = x && (
+    <section className="card" aria-labelledby="inv-payments">
+      <h2 id="inv-payments">Payments</h2>
+      <Payments
+        invoice={x}
+        receipts={receiptOf}
+        canUndo={may.undo}
+        undoing={undoing}
+        setUndoing={(p) => {
+          setUndoing(p);
+          undo.clear();
+        }}
+        busy={undo.busy}
+        onUndo={(pid) =>
+          void undo.run(async () => {
+            await plainly(
+              post(
+                invoicePath(
+                  x.id,
+                  `/payments/${encodeURIComponent(pid)}/undo`,
+                ),
+              ),
+            );
+            setUndoing(undefined);
+            reload();
+          }, "Payment undone")
+        }
+      />
+      <ErrorBox error={undo.error} />
+    </section>
+  );
 
   return (
     <>
@@ -1946,179 +2254,31 @@ export function InvoicePage() {
             </section>
           )}
 
-          <section className="card" aria-labelledby="inv-what">
-            <h2 id="inv-what">What it is for</h2>
-            {(x.lines ?? []).length > 0 ? (
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">Description</th>
-                    <th scope="col">Quantity</th>
-                    <th scope="col">Price each</th>
-                    <th scope="col">Amount</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(x.lines ?? []).map((l, i) => (
-                    <tr key={i}>
-                      <td>
-                        {l.description}
-                        {lineNote(l) && (
-                          <div className="hint">{lineNote(l)}</div>
-                        )}
-                      </td>
-                      <td>{l.quantity}</td>
-                      <td className="sf-price">
-                        {l.kind ? "" : naira(l.unit_kobo)}
-                      </td>
-                      <td className="sf-price">
-                        {naira(l.quantity * l.unit_kobo)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="hint">No items.</p>
-            )}
-            <p className="lines-total">
-              <span>Total</span>
-              <strong className="sf-price">{naira(x.total_kobo)}</strong>
-            </p>
-          </section>
-
-          {may.amend && <Amend invoice={x} onDone={reload} />}
-
-          <section className="card" aria-labelledby="inv-details">
-            <h2 id="inv-details">Details</h2>
-            <dl className="kv">
-              <dt>Status</dt>
-              <dd>
-                <StatusPill status={x.status} />
-              </dd>
-              <dt>{x.status === "awaiting_payment" && x.pay_by ? "Pay by" : "Due"}</dt>
-              <dd>
-                {(x.status === "awaiting_payment" && x.pay_by ? byWords(x.pay_by) : dueLong(x.due_on, x.due_time)) || <span className="hint">None</span>}
-              </dd>
-              <dt>Made</dt>
-              <dd>{fmtTime(x.created_at)}</dd>
-              <dt>Sent</dt>
-              <dd>
-                {x.sent_at ? (
-                  fmtTime(x.sent_at)
-                ) : (
-                  <span className="hint">Not yet</span>
-                )}
-              </dd>
-              {x.paid_at && (
-                <>
-                  <dt>Paid</dt>
-                  <dd>{fmtTime(x.paid_at)}</dd>
-                </>
-              )}
-              {x.voided_at && (
-                <>
-                  <dt>Voided</dt>
-                  <dd>
-                    {fmtTime(x.voided_at)}
-                    {x.void_reason && <div>{x.void_reason}</div>}
-                  </dd>
-                </>
-              )}
-              {x.note && (
-                <>
-                  <dt>Note</dt>
-                  <dd style={{ whiteSpace: "pre-wrap" }}>{x.note}</dd>
-                </>
-              )}
-              <dt>Payments connection</dt>
-              <dd>{x.connection}</dd>
-              <dt>Transfer fee</dt>
-              <dd>
-                {x.fee_paid_by === "customer"
-                  ? "Paid by the customer"
-                  : "Paid by the business"}
-              </dd>
-              <dt>Part payments</dt>
-              <dd>{x.allow_part_payments ? "Allowed" : "Not allowed"}</dd>
-            </dl>
-          </section>
-
-          <section className="card" aria-labelledby="inv-customer">
-            <h2 id="inv-customer">Customer</h2>
-            <CustomerDetails c={(revealed ?? x).customer} />
-            <p>
-              <a className="button" href={invoicePDF(x.id, !!revealed)} target="_blank" rel="noopener" data-testid="invoice-pdf">
-                Open the PDF<span className="sr-only"> of invoice {x.number}</span>
-              </a>
-            </p>
-            {!revealed && may.reveal && (
-              <>
-                <ErrorBox error={reveal.error} />
-                <button
-                  disabled={reveal.busy}
-                  onClick={() =>
-                    void reveal.run(async () => {
-                      const r = await get<{
-                        invoice: CustomerInvoice;
-                        revealed: boolean;
-                      }>(invoicePath(x.id, "?reveal=true"));
-                      setRevealed(r.invoice);
-                    }, false)
-                  }
-                >
-                  Show customer details
-                </button>
-                <p className="hint">
-                  Showing them is recorded in the audit log.
-                </p>
-              </>
-            )}
-            {!revealed && !may.reveal && (
-              <p className="hint">
-                The customer's details are hidden. Someone who may see personal
-                data can show them.
-              </p>
-            )}
-          </section>
-
-          {x.status !== "draft" && (
-            <CustomerMatching invoice={x} manage={invoiceAccess(can).manage} />
+          {cols ? (
+            <div className="inv-cols">
+              <div>
+                {what}
+                {amend}
+                {payments}
+                {matching}
+                {say}
+              </div>
+              <div>
+                {details}
+                {customer}
+              </div>
+            </div>
+          ) : (
+            <>
+              {what}
+              {amend}
+              {details}
+              {customer}
+              {matching}
+              {say}
+              {payments}
+            </>
           )}
-
-          {x.status !== "draft" && (
-            <TheySayTheyPaid invoice={x} manage={invoiceAccess(can).manage} onChange={reload} />
-          )}
-
-          <section className="card" aria-labelledby="inv-payments">
-            <h2 id="inv-payments">Payments</h2>
-            <Payments
-              invoice={x}
-              receipts={receiptOf}
-              canUndo={may.undo}
-              undoing={undoing}
-              setUndoing={(p) => {
-                setUndoing(p);
-                undo.clear();
-              }}
-              busy={undo.busy}
-              onUndo={(pid) =>
-                void undo.run(async () => {
-                  await plainly(
-                    post(
-                      invoicePath(
-                        x.id,
-                        `/payments/${encodeURIComponent(pid)}/undo`,
-                      ),
-                    ),
-                  );
-                  setUndoing(undefined);
-                  reload();
-                }, "Payment undone")
-              }
-            />
-            <ErrorBox error={undo.error} />
-          </section>
           <VoiceOrigin made={x.id} />
         </>
       )}
@@ -2632,9 +2792,13 @@ export function InvoiceSettingsPage() {
       {!settings.data && !settings.error && (
         <Skeleton rows={4} label="Loading the settings…" />
       )}
-      {settings.data && <SettingsEditor saved={settings.data} />}
-      {settings.data && <GettingPaid />}
-      {settings.data && <CreditTerms saved={settings.data} />}
+      {settings.data && (
+        <div className="desk-columns">
+          <SettingsEditor saved={settings.data} />
+          <GettingPaid />
+          <CreditTerms saved={settings.data} />
+        </div>
+      )}
     </>
   );
 }

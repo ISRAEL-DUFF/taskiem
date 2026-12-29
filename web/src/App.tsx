@@ -24,7 +24,7 @@ import { Catalogue } from "./pages/Catalogue";
 import { Connections } from "./pages/Connections";
 import { Settings } from "./pages/Settings";
 import { MoneyInSettings } from "./pages/MoneyInSettings";
-import { MoneyPayout, MoneyPayouts } from "./pages/MoneyPayouts";
+import { PayoutsPage } from "./pages/MoneyPayouts";
 import { MoneyTerminalDay, MoneyTerminalSale } from "./pages/MoneyTerminals";
 import { Audit } from "./pages/Audit";
 import { Alerts } from "./pages/Alerts";
@@ -102,7 +102,7 @@ import {
   LinkCodeSignedOut,
   LinkedBusinessesPage,
 } from "./pages/Links";
-import { BillPage, BillsPage } from "./pages/Bills";
+import { BillsPage } from "./pages/Bills";
 import { SaleDetailPage, SalesListPage } from "./pages/Sales";
 import {
   PurchasePage,
@@ -118,9 +118,8 @@ import {
   InvoiceEdit,
   InvoiceMatch,
   InvoiceNew,
-  InvoicePage,
   InvoiceSettingsPage,
-  Invoices,
+  InvoicesPage,
 } from "./pages/Invoices";
 import {
   MoneyEntries,
@@ -203,7 +202,7 @@ import { Toaster } from "./toast";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
 import { SavedPage } from "./pages/Saved";
-import { PaymentPage, PaymentsPage } from "./pages/Payments";
+import { PaymentsRoute } from "./pages/Payments";
 import { ToolPage } from "./pages/MadeToolSheet";
 import { BatchPage, PayListPage } from "./pages/PayBatch";
 import { CollectedListPage } from "./pages/PayCollect";
@@ -1072,8 +1071,7 @@ function SignedIn() {
                       element={<BusinessProfilePage />}
                     />
                     <Route path="/l/:code" element={<LinkCodePage />} />
-                    <Route path="/bills" element={<BillsPage />} />
-                    <Route path="/bills/:id" element={<BillPage />} />
+                    <Route path="/bills/:id?" element={<BillsPage />} />
                     <Route path="/trade-orders/:id?" element={<TradeOrdersRoute />} />
                     <Route path="/purchases/:id" element={<PurchasePage />} />
                     <Route
@@ -1092,14 +1090,13 @@ function SignedIn() {
                       path="/storefront/suppliers"
                       element={<StorefrontSuppliers />}
                     />
-                    <Route path="/invoices" element={<Invoices />} />
                     <Route path="/invoices/new" element={<InvoiceNew />} />
                     <Route
                       path="/invoices/settings"
                       element={<InvoiceSettingsPage />}
                     />
                     <Route path="/invoices/match" element={<InvoiceMatch />} />
-                    <Route path="/invoices/:id" element={<InvoicePage />} />
+                    <Route path="/invoices/:id?" element={<InvoicesPage />} />
                     <Route
                       path="/invoices/:id/edit"
                       element={<InvoiceEdit />}
@@ -1117,12 +1114,11 @@ function SignedIn() {
                       element={<TransactionsPage />}
                     />
                     <Route path="/money/fees" element={<MoneyFees />} />
-                    <Route path="/money/payouts" element={<MoneyPayouts />} />
-                    <Route path="/money/payouts/:id" element={<MoneyPayout />} />
+                    <Route path="/money/payouts/:id?" element={<PayoutsPage />} />
                     <Route path="/money/payouts/terminals/:day" element={<MoneyTerminalDay />} />
                     <Route path="/money/payouts/sales/:entry" element={<MoneyTerminalSale />} />
                     <Route path="/money/owed" element={<WhoOwesPage />} />
-                    <Route path="/payments" element={<PaymentsPage />} />
+                    <Route path="/payments/:id?" element={<PaymentsRoute />} />
                     <Route path="/payments/several" element={<PayListPage />} />
                     <Route
                       path="/payments/several/list"
@@ -1132,7 +1128,6 @@ function SignedIn() {
                       path="/payments/batches/:id"
                       element={<BatchPage />}
                     />
-                    <Route path="/payments/:id" element={<PaymentPage />} />
                     <Route path="/payroll" element={<PayrollPage />} />
                     <Route
                       path="/payroll/runs/:run"

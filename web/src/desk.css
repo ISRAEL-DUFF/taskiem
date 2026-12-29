@@ -85,3 +85,128 @@
 /* --- one order, on a page of its own --- */
 .order-cols, .order-cols > div { min-width: 0; }
 @media (min-width: 1100px) and (max-width: 1359px) { .order-cols { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 0 48px; align-items: start; margin-top: 18px; } }
+
+/* --- Money (phase 3) --- */
+
+/* The money pages in four named groups, on one line where there is room. */
+@media (min-width: 861px) {
+  :root:where([data-look="open"]) .main .tab-groups { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 14px 30px; max-width: 1240px; }
+  .tab-groups > [role="group"] { display: grid; gap: 0; align-content: end; }
+  .tab-group-name { font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+  .tab-group-links { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  :root:where([data-look="open"]) .main .tab-groups .tab-group-links a { font-size: 13.5px; min-height: 38px; }
+}
+/* Narrower than one line: two and two, not one left over. */
+@media (min-width: 861px) and (max-width: 1359px) { :root:where([data-look="open"]) .main .tab-groups { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 48px; } }
+@media (min-width: 1700px) {
+  :root:where([data-look="open"]) .main .tab-groups { justify-content: flex-start; gap: 14px 64px; max-width: none; }
+  .tab-group-links { gap: 0 20px; }
+}
+
+/* The period's net and its bars, across the page. */
+@media (min-width: 1100px) {
+  .main:not(.wide) .money-hero:has(.money-bars) { display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); gap: 24px 48px; align-items: start; padding: 30px 34px 26px; }
+  .money-hero:has(.money-bars) .money-sum { grid-template-columns: minmax(0, 1fr); gap: 20px; margin: 0; }
+  .money-hero:has(.money-bars) .money-sum > div + div { padding-top: 16px; border-top: 1px solid var(--pine-line); }
+  .money-hero:has(.money-bars) :is(.money-bars-plot, .money-bar) { height: 176px; }
+  /* What came in on the left; what to look at, on its own ground, on the right. */
+  .money-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 38%); gap: 40px 48px; align-items: start; margin-bottom: 44px; }
+  .money-desk > div { min-width: 0; }
+  .money-side { padding: 26px 26px 14px; border-radius: 28px; background: var(--panel-2); }
+  .main:not(.wide) .money-side > * { margin: 0 0 12px; }
+  .main:not(.wide) .money-side > .card { padding-top: 22px; border-top: 1px solid var(--border); }
+  /* A form as wide as it is easy to read, and what goes with it beside it. */
+  .form-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 40%); gap: 40px 56px; align-items: start; }
+  .form-desk:not(.wide-left) > :only-child { max-width: 760px; }
+  .form-desk > * { min-width: 0; }
+  .wallet-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 36%); gap: 40px 56px; align-items: start; }
+  .wallet-desk > div { min-width: 0; }
+}
+
+/* Transactions as a table; a row opens by the link that names it. */
+.tx-table { container-type: inline-size; margin-bottom: 28px; }
+.tx-table table { width: 100%; }
+.main:not(.wide) .tx-table :is(th, td) { padding: 13px 18px 13px 0; font-weight: 400; vertical-align: middle; text-align: left; }
+.main:not(.wide) .tx-table :is(th, td).num { padding-right: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.main:not(.wide) .tx-table thead th { padding-block: 0; font-weight: 500; }
+.main:not(.wide) .tx-table .tx-day-row th { padding: 22px 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.tx-table tr[data-testid="tx-row"] { position: relative; }
+.tx-table tr[data-testid="tx-row"]:hover :is(th, td) { background: var(--panel-2); }
+.tx-table tr.is-open :is(th, td), .tx-table tr.is-open:hover :is(th, td) { background: var(--open-soft); }
+.tx-table tr[data-testid="tx-row"] th { padding-left: 12px; border-radius: 14px 0 0 14px; }
+.main:not(.wide) .tx-table tr[data-testid="tx-row"] td.num { padding-right: 12px; border-radius: 0 14px 14px 0; }
+.tx-what { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.tx-what > svg { flex: none; width: 22px; height: 22px; color: var(--open-icon); }
+.tx-what .grow { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.tx-what a { color: var(--text); font-size: 15px; font-weight: 500; text-decoration: none; overflow-wrap: anywhere; outline: none; box-shadow: none; }
+.tx-what a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
+.tx-what a:focus-visible::after { box-shadow: inset 0 0 0 2px var(--accent); }
+.tx-what .sub { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.tx-table td { font-size: 14px; }
+.tx-table td:not(.num) { color: var(--muted); }
+@container (max-width: 760px) { .tx-account { display: none; } }
+
+/* --- Invoices --- */
+.split-idle { position: static; max-height: none; }
+.split-idle .panel-head h2 { margin: 0; }
+.split-idle > .card { margin: 0; padding: 0; }
+@media (min-width: 1100px) {
+  .inv-desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 40%); gap: 48px; align-items: start; }
+  .inv-preview { position: sticky; top: calc(var(--bar) + 8px); min-width: 0; padding: 26px 26px 20px; border-radius: 28px; background: var(--panel-2); }
+  .main .inv-preview > h2 { margin: 0 0 16px; font-size: 17px; }
+}
+@media (min-width: 1100px) and (max-width: 1359px) { .inv-cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 0 48px; align-items: start; } }
+.inv-cols > div { min-width: 0; }
+.toolbar + .inv-cols { margin-top: 30px; }
+.inv-paper { padding: 28px 26px; border-radius: 20px; background: var(--board-card); }
+.inv-paper p { margin: 0; }
+.inv-paper-from { font-size: 14px; font-weight: 600; color: var(--accent); }
+.inv-paper .inv-paper-title { margin-top: 14px; font: 600 26px/1.2 var(--title); letter-spacing: -0.02em; }
+.inv-paper .inv-paper-facts { margin-top: 6px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
+.inv-paper ul { list-style: none; margin: 22px 0 0; padding: 0; }
+.inv-paper li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--border); font-size: 15px; }
+.inv-paper li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.inv-paper li > span:last-child, .inv-paper dd { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.inv-paper .sub { display: block; font-size: 13px; color: var(--muted); }
+.inv-paper .inv-paper-none { margin-top: 22px; padding: 18px 0; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+.inv-paper dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; margin: 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 15px; }
+.inv-paper dt { color: var(--muted); }
+.inv-paper dd { margin: 0; text-align: right; font-weight: 600; }
+.inv-paper dd.due { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.inv-paper .inv-paper-note { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* --- Debtors --- */
+.main:not(.wide) .split .owed-card { padding: 0; }
+a.tk-owing-row { text-decoration: none; }
+.split-list .tk-owing-rows li + li { border-top: 1px solid var(--border); }
+.split-list a.tk-owing-row { border-bottom: 0; margin: 0 -12px; padding-inline: 12px; width: auto; border-radius: 16px; }
+.split-list a.tk-owing-row:hover { background: var(--panel-2); text-decoration: none; }
+.split-list a.tk-owing-row[aria-current="true"] { background: var(--open-soft); }
+.split-panel .tk-owing-sheet { padding: 0; }
+.split-panel .tk-owing-acts { justify-items: start; }
+
+/* The period, and its days in words, on one line. */
+@media (min-width: 861px) {
+  .period-bar { gap: 8px 20px; margin-bottom: 20px; }
+  .main:not(.wide) .period-bar .segmented { box-shadow: none; margin: 0; }
+  .period-bar > .hint { margin: 0 0 0 auto; }
+}
+.money-side .list-row :is(.title, .sub) { white-space: normal; }
+.split-panel .panel-head { justify-content: space-between; }
+.main:not(.wide) .channel-table { margin-bottom: 44px; }
+.main:not(.wide) .channel-table tbody th { font-size: 15px; font-weight: 500; }
+.main:not(.wide) .channel-table tbody tr:last-child th { border-bottom: 0; }
+@media (min-width: 1100px) {
+  .main:not(.wide) .channel-table :is(th, td):not(:first-child) { text-align: right; }
+  .main:not(.wide) .channel-table :is(th, td):last-child { padding-right: 0; }
+  .exports { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; }
+  .exports li { display: grid; gap: 10px; align-content: start; justify-items: start; }
+}
+
+/* Cards that each want an answer, two across; settings in two columns. */
+@media (min-width: 1360px) {
+  .card-pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
+  .desk-columns { columns: 2; column-gap: 56px; }
+  .desk-columns > * { break-inside: avoid; }
+  .desk-columns > .card { margin-top: 0; }
+}

@@ -27,17 +27,27 @@ export function newThings(can: (perm: string) => boolean, areas: Parameters<type
   return all.filter(([on]) => on).map(([, t]) => t);
 }
 
+/** From this wide the page is a computer's: the side menu, the top bar. */
+export const DESK_FROM = "(min-width: 861px)";
+
+/** From this wide a page on its own has room for two columns, and a list of
+ * figures for its table. */
+export const COLUMNS_FROM = "(min-width: 1100px)";
+
 /** From this wide, a list keeps its place and the open one shows beside it. */
 export const SPLIT_FROM = "(min-width: 1360px)";
 
 /** The lists that do, by their address: /money/transactions and
  * /money/transactions/:id are one page there. */
-const SPLIT_LISTS = ["/money/transactions", "/storefront/orders", "/trade-orders"];
+const SPLIT_LISTS = ["/money/transactions", "/money/payouts", "/storefront/orders", "/trade-orders", "/invoices", "/bills", "/payments"];
+
+/** Addresses under those lists that are pages of their own, not one of its rows. */
+const OWN_PAGES = ["/invoices/new", "/invoices/settings", "/invoices/match", "/payments/several"];
 
 /** What a page is kept by. Another address is another page and starts
  * afresh; a list and the one open beside it are the same page. */
 export function pageKey(pathname: string, split: boolean): string {
-  if (!split) return pathname;
+  if (!split || OWN_PAGES.includes(pathname)) return pathname;
   return SPLIT_LISTS.find((l) => pathname === l || (pathname.startsWith(`${l}/`) && !pathname.slice(l.length + 1).includes("/"))) ?? pathname;
 }
 

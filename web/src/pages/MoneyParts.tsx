@@ -110,13 +110,13 @@ function DayLine({ totals, usual, hour, weekday }: { totals: number[]; usual: nu
 }
 
 /** A period's money in and out as bars, one pair per day (or hour); pressing a bar shows its figures. Up to 14 bars can be pressed; more are drawn, with the figures in the table under them. */
-export function MoneyBars({ buckets, unit, caption }: { buckets: MoneyBucket[]; unit: string; caption: string }) {
+export function MoneyBars({ buckets, unit, caption, height = 112 }: { buckets: MoneyBucket[]; unit: string; caption: string; /** The tallest bar, in px. */ height?: number }) {
   const [picked, setPicked] = useState(() => openBucket(buckets));
   if (buckets.length === 0) return null;
   const max = Math.max(1, ...buckets.map((b) => Math.max(b.in_settled_kobo, b.out_settled_kobo)));
   const pressable = buckets.length <= 14;
   const at = buckets[picked] ?? buckets[buckets.length - 1];
-  const h = (k: number) => `${Math.max(k > 0 ? 3 : 0, Math.round((112 * k) / max))}px`;
+  const h = (k: number) => `${Math.max(k > 0 ? 3 : 0, Math.round((height * k) / max))}px`;
   const bars = (b: MoneyBucket): ReactNode => (
     <>
       <span className="bar in" style={{ height: h(b.in_settled_kobo) }} />

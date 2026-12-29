@@ -174,6 +174,9 @@ const OWNER_FILES = [
   "pages/You.tsx",
   // Money on You (personal-money.md phase 4): the Wallet page, both kinds.
   "pages/Wallet.tsx",
+  // Cut out of it, and out of Invoices, for the desktop (web-desktop-redesign.md, phase 3).
+  "pages/Movements.tsx",
+  "pages/InvoicePreview.tsx",
   "lib/youMoney.ts",
   // Pay from my wallet (personal-money.md phase 5).
   "pages/WalletPay.tsx",

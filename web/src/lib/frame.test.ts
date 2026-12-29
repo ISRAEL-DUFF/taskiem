@@ -22,14 +22,19 @@ describe("what New offers", () => {
 
 describe("the key a page is kept by", () => {
   it("is its address, so another one starts afresh", () => {
-    expect(pageKey("/invoices/1", true)).toBe("/invoices/1");
+    expect(pageKey("/workflows/1", true)).toBe("/workflows/1");
     expect(pageKey("/money/transactions/1", false)).toBe("/money/transactions/1");
   });
   it("is the list's while one of its rows is open beside it", () => {
     expect(pageKey("/money/transactions", true)).toBe("/money/transactions");
     expect(pageKey("/money/transactions/1", true)).toBe("/money/transactions");
+    expect(pageKey("/invoices/INV-0002", true)).toBe("/invoices");
+    expect(pageKey("/payments/p1", true)).toBe("/payments");
     expect(pageKey("/money/transactions/1/more", true)).toBe("/money/transactions/1/more");
     expect(pageKey("/money/transactionsx", true)).toBe("/money/transactionsx");
+  });
+  it("is its own on a page under a list that is not one of its rows", () => {
+    for (const p of ["/invoices/new", "/invoices/match", "/invoices/settings", "/payments/several", "/invoices/INV-0002/edit"]) expect(pageKey(p, true)).toBe(p);
   });
 });
 
