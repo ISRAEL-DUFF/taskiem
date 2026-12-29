@@ -8,7 +8,7 @@ CREATE TABLE tenant_closings (
   reason        text NOT NULL CHECK (length(reason) BETWEEN 1 AND 500),
   closed_by     text NOT NULL,
   closed_at     timestamptz NOT NULL DEFAULT now(),
-  was_suspended boolean NOT NULL,       -- reopened, it stays suspended
+  was_suspended_by text CHECK (was_suspended_by IN ('partner', 'operator')), -- reopened, it stays suspended, by whom it was
   remove_at     timestamptz NOT NULL,
   reminded_at   timestamptz,
   try_at        timestamptz NOT NULL,   -- when the job looks at it next
@@ -98,10 +98,10 @@ $$;
 -- Records the closing. The caller suspends the business in this transaction.
 CREATE FUNCTION taskiem_ops_closing_open(p_tenant uuid, p_reason text, p_by text, p_wait interval)
 RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE v_status text; v_id uuid;
+DECLARE v_status text; v_held text; v_id uuid;
 BEGIN
   PERFORM taskiem_platform_check();
-  SELECT t.status INTO v_status FROM tenants t WHERE t.id = p_tenant AND t.kind <> 'personal' AND t.status <> 'deleted';
+  SELECT t.status, CASE WHEN t.status = 'suspended' THEN COALESCE(t.suspended_by, 'operator') END INTO v_status, v_held FROM tenants t WHERE t.id = p_tenant AND t.kind <> 'personal' AND t.status <> 'deleted';
   IF v_status IS NULL THEN
     RAISE EXCEPTION 'no such organisation' USING ERRCODE = 'P0002';
   ELSIF EXISTS (SELECT 1 FROM tenants x WHERE x.parent_id = p_tenant AND x.status <> 'deleted') THEN
@@ -109,14 +109,15 @@ BEGIN
   ELSIF EXISTS (SELECT 1 FROM memberships m WHERE m.tenant_id = p_tenant AND taskiem_person_lawful(m.user_id)) THEN
     RAISE EXCEPTION 'a legal demand about someone in it is open: its data stays until that is answered' USING ERRCODE = '55000';
   END IF;
-  INSERT INTO tenant_closings (tenant_id, reason, closed_by, was_suspended, remove_at, try_at)
-    VALUES (p_tenant, p_reason, p_by, v_status = 'suspended', now() + p_wait, now() + p_wait - interval '7 days') RETURNING id INTO v_id;
+  INSERT INTO tenant_closings (tenant_id, reason, closed_by, was_suspended_by, remove_at, try_at)
+    VALUES (p_tenant, p_reason, p_by, v_held, now() + p_wait, now() + p_wait - interval '7 days') RETURNING id INTO v_id;
   RETURN v_id;
 END $$;
 
--- Opens it again, and says whether it was suspended before. Null: no closing stands.
+-- Opens it again, and says who had suspended it before, or nobody (empty).
+-- Null: no closing stands.
 CREATE FUNCTION taskiem_ops_closing_reopen(p_tenant uuid, p_why text, p_by text)
-RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 DECLARE c tenant_closings;
 BEGIN
   PERFORM taskiem_platform_check();
@@ -125,7 +126,7 @@ BEGIN
     RAISE EXCEPTION 'its data has been removed: it cannot be opened again' USING ERRCODE = '55000';
   END IF;
   UPDATE tenant_closings SET reopened_at = now(), reopened_by = p_by, reopened_why = p_why WHERE id = c.id;
-  RETURN c.was_suspended;
+  RETURN CASE WHEN c.id IS NOT NULL THEN COALESCE(c.was_suspended_by, '') END;
 END $$;
 
 -- A business's, the newest first; or, with null, all that stand and are not done.

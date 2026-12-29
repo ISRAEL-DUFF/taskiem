@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/israel-duff/taskiem/engine/billing"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/runtime"
@@ -95,7 +96,16 @@ func businessRequest(title, action string) opsRequestKind {
 			if err != nil {
 				return "", "", nil, err
 			}
-			if (action == "suspend") == (t.Status == "suspended") || t.Status != "active" && t.Status != "suspended" {
+			same := (action == "suspend") == (t.Status == "suspended")
+			if same && action == "suspend" {
+				// One its partner suspended may be taken over (opsSuspendTx).
+				if err := db.InTenantTx(r.Context(), s.Store.Pool, []uuid.UUID{id}, func(tx pgx.Tx) error {
+					return tx.QueryRow(r.Context(), `SELECT suspended_by IS NOT DISTINCT FROM 'operator' FROM tenants WHERE id = $1`, id).Scan(&same)
+				}); err != nil {
+					return "", "", nil, err
+				}
+			}
+			if same || t.Status != "active" && t.Status != "suspended" {
 				return "", "", nil, fmt.Errorf("%w: the organisation is %s", errConflict, t.Status)
 			}
 			return id.String(), t.Name, nil, nil

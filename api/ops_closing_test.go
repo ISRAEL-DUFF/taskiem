@@ -135,6 +135,43 @@ func TestOpsCloseABusiness(t *testing.T) {
 		t.Fatalf("opened again: %s", stands(id))
 	}
 
+	// One its partner had suspended goes back to its partner's hands.
+	held := func() string {
+		t.Helper()
+		var by string
+		if err := w.env.DB.Admin.QueryRow(t.Context(), `SELECT COALESCE(suspended_by, 'nobody') FROM tenants WHERE id = $1`, id).Scan(&by); err != nil {
+			t.Fatal(err)
+		}
+		return by
+	}
+	w.exec(t, `UPDATE tenants SET status = 'suspended', suspended_by = 'partner' WHERE id = $1`, id)
+	q = w.sup.askTo(w.sk, 201, "business.close", id, "They stopped trading", nil)
+	w.boss.decide(w.bk, 200, q, "approve", "")
+	if held() != "operator" {
+		t.Errorf("closed, held by %s", held())
+	}
+	q = w.sup.askTo(w.sk, 201, "business.reopen", id, "They changed their mind", nil)
+	w.boss.decide(w.bk, 200, q, "approve", "")
+	if stands(id) != "suspended" || held() != "partner" {
+		t.Errorf("opened again: %s by %s", stands(id), held())
+	}
+	// That one can be asked to be suspended by us, once.
+	q = w.sup.askTo(w.sk, 201, "business.suspend", id, "It sells fakes", nil)
+	w.mod.decide(w.mk, 200, q, "approve", "")
+	if held() != "operator" {
+		t.Errorf("suspended by us, held by %s", held())
+	}
+	w.sup.askTo(w.sk, 409, "business.suspend", id, "Again", nil)
+	q = w.sup.askTo(w.sk, 201, "business.close", id, "They stopped trading", nil)
+	w.boss.decide(w.bk, 200, q, "approve", "")
+	q = w.sup.askTo(w.sk, 201, "business.reopen", id, "They changed their mind", nil)
+	w.boss.decide(w.bk, 200, q, "approve", "")
+	if stands(id) != "suspended" || held() != "operator" {
+		t.Errorf("suspended by us and opened again: %s by %s", stands(id), held())
+	}
+	q = w.sup.askTo(w.sk, 201, "business.resume", id, "It does not", nil)
+	w.mod.decide(w.mk, 200, q, "approve", "")
+
 	// Closed again: a week before, its owner hears once more.
 	q = w.sup.askTo(w.sk, 201, "business.close", id, "They stopped trading", nil)
 	w.boss.decide(w.bk, 200, q, "approve", "")

@@ -261,19 +261,22 @@ var opsReopenBusiness = opsRequestKind{title: "Open a closed business again", as
 		if err != nil {
 			return nil, err
 		}
-		var was *bool
+		var was *string // who had suspended it
 		if err := tx.QueryRow(ctx, `SELECT taskiem_ops_closing_reopen($1, $2, $3)`, id, q.Reason, actor).Scan(&was); err != nil {
 			return nil, asRefusal(err)
 		}
 		if was == nil {
 			return nil, refuse("the business is not closed")
 		}
-		detail := map[string]any{"reason": q.Reason, "asked_by": q.AskedBy, "request": q.ID, "still_suspended": *was}
-		if !*was {
+		detail := map[string]any{"reason": q.Reason, "asked_by": q.AskedBy, "request": q.ID, "still_suspended": *was != ""}
+		if *was == "" {
 			if err := opsSuspendTx(r, tx, widen, id, "resume", detail); err != nil {
 				return nil, err
 			}
 		} else if err := widen(id); err != nil {
+			return nil, err
+		} else if _, err := tx.Exec(ctx, `UPDATE tenants SET suspended_by = $2 WHERE id = $1`, id, *was); err != nil {
+			// Its partner's again, if it was: closing it made it ours.
 			return nil, err
 		}
 		if err := tenantAudit(r, tx, id, actor, "tenant.reopen", id.String(), detail); err != nil {
@@ -283,7 +286,7 @@ var opsReopenBusiness = opsRequestKind{title: "Open a closed business again", as
 			return nil, err
 		}
 		return func(map[string]any) {
-			if *was {
+			if *was != "" {
 				return
 			}
 			s.background(ctx, "a business opened again", func(ctx context.Context) {

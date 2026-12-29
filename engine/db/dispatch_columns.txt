@@ -2458,7 +2458,7 @@ tenant_closings.reopened_why
 tenant_closings.started_at
 tenant_closings.tenant_id
 tenant_closings.try_at
-tenant_closings.was_suspended
+tenant_closings.was_suspended_by
 # Who reviews what, and notes on it (02220): staff only.
 staff_notes.review_kind
 staff_notes.review_id
