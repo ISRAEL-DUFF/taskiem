@@ -109,12 +109,13 @@ func (s *Server) openConnectLink(ctx context.Context, tok string) (*connectLink,
 	}
 	l := &connectLink{Hash: hash, Tenant: *tenant}
 	var business string
+	var locked bool
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{*tenant}, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT l.user_id, l.connector, l.environment, l.channel, l.address, l.workflow_id, l.oauth_name, l.expires_at, l.spent_at, t.name
+		return tx.QueryRow(ctx, `SELECT l.user_id, l.connector, l.environment, l.channel, l.address, l.workflow_id, l.oauth_name, l.expires_at, l.spent_at, t.name, taskiem_account_locked(l.user_id)
 			FROM connect_links l JOIN tenants t ON t.id = l.tenant_id WHERE l.token_hash = $1`, hash).
-			Scan(&l.User, &l.Connector, &l.Environment, &l.Channel, &l.Address, &l.Workflow, &l.OAuthName, &l.Expires, &l.Spent, &business)
+			Scan(&l.User, &l.Connector, &l.Environment, &l.Channel, &l.Address, &l.Workflow, &l.OAuthName, &l.Expires, &l.Spent, &business, &locked)
 	})
-	if errors.Is(err, pgx.ErrNoRows) || err == nil && (l.Spent != nil || !time.Now().Before(l.Expires)) {
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && (l.Spent != nil || locked || !time.Now().Before(l.Expires)) {
 		return nil, nil, nil, "", errConnectLinkGone
 	}
 	if err != nil {
