@@ -125,7 +125,7 @@ class SettingsNote extends StatelessWidget {
 }
 
 /// Account.tsx's words for a failure.
-String _say(Object e) => e is ApiError ? e.message : (e is Offline ? 'You’re offline. Try again when you’re back online.' : 'Something went wrong. Try again.');
+String _say(Object e) => e is ApiError ? e.words : (e is Offline ? 'You’re offline. Try again when you’re back online.' : 'Something went wrong. Try again.');
 
 String _fmt(DateTime d) {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

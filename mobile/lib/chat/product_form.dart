@@ -431,7 +431,7 @@ Future<void> sendPhoto(Transport t, String row, PhotoPick p, {required bool add,
   }
 }
 
-String _why(Object e) => e is ApiError ? e.message : (e is Offline ? 'You’re offline.' : 'It did not go.');
+String _why(Object e) => e is ApiError ? e.words : (e is Offline ? 'You’re offline.' : 'It did not go.');
 
 /// ProductPhotos.tsx sendAll: one after another; those that did not go,
 /// each with why.

@@ -560,7 +560,7 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
             if (mounted) setState(() => _h = r as Map<String, dynamic>?);
           },
           onError: (Object e) {
-            if (mounted) setState(() => _loadError = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+            if (mounted) setState(() => _loadError = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
           },
         );
   }

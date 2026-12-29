@@ -19,7 +19,7 @@ import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart' show tkLookOpenPine;
 import 'words.dart' show naira;
 
-String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
+String _why(Object e) => e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.';
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 

@@ -581,7 +581,7 @@ class _ExploreState extends State<_Explore> {
     super.dispose();
   }
 
-  String _say(Object e) => e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.';
+  String _say(Object e) => e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.';
 
   /// The words last searched for: the box also tells of the cursor moving.
   String _was = '';

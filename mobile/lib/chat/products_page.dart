@@ -350,7 +350,7 @@ class _ProductsPageState extends State<_ProductsPageOpen> {
       unawaited(_photos(all));
       _askOnce(all);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Your products show when you’re back online.');
+      if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. Your products show when you’re back online.');
     }
   }
 

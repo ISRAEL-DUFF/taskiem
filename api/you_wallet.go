@@ -119,6 +119,9 @@ type youWalletView struct {
 	// Finish: the wallet is open but the bank has not given it its account
 	// number yet; POST /v1/me/wallet (with no body) asks for it again.
 	Finish bool `json:"finish"`
+	// FeeAllowanceKobo is the room a withdrawal of all it holds leaves for
+	// the bank's fee, which comes on top.
+	FeeAllowanceKobo int64 `json:"fee_allowance_kobo"`
 }
 
 // youWallet is an open wallet.
@@ -191,7 +194,7 @@ func (s *Server) getYouWallet(w http.ResponseWriter, r *http.Request) {
 // youWalletOf is the person's wallet view: what opening asks, or the
 // wallet with its balance now.
 func (s *Server) youWalletOf(ctx context.Context, person uuid.UUID) (youWalletView, error) {
-	out := youWalletView{Available: s.receiveMode() != "", Asks: []string{"email", "bvn"}, Why: youWalletWhy}
+	out := youWalletView{Available: s.receiveMode() != "", Asks: []string{"email", "bvn"}, Why: youWalletWhy, FeeAllowanceKobo: s.payoutFeeKobo()}
 	var bank *payoutAccount
 	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
 		var err error

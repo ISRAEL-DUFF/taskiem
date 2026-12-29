@@ -469,7 +469,7 @@ class _SizesEditorState extends State<SizesEditor> {
         if (mounted) setState(() => _all = x);
       },
       onError: (Object e) {
-        if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+        if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
       },
     );
   }
@@ -999,7 +999,7 @@ class _GridStockInState extends State<GridStockIn> {
         if (mounted) setState(() => _all = x);
       },
       onError: (Object e) {
-        if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+        if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
       },
     );
   }

@@ -76570,6 +76570,9 @@ components:
         finish:
           type: boolean
           description: The wallet is open but the bank has not given it its account number yet; POST /v1/me/wallet, with no body, asks again (the email and BVN are not asked again).
+        fee_allowance_kobo:
+          type: integer
+          description: The room a withdrawal of all it holds leaves for the bank's fee, which comes on top.
     YouBankAccount:
       type: object
       additionalProperties: false

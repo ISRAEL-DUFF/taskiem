@@ -71,6 +71,7 @@ export function MoneyTransactions() {
   // On You (personal-money.md §7): the person's own wallet, without the
   // business's filters (which account, matched).
   const you = youMoneyOn();
+  const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const f = txFilter(params);
   const problem = txProblem(f);
@@ -168,7 +169,7 @@ export function MoneyTransactions() {
       <div className="filters" role="search" aria-label="Filter transactions">
         <label className="search" htmlFor={searchId}>
           <span className="sr-only">Search</span>
-          <input id={searchId} type="search" placeholder="Who, reference or amount" value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
+          <input id={searchId} type="search" placeholder={you || can("pii.reveal") ? "Who, reference or amount" : "Description, reference or amount"} value={typed} maxLength={100} onChange={(e) => setTyped(e.target.value)} />
         </label>
         <label>
           <span className="sr-only">In or out</span>

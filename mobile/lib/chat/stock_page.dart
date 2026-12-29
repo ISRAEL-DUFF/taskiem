@@ -209,7 +209,7 @@ class _StockPageState extends State<_StockPageOpen> {
     _reload();
   }
 
-  String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
+  String _why(Object e) => e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.';
 
   /// Each pull: the orders card is read again too.
   int _round = 0;
@@ -1476,7 +1476,7 @@ class _CountsCardState extends State<_CountsCard> {
     _loadLimit();
   }
 
-  String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
+  String _why(Object e) => e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.';
 
   /// The month's figures and the latest counts, each read on its own: one
   /// failing leaves the other shown (the web's two loads).
@@ -1697,7 +1697,7 @@ class _CountFormState extends State<_CountForm> with TkSending {
         error = null;
       });
     } on Object catch (e) {
-      if (mounted) setState(() => error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+      if (mounted) setState(() => error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
     } finally {
       if (mounted) setState(() => _naming = null);
     }

@@ -563,7 +563,7 @@ class PayConfirm extends ChangeNotifier {
     }
     if (revote || p.status == 'prepared') {
       errorTitle = 'Not paid';
-      error = e is ApiError ? e.message : 'It has not gone. Pay again here: it is never sent twice.';
+      error = e is ApiError ? e.words : 'It has not gone. Pay again here: it is never sent twice.';
     }
     return null;
   }

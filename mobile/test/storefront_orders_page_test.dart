@@ -132,7 +132,7 @@ void main() {
               'revealed': q.contains('reveal'),
               'needs': ?needs,
               'payments': [
-                {'id': 'P1', 'entry_id': 'E1', 'amount_kobo': 650000, 'how': 'suggested', 'by': 'Ada', 'reasons': ['Same amount'], 'undoable': true, 'created_at': '2026-11-12T10:00:00Z'},
+                {'id': 'P1', 'entry_id': 'E1', 'amount_kobo': 650000, 'how': 'suggested', 'by': 'u-ada', 'by_name': 'Ada', 'reasons': ['Same amount'], 'undoable': true, 'created_at': '2026-11-12T10:00:00Z'},
               ],
             }),
             '/v1/storefront/orders/OR-5K2Q/deliveries' => ok({'deliveries': deliveries, 'not_ready': ''}),

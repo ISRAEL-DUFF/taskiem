@@ -45,7 +45,8 @@ import 'groups.dart' show askSure, pickOneOf;
 import 'invoice_match.dart' show InvoiceMatchPage, channelWords;
 import 'invoices_page.dart' show openInvoice;
 import 'money_in.dart' show WhatItWasSection, offerStopRule, showExplainSheet, undoExplanation;
-import 'money_page.dart' show MoneyEntriesPage, Period, lagosDate, periodFor, periodProblem, periodWords;
+import 'treat_line.dart' show LabelPickSheet, TreatChoices;
+import 'money_page.dart' show MoneyEntriesPage, MoneyStatementsPage, Period, lagosDate, periodFor, periodProblem, periodWords;
 import 'money_sheets.dart' show dateLabel;
 import 'storefront_orders_page.dart' show openStorefrontOrder;
 import 'words.dart' show CardTone, listTime, naira;
@@ -229,7 +230,6 @@ String kindWords(String kind) => _kindWords[kind] ?? kind.replaceAll('_', ' ');
 /// Where it moved, in words; "Taskiem wallet" for Taskiem's own.
 String whereWords(String? channel) {
   if (channel == null || channel.isEmpty) return '';
-  if (channel == 'iswallet/taskiem') return 'Taskiem wallet';
   return channelWords(channel);
 }
 
@@ -613,7 +613,7 @@ class _TransactionsState extends State<_Transactions> {
         title: 'Transactions',
         titleSize: 30,
         backLabel: _page.backLabel,
-        description: 'Every payment in and out of the business, newest first. Search by name, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
+        description: 'Every payment in and out of the business, newest first. Search by ${_page.auth.can('pii.reveal') || _page.auth.isYou ? 'name' : 'description'}, reference or amount; Filters narrows it by date, money in or out, status and account; Export shares exactly what is shown.',
         action: problem == null
             ? TkHeadButton(icon: 'b-download', label: 'Export these transactions', onTap: () => showTxExport(context, _page.auth, _f, now: now))
             : null,
@@ -621,7 +621,8 @@ class _TransactionsState extends State<_Transactions> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TkSearchBox(controller: _q, hint: 'Name, reference or amount', label: 'Search transactions', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
+            // Who paid is searched for those who may see it.
+            TkSearchBox(controller: _q, hint: _page.auth.can('pii.reveal') || _page.auth.isYou ? 'Name, reference or amount' : 'Description, reference or amount', label: 'Search transactions', margin: const EdgeInsets.fromLTRB(20, 4, 20, 4)),
             // As a bank app's list: all, money in, money out, a press away,
             // the rest behind Filter, over one line.
             DecoratedBox(
@@ -1092,6 +1093,52 @@ class _TransactionState extends State<_Transaction> {
     await _load();
   }
 
+  /// A bank line said to be this money, or money of its own, wrongly.
+  Future<void> _askAgain() async {
+    final yes = await askSure(
+      context,
+      title: 'Ask again about the bank line?',
+      body: 'The line of your statement waits again on Upload a statement, to be marked Same money or Different money. It is counted once you have marked it.',
+      ok: 'Ask me again',
+      icon: 'undo',
+      cancel: 'Leave it',
+    );
+    if (!yes || !mounted) return;
+    try {
+      await _page.auth.transport.send('POST', '/v1/money/entries/${Uri.encodeComponent(_page.id)}/ask-again', body: const {});
+      if (mounted) _push(context, MoneyStatementsPage(auth: _page.auth));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
+
+  /// An expense's label, given or changed after it was written down.
+  Future<void> _label(GetMoneyEntryResponseEntry d) async {
+    final c = TreatChoices(_page.auth);
+    await c.load();
+    if (!mounted) return;
+    final had = d.category ?? '';
+    final l = await showTkOpenSheet<({String? id, String name})>(
+      context,
+      (_) => LabelPickSheet(
+        choices: c,
+        item: (d.description ?? '').isEmpty ? 'What it was for' : d.description!,
+        now: c.labels?.where((x) => x.name.toLowerCase() == had.toLowerCase()).firstOrNull?.id,
+        make: false,
+        none: false,
+      ),
+    );
+    if (l == null || l.name.isEmpty || l.name == had || !mounted) return;
+    try {
+      final r = await _page.auth.transport.send('PUT', '/v1/money/entries/${Uri.encodeComponent(_page.id)}/label', body: {'label': l.name});
+      if (mounted) showTkToast(context, 'Now under ${r is Map && r['label'] is String ? r['label'] : l.name}');
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    await _load();
+  }
+
   /// What was taken out here, to write again, put right.
   GetMoneyEntryResponseEntry? _again;
 
@@ -1302,6 +1349,10 @@ class _TransactionState extends State<_Transaction> {
             ],
           ),
         if (d != null && _again != null) tkOnLine(TkSoftCta(label: 'Write it again, put right', icon: 'b-plus', onTap: () => _writeAgain(_again!))),
+        if (d != null && a?.canLabel == true && manage && !_page.auth.isYou)
+          Center(child: TkTextButton(label: (d.category ?? '').isEmpty ? 'Give it a label' : 'Change its label', onTap: () => _label(d))),
+        if (d != null && a?.askAgain == true && manage && !_page.auth.isYou)
+          Center(child: TkTextButton(label: 'Bank line matched wrongly? Ask me again', onTap: _askAgain)),
         if (d != null && a?.removable == true && manage && !_page.auth.isYou)
           Center(child: TkTextButton(label: 'Added by mistake? Take it out', onTap: () => _takeOut(d))),
         // What it was, said of money not for an invoice, with Undo; What it

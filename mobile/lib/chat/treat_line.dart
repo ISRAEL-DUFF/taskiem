@@ -269,8 +269,10 @@ class TreatChoices extends ChangeNotifier {
       () async {
         try {
           final r = await auth.api.listSpendLabels(item: item.trim());
+          // The most used label is offered, never filled in, when it does
+          // not go with the thing.
           final f = r.suggestions.firstOrNull;
-          if (f == null || _gone) return;
+          if (f == null || f.fits == false || _gone) return;
           _suggested[k] = (id: f.labelId, name: f.name);
           notifyListeners();
         } on Object {
@@ -784,10 +786,17 @@ class _TreatQuestionState extends State<TreatQuestion> {
 /// use, then Taskiem's suggestions for the item; or none. Pops with the
 /// label (no id for a suggestion not made yet), or an empty name for none.
 class LabelPickSheet extends StatefulWidget {
-  const LabelPickSheet({super.key, required this.choices, required this.item, this.now});
+  const LabelPickSheet({super.key, required this.choices, required this.item, this.now, this.make = true, this.none = true});
   final TreatChoices choices;
   final String item;
   final String? now;
+
+  /// A label typed or suggested is made as it is picked; false answers its
+  /// name only (what is saved with it makes it).
+  final bool make;
+
+  /// No label is offered too.
+  final bool none;
 
   @override
   State<LabelPickSheet> createState() => _LabelPickSheetState();
@@ -795,7 +804,7 @@ class LabelPickSheet extends StatefulWidget {
 
 class _LabelPickSheetState extends State<LabelPickSheet> {
   final _q = TextEditingController();
-  List<({String? id, String name})> _suggested = const [];
+  List<({String? id, String name, bool fits})> _suggested = const [];
   bool _busy = false;
   String? _error;
 
@@ -815,7 +824,7 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
   Future<void> _suggest() async {
     try {
       final r = await widget.choices.auth.api.listSpendLabels(item: widget.item);
-      if (mounted) setState(() => _suggested = [for (final s in r.suggestions) (id: s.labelId, name: s.name)]);
+      if (mounted) setState(() => _suggested = [for (final s in r.suggestions) (id: s.labelId, name: s.name, fits: s.fits != false)]);
     } on Object {
       // Suggestions are a help; the labels are there without them.
     }
@@ -823,7 +832,7 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
 
   /// A label typed or suggested and not made yet is made now.
   Future<void> _take(String? id, String name) async {
-    if ((id ?? '').isNotEmpty || name.isEmpty) {
+    if ((id ?? '').isNotEmpty || name.isEmpty || !widget.make) {
       Navigator.of(context).pop((id: id, name: name));
       return;
     }
@@ -864,7 +873,7 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
     final suggested = _suggested.where((s) => s.id == null && !have.contains(s.name.toLowerCase()) && choiceMatches(s.name, typed)).toList();
     final ownSuggested = {
       for (final s in _suggested)
-        if (s.id != null) s.id,
+        if (s.id != null && s.fits) s.id,
     };
     final exact = have.contains(typed.toLowerCase());
     final open = TkOpen.on(context);
@@ -899,7 +908,7 @@ class _LabelPickSheetState extends State<LabelPickSheet> {
               ),
             if (suggested.isNotEmpty) TkSection(title: 'Suggested', children: [for (final s in suggested) _row(null, s.name, 'A new label')]),
             if (open) const TkOpenLine() else const SizedBox(height: 12),
-            TkPanel(
+            if (widget.none) TkPanel(
               children: [_row(null, 'No label', 'Its spending shows as Not labelled', icon: 'b-x', onTap: () => Navigator.of(context).pop((id: null, name: '')))],
             ),
             const SizedBox(height: 8),

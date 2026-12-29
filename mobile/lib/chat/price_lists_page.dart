@@ -92,7 +92,7 @@ class _PriceListsPageState extends State<_PriceListsPageOpen> with Polling {
     super.dispose();
   }
 
-  String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
+  String _why(Object e) => e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.';
 
   Future<void> _load() async {
     try {
@@ -362,7 +362,7 @@ class _ListItemsState extends State<_ListItems> with TkSending {
               setState(
                 () => error = e is ApiError && e.status == 409
                     ? 'Keep your stock on Taskiem first: its items are what a price list sells.'
-                    : (e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.'),
+                    : (e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.'),
               );
             }
           },
@@ -622,7 +622,7 @@ class _LinkPricesState extends State<_LinkPrices> with TkSending {
             });
           },
           onError: (Object e) {
-            if (mounted) setState(() => error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+            if (mounted) setState(() => error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
           },
         );
   }
@@ -712,7 +712,7 @@ class _OffersState extends State<_Offers> {
         _pct.text = _saved = (_int(r['max_discount_pct']) ?? 0) > 0 ? '${r['max_discount_pct']}' : '';
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.');
+      if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.');
     }
   }
 
@@ -784,7 +784,7 @@ class _OffersState extends State<_Offers> {
                         if (sheet.mounted) Navigator.of(sheet).pop();
                         await _load();
                       } on Object catch (e) {
-                        if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+                        if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
                       }
                       if (mounted) setState(() => _busy = false);
                     },

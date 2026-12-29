@@ -89,12 +89,7 @@ http.Response? thingsAnswers(http.Request req) {
   final p = req.url.path;
   if (req.method == 'GET') {
     if (p == '/v1/things') return _ok(thingsAnswer(req.url.queryParameters['all'] == 'true', order: req.url.queryParameters['order']));
-    if (p.startsWith('/v1/things/')) {
-      final t = things.where((t) => t['id'] == p.split('/').last).firstOrNull;
-      return t == null ? _ok({'error': 'not found'}, 404) : _ok({'thing': t});
-    }
-    if (p == '/v1/money/spending') return _ok(spending);
-    if (p == '/v1/stock/suppliers') {
+    if (p == '/v1/things/suppliers') {
       return _ok({
         'suppliers': [
           {'id': 'sup-singer', 'name': 'Singer Ltd'},
@@ -102,6 +97,11 @@ http.Response? thingsAnswers(http.Request req) {
         ],
       });
     }
+    if (p.startsWith('/v1/things/')) {
+      final t = things.where((t) => t['id'] == p.split('/').last).firstOrNull;
+      return t == null ? _ok({'error': 'not found'}, 404) : _ok({'thing': t});
+    }
+    if (p == '/v1/money/spending') return _ok(spending);
   }
   return null;
 }

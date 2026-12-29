@@ -13,12 +13,11 @@ import 'package:flutter/material.dart' show showDatePicker;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show AddThingRequest, PatchThingRequest, Thing;
-import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/forms.dart' show TkMoneyField, nairaKobo;
+import '../kit/forms.dart' show TkMoneyField, errorWords, nairaKobo, nairaText;
 import '../kit/icon.dart' show TkIcon;
-import '../kit/kit.dart' show TkErrorBox;
+import '../kit/kit.dart' show TkErrorBox, TkTextButton;
 import '../kit/list.dart' show TkEmpty, TkLoading, TkSearchBox;
 import '../kit/look.dart' show TkCallout, TkSquare;
 import '../kit/mobile.dart' show TkChips, TkFormGroup, TkFormSheet, TkHeadButton, TkListRow, TkPanel, TkRoundTick, TkRoute, TkSection;
@@ -33,14 +32,13 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'book_sheet.dart' show lagosDay;
-import 'groups.dart' show pickAction, pickOneOf;
+import 'groups.dart' show askSure, pickAction, pickOneOf;
 import 'money_sheets.dart' show dateLabel;
 import 'purchases_page.dart' show openPurchase;
+import 'transactions_page.dart' show MoneyTransactionPage;
 import 'tools.dart' show tileLetters;
 import 'treat_line.dart' show LabelPickSheet, Treat, TreatChoices;
 import 'words.dart' show CardTone, naira;
-
-String _why(Object e) => e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.';
 
 /// A status in words: Have, Sold, Broken, Given away, Gone.
 String thingStatus(String s) => switch (s) {
@@ -160,7 +158,7 @@ class _ThingsPageState extends State<_ThingsPageOpen> {
         _error = null;
       });
     } on Object catch (e) {
-      if (mounted && asked == _asked) setState(() => _error = _why(e));
+      if (mounted && asked == _asked) setState(() => _error = errorWords(e));
     }
   }
 
@@ -338,7 +336,7 @@ class _ThingPageState extends State<_ThingPageOpen> {
     } on Object catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        showTkToast(context, _why(e), error: true);
+        showTkToast(context, errorWords(e), error: true);
       }
       return false;
     }
@@ -396,6 +394,56 @@ class _ThingPageState extends State<_ThingPageOpen> {
     await _patch(body(v), v.isEmpty ? '$title cleared' : '$title saved');
   }
 
+  Future<void> _name() async {
+    final v = await showTkOpenSheet<String>(context, (_) => _TextSheet(title: 'What is it?', crumb: _t.name, now: _t.name, max: 200, clears: false));
+    if (v == null || v.isEmpty || !mounted || v == _t.name) return;
+    await _patch(PatchThingRequest(name: v), 'Name saved');
+  }
+
+  Future<void> _cost() async {
+    final k = await showTkOpenSheet<int>(context, (_) => _CostSheet(crumb: _t.name, now: _t.costKobo));
+    if (k == null || !mounted || k == (_t.costKobo ?? 0)) return;
+    await _patch(PatchThingRequest(costKobo: k), k == 0 ? 'What it cost is not known' : 'What it cost saved');
+  }
+
+  /// The day it came, not after today.
+  Future<void> _came() async {
+    final now = DateTime.now();
+    final had = DateTime.tryParse(lagosDay((_t.receivedAt ?? _t.createdAt).toUtc().toIso8601String())) ?? now;
+    final d = await showDatePicker(context: context, initialDate: had.isAfter(now) ? now : had, firstDate: DateTime(now.year - 20), lastDate: now);
+    if (d == null || !mounted || _ymd(d) == _ymd(had)) return;
+    await _patch(PatchThingRequest(receivedAt: DateTime.utc(d.year, d.month, d.day, 11)), 'The day it came saved');
+  }
+
+  /// things.ts thingRemovable: added by hand, and never sold for money.
+  bool get _removable => (_t.purchaseOrderId ?? '').isEmpty && (_t.purchaseLineId ?? '').isEmpty && (_t.saleEntryId ?? '').isEmpty;
+
+  /// Added by mistake: gone, its history too.
+  Future<void> _remove() async {
+    if (_busy) return;
+    final yes = await askSure(
+      context,
+      title: 'Take ${_t.name} off?',
+      body: 'It is gone from Things we have, its history too. For one you had and no longer have, choose Sold, Broken, Given away or Gone instead.',
+      ok: 'Take it off',
+      icon: 'b-x',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _page.auth.transport.send('DELETE', '/v1/things/${Uri.encodeComponent(_t.id)}');
+      if (!mounted) return;
+      showTkToast(context, '${_t.name} is off Things we have');
+      Navigator.of(context).pop(true);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showTkToast(context, errorWords(e), error: true);
+      }
+    }
+  }
+
   Future<void> _warranty() async {
     final had = _t.warrantyUntil ?? '';
     if (had.isNotEmpty) {
@@ -431,10 +479,10 @@ class _ThingPageState extends State<_ThingPageOpen> {
   Future<void> _supplier() async {
     List<Map<String, dynamic>> list;
     try {
-      final r = (await _page.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+      final r = (await _page.auth.transport.send('GET', '/v1/things/suppliers') as Map).cast<String, dynamic>();
       list = (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
     } on Object catch (e) {
-      if (mounted) showTkToast(context, _why(e), error: true);
+      if (mounted) showTkToast(context, errorWords(e), error: true);
       return;
     }
     if (!mounted) return;
@@ -562,6 +610,13 @@ class _ThingPageState extends State<_ThingPageOpen> {
               _choice('broken', 'Out of use', edit),
               _choice('given', 'Given to someone', edit),
               _choice('gone', 'Lost, stolen or thrown away', edit),
+              if ((x.saleEntryId ?? '').isNotEmpty && _page.auth.can('invoice.read'))
+                TkListRow(
+                  title: 'See the money in',
+                  sub: 'What it was sold for, on its transaction',
+                  icon: 'b-money-in',
+                  onTap: () => Navigator.of(context).push(TkRoute<void>(pageBuilder: (_, _, _) => MoneyTransactionPage(auth: _page.auth, id: x.saleEntryId!))),
+                ),
               if (_canPrice)
                 TkListRow(
                   title: 'Add what it sold for',
@@ -575,6 +630,20 @@ class _ThingPageState extends State<_ThingPageOpen> {
             title: 'Details',
             inset: 56,
             children: [
+              if (edit) ...[
+                TkListRow(title: 'Name', sub: x.name, subLines: 3, icon: 'b-box', trailing: change(x.name, 'Name', _name)),
+                // What one that came on an order cost is the order's.
+                if (order.isEmpty)
+                  TkListRow(
+                    title: 'What it cost',
+                    sub: x.costKobo == null ? 'Not known' : naira(x.costKobo!),
+                    icon: 'b-cash',
+                    trailing: change(x.costKobo == null ? '' : naira(x.costKobo!), 'What it cost', _cost),
+                  )
+                else
+                  TkListRow(title: 'What it cost', sub: 'It is the order’s: change it there', icon: 'b-cash'),
+                TkListRow(title: 'When it came', sub: thingDay(x), icon: 'b-calendar', trailing: change(thingDay(x), 'When it came', _came)),
+              ],
               TkListRow(
                 title: 'Label',
                 sub: (x.label ?? '').isEmpty ? 'Not labelled' : x.label!,
@@ -626,6 +695,7 @@ class _ThingPageState extends State<_ThingPageOpen> {
                 TkListRow(title: 'Added by hand', sub: dateLabel(lagosDay(x.createdAt.toUtc().toIso8601String())), icon: 'b-hand'),
             ],
           ),
+          if (edit && _removable) Center(child: TkTextButton(label: 'Added by mistake? Take it off', onTap: _busy ? null : _remove)),
         ],
       ),
     );
@@ -636,11 +706,14 @@ String _ymd(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.
 
 /// One of a row's words typed: pops with it (empty to clear).
 class _TextSheet extends StatefulWidget {
-  const _TextSheet({required this.title, required this.crumb, required this.now, required this.max});
+  const _TextSheet({required this.title, required this.crumb, required this.now, required this.max, this.clears = true});
   final String title;
   final String crumb;
   final String now;
   final int max;
+
+  /// Empty clears it (not a name).
+  final bool clears;
 
   @override
   State<_TextSheet> createState() => _TextSheetState();
@@ -669,7 +742,7 @@ class _TextSheetState extends State<_TextSheet> {
       crumb: widget.crumb,
       fit: true,
       action: 'Save',
-      onAction: v == widget.now.trim() || v.length > widget.max ? null : () => Navigator.of(context).pop(v),
+      onAction: v == widget.now.trim() || v.length > widget.max || (v.isEmpty && !widget.clears) ? null : () => Navigator.of(context).pop(v),
       second: 'Cancel',
       secondUnder: true,
       onSecond: () => Navigator.of(context).pop(),
@@ -678,8 +751,62 @@ class _TextSheetState extends State<_TextSheet> {
           children: [
             TkKitField(
               label: widget.title,
-              hint: 'Leave it empty to clear it.',
+              hint: widget.clears ? 'Leave it empty to clear it.' : null,
               child: TkTextBox(controller: _c, max: widget.max, lines: widget.max > 100 ? 3 : 1),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// What a thing cost, typed: pops with it in kobo (0: not known).
+class _CostSheet extends StatefulWidget {
+  const _CostSheet({required this.crumb, this.now});
+  final String crumb;
+  final int? now;
+
+  @override
+  State<_CostSheet> createState() => _CostSheetState();
+}
+
+class _CostSheetState extends State<_CostSheet> {
+  late final _c = TextEditingController(text: widget.now == null ? '' : nairaText(widget.now!));
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final typed = _c.text.trim();
+    final k = typed.isEmpty ? 0 : nairaKobo(typed);
+    return TkFormSheet(
+      title: 'What it cost',
+      crumb: widget.crumb,
+      fit: true,
+      action: 'Save',
+      onAction: k == null || k == (widget.now ?? 0) ? null : () => Navigator.of(context).pop(k),
+      wrong: k == null ? 'The cost is an amount, like 450,000.' : null,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      children: [
+        TkFormGroup(
+          children: [
+            TkKitField(
+              label: 'What it cost',
+              hint: 'Leave it empty when it is not known.',
+              child: TkTextBox(controller: _c, money: true, prefix: '₦', figure: 31),
             ),
           ],
         ),
@@ -838,7 +965,7 @@ class _AddThingSheetState extends State<AddThingSheet> with TkSending {
     _choices.load();
     () async {
       try {
-        final r = (await widget.auth.transport.send('GET', '/v1/stock/suppliers') as Map).cast<String, dynamic>();
+        final r = (await widget.auth.transport.send('GET', '/v1/things/suppliers') as Map).cast<String, dynamic>();
         if (mounted) setState(() => _suppliers = (r['suppliers'] as List? ?? const []).whereType<Map<String, dynamic>>().toList());
       } on Object {
         if (mounted) setState(() => _suppliers = const []);

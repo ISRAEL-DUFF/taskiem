@@ -70,14 +70,20 @@ String kindWords(String kind) => switch (kind) {
   _ => kind.replaceAll('_', ' '),
 };
 
+/// invoices.ts RAIL_NAMES: rails whose names are not just their key.
+const _railNames = {'moniepoint_pos': 'Moniepoint POS', 'opay': 'OPay', 'opay_pos': 'OPay POS', 'palmpay': 'PalmPay', 'iswallet': 'iswallet'};
+
 /// invoices.ts channelWords: "paystack/main" is "Paystack (main)".
 String channelWords(String channel) {
   if (channel == 'upload') return 'Uploaded statement';
   if (channel == 'cash') return 'Cash';
+  if (channel == 'iswallet/taskiem') return 'Taskiem wallet';
+  if (channel == 'taskiem/wallet_to_bank') return 'Taskiem wallet, into your bank account';
   final i = channel.indexOf('/');
   final rail = i < 0 ? channel : channel.substring(0, i);
   final name = i < 0 ? '' : channel.substring(i + 1);
-  final r = rail.isNotEmpty ? rail[0].toUpperCase() + rail.substring(1) : channel;
+  final said = (rail.isEmpty ? channel : rail).replaceAll('_', ' ');
+  final r = _railNames[rail] ?? (said.isEmpty ? said : said[0].toUpperCase() + said.substring(1));
   return name.isNotEmpty ? '$r ($name)' : r;
 }
 

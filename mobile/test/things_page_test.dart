@@ -203,7 +203,7 @@ void main() {
     await open(t, (a) => ThingPage(auth: a, thing: _of('th-3')));
     await t.scrollUntilVisible(find.text('Added by hand'), 200);
     expect(find.text('Added by hand'), findsOneWidget);
-    expect(find.text('2 Sep 2026'), findsOneWidget);
+    expect(find.text('2 Sep 2026'), findsNWidgets(2), reason: 'when it came, and in its history');
     expect(find.textContaining('7d1f3c2a'), findsNothing, reason: 'created_by is an actor id, not a name');
     expect(find.textContaining('By '), findsNothing);
   });

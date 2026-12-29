@@ -12,7 +12,8 @@ import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show AssignMoneyLeakRequest, CloseMoneyLeakRequest, MoneyLeak;
 import '../app/auth.dart';
-import '../kit/forms.dart' show errorWords, nairaKobo;
+import '../api/transport.dart' show ApiError;
+import '../kit/forms.dart' show FormProblem, errorWords, nairaKobo;
 import '../kit/mobile.dart' show TkFormGroup, TkFormSheet, TkRoute;
 import '../kit/modal.dart' show showTkToast;
 import '../kit/open_money.dart' show showTkOpenSheet;
@@ -22,6 +23,7 @@ import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'expense_card.dart' show expenseWhen;
 import 'groups.dart' show pickOneOf;
+import 'money_in.dart' show ExplainDraft, ExplainFields, Reasons, explainRefusal, loadReasons, offeredReasons;
 import 'money_page.dart' show MoneyLeaksPage, leakKindWords, leakStatus, plainSentence;
 import 'stock_page.dart' show feeInput;
 import 'words.dart' show naira;
@@ -35,6 +37,7 @@ class LeakCardData {
     this.title = '',
     required this.amountKobo,
     this.detail = '',
+    this.entryId = '',
     this.status = 'open',
     this.recoveredKobo,
     this.assignedTo,
@@ -50,6 +53,10 @@ class LeakCardData {
   final String title;
   final int amountKobo;
   final String detail;
+
+  /// The money it is about: at Not a leak, what money that came in with no
+  /// invoice was is asked.
+  final String entryId;
   final String status;
   final int? recoveredKobo;
   final String? assignedTo;
@@ -61,7 +68,10 @@ class LeakCardData {
 
   bool get open => status == 'open';
 
-  List<Object?> get _all => [leakId, kind, title, amountKobo, detail, status, recoveredKobo, assignedTo, assignedName, closedAt, closedBy, closedByName, more];
+  /// chatleak.ts asksWhat.
+  bool get asksWhat => kind == 'unmatched' && entryId.isNotEmpty;
+
+  List<Object?> get _all => [leakId, kind, title, amountKobo, detail, entryId, status, recoveredKobo, assignedTo, assignedName, closedAt, closedBy, closedByName, more];
 
   // The same card read again is equal: only a change (the chat read after a
   // close on Money) replaces what the card shows.
@@ -86,6 +96,7 @@ class LeakCardData {
         title: str('title') ?? naira(amount.toInt()),
         amountKobo: amount.toInt(),
         detail: str('detail') ?? '',
+        entryId: str('entry_id') ?? '',
         status: str('status') ?? 'open',
         recoveredKobo: j['recovered_kobo'] is num ? (j['recovered_kobo'] as num).toInt() : null,
         assignedTo: str('assigned_to'),
@@ -108,6 +119,7 @@ class LeakCardData {
     title: title,
     amountKobo: l.amountKobo,
     detail: l.detail,
+    entryId: entryId,
     status: l.status,
     recoveredKobo: l.recoveredKobo,
     assignedTo: l.assignedTo,
@@ -192,11 +204,19 @@ class _LeakChatCardState extends State<LeakChatCard> {
     }
   }
 
-  Future<void> _close(String status, {int? recovered, String? note}) => _run(() async {
-    final j = await widget.auth.api.closeMoneyLeak(
-      id: _now.leakId,
-      body: CloseMoneyLeakRequest(status: status, recoveredKobo: recovered, note: note == null || note.isEmpty ? null : note),
-    );
+  Future<void> _close(String status, {int? recovered, String? note, Map<String, Object>? explain}) => _run(() async {
+    final Object? j;
+    try {
+      j = await widget.auth.transport.send(
+        'POST',
+        '/v1/money/leaks/${Uri.encodeComponent(_now.leakId)}/close',
+        body: {...CloseMoneyLeakRequest(status: status, recoveredKobo: recovered, note: note == null || note.isEmpty ? null : note).toJson(), 'explain': ?explain},
+      );
+    } on ApiError catch (e) {
+      // What the money was is refused in plain words, by its code.
+      if (explain == null) rethrow;
+      throw FormProblem(explainRefusal(e));
+    }
     final l = MoneyLeak.fromJson((j! as Map).cast<String, dynamic>());
     if (!mounted) return;
     setState(() => (_now = _now.from(l), _fresh = true));
@@ -206,6 +226,14 @@ class _LeakChatCardState extends State<LeakChatCard> {
   Future<void> _recovered() async {
     final got = await showTkOpenSheet<({int kobo, String note})>(context, (_) => LeakRecoveredSheet(card: _now));
     if (got != null && mounted) await _close('recovered', recovered: got.kobo, note: got.note);
+  }
+
+  /// Not a leak: money that came in is asked what it was, as Money's leak
+  /// screen asks.
+  Future<void> _notALeak() async {
+    if (!_now.asksWhat) return _close('not_a_leak');
+    final got = await showTkOpenSheet<({Map<String, Object>? explain})>(context, (_) => LeakWhatSheet(auth: widget.auth, card: _now));
+    if (got != null && mounted) await _close('not_a_leak', explain: got.explain);
   }
 
   Future<void> _undo() => _run(() async {
@@ -303,7 +331,7 @@ class _LeakChatCardState extends State<LeakChatCard> {
                 const TkSlipRule(),
                 TkSlipPairs([
                   answer('Recovered', _recovered, quiet: false),
-                  answer('Not a leak', () => _close('not_a_leak')),
+                  answer('Not a leak', _notALeak),
                   answer('Written off', () => _close('written_off')),
                   answer('Assign to', _assign),
                 ], named: c.title),
@@ -383,6 +411,7 @@ class _LeakRecoveredSheetState extends State<LeakRecoveredSheet> {
     final k = nairaKobo(_amount.text);
     if (k == null || k <= 0) return 'How much came back is a number of naira, such as 150 or 150.50.';
     if (_note.text.trim().length > 500) return 'The note is at most 500 characters.';
+    if (k > widget.card.amountKobo) return 'The leak is ${naira(widget.card.amountKobo)}: no more than that came back.';
     return null;
   }
 
@@ -417,6 +446,58 @@ class _LeakRecoveredSheetState extends State<LeakRecoveredSheet> {
       ],
     );
   }
+}
+
+/// Not a leak, on money that came in: what the money was; I don't know yet
+/// leaves it in To match. Pops with what was said (none when not known).
+class LeakWhatSheet extends StatefulWidget {
+  const LeakWhatSheet({super.key, required this.auth, required this.card});
+  final Auth auth;
+  final LeakCardData card;
+
+  @override
+  State<LeakWhatSheet> createState() => _LeakWhatSheetState();
+}
+
+class _LeakWhatSheetState extends State<LeakWhatSheet> {
+  final _what = ExplainDraft()..reason = 'unknown';
+  Reasons? _reasons;
+  bool _tried = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _what.addListener(() => setState(() {}));
+    loadReasons(widget.auth, entry: widget.card.entryId).then((r) {
+      if (mounted && r != null) setState(() => _reasons = r);
+    });
+  }
+
+  @override
+  void dispose() {
+    _what.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    fit: true,
+    secondUnder: true,
+    title: 'What was the money?',
+    crumb: '${naira(widget.card.amountKobo)} · Not a leak',
+    action: 'Close the leak',
+    onAction: () {
+      setState(() => _tried = true);
+      if (_what.problem(withAmount: false) != null) return;
+      Navigator.of(context).pop((explain: _what.says ? _what.body(withAmount: false) : null));
+    },
+    second: 'Cancel',
+    onSecond: () => Navigator.of(context).pop(),
+    wrong: _tried ? _what.problem(withAmount: false) : null,
+    children: [
+      ExplainFields(draft: _what, withAmount: false, unknown: true, reasons: _reasons?.reasons ?? offeredReasons, words: _reasons?.words ?? const []),
+    ],
+  );
 }
 
 bool _listEq(List<Object?> a, List<Object?> b) {

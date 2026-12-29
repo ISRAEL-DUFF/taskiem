@@ -22,6 +22,13 @@ class ApiError implements Exception {
   /// The server's words, for the person.
   String get message => (body['error'] as String?) ?? 'Something went wrong. Try again.';
 
+  /// [message], but for a permission missing: the server names it ("requires
+  /// invoice.read"), which says nothing to the person reading (the web's
+  /// ErrorBox).
+  String get words => status == 403 && RegExp(r'^requires [a-z_]+\.[a-z_]+').hasMatch(message)
+      ? 'You do not have access to this. An owner can give it to you, under Team.'
+      : message;
+
   /// Whether the answer carries [flag] (`{"passkey_required": true}`).
   bool has(String flag) => body[flag] == true;
 

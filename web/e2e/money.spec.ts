@@ -155,11 +155,11 @@ test("an expense is entered once, and a fee rate is set", async ({ page }) => {
   await page.getByLabel("Amount (₦)").fill("12,000");
   await page.getByLabel("Description").fill("Diesel for the generator");
   await page.getByLabel("Vendor (optional)").fill("Total");
-  await page.getByLabel("Category (optional)").fill("Fuel");
+  await page.getByLabel("Label", { exact: true }).fill("Fuel");
   await page.getByRole("button", { name: "Add to the money log" }).click();
   await expect(page.getByTestId("entry-status")).toContainText("Expense of ₦12,000 added to the money log.");
   await expect(page.getByLabel("Amount (₦)")).toHaveValue("");
-  const n = sql("SELECT count(*) FROM money_entries WHERE kind = 'expense' AND vendor = 'Total' AND category = 'fuel' AND amount_kobo = 1200000 AND direction = 'out'");
+  const n = sql("SELECT count(*) FROM money_entries WHERE kind = 'expense' AND vendor = 'Total' AND lower(category) = 'fuel' AND amount_kobo = 1200000 AND direction = 'out'");
   expect(Number(n)).toBeGreaterThanOrEqual(1);
   await axeBoth(page, "/money/entries");
 
@@ -183,6 +183,10 @@ test("an expense is entered once, and a fee rate is set", async ({ page }) => {
   const rates = await (await page.request.get("/v1/money/fee-rates")).json();
   expect(rates.fee_rates).toContainEqual({ channel: "paystack/main", percent_bp: 140, flat_kobo: 10000, cap_kobo: 200000 });
   await axeBoth(page, "/money/fees");
+  // One that is no longer wanted is removed, after asking.
+  await row.getByRole("button", { name: /^Remove/ }).click();
+  await page.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(row).toHaveCount(0);
 });
 
 test("the overview shows the period's money, and the journal downloads as CSV", async ({ page }) => {

@@ -29,7 +29,7 @@ import 'words.dart' show naira;
 
 int? _int(Object? v) => (v as num?)?.toInt();
 
-String _why(Object e) => e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.';
+String _why(Object e) => e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.';
 
 /// A size's or colour's words: "M, Red".
 String variantWords(Object? v) => v is Map ? v.values.map((x) => '$x').join(', ') : '';

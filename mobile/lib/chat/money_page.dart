@@ -57,12 +57,13 @@ import 'things_page.dart' show ThingsPage, thingsOnly;
 import 'invoices_page.dart' show InvoicesPage, openInvoice;
 import 'money_in_settings.dart' show MoneyInSettingsPage;
 import 'money_week_card.dart' show AccountantRow;
-import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, explainRefusal, explainedLine, loadReasons, offeredReasons;
+import 'money_in.dart' show ExplainDraft, ExplainFields, MoneyInByKind, Reasons, cashReasons, explainRefusal, explainedLine, loadReasons, offeredReasons;
 import 'money_sheets.dart' show dateLabel;
 import 'product_form.dart' show SaveKey;
 import 'stock_page.dart' show feeTyped;
 import 'pages_page.dart' show PlacedPages;
 import 'thread.dart' show showHeadMenu;
+import 'treat_line.dart' show LabelPickSheet, TreatChoices;
 import 'transactions_page.dart' show Movement, openTransaction, openTransactions, txPeriodFrom, txRow;
 import 'words.dart' show CardTone, naira;
 
@@ -1262,13 +1263,21 @@ String reopenedLine(Map<String, dynamic> l, Map<String, String> names, String? m
   return by.isNotEmpty ? 'Reopened by $by' : 'Reopened';
 }
 
+/// money.ts closeUndoable: a person's close can be undone for 24 hours; one
+/// that closed by itself cannot.
+bool closeUndoable(Map<String, dynamic> l, DateTime now) {
+  final at = DateTime.tryParse(_str(l['closed_at']));
+  return !const {'open', 'resolved'}.contains(l['status']) && at != null && now.difference(at) < const Duration(hours: 24);
+}
+
 /// money.ts closeProblem.
-String? closeProblem(String status, String recovered, String note) {
+String? closeProblem(String status, String recovered, String note, {int? leakKobo}) {
   if (status.isEmpty) return 'Choose how it was closed.';
   if (status == 'recovered') {
     if (recovered.trim().isEmpty) return 'Say how much was recovered.';
     final k = nairaKobo(recovered);
     if (k == null || k <= 0) return 'The amount recovered is a number of naira, such as 25000 or 25000.50.';
+    if (leakKobo != null && k > leakKobo) return 'The leak is ${naira(leakKobo)}: no more than that came back.';
   }
   if (note.trim().length > 500) return 'The note is at most 500 characters.';
   return null;
@@ -1492,6 +1501,7 @@ class _LeakRowState extends State<_LeakRow> {
     final assign = canAssign ? () => _assign(choices, kind) : null;
     final said = 'Assign to: ${assigned.isEmpty ? 'No one' : (assigned == me?.id ? 'Me (${me!.name})' : who)}';
     final reopened = reopenedLine(l, widget.names, me?.id);
+    final undoable = widget.manage && closeUndoable(l, DateTime.now());
     final note = _str(l['note']);
     final small = tkText(size: 14, lineHeight: 1.4, color: t.muted);
     // Whose it is: nobody's says Assign; someone's, their face and name.
@@ -1526,7 +1536,7 @@ class _LeakRowState extends State<_LeakRow> {
                 if (note.isNotEmpty) Text('Note: $note', style: small),
               ],
             ),
-      foot: !open && invoice.isEmpty && _error == null
+      foot: !open && invoice.isEmpty && _error == null && !undoable
           ? null
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1548,6 +1558,20 @@ class _LeakRowState extends State<_LeakRow> {
                           onTap: _busy ? null : () => showTkOpenSheet<void>(context, (_) => _CloseLeak(auth: widget.auth, leak: l, kind: kind, onDone: widget.onDone)),
                         ),
                     ],
+                  ),
+                if (undoable)
+                  TkInWords(
+                    label: 'Undo: open it again',
+                    semantics: 'Undo: open $kind again',
+                    size: 16,
+                    flush: true,
+                    room: const EdgeInsets.fromLTRB(0, 9, 12, 9),
+                    onTap: _busy
+                        ? null
+                        : () => _run(() async {
+                            await widget.auth.transport.send('POST', '/v1/money/leaks/${Uri.encodeComponent(_str(l['id']))}/reopen', body: const {});
+                            return '$kind is open again.';
+                          }),
                   ),
                 if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: TkErrorBox(_error!)),
               ],
@@ -1611,18 +1635,21 @@ class _CloseLeakState extends State<_CloseLeak> {
     super.dispose();
   }
 
+  String? get _problem =>
+      closeProblem(_how, _recovered.text, _note.text, leakKobo: _int(widget.leak['amount_kobo'])) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
+
   void _choose(String v) {
     setState(() => _how = v);
     if (v == 'not_a_leak' && _moneyIn && !_asked) {
       _asked = true;
-      loadReasons(widget.auth).then((r) {
+      loadReasons(widget.auth, entry: _str(widget.leak['entry_id'])).then((r) {
         if (mounted && r != null) setState(() => _reasons = r);
       });
     }
   }
 
   Future<void> _close() async {
-    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
+    final problem = _problem;
     setState(() => _tried = true);
     if (problem != null) return;
     final kobo = _how == 'recovered' ? nairaKobo(_recovered.text) ?? 0 : null;
@@ -1655,7 +1682,7 @@ class _CloseLeakState extends State<_CloseLeak> {
   Widget build(BuildContext context) {
     final look = TkLook.of(context);
     final l = widget.leak;
-    final problem = closeProblem(_how, _recovered.text, _note.text) ?? (_asksWhat ? _what.problem(withAmount: false) : null);
+    final problem = _problem;
     const icons = {'recovered': 'b-check', 'written_off': 'b-x', 'not_a_leak': 'b-query'};
     return TkFormSheet(
       title: 'How it was closed',
@@ -1908,7 +1935,7 @@ int _csvLines(String text) {
 String addedLine(Map<String, dynamic> r) {
   var s = 'Added ${_lines(_int(r['added']))}, skipped ${_int(r['skipped'])} already in the log.';
   final paired = _int(r['paired']), waiting = _int(r['waiting']);
-  if (paired > 0) s += ' ${_lines(paired)} confirmed ${paired == 1 ? 'a transfer' : 'transfers'} entered by hand.';
+  if (paired > 0) s += ' ${_lines(paired)} confirmed money written down by hand.';
   if (waiting > 0) s += ' ${_lines(waiting)} ${waiting == 1 ? 'waits' : 'wait'} for you below.';
   // Read the wrong way round, a file shows it here.
   if (r['in_lines'] != null && r['out_lines'] != null) {
@@ -1918,6 +1945,15 @@ String addedLine(Map<String, dynamic> r) {
         ' and ${o > 0 ? '${naira(_int(r['out_kobo']))} going out (${_lines(o)})' : 'none going out'}.';
   }
   return s;
+}
+
+/// money.ts alsoInLine: a file whose lines are there under another account's
+/// name already; empty when none is.
+String alsoInLine(Map<String, dynamic> r) {
+  final other = _str(r['also_in']);
+  final n = _int(r['also_lines']);
+  if (other.isEmpty || n == 0) return '';
+  return '${_lines(n)} of this file ${n == 1 ? 'is' : 'are'} already under $other. If $other and ${_str(r['channel'])} are one account, take this statement out below: its money is counted twice.';
 }
 
 /// money.ts uploadWords: what an upload holds.
@@ -1983,6 +2019,9 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
   Map<String, Object>? _cols;
   ({String message, List<String> missing, List<({int row, String why})> problems})? _refusal;
   String _said = '';
+
+  /// The file is in the log already under another account's name.
+  String _twice = '';
   bool _tried = false;
   bool _busy = false;
   String? _error;
@@ -2021,7 +2060,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
     setState(() => (_busy = true, _error = null));
     try {
       final r = (await widget.auth.transport.send('POST', '/v1/money/statements/${Uri.encodeComponent(_str(u['id']))}/remove', body: const {}) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => _said = takenOutLine(r));
+      if (mounted) setState(() => (_said = takenOutLine(r), _twice = ''));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
     }
@@ -2088,6 +2127,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
   void _done(Map<String, dynamic> r) {
     setState(() {
       _said = addedLine(r);
+      _twice = alsoInLine(r);
       _cols = null;
       _headers = null;
       _file = null;
@@ -2153,9 +2193,11 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
           const TkQuiet('You can see money, but not add to it. Someone who manages invoices can upload statements.')
         else ...[
           if (_said.isNotEmpty) TkSaid([_said]),
+          if (_twice.isNotEmpty)
+            TkCallout(leading: TkSquare('b-alert', color: look.orange), title: 'Is this one account under two names?', sub: _twice, subLines: 8, color: look.orange),
           if (!_form) ...[
             ..._waitingLines(t),
-            tkOnLine(TkSoftCta(label: 'Upload another statement', icon: 'b-upload', onTap: () => setState(() => (_form = true, _said = '')))),
+            tkOnLine(TkSoftCta(label: 'Upload another statement', icon: 'b-upload', onTap: () => setState(() => (_form = true, _said = '', _twice = '')))),
             ..._uploaded(),
           ] else ...[
             tkOnLine(
@@ -2315,6 +2357,17 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
   /// Transfers to confirm: each line with the one it may be, Same money or
   /// Different money under it.
   List<Widget> _waitingLines(TkTokens t) => [
+    if (_last case final l?)
+      tkOnLine(
+        Wrap(
+          spacing: 16,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Semantics(liveRegion: true, child: TkQuiet(l.said)),
+            TkInWords(label: 'Undo', size: 16, flush: true, semantics: 'Undo: ${l.said}', room: const EdgeInsets.fromLTRB(0, 9, 14, 9), onTap: _busy ? null : _takeBack),
+          ],
+        ),
+      ),
     if (_waiting.isNotEmpty) ...[
       _titled('Transfers to confirm', 'These lines of your statement may be money someone already recorded by hand. Same money counts it once; Different money adds it as new money.', count: _waiting.length),
       if (_waitError != null) TkErrorBox(_waitError!),
@@ -2326,7 +2379,7 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
               title: _str(l['description']).isNotEmpty ? _str(l['description']) : 'No description',
               titleLines: 3,
               leading: const SizedBox.shrink(),
-              sub: '${l['channel']} · ${dateLabel(_str(l['occurred_at']))}',
+              sub: 'Money ${l['direction'] == 'out' ? 'out' : 'in'} · ${l['channel']} · ${dateLabel(_str(l['occurred_at']))}',
               amount: naira(_int(l['amount_kobo'])),
               foot: Padding(
                 padding: const EdgeInsets.only(top: 10),
@@ -2341,12 +2394,13 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
                             if (_str(c['description']).isNotEmpty) _str(c['description']),
                             if (_int(c['amount_kobo']) != _int(l['amount_kobo'])) naira(_int(c['amount_kobo'])),
                             dateLabel(_str(c['occurred_at'])),
+                            if (_str(c['channel']).isNotEmpty && c['channel'] != l['channel']) 'written down as ${c['channel']}',
                           ].join(', ')}',
                           primary: true,
-                          onPressed: _busy ? null : () => _decide(_str(l['id']), _str(c['entry_id'])),
+                          onPressed: _busy ? null : () => _decide(l, _str(c['entry_id'])),
                         ),
                       ),
-                    TkInWords(label: 'Different money', size: 16, flush: true, room: const EdgeInsets.fromLTRB(0, 9, 14, 9), onTap: _busy ? null : () => _decide(_str(l['id']), null)),
+                    TkInWords(label: 'Different money', size: 16, flush: true, room: const EdgeInsets.fromLTRB(0, 9, 14, 9), onTap: _busy ? null : () => _decide(l, null)),
                   ],
                 ),
               ),
@@ -2356,14 +2410,38 @@ class _MoneyStatementsPageState extends State<MoneyStatementsPage> {
     ],
   ];
 
-  Future<void> _decide(String id, String? entry) async {
+  /// The last answer, to take back at once: a wrong press counts money
+  /// twice, or not at all.
+  ({String entry, String said})? _last;
+
+  Future<void> _takeBack() async {
     setState(() => (_busy = true, _waitError = null));
     try {
-      await widget.auth.transport.send(
+      await widget.auth.transport.send('POST', '/v1/money/entries/${Uri.encodeComponent(_last!.entry)}/ask-again', body: const {});
+      if (mounted) setState(() => _last = null);
+      await _loadWaiting();
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, errorWords(e), error: true);
+    }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _decide(Map<String, dynamic> l, String? entry) async {
+    setState(() => (_busy = true, _waitError = null));
+    try {
+      final r = await widget.auth.transport.send(
         'POST',
-        '/v1/money/statement-waiting/${Uri.encodeComponent(id)}',
+        '/v1/money/statement-waiting/${Uri.encodeComponent(_str(l['id']))}',
         body: entry == null ? {'decision': 'different'} : {'decision': 'same', 'entry_id': entry},
       );
+      final id = r is Map ? _str(r['entry_id']) : '';
+      if (mounted) {
+        setState(
+          () => _last = id.isEmpty
+              ? null
+              : (entry: id, said: '${naira(_int(l['amount_kobo']))} on ${dateLabel(_str(l['occurred_at']))} is ${entry != null ? 'the same money: counted once.' : 'different money: added.'}'),
+        );
+      }
       await _loadWaiting();
     } on Object catch (e) {
       if (mounted) setState(() => _waitError = errorWords(e));
@@ -2397,10 +2475,10 @@ String? entryProblem({
   if (description.trim().isEmpty) return 'Say what it was for.';
   if (description.trim().length > 300) return 'The description is at most 300 characters.';
   if (date.isNotEmpty && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) return 'The date does not look right.';
-  if (date.isNotEmpty && date.compareTo(_day(now.add(const Duration(days: 1)))) > 0) return 'The date is in the future.';
+  if (date.isNotEmpty && date.compareTo(_day(now)) > 0) return 'The date is in the future.';
   if (kind == 'expense') {
     if (vendor.trim().length > 120) return 'The vendor is at most 120 characters.';
-    if (category.trim().length > 60) return 'The category is at most 60 characters.';
+    if (category.trim().length > 60) return 'The label is at most 60 characters.';
   }
   return channelProblem(channel, optional: true);
 }
@@ -2434,13 +2512,43 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
   String _said = '';
   String? _error;
 
+  /// What cash in was; 'unknown' is a payment for an invoice or an order,
+  /// which waits in To match.
+  final _what = ExplainDraft();
+  Reasons? _reasons;
+  late final _labels = TreatChoices(widget.auth);
+
+  void _setKind(String v) {
+    setState(() => _kind = v);
+    if (v != 'cash_in' || _reasons != null) return;
+    loadReasons(widget.auth).then((r) {
+      if (mounted && r != null) setState(() => _reasons = r);
+    });
+  }
+
+  Future<void> _pickLabel() async {
+    if (!_labels.ready) await _labels.load();
+    if (!mounted) return;
+    final l = await showTkOpenSheet<({String? id, String name})>(
+      context,
+      (_) => LabelPickSheet(
+        choices: _labels,
+        item: _description.text.trim().isEmpty ? 'What it was for' : _description.text.trim(),
+        now: _labels.labels?.where((x) => x.name.toLowerCase() == _category.text.trim().toLowerCase()).firstOrNull?.id,
+        make: false,
+      ),
+    );
+    if (l != null && mounted) _category.text = l.name;
+  }
+
   List<TextEditingController> get _boxes => [_amount, _date, _description, _vendor, _category, _channel];
 
   @override
   void initState() {
     super.initState();
+    _what.addListener(() => setState(() {}));
     if (widget.again case final a?) {
-      _kind = a.kind;
+      _setKind(a.kind);
       _amount.text = a.amountKobo > 0 ? nairaTyped(a.amountKobo) : '';
       _date.text = a.day;
       _description.text = a.description;
@@ -2458,10 +2566,14 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
     for (final c in _boxes) {
       c.dispose();
     }
+    _what.dispose();
+    _labels.dispose();
     super.dispose();
   }
 
-  String? get _problem => entryProblem(
+  String? get _problem => _entryWrong ?? (_kind != 'cash_in' ? null : _what.problem(withAmount: false)?.replaceFirst('Choose what the money was.', 'Say what the cash was.'));
+
+  String? get _entryWrong => entryProblem(
     kind: _kind,
     amount: _amount.text,
     date: _date.text.trim(),
@@ -2484,7 +2596,9 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
       if (_kind == 'expense' && _vendor.text.trim().isNotEmpty) 'vendor': _vendor.text.trim(),
       if (_kind == 'expense' && _category.text.trim().isNotEmpty) 'category': _category.text.trim(),
       if (_channel.text.trim().isNotEmpty) 'channel': _channel.text.trim(),
+      if (_kind == 'cash_in' && _what.says) 'explain': _what.body(withAmount: false),
     };
+    final toMatch = _kind == 'cash_in' && _what.reason == 'unknown';
     setState(() => (_busy = true, _error = null));
     try {
       final r = (await widget.auth.transport.send('POST', '/v1/money/entries', body: body, headers: {'Idempotency-Key': _key.of(body)}) as Map).cast<String, dynamic>();
@@ -2493,13 +2607,15 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
         setState(() {
           _said = r['created'] == false
               ? '$what of ${naira(kobo)} was already in the money log; nothing was added twice.'
-              : '$what of ${naira(kobo)} added to the money log.';
+              : '$what of ${naira(kobo)} added to the money log.${toMatch ? ' Match it to its invoice or order in To match.' : ''}';
           _key = SaveKey();
           _tried = false;
           _amount.clear();
           _description.clear();
           _vendor.clear();
           _category.clear();
+          _what.other.clear();
+          _what.pick('');
           _date.text = _day(_now);
         });
       }
@@ -2527,7 +2643,7 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
           : null,
       backLabel: 'Back to Money',
       under: manage
-          ? TkChips<String>(label: 'What it is', chips: [for (final (v, label, _) in entryKinds) (v, label)], on: _kind, onPick: (v) => setState(() => _kind = v))
+          ? TkChips<String>(label: 'What it is', chips: [for (final (v, label, _) in entryKinds) (v, label)], on: _kind, onPick: _setKind)
           : null,
       children: [
         if (!manage)
@@ -2538,12 +2654,16 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
           TkFormGroup(
             children: [
               TkKitField(label: 'How much?', hint: kind.$3, child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0')),
-              TkKitField(label: 'What it was for', child: TkTextBox(controller: _description, max: 300, hint: _kind == 'expense' ? 'Diesel for the generator' : (_kind == 'cash_in' ? 'The day’s cash sales' : 'Change for the riders'))),
+              TkKitField(label: 'What it was for', child: TkTextBox(controller: _description, max: 300, hint: _kind == 'expense' ? 'Diesel for the generator' : (_kind == 'cash_in' ? 'Mama Bisi, for change in the till' : 'Change for the riders'))),
               TkKitField(label: 'Date', field: false, child: TkPickBox(label: 'Date', shown: dateWords, icon: 'b-calendar', onTap: _pickDate)),
               if (_kind == 'expense')
                 TkTwoFields(
                   TkKitField(label: 'Vendor (optional)', child: TkTextBox(controller: _vendor, max: 120, voice: false)),
-                  TkKitField(label: 'Category (optional)', child: TkTextBox(controller: _category, max: 60, voice: false)),
+                  TkKitField(
+                    label: 'Label (optional)',
+                    field: false,
+                    child: TkPickBox(label: 'Label', shown: _category.text.isEmpty ? 'Choose' : _category.text, empty: _category.text.isEmpty, onTap: () => unawaited(_pickLabel())),
+                  ),
                 ),
               TkKitField(
                 label: 'Account (optional)',
@@ -2553,6 +2673,19 @@ class _MoneyEntriesPageState extends State<MoneyEntriesPage> {
             ],
           ),
           KnownChannels(auth: widget.auth, controller: _channel),
+          if (_kind == 'cash_in') ...[
+            const TkQuiet('Leave out sales at the counter and orders paid in cash: they are counted already.'),
+            ExplainFields(
+              draft: _what,
+              title: 'What was the cash?',
+              withAmount: false,
+              withNote: false,
+              unknown: true,
+              unknownWords: const ('It paid an invoice or order', 'It waits in To match, where you match it', 'b-receipt'),
+              reasons: cashReasons(_reasons?.reasons),
+              words: _reasons?.words ?? const [],
+            ),
+          ],
           if (_tried && _problem != null) TkWrong(_problem!),
           if (_error != null) TkErrorBox(_error!),
           tkOnLine(TkCta(label: 'Add to the money log', onTap: _busy ? null : _save)),
@@ -2754,6 +2887,34 @@ class _FeeSheetState extends State<_FeeSheet> {
     super.dispose();
   }
 
+  Future<void> _remove() async {
+    final channel = _channel.text.trim();
+    final yes = await askSure(
+      context,
+      title: 'Remove this fee?',
+      body: 'Fees on $channel are no longer checked against it. You can add it again.',
+      ok: 'Remove',
+      icon: 'b-x',
+      cancel: 'Keep it',
+    );
+    if (!yes || !mounted) return;
+    setState(() => (_busy = true, _error = null));
+    try {
+      await widget.auth.transport.send('DELETE', '/v1/money/fee-rates', query: {'channel': channel});
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      widget.onSaved('Fee for $channel removed.');
+    } on Object catch (e) {
+      if (mounted) setState(() => (_error = errorWords(e), _busy = false));
+    }
+  }
+
+  /// The accounts money has come through, once read: a fee for another name
+  /// checks nothing.
+  List<String> _known = const [];
+
+  bool get _unknown => widget.rate == null && _known.isNotEmpty && channelProblem(_channel.text) == null && !_known.contains(_channel.text.trim());
+
   Future<void> _save() async {
     final problem = feeProblem(_channel.text, _percent.text, _flat.text, _cap.text);
     setState(() => _tried = true);
@@ -2804,7 +2965,8 @@ class _FeeSheetState extends State<_FeeSheet> {
                 end: editing ? ExcludeSemantics(child: TkIcon('b-lock', size: 19, stroke: 1.8, color: quiet)) : null,
               ),
             ),
-            if (!editing) KnownChannels(auth: widget.auth, controller: _channel),
+            if (!editing) KnownChannels(auth: widget.auth, controller: _channel, onKnown: (names) => setState(() => _known = names)),
+            if (_unknown) TkQuiet('No money has come through ${_channel.text.trim()} yet. Check the spelling: a fee for a name Taskiem does not know checks nothing.'),
             TkTwoFields(
               TkKitField(
                 label: 'Percent of the amount',
@@ -2815,6 +2977,7 @@ class _FeeSheetState extends State<_FeeSheet> {
             TkKitField(label: 'Cap (optional)', hint: 'The most one payment’s fee can be.', child: TkTextBox(controller: _cap, money: true, prefix: '₦')),
           ],
         ),
+        if (editing) Center(child: TkTextButton(label: 'Remove this fee', onTap: _busy ? null : _remove)),
         if (_error != null) TkErrorBox(_error!),
       ],
     );
@@ -2829,7 +2992,10 @@ List<String> knownChannels(Iterable<String> a, Iterable<String> b) => ({...a, ..
 /// the money waiting to be matched), offered under an account's box; one
 /// pressed is typed in.
 class KnownChannels extends StatefulWidget {
-  const KnownChannels({super.key, required this.auth, required this.controller});
+  const KnownChannels({super.key, required this.auth, required this.controller, this.onKnown});
+
+  /// Told the names once they are read.
+  final void Function(List<String> names)? onKnown;
   final Auth auth;
   final TextEditingController controller;
 
@@ -2856,8 +3022,20 @@ class _KnownChannelsState extends State<KnownChannels> {
       }
     }
 
-    final got = await Future.wait([read('/v1/money/fee-rates', 'fee_rates'), read(unmatchedPath, 'payments')]);
-    if (mounted) setState(() => _names = knownChannels(got[0], got[1]));
+    // Every account money has moved through, as Transactions names them.
+    Future<List<String>> moved() async {
+      try {
+        final r = (await widget.auth.transport.send('GET', '/v1/money/entries', query: const {'movements': 'true'}) as Map).cast<String, dynamic>();
+        return ((r['channels'] as List?) ?? const []).whereType<String>().toList();
+      } on Object {
+        return const [];
+      }
+    }
+
+    final got = await Future.wait([read('/v1/money/fee-rates', 'fee_rates'), read(unmatchedPath, 'payments'), moved()]);
+    if (!mounted) return;
+    setState(() => _names = knownChannels([...got[0], ...got[1]], got[2]));
+    widget.onKnown?.call(_names);
   }
 
   @override

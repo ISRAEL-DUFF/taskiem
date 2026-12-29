@@ -94,6 +94,8 @@ class YouWalletView {
 
   /// Your bank account, where withdrawals go.
   YouBankAccount? get to => raw.withdrawTo is Map ? YouBankAccount.fromJson((raw.withdrawTo as Map).cast<String, dynamic>()) : null;
+  /// The room All of it leaves for the bank's fee, which comes on top.
+  int get feeAllowance => raw.feeAllowanceKobo ?? 0;
   int? get payLimit => (raw.payLimitKobo as num?)?.toInt();
   String why(String k) => (raw.why[k] as String?) ?? '';
 }
@@ -527,6 +529,7 @@ Future<bool> openYouWithdraw(BuildContext context, Auth auth, YouWalletView w, {
     (_) => WithdrawPage(
       auth: auth.you,
       available: w.balance,
+      feeKobo: w.feeAllowance,
       you: (
         to: to!,
         change: change,

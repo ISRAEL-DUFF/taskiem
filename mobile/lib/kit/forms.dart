@@ -43,7 +43,7 @@ typedef Saver = Future<String?> Function();
 /// What went wrong, in words for a form: the server's, offline, the form's
 /// own problem, or anything else.
 String errorWords(Object e) => switch (e) {
-  ApiError() => e.message,
+  ApiError() => e.words,
   Offline() => 'You’re offline. Try again when you’re back online.',
   FormProblem() => e.words,
   _ => 'That did not go. Try again.',

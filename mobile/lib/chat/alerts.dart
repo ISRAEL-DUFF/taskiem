@@ -1187,7 +1187,9 @@ class _ApprovalCard extends StatelessWidget {
     }
     final many = ap != null && ap.required > 1, levels = ap != null && ap.levels > 1;
     final level = levels ? 'Level ${ap.level} of ${ap.levels}' : '';
-    final answers = TkSlipAnswers([
+    // Theirs to see, not to decide: they asked for it, or made what it runs.
+    final notYours = ap?.notYours ?? '';
+    final Widget answers = notYours.isNotEmpty ? Padding(padding: const EdgeInsets.only(top: 6, bottom: 10), child: TkSlipSmall(notYours, size: 14)) : TkSlipAnswers([
       slipAnswer('Decline', () => onDecide('rejected'), quiet: true),
       slipAnswer('Approve', () => onDecide('approved'), icon: sp == null ? 'fingerprint' : null),
     ], named: a.title);

@@ -1007,7 +1007,7 @@ class ConversationData extends ChangeNotifier {
 
   LinkMessage? _now(String id) => messages?.where((x) => x.id == id).firstOrNull;
 
-  String _say(Object e) => e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.';
+  String _say(Object e) => e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.';
 
   /// Our reaction given, or taken back when it is the same one; shown at
   /// once, and put back if the server says no.

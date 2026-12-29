@@ -70,6 +70,13 @@ const offeredReasons = <MoneyReason>[
   (reason: 'other', label: 'Other', meaning: 'Your own words; other income'),
 ];
 
+/// moneyIn.ts cashReasons: what cash entered by hand can be: not a payout
+/// of sales, nor money sent by mistake.
+List<MoneyReason> cashReasons(List<MoneyReason>? list) => [
+  for (final r in list ?? offeredReasons)
+    if (r.reason != 'settlement' && r.reason != 'not_ours') r,
+];
+
 /// Every reason the app has words for.
 const moneyReasons = <MoneyReason>[
   ...offeredReasons,
@@ -109,16 +116,19 @@ Reasons reasonsFrom(Map<String, dynamic> r) {
       for (final w in _maps(r['words']))
         if (_str(w['words']).isNotEmpty) (words: _str(w['words']), uses: _int(w['uses'])),
     ],
+    payer: r['payer'] as bool?,
   );
 }
 
-typedef Reasons = ({List<MoneyReason> reasons, List<({String words, int uses})> words});
+/// [payer]: asked of one payment, whether Taskiem knows who paid it.
+typedef Reasons = ({List<MoneyReason> reasons, List<({String words, int uses})> words, bool? payer});
 
-/// The reasons and the business's own words from the server; null when
-/// it could not be asked (the app's own reasons stand, with no quick words).
-Future<Reasons?> loadReasons(Auth auth) async {
+/// The reasons one payment ([entry]) can be, or any money, and the
+/// business's own words from the server; null when it could not be asked
+/// (the app's own reasons stand, with no quick words).
+Future<Reasons?> loadReasons(Auth auth, {String entry = ''}) async {
   try {
-    return reasonsFrom((await auth.transport.send('GET', reasonsPath) as Map).cast<String, dynamic>());
+    return reasonsFrom((await auth.transport.send('GET', reasonsPath, query: entry.isEmpty ? null : {'entry': entry}) as Map).cast<String, dynamic>());
   } on Object {
     return null;
   }
@@ -152,12 +162,16 @@ String explainRefusal(Object e) {
 }
 
 /// What a person sees once money is explained: "₦30,000 marked as Owner’s
-/// money. Undo it on the transaction’s page."
-String explainedLine(Object? v) {
+/// money. Undo it on the transaction’s page." [left] is what was left of the
+/// payment before: a part of it leaves the rest in To match.
+String explainedLine(Object? v, {int? left}) {
   final x = (v as Map?)?.cast<String, dynamic>() ?? const {};
   final rule = x['rule'] != null || (x['explanation'] as Map?)?['rule'] != null;
-  return '${naira(_int(x['amount_kobo']))} marked as ${_str(x['what_it_was']).replaceAll("'", '’')}. ${rule ? 'Their next money will be marked so too. ' : ''}Undo it on the transaction’s page.';
+  return '${naira(_int(x['amount_kobo']))} marked as ${_str(x['what_it_was']).replaceAll("'", '’')}. ${_restStays(left, _int(x['amount_kobo']))}${rule ? 'Their next money will be marked so too. ' : ''}Undo it on the transaction’s page.';
 }
+
+/// What is left once a part of a payment is said: it stays in To match.
+String _restStays(int? left, int said) => (left ?? 0) > said ? 'The other ${naira(left! - said)} stays in To match. ' : '';
 
 /// What Taskiem recognises a payment in To match as (§4.4): offered with
 /// Yes and No, never marked on its own.
@@ -307,7 +321,13 @@ class ExplainDraft extends ChangeNotifier {
 /// The reasons with their meanings, the business's own words (most used
 /// first) and Other… to type, a note, and the amount: what money in was.
 class ExplainFields extends StatelessWidget {
-  const ExplainFields({super.key, required this.draft, this.reasons = offeredReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false, this.afterReasons});
+  const ExplainFields({super.key, required this.draft, this.reasons = offeredReasons, this.words = const [], this.withAmount = true, this.withNote = true, this.unknown = false, this.unknownWords = const ('I don’t know yet', 'The money stays in To match', 'b-query'), this.title = 'What it was', this.afterReasons});
+
+  /// What [unknown]'s row says, and its mark.
+  final (String, String, String) unknownWords;
+
+  /// Over the reasons.
+  final String title;
   final ExplainDraft draft;
 
   /// Under the reasons: more about the one chosen (a sale's items).
@@ -348,11 +368,11 @@ class ExplainFields extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           TkSection(
-            title: 'What it was',
+            title: title,
             inset: 56,
             children: [
               if (unknown)
-                choice(key: 'unknown', title: 'I don’t know yet', sub: 'The money stays in To match', icon: 'b-query', on: d.reason == 'unknown', onTap: () => d.pick('unknown')),
+                choice(key: 'unknown', title: unknownWords.$1, sub: unknownWords.$2, icon: unknownWords.$3, on: d.reason == 'unknown', onTap: () => d.pick('unknown')),
               for (final r in reasons)
                 if (r.reason != 'other')
                   choice(key: r.reason, title: r.label, sub: reasonMeaning(r), icon: reasonIcon(r.reason), on: d.reason == r.reason, onTap: () => d.pick(r.reason)),
@@ -472,11 +492,17 @@ class _ExplainSheetState extends State<ExplainSheet> {
   /// the person may change stock as well as match money.
   bool get _canRecord => widget.auth.me?.areas?['stock'] != false && widget.auth.can('table.edit') && widget.auth.can('invoice.manage');
 
+  /// Stock is kept here, but it is not theirs to change.
+  bool get _stockIsOthers => widget.auth.me?.areas?['stock'] != false && !widget.auth.can('table.edit');
+
   bool get _recording => _record && _draft.reason == 'sale' && _canRecord;
 
   /// Always treat money from this payer as this: an owner's, where the
   /// payment names its payer, for what is said (not a sale recorded).
-  bool get _canAlways => widget.payer && isOwner(widget.auth) && _draft.says && !_recording;
+  bool get _canAlways => (_payer ?? widget.payer) && isOwner(widget.auth) && _draft.says && !_recording;
+
+  /// Whether Taskiem knows who paid, as the server says it; null not said.
+  bool? _payer;
 
   @override
   void initState() {
@@ -487,8 +513,8 @@ class _ExplainSheetState extends State<ExplainSheet> {
   }
 
   Future<void> _load() async {
-    final r = await loadReasons(widget.auth);
-    if (r != null && mounted) setState(() => (_reasons = r.reasons, _words = r.words));
+    final r = await loadReasons(widget.auth, entry: widget.entry);
+    if (r != null && mounted) setState(() => (_reasons = r.reasons, _words = r.words, _payer = r.payer));
   }
 
   Future<void> _loadItems() async {
@@ -566,7 +592,7 @@ class _ExplainSheetState extends State<ExplainSheet> {
     try {
       if (!_canAlways) _draft.always = false;
       final r = await widget.auth.transport.send('POST', explainPath(widget.entry), body: _draft.body());
-      if (mounted) Navigator.of(context).pop(explainedLine(r));
+      if (mounted) Navigator.of(context).pop(explainedLine(r, left: widget.left));
     } on Object catch (e) {
       if (mounted) setState(() => (_error = explainRefusal(e), _busy = false));
     }
@@ -577,7 +603,7 @@ class _ExplainSheetState extends State<ExplainSheet> {
     try {
       final r = await widget.auth.transport.send('POST', salePath(widget.entry), body: body, headers: {'Idempotency-Key': _key.of(body)});
       _key.done();
-      if (mounted) Navigator.of(context).pop(soldLine(r));
+      if (mounted) Navigator.of(context).pop(soldLine(r, left: widget.left));
     } on ApiError catch (e) {
       // Refused: the next try is a new request. No answer, too many or the
       // server failing: the same key, so it is recorded once.
@@ -677,7 +703,13 @@ class _ExplainSheetState extends State<ExplainSheet> {
           draft: _draft,
           reasons: _reasons,
           words: _words,
-          afterReasons: _draft.reason == 'sale' && _canRecord ? _saleChoice() : null,
+          afterReasons: _draft.reason != 'sale'
+              ? null
+              : _canRecord
+              ? _saleChoice()
+              : _stockIsOthers
+              ? const TkQuiet('Someone who may change your stock can also record what was sold, so the stock goes down.')
+              : null,
         ),
         if (_canAlways)
           TkSection(
@@ -798,13 +830,13 @@ Map<String, Object> saleBody(List<SaleLine> lines, {required int amount, String 
 
 /// Once recorded: "₦12,000 recorded as sale S-7QX4KD: 2 bags Rice. Undo
 /// it on the transaction’s page."
-String soldLine(Object? v) {
+String soldLine(Object? v, {int? left}) {
   final r = (v as Map?)?.cast<String, dynamic>() ?? const {};
   final x = (r['explanation'] as Map?)?.cast<String, dynamic>() ?? const {};
   final sale = (x['sale'] as Map?)?.cast<String, dynamic>() ?? (r['sale'] as Map?)?.cast<String, dynamic>() ?? const {};
   final ref = _str(sale['reference']);
   final items = _str(sale['items']);
-  return '${naira(_int(x['amount_kobo']))} recorded as ${ref.isEmpty ? 'a sale' : 'sale $ref'}${items.isEmpty ? '' : ': $items'}. Undo it on the transaction’s page.';
+  return '${naira(_int(x['amount_kobo']))} recorded as ${ref.isEmpty ? 'a sale' : 'sale $ref'}${items.isEmpty ? '' : ': $items'}. ${_restStays(left, _int(x['amount_kobo']))}Undo it on the transaction’s page.';
 }
 
 /// The sale waiting for its money that To match offers (§4.4), taken: the

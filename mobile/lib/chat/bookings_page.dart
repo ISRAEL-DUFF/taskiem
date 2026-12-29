@@ -365,7 +365,7 @@ class _BookingsPageState extends State<_BookingsPageOpen> {
     super.dispose();
   }
 
-  String _why(Object e) => e is ApiError ? e.message : 'You’re offline. This shows when you’re back online.';
+  String _why(Object e) => e is ApiError ? e.words : 'You’re offline. This shows when you’re back online.';
 
   Future<void> _load() async {
     setState(() => _error = null);

@@ -252,7 +252,7 @@ test("Add something we have, by hand, with a new label", async ({ page }) => {
   await signUp(page);
   const made = labels(page);
   const { sent } = thingsServer(page, [generator]);
-  await page.route("**/v1/stock/suppliers", (route) =>
+  await page.route("**/v1/things/suppliers", (route) =>
     route.fulfill(json({ suppliers: [{ id: "s1", name: "Singer Ltd", phone: "", reached: "sms", owed_kobo: 0, open_orders: 0 }], settings: {} })),
   );
   await page.goto("/money/things");
@@ -567,7 +567,7 @@ test("a row's supplier changed and taken off", async ({ page }) => {
   await signUp(page);
   labels(page);
   const { sent } = thingsServer(page, [generator]);
-  await page.route("**/v1/stock/suppliers", (route) =>
+  await page.route("**/v1/things/suppliers", (route) =>
     route.fulfill(
       json({
         suppliers: [
@@ -601,7 +601,7 @@ test("Add something we have pre-selects a label suggested by its name", async ({
   await signUp(page);
   const made = labels(page, { "office desk": "Furniture" });
   const { sent } = thingsServer(page, []);
-  await page.route("**/v1/stock/suppliers", (route) => route.fulfill(json({ suppliers: [], settings: {} })));
+  await page.route("**/v1/things/suppliers", (route) => route.fulfill(json({ suppliers: [], settings: {} })));
   await page.goto("/money/things");
   await page.getByRole("button", { name: "Add something we have" }).click();
   const form = page.getByTestId("add-thing");

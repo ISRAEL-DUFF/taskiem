@@ -119,7 +119,7 @@ class _ChatSearchScreenState extends State<ChatSearchScreen> {
     });
   }
 
-  String _say(Object e) => e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.';
+  String _say(Object e) => e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.';
 
   void _jump(String id) {
     Navigator.of(context).pop();

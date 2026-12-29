@@ -14,7 +14,7 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart' show MoneyAccountant, MoneyAccountantIn, MoneyAccountantSendRequest, MoneyAccountantSent;
 import '../app/auth.dart';
 import '../kit/forms.dart' show errorWords;
-import '../kit/kit.dart' show TkErrorBox;
+import '../kit/kit.dart' show TkErrorBox, TkTextButton;
 import '../kit/slip.dart';
 import '../kit/list.dart' show TkEmpty, TkLoading;
 import '../kit/look.dart' show TkStatTiles;
@@ -28,6 +28,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'attachments.dart' show handOffFile;
+import 'groups.dart' show askSure;
 import 'words.dart' show naira;
 
 /// The weekly card as the chat keeps it (kind money_week).
@@ -334,6 +335,24 @@ class _AccountantSheetState extends State<AccountantSheet> with TkSending {
     setState(() => _files = [for (final (k, _) in accountantFiles) if (k == key ? on : _files.contains(k)) k]);
   }
 
+  /// Nobody to send the files to any more.
+  Future<void> _remove() async {
+    if (busy) return;
+    final yes = await askSure(
+      context,
+      title: 'Remove your accountant?',
+      body: 'Nothing more can be sent to ${_saved!.name} from here. What was sent stays with them.',
+      ok: 'Remove',
+      icon: 'b-x',
+      cancel: 'Keep',
+    );
+    if (!yes || !mounted) return;
+    await sending(() async {
+      await widget.auth.transport.send('DELETE', '/v1/money/accountant');
+      return const MoneyAccountant(email: '', files: [], name: '', saved: false);
+    });
+  }
+
   Future<void> _go() async {
     if (busy) return;
     final problem = accountantProblem(_name.text, _email.text, _files);
@@ -396,6 +415,7 @@ class _AccountantSheetState extends State<AccountantSheet> with TkSending {
                 TkListRow(title: label, titleLines: 2, icon: k == 'statement' ? 'b-file' : 'b-table', trailing: TkTaskRing(done: _files.contains(k)), semanticsLabel: '$label, ${_files.contains(k) ? 'chosen' : 'not chosen'}', onTap: _manage ? () => _toggle(k) : null),
             ],
           ),
+          if (!_sending && _manage && saved.saved) Center(child: TkTextButton(label: 'Remove your accountant', onTap: busy ? null : () => unawaited(_remove()))),
           TkQuiet(_manage ? 'Saved in Money’s settings. Next week’s files go to this email.' : 'Someone who manages money can change these.'),
         ],
       ],
@@ -434,8 +454,9 @@ class _AccountantRowState extends State<AccountantRow> {
   Future<void> _open() async {
     final got = await showTkOpenSheet<Object>(context, (_) => AccountantSheet(auth: widget.auth));
     if (got is MoneyAccountant && mounted) {
+      showTkToast(context, got.saved ? 'Your accountant is saved' : 'Your accountant is removed');
+      if (!got.saved) return _load();
       setState(() => _a = got);
-      showTkToast(context, 'Your accountant is saved');
     }
   }
 

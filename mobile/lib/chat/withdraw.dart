@@ -92,13 +92,17 @@ typedef YouWithdraw = ({
 /// Withdraw: to the saved account, how much (All of it), Continue. On You
 /// ([you]), to the person's own bank account, with no approval.
 class WithdrawPage extends StatelessWidget {
-  const WithdrawPage({super.key, required this.auth, this.setting, this.available, this.you}) : assert(setting != null || you != null);
+  const WithdrawPage({super.key, required this.auth, this.setting, this.available, this.feeKobo, this.you}) : assert(setting != null || you != null);
   final Auth auth;
   final ReceiveMoney? setting;
   final YouWithdraw? you;
 
   /// What the wallet holds, in kobo, when known.
   final int? available;
+
+  /// The room All of it leaves for the bank's fee, which comes on top; the
+  /// business's own when it is not said.
+  final int? feeKobo;
 
   @override
   Widget build(BuildContext context) => TkOpen(child: _WithdrawPage(this));
@@ -155,6 +159,10 @@ class _WithdrawPageState extends State<_WithdrawPage> {
   }
 
   int? get _kobo => dealKobo(_amount.text);
+
+  /// What the wallet holds, less room for the bank's fee: what All of it
+  /// fills in.
+  int get _all => (_page.available ?? 0) - (_page.feeKobo ?? _r?.sweep?.feeAllowanceKobo ?? 0);
 
   String? get _problem {
     final k = _kobo;
@@ -226,13 +234,13 @@ class _WithdrawPageState extends State<_WithdrawPage> {
                       style: tkText(size: 15, lineHeight: 1.4, color: TkPine.soft),
                     ),
                   ),
-                  if (a >= 100) ...[
+                  if (_all >= 100) ...[
                     const SizedBox(width: 12),
                     TkInWords(
                       label: 'All of it',
-                      semantics: 'Withdraw all of it: ${naira(a)}',
+                      semantics: 'Withdraw all of it, less room for the bank’s fee: ${naira(_all)}',
                       size: 15,
-                      onTap: () => _amount.text = groupNaira((a / 100).toStringAsFixed(a % 100 == 0 ? 0 : 2)),
+                      onTap: () => _amount.text = groupNaira((_all / 100).toStringAsFixed(_all % 100 == 0 ? 0 : 2)),
                     ),
                   ],
                 ],
@@ -243,6 +251,8 @@ class _WithdrawPageState extends State<_WithdrawPage> {
       ),
       children: [
         if (problem != null && problem.isNotEmpty) _said(problem, look.redInk),
+        // As much as it holds: the fee may not be covered.
+        if (problem == null && a != null && _kobo! >= _all) _said('The bank’s fee comes on top. All of it leaves ${naira(a - _all)} in the wallet for it.', TkTheme.tokens(context).muted),
         if (to == null)
           // On You, Your bank account was removed, or the bank has not named
           // the new one: withdrawals wait for it.
@@ -294,7 +304,7 @@ class _WithdrawPageState extends State<_WithdrawPage> {
           sub: onYou
               ? ['It goes only to your own bank account. The bank’s fee comes on top.', ?_page.you!.to.limits].join(' ')
               : two > 0
-              ? 'Over ${naira(two)} takes two owners’ OK; less, one owner’s.'
+              ? '${naira(two)} or more takes two owners’ OK; less, one owner’s.'
               : 'An owner approves each withdrawal before it goes.',
         ),
       ],
@@ -414,7 +424,7 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
       child: TkPageScreen(
         title: 'Confirm',
         backLabel: 'Back',
-        description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners over the business’s limit.',
+        description: 'The withdrawal goes to the account as soon as it is approved: by an owner, or by two owners from the business’s limit up.',
         foot: TkCta(label: _busy ? 'Withdrawing…' : 'Withdraw $amount', onTap: _busy ? null : _withdraw),
         children: [
           Semantics(
@@ -430,7 +440,7 @@ class _WithdrawConfirmPageState extends State<_WithdrawConfirmPage> {
           ),
           TkReceiptLines([
             ('Arrives', 'In minutes, once approved'),
-            ('Approved by', two ? 'Two owners, over ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
+            ('Approved by', two ? 'Two owners, from ${naira(r.twoApproversAboveKobo)}' : 'An owner'),
           ]),
           if (_error != null)
             Semantics(liveRegion: true, child: _said(_error!, look.redInk)),
@@ -634,7 +644,7 @@ class _WithdrawalAccountPageState extends State<_WithdrawalAccountPage> {
               child: TkTextBox(key: const ValueKey('withdraw-account'), controller: _number, size: 15, digits: 10),
             ),
             TkKitField(
-              label: 'Two owners approve withdrawals over',
+              label: 'Two owners approve from',
               hint: 'Leave it empty for one owner every time.',
               child: TkTextBox(key: const ValueKey('withdraw-two'), controller: _two, size: 15, money: true, prefix: '₦'),
             ),

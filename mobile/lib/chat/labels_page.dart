@@ -84,7 +84,7 @@ class _LabelsPageState extends State<LabelsPage> {
     final yes = await askSure(
       context,
       title: 'Merge ${l.name} into ${kept.name}?',
-      body: 'All of ${l.name}’s spending, past and to come, shows under ${kept.name} in your reports. Nothing already recorded is changed.',
+      body: 'All of ${l.name}’s spending, past and to come, shows under ${kept.name} in your reports. ${l.name} is not offered again. This cannot be undone.',
       ok: 'Merge',
       icon: 'b-tag',
     );

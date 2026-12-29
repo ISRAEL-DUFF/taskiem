@@ -596,7 +596,7 @@ class CustomerData extends ChangeNotifier {
       // What the phone kept shows; said quietly.
       offline = true;
     } else {
-      error = e is ApiError ? e.message : (e is Offline ? 'You’re offline. The conversation shows when you’re back online.' : 'Something went wrong. Try again.');
+      error = e is ApiError ? e.words : (e is Offline ? 'You’re offline. The conversation shows when you’re back online.' : 'Something went wrong. Try again.');
     }
     _changed();
   }
@@ -1102,7 +1102,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       if (mounted) showTkToast(context, 'Recording deleted');
       await widget.data.refreshMessages();
     } on Object catch (e) {
-      if (mounted) showTkToast(context, e is ApiError ? e.message : 'Something went wrong. Try again.', error: true);
+      if (mounted) showTkToast(context, e is ApiError ? e.words : 'Something went wrong. Try again.', error: true);
     }
   }
 
@@ -1153,7 +1153,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
       final said = await f();
       if (mounted && said.isNotEmpty) showTkToast(context, said);
     } on Object catch (e) {
-      if (mounted) showTkToast(context, voiceDraftChanged(e) ?? (e is ApiError ? e.message : 'Something went wrong. Try again.'), error: true);
+      if (mounted) showTkToast(context, voiceDraftChanged(e) ?? (e is ApiError ? e.words : 'Something went wrong. Try again.'), error: true);
     } finally {
       if (mounted) setState(() => _voiceBusy = false);
     }

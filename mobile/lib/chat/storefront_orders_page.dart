@@ -228,7 +228,8 @@ String priceChangeLine(Map<String, dynamic>? pc) {
 
 /// orders.ts paymentSummary: how the customer pays, and whether they have.
 String paymentSummary(Map<String, dynamic> o) {
-  final paid = _str(o['paid_at']).isNotEmpty ? 'paid' : 'not paid';
+  final part = partPaid(o);
+  final paid = _str(o['paid_at']).isNotEmpty ? 'paid' : (part.isEmpty ? 'not paid' : part);
   final payment = _str(o['payment']);
   // A linked business's order to be paid now (Order.trade_pay).
   switch (o['trade_pay']) {
@@ -249,10 +250,18 @@ String paymentSummary(Map<String, dynamic> o) {
   }
   if (isShopOrder(o['kind']) && payment == 'on_delivery') return 'Pays at the door · $paid';
   if (!isShopOrder(o['kind']) || payment == 'none') {
-    if (paid != 'paid') return 'No online payment';
+    if (paid != 'paid') return part.isEmpty ? 'No online payment' : part;
     return o['paid_by'] == 'cash' ? 'Paid in cash' : 'Paid';
   }
   return '${payment == 'at_order' ? 'Pays when ordering' : 'Pays after you accept'} · $paid';
+}
+
+/// orders.ts partPaid: an order paid in part: "₦5,000 paid, ₦2,500 still to
+/// pay"; empty when nothing is paid yet, or all of it is.
+String partPaid(Map<String, dynamic> o) {
+  final paid = _int(o['paid_kobo']);
+  final left = _int(o['total_kobo']) + _int(o['extra_kobo']) - paid;
+  return paid > 0 && left > 0 ? '${naira(paid)} paid, ${naira(left)} still to pay' : '';
 }
 
 /// [paymentSummary] in a list, where the state is at the row's end: "Paid",
@@ -1586,7 +1595,7 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
       children: [
         for (final r in rows)
           TkListRow(
-            title: howMatchedOrder(_str(r.p['how']), _str(r.p['by'])),
+            title: howMatchedOrder(_str(r.p['how']), _str(r.p['by_name'])),
             titleLines: 2,
             sub: [whenLabel(_str(r.p['created_at'])), ...((r.p['reasons'] as List?) ?? const []).whereType<String>()].join(' · '),
             subLines: 3,

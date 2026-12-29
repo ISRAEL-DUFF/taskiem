@@ -86,7 +86,7 @@ class _ServiceFormState extends State<ServiceForm> {
             if (mounted) setState(() => _sf = (r as Map?)?.cast<String, dynamic>() ?? {});
           },
           onError: (Object e) {
-            if (mounted) setState(() => _error = e is ApiError ? e.message : 'You’re offline. Try again when you’re back online.');
+            if (mounted) setState(() => _error = e is ApiError ? e.words : 'You’re offline. Try again when you’re back online.');
           },
         );
   }

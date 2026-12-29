@@ -513,7 +513,7 @@ class _MyOrdersSheetState extends State<MyOrdersSheet> {
     widget.d.api.myChatOrders(id: widget.d.id).then((r) {
       if (mounted) setState(() => _orders = r.orders);
     }, onError: (Object e) {
-      if (mounted) setState(() => _error = e is ApiError ? e.message : sayFailure(e));
+      if (mounted) setState(() => _error = e is ApiError ? e.words : sayFailure(e));
     });
   }
 

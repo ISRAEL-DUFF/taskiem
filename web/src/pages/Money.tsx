@@ -1208,7 +1208,7 @@ export function MoneyEntries() {
               form={form.was}
               legend="What was the cash?"
               onChange={(was) => set({ was, toMatch: false })}
-              unknown={{ checked: form.toMatch, onPick: () => set({ toMatch: true }), label: "A payment for an invoice or an order", meaning: "It waits in To match, where you match it" }}
+              unknown={{ checked: form.toMatch, onPick: () => set({ toMatch: true }), label: "It paid an invoice or order", meaning: "It waits in To match, where you match it" }}
             />
           </>
         )}

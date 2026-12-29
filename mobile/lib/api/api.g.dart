@@ -32301,12 +32301,15 @@ class Withdrawal {
 }
 
 class YouWallet {
-  const YouWallet({required this.asks, required this.available, this.finish, this.payLimitKobo, this.wallet, required this.why, this.withdrawTo});
+  const YouWallet({required this.asks, required this.available, this.feeAllowanceKobo, this.finish, this.payLimitKobo, this.wallet, required this.why, this.withdrawTo});
 
   /// What opening asks for (email, bvn); empty once open.
   final List<String> asks;
   /// Taskiem can open wallets here now.
   final bool available;
+  /// The room a withdrawal of all it holds leaves for the bank's fee, which
+  /// comes on top.
+  final int? feeAllowanceKobo;
   /// The wallet is open but the bank has not given it its account number yet;
   /// POST /v1/me/wallet, with no body, asks again (the email and BVN are not
   /// asked again).
@@ -32319,6 +32322,7 @@ class YouWallet {
   factory YouWallet.fromJson(Map<String, dynamic> j) => YouWallet(
         asks: (j['asks'] as List).map((e) => e as String).toList(),
         available: j['available'] as bool,
+        feeAllowanceKobo: j['fee_allowance_kobo'] == null ? null : (j['fee_allowance_kobo'] as num).toInt(),
         finish: j['finish'] == null ? null : j['finish'] as bool,
         payLimitKobo: j['pay_limit_kobo'],
         wallet: j['wallet'],
@@ -32329,6 +32333,7 @@ class YouWallet {
   Map<String, dynamic> toJson() => {
         'asks': asks.map((e) => e).toList(),
         'available': available,
+        'fee_allowance_kobo': ?feeAllowanceKobo,
         'finish': ?finish,
         'pay_limit_kobo': ?payLimitKobo,
         'wallet': ?wallet,
