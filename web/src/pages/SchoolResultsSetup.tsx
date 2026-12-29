@@ -39,8 +39,10 @@ export function SchoolResultsSetup() {
       <PageHeader title="Results set-up" description="How the school scores and grades its students, its subjects, and who teaches each class. Score sheets for a term use the set-up as it was when the first sheet came in." />
       <SchoolTabs />
       <SetupCard manage={manage} />
-      <SubjectsCard manage={manage} saved={saved} />
-      <ClassesCard manage={manage} saved={saved} onSaved={() => setSaved((n) => n + 1)} />
+      <div className="two-cols">
+        <SubjectsCard manage={manage} saved={saved} />
+        <ClassesCard manage={manage} saved={saved} onSaved={() => setSaved((n) => n + 1)} />
+      </div>
       <CardSetupSection manage={manage} />
     </>
   );
@@ -88,7 +90,7 @@ function SetupCard({ manage }: { manage: boolean }) {
         }, "Set-up saved");
       }}
     >
-      <fieldset disabled={!manage || act.busy} className="bare-set">
+      <fieldset disabled={!manage || act.busy} className="bare-set desk-columns">
         <section className="card" aria-labelledby="scoring-heading">
           <h2 id="scoring-heading">Scores</h2>
           {!setup.data?.setup.saved && (
@@ -434,7 +436,7 @@ function ClassSubjectsSheet({ c, manage, onClose, onSaved }: { c: SchoolClass; m
         >
           <p className="hint">For the {data.session} session.</p>
           {all.length === 0 && <p className="hint">Add the school's subjects first, above.</p>}
-          <fieldset disabled={!manage || act.busy} className="bare-set">
+          <fieldset disabled={!manage || act.busy} className="bare-set desk-columns">
             <Field label="Class teacher" hint="Writes the class's comments, attendance and ratings.">
               <select value={classTeacher} onChange={(e) => setClassTeacher(e.target.value)}>
                 <option value="">No one yet</option>

@@ -31,7 +31,6 @@ import { Alerts } from "./pages/Alerts";
 import { Dashboard } from "./pages/Dashboard";
 import { Members } from "./pages/Members";
 import { Staff } from "./pages/Staff";
-import { StaffPerson } from "./pages/StaffPerson";
 import { Tasks } from "./pages/Tasks";
 import { Policies } from "./pages/Policies";
 import { Account, Passkeys } from "./pages/Account";
@@ -138,7 +137,6 @@ import {
   SchoolPromotionPage,
   SchoolSettingsPage,
   SchoolStudentNew,
-  SchoolStudentPage,
   Schools,
 } from "./pages/Schools";
 import { SchoolTermFees, SchoolTermInvoices } from "./pages/SchoolFees";
@@ -1175,7 +1173,7 @@ function SignedIn() {
                     />
                     <Route
                       path="/schools/students/:id"
-                      element={<SchoolStudentPage />}
+                      element={<Schools />}
                     />
                     <Route
                       path="/schools/families"
@@ -1319,7 +1317,7 @@ function SignedIn() {
                     <Route path="/audit" element={<Audit />} />
                     <Route path="/members" element={<Members />} />
                     <Route path="/staff" element={<Staff />} />
-                    <Route path="/staff/:user" element={<StaffPerson />} />
+                    <Route path="/staff/:user" element={<Staff />} />
                     <Route path="/tasks" element={<Tasks />} />
                     <Route path="/policies" element={<Policies />} />
                     <Route path="/account" element={<Account />} />

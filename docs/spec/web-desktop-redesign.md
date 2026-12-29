@@ -3,7 +3,7 @@
 Asked for by the founder, 29 December 2026: the dashboard should be as
 beautiful as the phone app, modern, and **designed for a desktop**, not the
 old pages in new colours. This is the plan; the founder said yes to phase 1 the same day, and to phase 2 after it.
-Phases 0 to 4 are built. Each phase is recorded here as it lands.
+Phases 0 to 5 are built. Each phase is recorded here as it lands.
 
 ## What is wrong today
 
@@ -123,7 +123,7 @@ cost, sold as. A row opens its history and its actions beside the table.
 | **2. Home and Orders** (built) | The designs above | Home, Orders, one order, orders from linked businesses |
 | **3. Money** (built) | The designs above; the 13 Money tabs in four named groups | Money and its tabs, Invoices, Debtors, Bills, Pay people, Wallet |
 | **4. Selling** (built) | Stock; bookings as a week; the storefront's editor with its preview always beside it | Stock, Storefront, Bookings, Riders, Deliveries, Suppliers, Price lists |
-| **5. People and work** | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
+| **5. People and work** (built) | Tasks in columns; an approval with its facts beside it; staff with the open person beside the list | Tasks, Approvals, Staff, Members, Payroll, Schools |
 | **6. Build, Settings and You** | Settings with a menu of its own; lists with detail for activity and tables | Workflows, Activity, Tables, Templates, Connections, Settings, the You side |
 | **7. The last pass** | Every page looked at once more, the guide finished | All |
 
@@ -268,3 +268,37 @@ both themes) and `web/src/lib/frame.test.ts`.
 
 Tests: `web/e2e/desktop-selling.spec.ts` (at 1440 px, by keyboard, axe in both
 themes), `web/src/lib/bookingWeek.test.ts` and `stock.test.ts`.
+
+## Phase 5: People and work (29 December 2026)
+
+`web/src/pages/Tasks.tsx`, `TaskBoard.tsx`, `Approvals.tsx`, `Staff.tsx`,
+`StaffPerson.tsx`, `Members.tsx`, `Payroll*.tsx`, `Payslip.tsx`,
+`Schools.tsx`, `School*.tsx`, `lib/tasks.ts`, `lib/team.ts` and `desk.css`.
+
+- **Tasks** stand in columns: Late, Today, Later, Can't and Done. Late and
+  Can't show only when they hold something. A card has its next step; from
+  1,360 px the rest is in the open task beside the columns
+  (`/tasks?task=…`), and narrower on the card itself.
+- **Approvals**: one stands whole, with its facts beside what is asked.
+  Several are a list with the one being decided beside it, from 1,360 px; one
+  is always open, so nobody has to choose before they can decide.
+- **Staff** is a table that says who is in, who is late and when each came,
+  with the open person beside it from 1,360 px. While nobody is open, Today
+  and those waiting to join stand there.
+- **Members** are tables (people, roles, keys) with the page's parts listed on
+  the left from 1,360 px. What a role may do opens in its row.
+- **Payroll**: each payroll as a table beside this month; one payroll with its
+  people on the left and the next step, the bonuses and those left out on the
+  right, so Approve is on the first screen; the team with the open person
+  beside them; tax and pension as a table for each month; a payslip with its
+  breakdown beside it.
+- **Schools**: tabs in three named groups (The school, Students, Fees); the
+  students with the open one beside them; the term's money with a bar for each
+  way it was paid and each age of what is owed; receipts and clearance as
+  tables; a class's scores beside what is left to check, approve and upload.
+- Mended on the way: an override's page could show an id for who gave it, and
+  the initials on a report card's set-up could not be read in dark.
+- **The phone is as it was**, and every address still works.
+
+Tests: `web/e2e/desktop-people.spec.ts` (at 1440 px, by keyboard, axe in both
+themes), and `tasks`, `team`, `schoolClearance` and `frame` in `web/src/lib`.

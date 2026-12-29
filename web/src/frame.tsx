@@ -174,7 +174,7 @@ export const useSplit = () => useMediaQuery(SPLIT_FROM);
  * is open, when it is not the address's path that does. A row that opens one
  * is an Item, or a link with `split-row` on it. `rest` stands there while
  * nothing is open, so that the list keeps its width as rows open and close. */
-export function Split({ head, list, open, rest, label, closed, at, className }: { /** Over both, so that the list is not moved by its tabs wrapping. */ head?: ReactNode; list: ReactNode; open?: ReactNode; rest?: ReactNode; label: string; closed: string; at?: string; className?: string }) {
+export function Split({ head, list, open, rest, label, closed, at, className }: { /** Over both, so that the list is not moved by its tabs wrapping. */ head?: ReactNode; list: ReactNode; open?: ReactNode; rest?: ReactNode; label: string; /** The list's own address. None: one is always open, so it cannot be closed. */ closed?: string; at?: string; className?: string }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const listRef = useRef<HTMLDivElement>(null);
@@ -190,7 +190,7 @@ export function Split({ head, list, open, rest, label, closed, at, className }: 
   }, [at ?? pathname]);
   const close = () => {
     const row = listRef.current?.querySelector<HTMLElement>(':is(.item, .split-row)[aria-current="true"]');
-    navigate(closed);
+    if (closed) navigate(closed);
     row?.focus({ preventScroll: true });
   };
   return (
@@ -212,9 +212,11 @@ export function Split({ head, list, open, rest, label, closed, at, className }: 
               close();
             }}
           >
-            <button type="button" className="icon-button split-close" aria-label="Close" onClick={close}>
-              <Icon name="close" />
-            </button>
+            {closed && (
+              <button type="button" className="icon-button split-close" aria-label="Close" onClick={close}>
+                <Icon name="close" />
+              </button>
+            )}
             {open}
           </section>
         )}
@@ -322,7 +324,7 @@ export function RowTable({
   caption: string;
   first: string;
   cols: RowTableCol[];
-  rows: { id: string; to: string; title: ReactNode; sub?: ReactNode; lead?: ReactNode; cells: ReactNode[]; current?: boolean; testid?: string }[];
+  rows: { id: string; /** Where it opens; none for a row that is only figures. */ to?: string; title: ReactNode; sub?: ReactNode; lead?: ReactNode; cells: ReactNode[]; current?: boolean; testid?: string; attrs?: Record<`data-${string}`, string> }[];
 }) {
   const cls = (c: RowTableCol | undefined) => [c?.num ? "num" : "", c?.under ? `under-${c.under}` : ""].filter(Boolean).join(" ") || undefined;
   return (
@@ -341,14 +343,18 @@ export function RowTable({
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.id} data-testid={r.testid} className={r.current ? "open-row is-open" : "open-row"}>
+            <tr key={r.id} data-testid={r.testid} {...r.attrs} className={!r.to ? undefined : r.current ? "open-row is-open" : "open-row"}>
               <th scope="row">
                 <span className="tx-what">
                   {r.lead}
                   <span className="grow">
-                    <Link to={r.to} className="split-row" aria-current={r.current ? "true" : undefined}>
-                      {r.title}
-                    </Link>
+                    {r.to ? (
+                      <Link to={r.to} className="split-row" aria-current={r.current ? "true" : undefined}>
+                        {r.title}
+                      </Link>
+                    ) : (
+                      <span className="tx-title">{r.title}</span>
+                    )}
                     {r.sub && <span className="sub">{r.sub}</span>}
                   </span>
                 </span>

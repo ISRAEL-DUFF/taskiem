@@ -309,9 +309,9 @@ export function PageHeader({ title, description, actions }: { title: ReactNode; 
 
 /** A list of rows that each open something, as on Home (the mockups):
  * an icon on a tint, a title with a line under it, figures on the right. */
-export function Items({ label, children }: { label?: string; children: ReactNode }) {
+export function Items({ label, two, children }: { label?: string; /** Rows that each want an answer: two across on a wide window (desk.css). */ two?: boolean; children: ReactNode }) {
   return (
-    <ul className="items" aria-label={label}>
+    <ul className={two ? "items items-two" : "items"} aria-label={label}>
       {children}
     </ul>
   );

@@ -241,6 +241,7 @@ const OWNER_FILES = [
   "lib/payrollreports.ts",
   "pages/Payslip.tsx",
   "lib/payslip.ts",
+  "pages/TaskBoard.tsx",
   "pages/Tasks.tsx",
   "pages/ChatToolForms.tsx",
   "pages/ChatTools.tsx",

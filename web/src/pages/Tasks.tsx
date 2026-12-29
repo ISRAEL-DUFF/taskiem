@@ -6,8 +6,10 @@
 
 import { useNew } from "../frame";
 import { useState } from "react";
-import { Link } from "react-router-dom";
-import { Sheet } from "../kit";
+import { Link, useSearchParams } from "react-router-dom";
+import { Sheet, useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { TaskActions, TaskBoard, type TaskActs } from "./TaskBoard";
 import { del, get, post, upload } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
@@ -40,6 +42,19 @@ export function Tasks() {
   const [tick, setTick] = useState(0);
   const mine = useLoad(() => get<View>("/v1/staff/tasks"), [tick]);
   useNew("task", () => setGiving(true), !!mine.data?.give);
+  const [params, setParams] = useSearchParams();
+  const board = useMediaQuery(COLUMNS_FROM);
+  const all = params.get("who") === "everyone";
+  const page = {
+    all,
+    setAll: (x: boolean) => setParams(x ? { who: "everyone" } : {}, { replace: true }),
+    board,
+    at: params.get("task") ?? "",
+    to: (id?: string) => {
+      const q = new URLSearchParams({ ...(all && { who: "everyone" }), ...(id && { task: id }) }).toString();
+      return q ? `/tasks?${q}` : "/tasks";
+    },
+  };
   return (
     <>
       <PageHeader
@@ -53,7 +68,7 @@ export function Tasks() {
           )
         }
       />
-      <TasksPanel tick={tick} view={mine} />
+      <TasksPanel tick={tick} view={mine} page={page} />
       {giving && mine.data && (
         <GiveTask
           people={mine.data.people}
@@ -65,9 +80,21 @@ export function Tasks() {
   );
 }
 
-/** The person's tasks and, for those who give them, everyone's. */
-export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof useLoad<View>>; tick?: number; onGive?: () => void }) {
-  const [all, setAll] = useState(false);
+/** What the page keeps in its address: whose tasks, and the one open
+ * beside the board, where the window has room for one. */
+interface OnPage {
+  all: boolean;
+  setAll: (all: boolean) => void;
+  board: boolean;
+  at: string;
+  to: (id?: string) => string;
+}
+
+/** The person's tasks and, for those who give them, everyone's: rows, or on
+ * the page of a wide window a board. */
+export function TasksPanel({ view, tick = 0, onGive, page }: { view: ReturnType<typeof useLoad<View>>; tick?: number; onGive?: () => void; page?: OnPage }) {
+  const [here, setHere] = useState(false);
+  const [all, setAll] = page ? [page.all, page.setAll] : [here, setHere];
   // A task given reloads both lists; Mine or Everyone's stays as chosen.
   const everyone = useLoad(() => (all ? get<View>("/v1/staff/tasks?all=true") : Promise.resolve(undefined)), [all, tick]);
   const act = useAction();
@@ -77,6 +104,21 @@ export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof
   const reload = () => (all ? everyone.reload() : view.reload());
   const run = (fn: () => Promise<unknown>, done: string) => void act.run(async () => (await fn(), reload()), done);
   const error = (all ? everyone.error : view.error) ?? act.error;
+  const acts: TaskActs = {
+    take: (t) => run(() => post(`/v1/staff/tasks/${t.id}/take`, {}), "It is yours"),
+    done: (t, photo) => {
+      if (!photo) return run(() => post(`/v1/staff/tasks/${t.id}/done`, {}), "Done. Thank you.");
+      const form = new FormData();
+      form.append("photo", photo);
+      run(() => upload(`/v1/staff/tasks/${t.id}/done`, form), "Done, with the photo. Thank you.");
+    },
+    cant: setCant,
+    remind: (t) => run(() => post(`/v1/staff/tasks/${t.id}/remind`, {}), `Reminded ${taskWho(t)}`),
+    pass: setPass,
+    callOff: (t) => {
+      if (window.confirm(`Call off "${t.what}"?`)) run(() => del(`/v1/staff/tasks/${t.id}`), "Called off");
+    },
+  };
   return (
     <>
       {view.data?.give && (
@@ -91,7 +133,7 @@ export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof
       )}
       <ErrorBox error={error} />
       {!v && !error && <Skeleton rows={3} label="Loading the tasks…" />}
-      {v && v.tasks.length === 0 && (
+      {v && v.tasks.length === 0 && !(page?.board && page.at) && (
         <EmptyState
           icon="check"
           action={
@@ -105,12 +147,11 @@ export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof
           {all ? "No tasks this week." : "You have no tasks. When someone gives you one, it shows here and in your chat."}
         </EmptyState>
       )}
-      {v && v.tasks.length > 0 && (
+      {v && page?.board && (v.tasks.length > 0 || page.at) && <TaskBoard view={v} all={all} act={acts} at={page.at} to={page.to} />}
+      {v && !page?.board && v.tasks.length > 0 && (
         <Items label={all ? "Everyone's tasks" : "Your tasks"}>
           {v.tasks.map((t) => {
             const badge = taskBadge(t);
-            const open = t.state === "open";
-            const free = open && !!t.to_role && !t.taken_by;
             return (
               <Row
                 key={t.id}
@@ -121,68 +162,7 @@ export function TasksPanel({ view, tick = 0, onGive }: { view: ReturnType<typeof
                 sub={<span className="sub">{taskSub(t, !all)}</span>}
                 testid="task"
               >
-                <div className="toolbar">
-                  {t.photo_url && (
-                    <a href={t.photo_url} target="_blank" rel="noopener noreferrer">
-                      See the photo<span className="sr-only"> for {t.what} (opens in a new tab)</span>
-                    </a>
-                  )}
-                  {!all && free && (
-                    <button type="button" onClick={() => run(() => post(`/v1/staff/tasks/${t.id}/take`, {}), "It is yours")}>
-                      I'll do it<span className="sr-only">: {t.what}</span>
-                    </button>
-                  )}
-                  {!all && open && !t.photo && (
-                    <button type="button" className="primary" onClick={() => run(() => post(`/v1/staff/tasks/${t.id}/done`, {}), "Done. Thank you.")}>
-                      Done<span className="sr-only">: {t.what}</span>
-                    </button>
-                  )}
-                  {!all && open && t.photo && (
-                    <label className="button primary">
-                      Done, with a photo<span className="sr-only">: {t.what}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={(e) => {
-                          const file = e.currentTarget.files?.[0];
-                          e.currentTarget.value = "";
-                          if (!file) return;
-                          const form = new FormData();
-                          form.append("photo", file);
-                          run(() => upload(`/v1/staff/tasks/${t.id}/done`, form), "Done, with the photo. Thank you.");
-                        }}
-                      />
-                    </label>
-                  )}
-                  {!all && open && (
-                    <button type="button" onClick={() => setCant(t)}>
-                      Can't<span className="sr-only">: {t.what}</span>
-                    </button>
-                  )}
-                  {all && open && (
-                    <button type="button" onClick={() => run(() => post(`/v1/staff/tasks/${t.id}/remind`, {}), `Reminded ${taskWho(t)}`)}>
-                      Remind<span className="sr-only"> {taskWho(t)}: {t.what}</span>
-                    </button>
-                  )}
-                  {all && (open || t.state === "cant") && (
-                    <button type="button" onClick={() => setPass(t)}>
-                      Give to someone else<span className="sr-only">: {t.what}</span>
-                    </button>
-                  )}
-                  {all && (open || t.state === "cant") && (
-                    <button
-                      type="button"
-                      className="danger"
-                      onClick={() => {
-                        if (window.confirm(`Call off "${t.what}"?`)) run(() => del(`/v1/staff/tasks/${t.id}`), "Called off");
-                      }}
-                    >
-                      Call off<span className="sr-only">: {t.what}</span>
-                    </button>
-                  )}
-                </div>
+                <TaskActions t={t} all={all} act={acts} />
               </Row>
             );
           })}

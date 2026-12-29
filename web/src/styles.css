@@ -3264,7 +3264,7 @@ label.head-field textarea { width: 100%; box-sizing: border-box; }
 .head-next .head-next-go { margin-left: auto; }
 /* Report cards (results R6): the school's look, a signature, a card's code. */
 .results-look { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 12px 0; border: 1px solid var(--border); border-radius: var(--radius); }
-.results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--primary-text); font-weight: 700; }
+.results-look-mark { flex: 0 0 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; color: var(--on-photo); font-weight: 700; }
 .results-signature { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
 .results-signature img { max-width: 160px; max-height: 56px; padding: 4px 8px; border: 1px dashed var(--border); border-radius: 12px; background: var(--qr-ground); }
 .results-code { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }

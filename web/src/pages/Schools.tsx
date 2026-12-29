@@ -1,9 +1,12 @@
 import { AreaPageTabs } from "./AreaPageTabs";
 import { useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post, put } from "../api";
 import { useAuth } from "../auth";
 import { EmptyState, ErrorBox, Field, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items, Row } from "../ui";
+import { Face, RowTable, Split, TabGroups, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM, DESK_FROM } from "../lib/frame";
 import { StudentFeesPanel } from "./SchoolFees";
 import { IssuingSettings, StudentAccountPanel } from "./SchoolAccountParts";
 import { StudentReceiptsPanel } from "./SchoolReceipts";
@@ -79,22 +82,38 @@ function StatusPill({ status }: { status: string }) {
 /** Students, Families, Classes and terms, Settings. */
 export function SchoolTabs() {
   const { me } = useAuth();
+  const desk = useMediaQuery(DESK_FROM);
+  const tab = (to: string, words: string, end?: boolean) => (
+    <NavLink key={to} to={to} end={end}>
+      {words}
+    </NavLink>
+  );
+  const own = <AreaPageTabs key="own" areas={["schools"]} />;
+  const settings = me?.roles.includes("owner") && tab("/settings/schools", "Settings");
+  const overview = tab("/schools/overview", "Overview");
+  const students = [tab("/schools", "Students", true), tab("/schools/families", "Families"), tab("/schools/classes", "Classes and terms")];
+  const fees = [
+    tab("/schools/accounts", "Account numbers"),
+    tab("/schools/payments", "Payments"),
+    tab("/schools/receipts", "Receipts"),
+    tab("/schools/debtors", "Debtors"),
+    tab("/schools/clearance", "Clearance"),
+  ];
+  const results = tab("/schools/results", "Results");
+  if (desk)
+    return (
+      <TabGroups
+        label="Schools"
+        groups={[
+          { name: "The school", links: [overview, results, settings, own] },
+          { name: "Students", links: students },
+          { name: "Fees", links: fees },
+        ]}
+      />
+    );
   return (
     <nav className="tabs" aria-label="Schools">
-      <NavLink to="/schools/overview">Overview</NavLink>
-      <NavLink to="/schools" end>
-        Students
-      </NavLink>
-      <NavLink to="/schools/families">Families</NavLink>
-      <NavLink to="/schools/classes">Classes and terms</NavLink>
-      <NavLink to="/schools/accounts">Account numbers</NavLink>
-      <NavLink to="/schools/payments">Payments</NavLink>
-      <NavLink to="/schools/receipts">Receipts</NavLink>
-      <NavLink to="/schools/debtors">Debtors</NavLink>
-      <NavLink to="/schools/clearance">Clearance</NavLink>
-      <NavLink to="/schools/results">Results</NavLink>
-      {me?.roles.includes("owner") && <NavLink to="/settings/schools">Settings</NavLink>}
-      <AreaPageTabs areas={["schools"]} />
+      {[overview, ...students, ...fees, results, settings, own]}
     </nav>
   );
 }
@@ -118,8 +137,20 @@ function useClasses() {
 
 // --- students ---
 
-/** Schools > Students (GET /v1/schools/students): every student, by admission number, with filters. */
+/** Schools > Students, and on a wide window the student open beside it. */
 export function Schools() {
+  const { id } = useParams();
+  const { me } = useAuth();
+  const { search } = useLocation();
+  const split = useSplit();
+  if (id && !split) return <SchoolStudentPage />;
+  if (!split || !me?.schools) return <StudentList />;
+  return <StudentList openId={id ?? ""} closed={`/schools${search}`} />;
+}
+
+/** The students (GET /v1/schools/students): each by admission number, with
+ * filters. `closed` when it keeps the open one beside it. */
+function StudentList({ openId, closed }: { openId?: string; closed?: string }) {
   const { me, can } = useAuth();
   const may = schoolAccess(can);
   const [params, setParams] = useSearchParams();
@@ -146,10 +177,16 @@ export function Schools() {
     </>
   ) : undefined;
   const students = list.data?.students;
-  return (
+  const table = useMediaQuery(COLUMNS_FROM);
+  const { search } = useLocation();
+  const head = (
     <>
       <PageHeader title="Students" description="Every student of the school by admission number, with their class and status. Names are hidden unless you may see personal data and show them." actions={actions} />
       <SchoolTabs />
+    </>
+  );
+  const shownList = (
+    <>
       <form
         className="filters"
         role="search"
@@ -203,6 +240,28 @@ export function Schools() {
           <p className="hint" data-testid="students-total">
             {list.data?.total === 1 ? "1 student" : `${list.data?.total ?? 0} students`}
           </p>
+          {table ? (
+            <RowTable
+              caption="Students"
+              first="Student"
+              cols={[{ label: "Admission number" }, { label: "Class" }, { label: "Status", under: 560 }]}
+              rows={students.map((st) => ({
+                id: st.id,
+                to: `/schools/students/${st.id}${closed ? search : ""}`,
+                // Names are masked until shown, so a link of the name alone says nothing read aloud.
+                title: (
+                  <>
+                    {st.name}
+                    <span className="sr-only">, {st.admission_number}</span>
+                  </>
+                ),
+                lead: <Face name={st.name} />,
+                current: st.id === openId,
+                testid: "student",
+                cells: [st.admission_number, st.class, <StatusPill status={st.status} />],
+              }))}
+            />
+          ) : (
           <Items label="Students">
             {students.map((st) => (
               <Item
@@ -218,8 +277,16 @@ export function Schools() {
               />
             ))}
           </Items>
+          )}
         </>
       )}
+    </>
+  );
+  if (closed !== undefined) return <Split head={head} list={shownList} open={openId && <SchoolStudentPage key={openId} beside />} label="The open student" closed={closed} />;
+  return (
+    <>
+      {head}
+      {shownList}
     </>
   );
 }
@@ -474,7 +541,7 @@ export function SchoolImport() {
 }
 
 /** A student's page (GET /v1/schools/students/{id}): details, family, class history; class and status changes. */
-export function SchoolStudentPage() {
+function SchoolStudentPage({ beside }: { beside?: boolean }) {
   const { id = "" } = useParams();
   const { me, can } = useAuth();
   const may = schoolAccess(can);
@@ -493,108 +560,114 @@ export function SchoolStudentPage() {
     }, false);
   return (
     <>
-      <PageHeader title={s ? `${s.admission_number}${s.name ? `: ${s.name}` : ""}` : "Student"} actions={<Link to="/schools">All students</Link>} />
+      <PageHeader title={s ? `${s.admission_number}${s.name ? `: ${s.name}` : ""}` : "Student"} actions={!beside && <Link to="/schools">All students</Link>} />
       <ErrorBox error={one.error} />
       {!s && !one.error && <Skeleton rows={4} label="Loading the student…" />}
       {s && (
         <>
           <div role="status">{said && <div className="notice">{said}</div>}</div>
-          <section className="card" aria-labelledby="student-details">
-            <h2 id="student-details">Details</h2>
-            <dl className="kv">
-              <dt>Name</dt>
-              <dd data-testid="student-name">{s.name}</dd>
-              <dt>Admission number</dt>
-              <dd>{s.admission_number}</dd>
-              <dt>Class</dt>
-              <dd>{s.class}</dd>
-              <dt>Status</dt>
-              <dd>
-                <StatusPill status={s.status} />
-              </dd>
-              {s.date_of_birth && (
-                <>
-                  <dt>Date of birth</dt>
-                  <dd>{dateLabel(s.date_of_birth)}</dd>
-                </>
-              )}
-            </dl>
-            {!one.data?.revealed && may.reveal && (
-              <button type="button" onClick={() => setReveal(true)}>
-                Show personal details
-              </button>
-            )}
-            {!one.data?.revealed && !may.reveal && <p className="hint">Names and dates of birth are hidden. Someone who may see personal data can show them.</p>}
-            {may.manage && (
-              <div className="toolbar" style={{ marginTop: 16 }}>
-                <label>
-                  Move to{" "}
-                  <select
-                    value={s.class_id}
-                    disabled={act.busy}
-                    onChange={(e) => {
-                      const c = classes.data?.classes.find((x) => x.id === e.target.value);
-                      if (c) void change({ class_id: c.id }, `Moved to ${c.label}.`);
-                    }}
-                  >
-                    {(classes.data?.classes ?? []).map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Status{" "}
-                  <select value={s.status} disabled={act.busy} onChange={(e) => void change({ status: e.target.value }, `Now ${studentStatus(e.target.value).label.toLowerCase()}.`)}>
-                    <option value="active">Active</option>
-                    <option value="withdrawn">Withdrawn</option>
-                    <option value="graduated">Graduated</option>
-                  </select>
-                </label>
-              </div>
-            )}
-            <ErrorBox error={act.error} />
-          </section>
-          <section className="card" aria-labelledby="student-family">
-            <h2 id="student-family">Family</h2>
-            {s.family ? <FamilyCard family={s.family} /> : <p className="hint">No family yet: add one on the Families page.</p>}
-          </section>
-          <StudentAccountPanel studentID={s.id} />
-          <StudentFeesPanel studentID={s.id} />
-          <StudentReceiptsPanel studentID={s.id} />
-          <StudentChasingPanel studentID={s.id} manage={may.manage} />
-          <StudentClearancePanel studentID={s.id} approve={can("school.approve")} />
-          <StudentClaimsPanel studentID={s.id} manage={may.manage} />
-          <StudentPlansPanel studentID={s.id} />
-          <section className="card" aria-labelledby="student-history">
-            <h2 id="student-history">Class history</h2>
-            {s.enrollments.length === 0 ? (
-              <p className="hint">Not enrolled in any term yet: starting a term enrols every active student.</p>
-            ) : (
-              <table className="cards">
-                <thead>
-                  <tr>
-                    <th scope="col">Term</th>
-                    <th scope="col">Class</th>
-                    <th scope="col">Since</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {s.enrollments.map((e) => (
-                    <tr key={e.id}>
-                      <td className="primary" data-label="Term">
-                        {e.term} {e.session}
-                        {e.term_state === "current" && " (current)"}
-                      </td>
-                      <td data-label="Class">{e.class}</td>
-                      <td data-label="Since">{fmtTime(e.created_at)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </section>
+          <div className="student-cols">
+            <div>
+              <section className="card" aria-labelledby="student-details">
+                <h2 id="student-details">Details</h2>
+                <dl className="kv">
+                  <dt>Name</dt>
+                  <dd data-testid="student-name">{s.name}</dd>
+                  <dt>Admission number</dt>
+                  <dd>{s.admission_number}</dd>
+                  <dt>Class</dt>
+                  <dd>{s.class}</dd>
+                  <dt>Status</dt>
+                  <dd>
+                    <StatusPill status={s.status} />
+                  </dd>
+                  {s.date_of_birth && (
+                    <>
+                      <dt>Date of birth</dt>
+                      <dd>{dateLabel(s.date_of_birth)}</dd>
+                    </>
+                  )}
+                </dl>
+                {!one.data?.revealed && may.reveal && (
+                  <button type="button" onClick={() => setReveal(true)}>
+                    Show personal details
+                  </button>
+                )}
+                {!one.data?.revealed && !may.reveal && <p className="hint">Names and dates of birth are hidden. Someone who may see personal data can show them.</p>}
+                {may.manage && (
+                  <div className="toolbar" style={{ marginTop: 16 }}>
+                    <label>
+                      Move to{" "}
+                      <select
+                        value={s.class_id}
+                        disabled={act.busy}
+                        onChange={(e) => {
+                          const c = classes.data?.classes.find((x) => x.id === e.target.value);
+                          if (c) void change({ class_id: c.id }, `Moved to ${c.label}.`);
+                        }}
+                      >
+                        {(classes.data?.classes ?? []).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Status{" "}
+                      <select value={s.status} disabled={act.busy} onChange={(e) => void change({ status: e.target.value }, `Now ${studentStatus(e.target.value).label.toLowerCase()}.`)}>
+                        <option value="active">Active</option>
+                        <option value="withdrawn">Withdrawn</option>
+                        <option value="graduated">Graduated</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
+                <ErrorBox error={act.error} />
+              </section>
+              <section className="card" aria-labelledby="student-family">
+                <h2 id="student-family">Family</h2>
+                {s.family ? <FamilyCard family={s.family} /> : <p className="hint">No family yet: add one on the Families page.</p>}
+              </section>
+              <StudentAccountPanel studentID={s.id} />
+            </div>
+            <div>
+              <StudentFeesPanel studentID={s.id} />
+              <StudentReceiptsPanel studentID={s.id} />
+              <StudentChasingPanel studentID={s.id} manage={may.manage} />
+              <StudentClearancePanel studentID={s.id} approve={can("school.approve")} />
+              <StudentClaimsPanel studentID={s.id} manage={may.manage} />
+              <StudentPlansPanel studentID={s.id} />
+              <section className="card" aria-labelledby="student-history">
+                <h2 id="student-history">Class history</h2>
+                {s.enrollments.length === 0 ? (
+                  <p className="hint">Not enrolled in any term yet: starting a term enrols every active student.</p>
+                ) : (
+                  <table className="cards">
+                    <thead>
+                      <tr>
+                        <th scope="col">Term</th>
+                        <th scope="col">Class</th>
+                        <th scope="col">Since</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {s.enrollments.map((e) => (
+                        <tr key={e.id}>
+                          <td className="primary" data-label="Term">
+                            {e.term} {e.session}
+                            {e.term_state === "current" && " (current)"}
+                          </td>
+                          <td data-label="Class">{e.class}</td>
+                          <td data-label="Since">{fmtTime(e.created_at)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </section>
+            </div>
+          </div>
         </>
       )}
     </>
@@ -653,12 +726,14 @@ export function SchoolFamilies() {
       <ErrorBox error={list.error} />
       {families === undefined && !list.error && <Skeleton rows={4} label="Loading families…" />}
       {families && families.length === 0 && <EmptyState icon="members">No families yet. Importing students groups them into families by their guardians' phones.</EmptyState>}
-      {families?.map((f) => (
-        <section className="card" key={f.id}>
-          <FamilyCard family={f} top />
-          {may.manage && <SendFamilyLink familyID={f.id} />}
-        </section>
-      ))}
+      <div className="card-tiles">
+        {families?.map((f) => (
+          <section className="card" key={f.id}>
+            <FamilyCard family={f} top />
+            {may.manage && <SendFamilyLink familyID={f.id} />}
+          </section>
+        ))}
+      </div>
     </>
   );
 }
@@ -678,45 +753,47 @@ export function SchoolClasses() {
     <>
       <PageHeader title="Classes and terms" description="The school's classes in the order students go up through them, and its sessions and terms. Starting a term enrols every active student in their class." />
       <SchoolTabs />
-      <section className="card" aria-labelledby="classes-heading">
-        <h2 id="classes-heading">Classes</h2>
-        <ErrorBox error={classes.error} />
-        {list === undefined && !classes.error && <Skeleton rows={3} label="Loading classes…" />}
-        {list && list.length === 0 && <p className="hint">No classes yet. Add them in order: JSS 1 first, then JSS 2 and up.</p>}
-        {list && list.length > 0 && (
-          <Items label="Classes">
-            {list.map((c) => (
-              <Item
-                key={c.id}
-                testid="class"
-                to={`/schools?class=${c.id}`}
-                icon="schools"
-                title={c.label}
-                side={c.students === 1 ? "1 student" : `${c.students} students`}
-                sub={`Order ${c.order}`}
-              />
-            ))}
-          </Items>
-        )}
-        {may.manage && list && <AddClass next={nextOrder(list)} onAdded={classes.reload} />}
-      </section>
-      <section className="card" aria-labelledby="sessions-heading">
-        <h2 id="sessions-heading">Sessions and terms</h2>
-        {current ? (
-          <p data-testid="current-term">
-            Current term: <strong>{current.name}</strong> {current.session}, {dateLabel(current.starts_on)} to {dateLabel(current.ends_on)}; fees due {dateLabel(current.fees_due_on)}.
-          </p>
-        ) : (
-          <p className="hint" data-testid="current-term">
-            No term is running. Add a session and its terms, then start the first.
-          </p>
-        )}
-        <ErrorBox error={sessions.error} />
-        {sessions.data?.sessions.map((s) => (
-          <SessionBlock key={s.id} session={s} manage={may.manage} onChange={sessions.reload} onStarted={classes.reload} />
-        ))}
-        {may.manage && sessions.data && <AddSession suggested={nextSessionLabel(sessions.data.sessions)} onAdded={sessions.reload} />}
-      </section>
+      <div className="two-cols">
+        <section className="card" aria-labelledby="classes-heading">
+          <h2 id="classes-heading">Classes</h2>
+          <ErrorBox error={classes.error} />
+          {list === undefined && !classes.error && <Skeleton rows={3} label="Loading classes…" />}
+          {list && list.length === 0 && <p className="hint">No classes yet. Add them in order: JSS 1 first, then JSS 2 and up.</p>}
+          {list && list.length > 0 && (
+            <Items label="Classes">
+              {list.map((c) => (
+                <Item
+                  key={c.id}
+                  testid="class"
+                  to={`/schools?class=${c.id}`}
+                  icon="schools"
+                  title={c.label}
+                  side={c.students === 1 ? "1 student" : `${c.students} students`}
+                  sub={`Order ${c.order}`}
+                />
+              ))}
+            </Items>
+          )}
+          {may.manage && list && <AddClass next={nextOrder(list)} onAdded={classes.reload} />}
+        </section>
+        <section className="card" aria-labelledby="sessions-heading">
+          <h2 id="sessions-heading">Sessions and terms</h2>
+          {current ? (
+            <p data-testid="current-term">
+              Current term: <strong>{current.name}</strong> {current.session}, {dateLabel(current.starts_on)} to {dateLabel(current.ends_on)}; fees due {dateLabel(current.fees_due_on)}.
+            </p>
+          ) : (
+            <p className="hint" data-testid="current-term">
+              No term is running. Add a session and its terms, then start the first.
+            </p>
+          )}
+          <ErrorBox error={sessions.error} />
+          {sessions.data?.sessions.map((s) => (
+            <SessionBlock key={s.id} session={s} manage={may.manage} onChange={sessions.reload} onStarted={classes.reload} />
+          ))}
+          {may.manage && sessions.data && <AddSession suggested={nextSessionLabel(sessions.data.sessions)} onAdded={sessions.reload} />}
+        </section>
+      </div>
     </>
   );
 }
@@ -982,90 +1059,92 @@ export function SchoolPromotionPage() {
       {p?.done && !said && <div className="notice">{p.session} was promoted {fmtTime(p.promoted_at)}: {promotionLine(p.counts)}</div>}
       {p && !p.done && (
         <>
-          <section className="card" aria-labelledby="promotion-classes">
-            <h2 id="promotion-classes">Classes</h2>
-            <ul className="plain-list">
-              {p.classes.map((c) => (
-                <li key={c.class_id}>
-                  {c.class} → {c.next || "graduate"} ({c.students === 1 ? "1 student" : `${c.students} students`})
-                </li>
-              ))}
-            </ul>
-          </section>
-          <section className="card" aria-labelledby="promotion-students">
-            <h2 id="promotion-students">Students</h2>
-            <p data-testid="promotion-counts">{promotionLine(promotionCounts(p, exceptions))}</p>
-            <table className="cards">
-              <thead>
-                <tr>
-                  <th scope="col">Admission number</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Class now</th>
-                  <th scope="col">At the end of the session</th>
-                </tr>
-              </thead>
-              <tbody>
-                {p.students.map((s) => (
-                  <tr key={s.id}>
-                    <td className="primary" data-label="Admission number">
-                      {s.admission_number}
-                    </td>
-                    <td data-label="Name">{s.name}</td>
-                    <td data-label="Class now">{s.class}</td>
-                    <td data-label="At the end of the session">
-                      {may.manage ? (
-                        <select
-                          aria-label={`What happens to ${s.admission_number}`}
-                          value={exceptions[s.id] ?? s.action}
-                          onChange={(e) => setExceptions({ ...exceptions, [s.id]: e.target.value as PromotionAction })}
-                        >
-                          {PROMOTION_ACTIONS.filter((a) => a.value !== "promote" || s.next_id).map((a) => (
-                            <option key={a.value} value={a.value}>
-                              {a.value === "promote" ? `Move up to ${s.next}` : a.label}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        PROMOTION_ACTIONS.find((a) => a.value === s.action)?.label
-                      )}
-                    </td>
-                  </tr>
+          <div className="form-list">
+            <section className="card" aria-labelledby="promotion-classes">
+              <h2 id="promotion-classes">Classes</h2>
+              <ul className="plain-list">
+                {p.classes.map((c) => (
+                  <li key={c.class_id}>
+                    {c.class} → {c.next || "graduate"} ({c.students === 1 ? "1 student" : `${c.students} students`})
+                  </li>
                 ))}
-              </tbody>
-            </table>
-            <ErrorBox error={act.error} />
-            {may.manage && (
-              <div className="toolbar">
-                {confirm ? (
-                  <>
-                    <button
-                      type="button"
-                      className="primary"
-                      disabled={act.busy}
-                      onClick={() =>
-                        void act.run(async () => {
-                          const r = await plainly(post<SchoolPromotion>(`/v1/schools/sessions/${encodeURIComponent(id)}/promotion`, promotionRequest(p, exceptions)));
-                          setSaid(`${r.session} promoted: ${promotionLine(r.counts)}`);
-                          setConfirm(false);
-                          plan.reload();
-                        }, false)
-                      }
-                    >
-                      Promote {p.session} now
+              </ul>
+            </section>
+            <section className="card" aria-labelledby="promotion-students">
+              <h2 id="promotion-students">Students</h2>
+              <p data-testid="promotion-counts">{promotionLine(promotionCounts(p, exceptions))}</p>
+              <table className="cards">
+                <thead>
+                  <tr>
+                    <th scope="col">Admission number</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Class now</th>
+                    <th scope="col">At the end of the session</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {p.students.map((s) => (
+                    <tr key={s.id}>
+                      <td className="primary" data-label="Admission number">
+                        {s.admission_number}
+                      </td>
+                      <td data-label="Name">{s.name}</td>
+                      <td data-label="Class now">{s.class}</td>
+                      <td data-label="At the end of the session">
+                        {may.manage ? (
+                          <select
+                            aria-label={`What happens to ${s.admission_number}`}
+                            value={exceptions[s.id] ?? s.action}
+                            onChange={(e) => setExceptions({ ...exceptions, [s.id]: e.target.value as PromotionAction })}
+                          >
+                            {PROMOTION_ACTIONS.filter((a) => a.value !== "promote" || s.next_id).map((a) => (
+                              <option key={a.value} value={a.value}>
+                                {a.value === "promote" ? `Move up to ${s.next}` : a.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          PROMOTION_ACTIONS.find((a) => a.value === s.action)?.label
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <ErrorBox error={act.error} />
+              {may.manage && (
+                <div className="toolbar">
+                  {confirm ? (
+                    <>
+                      <button
+                        type="button"
+                        className="primary"
+                        disabled={act.busy}
+                        onClick={() =>
+                          void act.run(async () => {
+                            const r = await plainly(post<SchoolPromotion>(`/v1/schools/sessions/${encodeURIComponent(id)}/promotion`, promotionRequest(p, exceptions)));
+                            setSaid(`${r.session} promoted: ${promotionLine(r.counts)}`);
+                            setConfirm(false);
+                            plan.reload();
+                          }, false)
+                        }
+                      >
+                        Promote {p.session} now
+                      </button>
+                      <button type="button" onClick={() => setConfirm(false)}>
+                        Cancel
+                      </button>
+                      <span className="hint">This happens once and cannot be undone here.</span>
+                    </>
+                  ) : (
+                    <button type="button" className="primary" disabled={p.students.length === 0} onClick={() => setConfirm(true)}>
+                      Promote…
                     </button>
-                    <button type="button" onClick={() => setConfirm(false)}>
-                      Cancel
-                    </button>
-                    <span className="hint">This happens once and cannot be undone here.</span>
-                  </>
-                ) : (
-                  <button type="button" className="primary" disabled={p.students.length === 0} onClick={() => setConfirm(true)}>
-                    Promote…
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
         </>
       )}
     </>
@@ -1130,13 +1209,15 @@ export function SchoolSettingsPage() {
     <>
       <PageHeader title="Schools settings" description="Turn the Schools area on or off for the business, choose who issues students' account numbers, set the thresholds, the family page links, the reminder ladder's wording and the payment plan grace." />
       {me?.schools && <SchoolTabs />}
-      <SchoolsSwitch />
-      {me?.schools && me.roles.includes("owner") && <IssuingSettings />}
-      {me?.schools && me.roles.includes("owner") && <DiscountThreshold />}
-      {me?.schools && me.roles.includes("owner") && <CashThreshold />}
-      {me?.schools && me.roles.includes("owner") && <FamilyLinkDays />}
-      {me?.schools && me.roles.includes("owner") && <ReminderWording />}
-      {me?.schools && me.roles.includes("owner") && <PlanGrace />}
+      <div className="desk-columns">
+        <SchoolsSwitch />
+        {me?.schools && me.roles.includes("owner") && <IssuingSettings />}
+        {me?.schools && me.roles.includes("owner") && <DiscountThreshold />}
+        {me?.schools && me.roles.includes("owner") && <CashThreshold />}
+        {me?.schools && me.roles.includes("owner") && <FamilyLinkDays />}
+        {me?.schools && me.roles.includes("owner") && <ReminderWording />}
+        {me?.schools && me.roles.includes("owner") && <PlanGrace />}
+      </div>
     </>
   );
 }

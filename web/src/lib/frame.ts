@@ -39,15 +39,17 @@ export const SPLIT_FROM = "(min-width: 1360px)";
 
 /** The lists that do, by their address: /money/transactions and
  * /money/transactions/:id are one page there. */
-const SPLIT_LISTS = ["/money/transactions", "/money/payouts", "/storefront/orders", "/trade-orders", "/invoices", "/bills", "/payments"];
+const SPLIT_LISTS = ["/money/transactions", "/money/payouts", "/storefront/orders", "/trade-orders", "/invoices", "/bills", "/payments", "/staff"];
 
 /** Addresses under those lists that are pages of their own, not one of its rows. */
-const OWN_PAGES = ["/invoices/new", "/invoices/settings", "/invoices/match", "/payments/several"];
+const OWN_PAGES = ["/invoices/new", "/invoices/settings", "/invoices/match", "/payments/several", "/schools/students/new"];
 
 /** What a page is kept by. Another address is another page and starts
  * afresh; a list and the one open beside it are the same page. */
 export function pageKey(pathname: string, split: boolean): string {
   if (!split || OWN_PAGES.includes(pathname)) return pathname;
+  // The students' list is the area's first page, not one above theirs.
+  if (/^\/schools\/students\/[^/]+$/.test(pathname)) return "/schools";
   return SPLIT_LISTS.find((l) => pathname === l || (pathname.startsWith(`${l}/`) && !pathname.slice(l.length + 1).includes("/"))) ?? pathname;
 }
 

@@ -11,6 +11,8 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ApiError, get, getBlob, post } from "../api";
 import { EmptyState, ErrorBox, Items, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { dateLabel, naira } from "../lib/invoices";
 import { lineState, newKey, type PayrollTone } from "../lib/payroll";
 import { breakdown, type PayrollItem } from "../lib/payrollrun";
@@ -70,12 +72,91 @@ export function PayslipBreakdown({ slip }: { slip: Payslip }) {
 /** One payslip's page: its hero, the breakdown, Save as PDF, and (for the
  * payer side) Send a link. */
 function PayslipView({ id, own }: { id: string; own: boolean }) {
+  const wide = useMediaQuery(COLUMNS_FROM);
   const view = useLoad(() => get<{ payslip: Payslip }>(payslipPath(id, own)), [id, own]);
   const act = useAction();
   const [link, setLink] = useState<{ url: string; expires_at: string }>();
   const slip = view.data?.payslip;
   const st = slip ? lineState(slip.payment.state) : null;
   const notFinal = view.error instanceof ApiError && view.error.body.code === "payslip_not_final";
+  const hero = slip && (
+    <section className="hero" aria-label="Net pay" data-testid="payslip-hero">
+      <div className="hero-top">
+        <span className="hero-label">Net pay</span>
+        <span className="hero-tag">{slip.payment.words}</span>
+      </div>
+      <div className="hero-amount">{naira(slip.net_kobo)}</div>
+      <p className="hero-sub">
+        {slip.employee.name}
+        {slip.employee.department ? ` · ${slip.employee.department}` : ""}
+      </p>
+      <dl className="hero-foot">
+        <div>
+          <dt>Pay day</dt>
+          <dd className="hero-foot-words">{dateLabel(slip.pay_date) || "Not set"}</dd>
+        </div>
+        <div>
+          <dt>Employer</dt>
+          <dd className="hero-foot-words" data-testid="payslip-employer">
+            {slip.employer.name}
+            {slip.employer.rc_number ? ` · ${slip.employer.rc_number}` : ""}
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+  const lines = slip && st && (
+    <section className="card" aria-labelledby="payslip-h">
+      <h2 id="payslip-h">Breakdown</h2>
+      <PayslipBreakdown slip={slip} />
+      <p>
+        <Pill label={slip.payment.words} tone={st.tone} />
+      </p>
+    </section>
+  );
+  const acts = slip && (
+    <>
+      <ErrorBox error={act.error} />
+      {link && (
+        <div className="notice" role="status" data-testid="payslip-link">
+          <p style={{ marginTop: 0 }}>
+            Send this to {slip.employee.name}. It works for 7 days, after they type the last four digits of their phone:
+          </p>
+          <input readOnly value={link.url} aria-label="The payslip's link" onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      )}
+      <div className="toolbar">
+        <button
+          type="button"
+          className="primary"
+          disabled={act.busy}
+          data-testid="payslip-pdf"
+          onClick={() =>
+            void act.run(async () => {
+              saveFile(await getBlob(payslipPath(id, own, "/pdf")), payslipFile(slip.period));
+            }, false)
+          }
+        >
+          Save as PDF
+        </button>
+        {!own && (
+          <button
+            type="button"
+            disabled={act.busy}
+            data-testid="payslip-send-link"
+            onClick={() =>
+              void act.run(async () => {
+                setLink(await post<{ url: string; expires_at: string }>(payslipPath(id, false, "/link"), { key: newKey() }));
+              }, false)
+            }
+          >
+            Send a link
+          </button>
+        )}
+      </div>
+      {!own && <p className="hint">Send a link only to someone not on Taskiem. Staff on Taskiem get their payslip in their own chat.</p>}
+    </>
+  );
   return (
     <>
       <p className="crumbs">
@@ -104,76 +185,21 @@ function PayslipView({ id, own }: { id: string; own: boolean }) {
       {!slip && !view.error && <Skeleton rows={4} label="Loading the payslip…" />}
       {slip && st && (
         <>
-          <section className="hero" aria-label="Net pay" data-testid="payslip-hero">
-            <div className="hero-top">
-              <span className="hero-label">Net pay</span>
-              <span className="hero-tag">{slip.payment.words}</span>
-            </div>
-            <div className="hero-amount">{naira(slip.net_kobo)}</div>
-            <p className="hero-sub">
-              {slip.employee.name}
-              {slip.employee.department ? ` · ${slip.employee.department}` : ""}
-            </p>
-            <dl className="hero-foot">
+          {wide ? (
+            <div className="two-cols">
               <div>
-                <dt>Pay day</dt>
-                <dd className="hero-foot-words">{dateLabel(slip.pay_date) || "Not set"}</dd>
+                {hero}
+                {acts}
               </div>
-              <div>
-                <dt>Employer</dt>
-                <dd className="hero-foot-words" data-testid="payslip-employer">
-                  {slip.employer.name}
-                  {slip.employer.rc_number ? ` · ${slip.employer.rc_number}` : ""}
-                </dd>
-              </div>
-            </dl>
-          </section>
-          <section className="card" aria-labelledby="payslip-h">
-            <h2 id="payslip-h">Breakdown</h2>
-            <PayslipBreakdown slip={slip} />
-            <p>
-              <Pill label={slip.payment.words} tone={st.tone} />
-            </p>
-          </section>
-          <ErrorBox error={act.error} />
-          {link && (
-            <div className="notice" role="status" data-testid="payslip-link">
-              <p style={{ marginTop: 0 }}>
-                Send this to {slip.employee.name}. It works for 7 days, after they type the last four digits of their phone:
-              </p>
-              <input readOnly value={link.url} aria-label="The payslip's link" onFocus={(e) => e.currentTarget.select()} />
+              {lines}
             </div>
+          ) : (
+            <>
+              {hero}
+              {lines}
+              {acts}
+            </>
           )}
-          <div className="toolbar">
-            <button
-              type="button"
-              className="primary"
-              disabled={act.busy}
-              data-testid="payslip-pdf"
-              onClick={() =>
-                void act.run(async () => {
-                  saveFile(await getBlob(payslipPath(id, own, "/pdf")), payslipFile(slip.period));
-                }, false)
-              }
-            >
-              Save as PDF
-            </button>
-            {!own && (
-              <button
-                type="button"
-                disabled={act.busy}
-                data-testid="payslip-send-link"
-                onClick={() =>
-                  void act.run(async () => {
-                    setLink(await post<{ url: string; expires_at: string }>(payslipPath(id, false, "/link"), { key: newKey() }));
-                  }, false)
-                }
-              >
-                Send a link
-              </button>
-            )}
-          </div>
-          {!own && <p className="hint">Send a link only to someone not on Taskiem. Staff on Taskiem get their payslip in their own chat.</p>}
         </>
       )}
     </>
