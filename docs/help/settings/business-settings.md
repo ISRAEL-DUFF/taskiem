@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Settings.tsx, web/src/pages/AIPhotoReading.tsx, web/src/App.tsx, web/src/lib/navGroups.ts, web/src/environments.tsx, web/src/pages/Editor.tsx, api/chat_tools.go, api/advanced.go, api/photo_ai.go, api/server.go, engine/access/access.go, engine/db/migrations/00402_chat_tools.sql, engine/db/migrations/01830_ai_photo_reading_on.sql, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, mobile/lib/chat/chats.dart]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Settings for the whole business

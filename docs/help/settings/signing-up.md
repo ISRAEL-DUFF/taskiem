@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/WayIn.tsx, web/src/pages/EmailSignup.tsx, web/src/pages/Signup.tsx, web/src/pages/ChatDoors.tsx, web/src/pages/ChatLinkPage.tsx, web/src/pages/Start.tsx, web/src/pages/StartSomething.tsx, web/src/pages/SignInWay.tsx, web/src/lib/phone.ts, web/src/App.tsx, mobile/lib/screens/welcome.dart, mobile/lib/screens/sign_up.dart, mobile/lib/screens/chat_link.dart, mobile/lib/screens/start_something.dart, mobile/lib/screens/you_pin.dart, mobile/lib/app/auth.dart, mobile/lib/app/phone.dart, mobile/lib/main.dart, api/phone_signin.go, api/onboarding.go, api/start.go, api/chat_signup.go, api/chat_doors.go, api/slack_install.go, engine/lang/messages/en.json]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Making your account

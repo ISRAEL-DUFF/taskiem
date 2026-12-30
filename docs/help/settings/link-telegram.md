@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator, cashier, builder, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Account.tsx, web/src/pages/ChatDoors.tsx, web/src/pages/Desk.tsx, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, api/telegram.go, api/chat_doors.go, api/chat_dormant.go, api/chat_signup.go, api/chat_invites.go, api/passkeys.go, engine/telegram/platform.go, engine/db/migrations/00272_chat_review_fixes.sql, engine/lang/messages/en.json]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Link your Telegram

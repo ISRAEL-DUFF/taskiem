@@ -248,6 +248,7 @@ test("the own number's templates: submit, hear from Meta, check now", async ({
   await section.getByLabel("System user access token").fill(own.token);
   await section.getByLabel("App secret").fill(own.secret);
   await section.getByLabel("Verify token").fill(own.verify);
+  page.once("dialog", (d) => void d.accept()); // messages go from it from now on
   await section.getByRole("button", { name: "Connect" }).click();
   await expect(section.getByText("Connected:")).toBeVisible();
 

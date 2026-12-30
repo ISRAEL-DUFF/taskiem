@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Password.tsx, web/src/pages/Account.tsx, web/src/pages/SignInWay.tsx, web/src/pages/ChatDoors.tsx, mobile/lib/screens/forgot_password.dart, mobile/lib/screens/sign_in_way.dart, mobile/lib/screens/you.dart, api/password.go, api/chat_signin.go, api/chat_doors.go, api/passkeys.go, api/personal.go, engine/lang/messages/en.json]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Forgotten or new password

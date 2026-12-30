@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web, chat]
 sources: [web/src/pages/Billing.tsx, web/src/lib/billing.ts, web/src/App.tsx, api/billing.go, api/chat_doors.go, api/payments.go, api/receive_money.go, api/bills_buy.go, api/bills.go, api/riders_pay.go, api/order_batch.go, engine/billing/change.go, engine/billing/job.go, engine/billing/service.go, engine/billing/subscription.go, engine/billing/plans.go, engine/runtime/store.go, engine/storefront/orders.go, engine/access/access.go, engine/lang/messages/en.json, deploy/plans.yaml]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Your plan and paying for Taskiem

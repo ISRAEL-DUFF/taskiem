@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Start.tsx, web/src/lib/onboarding.ts, web/src/onboarding.tsx, web/src/pages/Home.tsx, web/src/pages/ReceiveMoney.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/Readiness.tsx, web/src/App.tsx, mobile/lib/chat/today_tab.dart, api/onboarding.go, api/areas.go, engine/access/access.go]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Get started

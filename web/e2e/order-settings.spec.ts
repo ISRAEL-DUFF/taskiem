@@ -100,6 +100,8 @@ test.beforeEach(async ({ page }) => {
 
 test("one place: reached from the queue, auto-accept saved at once, a refusal put back", async ({ page }) => {
   await signUp(page);
+  // Accepting by itself is asked about first.
+  page.on("dialog", (d) => void d.accept());
   const s = await standIn(page, ONE);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/orders");
@@ -140,6 +142,8 @@ test("one place: reached from the queue, auto-accept saved at once, a refusal pu
 
 test("two places, the stages, their names and the day", async ({ page }) => {
   await signUp(page);
+  // Accepting by itself is asked about first.
+  page.on("dialog", (d) => void d.accept());
   const s = await standIn(page, TWO);
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/orders/settings");

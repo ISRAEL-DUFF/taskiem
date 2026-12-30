@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web, phone, chat]
 sources: [api/admin.go, api/person_account.go, engine/access/access.go, web/src/pages/YouAccount.tsx, web/src/pages/Settings.tsx, web/src/lib/customerlines.ts, web/src/pages/Saved.tsx, mobile/lib/screens/you_account.dart, docs/privacy.md]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # When a customer asks you to erase their details

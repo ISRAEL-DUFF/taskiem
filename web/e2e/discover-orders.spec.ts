@@ -369,7 +369,7 @@ test("You's settings on the real server: a photo, notifications, privacy, and de
   const putting = page.waitForRequest((r) => r.url().endsWith("/v1/me/photo") && r.method() === "PUT");
   await page.getByTestId("you-photo-file").setInputFiles("public/brand/seal/mark-512.png");
   expect((await putting).headers()["content-type"]).toMatch(/^multipart\/form-data/);
-  await expect(photo.getByText("Only you see it.")).toBeVisible();
+  await expect(photo.getByText("Your contacts see it.")).toBeVisible();
   await expect(photo.locator("img")).toHaveAttribute("src", /^\/v1\/me\/photo\?v=\d+$/);
   expect(await photo.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
   // A file that is not a photo is said plainly, before it is sent.

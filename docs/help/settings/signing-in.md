@@ -9,7 +9,7 @@ who_can_change: [everyone]
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/WayIn.tsx, web/src/pages/Login.tsx, web/src/pages/SignInLink.tsx, web/src/pages/You.tsx, web/src/pages/PersonChats.tsx, web/src/App.tsx, web/src/auth.tsx, web/src/install.ts, web/src/lib/signout.ts, web/src/lib/phone.ts, mobile/lib/screens/welcome.dart, mobile/lib/screens/sign_in.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/voice/voice_sign_out.dart, mobile/lib/app/auth.dart, mobile/lib/app/passkey.dart, api/auth.go, api/phone_signin.go, api/chat_signin.go, api/chat_doors.go, api/chat_actions.go, api/devices.go, api/passkeys.go, api/passkey_rule.go, api/sso.go, engine/lang/messages/en.json]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Signing in and out

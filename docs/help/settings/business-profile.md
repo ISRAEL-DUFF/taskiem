@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links]
 on: [web, phone, chat]
 sources: [web/src/pages/BusinessProfile.tsx, web/src/lib/businessProfile.ts, web/src/pages/CategoryPicker.tsx, web/src/pages/Links.tsx, web/src/pages/Explore.tsx, web/src/lib/areas.ts, mobile/lib/chat/profile_screen.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/chats.dart, api/business_profile.go, api/storefront.go, api/chat_links.go, api/links.go, api/areas.go, engine/links/profile.go, engine/links/categories.go, engine/links/links.go, engine/media/image.go, engine/discover/discover.go, engine/chatlinks/settings.go, engine/db/migrations/00400_link_profiles.sql, engine/db/migrations/00401_link_explore.sql, engine/access/access.go, engine/lang/messages/en.json]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Your business's profile

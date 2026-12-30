@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, chat]
 sources: [api/agents.go, api/storefront.go, api/datatables.go, api/server.go, engine/datatables/kept.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/AgentVisits.tsx, web/src/pages/Agent.tsx, web/src/pages/Members.tsx, web/src/lib/agent.ts, web/src/App.tsx]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Taskiem field agents

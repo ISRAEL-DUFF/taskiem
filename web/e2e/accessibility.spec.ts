@@ -862,7 +862,7 @@ for (const scheme of ["light", "dark"] as const)
       await page.route("**/v1/me/delete", (r) => r.fulfill(json({ error: "You own a business on Taskiem.", owns_business: true, businesses: ["Ada Kitchen", "Ada Prints"] }, 409)));
 
       await page.goto("/you/settings");
-      await expect(page.getByTestId("you-photo").getByText("Only you see it.")).toBeVisible();
+      await expect(page.getByTestId("you-photo").getByText("Your contacts see it.")).toBeVisible();
       await expect(page.getByTestId("you-notify-offers")).not.toBeChecked();
       await expect(page.getByTestId("you-push-on")).toHaveText("Notify me on this browser");
       await check("/you/settings with a photo and notifications");

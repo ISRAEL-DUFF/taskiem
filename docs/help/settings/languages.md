@@ -9,7 +9,7 @@ who_can_change: [owner, admin, builder, operator, approver, auditor, viewer, shi
 needs: []
 on: [web, phone, chat]
 sources: [api/languages.go, api/whatsapp_chat.go, api/you_chat.go, api/chat_actions.go, api/server.go, engine/lang/lang.go, engine/lang/messages/en.json, engine/lang/messages/pcm.json, engine/lang/intents/en.json, web/src/pages/Voice.tsx, web/src/pages/Settings.tsx, mobile/lib/voice/voice_settings.dart, mobile/lib/screens/you.dart, docs/languages.md]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Languages

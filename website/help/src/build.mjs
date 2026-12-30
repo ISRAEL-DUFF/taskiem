@@ -47,7 +47,9 @@ const refs = md => md.replace(/(\*\*|["“]?)([^`\n]*?)(["”]?)(\*\*)? ?\(`([a-
 }).replace(/`([a-z]+\/[a-z-]+)`/g, (m, id) => byId.has(id) ? `[${byId.get(id).title}](${byId.get(id).file})` : m);
 // A table of three columns or more: on a phone each row stands alone, each cell under its column's name.
 const stack = h => h.replace(/<table>([\s\S]*?)<\/table>/g, (all, t) => { const cols = [...t.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '')); if (cols.length < 3) return all; return `<table class="wide">${t.replace(/<tr>([\s\S]*?)<\/tr>/g, (row, c) => { let i = 0; return `<tr>${c.replace(/<td>/g, () => `<td data-l="${cols[i++].replaceAll('"', '&quot;')}">`)}</tr>` })}</table>` });
-const md = t => stack(marked.parse(refs(t))), inline = t => marked.parseInline(refs(t));
+// Names such as whatsapp_templates_monthly may break after an underscore, so a table's other columns keep their room.
+const breaks = h => h.replace(/<code>([a-z0-9_]{12,})<\/code>/g, (all, n) => `<code>${n.replaceAll('_', '_<wbr>')}</code>`);
+const md = t => breaks(stack(marked.parse(refs(t)))), inline = t => marked.parseInline(refs(t));
 const plus = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg>';
 const row = (id, head, body, more = '') => `<details id="${id}"${more}><summary><span>${head}</span>${plus}</summary><div class="in">${body}</div></details>`;
 const plain = t => t.replace(/\(`[^`]*`\)/g, '').replace(/[*`]/g, '').trim();

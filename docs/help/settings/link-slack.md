@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator, cashier, builder, approv
 needs: []
 on: [web, phone, chat]
 sources: [web/src/pages/Account.tsx, mobile/lib/screens/settings_more.dart, mobile/lib/screens/signed_in.dart, api/slack.go, api/slack_chat.go, api/slack_install.go, api/chat_invites.go, api/passkeys.go, engine/access/access.go, engine/db/migrations/00230_slack_approvals.sql, engine/lang/messages/en.json, docs/integrations/slack.md]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Link Slack

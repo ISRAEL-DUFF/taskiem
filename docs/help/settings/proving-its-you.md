@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder, operator, approv
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Switch.tsx, web/src/pages/SignInWay.tsx, web/src/pages/You.tsx, web/src/pages/Account.tsx, web/src/pages/ChangeNumber.tsx, web/src/lib/phone.ts, mobile/lib/screens/second_proof.dart, mobile/lib/screens/sign_in_way.dart, mobile/lib/screens/switcher.dart, mobile/lib/screens/settings_more.dart, mobile/lib/screens/you.dart, api/second_proof.go, api/personal.go, api/passkeys.go, api/phone_signin.go, api/chat_signin.go]
-verified: aa743961c
+verified: 5f690ee3e
 ---
 
 # Proving it's you
