@@ -24,6 +24,7 @@ import {
 import { actorLabel } from "../lib/ops";
 import { ErrorBox, Field, fmtTime, useAction, useLoad } from "../ui";
 import { opsGet, withStepUp, type OpsReport, type OpsStorefrontReview, type OpsStorefrontReviewDetail } from "./client";
+import { AppAction } from "./Apps";
 
 function Tone({ label, tone }: { label: string; tone: string }) {
   return <span className={`badge sf-status ${tone}`}>{label}</span>;
@@ -552,7 +553,7 @@ export function Reports() {
                   <td>
                     {rep.business}
                     <div className="hint">
-                      {rep.kind === "form" ? "Hosted form" : rep.kind === "discover" ? "Discover listing" : "Page"}
+                      {rep.kind === "form" ? "Hosted form" : rep.kind === "discover" ? "Discover listing" : rep.kind === "app" ? "App" : "Page"}
                       {rep.slug && (
                         <>
                           {" "}
@@ -597,6 +598,10 @@ export function Reports() {
                         <>
                           Remove or restore<span className="sr-only"> {rep.business}'s listing in Discover</span>
                         </>
+                      ) : rep.kind === "app" ? (
+                        <>
+                          Stop or start<span className="sr-only"> {rep.business}'s app</span>
+                        </>
                       ) : (
                         <>
                           Suspend or restore<span className="sr-only"> {rep.business}'s page</span>
@@ -610,6 +615,8 @@ export function Reports() {
                     <td colSpan={8}>
                       {rep.kind === "discover" ? (
                         <DiscoverAction tenant={rep.tenant_id} business={rep.business} onDone={(words) => (setDecided(words), setOpen(null), reload())} />
+                      ) : rep.kind === "app" ? (
+                        <AppAction tenant={rep.tenant_id} business={rep.business} />
                       ) : (
                         <SuspendRestore tenant={rep.tenant_id} business={rep.business} />
                       )}

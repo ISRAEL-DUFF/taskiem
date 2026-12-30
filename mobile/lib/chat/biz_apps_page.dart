@@ -1,0 +1,345 @@
+// Your apps (docs/spec/business-apps.md §8.4, §12): the business apps a
+// person added, and one of them: who runs it, what it sees, its reminders,
+// what went to it, and the ways out.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
+import '../app/auth.dart';
+import '../app/links.dart' show callPhone, mailTo;
+import '../kit/forms.dart' show TkSwitch;
+import '../kit/kit.dart' show TkErrorBox;
+import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/mobile.dart';
+import '../kit/modal.dart' show openOrSay;
+import '../kit/notice.dart' show showTkToast;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkQuiet;
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/page.dart';
+import '../theme/theme.dart';
+import 'biz_apps.dart';
+import 'groups.dart' show askSure;
+import 'my_chat.dart' show sayFailure;
+import 'words.dart' show calendarDayLabel, whenWords;
+
+/// What an app is now, when it is not simply live.
+String _stands(PersonApp a) => switch (a.status) { 'paused' => 'Paused by ${a.name}', 'closed' => 'Closed by ${a.name}', 'stopped' => 'Paused by Taskiem', _ => '' };
+
+/// Your apps: each with what it is and the word it answers to.
+class AppsPage extends StatefulWidget {
+  const AppsPage({super.key, required this.auth, this.now = DateTime.now});
+  final Auth auth;
+  final DateTime Function() now;
+
+  @override
+  State<AppsPage> createState() => _AppsPageState();
+}
+
+class _AppsPageState extends State<AppsPage> {
+  List<PersonApp>? _apps;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await AppsApi(widget.auth).list();
+      if (mounted) setState(() => (_apps = got, _error = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = sayFailure(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final apps = _apps;
+    return TkPageScreen(
+      title: 'Your apps',
+      backLabel: 'Back to Settings',
+      onRefresh: _load,
+      children: [
+        if (_error != null) apps == null ? TkNotLoaded('Couldn’t load your apps', why: _error!, onTry: _load) : TkErrorBox(_error!),
+        if (apps == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (apps != null && apps.isEmpty)
+          const TkEmpty(mark: 'b-store', ring: true, title: 'No apps yet', line: 'When a company gives you its word for Taskiem, type it after / in your Taskiem chat, like /gorro.'),
+        if (apps != null && apps.isNotEmpty) ...[
+          TkSection(
+            inset: 66,
+            children: [
+              for (final a in apps)
+                TkListRow(
+                  title: a.name,
+                  sub: _stands(a).isNotEmpty ? _stands(a) : '${a.about} · /${a.handle}',
+                  subLines: 2,
+                  leading: AppMark(name: a.name, colour: a.colour, size: 40),
+                  chevron: false,
+                  onTap: () async {
+                    await tkPush<void>(context, AppPage(auth: widget.auth, handle: a.handle, name: a.name, colour: a.colour, now: widget.now));
+                    unawaited(_load());
+                  },
+                ),
+            ],
+          ),
+          const TkQuiet('Use one in your Taskiem chat: type / and its name.'),
+        ],
+      ],
+    );
+  }
+}
+
+/// One app a person has.
+class AppPage extends StatefulWidget {
+  const AppPage({super.key, required this.auth, required this.handle, required this.name, required this.colour, this.now = DateTime.now, this.onSaid});
+  final Auth auth;
+  final String handle, name, colour;
+  final DateTime Function() now;
+
+  /// Opened from the chat: what it answers when it is added goes there.
+  final void Function(List<TaskiemMessage> messages)? onSaid;
+
+  @override
+  State<AppPage> createState() => _AppPageState();
+}
+
+class _AppPageState extends State<AppPage> {
+  late final _api = AppsApi(widget.auth);
+  PersonApp? _app;
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await _api.get(widget.handle);
+      if (mounted) setState(() => (_app = got, _error = null));
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.status == 404 ? 'You have not added ${widget.name}, or it was removed.' : e.message);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = sayFailure(e));
+    }
+  }
+
+  Future<void> _reminders(bool on) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final got = await _api.setReminders(widget.handle, on);
+      if (mounted) setState(() => _app = got);
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _remove(PersonApp a) async {
+    final yes = await askSure(
+      context,
+      title: 'Remove ${a.name}?',
+      body: 'What you have with ${a.name} stays with ${a.name}. Add it again to see it here.',
+      ok: 'Remove ${a.name}',
+      danger: true,
+      face: a.name,
+    );
+    if (!yes || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await _api.remove(a.handle);
+      AppPicks.changes++;
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      showTkToast(context, 'Removed ${a.name}');
+    } on Object catch (e) {
+      if (mounted) setState(() => _busy = false);
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final a = _app, n = widget.name;
+    final t = TkTheme.tokens(context);
+    return TkPageScreen(
+      title: n,
+      onRefresh: _load,
+      children: [
+        if (_error != null) a == null ? TkNotLoaded('Couldn’t open $n', why: _error!, onTry: _load) : TkErrorBox(_error!),
+        if (a == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (a != null) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
+            child: Row(
+              children: [
+                AppMark(name: a.name, colour: a.colour, size: 54),
+                const SizedBox(width: 13),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AppName(a.company, checked: a.checked, style: tkText(size: 16.5, weight: 600, lineHeight: 1.3, color: t.text)),
+                      Text(
+                        _stands(a).isNotEmpty ? _stands(a) : (a.addedAt == null ? a.about : 'Added ${calendarDayLabel(a.addedAt!.toLocal()).split(' ').skip(1).join(' ')}'),
+                        style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (a.note.isNotEmpty) TkQuiet(a.note),
+          TkSection(
+            children: [
+              TkListRow(title: 'What it sees', sub: appSeesWords(a.sees), subLines: 3, icon: 'b-person', chevron: false),
+              TkListRow(
+                title: 'Reminders',
+                sub: 'When something is due',
+                icon: 'b-bell',
+                chevron: false,
+                merge: false,
+                trailing: TkSwitch(label: 'Reminders from ${a.name}', on: a.reminders, onChanged: _busy ? null : _reminders),
+              ),
+              TkListRow(
+                title: 'What went to ${a.name}',
+                titleLines: 2,
+                sub: 'Everything asked, and when',
+                icon: 'b-file',
+                chevron: false,
+                onTap: () => tkPush<void>(context, AppSentPage(auth: widget.auth, handle: a.handle, name: a.name, now: widget.now)),
+              ),
+              if (a.help.phone.isNotEmpty || a.help.email.isNotEmpty)
+                TkListRow(
+                  title: 'Talk to ${a.name}',
+                  titleLines: 2,
+                  sub: [if (a.help.phone.isNotEmpty) a.help.phone else a.help.email, if (a.help.hours.isNotEmpty) a.help.hours].join(' · '),
+                  subLines: 2,
+                  icon: 'b-phone',
+                  chevron: false,
+                  onTap: () => unawaited(
+                    a.help.phone.isNotEmpty
+                        ? openOrSay(context, () => callPhone(a.help.phone), 'The phone could not be opened. Their number is ${a.help.phone}.')
+                        : openOrSay(context, () => mailTo(a.help.email), 'Your email could not be opened. Their address is ${a.help.email}.'),
+                  ),
+                ),
+              TkListRow(title: 'Report ${a.name}', titleLines: 2, sub: 'Something is wrong', icon: 'b-alert', chevron: false, onTap: () => unawaited(reportApp(context, widget.auth, a.handle, a.name))),
+            ],
+          ),
+          TkSection(
+            children: [
+              TkListRow(
+                title: 'Remove ${a.name}',
+                titleLines: 2,
+                sub: 'What you have there stays with ${a.name}. Add it again to see it.',
+                subLines: 3,
+                icon: 'b-trash',
+                danger: true,
+                chevron: false,
+                onTap: _busy ? null : () => unawaited(_remove(a)),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// What went to an app for this person: who it was told they are, then
+/// each thing asked. What was typed is kept seven days.
+class AppSentPage extends StatefulWidget {
+  const AppSentPage({super.key, required this.auth, required this.handle, required this.name, required this.now});
+  final Auth auth;
+  final String handle, name;
+  final DateTime Function() now;
+
+  @override
+  State<AppSentPage> createState() => _AppSentPageState();
+}
+
+class _AppSentPageState extends State<AppSentPage> {
+  ({List<AppSent> sent, List<(String, String)> person})? _got;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await AppsApi(widget.auth).sent(widget.handle);
+      if (mounted) setState(() => (_got = got, _error = null));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = sayFailure(e));
+    }
+  }
+
+  static const _marks = {'Your name': 'b-person', 'Your phone number': 'b-phone', 'Your email': 'b-mail', 'Your wallet’s account number': 'b-bank'};
+
+  static String _state(String s) => switch (s) {
+    'done' => 'Answered',
+    'sorry' => 'It said it could not',
+    'trouble' => 'It did not answer',
+    'unknown' => 'Not known yet',
+    'working' => 'Being done',
+    'asking' => 'Waiting for your yes',
+    'cancelled' => 'You said no',
+    _ => 'Not done',
+  };
+
+  @override
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
+    final g = _got, now = widget.now();
+    return TkPageScreen(
+      title: 'What went to ${widget.name}',
+      backLabel: 'Back to ${widget.name}',
+      onRefresh: _load,
+      children: [
+        if (_error != null) g == null ? TkNotLoaded('Couldn’t load this', why: _error!, onTry: _load) : TkErrorBox(_error!),
+        if (g == null && _error == null) const TkLoading(label: 'Loading…'),
+        if (g != null) ...[
+          TkSection(title: 'Who you are to it', children: [for (final (label, value) in g.person) TkListRow(title: value, titleLines: 2, sub: label, icon: _marks[label] ?? 'b-lock', chevron: false)]),
+          TkSection(
+            title: 'What you asked',
+            children: [
+              if (g.sent.isEmpty) const TkListRow(title: 'Nothing yet', sub: 'What you ask it shows here.', icon: 'b-clock', chevron: false),
+              for (final x in g.sent)
+                TkListRow(
+                  title: x.title,
+                  titleLines: 2,
+                  sub: [
+                    [if (x.at != null) whenWords(x.at!, now), _state(x.state)].join(' · '),
+                    for (final (label, value) in x.values) '$label: $value',
+                  ].join('\n'),
+                  subLines: 14,
+                  icon: switch (x.state) { 'done' => 'b-check', 'sorry' || 'trouble' => 'b-alert', _ => 'b-clock' },
+                  chevron: false,
+                ),
+            ],
+          ),
+          const TkQuiet('What you typed is kept here for 7 days.'),
+        ],
+      ],
+    );
+  }
+}

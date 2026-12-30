@@ -12,6 +12,7 @@ import { ChatLinkPage } from "./ChatLinkPage";
 import { Discover, DiscoverBusiness } from "./Discover";
 import { PersonChatList, PersonChatPage, StartChat } from "./PersonChats";
 import { BlockedPage, ContactsPage, PayoutPage, PeoplePrivacyPage, PersonLinkPage, RequestsPage, YouPeopleSettings } from "./People";
+import { AppLinkOnYou, AppSentPage, YourAppPage, YourAppsCard, YourAppsPage } from "./YourApps";
 import { PeopleChatPage } from "./PeopleChat";
 import { GroupChatPage } from "./GroupChat";
 import { GroupInfoPage, GroupLinkPage } from "./Groups";
@@ -118,6 +119,10 @@ export function YouApp() {
           <Route path="/you/pay" element={<YouMoneyAuth><PaymentsPage /></YouMoneyAuth>} />
           <Route path="/you/payments/:id" element={<YouMoneyAuth><YouPaymentRoute /></YouMoneyAuth>} />
           <Route path="/you/taskiem" element={<YouMoneyAuth><YouTaskiem /></YouMoneyAuth>} />
+          <Route path="/you/apps" element={<YourAppsPage />} />
+          <Route path="/you/apps/:handle" element={<YourAppPage />} />
+          <Route path="/you/apps/:handle/sent" element={<AppSentPage />} />
+          <Route path="/a/:handle" element={<AppLinkOnYou />} />
           <Route path="/m/:code" element={<ChatLinkPage />} />
           <Route path="/p/:code" element={<PersonLinkPage />} />
           <Route path="/second-proof" element={<SecondProofPage />} />
@@ -363,6 +368,7 @@ function YouSettings() {
       <FingerprintPhones />
       <SavedAddresses />
       <SavedCard mine />
+      <YourAppsCard />
       <YouPeopleSettings />
       <YouNotificationsCard />
       <Appearance />

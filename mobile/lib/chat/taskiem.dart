@@ -53,6 +53,9 @@ import 'availability_sheet.dart' show showAvailabilitySheet;
 import 'bookings_page.dart' show BookingsPage;
 import 'invoice_match.dart' show InvoiceMatchPage, showMatchSheet;
 import 'bills_page.dart' show BillsPage, openBill;
+import 'biz_app_card.dart';
+import 'biz_apps.dart';
+import 'my_chat.dart' show sayFailure;
 import 'bills.dart' show buyBills;
 import 'menu_card.dart';
 import 'money_page.dart' show MoneyPage;
@@ -632,7 +635,11 @@ typedef ToolToOpen = ({String command, Map<String, dynamic> initial});
 
 /// Taskiem's conversation.
 class TaskiemScreen extends StatefulWidget {
-  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool, this.onOpenOrders});
+  const TaskiemScreen({super.key, required this.data, this.onBack, this.pickers = const Pickers(), this.recorder, this.onOpenCustomer, this.onOpenLink, this.openTool, this.onOpenOrders, this.app});
+
+  /// On You: a business app's word, from its link. One not added yet shows
+  /// what it is and sees; one added is in the box, with what it does.
+  final String? app;
 
   /// The Orders tab (the pinned bar's and the day card's Open orders);
   /// the home's when not given (ChatsData.openOrders), else Orders over
@@ -725,10 +732,37 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     ),
     // "/smarto": a row picked is said; New Smarto opens its sheet at once.
     onSmarto: (words) => words == '/smarto new' ? unawaited(_newSmarto()) : unawaited(widget.data.say(text: words)),
+    // Business apps, "/gorro" (biz_apps.dart): the person's own, on You.
+    apps: widget.data.chats.auth.isYou ? AppPicks(auth: widget.data.chats.auth, onChange: _appsCame) : null,
+    onApp: (add, words) => add == null ? unawaited(widget.data.say(text: words)) : unawaited(_addApp(add)),
     onSaveNamed: (name) => unawaited(saveNamed(context, widget.data.chats.auth, name, business: true)),
     onAttachSaved: (s) => unawaited(attachSavedFile(context, widget.data.chats.auth, s, (f) => _composer.currentState?.choose(f))),
   );
   final _composer = GlobalKey<ComposerState>();
+
+  /// The apps "/" finds came: what is typed is looked for in them.
+  void _appsCame() {
+    if (!mounted) return;
+    _tags.typed();
+    _tagsChanged();
+  }
+
+  Future<void> _linkedApp(String handle) async {
+    try {
+      final app = await AppsApi(widget.data.chats.auth).find(handle);
+      if (!mounted) return;
+      if (!app.added) return await _addApp(app);
+      if (_text.text.isEmpty) _text.value = TextEditingValue(text: '/$handle ', selection: TextSelection.collapsed(offset: handle.length + 2));
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, e is ApiError && e.status == 404 ? 'No app answers to /$handle now.' : sayFailure(e), error: true);
+    }
+  }
+
+  /// An app not added yet: its sheet, then its home card in the chat.
+  Future<void> _addApp(PersonApp app) async {
+    final got = await addApp(context, widget.data.chats.auth, app);
+    if (got != null) widget.data.merge(got);
+  }
 
   /// New Smarto, and the one made shown.
   Future<void> _newSmarto([String title = '']) async {
@@ -1062,6 +1096,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
     _text.addListener(() => _tools.typed(_tags.tagging ? '' : _text.text));
     if (widget.data.messages == null) widget.data.open();
     widget.data.onSmartoOpens = _smartoOpens;
+    if (widget.app case final app?) unawaited(_linkedApp(app));
     // The business's own tools, read now: the tools button shows for them
     // even with the built-in tools off.
     // The rest once it has slid in: the slide has the phone to itself.
@@ -1453,7 +1488,7 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
         of: (id: _idOf, at: (x) => x.m.createdAt, mine: (x) => x.m.inbound),
         arrival: (x) => x.m.kind == 'diary'
             ? TkArrival.diary
-            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || x.m.kind == 'smarto' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
+            : x.m.kind == 'chart' || x.m.kind == 'low_stock' || x.m.kind == 'money_in' || x.m.kind == 'debtors' || x.m.kind == 'debt_paid' || x.m.kind == 'smarto' || x.m.kind == 'app' || (x.run != null && !x.echo && runWordsOf(x.run!) == null)
             ? TkArrival.card
             : TkArrival.bubble,
         now: d.chats.now(),
@@ -1719,6 +1754,11 @@ class _TaskiemScreenState extends State<TaskiemScreen> with Polling {
           if (m.kind == 'debtors') {
             final card = DebtorsCardData.parse(m.text);
             if (card != null) return DebtorsChatCard(key: ValueKey('debtors-${x.id}'), auth: d.chats.auth, id: x.id, card: card, now: d.chats.now);
+          }
+          // What a business app answered or asks (biz_app_card.dart).
+          if (m.kind == 'app') {
+            final card = AppCardData.parse(m.text);
+            if (card != null) return AppChatCard(key: ValueKey('app-${x.id}'), auth: d.chats.auth, card: card, now: d.chats.now, onSaid: d.merge, onChanged: d.refresh);
           }
           // "/smarto": all of them, one, or New Smarto (smarto_card.dart).
           if (m.kind == 'smarto') {

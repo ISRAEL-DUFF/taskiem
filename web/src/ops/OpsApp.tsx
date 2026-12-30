@@ -11,6 +11,7 @@ import { ErrorBox, Field, useAction } from "../ui";
 import { opsEnrol, opsGet, opsPasskeySignIn, opsPost, type OpsMe } from "./client";
 import { Queue, Submission } from "./Review";
 import { Agents } from "./Agents";
+import { OpsApps } from "./Apps";
 import { Featured } from "./Featured";
 import { Appeals, CustomerReport, HeldMessage, HeldQueue, PeopleReport, PeopleReports, PeopleSafety, PersonStanding, GroupSafety } from "./People";
 import { LawfulRequest, LawfulRequests } from "./Lawful";
@@ -144,6 +145,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
     ["/ops/status", "Status page", "alerts"],
     ["/ops/tenants", "Tenants", "dashboard"],
     ["/ops/storefront-reviews", "Storefront reviews", "approvals"],
+    ["/ops/apps", "Apps", "sparkle"],
     ["/ops/reports", "Reports", "inbox"],
     ["/ops/people", "People safety", "lock"],
     ["/ops/lawful", "Lawful requests", "policies"],
@@ -197,6 +199,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
           <Route path="/ops" element={<Navigate to="/ops/catalogue" replace />} />
           <Route path="/ops/catalogue" element={<Queue />} />
           <Route path="/ops/catalogue/:id" element={<Submission me={me} />} />
+          <Route path="/ops/apps" element={<OpsApps />} />
           <Route path="/ops/publishers" element={<Publishers />} />
           <Route path="/ops/reviewers" element={<Reviewers me={me} />} />
           <Route path="/ops/status" element={<Status />} />

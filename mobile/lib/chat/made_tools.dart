@@ -419,8 +419,8 @@ String _typed(String kind, Object? v) => kind == 'money' ? groupNaira(_shown(v))
 
 /// The form's values, kept while the sheet is open: typed ones in boxes,
 /// chosen ones as they are.
-class _FormValues {
-  _FormValues(this.fields, Map<String, dynamic> initial) {
+class FormValues {
+  FormValues(this.fields, Map<String, dynamic> initial) {
     for (final f in fields) {
       final v = initial[f.name];
       switch (f.kind) {
@@ -572,8 +572,8 @@ class _FormValues {
 }
 
 /// The tool's form: a field for each input, in a form group.
-class _SchemaForm extends StatelessWidget {
-  const _SchemaForm({required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}});
+class SchemaForm extends StatelessWidget {
+  const SchemaForm({super.key, required this.values, required this.onChanged, this.onSaved, this.onScan, this.onDevice, this.picking, this.busy = false, this.filled = const {}});
 
   /// How many times words filled each field: its ground lights up then.
   final Map<String, int> filled;
@@ -584,7 +584,7 @@ class _SchemaForm extends StatelessWidget {
 
   /// A scan field's Scan pressed: the camera reads its code.
   final void Function(SchemaField f)? onScan;
-  final _FormValues values;
+  final FormValues values;
   final VoidCallback onChanged;
 
   /// A field's Saved button pressed: the sheet picks and fills it.
@@ -851,7 +851,7 @@ class MadeToolSheet extends StatefulWidget {
 }
 
 class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
-  late final _values = _FormValues(schemaFields(widget.tool.inputs), widget.initial);
+  late final _values = FormValues(schemaFields(widget.tool.inputs), widget.initial);
   late bool _alwaysAsk = widget.tool.alwaysAsk;
   bool _saving = false;
 
@@ -1162,7 +1162,7 @@ class _MadeToolSheetState extends State<MadeToolSheet> with TkSending {
           ),
         ],
         if (shown.isNotEmpty)
-          _SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: busy, filled: _filled)
+          SchemaForm(values: _values, onChanged: () => setState(() {}), onSaved: _fromSaved, onScan: _scanInto, onDevice: _askDevice, picking: _picking, busy: busy, filled: _filled)
         else
           Padding(
             padding: const EdgeInsets.only(top: 6),

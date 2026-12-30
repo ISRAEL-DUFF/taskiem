@@ -19,6 +19,7 @@ import '../kit/motion.dart';
 import '../kit/slip.dart' show TkSlipDots;
 import '../theme/look.dart';
 import '../theme/theme.dart';
+import 'biz_apps.dart' show AppMark, AppName;
 import 'over_box.dart';
 import 'ref_card.dart' show refNeeds;
 import 'saved_one.dart' show savedIcon;
@@ -303,7 +304,8 @@ class _Pick extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     // Smartos ("/smarto") by the name they are shown by, no mark before it.
-    final name = s.kind == 'save-new' ? 'Save "@${s.name}"…' : (s.kind.startsWith('smarto') ? s.name : '$mark${s.tagName}');
+    final app = s.kind == 'app' || s.kind.startsWith('app-');
+    final name = s.kind == 'save-new' ? 'Save "@${s.name}"…' : (s.kind.startsWith('smarto') || app ? s.name : '$mark${s.tagName}');
     final price = pricedLine(s.sub);
     final amount = s.amount ?? price?.price;
     final end = [?(s.amount != null ? null : price?.per), ?s.state, ?s.badge].where((x) => x.isNotEmpty).join(' · ');
@@ -320,7 +322,7 @@ class _Pick extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
-                  children: [Text(name, style: big), if (sub.isNotEmpty) Text(sub, style: quiet)],
+                  children: [s.kind == 'app' ? AppName(name, style: big) : Text(name, style: big), if (sub.isNotEmpty) Text(sub, style: quiet)],
                 ),
               ),
               if (end.isNotEmpty) ...[const SizedBox(width: 8), Text(end, style: said)],
@@ -393,6 +395,9 @@ class _Pick extends StatelessWidget {
       'service' => icon('b-clock', l.work),
       // "/smarto" (saved-smart-objects.md §16).
       'smarto' => TkFace(tkInitials(s.name), name: s.name, size: 34),
+      // "/gorro" (business-apps.md §8): the company's own mark.
+      'app' || 'app-home' => AppMark(name: s.kind == 'app' ? s.name : s.id, colour: s.colour ?? '', size: 34),
+      'app-command' => icon('b-bolt', look.accent),
       'smarto-list' => icon('b-group', l.yours),
       'smarto-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),
       'save-new' => TkIcon('plus', size: 21, stroke: 2, color: look.accent),

@@ -527,6 +527,11 @@ func TestBusinessAppWords(t *testing.T) {
 		t.Fatalf("told of an app not added: %v", prompts)
 	}
 	tolu.must(200, "POST", "/v1/me/apps", map[string]any{"handle": "gorro", "sees": allSees})
+	for _, want := range []int{202, 202, 202, 429} {
+		tolu.must(want, "POST", "/v1/me/apps/gorro/report", map[string]any{"reason": "scam", "note": "It asked for my PIN"})
+	}
+	tolu.must(400, "POST", "/v1/me/apps/gorro/report", map[string]any{"reason": "boring"})
+	tolu.must(404, "POST", "/v1/me/apps/nobody/report", map[string]any{"reason": "scam"})
 	if c := saysApp(t, tolu, "abeg how much I don save for gorro so far", "answer"); !strings.Contains(toJSON(c["answer"]), "₦45,321") {
 		t.Fatalf("named: %v", c)
 	}

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -43,7 +44,7 @@ import (
 // asked about, never a new one made.
 
 // personAppRoutesRe are the person's routes (personalAllowed).
-var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|` +
+var personAppRoutesRe = regexp.MustCompile(`^(GET|POST) /v1/me/apps$|^GET /v1/me/apps/find$|^(PATCH|DELETE) /v1/me/apps/[a-z0-9]+$|^GET /v1/me/apps/[a-z0-9]+(/home|/sent)?$|^POST /v1/me/apps/[a-z0-9]+/report$|` +
 	`^POST /v1/me/apps/[a-z0-9]+/commands/[a-z0-9-]+$|^POST /v1/me/app-requests/[^/]+/(confirm|cancel)$|^POST /v1/me/app-buttons/[^/]+$`)
 
 const (
@@ -68,6 +69,7 @@ func (s *Server) personAppRoutes(r chi.Router) {
 	r.Get("/me/apps/{handle}", y(s.getMyApp))
 	r.Patch("/me/apps/{handle}", y(s.patchMyApp))
 	r.Delete("/me/apps/{handle}", y(s.removeMyApp))
+	r.Post("/me/apps/{handle}/report", y(s.reportMyApp))
 	r.Get("/me/apps/{handle}/home", y(s.homeOfMyApp))
 	r.Get("/me/apps/{handle}/sent", y(s.sentToMyApp))
 	r.Post("/me/apps/{handle}/commands/{command}", y(s.askMyApp))
@@ -1223,6 +1225,49 @@ func (s *Server) removeMyApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// reportMyApp is POST /v1/me/apps/{handle}/report {reason, note}: an app,
+// added or not, reported to Taskiem's people, beside the reports on pages.
+func (s *Server) reportMyApp(w http.ResponseWriter, r *http.Request) {
+	ctx, person := r.Context(), principalFrom(r.Context()).UserID
+	var in struct {
+		Reason string `json:"reason"`
+		Note   string `json:"note"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !slices.Contains([]string{"scam", "impersonation", "prohibited", "offensive", "other"}, in.Reason) {
+		writeErr(w, http.StatusBadRequest, "reason is scam, impersonation, prohibited, offensive or other")
+		return
+	}
+	in.Note = strings.TrimSpace(in.Note)
+	if utf8.RuneCountInString(in.Note) > 500 {
+		writeErr(w, http.StatusBadRequest, "A note is up to 500 characters.")
+		return
+	}
+	a, err := s.findApp(ctx, person, strings.ToLower(chi.URLParam(r, "handle")))
+	if err != nil {
+		s.personFail(w, r, err)
+		return
+	}
+	var taken string
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT taskiem_app_report($1, $2, $3, $4, $5)`, person, a.Tenant, in.Reason, in.Note, s.reporterDigest(person)).Scan(&taken)
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	switch taken {
+	case "taken":
+		writeJSON(w, http.StatusAccepted, map[string]any{"reported": true, "words": "Thank you. Taskiem's people will look at " + a.Doc.Name + "."})
+	case "app":
+		writeErr(w, http.StatusTooManyRequests, "You have reported this app several times today. Taskiem's people have your reports.")
+	default:
+		writeErr(w, http.StatusTooManyRequests, "You have sent many reports. Try again later.")
+	}
 }
 
 // homeOfMyApp is GET /v1/me/apps/{handle}/home: its home card, not kept in

@@ -87,7 +87,7 @@ void main() {
     final pages = [
       for (final f in appPageForms) '/${f.replaceAll('[^/]+', 'ab12')}',
       // Those the app reads for themselves.
-      '/m/AbC123', '/p/AbC123', '/g/AbC123', '/pages/disks', '/second-proof', '/reset-password',
+      '/m/AbC123', '/p/AbC123', '/g/AbC123', '/a/gorro', '/pages/disks', '/second-proof', '/reset-password',
     ];
     for (final p in pages) {
       if (p == '/reset-password') {

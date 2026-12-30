@@ -60708,6 +60708,54 @@ paths:
                 - card
         default:
           $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/report:
+    post:
+      operationId: reportMyApp
+      tags:
+      - Account
+      summary: 'Report an app'
+      description: 'A report on an app, added or not, to Taskiem''s moderators, beside the reports on pages (GET /v1/ops/reports,
+        kind `app`). Three a day from one person for one app, twelve reports in two hours (429).'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  type: string
+                  enum: [scam, impersonation, prohibited, offensive, other]
+                note:
+                  type: string
+                  maxLength: 500
+      responses:
+        '202':
+          description: 'Taken'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reported, words]
+                properties:
+                  reported:
+                    type: boolean
+                  words:
+                    type: string
+        default:
+          $ref: '#/components/responses/Error'
   /v1/me/apps/{handle}/sent:
     get:
       operationId: sentToMyApp

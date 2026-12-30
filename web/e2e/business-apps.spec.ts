@@ -1,0 +1,360 @@
+import { mkdirSync } from "node:fs";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import { axe, describe } from "./a11y";
+
+// Business apps (docs/spec/business-apps.md): a company makes its /gorro on
+// the real server, tries it and sees what to put right; a person finds it,
+// adds it, answers a yes and looks at Your apps; and Taskiem's people decide.
+// What a company's own system answers is given here (api/business_apps_test.go
+// runs a real one). Light and dark, on a phone and a computer. Set
+// APPS_SHOTS to a folder to keep pictures.
+test.use({ bypassCSP: true });
+
+const shots = process.env.APPS_SHOTS;
+const H = { "X-Taskiem-Request": "1" };
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
+const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+async function look(page: Page, name: string) {
+  for (const scheme of ["light", "dark"] as const) {
+    await page.evaluate((t) => {
+      if (t === "dark") document.documentElement.dataset.theme = "dark";
+      else delete document.documentElement.dataset.theme;
+    }, scheme);
+    await page.waitForTimeout(300);
+    if (shots) {
+      mkdirSync(shots, { recursive: true });
+      await page.screenshot({ path: `${shots}/${name}-${scheme}.png` });
+    }
+    const vs = await axe(page);
+    expect(vs, describe(`${name} (${scheme})`, vs)).toEqual([]);
+  }
+  await page.evaluate(() => delete document.documentElement.dataset.theme);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(wide, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
+}
+
+const HOME = {
+  type: "home",
+  title: "Hello Tunde",
+  tiles: [
+    { label: "Saved", value: "₦120,000" },
+    { label: "Ajo turn", value: "14 March" },
+    { label: "You can borrow", value: "₦300,000" },
+    { label: "Loan left", value: "₦0" },
+  ],
+};
+const button = (label: string, i: number) => ({ label, token: `q1.${i}` });
+
+const DOC = {
+  app: "app/v1",
+  handle: "gorro",
+  name: "Gorro",
+  about: "Savings, loans and Ajo",
+  colour: "purple",
+  sees: ["name", "phone"],
+  connection: { url: "https://api.gorro.example/taskiem", test_url: "https://test.gorro.example/taskiem" },
+  home: { command: "balance" },
+  commands: [
+    { name: "balance", title: "Balance", about: "What they have", says: ["how much have I saved"], answers_at_once: true },
+    { name: "save", title: "Save money", about: "Put money in savings", input: { type: "object", properties: { amount: { type: "integer", title: "How much", minimum: 100 } }, required: ["amount"] } },
+    { name: "loan", title: "Loan", about: "Ask for a loan" },
+    { name: "ajo", title: "Ajo", about: "Groups that take turns", answers_at_once: true },
+  ],
+  help: { phone: "+2348031234567", hours: "Monday to Friday, 9 to 5" },
+};
+
+/** Gorro, live, as its owner reads it. */
+const live = (more: Record<string, unknown> = {}) => ({
+  status: "live",
+  rev: 7,
+  document: DOC,
+  problems: [],
+  changed: false,
+  live: { version: 3, state: "live", published_at: "2026-12-20T09:00:00Z" },
+  connection: { key_hint: "…7f2c", key_at: "2026-12-01T09:00:00Z", fails: 0, last_ok_at: "2026-12-29T09:02:00Z" },
+  checked_as: "Gorro Technologies Ltd",
+  checked_at: "2026-12-20T09:00:00Z",
+  hosts: ["gorro.example"],
+  tools: [],
+  people: 1204,
+  plan_ok: true,
+  colours: ["green", "teal", "blue", "purple", "pink", "red", "orange", "brown", "grey"],
+  sees: ["name", "phone", "email", "wallet_account"],
+  can_publish: true,
+  ...more,
+});
+
+for (const [size, viewport] of [["a phone", { width: 360, height: 800 }], ["a computer", { width: 1320, height: 900 }]] as const) {
+  const at = viewport.width;
+  test(`a company makes its app on ${size}`, async ({ browser }) => {
+    test.setTimeout(150_000);
+    const page = await (await browser.newContext({ viewport })).newPage();
+    const r = await page.request.post("/v1/signup", {
+      headers: H,
+      data: { tenant: `Gorro ${letters()}`, email: `${letters()}-${Math.random().toString(36).slice(2, 8)}@apps.test`, name: "Ada Obi", password: "correct horse battery" },
+    });
+    expect(r.status(), await r.text()).toBe(201);
+    const word = `gorro${letters().slice(-8)}`;
+
+    // From nothing, on the real server.
+    await page.goto("/app");
+    await page.getByLabel("Your app’s name").fill("Gorro");
+    await page.getByLabel("The word people type after the slash").fill(word);
+    await page.getByLabel("What it does, in one line").fill("Savings, loans and Ajo");
+    await look(page, `begin-${at}`);
+    await page.getByRole("button", { name: "Start" }).click();
+    await page.getByRole("button", { name: "Add a command" }).click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByLabel("What people see").fill("Save money");
+    await expect(sheet.getByLabel("The word they can type")).toHaveValue("save-money");
+    await sheet.getByLabel("What it does, in one line").fill("Put money in savings");
+    await sheet.getByRole("button", { name: "Add a question" }).click();
+    // Never a secret: the server says so, in a sentence, beside the command.
+    await sheet.getByLabel("Question 1", { exact: true }).fill("Your PIN");
+    await look(page, `command-${at}`);
+    await sheet.getByRole("button", { name: "Save", exact: true }).click();
+    const row = page.getByTestId("app-command");
+    await expect(row).toContainText("To put right");
+    await expect(row).toContainText("cannot ask for a PIN");
+    await row.getByRole("button").click();
+    await page.getByRole("dialog").getByLabel("Question 1", { exact: true }).fill("How much");
+    await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
+    await expect(row).toContainText("Asks yes");
+    // The address must be on a website it proved.
+    await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name: /^Connection/ }).click();
+    await page.getByLabel("Your system’s address").fill("https://api.gorro.example/taskiem");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/Prove that api.gorro.example is yours first/)).toBeVisible();
+    await look(page, `connection-new-${at}`);
+
+    // Live, with what its system answers given here.
+    let now = live();
+    await page.route("**/v1/app", (q) => {
+      if (q.request().method() === "PUT") {
+        const body = q.request().postDataJSON() as { document: typeof DOC; rev: number };
+        expect(body.rev).toBe(now.rev);
+        now = live({ rev: now.rev + 1, document: body.document, changed: true });
+      }
+      return q.fulfill(json(now));
+    });
+    const tries: Record<string, unknown>[] = [];
+    await page.route("**/v1/app/try", (q) => {
+      const b = q.request().postDataJSON() as { command: string; preview: boolean };
+      tries.push(b);
+      const answer = b.command === "balance" ? { ...HOME, buttons: [{ label: "Save", command: "save", input: { amount: 5000 } }] } : b.preview ? { type: "card", title: "Save ₦5,000", pairs: [{ label: "New balance", value: "₦125,000" }] } : { type: "text", text: "₦5,000 saved." };
+      return q.fulfill(json({ request: "req_1", address: "https://test.gorro.example/taskiem", sent: { command: b.command, customer: { id: "cus_test" } }, status: 200, took_ms: 412, got: JSON.stringify({ answer }), answer }));
+    });
+    const asked = [
+      { id: "a1", request: "req_a1", kind: "command", command: "balance", customer: "cus_8f2k", state: "done", took_ms: 412, created_at: "2026-12-29T09:02:00Z" },
+      { id: "a2", request: "req_a2", kind: "command", command: "save", customer: "cus_8f2k", state: "trouble", trouble: "slow", why: "Your system took longer than 8 seconds.", took_ms: 8000, created_at: "2026-12-29T09:00:00Z" },
+    ];
+    await page.route("**/v1/app/requests?*", (q) => q.fulfill(json({ requests: q.request().url().includes("troubles=1") ? [asked[1]] : asked, more: false, day: { asked: 1204, troubles: 3, p95_ms: 412 } })));
+    await page.route("**/v1/app/requests", (q) => q.fulfill(json({ requests: asked, more: false, day: { asked: 1204, troubles: 3, p95_ms: 412 } })));
+    await page.route("**/v1/app/requests/a2", (q) => q.fulfill(json({ ...asked[1], kept: true, input: { amount: 5000 } })));
+    await page.route("**/v1/app/people", (q) =>
+      q.fulfill(json({ added: 1204, removed: 31, months: [{ month: "2026-12", used: 860 }, { month: "2026-11", used: 512 }], people: [{ customer: "cus_8f2k6m1q", added_at: "2026-12-01T09:00:00Z", last_used_at: "2026-12-29T09:02:00Z" }] })),
+    );
+    await page.goto("/app");
+    await expect(page.getByTestId("app-command")).toHaveCount(4);
+    await expect(page.getByText("Connected to api.gorro.example.")).toBeVisible();
+    await page.getByTestId("app-try").click();
+    await expect(page.getByTestId("app-tried")).toContainText("₦120,000");
+    await look(page, `commands-${at}`);
+    // A button in the preview asks again, and what does something shows a yes first.
+    await page.getByTestId("app-tried").getByRole("button", { name: "Save" }).click();
+    await expect(page.getByTestId("app-tried")).toContainText("Save ₦5,000");
+    await page.getByTestId("app-tried").getByRole("button", { name: "Yes" }).click();
+    await expect(page.getByTestId("app-tried")).toContainText("₦5,000 saved.");
+    expect(tries).toEqual([
+      { command: "balance", input: {}, preview: false },
+      { command: "save", input: { amount: 5000 }, preview: true },
+      { command: "save", input: { amount: 5000 }, preview: false },
+    ]);
+    const tab = async (name: string) => {
+      await page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name }).click();
+      await expect(page.getByRole("navigation", { name: "Your app" }).getByRole("link", { name })).toHaveAttribute("aria-current", "page");
+    };
+    await tab("Home card");
+    await look(page, `home-${at}`);
+    await tab("Connection");
+    await expect(page.getByLabel("Your system answers")).toBeVisible();
+    await look(page, `connection-${at}`);
+    await tab("Who and trust");
+    await page.getByRole("radio", { name: "teal" }).check({ force: true });
+    await look(page, `trust-${at}`);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("You changed your app since you published it.")).toBeVisible();
+    // Publishing says what does not work yet.
+    await page.route("**/v1/app/publish", (q) =>
+      q.fulfill(json({ error: "Your app is not ready yet.", code: "app_not_ready", problems: [], tried: [{ what: "Balance", ok: true, took_ms: 300 }, { what: "A wrong signature is refused", ok: false, problem: "Your system answered a request that was not signed by us." }] }, 422)),
+    );
+    await page.getByTestId("app-publish").click();
+    await expect(page.getByRole("dialog")).toContainText("A wrong signature is refused");
+    await look(page, `tried-${at}`);
+    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+    await tab("People");
+    await expect(page.getByText("1,204", { exact: true })).toBeVisible();
+    await look(page, `people-${at}`);
+    await tab("Activity");
+    await page.getByLabel("Only what went wrong").check();
+    await expect(page.getByTestId("app-request")).toHaveCount(1);
+    await page.getByTestId("app-request").getByRole("button").click();
+    await expect(page.getByText("Your system took longer than 8 seconds.")).toBeVisible();
+    await look(page, `activity-${at}`);
+    await page.close();
+  });
+}
+
+const PERSON = {
+  tenant_id: null,
+  personal: true,
+  roles: [],
+  permissions: [],
+  auth_method: "phone",
+  user: { id: "0192e2e0-0000-7000-8000-00000000d001", email: "p@phone.taskiem.invalid", email_placeholder: true, name: "Tunde Bello", phone: "+2348031234567" },
+  businesses: [],
+};
+
+test("a person finds an app, adds it, says yes once, and looks at Your apps", async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 360, height: 800 });
+  const gorro = (added: boolean) => ({
+    handle: "gorro",
+    name: "Gorro",
+    about: "Save, borrow and ajo",
+    colour: "purple",
+    company: "Gorro Technologies Ltd",
+    checked_at: "2026-12-20T09:00:00Z",
+    status: "live",
+    commands: [
+      { name: "balance", title: "Balance", about: "What you have saved" },
+      { name: "save", title: "Save money", about: "Add to your savings" },
+    ],
+    asks: ["name", "phone"],
+    sees: added ? ["name", "phone"] : [],
+    added,
+    reminders: true,
+    help: { phone: "+2348031234567", hours: "Mon to Fri, 9 to 5" },
+  });
+  let added = false;
+  type M = { id: string; channel: string; inbound: boolean; kind: string; text: string; created_at: string };
+  const rows: M[] = [];
+  const say = (kind: string, text: unknown, inbound = false) => {
+    const m = { id: `m${rows.length + 1}`, channel: "web", inbound, kind, text: typeof text === "string" ? text : JSON.stringify(text), created_at: new Date(Date.now() - 60_000 + rows.length * 1000).toISOString() };
+    rows.push(m);
+    return m;
+  };
+  const card = (view: string, more: Record<string, unknown> = {}) => ({ v: 1, view, handle: "gorro", name: "Gorro", colour: "purple", ...more });
+  const home = card("answer", { answer: { ...HOME, buttons: ["Save", "Withdraw", "Ajo", "Loans"].map(button) } });
+  const ask = card("confirm", { command: "save", title: "Save money", request: "r1", state: "asking", pairs: [{ label: "How much", value: "₦5,000" }] });
+  await page.route("**/v1/me", (r) => r.fulfill(json(PERSON)));
+  await page.route("**/v1/me/**", (r) => r.fulfill(json({ error: "not found" }, 404)));
+  await page.route("**/v1/me/pin", (r) => r.fulfill(json({ set: false, digits: 4, ways: ["code"], code_to: "+234 803 ••• 4567" })));
+  await page.route("**/v1/me/invitations", (r) => r.fulfill(json({ invitations: [] })));
+  await page.route(/\/v1\/me\/(chats|conversations)(\?|$)/, (r) => r.fulfill(json({ chats: [], unread: 0, requests: 0 })));
+  await page.route("**/v1/me/chat/actions", (r) => r.fulfill(json({ topics: [] })));
+  await page.route(/\/v1\/me\/taskiem-chat(\?|$)/, (r: Route) => {
+    if (r.request().method() === "GET") return r.fulfill(json({ messages: rows }));
+    const { text } = r.request().postDataJSON() as { text: string };
+    const from = rows.length;
+    say("text", text, true);
+    if (text === "/gorro balance") say("app", card("answer", { command: "balance", title: "Balance", answer: { type: "card", title: "₦120,000", state: { text: "On track", tone: "good" }, sub: "Saved so far", pairs: [{ label: "Rent", value: "₦80,000" }, { label: "Everyday", value: "₦40,000" }], buttons: ["Save", "Statement"].map(button) } }));
+    if (text === "/gorro save") say("app", ask);
+    return r.fulfill(json({ messages: rows.slice(from) }));
+  });
+  await page.route("**/v1/me/apps", (r) => {
+    if (r.request().method() === "GET") return r.fulfill(json({ apps: added ? [gorro(true)] : [] }));
+    expect(r.request().postDataJSON()).toEqual({ handle: "gorro", sees: ["name", "phone"], reminders: true });
+    added = true;
+    return r.fulfill(json({ messages: [say("app", home)] }));
+  });
+  await page.route("**/v1/me/apps/find?*", (r) => (r.request().url().endsWith("handle=gorro") ? r.fulfill(json({ app: gorro(added) })) : r.fulfill(json({ error: "No app answers to that." }, 404))));
+  await page.route("**/v1/me/apps/gorro", (r) => r.fulfill(json({ app: gorro(added) })));
+  await page.route("**/v1/me/apps/gorro/sent", (r) =>
+    r.fulfill(
+      json({
+        customer: { id: "cus_8f2", name: "Tunde Bello", phone: "+2348031234567" },
+        sent: [{ id: "req_2", command: "save", title: "Save money", state: "done", at: "2026-12-29T12:10:00Z", values: [{ label: "How much", value: "₦5,000" }] }],
+      }),
+    ),
+  );
+  let yeses = 0;
+  await page.route("**/v1/me/app-requests/r1/confirm", (r) => {
+    yeses++;
+    const i = rows.findIndex((m) => m.text.includes('"asking"'));
+    const m = rows[i];
+    if (m) rows[i] = { ...m, text: JSON.stringify({ ...ask, state: "done" }) };
+    return r.fulfill(json({ messages: [say("app", card("answer", { command: "save", title: "Save money", answer: { type: "text", text: "₦5,000 saved. You now have ₦125,000." } }))] }));
+  });
+
+  await page.goto("/you/taskiem");
+  const box = page.getByLabel("Message to Taskiem");
+  await box.pressSequentially("/gorr");
+  await expect(page.getByText("Not added yet")).toHaveCount(0);
+  await box.pressSequentially("o");
+  await expect(page.getByText(/Not added yet/)).toBeVisible();
+  await look(page, "you-found");
+  await page.getByText(/Not added yet/).click();
+  await expect(page.getByTestId("app-add")).toContainText("Your name and phone number");
+  await look(page, "you-add");
+  await page.getByTestId("app-add-go").click();
+  await expect(page.getByTestId("app-card")).toContainText("₦120,000");
+  await box.fill("");
+  await box.pressSequentially("/gorro ");
+  await expect(page.getByText("What you have saved")).toBeVisible();
+  await look(page, "you-commands");
+  await page.getByText("What you have saved").click();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("app-card")).toHaveCount(2);
+  await box.fill("/gorro save");
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("app-yes")).toBeVisible();
+  await look(page, "you-cards");
+  await page.getByTestId("app-yes").click();
+  await expect(page.getByText("₦5,000 saved. You now have ₦125,000.")).toBeVisible();
+  await expect(page.getByTestId("app-yes")).toHaveCount(0);
+  expect(yeses).toBe(1);
+
+  await page.goto("/you/apps");
+  await expect(page.getByTestId("your-app")).toHaveCount(1);
+  await look(page, "you-apps");
+  await page.getByTestId("your-app").getByRole("link").click();
+  await expect(page.getByText("Gorro Technologies Ltd")).toBeVisible();
+  await look(page, "you-app");
+  await page.goto("/you/apps/gorro/sent");
+  await expect(page.getByText("Save money")).toBeVisible();
+  await look(page, "you-sent");
+  added = false;
+  await page.goto("/a/gorro");
+  await expect(page.getByTestId("app-add")).toBeVisible();
+});
+
+test("Taskiem's people look at an app that waits", async ({ page }) => {
+  await page.route("**/v1/ops/me", (r) => r.fulfill(json({ operator: { id: "o1", email: "ops@taskiem.test", expires_at: new Date(Date.now() + 3_600_000).toISOString() }, reviewer: true })));
+  await page.route("**/v1/ops/apps**", (r) =>
+    r.fulfill(
+      json({
+        apps: [
+          {
+            tenant: "0192e2e0-0000-7000-8000-00000000e001",
+            business: "Gorro",
+            status: "draft",
+            version: 1,
+            state: "waiting",
+            why: ["first", "protected"],
+            tried: [{ what: "Balance", ok: true }],
+            document: DOC,
+            hosts: ["gorro.example"],
+            published_by: "ada@gorro.example",
+            published_at: "2026-12-29T09:00:00Z",
+          },
+        ],
+      }),
+    ),
+  );
+  await page.goto("/ops/apps");
+  await expect(page.getByTestId("ops-app")).toContainText("its word looks like a well-known name");
+  await expect(page.getByRole("button", { name: "Approve with passkey" })).toBeDisabled();
+  await look(page, "ops-apps");
+});

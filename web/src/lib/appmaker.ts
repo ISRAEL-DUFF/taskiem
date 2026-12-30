@@ -1,0 +1,307 @@
+import type { JSONSchema } from "../api";
+import type { AppAnswer, AppHelp } from "./bizapps";
+
+// Your app (docs/spec/business-apps.md §8, §9.7): a business's own /name in
+// people's Taskiem chat, as the business makes it (/v1/app…,
+// api/business_app.go). The document is the business's; what is wrong with
+// it comes from the server, in sentences.
+
+export interface AppDocCommand {
+  name: string;
+  title?: string;
+  about: string;
+  says?: string[];
+  input?: JSONSchema;
+  answers_at_once?: boolean;
+  workflow?: string;
+}
+
+/** The document, app/v1 (engine/bizapps/doc.go). */
+export interface AppDoc {
+  app: string;
+  handle: string;
+  name: string;
+  about: string;
+  colour?: string;
+  sees?: string[];
+  connection?: { url: string; test_url?: string };
+  home?: { command: string };
+  commands: AppDocCommand[];
+  on?: { added?: boolean; removed?: boolean };
+  help?: AppHelp;
+}
+
+export interface AppProblem {
+  path: string;
+  message: string;
+}
+export interface AppVersion {
+  version: number;
+  state: string;
+  why?: string[];
+  published_at: string;
+  note?: string | null;
+}
+export interface AppTool {
+  id: string;
+  name: string;
+  command: string;
+  about?: string;
+  reads: boolean;
+  problem?: string;
+}
+export interface AppConnection {
+  key_hint: string;
+  key_at: string;
+  next_hint?: string | null;
+  next_at?: string | null;
+  fails: number;
+  failing_since?: string | null;
+  last_ok_at?: string | null;
+  trouble?: string | null;
+}
+
+/** GET /v1/app. */
+export interface BizApp {
+  /** none, draft, live, paused or closed. */
+  status: string;
+  rev: number;
+  document: AppDoc | null;
+  problems: AppProblem[];
+  /** The draft is not what is live, or waits. */
+  changed: boolean;
+  live?: AppVersion;
+  waiting?: AppVersion;
+  refused?: AppVersion;
+  connection?: AppConnection;
+  checked_as?: string | null;
+  checked_at?: string | null;
+  stopped_at?: string | null;
+  stopped_note?: string | null;
+  hosts: string[];
+  tools: AppTool[];
+  people: number;
+  plan_ok: boolean;
+  colours: string[];
+  sees: string[];
+  can_publish: boolean;
+}
+
+export interface AppTried {
+  what: string;
+  ok: boolean;
+  problem?: string;
+  took_ms?: number;
+}
+
+/** What POST /v1/app/try did. */
+export interface AppTry {
+  request: string;
+  address: string;
+  sent: unknown;
+  status: number;
+  took_ms: number;
+  got: string;
+  answer?: AppAnswer;
+  sorry?: { text?: string; buttons?: AppAnswer["buttons"] };
+  trouble?: string;
+  why?: string;
+}
+
+export interface AppRequest {
+  id: string;
+  request: string;
+  kind: string;
+  command: string;
+  customer?: string;
+  state: string;
+  trouble?: string;
+  why?: string;
+  took_ms?: number;
+  run_id?: string;
+  created_at: string;
+}
+
+export const APP_TABS = ["commands", "home", "connection", "trust", "people", "activity"] as const;
+export type AppTab = (typeof APP_TABS)[number];
+export const APP_TAB_WORDS: Record<AppTab, string> = {
+  commands: "Commands",
+  home: "Home card",
+  connection: "Connection",
+  trust: "Who and trust",
+  people: "People",
+  activity: "Activity",
+};
+export const appTabOf = (v: string | null): AppTab => APP_TABS.find((t) => t === v) ?? "commands";
+
+/** The tab a problem is mended on. */
+export function problemTab(path: string): AppTab {
+  if (path.startsWith("/commands")) return "commands";
+  if (path.startsWith("/home")) return "home";
+  if (path.startsWith("/connection")) return "connection";
+  return "trust";
+}
+
+/** The problems of one command, or of one part of the document. */
+export const problemsAt = (problems: AppProblem[], at: string) => problems.filter((p) => p.path === at || p.path.startsWith(`${at}/`));
+
+/** A command in words: its own name, or its word opened out. */
+export function commandLabel(c: Pick<AppDocCommand, "name" | "title">): string {
+  if (c.title) return c.title;
+  const w = c.name.replace(/-/g, " ");
+  return w ? w[0]?.toUpperCase() + w.slice(1) : "New command";
+}
+
+/** A word people can type, from a name: "Gorro Savings" is gorrosavings. */
+export const handleFrom = (name: string) =>
+  name
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 20);
+
+export const commandNameFrom = (title: string) =>
+  title
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+|-+$/g, "")
+    .slice(0, 24);
+
+/** Whether a command only reads, so it is answered without a yes first. */
+export const readsOnly = (c: AppDocCommand, tools: AppTool[]) => (c.workflow ? !!tools.find((t) => t.id === c.workflow)?.reads : !!c.answers_at_once);
+
+/** The commands that may be the home card: they only read, and need nothing. */
+export const homeChoices = (d: AppDoc, tools: AppTool[]) => d.commands.filter((c) => readsOnly(c, tools) && !c.input?.required?.length);
+
+// --- a command's form, as a person makes it ---
+
+export type FieldKind = "text" | "number" | "date" | "email" | "yes" | "choice";
+export const FIELD_KINDS: [FieldKind, string][] = [
+  ["text", "Words"],
+  ["number", "A number"],
+  ["date", "A date"],
+  ["email", "An email"],
+  ["yes", "Yes or no"],
+  ["choice", "One of a list"],
+];
+
+export interface FormField {
+  /** For the page only: the same line while its words change. */
+  key: number;
+  name: string;
+  title: string;
+  kind: FieldKind;
+  choices: string;
+  required: boolean;
+  /** What else the field says (its limits), kept as it is. */
+  raw: JSONSchema;
+}
+
+let made = 0;
+export const newField = (): FormField => ({ key: ++made, name: "", title: "", kind: "text", choices: "", required: true, raw: {} });
+
+const kindOf = (s: JSONSchema): FieldKind =>
+  s.enum ? "choice" : s.type === "number" || s.type === "integer" ? "number" : s.type === "boolean" ? "yes" : s.format === "date" ? "date" : s.format === "email" ? "email" : "text";
+
+export function formFields(input?: JSONSchema): FormField[] {
+  return Object.entries(input?.properties ?? {}).map(([name, s]) => ({
+    key: ++made,
+    name,
+    title: s.title ?? "",
+    kind: kindOf(s),
+    choices: (s.enum ?? []).map(String).join("\n"),
+    required: !!input?.required?.includes(name),
+    raw: s,
+  }));
+}
+
+/** The form as it is sent. Once the app is live (`keep`) a field keeps its
+ * name, since the company's system reads it; before, and when it is new, its
+ * name follows its words. */
+export function formInput(fields: FormField[], keep = true): JSONSchema | undefined {
+  if (fields.length === 0) return undefined;
+  const properties: Record<string, JSONSchema> = {};
+  const required: string[] = [];
+  for (const f of fields) {
+    const own = keep || f.raw.title === f.title.trim() ? f.name : "";
+    const base = own || f.title.normalize("NFD").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^[^a-z]+|_+$/g, "").slice(0, 36) || "field";
+    let name = base;
+    for (let i = 2; name in properties; i++) name = `${base}_${i}`;
+    const s: JSONSchema = kindOf(f.raw) === f.kind && f.raw.type ? { ...f.raw } : {};
+    s.title = f.title.trim();
+    if (!s.type) s.type = f.kind === "number" ? "number" : f.kind === "yes" ? "boolean" : "string";
+    if (f.kind === "date" || f.kind === "email") s.format = f.kind;
+    if (f.kind === "choice") {
+      const lines = f.choices
+        .split("\n")
+        .map((x) => x.trim())
+        .filter(Boolean);
+      // A list of numbers stays numbers.
+      s.enum = s.type === "number" || s.type === "integer" ? lines.map(Number) : lines;
+    }
+    properties[name] = s;
+    if (f.required) required.push(name);
+  }
+  return { type: "object", properties, ...(required.length ? { required } : {}) };
+}
+
+/** How long it took, in words: "0.4 seconds". */
+export const tookWords = (ms: number) => (ms < 1000 ? `${(Math.max(ms, 50) / 1000).toFixed(1)} seconds` : `${(ms / 1000).toFixed(1).replace(/\.0$/, "")} seconds`);
+
+/** What became of something asked, in words. */
+export function requestWords(r: Pick<AppRequest, "state" | "trouble">): string {
+  switch (r.state) {
+    case "done":
+      return "Answered";
+    case "sorry":
+      return "Your system said no, with its reason";
+    case "asking":
+      return "Waiting for their yes";
+    case "working":
+      return "On its way";
+    case "unknown":
+      return "We do not know if it was done";
+    case "cancelled":
+      return "They said no";
+    case "expired":
+      return "They did not answer in time";
+    case "trouble":
+      return (
+        {
+          down: "Your system did not answer",
+          slow: "Your system took too long",
+          refused: "Your system refused our request",
+          nonsense: "The answer was not one we can show",
+          gone: "Your system no longer has this",
+        }[r.trouble ?? ""] ?? "It did not work"
+      );
+  }
+  return r.state;
+}
+
+const KINDS: Record<string, string> = { added: "Someone added your app", removed: "Someone removed your app", home: "Home card", try: "Your own try" };
+/** What was asked: the command's name, or what happened. */
+export const requestTitle = (r: Pick<AppRequest, "kind" | "command">, d: AppDoc | null) => {
+  const c = d?.commands.find((x) => x.name === r.command);
+  const label = c ? commandLabel(c) : r.command ? commandLabel({ name: r.command }) : "";
+  return r.kind === "command" ? label : r.kind === "try" && label ? `${label} (your own try)` : (KINDS[r.kind] ?? label);
+};
+
+/** Why a new version waits for Taskiem, in words. */
+const WHY: Record<string, string> = {
+  first: "it is your first",
+  handle: "its word changed",
+  name: "its name changed",
+  host: "its web address changed",
+  sees: "it asks to see something new",
+  protected: "its word looks like a well-known name",
+};
+export function waitsWords(why: string[] = []): string {
+  const w = why.map((x) => WHY[x]).filter(Boolean);
+  if (w.length === 0) return "";
+  return `We look at this version because ${w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`}.`;
+}
+
+const SEES_WORDS: Record<string, string> = { name: "Their name", phone: "Their phone number", email: "Their email", wallet_account: "Their wallet’s account number" };
+export const seesWord = (s: string) => SEES_WORDS[s] ?? s;

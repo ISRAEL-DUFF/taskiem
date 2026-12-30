@@ -1,0 +1,465 @@
+// Business apps on the person's side (docs/spec/business-apps.md): what a
+// company hooked to Taskiem, used from the Taskiem chat on You. The app as
+// the server says it, its calls (/v1/me/apps…), its mark, the sheet that
+// adds one, a command's form, and what "/" and a word finds.
+
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
+import '../app/auth.dart';
+import '../kit/forms.dart' show TkSwitch;
+import '../kit/icon.dart';
+import '../kit/mobile.dart';
+import '../kit/open_chats.dart' show TkMiddleSheet;
+import '../kit/open_money.dart';
+import '../kit/sheet.dart' show TkCta;
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'discover.dart' show discoverReportReasons;
+import 'made_tools.dart' show FormValues, SchemaForm, schemaFields;
+import 'my_chat.dart' show sayFailure;
+import 'people.dart' show PeopleReportFields;
+import 'tags.dart';
+
+String _s(Object? v) => v is String ? v : '';
+List<Map<String, dynamic>> _maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x.cast<String, dynamic>()];
+List<String> _words(Object? v) => [for (final x in v is List ? v : const []) if (x is String) x];
+DateTime? _at(Object? v) => v is String ? DateTime.tryParse(v) : null;
+
+/// How to reach the company itself.
+typedef AppHelp = ({String phone, String email, String hours});
+AppHelp appHelpOf(Object? v) => v is Map ? (phone: _s(v['phone']), email: _s(v['email']), hours: _s(v['hours'])) : (phone: '', email: '', hours: '');
+
+/// One thing an app does.
+typedef AppCommand = ({String name, String title, String about});
+
+/// An app as one person has it (api/person_apps.go appOut).
+class PersonApp {
+  PersonApp.fromJson(Map<String, dynamic> j)
+    : handle = _s(j['handle']),
+      name = _s(j['name']),
+      about = _s(j['about']),
+      colour = _s(j['colour']),
+      company = _s(j['company']),
+      checked = j['checked_at'] != null,
+      status = _s(j['status']),
+      note = _s(j['note']),
+      commands = [for (final c in _maps(j['commands'])) (name: _s(c['name']), title: _s(c['title']), about: _s(c['about']))],
+      asks = _words(j['asks']),
+      sees = _words(j['sees']),
+      added = j['added'] == true,
+      reminders = j['reminders'] == true,
+      addedAt = _at(j['added_at']),
+      help = appHelpOf(j['help']);
+
+  final String handle, name, about, colour;
+
+  /// The registered name Taskiem checked.
+  final String company;
+  final bool checked;
+
+  /// live, paused, closed or stopped (by Taskiem, why in [note]).
+  final String status, note;
+  final List<AppCommand> commands;
+
+  /// What it asks to see of the person, and what they agreed to.
+  final List<String> asks, sees;
+  final bool added, reminders;
+  final DateTime? addedAt;
+  final AppHelp help;
+}
+
+/// What an app sees, in words: "Your name and phone number".
+String appSeesWords(List<String> sees) {
+  const names = {'name': 'name', 'phone': 'phone number', 'email': 'email', 'wallet_account': 'wallet’s account number'};
+  final w = [for (final k in names.keys) if (sees.contains(k)) names[k]!];
+  if (w.isEmpty) return 'None of your details';
+  return 'Your ${w.length == 1 ? w.first : '${w.sublist(0, w.length - 1).join(', ')} and ${w.last}'}';
+}
+
+/// Something asked of an app before (GET …/sent).
+typedef AppSent = ({String title, String state, DateTime? at, List<(String, String)> values});
+
+/// A person's apps on the server.
+class AppsApi {
+  AppsApi(this.auth);
+  final Auth auth;
+
+  static String _of(String handle) => '/v1/me/apps/${Uri.encodeComponent(handle)}';
+
+  Future<Map<String, dynamic>> _send(String method, String path, {Object? body, Map<String, String>? query}) async =>
+      ((await auth.transport.send(method, path, body: body, query: query)) as Map?)?.cast<String, dynamic>() ?? const {};
+
+  static List<TaskiemMessage> _said(Map<String, dynamic> j) => [for (final m in _maps(j['messages'])) TaskiemMessage.fromJson(m)];
+
+  Future<List<PersonApp>> list() async => [for (final a in _maps((await _send('GET', '/v1/me/apps'))['apps'])) PersonApp.fromJson(a)];
+
+  static PersonApp _app(Map<String, dynamic> j) => PersonApp.fromJson((j['app']! as Map).cast<String, dynamic>());
+
+  /// One by its whole handle, added or not; an [ApiError] 404 when there is none.
+  Future<PersonApp> find(String handle) async => _app(await _send('GET', '/v1/me/apps/find', query: {'handle': handle}));
+  Future<PersonApp> get(String handle) async => _app(await _send('GET', _of(handle)));
+
+  /// Added, with what they agreed it sees; its home card comes back.
+  Future<List<TaskiemMessage>> add(PersonApp a, {required bool reminders}) async =>
+      _said(await _send('POST', '/v1/me/apps', body: {'handle': a.handle, 'sees': a.asks, 'reminders': reminders}));
+  Future<PersonApp> setReminders(String handle, bool on) async => _app(await _send('PATCH', _of(handle), body: {'reminders': on}));
+  Future<void> remove(String handle) => _send('DELETE', _of(handle));
+
+  Future<({List<AppSent> sent, List<(String, String)> person})> sent(String handle) async {
+    final j = await _send('GET', '${_of(handle)}/sent');
+    final c = (j['customer'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return (
+      person: [
+        for (final (k, label) in const [('name', 'Your name'), ('phone', 'Your phone number'), ('email', 'Your email'), ('wallet_account', 'Your wallet’s account number'), ('id', 'The number it knows you by')])
+          if (c[k] is String && (c[k] as String).isNotEmpty) (label, c[k] as String),
+      ],
+      sent: [
+        for (final x in _maps(j['sent']))
+          (title: _s(x['title']), state: _s(x['state']), at: _at(x['at']), values: [for (final p in _maps(x['values'])) (_s(p['label']), _s(p['value']))]),
+      ],
+    );
+  }
+
+  /// A command asked with what was filled in: what it answered, as messages.
+  Future<List<TaskiemMessage>> ask(String handle, String command, Map<String, dynamic> input) async =>
+      _said(await _send('POST', '${_of(handle)}/commands/${Uri.encodeComponent(command)}', body: {'input': input}));
+
+  /// Yes; or asked again, for one nobody knows the end of.
+  Future<List<TaskiemMessage>> confirm(String request) async => _said(await _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/confirm'));
+  Future<void> cancel(String request) => _send('POST', '/v1/me/app-requests/${Uri.encodeComponent(request)}/cancel');
+  Future<List<TaskiemMessage>> press(String token) async => _said(await _send('POST', '/v1/me/app-buttons/${Uri.encodeComponent(token)}'));
+  Future<String> report(String handle, String reason, String note) async => _s((await _send('POST', '${_of(handle)}/report', body: {'reason': reason, if (note.isNotEmpty) 'note': note}))['words']);
+}
+
+/// An app's mark: the colour its company chose, its first letter in white.
+class AppMark extends StatelessWidget {
+  const AppMark({super.key, required this.name, required this.colour, this.size = 42});
+  final String name, colour;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: tkAppGround(colour, dark: TkTheme.of(context).mode == TkMode.dark)),
+      child: Text(
+        name.isEmpty ? '' : String.fromCharCode(name.runes.first).toUpperCase(),
+        textScaler: TextScaler.noScaling,
+        style: tkText(size: size * 0.46, weight: 700, lineHeight: 1, color: const Color(0xFFFFFFFF)),
+      ),
+    ),
+  );
+}
+
+/// An app's name with the small shield of a company Taskiem checked.
+class AppName extends StatelessWidget {
+  const AppName(this.name, {super.key, required this.style, this.checked = true});
+  final String name;
+  final TextStyle style;
+  final bool checked;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      text: name,
+      children: [
+        if (checked)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: TkIcon('b-shield', size: (style.fontSize ?? 15) * 0.95, stroke: 2.1, tint: true, color: TkPaperLook.of(context).good),
+            ),
+          ),
+      ],
+    ),
+    semanticsLabel: checked ? '$name, checked by Taskiem' : name,
+    style: style,
+  );
+}
+
+/// The sheet that adds [app]: who runs it, what it sees and never sees. What
+/// it answered (its home card, in the chat) once added; null when it was put
+/// away.
+Future<List<TaskiemMessage>?> addApp(BuildContext context, Auth auth, PersonApp app) => showTkOpenSheet<List<TaskiemMessage>>(context, (_) => AddAppSheet(auth: auth, app: app));
+
+class AddAppSheet extends StatefulWidget {
+  const AddAppSheet({super.key, required this.auth, required this.app});
+  final Auth auth;
+  final PersonApp app;
+
+  @override
+  State<AddAppSheet> createState() => _AddAppSheetState();
+}
+
+class _AddAppSheetState extends State<AddAppSheet> with TkSending {
+  bool _reminders = true;
+
+  Future<void> _add() async {
+    setState(() => (busy = true, error = null));
+    try {
+      final got = await keeping(AppsApi(widget.auth).add(widget.app, reminders: _reminders));
+      AppPicks.changes++;
+      if (mounted) Navigator.of(context).pop(got);
+    } on Object catch (e) {
+      if (mounted) setState(() => (busy = false, error = sayFailure(e)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.app, n = a.name;
+    return TkFormSheet(
+      lead: AppMark(name: n, colour: a.colour, size: 50),
+      title: 'Add $n',
+      sub: a.about,
+      action: busy ? 'Adding…' : 'Add $n',
+      onAction: busy ? null : _add,
+      second: 'Report this app',
+      secondUnder: true,
+      onSecond: busy ? null : () => unawaited(reportApp(context, widget.auth, a.handle, n)),
+      wrong: error,
+      children: [
+        TkSection(
+          children: [
+            TkListRow(title: a.checked ? 'Checked by Taskiem' : 'Who runs it', sub: a.company, subLines: 3, icon: 'b-shield', chevron: false),
+            TkListRow(title: 'What $n will see', sub: appSeesWords(a.asks), subLines: 3, icon: 'b-person', chevron: false),
+          ],
+        ),
+        TkSection(
+          title: 'What $n never sees',
+          children: const [TkListRow(title: 'Your chats, contacts and wallet balance', titleLines: 3, sub: 'Or anything you do with anyone else', subLines: 2, icon: 'b-eye-off', chevron: false)],
+        ),
+        TkSection(
+          title: 'Good to know',
+          children: [
+            TkListRow(title: '$n runs this, not Taskiem', titleLines: 2, sub: 'What you have there is with $n', subLines: 2, icon: 'b-store', chevron: false),
+            TkListRow(
+              title: 'Reminders from $n',
+              titleLines: 2,
+              sub: 'When something is due',
+              icon: 'b-bell',
+              chevron: false,
+              merge: false,
+              trailing: TkSwitch(label: 'Reminders from $n', on: _reminders, onChanged: busy ? null : (on) => setState(() => _reminders = on)),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Report an app to Taskiem's people: why, and a note.
+Future<void> reportApp(BuildContext context, Auth auth, String handle, String name) => showTkOpenSheet<void>(context, (_) => AppReportSheet(auth: auth, handle: handle, name: name));
+
+class AppReportSheet extends StatefulWidget {
+  const AppReportSheet({super.key, required this.auth, required this.handle, required this.name});
+  final Auth auth;
+  final String handle, name;
+
+  @override
+  State<AppReportSheet> createState() => _AppReportSheetState();
+}
+
+class _AppReportSheetState extends State<AppReportSheet> with TkSending {
+  final _note = TextEditingController();
+  String? _reason, _done;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final r = _reason;
+    if (r == null) return setState(() => error = 'Choose why you are reporting it.');
+    setState(() => (busy = true, error = null));
+    try {
+      final said = await keeping(AppsApi(widget.auth).report(widget.handle, r, _note.text.trim()));
+      if (mounted) setState(() => _done = said);
+    } on Object catch (e) {
+      if (mounted) setState(() => (busy = false, error = sayFailure(e)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_done case final said?) {
+      return TkMiddleSheet(
+        icon: 'b-check',
+        title: 'Report sent',
+        line: said,
+        footer: TkCta(label: 'Done', waits: false, onTap: () => Navigator.of(context).maybePop()),
+      );
+    }
+    return TkFormSheet(
+      title: 'Report ${widget.name}',
+      crumb: 'Taskiem’s people look at every report',
+      fit: true,
+      action: busy ? 'Sending…' : 'Send report',
+      danger: true,
+      onAction: busy ? null : _send,
+      second: 'Cancel',
+      secondUnder: true,
+      onSecond: () => Navigator.of(context).pop(),
+      wrong: error,
+      children: [PeopleReportFields(reasons: discoverReportReasons, max: 500, reason: _reason, onReason: (k) => setState(() => (_reason = k, error = null)), note: _note)],
+    );
+  }
+}
+
+/// A command's form, as the company wrote it, drawn by Taskiem; what was
+/// answered once it is sent.
+class AppFormSheet extends StatefulWidget {
+  const AppFormSheet({super.key, required this.auth, required this.handle, required this.name, required this.colour, required this.command, required this.title, required this.form, this.values = const {}});
+  final Auth auth;
+  final String handle, name, colour, command, title;
+  final Map<String, dynamic> form, values;
+
+  @override
+  State<AppFormSheet> createState() => _AppFormSheetState();
+}
+
+class _AppFormSheetState extends State<AppFormSheet> with TkSending {
+  late final _values = FormValues(schemaFields(widget.form), widget.values);
+
+  @override
+  void initState() {
+    super.initState();
+    for (final b in _values.boxes.values) {
+      b.addListener(() => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    _values.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    setState(() => (busy = true, error = null));
+    try {
+      final got = await keeping(AppsApi(widget.auth).ask(widget.handle, widget.command, _values.input()));
+      if (mounted) Navigator.of(context).pop(got);
+    } on Object catch (e) {
+      if (mounted) setState(() => (busy = false, error = sayFailure(e)));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => TkFormSheet(
+    lead: AppMark(name: widget.name, colour: widget.colour, size: 46),
+    title: widget.title,
+    sub: widget.name,
+    fit: true,
+    action: busy ? 'Asking ${widget.name}…' : 'Go on',
+    onAction: busy || !_values.ready ? null : _go,
+    wrong: error,
+    children: [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: SchemaForm(values: _values, onChanged: () => setState(() {}), busy: busy),
+      ),
+    ],
+  );
+}
+
+/// What "/" and a word finds among the apps: those the person added, by
+/// their handle or name, and one they have not by its whole handle only.
+class AppPicks {
+  AppPicks({required this.auth, required this.onChange});
+  final Auth auth;
+  final VoidCallback onChange;
+
+  /// Added or removed somewhere: the list is read again.
+  static int changes = 0;
+
+  List<PersonApp> _mine = const [];
+  int? _read;
+  bool _reading = false;
+  final _found = <String, PersonApp?>{};
+  Timer? _soon;
+  bool _gone = false;
+
+  void dispose() {
+    _gone = true;
+    _soon?.cancel();
+  }
+
+  Future<void> _load() async {
+    if (_reading || _read == changes) return;
+    _reading = true;
+    final at = changes;
+    try {
+      final got = await AppsApi(auth).list();
+      _mine = got;
+      _read = at;
+      _found.clear();
+      if (!_gone) onChange();
+    } on Object {
+      // None offered: "/name" sent still finds it.
+    } finally {
+      _reading = false;
+    }
+  }
+
+  /// What is typed so far, "/gor" or "/gorro sa".
+  void typed(String text) {
+    final m = RegExp(r'^/([a-z][a-z0-9-]*)( \S*)?$', caseSensitive: false).firstMatch(text);
+    _soon?.cancel();
+    if (m == null) return;
+    unawaited(_load());
+    final h = m[1]!.toLowerCase();
+    if (h.length < 3 || _found.containsKey(h) || _mine.any((a) => a.handle == h)) return;
+    _soon = Timer(const Duration(milliseconds: 250), () async {
+      try {
+        _found[h] = await AppsApi(auth).find(h);
+      } on ApiError catch (e) {
+        if (e.status == 404) _found[h] = null;
+        return;
+      } on Object {
+        return;
+      }
+      if (!_gone) onChange();
+    });
+  }
+
+  /// "/gorro " and the start of a command, for an app that was added.
+  ({PersonApp app, String rest})? inside(String text) {
+    final m = RegExp(r'^/([a-z][a-z0-9-]*) (\S*)$', caseSensitive: false).firstMatch(text);
+    final app = m == null ? null : _mine.where((a) => a.handle == m[1]!.toLowerCase()).firstOrNull;
+    return app == null ? null : (app: app, rest: m![2]!.toLowerCase());
+  }
+
+  /// The apps for a word after "/".
+  List<TagSuggestion> named(String word) {
+    final q = word.toLowerCase();
+    final got = [
+      for (final a in _mine)
+        if (a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q)) a,
+      ?_found[q],
+    ];
+    return [for (final a in got.take(5)) TagSuggestion(kind: 'app', id: a.handle, name: a.name, colour: a.colour, sub: '${a.about}${a.added ? '' : ' · Not added yet'}', words: '/${a.handle}')];
+  }
+
+  PersonApp? of(String handle) => _mine.where((a) => a.handle == handle).firstOrNull ?? _found[handle];
+
+  /// What an app does, said in the chat as its words.
+  static List<TagGroup> commands(PersonApp a, String rest) {
+    final all = [
+      if (rest.isEmpty) TagSuggestion(kind: 'app-home', id: a.handle, name: 'Your ${a.name}', colour: a.colour, sub: 'Open it', words: '/${a.handle}'),
+      for (final c in a.commands)
+        if (c.name.startsWith(rest) || c.title.toLowerCase().startsWith(rest)) TagSuggestion(kind: 'app-command', id: '${a.handle} ${c.name}', name: c.title, sub: c.about, words: '/${a.handle} ${c.name}'),
+    ];
+    return [if (all.isNotEmpty) (label: a.name, items: all)];
+  }
+}

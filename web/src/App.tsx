@@ -14,6 +14,7 @@ import { safeNext } from "./lib/safePath";
 import { useOpenFromPush } from "./lib/pushOpen";
 import { PushNotices } from "./pages/PushNotices";
 import { Login } from "./pages/Login";
+import { AppMakerPage } from "./pages/AppMaker";
 import { Workflows } from "./pages/Workflows";
 import { NewWorkflow } from "./pages/NewWorkflow";
 import { Editor } from "./pages/Editor";
@@ -47,6 +48,7 @@ import { AccountDeleted } from "./pages/YouAccount";
 import { TransparencyPage } from "./pages/Transparency";
 import { DeleteAccountPage, PrivacyPage } from "./pages/Legal";
 import { PeopleOnYou, PersonLinkPage } from "./pages/People";
+import { AppsOnYou } from "./pages/YourApps";
 import { GroupLinkPage } from "./pages/Groups";
 import { ChatLinkPage } from "./pages/ChatLinkPage";
 import { CustomerChatSettings } from "./pages/CustomerChatSettings";
@@ -666,6 +668,8 @@ function SignedIn() {
     entry("build", "/tables", "Tables", "tables", can("table.read")),
     // The business's own screens (pages/Pages.tsx).
     entry("build", "/pages", "Pages", "dashboard", true),
+    // The business's own /name in people's Taskiem chat (pages/AppMaker.tsx).
+    entry("build", "/app", "Your app", "sparkle", can("app.edit")),
     entry("build", "/connections", "Connections", "connections", can("connection.manage")),
     entry("build", "/templates", "Templates", "templates", true),
     entry("build", "/dashboard", "Dashboard", "dashboard", can("run.read")),
@@ -986,6 +990,8 @@ function SignedIn() {
                     <Route path="/you/pay" element={<MoneyOnYou />} />
                     <Route path="/you/payments/:id" element={<MoneyOnYou />} />
                     <Route path="/you/taskiem" element={<MoneyOnYou />} />
+                    <Route path="/you/apps/*" element={<AppsOnYou />} />
+                    <Route path="/a/:handle" element={<AppsOnYou />} />
                     <Route path="/you/people/*" element={<PeopleOnYou />} />
                     <Route path="/you/groups/*" element={<PeopleOnYou />} />
                     <Route
@@ -1008,6 +1014,7 @@ function SignedIn() {
                     <Route path="/tables" element={<Tables />} />
                     <Route path="/tables/:id" element={<TablePage />} />
                     <Route path="/pages" element={<Pages />} />
+                    <Route path="/app" element={<AppMakerPage />} />
                     <Route path="/pages/:name" element={<PageScreen />} />
                     <Route path="/pages/:name/edit" element={<PageEditor />} />
                     <Route path="/storefront" element={<Storefront />} />

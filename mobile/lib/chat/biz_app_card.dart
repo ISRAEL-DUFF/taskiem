@@ -1,0 +1,629 @@
+// What a business app answered, in the Taskiem chat on You (docs/spec/
+// business-apps.md §9; the server's api/person_apps_chat.go appCard): the
+// company sends facts and the app draws them, so every card is Taskiem's
+// own paper with the company's mark on it. The answers, the question before
+// a command that changes something, a form, and what went wrong.
+
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/widgets.dart';
+
+import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
+import '../app/auth.dart';
+import '../app/links.dart' show callPhone, openInBrowser, mailTo;
+import '../kit/icon.dart';
+import '../kit/kit.dart' show TkPress;
+import '../kit/mobile.dart' show tkPush;
+import '../kit/modal.dart' show openOrSay;
+import '../kit/motion.dart' show tkStill;
+import '../kit/notice.dart' show showTkToast;
+import '../kit/open_money.dart' show showTkOpenSheet;
+import '../kit/slip.dart';
+import '../kit/tiles.dart';
+import '../theme/look.dart';
+import '../theme/theme.dart';
+import 'biz_apps.dart';
+import 'biz_apps_page.dart' show AppPage;
+import 'my_chat.dart' show sayFailure;
+import 'words.dart' show clock, dayInWords;
+
+typedef AppJson = Map<String, dynamic>;
+String _s(Object? v) => v is String ? v : '';
+AppJson? _map(Object? v) => v is Map ? v.cast<String, dynamic>() : null;
+List<AppJson> _maps(Object? v) => [for (final x in v is List ? v : const []) if (x is Map) x.cast<String, dynamic>()];
+
+/// A button of an answer: one of the app's commands ([token]), a number to
+/// ring, or a page of the company's.
+typedef AppButton = ({String label, String token, String call, String link});
+AppButton _button(AppJson b) => (label: _s(b['label']), token: _s(b['token']), call: _s(b['call']), link: _s(b['link']));
+
+typedef AppWord = ({String text, String tone});
+AppWord? _word(Object? v) => _map(v) == null ? null : (text: _s(_map(v)!['text']), tone: _s(_map(v)!['tone']));
+
+/// What the company answered (engine/bizapps Answer).
+class AppAnswer {
+  AppAnswer(AppJson j)
+    : type = _s(j['type']),
+      title = _s(j['title']),
+      sub = _s(j['sub']),
+      text = _s(j['text']),
+      empty = _s(j['empty']),
+      state = _word(j['state']),
+      pairs = [for (final p in _maps(j['pairs'])) (_s(p['label']), _s(p['value']))],
+      tiles = [for (final x in _maps(j['tiles'])) (label: _s(x['label']), value: _s(x['value']), sub: _s(x['sub']))],
+      rows = [for (final x in _maps(j['rows'])) (title: _s(x['title']), sub: _s(x['sub']), value: _s(x['value']), state: _word(x['state']), button: _map(x['button']) == null ? null : _button(_map(x['button'])!))],
+      steps = [for (final x in _maps(j['steps'])) (title: _s(x['title']), sub: _s(x['sub']), state: _s(x['state']))],
+      buttons = [for (final b in _maps(j['buttons'])) _button(b)];
+
+  /// text, card, list, steps or home.
+  final String type;
+  final String title, sub, text, empty;
+  final AppWord? state;
+  final List<(String, String)> pairs;
+  final List<({String label, String value, String sub})> tiles;
+  final List<({String title, String sub, String value, AppWord? state, AppButton? button})> rows;
+  final List<({String title, String sub, String state})> steps;
+  final List<AppButton> buttons;
+}
+
+/// A command offered to press.
+typedef AppOption = ({String handle, String name, String colour, String command, String title, String about, AppJson values});
+
+class AppCardData {
+  AppCardData(AppJson j)
+    : view = _s(j['view']),
+      handle = _s(j['handle']),
+      name = _s(j['name']),
+      colour = _s(j['colour']),
+      command = _s(j['command']),
+      title = _s(j['title']),
+      request = _s(j['request']),
+      answer = _map(j['answer']) == null ? null : AppAnswer(_map(j['answer'])!),
+      sorry = _s(j['sorry']),
+      buttons = [for (final b in _maps(j['buttons'])) _button(b)],
+      form = _map(j['form']),
+      values = _map(j['values']) ?? const {},
+      pairs = [for (final p in _maps(j['pairs'])) (_s(p['label']), _s(p['value']))],
+      state = _s(j['state']),
+      trouble = _s(j['trouble']),
+      note = _s(j['note']),
+      last = _map(j['last']) == null ? null : AppAnswer(_map(j['last'])!),
+      lastAt = DateTime.tryParse(_s(j['last_at'])),
+      help = appHelpOf(j['help']),
+      options = [
+        for (final o in _maps(j['options']))
+          (handle: _s(o['handle']), name: _s(o['name']), colour: _s(o['colour']), command: _s(o['command']), title: _s(o['title']), about: _s(o['about']), values: _map(o['values']) ?? const {}),
+      ],
+      app = _map(j['app']) == null ? null : PersonApp.fromJson(_map(j['app'])!),
+      words = _s(j['words']);
+
+  final String view, handle, name, colour, command, title, request, sorry, state, trouble, note, words;
+  final AppAnswer? answer, last;
+  final List<AppButton> buttons;
+  final AppJson? form;
+  final AppJson values;
+  final List<(String, String)> pairs;
+  final DateTime? lastAt;
+  final AppHelp help;
+  final List<AppOption> options;
+  final PersonApp? app;
+
+  /// Still being done: read again until it is not.
+  bool get moving => view == 'waiting' && state == 'working';
+
+  static AppCardData? parse(String text) {
+    try {
+      final c = AppCardData((jsonDecode(text) as Map).cast<String, dynamic>());
+      return c.name.isEmpty ? null : c;
+    } on Object {
+      return null;
+    }
+  }
+}
+
+class AppChatCard extends StatefulWidget {
+  const AppChatCard({super.key, required this.auth, required this.card, required this.now, required this.onSaid, required this.onChanged});
+  final Auth auth;
+  final AppCardData card;
+  final DateTime Function() now;
+
+  /// What the server answered, for the conversation.
+  final void Function(List<TaskiemMessage> messages) onSaid;
+
+  /// Something changed: the cards are read again.
+  final Future<void> Function() onChanged;
+
+  /// Rows before "See all".
+  static const rows = 6;
+
+  @override
+  State<AppChatCard> createState() => _AppChatCardState();
+}
+
+class _AppChatCardState extends State<AppChatCard> {
+  AppCardData get c => widget.card;
+  late final _api = AppsApi(widget.auth);
+  bool _busy = false, _all = false, _removed = false;
+
+  /// Yes or no pressed, until the card is read again.
+  bool? _chose;
+  Timer? _look;
+  int _looks = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _watch();
+  }
+
+  @override
+  void didUpdateWidget(AppChatCard old) {
+    super.didUpdateWidget(old);
+    _watch();
+  }
+
+  @override
+  void dispose() {
+    _look?.cancel();
+    super.dispose();
+  }
+
+  /// A workflow on its way: looked at again every few seconds, for a while.
+  void _watch() {
+    if (!c.moving) {
+      _look?.cancel();
+      _look = null;
+      return;
+    }
+    if (_look != null || _looks > 40) return;
+    _look = Timer(Duration(seconds: _looks < 10 ? 4 : 15), () async {
+      _looks++;
+      await widget.onChanged();
+      _look = null;
+      if (mounted) _watch();
+    });
+  }
+
+  /// One thing at a time: what it answered goes in the conversation.
+  Future<bool> _do(Future<List<TaskiemMessage>?> Function() ask) async {
+    if (_busy) return false;
+    setState(() => _busy = true);
+    try {
+      final got = await ask();
+      if (got == null) return false;
+      widget.onSaid(got);
+      return true;
+    } on Object catch (e) {
+      if (mounted) showTkToast(context, sayFailure(e), error: true);
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _press(AppButton b) {
+    if (b.call.isNotEmpty) {
+      unawaited(openOrSay(context, () => callPhone(b.call), 'The phone could not be opened. Their number is ${b.call}.'));
+    } else if (b.link.isNotEmpty) {
+      unawaited(openOrSay(context, () => openInBrowser(Uri.parse(b.link)), 'The page could not be opened.'));
+    } else {
+      unawaited(_do(() => _api.press(b.token)));
+    }
+  }
+
+  Future<void> _answer(bool yes) async {
+    setState(() => _chose = yes);
+    final ok = await _do(() async {
+      if (yes) return _api.confirm(c.request);
+      await _api.cancel(c.request);
+      return const [];
+    });
+    // Asked or not, the card is what the server says it is now.
+    await widget.onChanged();
+    if (mounted && (!ok || c.state != 'asking')) setState(() => _chose = null);
+  }
+
+  Future<void> _add() async {
+    final app = c.app;
+    if (app == null) return;
+    final got = await addApp(context, widget.auth, app);
+    if (got != null) widget.onSaid(got);
+  }
+
+  Future<void> _remove() => _do(() async {
+    try {
+      await _api.remove(c.handle);
+    } on ApiError catch (e) {
+      // Removed already, from its page or another phone.
+      if (e.status != 404) rethrow;
+    }
+    AppPicks.changes++;
+    if (mounted) setState(() => _removed = true);
+    return const [];
+  });
+
+  void _open() => tkPush<void>(context, AppPage(auth: widget.auth, handle: c.handle, name: c.name, colour: c.colour, now: widget.now, onSaid: widget.onSaid));
+
+  VoidCallback? _tap(VoidCallback f) => _busy ? null : f;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_removed) return TkSlipDone(c.name, 'removed');
+    final paper = switch (c.view) {
+      'answer' when c.answer != null => _slip([..._head(home: c.answer!.type == 'home'), ..._body(c.answer!)], c.answer!.buttons),
+      'sorry' => _slip([..._head(), _says(c.sorry)], c.buttons),
+      'form' => _slip([
+        ..._head(big: true, line: c.title),
+        const SizedBox(height: 8),
+        const TkSlipSmall('It needs a few details first.', size: 14.5),
+      ], const [], foot: TkSlipAnswers([slipAnswer('Fill it in', _tap(() => unawaited(_fill())))])),
+      'confirm' => _confirm(),
+      'waiting' => _slip([..._head(line: c.title), const SizedBox(height: 10), TkSlipWaits('${c.name} is working on it')], const []),
+      'unknown' => _unknown(),
+      'trouble' => _trouble(),
+      'pick' => _pick(),
+      'add' => _slip([
+        ..._head(big: true, line: c.app?.about ?? ''),
+        const SizedBox(height: 8),
+        TkSlipSmall('You have not added ${c.name}. Look at what it sees first.', size: 14.5),
+      ], const [], foot: TkSlipAnswers([slipAnswer('Add ${c.name}', _tap(() => unawaited(_add())))])),
+      'remove' => _slip([
+        ..._head(big: true),
+        const SizedBox(height: 8),
+        Text('Remove ${c.name}?', style: _title),
+        TkSlipSmall('What you have with ${c.name} stays with ${c.name}. Add it again to see it here.', size: 14.5),
+      ], const [], foot: TkSlipYesNo(yes: 'Remove', no: 'Keep it', onAnswer: _busy ? null : (yes) => yes ? unawaited(_remove()) : setState(() => _removed = false))),
+      'help' => _help(),
+      _ => _slip([..._head(), _says(c.words)], const []),
+    };
+    return TkSlipFrame(width: 324, label: '${c.name}${c.title.isEmpty ? '' : ', ${c.title}'}', child: TkSlipGrow(child: paper));
+  }
+
+  TextStyle get _title => tkText(size: 17.5, weight: 650, lineHeight: 1.3, color: TkTheme.tokens(context).text);
+
+  Widget _says(String words) => Padding(padding: const EdgeInsets.only(top: 8), child: Text(words, style: tkText(size: 15.5, lineHeight: 1.42, color: TkTheme.tokens(context).text)));
+
+  /// Whose answer it is: large with a line under the name on a home card and
+  /// where something is asked, small over an answer. [end]: beside it.
+  List<Widget> _head({bool home = false, bool big = false, String line = '', Widget? end}) {
+    final t = TkTheme.tokens(context);
+    final large = home || big;
+    return [
+      Row(
+        children: [
+          AppMark(name: c.name, colour: c.colour, size: large ? 42 : 26),
+          SizedBox(width: large ? 11 : 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppName(c.name, style: tkText(size: large ? 17 : 14.5, weight: 650, lineHeight: 1.3, color: t.text)),
+                if (line.isNotEmpty) Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                if (home && c.answer!.title.isNotEmpty) Text(c.answer!.title, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+              ],
+            ),
+          ),
+          if (home) ...[const SizedBox(width: 10), TkSlipWord(slipAnswer('Open', _open, said: 'Open ${c.name}'))],
+          if (end != null) ...[const SizedBox(width: 10), end],
+        ],
+      ),
+    ];
+  }
+
+  Widget _slip(List<Widget> children, List<AppButton> buttons, {Widget? foot}) => TkSlip(
+    under: foot ?? (buttons.isEmpty ? null : _buttons(buttons)),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+  );
+
+  /// Two: the one that matters at the end, in green. More: in pairs.
+  Widget _buttons(List<AppButton> all) {
+    final n = all.length;
+    final out = [for (final (i, b) in all.indexed) slipAnswer(b.label, _tap(() => _press(b)), quiet: n == 2 && i == 0, said: b.call.isNotEmpty ? '${b.label}, call ${b.call}' : null)];
+    return n > 2 ? TkSlipPairs(out, named: c.name) : TkSlipAnswers(out, named: c.name);
+  }
+
+  static TkStampTone _tone(String t) => switch (t) { 'good' => TkStampTone.good, 'warn' => TkStampTone.warn, 'bad' => TkStampTone.bad, _ => TkStampTone.quiet };
+
+  Color? _ink(String t) {
+    final look = TkPaperLook.of(context);
+    return switch (t) { 'good' => look.good, 'warn' => look.warn, 'bad' => look.bad, _ => null };
+  }
+
+  /// A short title with a figure in it is what the card is about.
+  static bool _figure(String s) => s.length <= 16 && RegExp(r'\d').hasMatch(s) && !RegExp('[A-Za-z]{4}').hasMatch(s);
+
+  List<Widget> _body(AppAnswer a) {
+    final t = TkTheme.tokens(context);
+    final home = a.type == 'home';
+    final stamp = a.state == null || a.state!.text.isEmpty ? null : TkStamp(stampWords(a.state!.text), tone: _tone(a.state!.tone), small: true);
+    return [
+      if (!home && (a.title.isNotEmpty || stamp != null))
+        Padding(
+          padding: const EdgeInsets.only(top: 7),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _figure(a.title)
+                    ? FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(a.title, maxLines: 1, style: tkText(size: 26, weight: 680, lineHeight: 1.25, letterSpacing: -0.6, color: t.text)))
+                    : Text(a.title, style: _title),
+              ),
+              if (stamp != null) ...[const SizedBox(width: 10), stamp],
+            ],
+          ),
+        ),
+      if (home && stamp != null) Align(alignment: Alignment.centerLeft, child: stamp),
+      if (a.sub.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 1), child: TkSlipSmall(a.sub, size: 14.5)),
+      if (a.text.isNotEmpty) _says(a.text),
+      if (a.tiles.isNotEmpty) ...[
+        const SizedBox(height: 11),
+        TkTileGrid([
+          for (final (i, x) in a.tiles.indexed)
+            TkFigureTile(tone: const [TkTileTone.phone, TkTileTone.account, TkTileTone.email, TkTileTone.address][i % 4], value: x.value, label: x.label, sub: x.sub),
+        ]),
+      ],
+      if (a.pairs.isNotEmpty) _pairs(a.pairs),
+      if (a.type == 'list' && a.rows.isEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: TkSlipSmall(a.empty.isEmpty ? 'Nothing here yet.' : a.empty, size: 14.5)),
+      if (a.rows.isNotEmpty) ..._rows(a.rows),
+      if (a.steps.isNotEmpty) ..._steps(a.steps),
+    ];
+  }
+
+  Widget _pairs(List<(String, String)> pairs) {
+    final t = TkTheme.tokens(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (label, value) in pairs)
+            MergeSemantics(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(flex: 4, child: Text(label, style: tkText(size: 14.8, lineHeight: 1.32, color: t.muted))),
+                    const SizedBox(width: 14),
+                    Flexible(
+                      flex: 6,
+                      child: Text(value, textAlign: TextAlign.end, style: tkText(size: 14.8, weight: 620, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _rows(List<({String title, String sub, String value, AppWord? state, AppButton? button})> rows) {
+    final t = TkTheme.tokens(context);
+    final shown = _all ? rows : rows.take(AppChatCard.rows).toList();
+    final quiet = tkText(size: 13.5, lineHeight: 1.35, color: t.muted);
+    return [
+      const SizedBox(height: 4),
+      for (final (i, x) in shown.indexed) ...[
+        if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(x.title, style: tkText(size: 15.3, weight: 570, lineHeight: 1.32, color: t.text)), if (x.sub.isNotEmpty) Text(x.sub, style: quiet)],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                flex: 0,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      if (x.value.isNotEmpty) Text(x.value, textAlign: TextAlign.end, style: tkText(size: 15.3, weight: 640, lineHeight: 1.32, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+                      if (x.state case final s? when s.text.isNotEmpty) Text(s.text, textAlign: TextAlign.end, style: quiet.copyWith(color: _ink(s.tone))),
+                      if (x.button case final b?) TkSlipWord(slipAnswer(b.label, _tap(() => _press(b)), said: '${b.label}: ${x.title}'), close: true, size: 14.5),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+      if (shown.length < rows.length) TkSlipAnswers([slipAnswer('See all ${rows.length}', () => setState(() => _all = true))], start: true),
+    ];
+  }
+
+  List<Widget> _steps(List<({String title, String sub, String state})> steps) {
+    final t = TkTheme.tokens(context);
+    final look = TkPaperLook.of(context);
+    return [
+      const SizedBox(height: 6),
+      for (final x in steps)
+        Semantics(
+          container: true,
+          label: '${x.title}${x.sub.isEmpty ? '' : ', ${x.sub}'}: ${switch (x.state) { 'done' => 'done', 'now' => 'now', _ => 'next' }}',
+          excludeSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: 24,
+                  height: MediaQuery.textScalerOf(context).scale(20),
+                  child: Center(
+                    child: switch (x.state) {
+                      'done' => TkIcon('b-check', size: 19, stroke: 2.3, color: look.good),
+                      'now' => TkIcon('b-clock', size: 19, stroke: 2, color: look.warn),
+                      _ => Container(width: 13, height: 13, decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: t.muted.withValues(alpha: 0.6), width: 1.6))),
+                    },
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(x.title, style: tkText(size: 15.3, weight: x.state == 'next' ? 400 : 570, lineHeight: 1.32, color: x.state == 'next' ? t.muted : t.text)),
+                      if (x.sub.isNotEmpty) Text(x.sub, style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ];
+  }
+
+  Widget _confirm() {
+    final chosen = _chose ?? switch (c.state) { 'asking' => null, 'cancelled' => false, 'expired' => null, _ => true };
+    final open = c.state == 'asking' && _chose == null && !_busy;
+    return _slip(
+      [
+        ..._head(big: true, line: c.title),
+        if (c.answer != null) ..._body(c.answer!) else if (c.pairs.isNotEmpty) _pairs(c.pairs),
+        if (_chose == true && _busy) ...[const SizedBox(height: 10), TkSlipWaits('Asking ${c.name}')],
+        if (c.state == 'expired') const Padding(padding: EdgeInsets.only(top: 9), child: TkSlipSmall('This waited too long, so nothing was done. Ask again if you still want it.')),
+      ],
+      const [],
+      foot: c.state == 'expired' ? null : TkSlipYesNo(yes: 'Yes', no: 'No', chosen: chosen, onAnswer: open ? (yes) => unawaited(_answer(yes)) : null),
+    );
+  }
+
+  Widget _unknown() {
+    final settled = c.state == 'done' || c.state == 'sorry' || c.state == 'trouble';
+    return _slip(
+      [
+        ..._head(line: c.title),
+        const SizedBox(height: 10),
+        if (settled)
+          TkSlipSays('b-check', '${c.name} has answered this', iconInk: TkPaperLook.of(context).good, bold: true)
+        else
+          TkSlipSays('b-clock', 'We do not know yet whether ${c.name} did this. Ask again: it is never done twice.', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
+      ],
+      const [],
+      foot: settled
+          ? null
+          : TkSlipAnswers([
+              slipAnswer(_busy ? 'Asking…' : 'Ask again', _tap(() => unawaited(_do(() => _api.confirm(c.request)).then((_) => widget.onChanged())))),
+            ]),
+    );
+  }
+
+  Widget _trouble() {
+    final last = c.last;
+    final at = c.lastAt;
+    final when = at == null ? '' : (dayInWords(at, widget.now()) == 'today' ? clock(at) : '${dayInWords(at, widget.now())}, ${clock(at)}');
+    final words = switch (c.trouble) {
+      'refused' || 'nonsense' => '${c.name} sent something we could not show.',
+      'gone' => '${c.name} cannot do that now.',
+      'paused' => '${c.name} has paused its app.',
+      'closed' => '${c.name} has closed its app.',
+      'stopped' => 'Taskiem has paused ${c.name}.${c.note.isEmpty ? '' : ' ${c.note}'}',
+      _ => '${c.name} is not answering now.',
+    };
+    final again = const {'down', 'slow', 'refused', 'nonsense'}.contains(c.trouble) && c.command.isNotEmpty;
+    final h = c.help;
+    final answers = [
+      if (h.phone.isNotEmpty) slipAnswer('Call ${c.name}', _call(h.phone), quiet: again),
+      if (h.phone.isEmpty && h.email.isNotEmpty) slipAnswer('Email ${c.name}', _email(h.email), quiet: again),
+      if (again) slipAnswer(_busy ? 'Trying…' : 'Try again', _tap(() => unawaited(_do(() => _api.ask(c.handle, c.command, c.values))))),
+    ];
+    return _slip(
+      [
+        ..._head(),
+        const SizedBox(height: 9),
+        TkSlipSays('b-clock', '$words${last != null && when.isNotEmpty ? ' What you see below is from $when.' : ''}', iconInk: TkPaperLook.of(context).warn, bold: true, size: 15),
+        // The figures of the last home card, as lines: not a card of today.
+        if (last != null) _pairs([for (final x in last.tiles) (x.label, x.sub.isEmpty ? x.value : '${x.value}, ${x.sub}'), ...last.pairs]),
+      ],
+      const [],
+      foot: answers.isEmpty ? null : TkSlipAnswers(answers),
+    );
+  }
+
+  VoidCallback _call(String phone) => () => unawaited(openOrSay(context, () => callPhone(phone), 'The phone could not be opened. Their number is $phone.'));
+  VoidCallback _email(String email) => () => unawaited(openOrSay(context, () => mailTo(email), 'Your email could not be opened. Their address is $email.'));
+
+  Future<void> _fill() async {
+    final got = await showTkOpenSheet<List<TaskiemMessage>>(
+      context,
+      (_) => AppFormSheet(auth: widget.auth, handle: c.handle, name: c.name, colour: c.colour, command: c.command, title: c.title, form: c.form ?? const {}, values: c.values),
+    );
+    if (got != null) widget.onSaid(got);
+  }
+
+  Widget _pick() {
+    final t = TkTheme.tokens(context);
+    // Heard in their own words, it is one of a few; after "/name", all of it.
+    final many = {for (final o in c.options) o.handle}.length > 1;
+    return _slip([
+      if (!many) ..._head(big: true, line: 'What would you like to do?') else Text('Which of these?', style: _title),
+      const SizedBox(height: 6),
+      for (final (i, o) in c.options.indexed) ...[
+        if (i > 0) Container(height: 1, color: TkPaperLook.of(context).rule),
+        Semantics(
+          container: true,
+          button: true,
+          label: '${many ? '${o.name}: ' : ''}${o.title}${o.about.isEmpty ? '' : ', ${o.about}'}',
+          onTap: _tap(() => unawaited(_do(() => _api.ask(o.handle, o.command, o.values)))),
+          excludeSemantics: true,
+          child: TkPress(
+            scale: 0.985,
+            onTap: _tap(() => unawaited(_do(() => _api.ask(o.handle, o.command, o.values)))),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 50),
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: AnimatedOpacity(
+                duration: tkStill(context) ? Duration.zero : Tk.tPicker,
+                opacity: _busy ? 0.5 : 1,
+                child: Row(
+                  children: [
+                    if (many) ...[AppMark(name: o.name, colour: o.colour, size: 34), const SizedBox(width: 11)],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(o.title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: TkLook.of(context).accent)),
+                          if (o.about.isNotEmpty || many) Text([if (many) o.name, if (o.about.isNotEmpty) o.about].join(' · '), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ], const []);
+  }
+
+  Widget _help() {
+    final h = c.help;
+    return _slip(
+      [
+        ..._head(big: true, line: c.app?.company ?? ''),
+        const SizedBox(height: 8),
+        TkSlipSmall('${c.name} runs this, so ask ${c.name} about what you have there.', size: 14.5),
+        if (h.phone.isNotEmpty || h.email.isNotEmpty || h.hours.isNotEmpty) _pairs([if (h.phone.isNotEmpty) ('Phone', h.phone), if (h.email.isNotEmpty) ('Email', h.email), if (h.hours.isNotEmpty) ('Open', h.hours)]),
+      ],
+      const [],
+      foot: TkSlipAnswers([
+        slipAnswer('What it sees', _open, quiet: h.phone.isNotEmpty || h.email.isNotEmpty),
+        if (h.phone.isNotEmpty) slipAnswer('Call ${c.name}', _call(h.phone)) else if (h.email.isNotEmpty) slipAnswer('Email ${c.name}', _email(h.email)),
+      ]),
+    );
+  }
+}

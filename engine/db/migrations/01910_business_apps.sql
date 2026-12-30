@@ -382,6 +382,40 @@ END
 $$;
 -- +goose StatementEnd
 
+-- A person reports an app (or one they were about to add) to Taskiem's
+-- people, beside the reports on pages and on listings: twelve in two hours,
+-- three a day for one app.
+ALTER TABLE page_reports DROP CONSTRAINT page_reports_kind_check,
+  ADD CONSTRAINT page_reports_kind_check CHECK (kind IN ('storefront', 'form', 'discover', 'app'));
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_app_report(p_person uuid, p_tenant uuid, p_reason text, p_note text, p_reporter bytea) RETURNS text
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  IF p_person IS NULL OR p_person IS DISTINCT FROM taskiem_person_scope() THEN
+    RAISE EXCEPTION 'a report is the signed-in person''s own' USING ERRCODE = '42501';
+  END IF;
+  IF p_reporter IS NULL OR length(p_reporter) <> 32 OR p_reason NOT IN ('scam', 'impersonation', 'prohibited', 'offensive', 'other') THEN
+    RAISE EXCEPTION 'a report has a reason of the list' USING ERRCODE = '22023';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM business_apps a WHERE a.tenant_id = p_tenant AND a.live_version IS NOT NULL) THEN
+    RAISE EXCEPTION 'no such app' USING ERRCODE = 'P0002';
+  END IF;
+  -- One person, one at a time: the counts below hold.
+  PERFORM pg_advisory_xact_lock(hashtextextended('app-reporter:' || encode(p_reporter, 'hex'), 0));
+  IF (SELECT count(*) FROM page_reports r WHERE r.kind = 'app' AND r.ip_hash = p_reporter AND r.created_at > now() - interval '2 hours') >= 12 THEN
+    RETURN 'many';
+  END IF;
+  IF (SELECT count(*) FROM page_reports r WHERE r.kind = 'app' AND r.site_id = p_tenant AND r.ip_hash = p_reporter
+       AND r.created_at > now() - interval '1 day') >= 3 THEN
+    RETURN 'app';
+  END IF;
+  INSERT INTO page_reports (id, tenant_id, kind, site_id, reason, message, ip_hash)
+    VALUES (gen_random_uuid(), p_tenant, 'app', p_tenant, p_reason, left(COALESCE(p_note, ''), 500), p_reporter);
+  RETURN 'taken';
+END
+$$;
+-- +goose StatementEnd
+
 -- Taskiem's people: the apps that wait for them, or all.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_apps(p_waiting boolean)
@@ -448,7 +482,7 @@ DO $$
 DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['taskiem_app_handle_claim(uuid, text, text)', 'taskiem_app_handle_mark(uuid, boolean)', 'taskiem_app_find(text)',
-    'taskiem_person_app_list(uuid)', 'taskiem_app_enter(uuid, uuid, text, jsonb)', 'taskiem_person_phone_since(uuid)', 'taskiem_person_apps_forget(uuid)', 'taskiem_ops_apps(boolean)',
+    'taskiem_person_app_list(uuid)', 'taskiem_app_enter(uuid, uuid, text, jsonb)', 'taskiem_person_phone_since(uuid)', 'taskiem_person_apps_forget(uuid)', 'taskiem_ops_apps(boolean)', 'taskiem_app_report(uuid, uuid, text, text, bytea)',
     'taskiem_app_moderate(uuid, text, text, text)', 'taskiem_app_sealed_purge()'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO taskiem_dispatch', f);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
@@ -462,6 +496,10 @@ $$;
 DROP FUNCTION taskiem_app_sealed_purge();
 DROP FUNCTION taskiem_app_moderate(uuid, text, text, text);
 DROP FUNCTION taskiem_ops_apps(boolean);
+DROP FUNCTION taskiem_app_report(uuid, uuid, text, text, bytea);
+DELETE FROM page_reports WHERE kind = 'app';
+ALTER TABLE page_reports DROP CONSTRAINT page_reports_kind_check,
+  ADD CONSTRAINT page_reports_kind_check CHECK (kind IN ('storefront', 'form', 'discover'));
 DROP FUNCTION taskiem_person_apps_forget(uuid);
 DROP FUNCTION taskiem_person_phone_since(uuid);
 DROP FUNCTION taskiem_app_enter(uuid, uuid, text, jsonb);

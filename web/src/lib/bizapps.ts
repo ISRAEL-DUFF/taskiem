@@ -1,0 +1,200 @@
+import { get } from "../api";
+import type { JSONSchema } from "../api";
+import type { Suggestion, SuggestionGroup } from "./mentions";
+
+// Business apps (docs/spec/business-apps.md): what a company hooked to
+// Taskiem, as its people have it (/v1/me/apps…, api/person_apps.go), and
+// what a chat message of kind "app" holds (api/person_apps_chat.go). The
+// phone app's biz_apps.dart and biz_app_card.dart are the same.
+
+export interface AppCommand {
+  name: string;
+  title: string;
+  about?: string;
+}
+
+export interface AppHelp {
+  phone?: string;
+  email?: string;
+  hours?: string;
+}
+
+/** An app as one person has it. */
+export interface PersonApp {
+  handle: string;
+  name: string;
+  about: string;
+  colour: string;
+  /** The registered name Taskiem checked. */
+  company: string;
+  checked_at?: string | null;
+  /** live, paused, closed or stopped (by Taskiem, why in note). */
+  status: string;
+  note?: string;
+  commands?: AppCommand[];
+  asks?: string[];
+  sees?: string[];
+  added?: boolean;
+  reminders?: boolean;
+  added_at?: string | null;
+  help?: AppHelp;
+}
+
+export interface AppButton {
+  label: string;
+  token?: string;
+  call?: string;
+  link?: string;
+}
+export interface AppState {
+  text: string;
+  tone?: string;
+}
+
+/** What a company answered (engine/bizapps Answer). */
+export interface AppAnswer {
+  type: string;
+  title?: string;
+  sub?: string;
+  text?: string;
+  state?: AppState;
+  pairs?: { label: string; value: string }[];
+  rows?: { title: string; sub?: string; value?: string; state?: AppState; button?: AppButton }[];
+  empty?: string;
+  steps?: { title: string; sub?: string; state?: string }[];
+  tiles?: { label: string; value: string; sub?: string }[];
+  buttons?: AppButton[];
+}
+
+export interface AppOption {
+  handle: string;
+  name: string;
+  colour: string;
+  command: string;
+  title: string;
+  about?: string;
+  values?: Record<string, unknown>;
+}
+
+/** An `app` message's text. */
+export interface AppCard {
+  view: string;
+  handle: string;
+  name: string;
+  colour: string;
+  command?: string;
+  title?: string;
+  request?: string;
+  answer?: AppAnswer;
+  sorry?: string;
+  buttons?: AppButton[];
+  form?: JSONSchema;
+  values?: Record<string, unknown>;
+  pairs?: { label: string; value: string }[];
+  /** Of a question or one on its way: asking, working, done, sorry, trouble, unknown, cancelled, expired. */
+  state?: string;
+  trouble?: string;
+  note?: string;
+  last?: AppAnswer;
+  last_at?: string;
+  help?: AppHelp;
+  options?: AppOption[];
+  app?: PersonApp;
+  words?: string;
+}
+
+export function parseAppCard(text: string): AppCard | null {
+  try {
+    const j = JSON.parse(text) as Partial<AppCard> | null;
+    if (!j || typeof j !== "object" || typeof j.view !== "string" || !j.name) return null;
+    return { ...j, view: j.view, handle: j.handle ?? "", name: j.name, colour: j.colour ?? "" };
+  } catch {
+    return null;
+  }
+}
+
+const SEES: [string, string][] = [
+  ["name", "name"],
+  ["phone", "phone number"],
+  ["email", "email"],
+  ["wallet_account", "wallet’s account number"],
+];
+
+/** What an app sees, in words: "Your name and phone number". */
+export function appSeesWords(sees: string[] = []): string {
+  const w = SEES.filter(([k]) => sees.includes(k)).map(([, v]) => v);
+  if (w.length === 0) return "None of your details";
+  return `Your ${w.length === 1 ? w[0] : `${w.slice(0, -1).join(", ")} and ${w[w.length - 1]}`}`;
+}
+
+/** Why an app did not answer, in words. */
+export function appTroubleWords(c: Pick<AppCard, "name" | "trouble" | "note">): string {
+  switch (c.trouble) {
+    case "refused":
+    case "nonsense":
+      return `${c.name} sent something we could not show.`;
+    case "gone":
+      return `${c.name} cannot do that now.`;
+    case "paused":
+      return `${c.name} has paused its app.`;
+    case "closed":
+      return `${c.name} has closed its app.`;
+    case "stopped":
+      return `Taskiem has paused ${c.name}.${c.note ? ` ${c.note}` : ""}`;
+    default:
+      return `${c.name} is not answering now.`;
+  }
+}
+
+/** Trouble worth another try. */
+export const appTryAgain = (c: Pick<AppCard, "trouble" | "command">) => !!c.command && ["down", "slow", "refused", "nonsense"].includes(c.trouble ?? "");
+
+/** What an app is now, when it is not simply live. */
+export const appStands = (a: PersonApp) => ({ paused: `Paused by ${a.name}`, closed: `Closed by ${a.name}`, stopped: "Paused by Taskiem" })[a.status] ?? "";
+
+/** What became of something asked. */
+export function appSentWords(state: string): string {
+  return (
+    {
+      done: "Answered",
+      sorry: "It said it could not",
+      trouble: "It did not answer",
+      unknown: "Not known yet",
+      working: "Being done",
+      asking: "Waiting for your yes",
+      cancelled: "You said no",
+    }[state] ?? "Not done"
+  );
+}
+
+/** A short title with a figure in it is what the card is about. */
+export const isFigure = (s: string) => s.length <= 16 && /\d/.test(s) && !/[A-Za-z]{4}/.test(s);
+
+export const appPath = (handle: string, ...rest: string[]) => ["/v1/me/apps", handle, ...rest].map((x, i) => (i === 0 ? x : encodeURIComponent(x))).join("/");
+
+/** "/gorro " and the start of a command, for an app that was added. */
+export function appInside(before: string, mine: PersonApp[]): { app: PersonApp; rest: string } | null {
+  const m = /^\/([a-z][a-z0-9-]*) (\S*)$/i.exec(before);
+  const app = m && mine.find((a) => a.handle === m[1]?.toLowerCase());
+  return m && app ? { app, rest: (m[2] ?? "").toLowerCase() } : null;
+}
+
+/** The apps for a word after "/": those added, by handle or name, and one
+ * found by its whole handle. */
+export function appsNamed(word: string, mine: PersonApp[], found?: PersonApp | null): Suggestion[] {
+  const q = word.toLowerCase();
+  const got = mine.filter((a) => a.handle.startsWith(q) || a.name.toLowerCase().startsWith(q));
+  if (found && !got.some((a) => a.handle === found.handle)) got.push(found);
+  return got.slice(0, 5).map((a) => ({ kind: "app", id: a.handle, name: a.name, colour: a.colour, sub: `${a.about}${a.added ? "" : " · Not added yet"}`, body: `/${a.handle}` }));
+}
+
+/** What an app does, each said in the chat as its `body`. */
+export function appCommands(a: PersonApp, rest: string): SuggestionGroup[] {
+  const items: Suggestion[] = rest ? [] : [{ kind: "app-home", id: a.handle, name: `Your ${a.name}`, colour: a.colour, sub: "Open it", body: `/${a.handle}` }];
+  for (const c of a.commands ?? [])
+    if (c.name.startsWith(rest) || c.title.toLowerCase().startsWith(rest)) items.push({ kind: "app-command", id: `${a.handle} ${c.name}`, name: c.title, sub: c.about, body: `/${a.handle} ${c.name}` });
+  return items.length > 0 ? [{ label: a.name, items }] : [];
+}
+
+export const readApps = () => get<{ apps: PersonApp[] }>("/v1/me/apps").then((r) => r.apps ?? []);
+export const findApp = (handle: string) => get<{ app: PersonApp }>(`/v1/me/apps/find?handle=${encodeURIComponent(handle)}`).then((r) => r.app);

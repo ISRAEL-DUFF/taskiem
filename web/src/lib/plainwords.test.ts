@@ -59,6 +59,12 @@ const OWNER_FILES = [
   // Riders by voice (voice.md §33): a rider's Deliveries and its words.
   "pages/RiderDeliveries.tsx",
   "lib/ridervoice.ts",
+  // A business's own app in people's Taskiem chat (business-apps.md).
+  "pages/AppMaker.tsx",
+  "lib/appmaker.ts",
+  "pages/BizAppCard.tsx",
+  "pages/YourApps.tsx",
+  "lib/bizapps.ts",
   // Pages (decision 0072): the list, a page, the editor and their words.
   "pages/Pages.tsx",
   "pages/PageEditor.tsx",
