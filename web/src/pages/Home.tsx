@@ -6,7 +6,7 @@ import { ApiError, get, type Approval, type RunSummary, type WorkflowSummary } f
 import { useAuth } from "../auth";
 import { useOnboarding } from "../onboarding";
 import { Icon } from "../icons";
-import { CHECKLIST } from "../lib/onboarding";
+import { stepWords } from "../lib/onboarding";
 import { moneyToday, ordersToday, runWords, triggerWords, waitsForMe } from "../lib/home";
 import type { Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
@@ -290,9 +290,9 @@ export function Home() {
                     .filter((it) => !it.done)
                     .slice(0, 3)
                     .map((it) => (
-                      <Link key={it.id} className="setup-item" to={CHECKLIST[it.id].href}>
+                      <Link key={it.id} className="setup-item" to={stepWords(it.id, setup).href}>
                         <span className="ring" aria-hidden="true" />
-                        {CHECKLIST[it.id].title}
+                        {stepWords(it.id, setup).title}
                         <span className="go" aria-hidden="true">
                           →
                         </span>

@@ -6548,6 +6548,14 @@
       "text": "A kò tíì ṣètò wíwọlé lórí wẹ́ẹ̀bù fún Taskiem yìí.",
       "reviewed": false
     },
+    "wa.signin.here": {
+      "text": "O ti wọlé níbí tẹ́lẹ̀. Láti wọlé lórí fóònù tàbí kọ̀ǹpútà míràn, ṣí Taskiem níbẹ̀ kí o sì lo nọ́mbà tàbí imeeli rẹ.",
+      "reviewed": false
+    },
+    "wa.password.here": {
+      "text": "Láti ṣètò tàbí yí password rẹ padà, ṣí {where}.",
+      "reviewed": false
+    },
     "wa.signin.off": {
       "text": "Wíwọlé pẹ̀lú WhatsApp tàbí Telegram ti wà ní pípa fún ọ (Account lórí wẹ́ẹ̀bù). Wọlé lórí wẹ́ẹ̀bù pẹ̀lú imeeli àti password rẹ: {link}",
       "reviewed": false
@@ -7711,7 +7719,7 @@
       "context": "Draft, not reviewed: Message with the PIN form that sets the chat PIN"
     },
     "chatpin.summary": {
-      "text": "Nọ́mbà mẹ́fà tí ó pa ìjíròrò yìí mọ́ fún ọ",
+      "text": "Nọ́mbà mẹ́rin tí ó pa ìjíròrò yìí mọ́ fún ọ",
       "reviewed": false
     },
     "connect.hint": {

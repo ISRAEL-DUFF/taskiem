@@ -7629,6 +7629,16 @@
       "reviewed": true,
       "context": "No public URL for links"
     },
+    "wa.signin.here": {
+      "text": "You are signed in here already. To sign in on another phone or computer, open Taskiem there and use your number or email.",
+      "reviewed": true,
+      "context": "\"sign in\" typed in Taskiem's own chat on the web or in the app, by someone signed in"
+    },
+    "wa.password.here": {
+      "text": "To set or change your password, open {where}.",
+      "reviewed": true,
+      "context": "\"password\" typed in Taskiem's own chat on the web or in the app. {where} is the account page"
+    },
     "wa.signin.off": {
       "text": "Signing in with WhatsApp or Telegram is off for you (Account on the web). Sign in on the web with your email and password: {link}",
       "reviewed": true,
@@ -9030,7 +9040,7 @@
       "context": "Message with the PIN form that sets the chat PIN"
     },
     "chatpin.summary": {
-      "text": "Six digits that keep this chat yours",
+      "text": "Four digits that keep this chat yours",
       "reviewed": true,
       "context": "Summary line in the PIN form"
     },

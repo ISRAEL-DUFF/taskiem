@@ -38,7 +38,7 @@ verified: aa743961c
 ## Where to find it
 
 - **Web:** app lock and the list of phones are not on the web. To sign out everywhere from a computer, open **Chat** in the menu, then **Taskiem**, and type it there.
-- **Phone:** tap the **Chats** tab, the three dots, then **Settings**. **App lock** is under **This phone**. **Your phones** is under **Signing in**. You must be in a business, not on **You**.
+- **Phone:** tap the **Chats** tab, the three dots, then **Settings**. **App lock** is under **This phone**. **Your phones** is under **Signing in**. On **You**, it is under **Settings** there too.
 - **Chat:** type `sign out everywhere` to Taskiem.
 
 ## Who can use it
@@ -47,7 +47,7 @@ Everybody, for their own phones, whatever their role. An owner cannot see or sig
 
 App lock needs a fingerprint, face, pattern or PIN on the phone itself.
 
-**Your phones** is not shown while you are on **You**. Somebody with no business does not have it.
+**Your phones** shows the phones you use for your business and for **You**.
 
 ## How to
 
@@ -169,8 +169,7 @@ Nothing is sent. Nobody is told when you turn on app lock, sign out a phone, or 
 | App lock is on, but the app opens without asking | You came back before the time you chose, or somebody took the lock off the phone itself. |
 | You only came back from choosing a photo or a file, and it did not ask | That is right. Taking a photo or choosing a file does not lock the app. |
 | "That phone could not be signed out. Try again." | Try again, or sign out everywhere. |
-| **Your phones** is not in **Settings** | You are on **You**. Choose a business first. |
-| The lost phone is not in the list | It may have been last open on **You**, or it is a computer. Sign out everywhere. |
+| The lost phone is not in the list | It is a computer, or you signed in there in a browser. Sign out everywhere. |
 | Your phone asks you to sign in again and you did not sign out | You had not used it for 30 days, 180 days passed since you signed in, you changed your password or number, or somebody signed it out. |
 | The web asks you to sign in again | A browser stays signed in for 12 hours. |
 | "You were not signed in on the web anywhere." | Nothing was left to sign out. |

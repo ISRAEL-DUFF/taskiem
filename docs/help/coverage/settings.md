@@ -187,7 +187,8 @@ Your name's page: your phone number, your email, your password and how the app l
 | Get the code by SMS | Action | Change number, "Send by SMS instead" | Change number, "Send by SMS instead" | No | `settings/your-account.md` | Written | `web:pages/ChangeNumber#ChangeNumber` `api:POST /v1/me/phone/start` |
 | A code to change your number works for 10 minutes; five codes an hour; five wrong codes lock the number for an hour | Limit | Change number | Change number | No | `settings/your-account.md` | Written | `api/phone_signin.go` |
 | Changing your number signs out every other phone and computer | Limit | Change number | Change number | No | `settings/your-account.md` | Written | `api:POST /v1/me/phone/verify` |
-| A linked WhatsApp stays on the old number until you unlink it | Limit | Account, WhatsApp | Settings, Chats you work from | No | `settings/your-account.md` | Written | `api/phone_signin.go` |
+| Tell you by chat and email when your sign-in changes: a new number, passkey, PIN, fingerprint, authenticator, or a code on a new device | Message | No | No | Yes | `settings/passkeys-and-codes.md` | Written | `api/account_told.go` |
+| A linked WhatsApp moves to the new number, or is unlinked if that number is another account's | Limit | Account, Phone, Change number | Settings, Change number | No | `settings/your-account.md` | Written | `api/phone_signin.go` |
 | Get back in after losing your phone or number | Action | Sign in with email, then Change number | Sign in with email, then Change number | "password" for a link, from a chat already linked | `settings/your-account.md` | Written | `api/password.go` `api/chat_signin.go` `api/phone_signin.go` |
 | Correct a wrong email you have not confirmed | Action | No | No | Type "email" and the right address | `settings/your-account.md` | Written | `api/chat_doors.go` |
 | Change an email that is confirmed | Action | No | No | No | `settings/your-account.md` | Written | `api/chat_doors.go` |
@@ -259,7 +260,7 @@ What Taskiem tells you, and whether it comes to your phone, your computer, your 
 | Mark notifications as read | Action | The bell | No | No | `settings/notifications.md` | Written | `api:POST /v1/notifications/read` |
 | Notifications settings | Screen | Settings, Notifications | Settings, This phone, Notifications (only this phone's; the rest is on the web) | No | `settings/notifications.md` | Written | `route:/settings/notifications` `web:pages/NotificationSettings#NotificationSettings` `phone:screens/signed_in#NotificationsPage` |
 | Failed runs, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications (only owners are sent it) | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
-| Setup problems, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications (the email box sends nothing today) | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
+| Setup problems, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Your runs that finish, on WhatsApp or Telegram, or by email | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Changes you make, on your chat | Setting | Settings, Notifications | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
 | Daily money summary, on your chat | Setting | Settings, Notifications, Money summaries | No | No | `settings/notifications.md` | Written | `web:pages/NotificationSettings#NotificationSettings` `api:PUT /v1/me/notification-settings` |
@@ -435,7 +436,8 @@ What you pay Taskiem, how to change plan, and what happens when a bill is not pa
 | "Taskiem: new runs paused for an unpaid invoice", by email | Message | Your email | Your email | No | `settings/billing.md` | Written | `engine/billing/job.go` |
 | "Your Taskiem subscription has ended", by email | Message | Your email | Your email | No | `settings/billing.md` | Written | `engine/billing/job.go` |
 | A new business is free for 14 days, on Growing Business | Limit | Settings, Billing | No | Type "plan" | `settings/billing.md` | Written | `deploy/plans.yaml` `web:pages/Billing#Billing` |
-| Paying people, withdrawing and automatic work stop 7 days after a bill is not paid | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` `engine/billing/job.go` |
+| Say how a payment went when you come back from the payment page | Message | Settings, Billing | No | No | `settings/billing.md` | Written | `web:pages/Billing#Billing` `api:POST /v1/billing/payments/{reference}/check` |
+| Paying people and automatic work stop 7 days after a bill is not paid | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` `engine/billing/job.go` |
 | Only people who manage billing can pay or change the plan | Limit | Settings, Billing | No | Type "pay" | `settings/billing.md` | Written | `api:POST /v1/billing/plan` `api/chat_doors.go` |
 | Prices do not include VAT, at 7.5% | Limit | Settings, Billing | No | No | `settings/billing.md` | Written | `deploy/plans.yaml` |
 | "Payment received: service restored", by email | Message | Your email | Your email | No | `settings/billing.md` | Written | `engine/billing/service.go` |
@@ -458,7 +460,7 @@ Every plan, its price, and each thing it limits or adds.
 | Shop, Shop Plus and Business plans | Limit | No | No | No | `settings/plans-and-limits.md` | Waiting: whether any business is still on one of these; they are no longer offered | `deploy/plans.yaml` |
 | Your plan's limits, as set for you | Screen | Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `route:/settings` `engine/runtime/limits.go` |
 | Limits you reached lately | Screen | Secrets & settings, Plan limits, Reached lately | No | No | `settings/plans-and-limits.md` | Written | `route:/settings` |
-| Orders, payments and other work open at once: 5 on Starter Trader, 25 on Growing Business, no limit on Enterprise | Limit | Settings, Billing; Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `deploy/plans.yaml` `engine/runtime/limits.go` |
+| Runs at work at the same moment: 5 on Starter Trader, 25 on Growing Business, no limit on Enterprise | Limit | Settings, Billing; Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `deploy/plans.yaml` `engine/runtime/limits.go` |
 | Runs waiting in line: 1,000, 5,000 or 100,000 by plan | Limit | Settings, Billing; Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `deploy/plans.yaml` `engine/runtime/limits.go` |
 | Workflows you can keep: 10 on Starter Trader, no limit above it | Limit | Settings, Billing; Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `deploy/plans.yaml` `engine/runtime/limits.go` |
 | Steps in one run: 10,000 on Starter Trader, 50,000 on Growing Business | Limit | Secrets & settings, Plan limits | No | No | `settings/plans-and-limits.md` | Written | `deploy/plans.yaml` `engine/runtime/limits.go` |
@@ -619,9 +621,9 @@ Letting a Taskiem agent set up your page, or come back to help, and stopping the
 | The agent's code to agree works for 30 minutes | Limit | No | No | Send "AGREE" and the code | `settings/taskiem-agents.md` | Written | `api/agents.go` |
 | Five wrong codes lock it until the agent makes a new one | Limit | No | No | Send "AGREE" and the code | `settings/taskiem-agents.md` | Written | `api/agents.go` |
 | "The page of your business is live", when the agent finishes | Message | No | No | WhatsApp or Telegram | `settings/taskiem-agents.md` | Written | `api/agents.go` |
-| What an agent may see and change during a visit, the Money log included | Limit | Tables, for the agent | No | No | `settings/taskiem-agents.md` | Written | `api/agents.go` |
+| What an agent may see and change during a visit: the page and its tables, not the Money log | Limit | Tables, for the agent | No | No | `settings/taskiem-agents.md` | Written | `api/agents.go` |
 | Only an owner or an admin sees, invites and ends agents | Limit | Team, Members & keys, Field agents | No | No | `settings/taskiem-agents.md` | Written | `api/server.go` |
-| STOP AGENT ends every agent on all the businesses you own; not in the app's chat or on Slack | Limit | No | No | WhatsApp or Telegram, "STOP AGENT" | `settings/taskiem-agents.md` | Written | `api/agents.go` |
+| STOP AGENT ends every agent on all the businesses you own; not on Slack | Limit | No | No | WhatsApp, Telegram or the Taskiem chat, "STOP AGENT" | `settings/taskiem-agents.md` | Written | `api/agents.go` |
 | Publishing ends the agent's time after a sign-up, not a support visit | Limit | Storefront, Publish | No | No | `settings/taskiem-agents.md` | Written | `api/storefront.go` |
 
 ## Settings for the whole business

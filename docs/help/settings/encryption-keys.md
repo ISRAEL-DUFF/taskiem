@@ -93,7 +93,8 @@ Before you start, agree with the person who looks after your company's keys:
 1. Choose **Settings**, then **Encryption keys**, and go down to **Bring your own key**.
 2. Choose your **Key service**.
 3. Fill in the boxes. The table under "Every setting" lists them.
-4. Press **Verify and use this key**, and confirm with your passkey or authenticator code.
+4. Read the warning, and tick **I understand: a lost key means lost data, for good**.
+5. Press **Verify and use this key**, and confirm with your passkey or authenticator code.
 
 **On the phone**
 

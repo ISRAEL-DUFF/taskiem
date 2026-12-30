@@ -92,6 +92,17 @@ func TestAppSignup(t *testing.T) {
 	if me["tenant_name"] != "Ada Kitchen" || me["tenant_kind"] != "business" || !strings.Contains(fmt.Sprint(me["roles"]), "owner") {
 		t.Errorf("me: %v", me)
 	}
+	// Getting started is theirs too, with no email to confirm yet.
+	if ob := owner.must(200, "GET", "/v1/onboarding", nil); ob["self_serve"] != true || ob["has_email"] != false {
+		t.Errorf("getting started: %v", ob)
+	}
+	// In Taskiem's own chat: no link whose secret the record would cut, and
+	// the words that end an agent's visit.
+	for text, want := range map[string]string{"sign in": "signed in here already", "password": "set or change your password", "STOP AGENT": "No agent is working"} {
+		if got, _ := chatSay(t, owner, "/v1/taskiem-chat", text); !strings.Contains(got, want) || strings.Contains(got, "token") {
+			t.Errorf("%s: %q", text, got)
+		}
+	}
 	// Food is a shop: its parts on, Schools off.
 	if a := me["areas"].(map[string]any); a["storefront"] != true || a["stock"] != true || a["schools"] != false {
 		t.Errorf("areas: %v", a)

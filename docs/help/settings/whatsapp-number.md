@@ -68,7 +68,7 @@ Read this before you press **Connect**. From that moment, messages from this bus
 4. Copy the token into **System user access token**.
 5. Leave **The number is on our own Meta app** ticked. Copy the **App secret**.
 6. In **Verify token**, type any long word of 16 characters or more. Keep it for step 8.
-7. Press **Connect**.
+7. Press **Connect**. Taskiem asks if you are sure, because all messages change to this number from now. Press OK.
 8. The page now shows two endings of web addresses, one for the "webhook callback" and one for "WhatsApp Flows". Ask Taskiem for the first part, which the page does not show. Paste the full addresses at Meta, under WhatsApp, then Configuration, with your verify token.
 9. Go down to **Templates** and submit each one.
 

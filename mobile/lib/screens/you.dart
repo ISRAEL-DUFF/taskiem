@@ -1205,7 +1205,12 @@ class _ChangeNumberScreenState extends State<ChangeNumberScreen> {
         _done = true;
         await widget.auth.refreshMe();
         if (!mounted) return;
-        showTkToast(context, 'Your number is now ${showPhone(r.phone)}');
+        final wa = switch (r.whatsapp) {
+          'moved' => '. Taskiem on WhatsApp moved to it too',
+          'unlinked' => '. The old number’s WhatsApp is unlinked: link the new one in Settings',
+          _ => '',
+        };
+        showTkToast(context, 'Your number is now ${showPhone(r.phone)}$wa');
         unawaited(Navigator.of(context).maybePop());
       } on ApiError catch (e) {
         // Run out: a new code, from the number.

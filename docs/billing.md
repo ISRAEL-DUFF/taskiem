@@ -77,8 +77,8 @@ A payment whose verified amount or currency differs from its invoice is recorded
 | --- | --- |
 | Trial | Everything the trial plan allows, for `trial_days`. Choose a plan and pay before it ends |
 | Active | Paid for the period. Renewals are charged to the saved card, or invoiced |
-| Past due | An invoice is unpaid. Everything keeps working until the grace period ends; reminders by email |
-| Degraded | Still unpaid after the grace period: **new runs are refused** (402 `billing_degraded`). Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. Paying restores service at once |
+| Past due | An invoice is unpaid (choosing another plan replaces the invoice, over the same period). Everything keeps working until the grace period ends; reminders by email |
+| Degraded | Still unpaid after the grace period: **new runs are refused** (402 `billing_degraded`). Runs already running, approvals, signals, timers and reconciliation continue, so no payment in flight is stranded. A business can still withdraw its own wallet to its bank. Paying restores service at once, and cancelling closes the invoice |
 | Cancelled | Ended at the period end you asked for. Workflows and history are kept; new runs are refused until you choose a plan |
 | Comped | Granted by the operator |
 
@@ -96,8 +96,9 @@ A payment whose verified amount or currency differs from its invoice is recorded
 | `GET /v1/billing` | `billing.manage` | Plan, subscription, plans offered, limits and usage, daily snapshots, sub-tenants' summed usage (partners), invoices, open invoice, saved card, banner |
 | `GET /v1/billing/invoices/{id}` | `billing.manage` | An invoice; `?format=html` for a printable page |
 | `POST /v1/billing/checkout` | `billing.manage` | `{plan, interval, email, channels, provider}` subscribe from a trial or after cancelling, or pay what is owed (`{invoice}`, or nothing while past due): returns `checkout_url` |
-| `POST /v1/billing/plan` | `billing.manage` | `{plan, interval}`: returns `effective` (`now`, `on_payment` with `checkout_url`, `period_end`); 409 `downgrade_blocked` with `blockers` |
-| `POST /v1/billing/cancel` | `billing.manage` | Cancel at period end; `{resume: true}` undoes it |
+| `POST /v1/billing/plan` | `billing.manage` | `{plan, interval}`: returns `effective` (`now`, `on_payment` with `checkout_url`, `period_end`), and `card_refused` with a `checkout_url` where the saved card was refused; the plan in use again undoes a move waiting for the period's end; 409 `downgrade_blocked` with `blockers` |
+| `POST /v1/billing/cancel` | `billing.manage` | Cancel at period end (at once where a bill is unpaid, which is closed); `{resume: true}` undoes it |
+| `POST /v1/billing/payments/{reference}/check` | `billing.manage` | Asks the provider now how a payment went (the page a payer comes back to): `status`, `amount_kobo` |
 | `POST /v1/billing/webhooks/{provider}` | provider signature | Paystack `charge.success`, Flutterwave `charge.completed` |
 
 With billing off, `GET` answers the internal plan and the others answer 409.

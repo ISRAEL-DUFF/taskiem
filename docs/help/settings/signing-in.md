@@ -279,7 +279,7 @@ There is nothing to set up here. Two choices on your account page change how you
 | "New sign-in to Taskiem" | Your email, if it is confirmed | You sign in with a chat code or a chat link |
 | "Signed out of the web everywhere" and how many | Your linked chat | You press **Yes** after `sign out everywhere` |
 
-Nothing is sent when you sign in with a phone-number code, a password or a passkey. Your business is not told when you sign in.
+When you sign in with a code to your number on a phone or computer that is new to your account, Taskiem tells you in your linked chat and by email. Nothing is sent when you sign in with a password or a passkey. Your business is not told when you sign in.
 
 ## If something goes wrong
 

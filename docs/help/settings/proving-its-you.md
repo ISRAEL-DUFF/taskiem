@@ -180,7 +180,7 @@ Your employer and your staff are not told that you signed in on a new device. Yo
 | "this is a new device: prove it is you another way first (a passkey, a link to your email or your password)" | You tried to change how you sign in, move your own money, or delete your account, before the proof. Prove it first. |
 | "Opens with your passkey" under a business | That business, or your own setting, allows only a passkey. An email link or password does not open it. |
 | "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Your password counts only after your email is confirmed. Press **Send me a new link**. |
-| "sign in again to confirm it is you, then try again" | You signed in more than 10 minutes ago and have no other proof. Sign out and sign in again. |
+| "It has been more than 10 minutes since you signed in." | You have no other proof yet. Press **Sign in again**. In the app, sign out and sign in. Then add it at once. |
 | "too many attempts" or "too many login attempts" | Wait some minutes, then try again. |
 
 ## What it does not do

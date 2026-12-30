@@ -2,7 +2,7 @@
 id: settings/billing
 title: Your plan and paying for Taskiem
 area: settings
-also_called: [pay for Taskiem, billing, my subscription, free trial, trial ended, renew my plan, change plan, upgrade, downgrade, cancel subscription, stop paying Taskiem, my saved card, bill from Taskiem, overdue payment, new runs are refused, subscription is unpaid]
+also_called: [pay for Taskiem, billing, my subscription, free trial, trial ended, renew my plan, change plan, upgrade, downgrade, cancel subscription, stop paying Taskiem, my saved card, bill from Taskiem, overdue payment, new runs are refused, subscription is unpaid, Taskiem has not been paid]
 for: [owner, staff]
 who_can_see: [owner]
 who_can_change: [owner]
@@ -23,7 +23,7 @@ A new business is free for 14 days, with everything in the Growing Business plan
 ## When to use it
 
 - Your free days are ending and you want to go on.
-- A red or yellow bar says your payment is overdue, or your subscription is unpaid.
+- A red or yellow bar says your payment is overdue, or Taskiem has not been paid.
 - You want a bigger plan, a smaller one, or to pay by the year.
 - You want to stop paying for Taskiem.
 - You need a bill from Taskiem for your accounts.
@@ -35,7 +35,7 @@ A new business is free for 14 days, with everything in the Growing Business plan
 - **Period**: the month or year a payment covers.
 - **Invoice**: here, a bill from Taskiem to you. Its number starts with TKM.
 - **Run**: one time Taskiem does a job for you, such as paying a person or taking a shop order through its steps.
-- **New runs paused** or **new runs are refused**: Taskiem starts no new jobs like these until you pay.
+- **Automatic work**: jobs Taskiem starts by itself.
 - **Credit**: money left with Taskiem that comes off your next bill.
 - **Void**: a bill that no longer counts. You do not pay it.
 
@@ -46,7 +46,7 @@ The word beside **Status** says where you are:
 | **Trial** | The free days. Everything works. |
 | **Active** | Paid. Everything works. |
 | **Past due** | A bill was not paid. Everything still works, for 7 days. |
-| **Unpaid: new runs paused** | More than 7 days passed. Some work has stopped. |
+| **Unpaid: some work has stopped** | More than 7 days passed. Some work has stopped. |
 | **Cancelled** | The plan ended because somebody cancelled it. The same work has stopped. |
 | **Granted by your operator** | Taskiem gave you the plan. You pay nothing, and cannot change it here. |
 
@@ -88,7 +88,7 @@ Type `plan`. You read, for example, "You are on Growing Business, free for 9 mor
 
 **The plan starts on the day you pay. Free days you have not used are lost.** To use them all, pay near the end.
 
-**If you want Starter Trader, choose it before the free days end.** If they end first, the bill is for Growing Business, and you must pay that bill before you can change.
+If the free days end before you choose, the first bill is for Growing Business. You can still choose a smaller plan then: press **Pay for Starter Trader instead**.
 
 **On the web**
 
@@ -96,9 +96,7 @@ Type `plan`. You read, for example, "You are on Growing Business, free for 9 mor
 2. To pay by the year, change **Billed** to **annually**.
 3. Press **Choose** and the plan's name. The payment page opens. It shows the price with VAT.
 4. Pay there by card or bank transfer.
-5. You come back to **Billing**. Wait for **Status** to say **Active**. If it does not, open the page again after a few minutes. **Do not press Pay now a second time.**
-
-There is no button for the plan you are on now by the month: its card says **Current plan**. To pay for that one, type `pay` in chat.
+5. You come back to **Billing**. It says it is checking your payment, and then that it is paid. **While it is checking, do not pay a second time.**
 
 **In chat**
 
@@ -112,7 +110,7 @@ In the free days this pays for Growing Business by the month. For another plan o
 
 **To undo it:** a payment cannot be taken back here. You can stop the plan so that it does not renew.
 
-If you go back from the payment page without paying, nothing is charged. A bill stays on the page with **Pay now**. You can still choose another plan, and the old bill becomes **void**.
+If you go back from the payment page without paying, nothing is charged. A bill stays on the page with **Pay now**. You can still choose another plan, and the old bill becomes **void**. If you had paid the old one after all, Taskiem keeps the money for you as **Credit**.
 
 ### Pay a bill that is due
 
@@ -122,11 +120,13 @@ If you go back from the payment page without paying, nothing is charged. A bill 
 2. Under **Your plan**, read the line that says "Invoice", its number, the amount, and the day it is due.
 3. Press **Pay now**. Pay by card or bank transfer.
 
+To pay for another plan, go down to **Plans** and press **Pay for** the plan's name **instead**. The old bill becomes **void**, and the new one is for the same month.
+
 **In chat**
 
 Type `pay`, open the link and pay. You can also type `plan` and press **Pay**.
 
-**What happens next:** work that was paused can start again at once. Owners get the email "Payment received: service restored". Shop orders that came in while you were paused do not start by themselves: an owner, an admin, a shift manager or a cashier accepts each one by hand on **Orders**.
+**What happens next:** work that was paused can start again at once. Owners get the email "Payment received: everything works again". Shop orders that came in while you were paused do not start by themselves: an owner, an admin, a shift manager or a cashier accepts each one by hand on **Orders**.
 
 The month counts from the day the bill was made, not the day you pay it. So days when work was paused are part of it. If that whole month has already passed, a new one starts on the day you pay.
 
@@ -134,14 +134,12 @@ The month counts from the day the bill was made, not the day you pay it. So days
 
 ### Move to a bigger plan, or to paying by the year
 
-**If a card is saved, it is charged the moment you press the button. Taskiem does not ask first.**
-
 **On the web**
 
 1. In the menu, open **Settings**, then **Billing**. Go down to **Plans**.
 2. For a year, change **Billed** to **annually**.
 3. Press **Upgrade to** and the plan's name.
-4. If no card is saved, the payment page opens. Pay there.
+4. If a card is saved, Taskiem asks first, with the price and the card. Press **OK** to pay with it. If no card is saved, the payment page opens. Pay there.
 
 **In chat**
 
@@ -149,7 +147,7 @@ You cannot change plan in chat. Use the web.
 
 **What happens next:** you have the bigger plan at once. A new month or year starts today. The part of the old one you did not use comes off the price. For example, a business that paid ₦16,125 for Starter Trader this morning and moves up the same day pays about ₦32,250 more.
 
-If the card is refused, no message says so. Open the page again: your plan is the same, and a bill shows with **Pay now**. Pay it to move, or leave it. It does not stop your work, and is not charged by itself.
+If the card is refused, you read "Your card was refused, so nothing was taken and your plan has not changed." Press **Pay another way** to use another card or a transfer. If you leave it, you stay on your plan, and that bill does not stop your work.
 
 **To undo it:** move back to the smaller plan. That happens at the end of the time you paid for.
 
@@ -167,7 +165,7 @@ You cannot change plan in chat. Use the web.
 
 **What happens next:** the page says, for example, "The Starter Trader plan starts at the end of this period (Jan 30, 2027)." Until then you keep what you paid for. Nothing is paid back.
 
-**To undo it:** before that day, there is no button to stay on the plan you have. You can go back up after the change with **Upgrade to**, which starts a new period and costs money.
+**To undo it:** before that day, press **Stay on** and the name of the plan you have. After it, go back up with **Upgrade to**, which starts a new period and costs money.
 
 ### Stop your plan
 
@@ -175,15 +173,15 @@ You cannot change plan in chat. Use the web.
 
 1. In the menu, open **Settings**, then **Billing**.
 2. Under **Plans**, press **Cancel subscription**.
-3. Your browser asks "Cancel at the end of the period?", with the date. Press **OK**.
+3. Your browser asks if you want to stop your plan, and says the day. Press **OK**.
 
-There is no such button while a bill is overdue. If you do not want to go on then, leave the bill. Work stops after the 7 days, and no more bills are made.
+**If a bill is overdue, the plan stops at once,** not at the end of the month. The bill is closed, and you owe nothing for it.
 
 **In chat**
 
 You cannot stop a plan in chat. Use the web.
 
-**What happens next:** Taskiem says "Subscription cancelled", but everything works until the date beside **Ends**. No card is charged for the next period. On that day the status becomes **Cancelled**, owners get an email, and the work listed under "What stops when a plan is not paid" stops. Money already paid is not paid back.
+**What happens next:** Taskiem says "Your plan stops on", with the day. Everything works until then. No card is charged for the next period. On that day the status becomes **Cancelled**, owners get an email, and the work listed under "What stops when a plan is not paid" stops. Money already paid is not paid back.
 
 **To undo it:** before the date, press **Keep my subscription**. After it, choose a plan and pay.
 
@@ -236,7 +234,7 @@ You cannot see bills in chat.
 | --- | --- |
 | The free days or the period end | Taskiem makes the bill. It charges the saved card, if there is one. Paid: nothing else happens. Not paid: status **Past due**, an email, and the bar on the web. **Everything still works.** |
 | 3 days later, and 5 days later | The card is tried again, and another email goes. |
-| 7 days later | Status **Unpaid: new runs paused**, an email, and a red bar. Some work stops. |
+| 7 days later | Status **Unpaid: some work has stopped**, an email, and a red bar. Some work stops. |
 | When you pay | Everything can start again at once. |
 
 After the 7 days, or when a cancelled plan has ended:
@@ -244,8 +242,9 @@ After the 7 days, or when a cancelled plan has ended:
 | Stops | Goes on |
 | --- | --- |
 | Paying a person or an account number | Selling at the counter |
-| Taking money out of the business's Taskiem wallet to your bank. The money stays yours, and comes out once the bill is paid. | Making and sending invoices, and customers paying into your account |
-| Paying suppliers' bills, riders, airtime and data from Taskiem | Expenses, stock, money records and reports |
+| Paying suppliers' bills, riders, airtime and data from Taskiem | Taking money out of the business's Taskiem wallet to its own bank account |
+| | Making and sending invoices, and customers paying into your account |
+| | Expenses, stock, money records and reports |
 | The steps Taskiem does by itself on a new shop order, such as telling you about it | New shop orders still come in, and you can accept them by hand |
 | Your own workflows and tools, and work set for a time | Work already started, and approvals already waiting |
 | | Chat with customers, staff and linked businesses |
@@ -260,9 +259,9 @@ Emails go to every owner. If somebody typed another email with `pay` in chat, th
 
 | Subject | When | How to stop it |
 | --- | --- | --- |
-| "Taskiem: payment due for invoice" and its number | A bill was not paid: on the day, 3 days later and 5 days later | Pay the bill |
-| "Taskiem: new runs paused for an unpaid invoice" | 7 days later, if it is still not paid | Pay the bill |
-| "Payment received: service restored" | You paid a late bill | |
+| "Please pay your Taskiem bill" and its number | A bill was not paid: on the day, 3 days later and 5 days later | Pay the bill |
+| "Your Taskiem bill is unpaid: some work has stopped" | 7 days later, if it is still not paid | Pay the bill |
+| "Payment received: everything works again" | You paid a late bill | |
 | "Your Taskiem subscription has ended" | The day a cancelled plan ends | |
 
 **On the web, a bar shows at the top of every page, to everybody in the business:**
@@ -270,10 +269,10 @@ Emails go to every owner. If somebody typed another email with `pay` in chat, th
 | The bar | When |
 | --- | --- |
 | "Your trial ends on 14 Jan 2027. Choose a plan to keep going." | Less than 3 free days are left |
-| "Your payment is overdue. Pay by 21 Jan 2027 to keep starting new runs." | A bill was not paid |
-| "Your subscription is unpaid: new runs are refused. …" | 7 days passed |
+| "Your payment is overdue. Pay by 21 Jan 2027, or paying people and automatic work stop." | A bill was not paid |
+| "Taskiem has not been paid, so paying people and automatic work have stopped. …" | 7 days passed |
 | "Your subscription ends on 14 Feb 2027." | Somebody pressed **Cancel subscription** |
-| "Your subscription is cancelled: new runs are refused. Choose a plan to resume." | A cancelled plan has ended |
+| "Your plan has ended, so paying people and automatic work have stopped. …" | A cancelled plan has ended |
 
 Taskiem sends nothing before the free days end, when a card is charged, or when a plan renews or changes. There is no message about bills by SMS or WhatsApp, or on the phone. Your customers, staff and linked businesses are told nothing.
 
@@ -281,8 +280,7 @@ Taskiem sends nothing before the free days end, when a card is charged, or when 
 
 | What you read | What it means | What to do |
 | --- | --- | --- |
-| "this tenant's subscription is unpaid or cancelled, so new runs are refused; …" | Taskiem is not paid for. What you tried was not done, and no money moved. | An owner opens **Settings**, then **Billing**, and presses **Pay now**, or types `pay` in chat. Then do it again. |
-| "pay the open invoice before changing plans" | A bill is overdue. You must pay it as it is. | Press **Pay now**. Then change plan. |
+| "Taskiem has not been paid for this business, so this was not done and no money moved. …" | The bill is unpaid, or the plan has ended. | An owner opens **Settings**, then **Billing**, and presses **Pay now**, or types `pay` in chat. Then do it again. |
 | "This plan is smaller than what you use. First:" and a list | You have more than the smaller plan allows. | Do each thing on the list, then try again. |
 | "Only someone who manages billing for" your business "can pay." | You are not an owner. | Ask an owner. |
 | "You do not have access to this. An owner can give it to you, under Team." | The same, on the web. | Ask an owner. |
@@ -296,7 +294,7 @@ Taskiem sends nothing before the free days end, when a card is charged, or when 
 
 **I paid, but the page still says Trial or Pay now.** Wait a few minutes and open **Billing** again. Do not pay twice, and do not type `pay` or choose another plan while you wait. Keep the receipt from the payment page.
 
-**My card was refused.** Press **Pay now** and use another card or a bank transfer.
+**My card was refused.** Press **Pay another way** or **Pay now**, and use another card or a bank transfer.
 
 **I can't see Billing.** Only an owner has it in the menu. In the phone app nobody has it: open Taskiem in a browser.
 
@@ -312,13 +310,13 @@ A card's PIN is typed only on the payment page. A PIN, a password or a code is n
 
 ## Questions people ask
 
-**What happens when my 14 days end?** Taskiem makes a bill of ₦48,375, for a month of Growing Business with VAT. Everything works for 7 more days. Then paying people, withdrawing and other automatic work stop until you pay.
+**What happens when my 14 days end?** Taskiem makes a bill of ₦48,375, for a month of Growing Business with VAT. Everything works for 7 more days. Then paying people and automatic work stop until you pay. For a smaller plan, press **Pay for Starter Trader instead**.
 
 **Will I be charged by surprise after the free days?** Not if no card is saved. If you have paid by card before, later bills are taken from that card.
 
 **Will my shop page close if I do not pay?** No. Customers can still open it and order. But the orders do not start by themselves, and nobody is told, so look at **Orders**.
 
-**Can I get my money out of the wallet if my plan is unpaid?** Not until the bill is paid. The money stays yours.
+**Can I get my money out of the wallet if my plan is unpaid?** Yes, to the business's own bank account.
 
 **Will I lose my records if I stop?** No. They stay, and you can still read them.
 

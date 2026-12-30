@@ -140,7 +140,8 @@ The app's first screen and the web's `/signup` and `/login` become one way in:
 1. A code to the old number, if the person still has it, or a second proof.
 2. A code to the new number. The new number must belong to no other account.
 3. The account keeps everything. Its personal-side order index (§13) is re-made for the new number, so orders made with the old number stay listed and new orders find the new one.
-4. Businesses that had threads with the person on their own WhatsApp number (§11) keep those threads under the old number, and the app line moves to the new number. Each business's thread shows "This customer changed their number", without the number, and the two lines are matched again only when the new number writes on WhatsApp.
+4. A WhatsApp linked on the old number moves to the new one, or is unlinked where the new one is another account's; the old number, the email and the other chats are told.
+5. Businesses that had threads with the person on their own WhatsApp number (§11) keep those threads under the old number, and the app line moves to the new number. Each business's thread shows "This customer changed their number", without the number, and the two lines are matched again only when the new number writes on WhatsApp.
 
 ## 6. The app and the web chat: who sees what
 

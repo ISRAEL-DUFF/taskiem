@@ -547,6 +547,11 @@ func (s *Server) setChatSignin(w http.ResponseWriter, r *http.Request) {
 // web's own sign-in when they turned chat sign-in off or the chat was
 // linked from an emailed link less than a day ago.
 func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
+	// Taskiem's chat in the app and on the web: they are signed in, and a
+	// link's secret is never kept in the chat's record (historyText).
+	if c.ch.Name() == "web" {
+		return c.say(ctx, s, c.t("wa.signin.here"))
+	}
 	if s.PublicURL == "" {
 		return c.say(ctx, s, c.t("wa.signin.unavailable"))
 	}
@@ -623,6 +628,9 @@ func (s *Server) chatNumberCurrent(ctx context.Context, c *chat, how string) (bo
 // be sent. The link is kept as one delivered in chat, so using it proves
 // the chat and not the mailbox (resetPassword).
 func (s *Server) waPasswordLink(ctx context.Context, c *chat) error {
+	if c.ch.Name() == "web" {
+		return c.say(ctx, s, c.t("wa.password.here", "where", s.accountWhere()))
+	}
 	if s.PublicURL == "" {
 		return c.say(ctx, s, c.t("wa.signin.unavailable"))
 	}

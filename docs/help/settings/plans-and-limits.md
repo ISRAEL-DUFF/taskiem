@@ -109,7 +109,7 @@ You cannot see limits in chat. Use the web.
 1. Look in **Reached lately** to see which limit it was.
 2. For things you keep, such as saved things or pages, remove some you no longer use. There is room at once.
 3. For things counted by the day or the month, wait for the next one, or move to a bigger plan.
-4. To move, an owner opens **Settings**, then **Billing**, and presses **Upgrade to** and the plan's name. **If a card is saved, it is charged at once, with no question first.**
+4. To move, an owner opens **Settings**, then **Billing**, and presses **Upgrade to** and the plan's name. If a card is saved, Taskiem shows the price and asks before it charges it.
 
 **In chat**
 
@@ -149,7 +149,7 @@ Selling, invoices, stock, money, staff, linked businesses and schools are on eve
 
 ### Limits on work happening at the same time
 
-- **What it does:** says how many runs can be open together, and how many can wait behind them.
+- **What it does:** says how many runs can work at the same moment, and how many can wait behind them.
 - **Choices:** the table below.
 - **Starts as:** 25 at once and 5,000 waiting, in the trial.
 - **When you change it:** with a bigger plan, what was waiting starts by itself.
@@ -158,17 +158,17 @@ Selling, invoices, stock, money, staff, linked businesses and schools are on eve
 
 | Limit | Name in Plan limits | Starter Trader | Growing Business | Enterprise & Regulated |
 | --- | --- | --- | --- | --- |
-| Open at once | `max_running_runs` | 5 | 25 | No limit |
+| Working at once | `max_running_runs` | 5 | 25 | No limit |
 | Waiting behind them | `max_queued_runs` | 1,000 | 5,000 | 100,000 |
 | Started in a day or a month | `runs_per_day`, `runs_per_month` | No limit | No limit | No limit |
 
-**What counts as open:** a shop order counts from when it comes in until you mark it delivered or collected, decline it or cancel it. A payment waiting for an OK counts too. So five open shop orders fill Starter Trader.
+**What counts:** only a run doing something right now. A shop order waiting for you, or a payment waiting for an OK, does not take a place. You can have as many open shop orders as you like on every plan.
 
 **What happens when it is full:** nothing is lost, but new work waits its turn.
 
-- A new shop order still comes in, and the customer reads "We have your order". It shows under **To accept**, but you get no message about it, and **Accept** answers "It is still being set up. Try again in a minute."
+- A new shop order still comes in, and the customer reads "We have your order". It shows under **To accept**, but you get no message about it yet, and **Accept** answers "It is still being set up. Try again in a minute."
 - A payment to a person is not made. You read "Nothing was paid yet: your OK did not reach the payment. Confirm it again in a moment."
-- Finish or decline an open order, or decide a waiting payment. The next one starts by itself, and then you can accept or confirm it.
+- As soon as one job finishes, the next starts by itself. Then you can accept the order, or confirm the payment again. This mostly takes a few seconds.
 
 When the waiting line is full too, new work is refused.
 
@@ -257,8 +257,8 @@ Most businesses never meet these. They matter if another computer system sends w
 | "your plan shows up to" a number "products and services, and the page has" a number | The page has too many to publish. | Hide some. |
 | "too many sites: your plan allows" a number | Your shop is on as many websites as it may be. | Remove one. |
 | "this plan allows at most" a number "messages to linked businesses a day" | The day's messages are used up. | Write again tomorrow. |
-| "It is still being set up. Try again in a minute.", again and again | You may have as many orders and payments open as your plan allows. | Finish or decline some open orders. Then press **Accept** again. |
-| "Nothing was paid yet: your OK did not reach the payment. Confirm it again in a moment." | The payment may be waiting its turn for the same reason. Nothing was paid. | Finish open orders and decide waiting payments. Then confirm it again. |
+| "It is still being set up. Try again in a minute.", again and again | Many jobs are working at this moment, as many as your plan allows. Or Taskiem has not been paid. | Wait a few minutes and press **Accept** again. Look at the bar at the top of the web pages too. |
+| "Nothing was paid yet: your OK did not reach the payment. Confirm it again in a moment." | The payment may be waiting its turn for the same reason. Nothing was paid. | Wait a few minutes, then confirm it again. |
 | "SMS not sent: plan allowance used." | This month's text messages are used up. | Send the link yourself, or use email. |
 | "This month's AI budget is used up: type the details in.", or the same with "build the workflow on the canvas instead" | This month's AI is used up. | Do it by hand, or wait for next month. |
 | "This month's AI allowance is used up, so I can't read that question." | The same, in chat. | The other words in chat still work. |
@@ -268,7 +268,7 @@ Most businesses never meet these. They matter if another computer system sends w
 | "the business's plan does not include AI, which AI steps need; change plan under Billing" | A workflow needs AI, and your plan has none. | Move to a plan that has it. |
 | a number "runs are already queued, the most this plan allows; retry once they have started" | Too much is waiting. | Finish open work, then try again. |
 | "container steps are not part of this plan (container_minutes_monthly is 0)" | Running your own programs is not in your plan. | Only Enterprise & Regulated has it. |
-| "this tenant's subscription is unpaid or cancelled, so new runs are refused" | It is not a limit. Taskiem is not paid for. | An owner opens **Settings**, then **Billing**, and pays. |
+| "Taskiem has not been paid for this business, so this was not done and no money moved. …" | It is not a limit. Taskiem is not paid for. | An owner opens **Settings**, then **Billing**, and pays. |
 
 **I can't see Billing in the menu.** Only an owner has it. Ask an owner, or type `plan` in chat.
 
@@ -291,7 +291,7 @@ Most businesses never meet these. They matter if another computer system sends w
 
 **Does Taskiem take a part of each sale on top of this?** That is not part of the plan. Fees on payments are in "Fees" (`money/fees`).
 
-**Do counter sales and invoices count as runs?** Recording a counter sale or making an invoice does not take one of the places at once. A shop order and a payment to somebody do.
+**Do counter sales and invoices count as runs?** Recording a counter sale or making an invoice does not. A shop order and a payment to somebody do, but only while Taskiem is working on them, not while they wait for you.
 
 **Which plan has more text messages?** Starter Trader and Growing Business have the same, 1,000 a month. Enterprise & Regulated has no limit.
 

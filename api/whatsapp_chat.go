@@ -559,6 +559,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 	if in.Type == "text" {
 		text = in.Text
 	}
+	// STOP AGENT, in Taskiem's own chat too (agents.go).
+	if ch.Name() == "web" && strings.EqualFold(strings.TrimSpace(text), "stop agent") {
+		return s.agentStop(ctx, ch, number, c.lang.Tag, user, "web")
+	}
 	// A key typed into the chat is never acted on or kept: the form is the
 	// way (connect_links.go).
 	if done, err := s.keyGuard(ctx, c, text); done || err != nil {

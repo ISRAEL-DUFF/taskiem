@@ -92,9 +92,9 @@ You cannot change your number in chat. Use the web or the phone app.
 
 **What happens next:** You see "Your number is now", with the new number. You sign in with the new one from now on. The code works for 10 minutes. Never give a code to anybody, not even someone who says they are from Taskiem.
 
-**If you linked WhatsApp in Account, unlink the old number the same day.** Your old number stays linked until you do, and whoever has it can use your business's chat with Taskiem. On the web, press your name, find **WhatsApp**, and press **Unlink**. Then link the new number.
+**If you linked WhatsApp on the old number, it moves to the new one by itself.** The old number can no longer use your business's chat with Taskiem. If the new number is already another account's WhatsApp, yours is unlinked instead, and the page says so.
 
-Nobody is told that your number changed. Tell your staff and customers yourself.
+Taskiem tells you in your linked chat and by email, so you know at once if somebody else did it. Your staff and customers are not told. Tell them yourself.
 
 **To undo it:** change it back the same way. You need the old SIM, because a code goes to that number.
 
@@ -129,7 +129,7 @@ What you can do depends on what you still have. You do not need the old phone it
 
 A new WhatsApp number does not know you. Sign in on the web or the phone app first, then link it.
 
-**What happens next:** When you change your number, every other phone and computer is signed out, the lost one too. Then unlink the old number under **WhatsApp** in **Account**.
+**What happens next:** When you change your number, every other phone and computer is signed out, the lost one too, and your WhatsApp with Taskiem moves to the new number.
 
 **To undo it:** there is nothing to undo.
 
@@ -302,7 +302,7 @@ You cannot turn these off.
 | "Your account's email is … To change it, use your profile on the web." | This is the chat's answer. There is no place on the web that changes it. |
 | "a link was sent a moment ago: check your inbox, or try again in a while" | Three links were sent. After that you can ask once every 20 minutes. Look in spam too. |
 | "… belongs to another Taskiem account; use another email" | The address is on another account. Use a different one. |
-| You typed your email wrongly when you signed up | If it is not confirmed yet, type `email` and the right address to Taskiem in chat. The web and the phone cannot correct it. |
+| You typed your email wrongly when you signed up | If it is not confirmed yet, open **Account** on the web and type the right one under **Your email is not confirmed**. Or type `email` and the right address to Taskiem in chat. The phone app cannot correct it. |
 
 **Your password**
 
@@ -350,7 +350,7 @@ No. Your business stays. Sign in with your email and password, or a passkey, and
 Changing your account's number does not change the number on your shop or invoices. Your business's number is in its profile.
 
 **Does my old number stop working at once?**
-For signing in, yes. But if you linked it to WhatsApp in **Account**, it stays linked until you press **Unlink**.
+Yes, for signing in and for your chat with Taskiem on WhatsApp.
 
 **Can I use my number for two accounts?**
 No. One number belongs to one account. One account can be in many businesses.

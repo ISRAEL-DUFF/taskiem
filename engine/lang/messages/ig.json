@@ -6546,6 +6546,14 @@
       "text": "Edobeghị ịbanye na weebụ na Taskiem a.",
       "reviewed": false
     },
+    "wa.signin.here": {
+      "text": "Ị banyelarị ebe a. Iji banye na fon ma ọ bụ kọmputa ọzọ, mepee Taskiem ebe ahụ jiri nọmba gị ma ọ bụ email gị.",
+      "reviewed": false
+    },
+    "wa.password.here": {
+      "text": "Iji tọọ ma ọ bụ gbanwee okwuntughe gị, mepee {where}.",
+      "reviewed": false
+    },
     "wa.signin.off": {
       "text": "Ịbanye site na WhatsApp ma ọ bụ Telegram agbanyụọla maka gị (Account na weebụ). Banye na weebụ site na email na okwuntughe gị: {link}",
       "reviewed": false
@@ -7709,7 +7717,7 @@
       "context": "Draft, not reviewed: Message with the PIN form that sets the chat PIN"
     },
     "chatpin.summary": {
-      "text": "Ọnụọgụ isii na-echekwa nkata a maka gị",
+      "text": "Ọnụọgụ anọ na-echekwa nkata a maka gị",
       "reviewed": false
     },
     "connect.hint": {

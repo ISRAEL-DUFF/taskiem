@@ -284,7 +284,7 @@ This is on the web only.
 | --- | --- | --- |
 | You ask for a code to set a PIN or turn on fingerprint | You | WhatsApp, or SMS |
 | You turn **Only sign in with my passkey** on or off | You | Your linked chat, and your confirmed email, "Your Taskiem sign-in changed" |
-| You add or remove a passkey, a PIN, a fingerprint phone or an authenticator | Nobody | Nothing is sent |
+| You add or remove a passkey or an authenticator, set a PIN, or turn on a fingerprint phone | You | Your linked chat, and your confirmed email. It says "Not you? Send sign out everywhere." |
 
 On the web, an administrator with no passkey sees a bar at the top: "Add a passkey". Press **Set up a passkey**, or **Remind me later** to hide it for 30 days on that device.
 
@@ -307,7 +307,7 @@ On the web, an administrator with no passkey sees a bar at the top: "Add a passk
 | "This browser does not support passkeys." | Use another browser, or your phone. |
 | "This phone cannot use passkeys" | It needs a screen lock, and Android 9 or later. |
 | "confirm your email first, with the link we sent you (or ask for a new one), then try again" | Press **Send me a new link**, open the email, then try again. |
-| "sign in again to confirm it is you, then try again" | You signed in more than 10 minutes ago and have no other proof. Sign out, sign in, then add it. |
+| "It has been more than 10 minutes since you signed in." | You have no other proof yet. Press **Sign in again**. In the app, sign out and sign in. Then add it. |
 | "sign in with your passkey" | Your account or your business allows only a passkey. Press **Sign in with a passkey**. |
 | "administrators sign in with a passkey: add one to continue" | The owner requires it. Add a passkey now to go on. |
 | "this passkey may have been copied; sign in another way and remove it" | Sign in with your password, remove that passkey and add a new one. |

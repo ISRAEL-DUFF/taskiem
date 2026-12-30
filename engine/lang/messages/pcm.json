@@ -6738,6 +6738,14 @@
       "text": "Sign in for web never set up for this Taskiem.",
       "reviewed": false
     },
+    "wa.signin.here": {
+      "text": "You don sign in for here already. To sign in for another phone or computer, open Taskiem there and use your number or email.",
+      "reviewed": false
+    },
+    "wa.password.here": {
+      "text": "To set or change your password, open {where}.",
+      "reviewed": false
+    },
     "wa.signin.off": {
       "text": "Signing in with WhatsApp or Telegram don off for you (Account on the web). Sign in for web with your email and password: {link}",
       "reviewed": false
@@ -7931,7 +7939,7 @@
       "context": "Draft, not reviewed: Message with the PIN form that sets the chat PIN"
     },
     "chatpin.summary": {
-      "text": "Six numbers wey keep this chat for you",
+      "text": "Four numbers wey keep this chat for you",
       "reviewed": false
     },
     "connect.hint": {

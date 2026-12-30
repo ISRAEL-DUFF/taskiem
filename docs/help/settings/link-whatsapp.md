@@ -152,6 +152,8 @@ You cannot change the number in chat.
 
 **To undo it:** link the old number again the same way.
 
+**If you change the phone number of your account,** you need not do this. Your WhatsApp moves to the new number by itself. See Your account (`settings/your-account`).
+
 ### Wake a number that is resting
 
 A number rests when you have not written to Taskiem from it for 90 days. Reading Taskiem's messages does not count: you must write. While it rests, Taskiem sends it nothing about your business and does nothing you type there. Taskiem does not tell you that it has started to rest.
@@ -163,7 +165,7 @@ If you started your business in WhatsApp, add an email under **Account** now, be
 1. Press your name at the foot of the menu, and go to **WhatsApp**.
 2. Press **Link again**. Your number fills itself in.
 3. Prove it is you, and press **Send a code**.
-4. Type the code on this page and press **Link**. Sending it back in WhatsApp does not work while the number rests.
+4. Type the code on this page and press **Link**, or send it back in WhatsApp.
 
 **On the phone**
 
@@ -188,7 +190,7 @@ Look at your email under **Account** first. If you started in WhatsApp and never
 **On the web**
 
 1. Press your name at the foot of the menu, and go to **WhatsApp**.
-2. Press **Unlink**, and say yes to "Unlink this number?".
+2. Press **Unlink**, and say yes to "Unlink this number?". If you have a PIN, it says that the PIN goes too.
 
 **On the phone**
 
@@ -249,7 +251,6 @@ Nobody in the business is sent a message when you link or unlink. The **Audit lo
 | "This chat was quiet for 90 days, so Taskiem stopped using it until you prove it is still you." | The number is resting. | Link it again on the web or the phone. |
 | "this link is unknown, already used, expired, or for another account; ask again from the chat" | The email's link is old, or you are signed in as somebody else. | Check whose name is at the foot of the menu. Then ask for a new email from WhatsApp. |
 | "your account has another WhatsApp number linked; unlink it on your profile first, then open the link again" | You have one number already. | Unlink it on **Account**, then open the link again. |
-| "Linked businesses is not turned on for your business." when you open the email's link | That part is off for the business you are in. | Link with a code on **Account**. |
 | "This number is new to Taskiem. Tell us your name to finish." when you sign in | Your number is resting, and it is your only way in. | Do not press **Create**. Write to Taskiem in WhatsApp and use your PIN if a form comes. If none comes, ask Taskiem for help. |
 | The email does not come | The email you sent has no account, or it is in spam. | Check the spelling and your spam folder. Taskiem does not say in chat if an email has an account. |
 

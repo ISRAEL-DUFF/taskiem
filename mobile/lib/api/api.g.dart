@@ -4610,16 +4610,21 @@ class PhoneChangeVerifyRequest {
 }
 
 class PhoneChangeVerifyResponse {
-  const PhoneChangeVerifyResponse({required this.phone});
+  const PhoneChangeVerifyResponse({required this.phone, this.whatsapp});
 
   final String phone;
+  /// What became of the WhatsApp linked on the old number (`moved`, `unlinked`,
+  /// `none`)
+  final String? whatsapp;
 
   factory PhoneChangeVerifyResponse.fromJson(Map<String, dynamic> j) => PhoneChangeVerifyResponse(
         phone: j['phone'] as String,
+        whatsapp: j['whatsapp'] == null ? null : j['whatsapp'] as String,
       );
 
   Map<String, dynamic> toJson() => {
         'phone': phone,
+        'whatsapp': ?whatsapp,
       };
 }
 

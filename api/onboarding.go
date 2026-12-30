@@ -522,6 +522,10 @@ type checklistItem struct {
 	Done bool   `json:"done"`
 }
 
+// ownStart are the ways an owner starts a business by themselves (the
+// onboarding source): each has its getting started, wherever they came in.
+var ownStart = map[string]bool{"signup": true, "app": true, "whatsapp": true, "telegram": true, "slack": true}
+
 // getOnboarding is the tenant's getting-started checklist, from what it
 // has done, and how long its first successful run took.
 func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
@@ -532,6 +536,8 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 		verified, hasPerson, chatLinked   bool
 		page                              bool
 		conn, wf, published, run, invited bool
+		email                             string
+		hasEmail                          bool
 	)
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
@@ -542,9 +548,10 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.UserID != uuid.Nil && p.KeyID == uuid.Nil {
 			hasPerson = true
-			if err := tx.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL FROM users WHERE id = $1`, p.UserID).Scan(&verified); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT email_verified_at IS NOT NULL, email FROM users WHERE id = $1`, p.UserID).Scan(&verified, &email); err != nil {
 				return err
 			}
+			hasEmail = !emailPlaceholder(email)
 			// Whether this person has linked a chat channel (N7).
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM taskiem_wa_numbers($1)) OR EXISTS (SELECT 1 FROM taskiem_tg_accounts($1))`,
 				[]uuid.UUID{p.UserID}).Scan(&chatLinked); err != nil {
@@ -587,8 +594,8 @@ func (s *Server) getOnboarding(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	out := map[string]any{"items": items, "done": done, "total": len(items), "complete": done == len(items),
-		"dismissed": dismissed != nil, "self_serve": source != nil && *source == "signup",
-		"email_verified": verified, "can_send_email": s.mailOn(), "docs_url": s.DocsURL,
+		"dismissed": dismissed != nil, "self_serve": source != nil && ownStart[*source],
+		"email_verified": verified, "has_email": hasEmail, "can_send_email": s.mailOn(), "docs_url": s.DocsURL,
 		"signed_up_at": nil, "first_run_at": nil, "seconds_to_first_run": nil}
 	if source != nil && *source == "signup" {
 		out["signed_up_at"] = signedUpAt

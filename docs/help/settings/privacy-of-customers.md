@@ -18,7 +18,7 @@ verified: aa743961c
 
 A customer may ask you to erase what you keep about them: their name, their phone number, what they wrote to you.
 
-Taskiem has no button for this yet, on the web, on the phone or in chat. You can remove some things yourself, one by one. This page says which. For the rest, ask Taskiem for help.
+An owner can erase one person from the whole business on the web, for good. You can also remove one thing at a time.
 
 Taskiem tells customers that, under Nigeria's Data Protection Act, a business must erase what it holds about them when they ask, unless the law makes it keep a record, such as for tax. So do not leave a request without an answer.
 
@@ -35,8 +35,8 @@ Taskiem tells customers that, under Nigeria's Data Protection Act, a business mu
 
 ## Where to find it
 
-- **Web:** there is no one page. The places are in the steps below.
-- **Phone:** the same. Some places are on the web only.
+- **Web:** in the menu, choose **Settings**, then **Secrets & settings**. Go down to **Erase a person's details**.
+- **Phone:** it is on the web only. You can remove single things in the app.
 - **Chat:** nothing here can be done by typing.
 
 ## Who can use it
@@ -47,7 +47,33 @@ Removing one thing yourself follows the rules of the place it is in. An owner ca
 
 ## How to
 
-### Remove what you can yourself
+### Erase a person from the whole business
+
+Check first that no order of theirs is unfinished and no money is still owed. **This cannot be undone.**
+
+**On the web**
+
+1. In the menu, choose **Settings**, then **Secrets & settings**. Go down to **Erase a person's details**.
+2. Under **You know them by**, choose **Phone number** or **Email**, and type it.
+3. Tick "I have checked it is the right person, and I know it cannot be undone".
+4. Press **Erase for good**, and confirm with your passkey or your authenticator code.
+5. If you know them by a number and an email, do it again with the other one.
+
+If a workflow is still using their details, Taskiem says so. Wait for it to finish, or tick **Stop it and erase**.
+
+**On the phone**
+
+You cannot do this in the phone app. Use the web.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** nobody can read their name, numbers, address, messages and files in your business any more. Your orders, invoices and money log keep their amounts and dates. Their chat says "This customer's details were erased." and is closed. The customer is not told, so write to them before you erase.
+
+**To undo it:** you cannot. If they write or buy again, they start as somebody new.
+
+### Remove one thing
 
 Each of these is for good. Check that you do not still need it, for an order that is not finished or money that is still owed.
 
@@ -70,26 +96,6 @@ You cannot do this in chat.
 **What happens next:** that thing is gone for everybody in the business. The customer is not told, so write to them. Orders, invoices, receipts, messages and form answers with their name are still there.
 
 **To undo it:** you cannot bring it back. You can only type it again.
-
-### Ask Taskiem for help with the rest
-
-**On the web**
-
-1. Make sure the request really comes from that person. Answer them where they wrote to you before.
-2. Write to Taskiem from the owner's account. Say the customer's name, and the phone number or email you have for them.
-3. Tell the customer that you have passed it on.
-
-**On the phone**
-
-The steps are the same.
-
-**In chat**
-
-There are no words for it in Taskiem's chat.
-
-**What happens next:** nothing is erased by asking. If a person's details are erased, their chat says "This customer's details were erased." and is closed.
-
-**To undo it:** once details are erased, nobody can bring them back.
 
 ### If you are a customer: ask a business to erase your details
 
@@ -124,7 +130,9 @@ Taskiem sends no message about it. The customer hears only what you write to the
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| You cannot find a button to erase a customer | There is none yet. | Remove what you can, and ask Taskiem for help with the rest. |
+| **Erase a person's details** is not on the page | You are not an owner, or you are in the phone app. | Ask an owner to do it on the web. |
+| "Taskiem holds nothing sealed under that number." | It is spelt differently, or you know them by an email. | Check it, or try the other one. |
+| Taskiem asks for a passkey or a code and you have none | An erasure is always confirmed with one. | Add a passkey in **Account**, then try again. |
 | "This customer's details were erased." | Their details were erased. | You cannot write in that chat any more. If they buy again, they start a new chat. |
 | The old messages of a customer are gone | They sent `STOP` to your WhatsApp number. | Nothing. Their confirmed orders stay. |
 

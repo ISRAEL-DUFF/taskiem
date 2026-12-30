@@ -97,7 +97,7 @@ Do this in WhatsApp or Telegram, then sign in to the app with the new password.
 
 **In chat**
 
-1. In your linked chat with Taskiem, send `password`.
+1. In your linked chat with Taskiem, on WhatsApp or Telegram, send `password`. The Taskiem chat on the web or in the app gives no link.
 2. Taskiem answers with a link. It works once, for an hour. Do not send it to anybody.
 3. Open it, type the new password twice and press **Set password**.
 4. Sign in with your email and that password. Taskiem shows the last part of your email in the chat, to remind you which one.
@@ -140,7 +140,7 @@ Use this when your account was made with your phone number or in a chat.
 3. Type the password twice and press **Set password**.
 4. If you have a passkey or an authenticator app, Taskiem asks you to confirm with it.
 
-Do this within 10 minutes of signing in. After that Taskiem says "sign in again to confirm it is you, then try again". Press **Sign out**, sign in and set it at once.
+Do this within 10 minutes of signing in. After that Taskiem asks you to sign in once more. Press **Sign in again**, sign in, then come back and set it at once.
 
 **On the phone**
 
@@ -173,6 +173,7 @@ Send `password` in your linked chat. Your account needs a confirmed email first.
 | Message | Goes to | When |
 | --- | --- | --- |
 | "Reset your Taskiem password", with a link for 30 minutes | Your email | You press **Email me a link** and the account has a password |
+| "Signing in to Taskiem" | Your confirmed email | You press **Email me a link**, but your account has no password to reset. It says how you sign in instead |
 | "Open this link to choose your password. It works once, for an hour; keep it to yourself" | Your linked chat | You send `password` |
 | "Your Taskiem password was changed" | Your email | Each time the password is set or changed |
 
@@ -182,14 +183,14 @@ Your business is not told.
 
 | What you see | What it means, and what to do |
 | --- | --- |
-| No reset email comes | Look in the spam folder. Check that you typed the email of your account. If the account was made with a phone number, it has no password: press **Use your phone number instead** on the sign-in page. After 5 tries, wait: more emails come slowly. |
+| No reset email comes | Look in the spam folder. Check that you typed the email of your account. If you never confirmed that email, nothing is sent: press **Use your phone number instead** on the sign-in page. After 5 tries, wait: more emails come slowly. |
 | "this reset link is not valid: it may have expired or been used. Ask for a new one." | It is older than 30 minutes, was used, or a newer one was sent. Ask for a new one and open the newest email. |
 | "This page needs the link from your email. Ask for a new one if it does not work." | You opened the page without the link. Press the link in the email itself. If it was cut, press **Ask for a new link**. |
 | "At least 12 characters." | Make the password longer. |
 | "The two passwords differ." on the web, or "The two are not the same." in the app | Type both again. |
 | "a password needs 12 to 1024 characters and must not be your email" | Choose another one. |
 | "your current password is not right" | Type the old one again. If you do not know it, sign out and use **Forgot password?**. |
-| "sign in again to confirm it is you, then try again" | More than 10 minutes passed since you signed in. Sign out, sign in, and set it at once. |
+| "It has been more than 10 minutes since you signed in." | Press **Sign in again**. In the app, sign out and sign in. Then set it at once. |
 | "you sign in with single sign-on: there is no Taskiem password to set" | Use your company's own sign-in. Its password is changed at your company. |
 | "this is your own side: switch to a business for this" | You are on **You**. Open a business first, then go to **Account**. |
 | "Signing in with WhatsApp or Telegram is off for you, so this chat sends no password link." | Use **Forgot password?** with your email. |

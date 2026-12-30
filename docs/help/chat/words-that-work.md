@@ -280,7 +280,7 @@ For the date on something you saved, such as when a van's insurance ends, see Re
 
 **On the web**
 
-Type the word in your chat with Taskiem. You need `sign in` only for another device.
+Type the word in your chat with Taskiem. `sign in` and `password` give no link here, because you are signed in already. To set a password, open **Account**.
 
 **On the phone**
 

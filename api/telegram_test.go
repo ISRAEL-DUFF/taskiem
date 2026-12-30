@@ -75,6 +75,9 @@ func (w *tgWorld) deliver(t *testing.T, body []byte, secret string) int {
 // bot sent to the account meanwhile.
 func (w *tgWorld) update(t *testing.T, account int64, build func(id int64) []byte) []telegramtest.Call {
 	t.Helper()
+	// What an earlier step tells in the background (a passkey added) is not
+	// an answer to this.
+	w.srv.WaitBackground()
 	before := len(w.bot.Sent(account))
 	if st := w.deliver(t, build(w.seq.Add(1)), tgSecret); st != 200 {
 		t.Fatalf("update: %d", st)

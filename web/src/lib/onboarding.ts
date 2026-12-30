@@ -12,6 +12,8 @@ export interface Onboarding {
   complete: boolean;
   dismissed: boolean;
   self_serve: boolean;
+  /** No email at all yet: an account made with a number or in chat. */
+  has_email?: boolean;
   email_verified: boolean;
   can_send_email: boolean;
   docs_url: string;
@@ -30,6 +32,14 @@ export function forAreas(o: Onboarding, areas: Me["areas"]): Onboarding {
   if (items.length === o.items.length) return o;
   return { ...o, items, done: items.filter((i) => i.done).length, total: items.length, complete: o.complete || items.every((i) => i.done) };
 }
+
+/** The email step for somebody who never gave one: there is no link to open. */
+export const ADD_EMAIL = {
+  title: "Add your email",
+  text: "Taskiem has no email for you yet. Until you add one and open its link you can build and run, but not invite people or make API keys.",
+  href: "/account",
+  action: "Add it",
+};
 
 /** Each checklist step: what it says, and where it is done. */
 export const CHECKLIST: Record<ChecklistId, { title: string; text: string; href: string; action: string }> = {
@@ -82,6 +92,9 @@ export const CHECKLIST: Record<ChecklistId, { title: string; text: string; href:
     action: "Invite someone",
   },
 };
+
+/** A step's words for this person. */
+export const stepWords = (id: ChecklistId, o: Pick<Onboarding, "has_email">) => (id === "verify_email" && o.has_email === false ? ADD_EMAIL : CHECKLIST[id]);
 
 /** Templates suited to a first workflow, in this order when present: the
  * first needs nothing connected, none needs a developer; then the rest of

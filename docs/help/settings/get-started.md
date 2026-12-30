@@ -68,6 +68,7 @@ A step about a part the business has turned off is not in the list. With **Store
 | Step | Button | It is ticked when |
 | --- | --- | --- |
 | **Confirm your email** | **Send the link again** | You opened the link in the email |
+| **Add your email**, instead of the step above, if you never gave one | **Add it** | You opened the link in the email |
 | **Link WhatsApp or Telegram** | **Link it** | Your own chat is linked to your account |
 | **Make your page** | **Make your page** | Your shop page is published |
 | **Pick a template or describe what you want** | **Pick a template** | The business has one workflow |
@@ -181,8 +182,8 @@ The page sends only one message: "Confirm your email for Taskiem", to your own e
 
 | What you see | What it means, and what to do |
 | --- | --- |
-| **Get started** is not in the menu, or **Finish setting up** is not on **Today** | Every step is done, or somebody hid it, or the owner signed up with a phone number or in a chat. Open Taskiem's web address with `/start` at the end. |
-| **Confirm your email** never gets its tick, or the link went to an address ending in "taskiem.invalid" | You have no email on your account. Press your name at the bottom of the menu, add your email there, and open the link that comes. |
+| **Get started** is not in the menu, or **Finish setting up** is not on **Today** | Every step is done, or somebody hid it. Open Taskiem's web address with `/start` at the end. |
+| **Confirm your email** never gets its tick | The email may be spelt wrongly. Press your name at the bottom of the menu, type the right one under **Your email is not confirmed**, and open the link that comes. |
 | "a link was sent a moment ago: check your inbox and spam folder, or try again in a while" | You asked several times. Wait about 20 minutes. |
 | **Send the link again** is not there | Email is not on, so there is nothing to send. Go on with the other steps. |
 | **Create and publish** cannot be pressed | Something above it is still missing: a service to connect, or a box to save. |

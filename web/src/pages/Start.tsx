@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post, put, type CapabilityInfo, type ConnectorInfo, type JSONSchema, type Problem } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { Help, useOnboarding } from "../onboarding";
-import { CHECKLIST, firstThings, formatDuration, sampleInput, starterTemplates } from "../lib/onboarding";
+import { ADD_EMAIL, stepWords, firstThings, formatDuration, sampleInput, starterTemplates } from "../lib/onboarding";
 import { initialValues, toParams, type Template } from "../lib/templates";
 import { Icon } from "../icons";
 import { areaOn } from "../lib/areas";
@@ -55,7 +55,7 @@ export function Start() {
         <div className="hero-bar" role="img" aria-label={`${Math.round((100 * data.done) / Math.max(1, data.total))}% done`}>
           <span style={{ width: `${(100 * data.done) / Math.max(1, data.total)}%` }} />
         </div>
-        {next && <p className="hero-sub hero-next">Next: {CHECKLIST[next.id].title}</p>}
+        {next && <p className="hero-sub hero-next">Next: {stepWords(next.id, data).title}</p>}
       </section>
       <ErrorBox error={act.error} />
       {data.seconds_to_first_run !== null && (
@@ -65,7 +65,7 @@ export function Start() {
       )}
       <ol className="checklist" aria-label="Checklist">
         {data.items.map((it, i) => {
-          const c = CHECKLIST[it.id];
+          const c = stepWords(it.id, data);
           return (
             <li key={it.id} className={it.done ? "done" : ""} data-testid={`check-${it.id}`}>
               <span className="check" aria-label={it.done ? "done" : "to do"}>
@@ -76,7 +76,7 @@ export function Start() {
                 <div className="hint">{c.text}</div>
               </div>
               {!it.done &&
-                (it.id === "verify_email" ? (
+                (it.id === "verify_email" && c !== ADD_EMAIL ? (
                   data.can_send_email && (
                     <button className="small" disabled={act.busy} onClick={() => void act.run(async () => setSent((await post<{ status?: string }>("/v1/me/email/verify/resend")).status ?? "Your email is confirmed."), false)}>
                       {c.action}

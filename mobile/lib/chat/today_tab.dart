@@ -192,6 +192,8 @@ String triggerWords(Map<String, dynamic>? t) {
 /// onboarding.ts CHECKLIST: each step's words and where it is done (the web).
 const checklist = {
   'verify_email': ('Confirm your email', '/start'),
+  // Nobody has an email to confirm who never gave one (ADD_EMAIL).
+  'add_email': ('Add your email', '/account'),
   'chat': ('Link WhatsApp or Telegram', '/account'),
   'page': ('Make your page', '/storefront'),
   'workflow': ('Pick a template or describe what you want', '/start/guide'),
@@ -622,7 +624,7 @@ class _TodayTabState extends State<_Today> with Polling {
       total: items.length,
       left: [
         for (final it in items)
-          if (it['done'] != true) _str(it['id']),
+          if (it['done'] != true) it['id'] == 'verify_email' && o['has_email'] == false ? 'add_email' : _str(it['id']),
       ],
     );
   }

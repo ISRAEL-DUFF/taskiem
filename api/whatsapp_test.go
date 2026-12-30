@@ -98,6 +98,9 @@ func (w *waWorld) deliver(t *testing.T, body []byte, sig string) int {
 // sent back to it.
 func (w *waWorld) send(t *testing.T, from string, msg map[string]any) []whatsapptest.Sent {
 	t.Helper()
+	// What an earlier step tells in the background (a passkey added) is not
+	// an answer to this.
+	w.srv.WaitBackground()
 	before := len(w.graph.Sent(from))
 	body := whatsapptest.Delivery(waPNID, from, fmt.Sprintf("wamid.in%d", w.seq.Add(1)), msg)
 	if st := w.deliver(t, body, whatsapp.Sign(waSecret, body)); st != 200 {

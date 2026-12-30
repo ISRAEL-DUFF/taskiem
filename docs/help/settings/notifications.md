@@ -181,7 +181,7 @@ The first six are only on the web. They are for this business, and for you alone
 - **What it does:** tells you when something needs fixing, such as a website address, a connection or stock that is low.
 - **Choices:** **On WhatsApp or Telegram**, **By email**, each on or off.
 - **Starts as:** both on.
-- **When you change it:** it holds from the next one. **The email box sends nothing today.** Link WhatsApp or Telegram, or look at the bell.
+- **When you change it:** it holds from the next one. Email comes only if it did not go to your chat, and only to an email you have confirmed.
 - **Who can change it:** everybody. Most of these go to owners. Some go to the one person they are for, such as somebody asked to look into missing money.
 - **Where:** web only. **Settings**, **Notifications**.
 
@@ -300,7 +300,7 @@ The first six are only on the web. They are for this business, and for you alone
 | A task is given to you | You | Yes | **Alerts** | Yes | No |
 | A run failed | Owners, and whoever started or published it | Yes | **Alerts** | Owners only | Owners, if not on chat |
 | A run you started finished | You | Yes | No | If you ticked it | If you ticked it |
-| A setup problem | Mostly owners | Yes | **Alerts** | If you ticked it | No |
+| A setup problem | Mostly owners | Yes | **Alerts** | If you ticked it | If you ticked it, and it did not go to your chat |
 
 Only the rows about runs and setup problems follow the boxes at the top of the page. To hear less about the others, change what your device tells you, or mute the chat. **Muting a chat holds for everybody in your business**: nobody is told of new messages there, in the bell either. Messages on your linked chat about bills, tasks and approvals cannot be turned off.
 
@@ -322,7 +322,7 @@ Changing a setting sends nothing to anybody.
 | You hear on one phone and not another | Each phone and browser is turned on by itself. |
 | You work in two businesses and only one tells you | Notifications are for each business. Switch to the other and turn them on. |
 | No daily summary | You have no linked WhatsApp or Telegram, no money moved, or the money part of Taskiem is off for your business. |
-| You ticked **By email** for **Setup problems** and no email comes | That box sends nothing today. Use the bell or your linked chat. |
+| You ticked **By email** and no email comes | Your email is not confirmed yet, or the message went to your linked chat. |
 
 ## What it does not do
 

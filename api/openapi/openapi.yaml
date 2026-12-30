@@ -33975,6 +33975,49 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/billing/payments/{reference}/check:
+    post:
+      operationId: checkBillingPayment
+      tags:
+      - Billing
+      summary: Ask about a payment
+      description: 'Asks the payment provider now how a payment of the business''s own bill went (the page a payer comes
+        back to), and puts it on the bill when it is paid.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: billing.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The payment's reference, from the page's address on return
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, amount_kobo]
+                properties:
+                  status:
+                    type: string
+                  amount_kobo:
+                    type: integer
+        '404':
+          description: No such payment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/billing/invoices/{id}:
     get:
       operationId: getInvoice
@@ -38931,8 +38974,9 @@ paths:
       summary: Confirm your new phone number
       description: 'The code sent to the new number (`phone` may be left out: the pending one), and `old_code` where
         `needs_old_code` said so (403 `old_code_required` without it). 401 `code_wrong` for a wrong or expired code; 409
-        when the number belongs to another account. The account keeps everything; WhatsApp and Telegram bindings are not
-        moved. Every other session of the person ends, and every other device must give a second proof again. Audited as
+        when the number belongs to another account. The account keeps everything. A WhatsApp linked on the old number moves
+        to the new one (`whatsapp`: `moved`), or is unlinked where the new one is another account''s (`unlinked`); a
+        Telegram stays. The old number, the email and the other chats are told. Every other session of the person ends, and every other device must give a second proof again. Audited as
         `auth.phone_change` in each of the person''s businesses.'
       security:
       - sessionCookie: []
@@ -38964,6 +39008,9 @@ paths:
                 properties:
                   phone:
                     type: string
+                  whatsapp:
+                    type: string
+                    description: What became of the WhatsApp linked on the old number (`moved`, `unlinked`, `none`)
         default:
           $ref: '#/components/responses/Error'
   /v1/auth/second-proof/email/start:
@@ -69579,6 +69626,10 @@ components:
           type: boolean
         self_serve:
           type: boolean
+          description: Whether the business was started by its owner, on the web, in the app or in a chat
+        has_email:
+          type: boolean
+          description: Whether the person has an email at all (`false` for an account made with a number, until one is added)
         email_verified:
           type: boolean
         can_send_email:
@@ -84794,6 +84845,9 @@ components:
           type: string
         checkout_url:
           type: string
+        card_refused:
+          type: boolean
+          description: The saved card was asked and refused, so nothing changed; `checkout_url` is where to pay another way.
       additionalProperties: false
     CancelRequest:
       type: object

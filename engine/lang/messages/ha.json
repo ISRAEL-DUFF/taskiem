@@ -6547,6 +6547,14 @@
       "text": "Ba a saita shiga ta yanar gizo a wannan Taskiem ba.",
       "reviewed": false
     },
+    "wa.signin.here": {
+      "text": "Ka riga ka shiga a nan. Don shiga a wata waya ko kwamfuta, buɗe Taskiem a can ka yi amfani da lambarka ko imel ɗinka.",
+      "reviewed": false
+    },
+    "wa.password.here": {
+      "text": "Don saita ko canja kalmar sirrinka, buɗe {where}.",
+      "reviewed": false
+    },
     "wa.signin.off": {
       "text": "Shiga da WhatsApp ko Telegram a kashe yake a gare ka (Account a yanar gizo). Shiga a yanar gizo da imel ɗinka da kalmar sirri: {link}",
       "reviewed": false
@@ -7710,7 +7718,7 @@
       "context": "Draft, not reviewed: Message with the PIN form that sets the chat PIN"
     },
     "chatpin.summary": {
-      "text": "Lambobi shida da ke kiyaye wannan hira taka",
+      "text": "Lambobi huɗu da ke kiyaye wannan hira taka",
       "reviewed": false
     },
     "connect.hint": {

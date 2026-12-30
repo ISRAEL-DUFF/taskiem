@@ -58,6 +58,7 @@ test("encryption keys: rotate the tenant key with step-up, and a customer key is
   await byok.getByLabel("Address").fill("http://bao.example.com:8200");
   await byok.getByLabel("Key name").fill("taskiem");
   await byok.getByRole("textbox", { name: /^Token/ }).fill("s.not-a-real-token");
+  await byok.getByTestId("byok-agree").check();
   await byok.getByRole("button", { name: "Verify and use this key" }).click();
   await expect(byok.getByRole("alert")).toContainText("https");
   await expect(keys.getByTestId("keys-summary")).toContainText("wrapped by Taskiem's key");

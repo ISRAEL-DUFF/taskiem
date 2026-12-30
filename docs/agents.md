@@ -43,7 +43,7 @@ Everything the agent does is audited in the business's chain as `agent:<code>`, 
 
 ## The owner's side
 
-- **On WhatsApp or Telegram,** `STOP AGENT` ends every agent session on the businesses the owner owns.
+- **On WhatsApp or Telegram, or in Taskiem's own chat,** `STOP AGENT` ends every agent session on the businesses the owner owns.
 - **In the app,** the owner (or anyone with `member.manage`) sees every agent session on the organisation (who, when, and how it ended), ends one, or **invites an agent back** for a support visit: the code on the agent's card and 1 to 8 hours (default 2). A support visit is active at once, with the same limits.
 
 ## Where it is in the web app

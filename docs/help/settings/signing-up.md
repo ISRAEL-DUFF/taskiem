@@ -143,7 +143,7 @@ Until you confirm, you cannot invite people by email, make API keys, or have ale
 2. If Taskiem asks you to sign in, sign in with the same account. The link only works while you are signed in.
 3. The page says "Your email is confirmed. You can now invite people and make API keys."
 
-If the email did not come, look in your spam folder. Then open **Get started** in the menu and press **Send the link again**. If you made your account with your phone number or in chat, you have no email yet: add one first on your account page.
+If the email did not come, look in your spam folder. Then open **Get started** in the menu and press **Send the link again**. If you typed the email wrongly, press your name and type the right one under **Your email is not confirmed**. If you made your account with your phone number or in chat, you have no email yet: add one first on your account page.
 
 **On the phone**
 
@@ -366,10 +366,9 @@ This is not asked again in chat.
 | "your name needs at most 80 characters, and no links or email addresses" | Type only your name. |
 | "a password needs 12 to 1024 characters and must not be your email" | Choose a longer password that is not your email. |
 | "too many signups from this address today: try again tomorrow, or ask to be invited" | Many accounts were made from the internet connection you use. Use your phone number, another connection, or wait until tomorrow. |
-| "Add a way to sign in on a new phone", before your business opens | Your account has no email, password or passkey yet. Add one of them. You cannot skip it. If it says "sign in again to confirm it is you, then try again", press **Sign out**, sign in, and add it at once. |
+| "Add a way to sign in on a new phone", before your business opens | Your account has no email, password or passkey yet. Add one of them. You cannot skip it. If it says that more than 10 minutes passed since you signed in, press **Sign in again**, sign in, and add it at once. |
 | "this confirmation link is not valid: it may have expired, been used, or belong to another account. Ask for a new one from Get started." | Use the newest email, signed in with the account that signed up. On the web, open **Get started** and press **Send the link again**. |
 | "a link was sent a moment ago: check your inbox and spam folder, or try again in a while" | You asked several times. Wait about 20 minutes. |
-| **Get started** says a link went to an address ending in "taskiem.invalid" | You have no email on your account, so nothing was sent. Add your email on your account page, and open the link that comes. |
 | "confirm your email address first: open the link we sent you, or ask for a new one from Get started" | You tried to invite somebody or make a key. Confirm your email first. |
 | "you have started the most businesses and workspaces for one day: try again tomorrow" | One person can start 5 in a day on the web and in the app. |
 | "This number has made 3 businesses today, the most for one day. Try again tomorrow." | In WhatsApp or Telegram, one number can make 3 in a day. |

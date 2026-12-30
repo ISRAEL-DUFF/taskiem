@@ -51,7 +51,7 @@ WhatsApp and Telegram may not be on yet for every business.
 | --- | --- |
 | Agree to a sign-up | The owner whose number the agent wrote down |
 | See visits, invite an agent back, end a visit on the web | An owner or an admin |
-| End visits with `STOP AGENT` | An owner, from a WhatsApp or Telegram linked to them |
+| End visits with `STOP AGENT` | An owner, from their own chat with Taskiem |
 
 Other staff who open the page read "You do not have access to this. An owner can give it to you, under Team."
 
@@ -61,11 +61,11 @@ Other staff who open the page read "You do not have access to this. An owner can
 | --- | --- |
 | Change your shop page: its look, opening hours, photos, and how it takes orders | See your customers' orders or bookings on their pages |
 | Change your products, prices and services | Refund, take or send money |
-| Publish your page, or close it | See your invoices or your wallet (but they can open your Money log) |
-| Open **every table** your business keeps | See or change your staff and their roles |
-| Change and delete rows in tables you made yourself | Change the tables Taskiem keeps, or download a table |
+| Publish your page, or close it | See your invoices or your wallet |
+| Open the tables your page uses, and tables the agent made for you | See or change your staff and their roles |
+| Change and delete rows in those tables | Open your Money log, your stock costs or any other table, or download a table |
 
-**Know this before you agree to a support visit.** The tables an agent can open include your **Money log**, with the amounts that came in and went out and the names of who paid. They include your stock and what it cost you. In a school they include the list of students. The agent can read these, but cannot change them. If you do not want that, do the work on your page yourself.
+An agent sees only what is on your page: its words, photos, products, prices and services. In a school, they cannot open the list of students.
 
 ## How to
 
@@ -126,7 +126,7 @@ You cannot invite an agent in chat. Use the web.
 
 **In chat**
 
-Send `STOP AGENT` to Taskiem on WhatsApp or Telegram. It does not work in the Taskiem app's chat or on Slack.
+Send `STOP AGENT` to Taskiem on WhatsApp or Telegram, or in the Taskiem chat on the web or in the app. It does not work on Slack.
 
 **What happens next:** the agent can do nothing more on your business, from that moment. On the web you read "Visit ended". In chat you read "Done. Musa Bello can no longer work on your business." `STOP AGENT` ends every agent's visit, on **all** the businesses you own. What the agent already changed stays, so look at your page and your prices.
 
@@ -198,7 +198,7 @@ If Taskiem checks your page first, the message that it is live does not come whe
 | "no active agent has that code; check the agent's card" | The code is wrong, or that person is not an agent now. | Check the card. If it is still refused, do not let them work. |
 | "1 to 8 hours." | The hours are too few or too many. | Write a number from 1 to 8. |
 | "No agent is working on your business now." | There is no visit to end. | Nothing to do. |
-| "Sorry, I did not understand that." after `STOP AGENT` | You wrote it in the Taskiem app or on Slack. | Send it on WhatsApp or Telegram, or press **End** on the web. |
+| "Sorry, I did not understand that." after `STOP AGENT` | You wrote it on Slack. | Send it on WhatsApp, on Telegram or in the Taskiem app, or press **End** on the web. |
 
 **I can't see Field agents.** Only an owner or an admin sees **Members & keys**. It is not in the phone app.
 
@@ -219,7 +219,7 @@ If Taskiem checks your page first, the message that it is live does not come whe
 
 **Can the agent take my money?** An agent's visit gives no way to send, withdraw or refund money.
 
-**Can the agent see how much I sell?** On a support visit, yes, if you use Money. The **Money log** is one of the tables an agent can open.
+**Can the agent see how much I sell?** No. An agent cannot open your orders, your invoices or your **Money log**.
 
 **Can one of my staff send STOP AGENT?** No. It works only for an owner. An admin can press **End** on the web.
 
