@@ -158,6 +158,7 @@ func TestWhatsAppBuild(t *testing.T) {
 	if r := w.say(t, on, "build every morning text me good morning, slowly"); !strings.Contains(r, "Working on it") {
 		t.Fatalf("slow build: %q", r)
 	}
+	w.busy = true
 	if r := w.say(t, on, "what now"); !strings.Contains(r, "still drafting") {
 		t.Errorf("while drafting: %q", r)
 	}
@@ -165,6 +166,7 @@ func TestWhatsAppBuild(t *testing.T) {
 		t.Errorf("cancel: %q", r)
 	}
 	close(slow)
+	w.busy = false
 	if got := w.lastTo(t, on, before+3); len(got) != 0 {
 		t.Errorf("a cancelled build answered: %+v", got)
 	}

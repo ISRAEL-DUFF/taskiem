@@ -48,6 +48,7 @@ var waFlowKey = sync.OnceValue(func() *rsa.PrivateKey {
 })
 
 type waWorld struct {
+	busy bool // a step holds background work open on purpose: send does not wait for it
 	*world
 	graph *whatsapptest.Graph
 	wa    *whatsapp.Platform
@@ -100,7 +101,9 @@ func (w *waWorld) send(t *testing.T, from string, msg map[string]any) []whatsapp
 	t.Helper()
 	// What an earlier step tells in the background (a passkey added) is not
 	// an answer to this.
-	w.srv.WaitBackground()
+	if !w.busy {
+		w.srv.WaitBackground()
+	}
 	before := len(w.graph.Sent(from))
 	body := whatsapptest.Delivery(waPNID, from, fmt.Sprintf("wamid.in%d", w.seq.Add(1)), msg)
 	if st := w.deliver(t, body, whatsapp.Sign(waSecret, body)); st != 200 {
