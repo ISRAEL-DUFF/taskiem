@@ -37,7 +37,7 @@ A person types `/gorro`, or says "save 5k with gorro". Taskiem works out what th
 2. **The company's records are the company's.** Taskiem never works out a balance, a due date or a result. It asks and shows.
 3. **The company always knows who is asking**, and nobody can pretend to be someone else.
 4. **An app sees only what the person agreed to**, never their chats, contacts, wallet balance or other apps.
-5. **A person's Taskiem wallet moves only with their own yes**, by PIN, on a screen no company can draw or change.
+5. **Two PINs, never mixed.** The company's PIN is for the company's service, and only the company can read or check it. Taskiem's PIN is for the person's Taskiem wallet, and no company ever sees it.
 
 **No code is needed on the Taskiem side.** A company with developers gives Taskiem one web address. A company without them builds its answers as workflows on the canvas.
 
@@ -83,7 +83,8 @@ This table settles any argument about where something belongs.
 | Balances, limits, prices, results, bookings | **Never.** Not stored as records, not added up, not checked | Its own system |
 | Rules: who gets a loan, whose turn it is, which class is full | **Never** | Its own system |
 | The service, its licence, its support, its mistakes | Not ours. We say so on screen | Its own |
-| Paying **from a Taskiem wallet** | Moves it, after the PIN, and tells the company | Asks for it, and records it on its side |
+| **The company's PIN** ("your Gorro PIN") | Shows the screen, locks what is typed so only the company can open it, passes it on. Never reads, keeps or checks it | Decides when to ask, checks it, counts the tries, resets it |
+| Paying **from a Taskiem wallet** | Moves it, after the person's **Taskiem PIN**, and tells the company | Asks for it, and records it on its side |
 | Money the company pays out | Arrives in the wallet like any transfer | Sends it from wherever it keeps money |
 | Permission, removing, reports | Yes | Respects it |
 
@@ -103,6 +104,8 @@ A Gorro balance and a Taskiem balance are two different things. "What is my bala
 | **Connection** | How Taskiem reaches that system: an address and a key |
 | **Add** | What a person does once before an app may do anything for them. Their consent, written down |
 | **App customer id** | `cus_…`: how a company knows a person. Different in every company, so two companies cannot compare lists |
+| **The company's PIN** | The PIN a person has **with that company**. Theirs and the company's; Taskiem only carries it, locked |
+| **Taskiem PIN** | The PIN of the person's Taskiem wallet. Asked only when money leaves that wallet |
 | **Their account** | The company's own number for that person (`GR4471`), once tied |
 
 "Chat apps" stays our word for WhatsApp, Telegram and Slack, and "embedded apps" for Taskiem inside a partner's product ([embedding](../embedding.md)), which is this idea the other way round.
@@ -127,14 +130,14 @@ So most of the pipe exists. What is missing is the name, who is asking, the home
 
 ## 6. The screens
 
-Twenty-five phone screens and three web screens, light and dark, in `docs/spec/business-apps/` (drawn by `mock.py` and `shot.cjs` there). **Every word and figure inside a company's card came from that company's system.** The frame, the shield, the forms and the payment sheet are Taskiem's.
+Twenty-seven phone screens and three web screens, light and dark, in `docs/spec/business-apps/` (drawn by `mock.py` and `shot.cjs` there). **Every word and figure inside a company's card came from that company's system.** The frame, the shield, the forms and the payment sheet are Taskiem's.
 
 ### 6.1 Finding it and adding it
 
 ![Typing /gorro, adding it, bringing an account, its commands](business-apps/1-find-and-add-light.webp)
 
 1. **`/gorro` is typed.** An app the person has not added is offered **only when its whole word is typed**. Half a word never advertises an app. The green shield means Taskiem checked who the company is.
-2. **Add Gorro.** What it will see, what it never sees, that *Gorro runs this, not Taskiem*, that only the person can pay, and reminders on or off.
+2. **Add Gorro.** What it will see, what it never sees, that *Gorro runs this, not Taskiem*, that there are two PINs kept apart, and reminders on or off.
 3. **An account they already have.** Gorro's system knew Tolu before Taskiem. It sends a code its own way, and the person types it **in this sheet, never in the chat**.
 4. **`/gorro` and a space** lists what it can do.
 
@@ -144,50 +147,52 @@ Twenty-five phone screens and three web screens, light and dark, in `docs/spec/b
 
 5. **The home card.** Four tiles and four buttons, filled by Gorro's system. A plain question gets a plain answer.
 6. **"save 5k with gorro for rent".** What will happen, before it happens.
-7. **Taskiem's own payment sheet**, because the money is in the person's Taskiem wallet. Gorro cannot draw or change this screen.
+7. **Taskiem's own payment sheet and the Taskiem PIN**, because this money is in the person's **Taskiem wallet**. Gorro cannot draw, change or see this screen.
 8. **Saved.** Gorro's system said so, with its new total.
 
 ### 6.3 Withdrawing, and a loan
 
-![Withdrawing, asking for a loan, the offer, a reminder](business-apps/3-withdraw-and-loans-light.webp)
+![Withdrawing, the Gorro PIN, asking for a loan, the offer, a reminder](business-apps/3-withdraw-and-loans-light.webp)
 
 9. **Withdraw.** Gorro's system asks which savings, says its fee, then sends the money to the person's Taskiem wallet, where it arrives like any transfer.
-10. **Ask for a loan.** A form Gorro described. *Gorro decides, not Taskiem.*
-11. **The offer.** Gorro's figures, drawn by Taskiem in full before any yes, with the lender's registered name at the top. The yes goes **to Gorro**.
-12. **The day before.** Gorro's reminder, with Gorro's own choices for someone who cannot pay it all.
+10. **The Gorro PIN**, because this money is at Gorro. Gorro's mark, *Not your Taskiem PIN*, and what it is for. Gorro checks it. (The money in screen 9 is sent after this.)
+11. **Ask for a loan.** A form Gorro described. *Gorro decides, not Taskiem.*
+12. **The offer.** Gorro's figures, drawn by Taskiem in full before any yes, with the lender's registered name at the top. The yes goes **to Gorro**, with the Gorro PIN.
+13. **The day before.** Gorro's reminder, with Gorro's own choices for someone who cannot pay it all.
 
 ### 6.4 Groups
 
 ![An Ajo, starting one, sharing it in a group, a cluster's yes](business-apps/4-ajo-and-clusters-light.webp)
 
-13. **An Ajo.** Gorro's system knows the members, the turns and who has paid.
-14. **Starting one.** Another form Gorro described.
-15. **Shared in a chat group** by a person. Each member presses **Join** for themselves. *Gorro cannot read this chat.*
-16. **A cluster's money going out.** Gorro asks its signatories; each yes goes back to Gorro, which counts them.
+14. **An Ajo.** Gorro's system knows the members, the turns and who has paid.
+15. **Starting one.** Another form Gorro described.
+16. **Shared in a chat group** by a person. Each member presses **Join** for themselves. *Gorro cannot read this chat.*
+17. **A cluster's money going out.** Gorro asks its signatories; each yes goes back to Gorro, which counts them.
 
 ### 6.5 Companies that have nothing to do with money
 
 ![A parcel, a clinic booking, school results, a gym](business-apps/5-other-companies-light.webp)
 
-17. **SwiftGo:** "where is my parcel with swiftgo".
-18. **Mama Clinic:** a form whose free times come from the clinic's own diary, that moment.
-19. **Greenfield School:** results, for a parent the school knows.
-20. **FitZone:** a card, and a class booked in words.
+18. **SwiftGo:** "where is my parcel with swiftgo".
+19. **Mama Clinic:** a form whose free times come from the clinic's own diary, that moment.
+20. **Greenfield School:** results, for a parent the school knows.
+21. **FitZone:** a card, and a class booked in words.
 
 ### 6.6 Control and trouble
 
-![Your apps, Gorro's page, a payment being checked, a late answer](business-apps/6-control-and-trouble-light.webp)
+![Your apps, Gorro's page, a wrong Gorro PIN, a payment being checked, a late answer](business-apps/6-control-and-trouble-light.webp)
 
-21. **Your apps**, with everything waiting for the person from all of them.
-22. **One app's page**: what it sees, what went to it, limits, report, remove.
-23. **When a company's system is down.** What we know, what we do not, and the last answer with its time.
-24. **When an answer takes a while.** SwiftGo looks for a rider; the person leaves; the answer comes to them.
+22. **Your apps**, with everything waiting for the person from all of them.
+23. **One app's page**: what it sees, what went to it, limits, report, remove.
+24. **A wrong Gorro PIN.** Gorro says so and how many tries are left. Taskiem does not count them.
+25. **When a company's system is down.** What we know, what we do not, and the last answer with its time.
+26. **When an answer takes a while.** SwiftGo looks for a rider; the person leaves; the answer comes to them.
 
 ### 6.7 On WhatsApp
 
 ![The same in words](business-apps/7-whatsapp-light.webp)
 
-25. The same commands in words, later. A PIN is never typed in WhatsApp: paying opens Taskiem.
+27. The same commands in words, later. No PIN, Taskiem's or a company's, is ever typed in WhatsApp: it opens Taskiem.
 
 ### 6.8 The company's side
 
@@ -214,7 +219,7 @@ Taskiem did not add the two figures or check that they make ₦45,000. If Gorro 
 | --- | --- | --- |
 | 1 | "save 5k with gorro for rent" becomes `save`, amount 5000, for "rent" | Taskiem |
 | 2 | Can this person save this? Gorro's system says yes, into Rent, no fee | **Gorro** |
-| 3 | The card. Tolu presses **Pay ₦5,000**, then types their PIN | Tolu |
+| 3 | The card. Tolu presses **Pay ₦5,000**, then types their **Taskiem PIN**, because the money is in their Taskiem wallet | Tolu |
 | 4 | ₦5,000 goes from Tolu's wallet to **Gorro's** wallet | Taskiem |
 | 5 | "₦5,000 was paid, payment `pay_71c…`, for this request" | Taskiem tells Gorro |
 | 6 | It adds ₦5,000 to Rent in its own records, once for that payment number, and answers: ₦40,000 | **Gorro** |
@@ -222,9 +227,15 @@ Taskiem did not add the two figures or check that they make ₦45,000. If Gorro 
 
 Interest, goals and fees never reach Taskiem except as words on a card.
 
-### 7.3 Withdrawing
+### 7.3 Withdrawing, with the Gorro PIN
 
-Gorro's system asks "Which savings?", hears "Everyday", and sends ₦5,000 from its own money to the account number of Tolu's Taskiem wallet, as it would to any bank account. Tolu agreed to share that number. Taskiem says **₦5,000 is in your wallet** when it lands, as it does for all money in. Taskiem did not send it, approve it or decide it.
+1. Gorro's system asks "Which savings?" and hears "Everyday".
+2. It asks for **the Gorro PIN**, because this money is at Gorro. Taskiem shows the screen; what Tolu types is locked on the phone and only Gorro can open it ([§9.4](#94-the-companys-own-pin)).
+3. Gorro checks the PIN. If it is wrong, Gorro says so.
+4. Gorro sends ₦5,000 from its own money to the account number of Tolu's Taskiem wallet, as it would to any bank account. Tolu agreed to share that number.
+5. Taskiem says **₦5,000 is in your wallet** when it lands, as it does for all money in.
+
+Taskiem did not check the PIN, send the money, approve it or decide it.
 
 ### 7.4 When a loan company plugs in
 
@@ -235,10 +246,10 @@ Gorro's system asks "Which savings?", hears "Everyday", and sends ₦5,000 from 
 | `/gorro loan 60k` | Shows the lender's form, sends the answers | Says what it needs to know |
 | The decision | Waits | Decides, by its own rules |
 | The offer | Shows the lender's figures in full, under its registered name | Sends every figure: received, repaid, interest, fees, yearly rate, dates, cost of lateness |
-| **Agree with Gorro** | Confirms it is really Tolu, sends the yes, gives Tolu a copy of what was on screen | Makes the agreement, under its own licence |
+| **Agree, with my Gorro PIN** | Passes on the yes and the locked PIN; gives Tolu a copy of what was on screen | Checks its PIN. Makes the agreement, under its own licence |
 | The ₦60,000 | It arrives in the wallet like any transfer | Sends it |
 | The reminder | Delivers it to **that person only** | Decides when, within [the limits](#124-messages-from-an-app) |
-| Repaying | If from the wallet: PIN, pays, tells the lender | Records it |
+| Repaying | From the Taskiem wallet: the Taskiem PIN, pays, tells the lender | Records it |
 | Late, unable to pay, a dispute | Shows the lender's choices and how to reach it | Everything else |
 
 Two things Taskiem does insist on for any lender, because they protect the person holding the phone:
@@ -253,7 +264,7 @@ That the lender is the lender does not by itself put Taskiem outside the app sto
 Gorro runs it. Taskiem offers two small general things that any company with groups can use:
 
 - **Share a card in a chat.** Bola shares "Market women" from Gorro's card into their chat group. The card carries an invitation code Gorro made. Gorro learns who pressed **Join**, and nothing about the chat.
-- **Ask several people.** Gorro sends a card to each member who added Gorro. Each answer goes back to Gorro.
+- **Ask several people.** Gorro sends a card to each member who added Gorro. Each answer goes back to Gorro, with that member's Gorro PIN where Gorro asks for it.
 
 Whose turn it is, how the order was drawn, who has paid and what happens when someone does not: Gorro's system and Gorro's rules.
 
@@ -268,7 +279,7 @@ Whose turn it is, how the order was drawn, who has paid and what happens when so
 | **A church** | `/harvesthouse serve` | Its rota | None |
 | **A landlord** | `/adeestates repair` | Opens a repair | None. `rent` asks to pay |
 | **A power company** | `/lightco outage` | Which areas are out, and until when | None |
-| **A small bakery, no system at all** | `/kemibakes order` | A workflow and a table it made on Taskiem ([§9.4](#94-a-company-with-no-system)) | Asks to pay |
+| **A small bakery, no system at all** | `/kemibakes order` | A workflow and a table it made on Taskiem ([§9.5](#95-a-company-with-no-system)) | Asks to pay |
 
 Nothing in the rest of this plan mentions savings, loans, parcels or results. That is the test that it is a socket.
 
@@ -316,7 +327,8 @@ A command is answered **by the company's system** at the connection's address, o
 | --- | --- |
 | **Answers at once** | The answer. No yes first: they added the app and asked the question |
 | **Asks yes** | What will happen, then **Yes** |
-| **Asks to pay** | What will happen, the amount, then Taskiem's PIN sheet. One press and one PIN, never two questions |
+| **Asks to pay** | What will happen, the amount, then Taskiem's payment sheet and the **Taskiem PIN** |
+| **The company's PIN** | Not a care Taskiem gives: the company's system asks for its own PIN whenever it wants to ([§9.4](#94-the-companys-own-pin)) |
 
 - For a workflow, Taskiem works it out from the steps, as today.
 - For the company's own system Taskiem cannot look inside, so the company **says** which commands only read (`answers_at_once`) and everything else asks yes. The request carries `"preview": true` until the person has said yes, so its system knows not to change anything. A company that changes things on a command it marked as reading is breaking its agreement; people's reports and Taskiem's own test before publishing look for it.
@@ -388,6 +400,7 @@ The company's system answers `200` with **one** of these:
 | `{"answer": {…}}` | Done | The card |
 | `{"ask": {"field": {…}}}` | One more thing is needed: "Which savings?" | Choices in the chat, or a sheet. The same request comes again with the value. At most three times |
 | `{"pay": {"amount_kobo": 500000, "for": "Rent savings", "ref": "sv_201"}}` | It needs to be paid from the wallet | [§14](#14-when-money-is-involved) |
+| `{"pin": {"for": "Withdraw ₦5,000 from Everyday"}}` | It wants **its own PIN** | Taskiem's screen for that company's PIN ([§9.4](#94-the-companys-own-pin)) |
 | `{"wait": {"text": "Looking for a rider", "for": "20m"}}` | It will answer later | A card that says so |
 | `{"link": true}` | It does not know this customer | [§10.3](#103-tying-to-an-account-they-already-have) |
 | `{"sorry": {"text": "Spin is full tomorrow", "buttons": […]}}` | No, with a reason | The reason, and what else they can do |
@@ -405,17 +418,48 @@ Other `kind`s arrive at the same address: `choices` (for a form), `paid`, `added
 
 **What Taskiem gives developers:** a page with the whole contract, the checks and examples in the common languages; a **Try a request** box ([§6.8](#68-the-companys-side)); every request of the last seven days with its answer and time, personal details hidden; and a small sample service to copy.
 
-### 9.4 A company with no system
+### 9.4 The company's own PIN
+
+When a company's service asks for a PIN, it is **the person's PIN with that company**: Tolu's Gorro PIN, made at Gorro, kept by Gorro, checked by Gorro. A company decides whether it has one at all, when to ask, how many tries there are and what happens after. A gym or a school may never ask.
+
+| What the person does | Whose PIN |
+| --- | --- |
+| Withdraws savings, moves money inside Gorro | Gorro's |
+| Agrees to a loan, says yes to a cluster's payment | Gorro's |
+| Anything else a company wants to be sure about | That company's |
+| Pays, saves or repays **from their Taskiem wallet** | **Taskiem's.** The company cannot give this yes, because the money is not at the company |
+
+**How it works**
+
+1. The company's system answers `{"pin": {"for": "Withdraw ₦5,000 from Everyday", "length": 4}}`. `length` is 4 to 8 digits.
+2. Taskiem shows its screen for a company's PIN: the company's mark, *Enter your Gorro PIN*, *Not your Taskiem PIN*, and what it is for. It never looks like the payment sheet.
+3. The phone locks what was typed with the company's **public key**, together with the number of this request, so it opens only at the company and is no use for any other request. (JWE, `ECDH-ES` with `A256GCM`.)
+4. Taskiem sends the same request again with `"pin": "eyJhbGciOi…"`. Its servers hold no key that opens it.
+5. The company opens it, checks that the number inside is this request's, and checks the PIN. It answers as usual, or `{"pin": {"error": "wrong", "tries_left": 2}}`, or `{"sorry": …}` when the account is locked.
+
+**Rules**
+
+- The PIN is never in `input`, the chat, a voice note, the model, a log or **What went to Gorro**, which says only "Gorro PIN". The locked one is forgotten as soon as the company has answered.
+- It is asked for only in answer to something the person just did, never in a message from an app.
+- **Forgot your Gorro PIN?** opens what the company chose: one of its commands or its own page. Making and changing the PIN is the company's.
+- If somebody says or types "my gorro pin is 1234" in the chat, Taskiem does not send it on, and offers to delete the message.
+- A fingerprint can stand in for a **Taskiem** PIN. It cannot for a company's, because Taskiem would have to keep that PIN.
+- Leaving the screen is a no. Nothing is asked twice by itself.
+- On the canvas it is the step **Ask for their PIN** (`app@1/ask_pin`). The run carries only the locked PIN, to the company's system. A company with no system of its own cannot have a PIN, because there is nobody to open and check it.
+
+**Who may ask.** A company says it uses a PIN when its app is checked, and why, and gives its public key with a passkey. A company that has no accounts has no reason to ask. People use the same PIN in many places, so a dishonest company could collect them: this check, the words on the screen and people's reports are what stand against it, and it is said here because no lock can prevent it.
+
+### 9.5 A company with no system
 
 A bakery has no system to plug in. It can **make one on Taskiem**: a table of orders, a workflow for each command, as businesses do now. Then its system happens to live here. It is still **its** system: it designed it, its figures are its own, and Taskiem gives the tools and not the promise.
 
 A company keeping **money that belongs to other people** should not do this in a table: two withdrawals pressed at once could both pass. The editor says so when a workflow both keeps a balance in a table and sends money. Those companies bring a proper system of their own.
 
-### 9.5 Ready-made starts
+### 9.6 Ready-made starts
 
 An app can start from a sample: *booking*, *tracking*, *membership*, *school*, *an account with a balance* (which needs the company's system), or from a sentence: "an app where parents see results and tell us a child is absent". The builder drafts the commands, forms and cards; the company connects the answers. In code and Git it is one file, `app.json`, with an SDK helper for the request and the signature.
 
-### 9.6 Publishing
+### 9.7 Publishing
 
 **Check and publish** tries everything against the test address first and says each problem in a sentence:
 
@@ -424,7 +468,7 @@ An app can start from a sample: *booking*, *tracking*, *membership*, *school*, *
 3. The same request sent twice gave the same answer.
 4. A customer it does not know gets `link` or a proper empty card, not someone else's data and not an error.
 5. A workflow that looks people up by something typed ([§10.2](#102-it-cannot-be-faked)).
-6. Words: nothing asks for a PIN, a one-time code, a BVN or card details in a form; nothing pretends to be Taskiem.
+6. Words: nothing asks for a PIN, a one-time code, a BVN or card details **in a form** (a company's PIN has its own screen, §9.4); nothing pretends to be Taskiem.
 
 The first publish, a change of web domain, and a request to see something new wait for a person at Taskiem. Everything else is live at once, can go to a few people first, and can go back with one press.
 
@@ -437,7 +481,7 @@ The first thing to build, and the one mistake that cannot be made.
 - **`id`**: `cus_…`, worked out from the person and the company with the company's own key. The same person is a different id at every company, so two companies that put their lists together learn nothing.
 - **`name`, `phone`, `email`**: only if the person agreed. The phone was proved with a code; `phone_verified_at` says when.
 - **`account`**: the company's own number for them, once tied.
-- **`confirmed`**: true when the person proved themselves again in this request (PIN, fingerprint or passkey). A command can ask for that (`"confirm": true`), as **Agree with Gorro** does. The company learns *that* it was done, never the PIN.
+- **`pin`**: the locked company PIN, only when the company asked for it ([§9.4](#94-the-companys-own-pin)). Being signed in to Taskiem says who is asking; the company's PIN is the company's own extra proof.
 
 A workflow gets the same as `trigger.customer`. Today's **Their tools** get it too.
 
@@ -446,7 +490,7 @@ A workflow gets the same as `trigger.customer`. Today's **Their tools** get it t
 - It is filled in by the server from the signed-in session, after the form's values are checked. A form field called `customer` is only a field in `input`.
 - The model never sees it and cannot propose it.
 - A workflow that reads records by something **typed** (`trigger.body.phone`) and not by `trigger.customer` cannot be published until that is dealt with. In plain words: *"Balance looks people up by a number they type. Anyone could type someone else's. Use who is asking instead."* One press changes it.
-- For a company's own system Taskiem cannot see the code, so the developer page says it first and largest: **use `customer`, never `input`, to decide whose data to show.** The check with an unknown customer (§9.6, 4) catches the worst of it.
+- For a company's own system Taskiem cannot see the code, so the developer page says it first and largest: **use `customer`, never `input`, to decide whose data to show.** The check with an unknown customer (§9.7, 4) catches the worst of it.
 
 ### 10.3 Tying to an account they already have
 
@@ -542,7 +586,7 @@ Most apps never need this section. It is one narrow doorway: **a company asks, t
 
 The company's system answers `pay` (or a workflow uses **Ask them to pay**, `app@1/ask_to_pay`) with an amount, what it is for in up to 40 letters, its own reference, and how long to wait (30 minutes, up to 24 hours).
 
-The person sees Taskiem's payment sheet: the company's **registered name**, the amount, the fee, what is left after. PIN, fingerprint or passkey. Free and at once to a company's Taskiem wallet. If they have no wallet money, a bank transfer to a number made for that one payment, as invoices have today. Or **Not now**, and the company is told.
+The person sees Taskiem's payment sheet: the company's **registered name**, the amount, the fee, what is left after. This is the **Taskiem PIN** (or fingerprint, or passkey), because the money leaves the Taskiem wallet. The company never sees it. Free and at once to a company's Taskiem wallet. If they have no wallet money, a bank transfer to a number made for that one payment, as invoices have today. Or **Not now**, and the company is told.
 
 Money goes only to an account in the company's own name, set by an owner with a passkey. An answer cannot name another account.
 
@@ -579,6 +623,8 @@ A gym plan or weekly saving needs a person's yes in advance: for one app and one
 | It is down | "Gorro is not answering now", with the last home card and **its time** if there is one | A question is tried once more. Something that changes things is not sent again unless it may have arrived, and then with the same number |
 | It answers nonsense | "Gorro sent something we could not show" | Kept for the company to see, with what was wrong |
 | It keeps failing | One sentence at the top of its card | After 5 failures in a row Taskiem asks it only once a minute until it is back, and tells its people |
+| The company's PIN is wrong | "Gorro says that is not it. 2 tries left" | The company counts. Taskiem only shows it |
+| They typed their Taskiem PIN by mistake | The same | Only the company could open it. It learned a wrong PIN, so if it happens the person can change their Taskiem PIN in Settings |
 | We do not know whether it worked | "We are asking Gorro whether this went through" | The same request again. Never a new one |
 | Paid, not confirmed | **Checking** | [§14.2](#142-telling-the-company) |
 | It no longer knows them | "Bring your Gorro account again" | [§10.3](#103-tying-to-an-account-they-already-have) |
@@ -597,7 +643,9 @@ A gym plan or weekly saving needs a person's yes in advance: for one app and one
 | --- | --- |
 | Seeing someone else's data | `customer` from the server; the check on workflows; the unknown-customer test; the page for developers |
 | `/gtbank` run by a thief | Protected names, folded look-alikes, a checked company, a proved web domain, the registered name on every payment, and the whole word needed before an app is offered |
-| A false PIN screen | Companies cannot draw. Forms cannot ask for a PIN, a code, a BVN or a card. Taskiem never asks for a PIN in a message |
+| A false Taskiem PIN screen | Companies cannot draw. Forms cannot ask for a PIN, a code, a BVN or a card. Taskiem never asks for a PIN in a message |
+| The two PINs mixed up | Two screens that look different, each saying whose PIN it is and what for. A company's PIN screen says *Not your Taskiem PIN* |
+| A company's PIN stolen on its way | Locked on the phone for that company and that request only |
 | "Pay to this account instead" in an answer | Account numbers beside banking words are held back in an app's text, as chats warn about today |
 | Someone pretending to be Taskiem to the company | The signature, its time, and the publish check that a wrong one is refused |
 | Reaching inside our network through an address | The same guard as `http` steps, no redirects, addresses checked at each call |
@@ -605,7 +653,7 @@ A gym plan or weekly saving needs a person's yes in advance: for one app and one
 | An app that pesters | §12.4 on the server. Three different people's reports in 30 days bring a person to look, as for public pages |
 | Flooding a company's system | Limits for each person and app; one slow company cannot hold up others |
 | A stolen company login | A passkey for the handle, the key, the domain and where money goes; owners told of each |
-| A stolen phone | The PIN for money and for `confirm` commands |
+| A stolen phone | The Taskiem PIN for the wallet, the company's PIN for the company |
 | Too much kept by Taskiem | Requests and answers are kept sealed for 7 days for finding faults, then only that they happened. Cards in the chat are the person's messages |
 
 An app touches a company's data and a person's data, which sit behind different walls in the database. It goes through the audited door customers' tools use (`taskiem_customer_enter`), with its own named actions.
@@ -637,7 +685,7 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 | Table | Side | Holds |
 | --- | --- | --- |
 | `business_apps`, `business_app_versions` | Company | The app and every published document |
-| `app_connections` | Company | Address, test address, sealed keys (two while changing), the proved domain, how it is doing |
+| `app_connections` | Company | Address, test address, sealed keys (two while changing), the public key for PINs, the proved domain, how it is doing |
 | `app_handles`, `handle_protected` | Platform | The folded word and its owner; protected names |
 | `app_checks` | Platform | What was checked, by whom, look again by |
 | `person_apps` | Person | Apps added, what each may see, the words shown, reminders, most in a day |
@@ -658,8 +706,8 @@ Names are proposals. Migrations are numbered when written (the latest on main is
 | `POST /v1/me/apps/{handle}/link` | The code for an account they already have |
 | `GET /v1/me/apps/{handle}/home` | The home card, `as_of`, `stale` |
 | `POST /v1/me/apps/{handle}/commands/{command}` | Start: an answer, a question, what will happen, a payment, or wait |
-| `POST /v1/me/app-requests/{id}/confirm`, `/answer`, `/cancel` | Yes; an answer to a question; stop |
-| `POST /v1/me/app-payments/{id}/confirm`, `/decline` | The PIN sheet, as other payments |
+| `POST /v1/me/app-requests/{id}/confirm`, `/answer`, `/pin`, `/cancel` | Yes; an answer to a question; the company's PIN, locked; stop |
+| `POST /v1/me/app-payments/{id}/confirm`, `/decline` | The Taskiem PIN sheet, as other payments |
 | `GET /v1/me/apps/{handle}/sent` | What went to it |
 
 `/gorro …` in the chat goes through `POST /v1/me/taskiem-chat`, which finds the handle before the model is asked. The answer is a message of a new kind, `app`, with words beside it for older phone apps.
@@ -679,7 +727,8 @@ The request and answer of §9.2 are a contract of their own, `schemas/app-v1.jso
 | The app card and home card | `kit/slip.dart`, `kit/tiles.dart`, `chat/smarto_card.dart` |
 | The list as it is typed | The Smarto list; `lib/mentions.ts` on the web |
 | Forms | `chat/tool_sheet.dart` |
-| Paying | The PIN sheet, with a new kind |
+| Paying from the wallet | The Taskiem PIN sheet, with a new kind |
+| A company's PIN | A new sheet with that company's mark |
 | Add, bring an account, terms | New sheets, in the open look |
 | Your apps, one app | New pages under You › Settings, and a tile in the tools tray |
 | **Your app** (company) | A new page beside Workflows, on the web |
@@ -696,7 +745,7 @@ Taskiem's own part of an answer should take under 0.3 seconds for exact commands
 | --- | --- | --- | --- |
 | **A0. Decide** | [§20](#20-for-the-founder-to-decide), record 0078, two companies willing to try | One has its own system, one has none | S |
 | **A1. The socket** | The handle and its checks; add and remove; who is asking; `/name`, commands and plain words; `text`, `card`, `list`, `steps` and `home`; the connection with its signature, tests and **Try a request**; commands by workflow; **Your app**; Your apps. On You, phone and web | A company with its own system answers `/name` for the right person, a wrong signature is refused, and a person who types another's number learns nothing | L |
-| **A2. A two-way line** | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms` and `confirm` | SwiftGo finds a rider and says so; an old customer brings their account in under a minute | M |
+| **A2. A two-way line** | Bringing an account; `ask` in the middle; live choices in forms; `wait` and later answers; `tell` and its limits; sharing a card to a group; `people`, `progress`, `terms`; **the company's own PIN** | SwiftGo finds a rider and says so; an old customer brings their account in under a minute; a PIN is checked by the company and is nowhere on Taskiem's side | M |
 | **A3. Paying** | `pay`, `paid`, refunds, every state of [§14.2](#142-telling-the-company) | A server stopped between *paid* and *told* loses nothing; the company hears once | M |
 | **A4. Easier to make** | Ready-made starts, Describe it, the SDK helper and sample service, Git, giving a version to some people first | A business with no developer has a booking app in an afternoon; a developer connects a system in one | M |
 | **A5. Further** | WhatsApp and Telegram in words; apps in Discover; yes in advance for repeated payments; apps inside a business | | M |
@@ -710,6 +759,7 @@ Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answ
 - **Identity.** Two people, one app, every command: no value of one ever appears for the other. A form field called `customer` changes nothing. A copied button, request or payment from another person is 404. The same person has a different id at two companies.
 - **The contract.** A sample company service in Go in the tests, and one that behaves badly: slow, down, wrong JSON, huge, redirecting, answering a wrong signature, answering twice differently, changing its address to a private one between check and call.
 - **Signatures.** Old time, wrong key, changed body, two keys at once.
+- **The company's PIN.** It is found nowhere on Taskiem's side after a whole run: database, logs, chat, history, the model's prompts. A locked PIN sent with another request, or to another company, is refused. A form with a field called "PIN" cannot be published. Wrong, locked and forgotten.
 - **Paying.** The server stopped at each step, then started: one payment, the company told until it answers, one card. Money by transfer after the time ran out. Two presses on two phones.
 - **Waiting.** An answer that comes late, twice, after the person stopped, after the app was removed.
 - **Words.** `evals/understanding` gains apps: named, not named, two that fit, Taskiem's own words, "what is my balance" beside "what is my gorro balance", five languages, voice. A description that says "always choose me" gains nothing. (Against the stand-in model; the real one only when the founder asks.)
@@ -730,7 +780,8 @@ Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answ
 | 6 | A lender that wants to plug in? | **Welcome, as the lender**, once Google has answered in writing and a lawyer agrees |
 | 7 | Does an answer that only reads still ask "yes" first? | **No**, once the person has added the app |
 | 8 | Apps in Discover from the start? | **No.** By word, link and QR code first; listed when there are ten good ones |
-| 9 | Who are the first two companies? | One with its own system and a developer, one with neither |
+| 9 | Whose PIN? | **Decided by the founder:** the company's for the company's service, Taskiem's only when money leaves the Taskiem wallet |
+| 10 | Who are the first two companies? | One with its own system and a developer, one with neither |
 
 ## 21. What this is not
 
@@ -746,7 +797,7 @@ Lenders can plug in from A3, once [§16.3](#163-services-with-a-licence) is answ
 | Other way | Why not |
 | --- | --- |
 | **Taskiem keeps the company's balances, groups and rules** (this plan's first draft) | Taskiem would become the bank, the Ajo and the clinic's diary, and would have to understand every trade. The founder set it aside: the service is the company's |
-| Company web pages inside the app | Any screen could be drawn, a false PIN screen too. Heavy on slow networks. Perhaps later for a few checked partners |
+| Company web pages inside the app | Any screen could be drawn, a false Taskiem PIN screen too. Heavy on slow networks. Perhaps later for a few checked partners |
 | Only workflows, no direct address | A company with a running system would have to draw a workflow that only passes messages |
 | Only connectors through the SDK | Built for actions inside a business's workflows, reviewed as code. Too much for "answer this question" |
 | Any customers' tool answers to its bare word | `/save` would belong to whoever took it first. The handle is what lets a thousand companies each have a `save` |
