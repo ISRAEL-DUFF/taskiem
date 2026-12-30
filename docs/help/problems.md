@@ -388,13 +388,7 @@ On 29 December 2026 the web and chat steps were tried in demo businesses, and th
 
 ## Found while writing the Paying pages
 
-On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. The worst were fixed the same day and are not in this list any more; the first row left needs the owner's decision. **Tried** says which.
-
-### Money or private words go to the wrong place, or are paid twice
-
-| Problem | Where | Tried |
-| --- | --- | --- |
-| The phone says **Transfer successful**, with a green tick and Status "Successful", as soon as a bank transfer is sent, while the bank may still fail it. The web says **Sending** for the same payment. (A note in the code says this was decided on 7 December 2026; it can make a payer tell someone they are paid when they are not.) | `mobile/lib/chat/pay_sheet.dart:1420`, `:1558` | Read only |
+On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. The worst were fixed the same day and are not in this list any more. The phone saying **Transfer successful** as soon as a transfer is sent, before the bank answers, stays: the founder decided it on 7 December 2026 and again on 30 December 2026. **Tried** says which.
 
 ### Someone who should be told is not
 
