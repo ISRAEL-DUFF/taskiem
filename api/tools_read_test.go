@@ -101,7 +101,7 @@ func TestReaderKnowsYourTools(t *testing.T) {
 
 	// A sentence the model takes to a tool that writes: its values shown,
 	// nothing started until yes.
-	if r := w.say(t, on, "spent 4,500 on diesel"); !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4500") || !strings.Contains(r, "diesel") {
+	if r := w.say(t, on, "spent 4,500 on diesel"); !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4,500") || !strings.Contains(r, "diesel") {
 		t.Fatalf("filled in: %q", r)
 	}
 	prompt := ai.PromptText(fake.Requests()[0])
@@ -140,7 +140,7 @@ func TestReaderKnowsYourTools(t *testing.T) {
 	if r := w.say(t, on, "bought fuel 3000 for the generator"); !strings.Contains(r, "1. Log fuel") || !strings.Contains(r, "2. Log generator fuel") {
 		t.Fatalf("pick: %q", r)
 	}
-	if r := w.say(t, on, "2"); !strings.Contains(r, "Start Log generator fuel") || !strings.Contains(r, "3000") {
+	if r := w.say(t, on, "2"); !strings.Contains(r, "Start Log generator fuel") || !strings.Contains(r, "3,000") {
 		t.Fatalf("picked: %q", r)
 	}
 	w.say(t, on, "cancel")
@@ -257,7 +257,7 @@ func TestReaderFillsOptionalInputs(t *testing.T) {
 	w.bind(t, owner, on)
 
 	r := w.say(t, on, "log 4500 diesel at Total")
-	if !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4500") || !strings.Contains(r, "Total") {
+	if !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4,500") || !strings.Contains(r, "Total") {
 		t.Fatalf("filled in: %q", r)
 	}
 	prompt := ai.PromptText(fake.Requests()[0])

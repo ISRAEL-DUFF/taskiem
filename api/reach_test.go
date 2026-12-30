@@ -312,6 +312,12 @@ func TestReachingPeopleOutside(t *testing.T) {
 	if len(sent) != 1 || !strings.Contains(sent[0].Text, "You'll get updates from Ada Stores here") {
 		t.Fatalf("Chidi links: %+v", sent)
 	}
+	// A number of a country no update goes to is told so, not "You'll get
+	// updates", and nothing is kept.
+	away, _ := url.Parse(w.page(t, path+"/whatsapp", nil).Header().Get("Location"))
+	if sent := w.whatsapp(t, "+447700900123", away.Query().Get("text")); len(sent) != 1 || !strings.Contains(sent[0].Text, "Ada Stores cannot send updates to this number here") {
+		t.Fatalf("a UK number: %+v", sent)
+	}
 	owner.must(201, "POST", "/v1/workflows/"+shift+"/runs", map[string]any{"input": map[string]any{"phone": "0803 999 8888"}})
 	w.env.Drain(t)
 	w.tick(t)

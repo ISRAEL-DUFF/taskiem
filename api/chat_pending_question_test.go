@@ -14,14 +14,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 )
 
-// After the model asks a question, Taskiem's own reading looks at the next
-// message first (chat_understand.go, wholeCommand): a whole command it
-// recognises runs as a new message, the question let go, and the model is
-// not asked; anything else (a word, a value, a command missing what it
-// needs) is the answer, sent to the model with the message it asked about.
-func TestChatPendingQuestionLetsCommandsThrough(t *testing.T) {
-	w := newBillsWorld(t, "Ada Foods")
-	// Stock keeps its items in the business's tables.
+// stockTables gives the world stock, kept in the business's tables.
+func stockTables(t *testing.T, w *billsWorld) {
+	t.Helper()
 	pg := xenibasetest.New(t)
 	pg.AddToken(xenibasetest.Token{Secret: tablesPlatformToken, Name: "platform", Scopes: []string{"read", "write", "admin"}, ExpiresAt: time.Now().Add(365 * 24 * time.Hour)})
 	if err := w.env.Registry.Register(xenibase.New(xenibase.Options{BaseURL: pg.URL})); err != nil {
@@ -30,6 +25,16 @@ func TestChatPendingQuestionLetsCommandsThrough(t *testing.T) {
 	w.srv.Tables = &datatables.Service{Pool: w.env.DB.App, Vault: w.env.Vault, Egress: w.env.Egress, Logger: w.srv.Logger,
 		Platform: datatables.Platform{URL: pg.URL, Token: tablesPlatformToken, Org: pg.OrgID}, ConnectorURL: pg.URL, PollInterval: time.Millisecond}
 	withStock(w.world)
+}
+
+// After the model asks a question, Taskiem's own reading looks at the next
+// message first (chat_understand.go, wholeCommand): a whole command it
+// recognises runs as a new message, the question let go, and the model is
+// not asked; anything else (a word, a value, a command missing what it
+// needs) is the answer, sent to the model with the message it asked about.
+func TestChatPendingQuestionLetsCommandsThrough(t *testing.T) {
+	w := newBillsWorld(t, "Ada Foods")
+	stockTables(t, w)
 	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test"}
 	const asked = "I need the thing for the survey people"
 	// The model asks about the first message; anything else it is given

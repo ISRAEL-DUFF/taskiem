@@ -27,6 +27,10 @@ describe("ordersToday", () => {
       { created_at: at(9, 20), status: "refund_due" as const },
     ];
     expect(ordersToday(orders, now)).toEqual({ count: 2, waiting: 2 });
+    // A refund waits only for who manages the shop.
+    const due = [...orders, { ...orders[0]!, status: "refund_due" as const }];
+    expect(ordersToday(due, now).waiting).toBe(3);
+    expect(ordersToday(due, now, false).waiting).toBe(1);
   });
 });
 

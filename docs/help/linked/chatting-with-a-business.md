@@ -80,7 +80,7 @@ The **Linked businesses** part must be on. An owner turns it on in **Settings**,
 1. Type `ask`, their name and your message, for example `ask Rivers what time should we come?`
 2. Taskiem answers "Sent to Rivers Foods Ltd. Their replies come here, and to Chat on the web."
 
-You can also write `... @Rivers` and your message. With Chat tools on, `@Rivers` and your message is enough. The first part of the name will do. If two linked businesses fit it, Taskiem asks you which. If you saved something under that name too, such as `@rivers`, Taskiem sends nothing and says so: use the business's full name. Words that ask Taskiem to pay, remind or save, such as `pay @rivers 5k`, are never sent to a business this way.
+You can also write `... @Rivers` and your message. With Chat tools on, `@Rivers` and your message is enough. Put the name first. If it comes later, or the words are about them, such as `what is @Rivers owed`, Taskiem asks who it is for before it sends anything. The first part of the name will do. If two linked businesses fit it, Taskiem asks you which. If you saved something under that name too, such as `@rivers`, Taskiem sends nothing and says so: use the business's full name. Words that ask Taskiem to pay, remind or save, such as `pay @rivers 5k`, are never sent to a business this way.
 
 **What happens next:** the message goes at once. The other business is told.
 
@@ -108,7 +108,7 @@ If Chat tools is on and you type `@` and choose another linked business in the m
 
 **In chat**
 
-Send the photo or file with `@` and their name as its caption, for example `@Rivers`. This needs Chat tools on. If it is off, write `... @Rivers` as the caption.
+Send the photo or file with `@` and their name as its caption, for example `@Rivers`. Put their name first: a caption such as `receipt from @Rivers` is sent to nobody, and Taskiem says so. This needs Chat tools on. If it is off, write `... @Rivers` as the caption.
 
 **What happens next:** the file shows in the chat for both of you. One file goes at a time. A photo can be up to 10 MB, a document up to 25 MB and a voice note up to 5 minutes.
 

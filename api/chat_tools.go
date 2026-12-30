@@ -181,11 +181,81 @@ func (s *Server) toolsDirect(ctx context.Context, c *chat) (bool, error) {
 	if body == "" {
 		return true, c.say(ctx, s, c.t("chat.direct.empty", "name", whatsapp.SafeText(to[0].Name)))
 	}
+	if !saidToThem(text, parts) {
+		return true, s.askSendTo(ctx, c, to, text)
+	}
 	return true, s.directSend(ctx, c, to, func(l links.Link) error {
 		_, err := s.sendLink(ctx, c.p, l.ID, body, links.SendOpts{})
 		return err
 	})
 }
+
+// sendGreeting is what may stand before a business's name in words said to
+// it: "Hi @Dangote, …", "Good morning @Dangote".
+var sendGreeting = regexp.MustCompile(`(?i)^\s*(?:(?:hi+|hello|hey|dear|good\s+(?:morning|afternoon|evening|day)|please|pls|abeg|thanks?|thank\s+you|sorry)[\s,.!]*)*$`)
+
+// aboutThem are words about a business rather than to it: what it owes, its
+// balance, "they".
+var aboutThem = regexp.MustCompile(`(?i)\b(?:ow(?:e|es|ed|ing)|debts?|balance|they|them|their)\b`)
+
+// saidToThem reports whether words naming linked businesses are plainly said
+// to them: they start with the name ("@Dangote how much is cement?") and do
+// not speak of them ("@Dangote owes how much?"). Any other may be a question
+// for Taskiem ("what is @Dangote owed"), and is asked about first.
+func saidToThem(text string, parts []mentionPart) bool {
+	return len(parts) > 0 && sendGreeting.MatchString(string([]rune(text)[:parts[0].At])) && !aboutThem.MatchString(text)
+}
+
+// chatSendTo is a message that names linked businesses, waiting for whether
+// it is for them.
+type chatSendTo struct {
+	Text string `json:"text"`
+}
+
+// askSendTo asks whether a message naming linked businesses is for them:
+// nothing is sent until Yes; No is Taskiem's to answer.
+func (s *Server) askSendTo(ctx context.Context, c *chat, to []links.Link, text string) error {
+	if err := s.saveSession(ctx, c, stateConfirming, chatData{SendTo: &chatSendTo{Text: text}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
+		return err
+	}
+	names := make([]string, len(to))
+	for i, l := range to {
+		names[i] = "*" + whatsapp.SafeText(l.Name) + "*"
+	}
+	return c.say(ctx, s, c.t("chat.direct.ask", "names", strings.Join(names, ", ")),
+		whatsapp.Button{ID: "yes", Title: c.t("button.send_them")}, whatsapp.Button{ID: "no", Title: c.t("button.not_them")})
+}
+
+// waSendToReply takes the answer: Yes sends it, No reads it as Taskiem's.
+// Anything else lets it go, unsent, and is read as a new message.
+func (s *Server) waSendToReply(ctx context.Context, c *chat, cmd string) error {
+	text := c.data.SendTo.Text
+	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+		return err
+	}
+	c.typedSeen = false
+	switch cmd {
+	case "yes", "y", "send", "confirm":
+		to, body, err := s.directTo(ctx, c, text, false)
+		if err != nil || to == nil {
+			return err
+		}
+		c.unread = true
+		return s.directSend(ctx, c, to, func(l links.Link) error {
+			_, err := s.sendLink(ctx, c.p, l.ID, body, links.SendOpts{})
+			return err
+		})
+	case "no", "n":
+		c.in.Text, c.in.Reply, c.in.Quoted, c.toTaskiem = text, "", "", true
+	}
+	return s.waCommand(ctx, c)
+}
+
+// errFileNotSaidTo is a file whose caption names a linked business without
+// being plainly said to it.
+type errFileNotSaidTo struct{ name string }
+
+func (e errFileNotSaidTo) Error() string { return "a file that names " + e.name }
 
 // toolsFileTo is whether a photo or a file's caption names linked
 // businesses, with chat tools on: then it goes to them (waDirectFile).
@@ -196,6 +266,13 @@ func (s *Server) toolsFileTo(ctx context.Context, c *chat, caption string) (bool
 	if kept, mine, err := s.keptFromLinks(ctx, c, caption); kept || mine != nil || err != nil {
 		return false, err
 	}
-	to, _, which, err := s.mentionedLinks(ctx, c, caption)
-	return len(to) > 0 || which != nil, err
+	to, parts, which, err := s.mentionedLinks(ctx, c, caption)
+	if err != nil {
+		return false, err
+	}
+	// "receipt from @Dangote": it may be for Taskiem, so it goes to no one.
+	if len(to) > 0 && !saidToThem(caption, parts) {
+		return false, errFileNotSaidTo{to[0].Name}
+	}
+	return len(to) > 0 || which != nil, nil
 }

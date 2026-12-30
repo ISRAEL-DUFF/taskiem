@@ -168,8 +168,15 @@ for (const [size, viewport] of [
     await sheet.getByRole("button", { name: /^Close/ }).click();
     await expect(sheet).toHaveCount(0);
 
-    // Overdue: the reminder goes, once, and the card leaves.
+    // Overdue: asked first, and Not now sends nothing; then the reminder
+    // goes, once, and the card leaves.
     await card("Invoice INV-0042 is overdue").getByRole("button", { name: /^Send reminder/ }).click();
+    const sure = page.getByRole("dialog", { name: "Send a reminder for INV-0042?" });
+    await sure.getByRole("button", { name: "Not now" }).click();
+    await expect(sure).toHaveCount(0);
+    expect(sent.some((x) => x.path === "/v1/invoices/i1/send")).toBe(false);
+    await card("Invoice INV-0042 is overdue").getByRole("button", { name: /^Send reminder/ }).click();
+    await sure.getByRole("button", { name: "Send reminder" }).click();
     await expect(card("Invoice INV-0042 is overdue")).toHaveCount(0);
     const reminder = sent.find((x) => x.path === "/v1/invoices/i1/send");
     expect(reminder?.key).toBeTruthy();

@@ -271,7 +271,7 @@ For the date on something you saved, such as when a van's insurance ends, see Re
 | --- | --- | --- | --- |
 | `sign in` | `signin`, `log in`, `login`, `web link`, `sign in link`, `web app` | Gives you a link to sign in on the web. It works once, for 10 minutes. Send it to nobody. | Signing in (`settings/signing-in`) |
 | `password` | `set password`, `set a password`, `change password`, `new password` | Gives you a link to choose your password. It works once, for an hour. Send it to nobody. | Forgotten password (`settings/forgotten-password`) |
-| `sign out everywhere` | `log out everywhere`, `sign out all`, `sign out of the web` | Signs you out of Taskiem in every place at once, this one too, with no question first | Signing in (`settings/signing-in`) |
+| `sign out everywhere` | `log out everywhere`, `sign out all`, `sign out of the web` | Signs you out of Taskiem on every computer and phone, this one too. It asks first | Signing in (`settings/signing-in`) |
 | `pin` | `set pin`, `set my pin`, `change pin`, `chat pin` | Tells you where to set your PIN. Never type the PIN itself here, and give it to nobody, Taskiem included. | Passkeys and codes (`settings/passkeys-and-codes`) |
 | `email` | `my email`, `add email`, `add my email` | Shows your email, or tells you how to add one | Your account (`settings/your-account`) |
 | `switch` and a business's name | `organisations` lists them | Works in another of your businesses | Switching business (`settings/switching`) |
@@ -290,7 +290,7 @@ Type the word in your chat with Taskiem.
 
 Send the word.
 
-**What happens next:** Taskiem answers at once. A link you got earlier stops showing its code when you open the chat again. Ask for a new one.
+**What happens next:** Taskiem answers at once. For `sign out everywhere` it asks "Shall I do it?" Press **Yes**, or **No** to stay signed in. A link you got earlier stops showing its code when you open the chat again. Ask for a new one.
 
 **To undo it:** after `sign out everywhere`, sign in again. On WhatsApp, Telegram and Slack your chat goes on as before. If you lost the phone they are on, also unlink them on the web: press your name at the foot of the menu, then **Unlink**. See Link your WhatsApp (`settings/link-whatsapp`).
 
@@ -312,7 +312,8 @@ No customer is told about any word on this page.
 | What you see | Why, and what to do |
 | --- | --- |
 | "Sorry, I did not understand that." | The spelling is different, or there are extra words. "help me", "commands", "menu please" and "good morning" are not known. Type `menu`. |
-| The same question again | Taskiem waits for an answer. Type `cancel`. |
+| The same question again | Taskiem did not find an answer in your words. Type `cancel`. |
+| "I left what I asked you before. Nothing was done for it." | You typed something new while a question waited. Type the first thing again if you still want it. |
 | "Nothing to cancel." | Nothing is going on. |
 | `yes` is not understood | No question waits, or it waited too long. Type what you want again. |
 | "You cannot see runs in" your business "(it takes run.read)" | Your role may not use `status`. |

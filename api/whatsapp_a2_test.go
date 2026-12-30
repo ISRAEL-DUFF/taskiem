@@ -167,7 +167,7 @@ func TestWhatsAppFlowInputs(t *testing.T) {
 	}
 	// The completed form arrives in the chat: the confirmation, masked.
 	got = w.send(t, on, whatsapptest.FlowCompleted(f.FlowToken))
-	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "account_number: ••••6789") || !strings.Contains(got[0].Text, "currency: NGN") {
+	if len(got) != 1 || len(got[0].Buttons) != 2 || !strings.Contains(got[0].Text, "Account number: ••••6789") || !strings.Contains(got[0].Text, "Currency: NGN") {
 		t.Fatalf("confirmation: %+v", got)
 	}
 	if runs := owner.must(200, "GET", "/v1/runs", nil)["runs"].([]any); len(runs) != 0 {

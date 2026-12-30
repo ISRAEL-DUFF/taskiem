@@ -693,7 +693,14 @@ func (s *Server) waSendApproval(ctx context.Context, tenant tenantRef, t approva
 		if levels > 1 {
 			shown = tr(l, "wa.approval.level", "env", env, "level", strconv.Itoa(t.level+1), "levels", strconv.Itoa(levels))
 		}
-		text := wa.Prefix(tenant.Name) + tr(l, "wa.approval.needed", "title", title, "where", shown)
+		needed := tr(l, "wa.approval.needed", "title", title, "where", shown)
+		// Real work is not said to be "prod", a word of ours.
+		if env == "prod" {
+			if needed = tr(l, "wa.approval.needed_live", "title", title); levels > 1 {
+				needed = tr(l, "wa.approval.needed", "title", title, "where", tr(l, "wa.approval.level_live", "level", strconv.Itoa(t.level+1), "levels", strconv.Itoa(levels)))
+			}
+		}
+		text := wa.Prefix(tenant.Name) + needed
 		if len(lines) > 0 {
 			text += "\n\n" + strings.Join(lines, "\n")
 		}

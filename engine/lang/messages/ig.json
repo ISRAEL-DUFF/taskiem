@@ -5552,6 +5552,38 @@
       "text": "Ọ dịghị ihe agbanwere.",
       "reviewed": false
     },
+    "button.not_them": {
+      "text": "Mba, ọ bụ nke gị",
+      "reviewed": false
+    },
+    "button.send_them": {
+      "text": "Zigara ha ya",
+      "reviewed": false
+    },
+    "chat.direct.ask": {
+      "text": "Ozi a ọ bụ nke {names}, ka ọ bụ nke m? Ezighị m ihe ọ bụla ma ugbu a.",
+      "reviewed": false
+    },
+    "chat.direct.file_ask": {
+      "text": "Ezighị m *{name}* ihe ọ bụla. Ọ bụrụ na ịchọrọ izigara ha ya, zipụ ya ọzọ, tinye aha ha na mbido, dịka *@{name} lee ndepụta ahụ*. Ọ bụrụ na ọ bụ nke m, tinye *@Taskiem*.",
+      "reviewed": false
+    },
+    "chat.signout.ask": {
+      "text": "Nke a ga-ewepụ gị na Taskiem na kọmputa na ekwentị niile, ị ga-abanyekwa ọzọ na nke ọ bụla. Mkparịta ụka gị na WhatsApp, Telegram ma ọ bụ Slack ga-aga n'ihu. Ka m mee ya?",
+      "reviewed": false
+    },
+    "wa.approval.level_live": {
+      "text": "ọkwa {level} n'ime {levels}",
+      "reviewed": false
+    },
+    "wa.approval.needed_live": {
+      "text": "Achọrọ nkwado: {title}",
+      "reviewed": false
+    },
+    "wa.waiting_left": {
+      "text": "Ahapụla m ihe m jụrụ gị na mbụ. Emeghị ihe ọ bụla maka ya.",
+      "reviewed": false
+    },
     "wa.shop.left_order": {
       "text": "Ahapụrụ ọda {ref} otú ọ dị.",
       "reviewed": false

@@ -368,7 +368,7 @@ func TestWhatsAppApprovals(t *testing.T) {
 	// Alice: interactive buttons with signed tokens; Bob: the template with
 	// the tokens as quick-reply payloads. Personal data masked.
 	am := w.graph.Last(t, an)
-	if am.Type != "interactive" || len(am.Buttons) != 2 || !strings.HasPrefix(am.Buttons[0].ID, "tk1.") || !strings.HasPrefix(am.Text, "[Acme] Approval needed: loan · ok") {
+	if strings.Contains(am.Text, "prod") || am.Type != "interactive" || len(am.Buttons) != 2 || !strings.HasPrefix(am.Buttons[0].ID, "tk1.") || !strings.HasPrefix(am.Text, "[Acme] Approval needed: loan · ok") {
 		t.Fatalf("alice's request: %+v", am)
 	}
 	bm := w.graph.Last(t, bn)
@@ -595,8 +595,8 @@ func TestWhatsAppTriggerAndStatus(t *testing.T) {
 		t.Fatalf("confirmation: %+v", confirm)
 	}
 	ct := confirm[0].Text
-	if !strings.Contains(ct, "Start Pay supplier (version 1) in prod with:") || !strings.Contains(ct, "amount: 5000") || !strings.Contains(ct, "account_number: ••••6789") ||
-		!strings.Contains(ct, "currency: NGN") || strings.Contains(ct, "0123456789") {
+	if !strings.Contains(ct, "Start Pay supplier (version 1) in prod with:") || !strings.Contains(ct, "Amount: 5,000") || !strings.Contains(ct, "Account number: ••••6789") ||
+		!strings.Contains(ct, "Currency: NGN") || strings.Contains(ct, "0123456789") {
 		t.Errorf("confirmation text: %q", ct)
 	}
 	// The account number waits sealed.

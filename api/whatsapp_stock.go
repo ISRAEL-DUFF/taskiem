@@ -361,8 +361,8 @@ func (s *Server) stockPick(ctx context.Context, c *chat, sh *chatShop, match []s
 // waStockPick takes the number of an item from the list offered.
 func (s *Server) waStockPick(ctx context.Context, c *chat, text string) error {
 	sh := c.data.Shop
-	n, err := strconv.Atoi(strings.TrimSpace(text))
-	if err != nil || n < 1 || n > len(sh.Pick) {
+	n := pickedOf(text, choiceNames(sh.Pick))
+	if n == 0 {
 		return c.say(ctx, s, c.t("wa.shop.pick_again", "list", numberedChoices(sh.Pick)))
 	}
 	chosen := sh.Pick[n-1]

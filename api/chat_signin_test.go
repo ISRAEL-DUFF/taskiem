@@ -149,13 +149,21 @@ func TestChatSignIn(t *testing.T) {
 	}
 	linked.must(200, "PUT", "/v1/me/chat-signin", map[string]any{"on": true})
 
-	// Sign out everywhere: every web session ends.
-	if r := w.say(t, ada, "sign out everywhere"); !strings.Contains(r, "2 session(s) ended") {
+	// Sign out everywhere: asked first, left at No; at Yes every web session
+	// ends.
+	if r := w.say(t, ada, "sign out everywhere"); !strings.Contains(r, "Shall I do it?") {
+		t.Fatalf("sign out everywhere, asked: %q", r)
+	}
+	w.say(t, ada, "no")
+	web.must(200, "GET", "/v1/me", nil)
+	w.say(t, ada, "sign out everywhere")
+	if r := w.say(t, ada, "yes"); !strings.Contains(r, "2 session(s) ended") {
 		t.Fatalf("sign out everywhere: %q", r)
 	}
 	web.must(401, "GET", "/v1/me", nil)
 	linked.must(401, "GET", "/v1/me", nil)
-	if r := w.say(t, ada, "sign out everywhere"); !strings.Contains(r, "not signed in on the web anywhere") {
+	w.say(t, ada, "sign out everywhere")
+	if r := w.say(t, ada, "yes"); !strings.Contains(r, "not signed in on the web anywhere") {
 		t.Fatalf("again: %q", r)
 	}
 }

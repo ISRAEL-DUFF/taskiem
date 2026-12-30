@@ -211,7 +211,7 @@ Taskiem answers only you, in this chat. Nothing you type here sends a message to
 | "Taskiem does not read photos here. Type what you want instead." | You sent a photo on the web. It was not sent. | Type the details. |
 | "Photos are not read here. Write it instead." | You sent a photo on the phone. It was not sent. | Type the details. |
 | "Tap Save to keep it as @bola, or Cancel." | Taskiem is still waiting for an earlier answer. | Press **Save** or **Cancel**, then type your new message. |
-| "Who is mum? Send their account number and bank" again and again | Taskiem is waiting for that answer and reads nothing else. | Type `cancel`, then start again. |
+| "Who is mum? Send their account number and bank" again and again | Taskiem is waiting for that answer, and did not see one or a new request in your words. | Type `@mum`, or their account number and bank. To leave it, type `cancel`. |
 | "Voice notes are not available here yet. Please type your message." | Voice notes are not on. | Type it. |
 | "Please type your answer: voice notes only start something new." | Taskiem was asking you something when you sent the voice note. | Type the answer, or type `cancel` first. |
 
@@ -239,7 +239,7 @@ Taskiem answers only you, in this chat. Nothing you type here sends a message to
 
 **I pressed the ✕ on the menu. Did I lose something?** No. Nothing was done. Type `menu` for a new one.
 
-**It keeps asking the same thing. How do I get out?** Type `cancel`.
+**It keeps asking the same thing. How do I get out?** Type `cancel`. Or type a new request, such as `balance`: Taskiem leaves the question and does that.
 
 ## Related
 

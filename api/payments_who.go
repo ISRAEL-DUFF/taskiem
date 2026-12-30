@@ -134,6 +134,8 @@ func (s *Server) waPayWhoReply(ctx context.Context, c *chat, text, cmd string) e
 			return err
 		}
 		return c.say(ctx, s, c.t("wa.pay.who_dropped"))
+	case s.asksAnew(ctx, c, text):
+		return s.letWaitingGo(ctx, c)
 	case strings.HasPrefix(strings.TrimSpace(text), "@"):
 		to = strings.Fields(strings.TrimSpace(text))[0]
 	case len(digitsOf(payRun.FindString(text))) >= 7:

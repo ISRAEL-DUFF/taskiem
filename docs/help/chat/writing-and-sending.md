@@ -150,7 +150,7 @@ You can send a PDF, Word, Excel, PowerPoint, OpenDocument, CSV or text file to a
 
 **In chat**
 
-On WhatsApp or Telegram, send the file with the business's name as its caption, for example `... @Rivers`. It goes to that business. A file with no business's name is read as a list for one of your tables, and it must be Excel or CSV.
+On WhatsApp or Telegram, send the file with the business's name first in its caption, for example `... @Rivers`. It goes to that business. A file with no business's name is read as a list for one of your tables, and it must be Excel or CSV.
 
 **What happens next:** the file shows in the chat with its name, its kind and its size.
 
@@ -217,7 +217,7 @@ Type the name yourself, such as `@Rivers`. There is no list.
 
 **What happens next:** the exact name goes into your message. In a group, `@` also lists the group's members. In a chat with a person, it lists only what you saved.
 
-Take care in your chat with Taskiem. With **Chat tools** on, a message that names a linked business is sent to that business. For example, `@Rivers Foods Ltd the rice is ready` goes to them, and Taskiem says "✓ Sent to Rivers Foods Ltd." Do not write their `@` name in a question meant only for Taskiem. In a linked business's chat, with **Chat tools** on, tagging another business sends that business the message too.
+Take care in your chat with Taskiem. With **Chat tools** on, a message that starts with a linked business's name is sent to that business. For example, `@Rivers Foods Ltd the rice is ready` goes to them, and Taskiem says "✓ Sent to Rivers Foods Ltd." If the name is further in, or the words are about them, such as `what is @Rivers Foods Ltd owed`, Taskiem sends nothing yet. It asks "Is this message for Rivers Foods Ltd, or for me?" Press **Send it to them** or **No, it's for you**. To be sure a question stays with Taskiem, add `@Taskiem`. In a linked business's chat, with **Chat tools** on, tagging another business sends that business the message too.
 
 **To undo it:** delete the tag before you send. A message that went to a business cannot be taken back.
 
@@ -399,7 +399,7 @@ What you send goes to the people in that chat, and they are told as that chat's 
 
 **What does "@" do?** It opens a list of businesses and saved things, and with Chat tools on, products, invoices and orders too. Choose one and its exact name goes into your message.
 
-**I tagged a supplier in Taskiem's chat. Did they see it?** With Chat tools on, yes. Look for "✓ Sent to" and their name. If it is not there, nothing went.
+**I tagged a supplier in Taskiem's chat. Did they see it?** If your message started with their name and Chat tools is on, yes. If not, Taskiem asks you first. Look for "✓ Sent to" and their name. If it is not there, nothing went.
 
 **Can they open the invoice I tagged?** In a linked business's chat you can tag only what is between the two of you, so it is already theirs to see.
 

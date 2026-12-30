@@ -28,6 +28,7 @@ import 'pickup_address.dart' show askPickupAddress;
 import 'chats.dart' show ChatsData;
 import 'stock_card.dart' show LowStockCard;
 import 'give_task.dart';
+import 'groups.dart' show askSure;
 import 'order_decide.dart' show askTradeOrderCard;
 import 'money_in_card.dart' show MatchAnswer, MayBeFor, nearestOptions;
 import 'left_page.dart' show openLeft;
@@ -713,6 +714,10 @@ class _AlertCard extends StatefulWidget {
   State<_AlertCard> createState() => _AlertCardState();
 }
 
+/// Are you sure, before a reminder for an invoice goes to its customer.
+Future<bool> askRemind(BuildContext context, String reference) =>
+    askSure(context, title: 'Send a reminder for $reference?', body: 'The customer gets what they owe and a way to pay.', ok: 'Send reminder', icon: 'b-send');
+
 class _AlertCardState extends State<_AlertCard> {
   bool _busy = false;
 
@@ -768,6 +773,10 @@ class _AlertCardState extends State<_AlertCard> {
     if (yes && mounted) await _run(() => _post('/v1/trade-orders/${Uri.encodeComponent(a.id ?? '')}/accept'));
   }
 
+  Future<void> _remind(Future<void> Function() send) async {
+    if (await askRemind(context, widget.a.reference ?? '') && mounted) await _run(send);
+  }
+
   /// The card's next step, by its kind and what the person may do.
   ({String words, String? short, VoidCallback go})? _step() {
     final a = widget.a;
@@ -783,11 +792,12 @@ class _AlertCardState extends State<_AlertCard> {
         return (words: can('table.edit') ? 'Record stock in' : 'Open stock', short: null, go: () => open?.call('stock', a));
       case 'overdue':
         if (!can('invoice.manage')) return null;
-        // Sent: the card is put off for a day, not shown again at once.
+        // Asked first: it reaches the customer. Sent: the card is put off for
+        // a day, not shown again at once.
         return (
           words: 'Send reminder',
           short: null,
-          go: () => _run(() async {
+          go: () => _remind(() async {
             await widget.auth.transport.send('POST', '/v1/invoices/$id/send', body: const {}, headers: {'Idempotency-Key': _remindKey});
             try {
               await _post('/v1/chat-alerts/later', {'key': a.key, 'hours': 24});

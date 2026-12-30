@@ -39,6 +39,7 @@ import { LowStockCard } from "./ChatStockCard";
 import { PickupAddressSheet } from "./PickupAddress";
 import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
+import { useConfirm } from "./ConfirmSheet";
 import { MayBeFor, type MatchAnswer } from "./ChatMoneyInCard";
 import {
   MONEY_MATCH_PATH,
@@ -378,6 +379,7 @@ function AlertCard({
   const { can } = useAuth();
   const nav = useNavigate();
   const act = useAction();
+  const { confirm, node } = useConfirm();
   const card = useRef<HTMLElement>(null);
   const look = ALERT_LOOK[a.kind];
   const from = () => card.current?.getBoundingClientRect() ?? new DOMRect();
@@ -411,8 +413,16 @@ function AlertCard({
         if (!can("invoice.manage")) return undefined;
         return {
           words: "Send reminder",
-          // Sent: the card is put off for a day, not shown again at once.
-          go: () =>
+          // Asked first: it reaches the customer. Sent: the card is put off
+          // for a day, not shown again at once.
+          go: async () => {
+            const sure = await confirm({
+              title: `Send a reminder for ${a.reference}?`,
+              body: "The customer gets what they owe and a way to pay.",
+              ok: "Send reminder",
+              cancel: "Not now",
+            });
+            if (!sure) return;
             void act
               .run(async () => {
                 await postOnce(
@@ -421,7 +431,8 @@ function AlertCard({
                 );
                 await post("/v1/chat-alerts/later", { key: a.key, hours: 24 });
               }, `Reminder sent for ${a.reference}`)
-              .then((ok) => ok && onDone()),
+              .then((ok) => ok && onDone());
+          },
         };
       case "new_order":
         // The order's lines first, then Accept there.
@@ -523,6 +534,7 @@ function AlertCard({
       data-testid="chat-alert"
       data-kind={a.kind}
     >
+      {node}
       <span className="tk-alert-top">
         <span className={`tk-alert-tile ${look.tone}`} aria-hidden="true">
           <Icon name={look.icon} />

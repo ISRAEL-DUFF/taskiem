@@ -23,6 +23,7 @@ import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'due_when.dart' show atClock;
 import 'bills_page.dart' show openBill;
+import 'alerts.dart' show askRemind;
 import 'cards.dart' show CardPill;
 import 'give_task.dart';
 import 'invoices_page.dart' show openInvoice;
@@ -220,6 +221,7 @@ class _Ref {
       if (context.mounted) await read();
       return;
     }
+    if (c.action == 'remind' && !await askRemind(context, c.name)) return;
     busy = true;
     changed();
     try {

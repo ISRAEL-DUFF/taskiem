@@ -295,6 +295,13 @@ func (s *Server) waShopReply(ctx context.Context, c *chat, text, cmd string) err
 			return s.waSizeAnswer(ctx, c, text)
 		}
 		if len(sh.Pick) > 0 {
+			// None of them.
+			if cmd == "no" || cmd == "n" {
+				if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
+					return err
+				}
+				return c.say(ctx, s, c.t("wa.cancelled"))
+			}
 			if strings.HasPrefix(sh.Action, "stock_") {
 				return s.waStockPick(ctx, c, text)
 			}
@@ -1123,6 +1130,15 @@ func shopSizesOfOne(items, match []storefront.Item) (string, int) {
 	return "", 0
 }
 
+// choiceNames are the names of a list to pick from.
+func choiceNames(pick []shopChoice) []string {
+	names := make([]string, len(pick))
+	for i, p := range pick {
+		names[i] = p.Name
+	}
+	return names
+}
+
 func numberedChoices(pick []shopChoice) string {
 	lines := make([]string, len(pick))
 	for i, p := range pick {
@@ -1209,8 +1225,8 @@ func (s *Server) waShopChange(ctx context.Context, c *chat, action, args string)
 // waShopPick takes the number of an item from the list offered.
 func (s *Server) waShopPick(ctx context.Context, c *chat, text string) error {
 	sh := c.data.Shop
-	n, err := strconv.Atoi(strings.TrimSpace(text))
-	if err != nil || n < 1 || n > len(sh.Pick) {
+	n := pickedOf(text, choiceNames(sh.Pick))
+	if n == 0 {
 		return c.say(ctx, s, c.t("wa.shop.pick_again", "list", numberedChoices(sh.Pick)))
 	}
 	chosen := sh.Pick[n-1]

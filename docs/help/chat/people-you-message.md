@@ -230,7 +230,7 @@ A rider gets other words when they join: "You're set up as a rider for Ada's Kit
 | "Page not found" when a person opens your link | You made a new link. Send them the new one. |
 | "This link has expired or was used already. Open the business's link again to get a new one." | Open the business's link again and tap the button again. The message works once, and for 7 days. |
 | "Please share your own number, with the Share my number button below." | Tap **Share my number** on Telegram. Do not send another person's contact. |
-| "Sorry, Ada's Kitchen cannot send updates to this number here." | The number is not one the business can use here. Ask them to reach you another way. |
+| "Sorry, Ada's Kitchen cannot send updates to this number here." | The number is not one the business can use here. This happens with numbers from some other countries, on WhatsApp and on Telegram. Nothing was saved. Ask them to reach you another way. |
 | "Too many links were asked for from this connection. Please wait a few minutes." | Wait a few minutes and tap the button again. |
 | "You are not getting updates from anyone here." | No business sends you updates in this chat. If a text is what troubles you, tell the business. |
 | They joined, but your message still came as a text | They used another number. Check that the number you have is the one they joined with. |

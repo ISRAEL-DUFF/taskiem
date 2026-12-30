@@ -3704,6 +3704,16 @@
       "reviewed": true,
       "context": "Where an approval is, with levels"
     },
+    "wa.approval.needed_live": {
+      "text": "Approval needed: {title}",
+      "reviewed": true,
+      "context": "An approval request for real work: which kind of work is not said"
+    },
+    "wa.approval.level_live": {
+      "text": "level {level} of {levels}",
+      "reviewed": true,
+      "context": "An approval with several levels, for real work"
+    },
     "wa.approval.needed": {
       "text": "Approval needed: {title} ({where})",
       "reviewed": true,
@@ -6439,6 +6449,11 @@
       "reviewed": true,
       "context": "No to a storefront change"
     },
+    "wa.waiting_left": {
+      "text": "I left what I asked you before. Nothing was done for it.",
+      "reviewed": true,
+      "context": "A new request came while a question waited: that one is let go, said before the new request's answer"
+    },
     "wa.shop.left_order": {
       "text": "Order {ref} is left as it was.",
       "reviewed": true,
@@ -7638,6 +7653,11 @@
       "text": "Signing in to Taskiem only with your passkey is now off: your password and chat sign you in again. Not you? Send *sign out everywhere*.",
       "reviewed": true,
       "context": "Told to the chat and email when a person turns off Only sign in with my passkey"
+    },
+    "chat.signout.ask": {
+      "text": "This signs you out of Taskiem on every computer and phone, and you will have to sign in again on each. Your chat on WhatsApp, Telegram or Slack goes on as before. Shall I do it?",
+      "reviewed": true,
+      "context": "\"sign out everywhere\", asked before it is done"
     },
     "chat.signout.done": {
       "text": "Signed out of the web everywhere: {count} session(s) ended. Your chat goes on as before.",
@@ -10773,6 +10793,26 @@
       "text": "@{name} is something you saved, and also the start of *{business}*. I sent nothing. To write to them, use their full name, like @{business}, or start with *...*",
       "reviewed": true,
       "context": "A message named, by \"@\", a saved thing whose name also starts a linked business's name; it was not sent to the business"
+    },
+    "chat.direct.ask": {
+      "text": "Is this message for {names}, or for me? I have sent nothing yet.",
+      "reviewed": true,
+      "context": "A message to Taskiem names a linked business by \"@\" but may be a question about it: asked before anything is sent; {names} is their names"
+    },
+    "chat.direct.file_ask": {
+      "text": "I sent nothing to *{name}*. To send it to them, send it again with their name first, like *@{name} here is the list*. If it is for me, add *@Taskiem*.",
+      "reviewed": true,
+      "context": "A photo or a file whose caption names a linked business further in: it goes to no one"
+    },
+    "button.send_them": {
+      "text": "Send it to them",
+      "reviewed": true,
+      "context": "A button, at most 20 characters: the message is for the business it names"
+    },
+    "button.not_them": {
+      "text": "No, it's for you",
+      "reviewed": true,
+      "context": "A button, at most 20 characters: the message is for Taskiem, not the business it names"
     },
     "chat.direct.sent": {
       "text": "✓ Sent to {names}.",

@@ -20,6 +20,12 @@ describe("typed requests", () => {
     expect(matchThing("palm oil", products)?.id).toBe("p3");
     expect(matchThing("rice", products)).toBeUndefined();
     expect(matchThing("beans", products)).toBeUndefined();
+    // Shorter names are no nearer: "rice" is not "Jollof rice".
+    const more = [...products, { id: "p4", name: "Jollof rice" }, { id: "p5", name: "Ofada rice, 5kg bag" }];
+    expect(matchThing("rice", more)).toBeUndefined();
+    expect(matchThing("rice 50kg", more)?.id).toBe("p1");
+    // One called just that is the one, whatever longer names have it.
+    expect(matchThing("rice", [...more, { id: "p6", name: "Rice" }])?.id).toBe("p6");
   });
   it("offers a price change", () => {
     expect(parseRequest("change the price of rice 50kg to 80k", products, [])).toEqual({
@@ -33,6 +39,7 @@ describe("typed requests", () => {
   });
   it("offers stock in", () => {
     expect(parseRequest("20 bags of rice 25kg came in", products, [])).toMatchObject({ tool: "stock", rowId: "p2", prefill: { count: 20 } });
+    expect(parseRequest("20 bags of rice came in", [...products, { id: "p4", name: "Jollof rice" }], [])).toBeNull();
     expect(parseRequest("received 6 palm oil", products, [])).toMatchObject({ tool: "stock", rowId: "p3", prefill: { count: 6 } });
   });
   it("offers a new service", () => {

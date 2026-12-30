@@ -659,10 +659,12 @@ void main() {
     final alert = ChatAlert.fromJson({'key': 'overdue:i1', 'kind': 'overdue', 'id': 'i1', 'title': 'INV-0001 is 5 days overdue', 'line': 'Emeka · ₦8,000', 'amount_kobo': 800000, 'at': '2026-12-12T10:00:00Z', 'reference': 'INV-0001'});
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Taskiem', children: [AlertCards(alerts: [alert], auth: api.auth(), now: _now)])));
     await settle(t);
-    await t.tap(find.text('Send reminder'));
-    await settle(t);
-    await t.tap(find.text('Send reminder'));
-    await settle(t);
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.text('Send reminder'));
+      await settle(t);
+      await t.tap(find.text('Send reminder').last); // are you sure
+      await settle(t);
+    }
     // /later is not answered here (404): the reminder went all the same.
     expect(find.text('Send reminder'), findsNothing);
     final keys = [for (final r in api.sent('POST', '/v1/invoices/i1/send')) r.headers['Idempotency-Key']];

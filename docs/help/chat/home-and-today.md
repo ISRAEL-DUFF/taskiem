@@ -54,7 +54,7 @@ Everyone on the team has it, but each person sees only the parts their role may 
 | Part | Who sees it |
 | --- | --- |
 | The money card, and money to match | Owner, admin, shift manager, cashier, operator, auditor, viewer. **Money and invoices** must be on. |
-| Orders today, and orders waiting | Owner and admin. **Orders** must be on. |
+| Orders today, and orders waiting | Owner, admin, shift manager and cashier. **Orders** must be on. Only an owner and an admin see refunds that wait. |
 | Jobs this week, Activity | Everyone except a cashier |
 | Workflows that run for you | Everyone except a cashier and a shift manager |
 | Payments and other requests to approve | An approver, and an owner or an admin, for the requests they may decide |
@@ -64,7 +64,7 @@ Everyone on the team has it, but each person sees only the parts their role may 
 
 If **Money and invoices** is off, an owner or an admin still sees **Money in today**, counted from shop orders paid today only.
 
-A shift manager and a cashier do not see waiting orders here, though they may work on them. They open **Orders**, or type `orders` in chat. On the web they also see the heading **Running for you** with nothing under it.
+On the web, a shift manager and a cashier also see the heading **Running for you** with nothing under it.
 
 Two roles never see Home. A person with only the **Gate** role sees only the gate page, and a person with only the **Sales person** role sees only their orders on the desk.
 
@@ -274,9 +274,10 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 
 | What you see | Why, and what to do |
 | --- | --- |
-| "Nothing needs you right now." | Nothing is waiting for your role. A shift manager and a cashier should also look in **Orders**. |
+| "Nothing needs you right now." | Nothing is waiting for your role. While Taskiem is still looking, or if something could not be read, it does not say this. |
+| An error under **Needs you** | A part could not be read, such as the orders. Something may still wait for you. Open **Orders** or **Approvals**, or open Home again. |
 | No money card | Your role does not see money, or **Money and invoices** is off. With it off, only an owner and an admin have the card. Ask an owner. |
-| No orders | Only an owner and an admin see orders here. Open **Orders**. |
+| No orders | **Orders** is off, or your role does not work on orders. |
 | "No connection. Showing what was kept on this phone." | Your phone has no network. You see the last figures the phone kept. They change when the network is back. |
 | "Updating…" over the tabs | The app is bringing the figures up to date. Wait. |
 | "You are offline. Try again when you are back." | You tapped something under **What would you like to do?** with no network. Nothing was done. |
@@ -305,7 +306,7 @@ Home and Today send nothing to anybody. When you approve or answer something fro
 
 **Does "Money in today" take away what I spent?** No. **Money out** is beside it on the web. On the phone, tap the amount to see both.
 
-**I be cashier. Why I no see orders for Home?** Orders show there for an owner and an admin only. Open **Orders** in the menu, or tap the **Orders** tab.
+**I be cashier. Why I no see orders for Home?** New orders dey show there for cashier and shift manager too, if **Orders** is on for your business. If you no see any, no order dey wait. To see all of them, open **Orders**.
 
 **Can my cashier see all the money that came in?** Yes, a cashier sees the whole business's money in today. An owner can give the person a role that does not see money.
 

@@ -120,7 +120,7 @@ func TestNumbersAndMasking(t *testing.T) {
 			t.Errorf("summary leaks %q:\n%s", leak, out)
 		}
 	}
-	for _, want := range []string{"amount_kobo: 240000000", "account_number: ••••6789", "sealed: ••••3210", "recipient_name: A•••", "api_token: [hidden]", "bvn: [bvn]"} {
+	for _, want := range []string{"Amount: ₦2,400,000", "Account number: ••••6789", "Sealed: ••••3210", "Recipient name: A•••", "Api token: [hidden]", "Bvn: [bvn]"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("summary lacks %q:\n%s", want, out)
 		}
@@ -311,5 +311,19 @@ func TestTokenOneSpelling(t *testing.T) {
 	}
 	if _, _, err := ParseToken(tok); err != nil {
 		t.Fatalf("the token itself: %v", err)
+	}
+}
+
+// A payment to approve is read in words: the amount first and as naira, the
+// bank by its name, no field names.
+func TestSummaryLinesInWords(t *testing.T) {
+	got := SummaryLines(map[string]any{"amount_kobo": 4.5e7, "account_name": "Bayo Rice Mills", "account_number": "0123456789",
+		"bank_code": "058", "bank_name": "GTBank", "urgent": true, "bags": 1500000.0, "fee_kobo": 5050.0}, nil, 10)
+	want := []string{"Amount: ₦450,000", "Fee: ₦50.50", "Account name: B•••", "Account number: ••••6789", "Bags: 1500000", "Bank name: GTBank", "Urgent: yes"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q\nwant %q", got, want)
+	}
+	if got := SummaryLines(map[string]any{"bank_code": "058"}, nil, 10); len(got) != 1 || got[0] != "Bank code: 058" {
+		t.Fatalf("a bank with no name: %q", got)
 	}
 }

@@ -241,7 +241,18 @@ void main() {
     final remind = find.bySemanticsLabel('Send reminder: Invoice INV-0002 is overdue');
     await t.ensureVisible(remind);
     await t.pump();
+    // Asked first: Not now sends nothing.
     await t.tap(remind);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Not now').last);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    expect(posts['/v1/invoices/a3da21d9-9d94-4443-bade-0a95d57bf3f4/send'], isNull);
+    await t.tap(remind);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    await t.tap(find.text('Send reminder').last);
     await settle(t);
     expect(posts['/v1/invoices/a3da21d9-9d94-4443-bade-0a95d57bf3f4/send'], hasLength(1));
     expect(posts['/v1/chat-alerts/later']!.last, {'key': 'overdue:a3da21d9-9d94-4443-bade-0a95d57bf3f4', 'hours': 24});

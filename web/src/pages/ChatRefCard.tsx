@@ -23,6 +23,7 @@ import {
 } from "../lib/refs";
 import { customerKey } from "../lib/customerchat";
 import { GiveThis } from "./Tasks";
+import { useConfirm } from "./ConfirmSheet";
 
 type OpenTool = (k: ToolKey, from?: DOMRect, start?: { rowId?: string }) => void;
 
@@ -58,6 +59,7 @@ export function RefCard({
   const [tick, setTick] = useState(0);
   const key = useRef(`card-${Math.random().toString(36).slice(2)}`);
   const navigate = useNavigate();
+  const { confirm, node } = useConfirm();
   useEffect(() => {
     let live = true;
     get<ChatCard>(url).then(
@@ -89,6 +91,11 @@ export function RefCard({
   const act = async (from: DOMRect) => {
     if (c.action === "pay") return open(from);
     if (c.action === "message") return navigate(`/chat?with=${customerKey(c.id)}`);
+    if (
+      c.action === "remind" &&
+      !(await confirm({ title: `Send a reminder for ${c.name}?`, body: "The customer gets what they owe and a way to pay.", ok: "Send reminder", cancel: "Not now" }))
+    )
+      return;
     setBusy(true);
     try {
       await postOnce(`/v1/invoices/${encodeURIComponent(c.id)}/send`, `${key.current}:${tick}`, {});
@@ -131,6 +138,7 @@ export function RefCard({
     );
   return (
     <article className={`tk-ref tk-ref-${c.kind}`} aria-label={label} data-testid="ref-card">
+      {node}
       <button type="button" className="tk-ref-top" aria-expanded={true} onClick={() => setExpanded(false)}>
         <span className={`tk-ref-tile ${c.kind}`} aria-hidden="true">
           <Icon name={ICON[c.kind]} />

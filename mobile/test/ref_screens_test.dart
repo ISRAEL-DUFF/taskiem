@@ -201,7 +201,13 @@ void main() {
     final remind = find.bySemanticsLabel('Send a reminder Invoice INV-0001');
     await t.ensureVisible(remind);
     await t.pumpAndSettle();
+    // Asked first: it goes only at Send reminder.
     await t.tap(remind);
+    await settle(t);
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Send a reminder for INV-0001?'), findsOneWidget);
+    expect(asked.where((a) => a.$1 == 'POST' && a.$2 == '/v1/invoices/inv-1/send'), isEmpty);
+    await t.tap(find.text('Send reminder'));
     await settle(t);
     final sent = asked.where((a) => a.$1 == 'POST' && a.$2 == '/v1/invoices/inv-1/send').toList();
     expect(sent, hasLength(1));

@@ -422,6 +422,9 @@ type chatData struct {
 	// Direct is when a lone "..." was sent: the next message goes to the
 	// linked businesses it mentions (chat_direct.go).
 	Direct *time.Time `json:"direct,omitempty"`
+	// SendTo is a message naming linked businesses, waiting for whether it
+	// is for them (chat_tools.go).
+	SendTo *chatSendTo `json:"send_to,omitempty"`
 	// SavedPick is a command waiting for which of two saved things of one
 	// name (saved_pick.go).
 	SavedPick *chatSavedPick `json:"saved_pick,omitempty"`
@@ -708,6 +711,10 @@ func (s *Server) converse(ctx context.Context, c *chat, user uuid.UUID) error {
 		// With chat tools, a caption naming linked businesses is for them.
 		if !marked {
 			if to, err := s.toolsFileTo(ctx, c, in.Text); err != nil || to {
+				var unsaid errFileNotSaidTo
+				if errors.As(err, &unsaid) {
+					return c.say(ctx, s, c.t("chat.direct.file_ask", "name", whatsapp.SafeText(unsaid.name)))
+				}
 				if err != nil {
 					return err
 				}
@@ -1323,6 +1330,11 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if strings.HasPrefix(text, orderPrefix) {
 		return s.waOrderPress(ctx, c, text)
 	}
+	// A new request while a question waits: the question is let go, never
+	// answered by it (chat_let_go.go).
+	if s.letsWaitingGo(ctx, c, text, cmd, text != typed) {
+		return s.letWaitingGo(ctx, c)
+	}
 	if c.data.Understand != nil && c.state != stateIdle {
 		return s.waUnderstandReply(ctx, c, text, cmd)
 	}
@@ -1338,6 +1350,9 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	}
 	if c.data.Shop != nil && c.state != stateIdle {
 		return s.waShopReply(ctx, c, text, cmd)
+	}
+	if c.data.SendTo != nil && c.state != stateIdle {
+		return s.waSendToReply(ctx, c, cmd)
 	}
 	if c.data.Invoice != nil && c.state != stateIdle {
 		return s.waInvoiceReply(ctx, c, text, cmd)

@@ -125,7 +125,7 @@ func TestLocationSealedInHistoryAndMasked(t *testing.T) {
 		return nil
 	})
 	joined := strings.Join(lines, "\n")
-	if !strings.Contains(joined, "where.lat: ≈6.452") || !strings.Contains(joined, "where.lng: ≈3.396") || strings.Contains(joined, "6.452131") {
+	if !strings.Contains(joined, "Where lat: ≈6.452") || !strings.Contains(joined, "Where lng: ≈3.396") || strings.Contains(joined, "6.452131") {
 		t.Fatalf("masked: %s", joined)
 	}
 

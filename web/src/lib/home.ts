@@ -1,7 +1,7 @@
 // Home (pages/Home.tsx) and the workflows list: what a business's day
 // looks like, in plain words.
 import type { Trigger } from "@sdk/wd";
-import { waitsForOwner, type Order } from "./orders";
+import { refundWaits, waitsForOwner, type Order } from "./orders";
 import { scheduleOf, scheduleWords } from "./plaincanvas";
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -20,10 +20,14 @@ export function moneyToday(orders: (Pick<Order, "paid_at" | "total_kobo" | "stat
 }
 
 /** Orders that came in today, and how many of them wait for the owner. */
-export function ordersToday(orders: Pick<Order, "created_at" | "status" | "trade_pay">[], now = new Date()): { count: number; waiting: number } {
+export function ordersToday(orders: Pick<Order, "created_at" | "status" | "trade_pay">[], now = new Date(), manages = true): { count: number; waiting: number } {
   const today = orders.filter((o) => sameDay(new Date(o.created_at), now));
-  return { count: today.length, waiting: orders.filter(waitsForOwner).length };
+  return { count: today.length, waiting: orders.filter((o) => waitsForMe(o, manages)).length };
 }
+
+/** An order waiting for this person: one to answer, for anyone who takes
+ * orders; a refund only for who manages the shop, as only they send it. */
+export const waitsForMe = (o: Pick<Order, "status" | "trade_pay">, manages: boolean): boolean => waitsForOwner(o) && (manages || !refundWaits(o));
 
 const service = (ref: unknown) => {
   const id = typeof ref === "string" ? ref.split("@")[0] ?? "" : "";

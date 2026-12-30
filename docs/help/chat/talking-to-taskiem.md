@@ -101,7 +101,7 @@ Send Taskiem the same words on WhatsApp, Telegram or Slack.
 - Write money as `45,000`, `45000`, `45k`, `1.5k`, `₦7,000` or `N7,000`.
 - Spell the names of your goods as you saved them. If you type `sold 2 jolof rice 7000 cash`, Taskiem says "Not in your products yet: jolof rice. The money is recorded; no stock is counted for it." Cancel, and type it again.
 - Say one thing in each message.
-- Do not put a linked business's `@` name in a message meant for Taskiem. With **Chat tools** on, that message can be sent to them.
+- Do not start a message meant for Taskiem with a linked business's `@` name. With **Chat tools** on, that message is sent to them. If their name comes later in the message, Taskiem asks who it is for.
 
 If Taskiem's AI reading is on for your business, it also understands words that are not in the list below. It then shows what it understood, "I think you mean", and asks "Shall I do it?" It looks back at the last 15 minutes of your chat, at most 10 messages, so `they paid 17,000` can follow the customer's name. It may not be on yet for every business.
 
@@ -175,9 +175,9 @@ On WhatsApp, Telegram and Slack, tap the button or send `yes`, `no` or `cancel`.
 
 Most questions wait 30 minutes for you. A task or a reminder waits 15. After that, a `yes` does nothing.
 
-Answer one question before you type something new. While Taskiem waits, it often takes your next message as the answer. To leave the question, send `cancel`.
+If you type something new while Taskiem waits, such as `balance` or another sale, Taskiem leaves the question and does the new thing. It says "I left what I asked you before. Nothing was done for it." Some questions keep waiting: a menu's form, a workflow's questions, setting up a shop and counting the shelf. To leave any question, send `cancel`.
 
-A few words act at once, with no question, such as `in` and `out` for your shift and `sign out everywhere`. Words that work (`chat/words-that-work`) says which.
+A few words act at once, with no question, such as `in` and `out` for your shift. Words that work (`chat/words-that-work`) says which.
 
 **To undo it:** before you answer, send `cancel`. After **Yes**, open the thing Taskiem made and undo it there. On a card for money spent, `cancel` answers "Nothing to cancel." Send `no`, or leave the card: nothing is recorded until you save it.
 
@@ -188,7 +188,7 @@ If two things or two people have nearly the same name, Taskiem shows a list with
 **On the web**
 
 1. Read the list.
-2. Type the number, such as `1`, and send it. Do not type the name: for goods in stock, only the number works.
+2. Type the number, such as `1`, and send it. For goods, you can type the full name on the list instead.
 3. Read what Taskiem says next, and press **Yes**.
 
 **On the phone**
@@ -202,7 +202,7 @@ Send the number. On WhatsApp and Telegram, some lists have buttons you can tap i
 
 **What happens next:** Taskiem goes on with the one you chose. For a person, the list ends with "Someone new". Choose it when none of them is the right person, and Taskiem asks for their phone number.
 
-Until you send a number, other messages only bring the list again.
+If it is none of them, send `no` or `cancel`. If you type a new request instead, Taskiem leaves the list.
 
 **To undo it:** send `cancel`. Nothing is saved.
 
@@ -353,7 +353,8 @@ Your customer is not told that you typed something. They hear from the business 
 | What you see | Why, and what to do |
 | --- | --- |
 | "Sorry, I did not understand that." | Taskiem does not know those words. Pick a topic under it, or type it another way. |
-| The same question comes again and again | Taskiem waits for that answer. Send `cancel`, then type what you want. |
+| The same question comes again and again | Taskiem did not find an answer in your words. Send `cancel`, then type what you want. |
+| "I left what I asked you before. Nothing was done for it." | You typed something new while a question waited. If you still want the first thing, type it again. |
 | "That button was for something earlier, so nothing was done." | You pressed an old button while another question waits. Send `yes` for the one waiting now, or `cancel`. |
 | "That button was for something earlier. Nothing is waiting for an answer now." | It was answered, cancelled, or left for more than 30 minutes. Type it again. |
 | "Nothing to cancel." | No question is waiting. |
@@ -395,7 +396,7 @@ Your customer is not told that you typed something. They hear from the business 
 
 **Taskiem asked me something and I closed the app. Is it saved?** No. Nothing is saved without your **Yes**. Open the chat and answer within 30 minutes, or type it again.
 
-**Why did my new message only bring the old question?** Taskiem still waits for that answer. Send `cancel` first.
+**Why did my new message only bring the old question?** Taskiem still waits for that answer, and did not see a new request in your words. Send `cancel` first.
 
 ## Related
 

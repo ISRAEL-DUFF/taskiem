@@ -1,6 +1,7 @@
 package api_test
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -209,6 +210,63 @@ func TestChatToolsRouting(t *testing.T) {
 
 // A photo captioned with a linked business goes to it, with chat tools on,
 // no marker needed; with "@Taskiem" it is Taskiem's.
+// A question about a linked business is not sent to it: a message naming it
+// that is not plainly said to it is asked about first.
+func TestChatToolsAsksBeforeSending(t *testing.T) {
+	w := shopWorld(t)
+	withStock(w.world)
+	withPurchases(w.world)
+	withLinkedOrders(w.world)
+	dangote, buyer, _, _ := linkedPair(t, w.waWorld)
+	const buyerOn, other = "+2348010000727", "+2348010000728"
+	w.bind(t, buyer, buyerOn)
+	w.bind(t, addMember(t, w.world, buyer, "adm", "admin"), other)
+	w.say(t, buyerOn, "links")
+	w.say(t, other, "links")
+	buyer.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
+	theirs := dangote.must(200, "GET", "/v1/link-chats", nil)["conversations"].([]any)[0].(map[string]any)["link"].(string)
+	got := func() (out []string) {
+		w.srv.WaitBackground()
+		for _, m := range dangote.must(200, "GET", "/v1/link-chats/"+theirs+"/messages", nil)["messages"].([]any) {
+			if m := m.(map[string]any); m["kind"] != "card" {
+				out = append(out, m["body"].(string))
+			}
+		}
+		return out
+	}
+	had := len(got())
+	from := buyerOn
+	notSent := func(text string) string {
+		t.Helper()
+		r := w.say(t, from, text)
+		if strings.Contains(r, "Sent to") || len(got()) != had {
+			t.Fatalf("%q went to a business: %q", text, r)
+		}
+		return r
+	}
+	for _, text := range []string{"what is @Dangote Stores owed", "what does @Dangote Stores sell", "@Dangote Stores did they pay us"} {
+		if r := notSent(text); !strings.Contains(r, "Is this message for *Dangote Stores*, or for me?") {
+			t.Fatalf("%q: %q", text, r)
+		}
+		if r := notSent("no"); strings.Contains(r, "Is this message for") {
+			t.Fatalf("%q, then no: %q", text, r)
+		}
+		w.say(t, from, "cancel")
+	}
+	from = other
+	notSent("tell @Dangote Stores we are coming")
+	if r := notSent("links"); !strings.Contains(r, "Dangote Stores") {
+		t.Fatalf("a command while it was asked: %q", r)
+	}
+	notSent("tell @Dangote Stores we are coming")
+	if r := w.say(t, from, "yes"); !strings.Contains(r, "✓ Sent to *Dangote Stores*") {
+		t.Fatalf("yes: %q", r)
+	}
+	if all := got(); len(all) != had+1 || !slices.Contains(all, "tell Dangote Stores we are coming") {
+		t.Fatalf("sent at yes: %q", all)
+	}
+}
+
 func TestChatToolsFiles(t *testing.T) {
 	w := newWAWorld(t)
 	store := newProjectStorage(t)
@@ -234,6 +292,9 @@ func TestChatToolsFiles(t *testing.T) {
 	}
 	if r := reply(whatsapptest.Image("img-1", "image/jpeg", "@Taskiem @Dangote the torn bags")); strings.Contains(r, "Sent to") {
 		t.Fatalf("a photo for Taskiem: %q", r)
+	}
+	if r := reply(whatsapptest.Image("img-1", "image/jpeg", "receipt from @Dangote")); strings.Contains(r, "✓") || !strings.Contains(r, "I sent nothing to *Dangote Stores*") {
+		t.Fatalf("a photo that only speaks of a business: %q", r)
 	}
 	if r := reply(whatsapptest.Image("img-1", "image/jpeg", "new bags")); strings.Contains(r, "Sent to") {
 		t.Fatalf("a photo naming no one: %q", r)

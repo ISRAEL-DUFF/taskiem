@@ -95,7 +95,7 @@ These come into the chat like messages. They stay there after you deal with them
 
 ### Deal with a card
 
-Some buttons act at once, with no question first. **Send reminder** sends the customer a message as soon as you press it.
+Some buttons act at once, with no question first. **Send reminder** asks first, as it sends the customer a message: press **Send reminder** again to send it, or **Not now**.
 
 **On the web**
 

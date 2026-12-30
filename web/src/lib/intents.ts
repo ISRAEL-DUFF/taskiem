@@ -45,19 +45,18 @@ const words = (s: string) =>
     .split(/\s+/)
     .filter(Boolean);
 
-/** The thing a few words name: every word of them found in its name, the
- * one with the fewest other words first; none when two fit as well. */
+/** The thing a few words name: the one called just that, else the only one
+ * whose name has every word of them. None when several do ("rice" beside
+ * "Jollof rice" and "Rice 25kg"): which one is the person's to say. */
 export function matchThing<T extends Named>(said: string, things: T[]): T | undefined {
   const want = words(said).filter((w) => !["the", "of", "a", "an", "my", "our"].includes(w));
   if (want.length === 0) return undefined;
   const fits = things
     .map((t) => ({ t, have: words(t.name) }))
-    .filter(({ have }) => want.every((w) => have.some((h) => h.startsWith(w) || (w.length > 3 && h.startsWith(w.replace(/s$/, ""))))))
-    .sort((a, b) => a.have.length - b.have.length);
-  const [first, second] = fits;
-  if (!first) return undefined;
-  if (second && second.have.length === first.have.length) return undefined;
-  return first.t;
+    .filter(({ have }) => want.every((w) => have.some((h) => h.startsWith(w) || (w.length > 3 && h.startsWith(w.replace(/s$/, ""))))));
+  const called = fits.filter(({ have }) => have.length === want.length && want.every((w) => have.includes(w)));
+  const only = called.length > 0 ? called : fits;
+  return only.length === 1 ? only[0]?.t : undefined;
 }
 
 const UNITS = "(?:bags?|cartons?|pieces?|pcs|packs?|crates?|kegs?|bottles?|tins?|boxes|box|units?|kg|tubers?|sacks?)";

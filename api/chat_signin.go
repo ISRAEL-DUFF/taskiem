@@ -674,7 +674,14 @@ func emailDomain(email string) string {
 
 // waSignOutEverywhere answers "sign out everywhere": every web session of
 // the person's ends, in every business; chat is not a session and goes on.
+// Asked first: it cannot be undone, and the person signs in again on each.
 func (s *Server) waSignOutEverywhere(ctx context.Context, c *chat) error {
+	if !c.understood && !c.tapped {
+		if err := s.saveSession(ctx, c, stateConfirming, chatData{Understand: &chatUnderstand{Command: "sign out everywhere"}, Nonce: uuid.NewString()}, waPendingTTL); err != nil {
+			return err
+		}
+		return c.say(ctx, s, c.t("chat.signout.ask"), understoodButtons(c)...)
+	}
 	tenants, err := s.userTenants(ctx, c.p.UserID)
 	if err != nil {
 		return err

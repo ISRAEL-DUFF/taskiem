@@ -5723,6 +5723,39 @@
       "text": "Nothing change.",
       "reviewed": false
     },
+    "button.not_them": {
+      "text": "No, na for you",
+      "reviewed": false
+    },
+    "button.send_them": {
+      "text": "Send am to dem",
+      "reviewed": false
+    },
+    "chat.direct.ask": {
+      "text": "This message na for {names}, abi na for me? I never send anything.",
+      "reviewed": false
+    },
+    "chat.direct.file_ask": {
+      "text": "I no send anything to *{name}*. If na dem you wan send am to, send am again and put dem name first, like *@{name} see the list*. If na for me, add *@Taskiem*.",
+      "reviewed": false
+    },
+    "chat.signout.ask": {
+      "text": "This one go sign you out of Taskiem for every computer and phone, and you go need sign in again for each one. Your chat for WhatsApp, Telegram or Slack go continue. Make I do am?",
+      "reviewed": false
+    },
+    "wa.approval.level_live": {
+      "text": "level {level} of {levels}",
+      "reviewed": false,
+      "same": true
+    },
+    "wa.approval.needed_live": {
+      "text": "Approval dey needed: {title}",
+      "reviewed": false
+    },
+    "wa.waiting_left": {
+      "text": "I don leave wetin I ask you before. I no do anything for am.",
+      "reviewed": false
+    },
     "wa.shop.left_order": {
       "text": "Order {ref} dey as e dey before.",
       "reviewed": false

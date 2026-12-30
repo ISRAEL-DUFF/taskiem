@@ -222,7 +222,7 @@ Looking at stock sends nothing to anyone, and customers never see the Stock page
 | "You do not have access to this. An owner can give it to you, under Team." | Your role can see stock but not change it. | Ask an owner to change your role. |
 | "Give your items a reorder level, and they show here when they run low." | No item has a low number yet. | Change each item and fill in **Reorder at** on the web, or **Low at** on the phone. |
 | "Nothing in your catalogue is called garri." | No item has that name. If the item is sold under another name, chat knows only the name it is sold as. | Type the name it is sold as, or look on the Stock page. |
-| "More than one matches. Which one?" | Several items have that word in their name. | Reply with the number beside the one you mean. |
+| "More than one matches. Which one?" | Several items have that word in their name. | Reply with the number beside the one you mean, or its full name. |
 | "What you count did not load" on the phone | The list could not be read. The reason is under it. | Pull the page down to try again. |
 | "You're offline. This shows when you're back online." on the phone | There is no network. | Get back online and pull the page down. |
 | "a business keeps at most 5000 stock items", or "the catalogue holds at most 500 items" | You reached the most a business can count, or the most it can sell. | Nothing more of that kind can be added. |

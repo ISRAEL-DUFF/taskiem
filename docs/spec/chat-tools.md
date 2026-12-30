@@ -19,7 +19,7 @@ people.
 
 | Where it is typed | Names no one | Names linked businesses | Has `@Taskiem` |
 |---|---|---|---|
-| WhatsApp, Telegram, Slack, the web's Taskiem conversation | Taskiem | Those businesses, straight (no command, no model) | Taskiem |
+| WhatsApp, Telegram, Slack, the web's Taskiem conversation | Taskiem | Those businesses, straight (no command, no model), when it is plainly said to them; else asked first | Taskiem |
 | A conversation with a business on the web | That business | That business, and each other one named gets its own copy | Taskiem, in the person's own Taskiem conversation; no business gets it |
 
 - **`@Taskiem`** is a word in any case, at the start or after a space or a mark;
@@ -31,10 +31,23 @@ people.
 - **A word after `@` that is no linked business** (an amount, a product, a typo)
   is left alone, and the message is Taskiem's. A mention that could be two
   businesses is asked about, and nothing is sent.
+- **Plainly said to them** (30 December 2026): the message starts with the mention,
+  after a greeting at most ("Good morning @Dangote"), and does not speak of them
+  ("owes", "balance", "they"). `what is @Dangote owed` had gone to Dangote. Any other
+  message naming a linked business is asked about, with nothing sent: "Is this message
+  for *Dangote Stores*, or for me?" (`chat.direct.ask`). **Send it to them** sends it;
+  **No, it's for you** has Taskiem answer it; anything else lets it go, unsent.
+  The `...` marker still sends without asking.
 - **While Taskiem is asking something** (a pending question), the message is its
-  answer, mentions or not.
+  answer, mentions or not, unless it is a new request of its own: that lets the
+  question go, says so (`wa.waiting_left`), and is read as itself
+  (`api/chat_let_go.go`). Questions that take any words keep every message: a
+  workflow's, a row's, a shop being set up, how an order's goods are treated, and a
+  stock count half done.
 - **Photos and files from the phone** follow the caption: a caption naming linked
-  businesses sends the file to them, scanned first, each side keeping its own copy.
+  businesses first sends the file to them, scanned first, each side keeping its own
+  copy. One that names them further in ("receipt from @Dangote") goes to no one, and
+  Taskiem says how to send it.
 - **`...` is retired quietly.** It still works, and nothing tells people about it
   any more once chat tools are on.
 - **Copies from a business conversation** (`also` in the answer to
@@ -299,7 +312,7 @@ things need them. Each kind is only for those whose role may see it:
 | Card | Who sees it | Its next step |
 |---|---|---|
 | Low stock: "Rice, 25kg bag is running low", "4 bags left · you reorder at 10"; none while the item is on an open order | `table.read` | **Reorder 20 from Bayo Rice Mills** when a linked supplier sells it (the item link) and the person may order: the Order sheet with that many in the bag (up to the item's target level, else twice its reorder level, at least the supplier's least). Otherwise **Record stock in** (the Stock tool at that item), or **Open stock** |
-| An overdue invoice (not the debtor notebook's entries) | `invoice.read` | **Send reminder** (`invoice.manage`): the invoice's link sent again, and the card put off for a day |
+| An overdue invoice (not the debtor notebook's entries) | `invoice.read` | **Send reminder** (`invoice.manage`), asked first: the invoice's link sent again, and the card put off for a day |
 | A new order from a linked business | `storefront.manage` | **Review order**: the Orders tool at that order, its lines first, Accept there |
 | A delivery order ready to go (paid, or paid on delivery) that no rider has been asked to take, when the business has riders and deliveries | `storefront.manage` | **Assign rider**: the riders on duty, or the next in turn; an offer nobody could take says so and the card stays |
 | A payment not matched yet | `invoice.read` | **Match it** (`invoice.manage`): every open invoice and order (`GET /v1/chat-alerts/match-options`), the same amount first, found by number, amount or name; a match held for a second person says so |

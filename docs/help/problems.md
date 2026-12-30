@@ -340,7 +340,6 @@ On 29 December 2026 the web and chat steps were tried in demo businesses, and th
 | A refunded booking's customer page has no words about the refund | `engine/publicweb/status.go` (bookingWords) | Yes |
 | Cancelling a paid booking on the web says to refund it in Paystack, also when it was paid by transfer | `web/src/pages/StorefrontBookings.tsx` (CancelDialog) | Yes (paid by SQL) |
 | A cashier sees **Move** and **Cancel** on a booking, then gets "Requires storefront.manage" | `web/src/pages/StorefrontBookings.tsx` | Yes |
-| A question left unanswered in chat is still waiting: a later "yes" meant for something else does the old thing | `api/whatsapp_chat.go` | Yes |
 | A customer's texts when the business cancels, or never answers a booking, are always in English | `engine/storefront/bookings.go:391` | Read only |
 | Cancelling a booking on the web has no place for a reason, though the phone and the server do | `web/src/pages/StorefrontBookings.tsx` | Yes |
 | The deposit's hint always says "Paid online when ordering", also when payment is after you accept | `web/src/pages/StorefrontForms.tsx:408` | Yes |
@@ -453,28 +452,19 @@ On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in 
 
 ## Found while writing the Chat pages
 
-On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures, and WhatsApp, Telegram and Slack in the code. **Tried** says which.
+On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures, and WhatsApp, Telegram and Slack in the code. **Tried** says which. The seven worst were fixed on 30 December.
 
 ### Private words, money or stock go to the wrong place
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| A question to Taskiem that names a linked business with @ is sent to that business, with no question first. `what is @Bayo Rice Mills owed` went to Bayo Rice Mills ("✓ Sent to"), so they read what was meant for Taskiem. | `api/chat_direct.go` | Yes |
-| On the web, typing "20 bags of rice came in" offers a form already filled with **Jollof rice**, though Rice 25kg and Rice 50kg exist. It picks the shortest name that matches, and the form's button records the stock at once, on the wrong item | `web/src/lib/intents.ts` (matchThing) | Yes |
-| A `no` meant for a new request answered an older question that was still waiting | `api/whatsapp_chat.go` | Yes |
-| `approvals` in chat shows a payment as "amount_kobo: 4.5e+07", with "account_name", "bank_code: 058" and "(prod)". The person who must say yes to ₦450,000 cannot read the amount | `api/whatsapp_approvals.go:675`, `:692` | Yes |
-| Typing `sign out everywhere` signs the person out in every place at once, with no question first | `api/chat_said.go` | Yes |
-| **Send reminder** on the late invoice card messages the customer at once, on one press, with no question. (The list has the same fault for **Send again** on the invoice page.) | `web/src/pages/ChatAlerts.tsx` | Yes |
 | **Add a rider** acts and sends the rider an SMS as soon as the form is saved, with no "are you sure"; other rows of the menu ask for Yes | `api/chat_menus.go:722`, `:867` | Yes |
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| On WhatsApp, someone whose number is not from a country Taskiem sends to (only +234 unless set) taps "Get updates" and is told "You'll get updates from X here", but nothing is saved and no update ever comes. Telegram says it cannot. | `api/reach.go:92-94,107` (`ErrInvalid` is dropped) | Read only |
 | The "Get updates from" page tells customers they will get updates "about your orders". News of a shop order never goes there: only invoices, receipts, workflow messages, supplier orders and rider jobs do. | `engine/publicweb/templates/*/reach.html`; `engine/invoicing/chat.go:48`; `connectors/notify/teller.go:211` | Page: yes, with WhatsApp and Telegram switched on by SQL. The rest read only |
-| A shift manager and a cashier work the orders, but Home (and the phone's Today) never shows them a new order waiting or how many came in: it asks for the right to manage the shop, though the server lets those who handle orders read them. "Needs you" can say "Nothing needs you right now." while an order waits to be accepted. | `web/src/pages/Home.tsx:39`; `mobile/lib/chat/today_tab.dart:345` | Yes on the web; phone read only |
-| The web's Home says "Nothing needs you right now." while it is still reading, and also when the orders or the payments to match could not be read: only an error reading approvals is shown. The phone waits for every part and says what failed. | `web/src/pages/Home.tsx:41`, `:52`, `:175` | Read only |
 | The card "New order", **Review order**, and the card "needs a rider", **Assign rider**, are never shown to anyone who works on orders: the switch that keeps them is set only in tests. Rows 241 and 242 of the coverage `chat.md` are wrong; no finished page names these cards. People see only the bar "1 order today · 1 needs you". | `api/chat_alerts.go:196,951` (`PageOrderCards`) | New order: yes. Rider: read only |
 | The number on **Unread** leaves out customers, though pressing it lists them. An owner reading "Unread" with no number can miss customers who wait. The count on the tab includes them. | `web/src/pages/Links.tsx` (`unreadCount`); `mobile/lib/chat/chats.dart:545` | Read only |
 | When no WhatsApp, Telegram or Slack is set up on the server, a tool typed in the chat with Taskiem on the web ("yes", or "Starting Open tickets.") never says its answer: the part that sends it stops at once. The runs finished, and all six answers were still unsent. Where one of those is set up, the code sends it; not tried | `api/whatsapp_approvals.go:50` (RunWhatsApp), `api/channel.go:42` | Yes |
@@ -486,7 +476,7 @@ On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in de
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| While Taskiem waits for an answer ("Which one?", a customer's phone number, "Who is mum?" on You), every later message is taken as that answer, even `balance` or a new sale. Only `cancel` stops it, and the question does not say so. A misspelt `how much is jolof rice` starts one too. A list of stock items takes the number, not the item's name. On WhatsApp the same is true of "Which one? Reply with its number.", where even `no` is refused | `api/whatsapp_chat.go`; `api/you_chat.go` (waPayWhoReply) | Yes |
+| A misspelt `how much is jolof rice` starts a question of its own. A menu's form, a workflow's questions, a shop being set up and a stock count keep every message as an answer until `cancel`; for the menu's form the question does not always say so | `api/chat_let_go.go`; `api/chat_menus.go` | Yes |
 | **Scan a code** is put on Taskiem's icon for everyone in the business, though only those who can start runs (owner, admin, builder, operator) may use it. A cashier scans, and then is told "You do not have access to this. An owner can give it to you, under Team." The server's refusal was seen as a cashier. | `mobile/lib/main.dart` (`_putShortcuts`), `mobile/lib/app/shortcuts.dart`; `api/server.go` (`/scan/offers`) | Server only |
 | On the phone, the card "... is waiting for an answer" has only **Later**. There is no button to open the customer's chat. | `mobile/lib/chat/alerts.dart` (`_step` has no `customer_waiting`) | Read only |
 | **Add stock that came in** on the web opens the form for a new item. For an item already counted it ends in "an item named Chapman is there already: record goods received on it instead" | `api/chat_actions.go:274`; `web/src/pages/ChatTools.tsx:708` | Yes |

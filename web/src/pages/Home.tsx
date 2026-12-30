@@ -7,8 +7,8 @@ import { useAuth } from "../auth";
 import { useOnboarding } from "../onboarding";
 import { Icon } from "../icons";
 import { CHECKLIST } from "../lib/onboarding";
-import { moneyToday, ordersToday, runWords, triggerWords } from "../lib/home";
-import { waitsForOwner, type Order } from "../lib/orders";
+import { moneyToday, ordersToday, runWords, triggerWords, waitsForMe } from "../lib/home";
+import type { Order } from "../lib/orders";
 import { formatPrice } from "../lib/storefront";
 import { greeting, shortWhen } from "../lib/time";
 import { areaOn } from "../lib/areas";
@@ -26,6 +26,9 @@ const none = <T,>(): Promise<T | null> => Promise.resolve(null);
 // A 404 is a feature this Taskiem has not turned on (storefront orders).
 const orNull = <T,>(p: Promise<T>) => p.catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? null : Promise.reject(e)));
 
+// Nor a part this person or business does not have: nothing of it waits.
+const noAccess = <T,>(p: Promise<T>) => p.catch((e: unknown) => (e instanceof ApiError && (e.status === 404 || e.status === 403) ? null : Promise.reject(e)));
+
 /** The owner's morning view: money and orders today, what needs them,
  * what happened, and what still runs for them. */
 export function Home() {
@@ -36,7 +39,10 @@ export function Home() {
   const action = useActionRun();
   const onboarding = useOnboarding().data;
   // A part the business turned off is not asked for (docs/spec/business-areas.md).
-  const shop = can("storefront.manage") && areaOn(me?.areas, "orders");
+  // Anyone who takes orders sees the ones waiting; their money and refunds
+  // are for who manages the shop.
+  const manages = can("storefront.manage");
+  const shop = can("storefront.manage|order.handle") && areaOn(me?.areas, "orders");
   const runsOK = can("run.read");
   const orders = useLoad(() => (shop ? orNull(get<{ orders: Order[] }>("/v1/storefront/orders?limit=200")) : none<{ orders: Order[] }>()), [shop]);
   const runs = useLoad(() => (runsOK ? get<{ runs: RunSummary[] }>("/v1/runs?limit=6") : none<{ runs: RunSummary[] }>()), [runsOK]);
@@ -46,13 +52,13 @@ export function Home() {
   );
   const decides = can("approval.decide") || can("workflow.publish");
   const approvals = useLoad(() => (decides ? get<{ approvals: Approval[] }>("/v1/approvals") : none<{ approvals: Approval[] }>()), [decides]);
-  const toFill = useLoad(() => get<{ requests: FormRequest[] }>("/v1/form-requests").catch(() => ({ requests: [] })), []);
+  const toFill = useLoad(() => noAccess(get<{ requests: FormRequest[] }>("/v1/form-requests")), []);
   const workflows = useLoad(() => (can("workflow.read") ? get<{ workflows: WorkflowSummary[] }>(`/v1/workflows?tz=${encodeURIComponent(tz)}`) : none<{ workflows: WorkflowSummary[] }>()), []);
   // Money in today from the money log, for people who may see the business's money.
   const moneyOK = invoiceAccess(can).see && areaOn(me?.areas, "money");
   const day = useLoad(() => (moneyOK ? get<MoneySummary>(SUMMARY_PATH) : none<MoneySummary>()), [moneyOK]);
   const unmatched = useLoad(
-    () => (moneyOK ? get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH).catch(() => ({ payments: [] })) : none<{ payments: UnmatchedMoney[] | null }>()),
+    () => (moneyOK ? noAccess(get<{ payments: UnmatchedMoney[] | null }>(UNMATCHED_PATH)) : none<{ payments: UnmatchedMoney[] | null }>()),
     [moneyOK],
   );
   useLiveRefresh(runs.reload);
@@ -62,11 +68,15 @@ export function Home() {
 
   const first = (me?.user?.name || "").split(" ")[0];
   const today = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  const money = orders.data ? moneyToday(orders.data.orders) : null;
-  const counts = orders.data ? ordersToday(orders.data.orders) : null;
-  const waitingOrders = orders.data?.orders.filter(waitsForOwner) ?? [];
+  const money = orders.data && manages ? moneyToday(orders.data.orders) : null;
+  const counts = orders.data ? ordersToday(orders.data.orders, new Date(), manages) : null;
+  const waitingOrders = orders.data?.orders.filter((o) => waitsForMe(o, manages)) ?? [];
   const toMatch = unmatched.data?.payments ?? [];
   const needs = (approvals.data?.approvals.length ?? 0) + (toFill.data?.requests.length ?? 0) + waitingOrders.length + toMatch.length;
+  // "Nothing needs you" is said only once every part has answered.
+  const parts = [approvals, toFill, orders, unmatched];
+  const unread = parts.find((p) => p.error)?.error;
+  const reading = !unread && parts.some((p) => p.data === undefined);
   const paymentsToday = day.data?.buckets?.reduce((n, b) => n + b.payments, 0) ?? 0;
   const setup = onboarding && onboarding.self_serve && !onboarding.complete && !onboarding.dismissed ? onboarding : null;
   const live = workflows.data?.workflows.filter((w) => w.active_version) ?? [];
@@ -171,8 +181,9 @@ export function Home() {
               <span className="grow" />
               {(approvals.data?.approvals.length ?? 0) > 0 && <Link to="/approvals">See all</Link>}
             </div>
-            <ErrorBox error={approvals.error} />
-            {needs === 0 && <p className="panel-body hint">Nothing needs you right now.</p>}
+            <ErrorBox error={unread} />
+            {reading && needs === 0 && <Skeleton rows={2} />}
+            {!reading && !unread && needs === 0 && <p className="panel-body hint">Nothing needs you right now.</p>}
             {approvals.data?.approvals.slice(0, 5).map((a) => (
               // The row opens Approvals; Approve decides here, in a confirm sheet.
               <div key={`${a.run_id}/${a.step_id}`} className="list-row has-action">

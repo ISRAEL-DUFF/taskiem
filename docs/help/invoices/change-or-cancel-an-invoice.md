@@ -301,7 +301,7 @@ The customer gets another message each time. A text message counts towards your 
 
 **In chat**
 
-- When an invoice is late, Taskiem shows a card, such as "Invoice INV-0002 is overdue". Tap **Send reminder**. You see "Reminder sent for INV-0002".
+- When an invoice is late, Taskiem shows a card, such as "Invoice INV-0002 is overdue". Tap **Send reminder**, and **Send reminder** again when it asks. You see "Reminder sent for INV-0002".
 - Or press the button with four squares, then **Invoices**, tap the invoice, and tap **Send a reminder**.
 - To send everything a customer owes in one message, type `remind Femi Ade about the invoice`. Taskiem shows the total and asks first.
 

@@ -5553,6 +5553,38 @@
       "text": "Kò sí ohun tí a yí padà.",
       "reviewed": false
     },
+    "button.not_them": {
+      "text": "Rárá, tìrẹ ni",
+      "reviewed": false
+    },
+    "button.send_them": {
+      "text": "Fi ránṣẹ́ sí wọn",
+      "reviewed": false
+    },
+    "chat.direct.ask": {
+      "text": "Ṣé {names} ni ọ̀rọ̀ yìí wà fún, àbí èmi? Mi ò tíì fi nǹkan kan ránṣẹ́.",
+      "reviewed": false
+    },
+    "chat.direct.file_ask": {
+      "text": "Mi ò fi nǹkan kan ránṣẹ́ sí *{name}*. Tí o bá fẹ́ fi ránṣẹ́ sí wọn, tún fi ránṣẹ́ pẹ̀lú orúkọ wọn ní ìbẹ̀rẹ̀, bíi *@{name} àkójọ náà rèé*. Tí ó bá jẹ́ tèmi, fi *@Taskiem* kún un.",
+      "reviewed": false
+    },
+    "chat.signout.ask": {
+      "text": "Èyí yóò yọ ọ́ kúrò nínú Taskiem lórí gbogbo kọ̀ǹpútà àti fóònù, wàá sì tún wọlé lórí ọ̀kọ̀ọ̀kan. Ìjíròrò rẹ lórí WhatsApp, Telegram tàbí Slack yóò máa bá a lọ. Ṣé kí n ṣe é?",
+      "reviewed": false
+    },
+    "wa.approval.level_live": {
+      "text": "ìpele {level} nínú {levels}",
+      "reviewed": false
+    },
+    "wa.approval.needed_live": {
+      "text": "A nílò ìfọwọ́sí: {title}",
+      "reviewed": false
+    },
+    "wa.waiting_left": {
+      "text": "Mo ti fi ohun tí mo bi ọ́ tẹ́lẹ̀ sílẹ̀. A kò ṣe nǹkan kan sí i.",
+      "reviewed": false
+    },
     "wa.shop.left_order": {
       "text": "A fi ìbéèrè {ref} sílẹ̀ bí ó ṣe wà.",
       "reviewed": false

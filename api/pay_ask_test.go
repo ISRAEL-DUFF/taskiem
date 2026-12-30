@@ -409,6 +409,10 @@ func TestYouPayAsks(t *testing.T) {
 	if got, id, _ := youSays(t, tolu, "3k"); id == "" || !strings.Contains(got, "₦3,000") {
 		t.Fatalf("how much instead: %q", got)
 	}
+	youSays(t, tolu, "send 2k to Chinwe")
+	if got, _, _ := youSays(t, tolu, "balance"); strings.Contains(got, "Who is") || !strings.Contains(got, "I left what I asked you before") {
+		t.Fatalf("a new request while who is asked: %q", got)
+	}
 	if got, _, _ := youSays(t, tolu, "send 2k to Chinwe"); !strings.Contains(got, "Who is") {
 		t.Fatalf("who: %q", got)
 	}

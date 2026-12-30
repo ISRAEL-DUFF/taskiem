@@ -102,11 +102,13 @@ bool _sameLagosDay(String iso, DateTime now) {
   return (kobo: kobo, count: count);
 }
 
-bool _orderWaits(Map<String, dynamic> o) => const {'received', 'price_changed'}.contains(o['status']) || refundWaits(o);
+/// home.ts waitsForMe: a refund only for who [manages] the shop, as only
+/// they send it.
+bool _orderWaits(Map<String, dynamic> o, bool manages) => const {'received', 'price_changed'}.contains(o['status']) || (manages && refundWaits(o));
 
 /// home.ts ordersToday.
-({int count, int waiting}) ordersToday(List<Map<String, dynamic>> orders, DateTime now) =>
-    (count: orders.where((o) => _sameLagosDay(_str(o['created_at']), now)).length, waiting: orders.where(_orderWaits).length);
+({int count, int waiting}) ordersToday(List<Map<String, dynamic>> orders, DateTime now, {bool manages = true}) =>
+    (count: orders.where((o) => _sameLagosDay(_str(o['created_at']), now)).length, waiting: orders.where((o) => _orderWaits(o, manages)).length);
 
 /// home.ts runWords.
 String runWords(String status) => switch (status) {
@@ -342,7 +344,10 @@ class _TodayTabState extends State<_Today> with Polling {
   Auth get _auth => _tab.auth;
   DateTime get _now => (_tab.now ?? DateTime.now)();
   bool _area(String key) => (_auth.me?.areas ?? const {})[key] != false;
-  bool get _shop => _auth.can('storefront.manage') && _area('orders');
+  // Anyone who takes orders sees the ones waiting; their money and refunds
+  // are for who manages the shop.
+  bool get _shop => _auth.can('storefront.manage|order.handle') && _area('orders');
+  bool get _manages => _auth.can('storefront.manage');
   bool get _money => _auth.can('invoice.read') && _area('money');
   bool get _runsOK => _auth.can('run.read');
   bool get _decides => _auth.can('approval.decide') || _auth.can('workflow.publish');
@@ -632,9 +637,9 @@ class _TodayTabState extends State<_Today> with Polling {
     final tenant = _str(_auth.me?.tenantName);
     final orders = _orders;
     final day = _day;
-    final counts = orders == null ? null : ordersToday(orders, now);
-    final shopMoney = orders == null ? null : moneyToday(orders, now);
-    final waitingOrders = orders == null ? const <Map<String, dynamic>>[] : orders.where(_orderWaits).toList();
+    final counts = orders == null ? null : ordersToday(orders, now, manages: _manages);
+    final shopMoney = orders == null || !_manages ? null : moneyToday(orders, now);
+    final waitingOrders = orders == null ? const <Map<String, dynamic>>[] : orders.where((o) => _orderWaits(o, _manages)).toList();
     final toMatch = _toMatch ?? const <Map<String, dynamic>>[];
     final approvals = _approvals ?? const <Map<String, dynamic>>[];
     final voiceToSort = _int(_voice?['to_sort']);

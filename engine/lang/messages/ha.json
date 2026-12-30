@@ -5553,6 +5553,38 @@
       "text": "Ba a canza komai ba.",
       "reviewed": false
     },
+    "button.not_them": {
+      "text": "A'a, naka ne",
+      "reviewed": false
+    },
+    "button.send_them": {
+      "text": "A aika musu",
+      "reviewed": false
+    },
+    "chat.direct.ask": {
+      "text": "Wannan saƙon na {names} ne, ko nawa? Ban aika komai ba tukuna.",
+      "reviewed": false
+    },
+    "chat.direct.file_ask": {
+      "text": "Ban aika komai zuwa ga *{name}* ba. Idan kana so a aika musu, sake aikawa da sunansu a farko, kamar *@{name} ga jerin*. Idan nawa ne, ƙara *@Taskiem*.",
+      "reviewed": false
+    },
+    "chat.signout.ask": {
+      "text": "Wannan zai fitar da kai daga Taskiem a kowace kwamfuta da waya, kuma sai ka sake shiga a kowacce. Hirarka a WhatsApp, Telegram ko Slack za ta ci gaba. In yi?",
+      "reviewed": false
+    },
+    "wa.approval.level_live": {
+      "text": "mataki {level} cikin {levels}",
+      "reviewed": false
+    },
+    "wa.approval.needed_live": {
+      "text": "Ana buƙatar amincewa: {title}",
+      "reviewed": false
+    },
+    "wa.waiting_left": {
+      "text": "Na bar abin da na tambaye ka a baya. Ba a yi komai a kansa ba.",
+      "reviewed": false
+    },
     "wa.shop.left_order": {
       "text": "An bar odar {ref} yadda take.",
       "reviewed": false

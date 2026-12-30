@@ -337,18 +337,14 @@ When an invoice you sent is late, a card about it shows in your chat with Taskie
 
 **On the web**
 
-The reminder goes as soon as you press the button. It does not ask "are you sure?"
-
 1. Open your chat with Taskiem and find the card that says the invoice is overdue.
-2. Press **Send reminder**. You see "Reminder sent for" and the invoice's number.
+2. Press **Send reminder**. Taskiem asks if you are sure. Press **Send reminder** again. You see "Reminder sent for" and the invoice's number.
 3. If you do not want to remind them now, press **Later**.
 
 **On the phone**
 
-The reminder goes as soon as you tap the button. It does not ask "are you sure?"
-
 1. Open your chat with Taskiem and find the invoice stamped **Overdue**.
-2. Tap **Send reminder**. If you do not want to remind them now, tap **Not now**.
+2. Tap **Send reminder**, then **Send reminder** again to say you are sure. If you do not want to remind them now, tap **Not now**.
 
 **In chat**
 

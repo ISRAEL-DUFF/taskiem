@@ -437,6 +437,43 @@ void main() {
     );
   });
 
+  testWidgets('who takes orders sees the ones waiting, with no money card or refund of theirs', (t) async {
+    t.view.physicalSize = const Size(390, 3000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
+    Map<String, dynamic> order(String ref, String status, String who) => {
+      'id': ref,
+      'reference': ref,
+      'status': status,
+      'total_kobo': 1200000,
+      'created_at': '2026-11-12T09:00:00Z',
+      'paid_at': '2026-11-12T09:01:00Z',
+      'customer': {'name': who},
+    };
+    final f = Fixture('chats');
+    final auth = f.auth(
+      also: (req) async => switch (req.url.path) {
+        '/v1/storefront/orders' => ok({
+          'orders': [order('ADA-1', 'received', 'Ngozi'), order('ADA-2', 'refund_due', 'Musa')],
+        }),
+        '/v1/form-requests' => ok({'requests': []}),
+        _ => null,
+      },
+    );
+    auth.me = Me.fromJson({
+      ...f.json('/v1/me') as Map<String, dynamic>,
+      'permissions': ['order.handle', 'table.read'],
+    });
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TodayTab(auth: auth, now: () => _now)));
+    await settle(t);
+    expect(find.text('Order from Ngozi'), findsOneWidget);
+    expect(find.text('Refund from Musa'), findsNothing);
+    expect(find.text('Nothing needs you right now.'), findsNothing);
+    expect(find.text('₦24,000'), findsNothing, reason: "the shop's money");
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets('"Nothing needs you" is said only once everything has answered, never for what could not be read', (t) async {
     t.view.physicalSize = const Size(390, 3000);
     t.view.devicePixelRatio = 1;

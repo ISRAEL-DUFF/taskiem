@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -61,7 +62,7 @@ func (s *Server) reachStart(ctx context.Context, ch chatChannel, channel, addr, 
 	if channel == reach.WhatsApp {
 		proven = addr
 	}
-	rider := false
+	rider, unreachable := false, false
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.Tenant}, func(tx pgx.Tx) error {
 		if t.Reference != "" {
 			if err := s.Reach.LinkRequestTx(ctx, tx, t.Tenant, t.Reference, channel, addr, p.Phones); err != nil {
@@ -69,10 +70,14 @@ func (s *Server) reachStart(ctx context.Context, ch chatChannel, channel, addr, 
 			}
 		}
 		if proven != "" {
-			if _, err := s.Reach.LinkTx(ctx, tx, t.Tenant, proven, channel, addr); err != nil && !errors.Is(err, sender.ErrInvalid) {
+			// A number of a country no message goes to is not kept.
+			_, err := s.Reach.LinkTx(ctx, tx, t.Tenant, proven, channel, addr)
+			if unreachable = errors.Is(err, sender.ErrInvalid); unreachable {
+				return nil
+			}
+			if err != nil {
 				return err
 			}
-			var err error
 			if rider, err = s.isRiderTx(ctx, tx, t.Tenant, proven); err != nil {
 				return err
 			}
@@ -84,6 +89,12 @@ func (s *Server) reachStart(ctx context.Context, ch chatChannel, channel, addr, 
 	if proven != "" || channel != reach.Telegram {
 		if err := s.Reach.Done(ctx, t.Hash); err != nil {
 			return err
+		}
+		// The request it came from still reaches them here, by the phone given
+		// on it.
+		byRequest := t.Reference != "" && slices.ContainsFunc(p.Phones, func(x string) bool { _, err := s.Reach.Phone(x); return err == nil })
+		if unreachable && !byRequest {
+			return s.waSay(ctx, ch, addr, "", tr(l, "reach.number_unreachable", "business", t.Business))
 		}
 		return s.waSay(ctx, ch, addr, "", tr(l, linkedKey(rider), "business", t.Business))
 	}

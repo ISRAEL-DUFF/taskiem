@@ -128,6 +128,8 @@ in `waCommand`: pending questions, commands, mention orders and the model.
 - **What they receive:**
   - The mentions at the start are left out: `@Dangote, @BUA: price?` arrives as
     "price?".
+  - With chat tools on and no marker, a mention further in may be asked about first
+    ([chat-tools.md](chat-tools.md) §1).
   - A mention further in keeps the words typed, without the `@`: `Hi @Dangote, is the
     depot open?` arrives as "Hi Dangote, is the depot open?".
   - New lines are kept.
