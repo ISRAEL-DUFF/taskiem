@@ -819,6 +819,9 @@ const KIND_WORDS: Record<string, string> = {
 /** A money log entry's kind in words. */
 export const kindWords = (kind: string) => KIND_WORDS[kind] ?? kind.replaceAll("_", " ");
 
+/** The connections of the companies that pay each terminal sale straight in, named as Payouts names them. */
+const TERMINAL_RAILS: Record<string, string> = { opay_business: "OPay terminals", moniepoint_pos: "Moniepoint terminals" };
+
 /** Where the money came: "paystack/main" is "Paystack (main)"; "upload" an uploaded statement. */
 export function channelWords(channel: string): string {
   if (channel === "upload") return "Uploaded statement";
@@ -829,7 +832,7 @@ export function channelWords(channel: string): string {
   const i = channel.indexOf("/");
   const rail = i < 0 ? channel : channel.slice(0, i);
   const name = i < 0 ? "" : channel.slice(i + 1);
-  const r = rail ? rail.charAt(0).toUpperCase() + rail.slice(1) : channel;
+  const r = TERMINAL_RAILS[rail] ?? (rail ? rail.charAt(0).toUpperCase() + rail.slice(1) : channel);
   return name ? `${r} (${name})` : r;
 }
 
