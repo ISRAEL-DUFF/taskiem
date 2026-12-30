@@ -326,6 +326,7 @@ func TestSecondProofs(t *testing.T) {
 	anon := &client{t: t, base: w.base}
 	signIn := func(device string) (*client, map[string]any) {
 		t.Helper()
+		w.srv.WaitBackground() // the notice of the sign-in before comes first
 		out := anon.must(202, "POST", "/v1/auth/phone/start", map[string]any{"phone": ada})
 		if out["sent_via"] != "whatsapp" {
 			t.Fatalf("sent: %v", out)
