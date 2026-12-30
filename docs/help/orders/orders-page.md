@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/OrderQueue.tsx, web/src/lib/orderQueue.ts, web/src/lib/orderSettings.ts, web/src/lib/orderPlaces.ts, web/src/pages/WaitingOrders.tsx, web/src/lib/waitingorders.ts, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, web/src/pages/Areas.tsx, web/src/pages/ChatTools.tsx, web/src/lib/tools.ts, web/src/pages/ChatOrderDay.tsx, web/src/lib/orderDay.ts, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/order_places.dart, mobile/lib/chat/order_day_card.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/tool_sheet.dart, api/order_queue.go, api/order_places.go, api/order_drafts.go, api/areas.go, api/whatsapp_storefront.go, api/whatsapp_riders.go, api/chat_order_steps.go, api/chat_spending.go, api/chat_actions.go, engine/storefront/queue.go, engine/storefront/orders.go, engine/orderqueue/orderqueue.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # The Orders page
@@ -41,7 +41,7 @@ This page is about finding and reading orders. Accepting them, moving them on an
 - **On the way**: out for delivery.
 - **Done**: finished today. **Cancelled**: declined or cancelled today.
 - **Paid**: the money is in.
-- **Part-paid**: some of the money is in. Web only.
+- **Part-paid**: some of the money is in, such as a deposit.
 - **Pay on delivery**: the customer pays when they get it.
 - **On credit** (web) or **Credit** (phone): a linked business you let pay later will pay after it gets the goods.
 - **Not paid**: no money recorded yet. Web only. On the phone, an unpaid order shows no payment word.
@@ -144,7 +144,7 @@ You cannot choose one place in chat. Use the web or the phone.
 
 You cannot filter orders by payment in chat. Use the web or the phone.
 
-**What happens next:** only those orders are listed. **Paid** also shows orders that are part-paid. The web marks them **Part-paid**. The phone shows no word on them, so open the order to see what is left. **Pay on delivery** shows only the ones still to be paid. On the web, the number beside the step's name does not change: it still counts every order at that step.
+**What happens next:** only those orders are listed. **Paid** also shows orders that are part-paid. They are marked **Part-paid**: open the order to see what is left. **Pay on delivery** shows only the ones still to be paid. On the web, the number beside the step's name does not change: it still counts every order at that step.
 
 **To undo it:** on the web, press the same button again. On the phone, tap **Filter**, then **Clear**.
 

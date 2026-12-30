@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [links]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatBuyer.tsx, web/src/pages/ChatDeal.tsx, web/src/pages/BusinessShop.tsx, web/src/pages/Conversation.tsx, web/src/pages/OrderPay.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/PriceLists.tsx, web/src/pages/StockPurchases.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/lib/tradeorders.ts, web/src/lib/orderpay.ts, mobile/lib/chat/order_sheet.dart, mobile/lib/chat/business_shop.dart, mobile/lib/chat/checkout_look.dart, mobile/lib/chat/purchase_view.dart, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/order_pay.dart, mobile/lib/chat/deal.dart, mobile/lib/chat/cards.dart, mobile/lib/chat/conversation.dart, api/link_orders.go, api/link_checkout.go, api/link_pay_now.go, api/price_lists.go, api/price_lists_chat.go, api/trade_deals.go, api/deliver_words.go, api/chat_shop_find.go, api/mentions.go, api/areas.go, engine/links/orders.go, engine/links/deals.go, engine/links/checkout.go, engine/links/paynow.go, engine/stock/pay_how.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Orders to a linked supplier

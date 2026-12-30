@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/ChatToolForms.tsx, web/src/pages/ChatTools.tsx, web/src/pages/StorefrontBookings.tsx, web/src/lib/tools.ts, web/src/lib/bookings.ts, web/src/lib/storefront.ts, mobile/lib/chat/service_form.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/bookings_page.dart, api/whatsapp_storefront.go, api/chat_publish.go, api/chat_actions.go, engine/access/access.go, engine/publicweb/templates/kitchen/storefront.html, engine/lang/messages/en.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Services
@@ -74,7 +74,7 @@ If you read "Services are not set up yet", press **Open services**. On the page 
 
 The first service you add this way starts your list.
 
-**What happens next:** the service is on your list. Customers can book it once your booking form is on. In chat you read "Added the service Haircut. Customers can book it once bookings are on: reply turn on orders." If your order form is set up already, do not reply that: it wipes your delivery areas and other settings. Turn bookings on, on the web: choose **Storefront**, go down to **Forms**, find **Bookings**, press **Set up** if you see it, tick **Show this form on your page** and press **Save**. Customers are not told.
+**What happens next:** the service is on your list. Customers can book it once your booking form is on. In chat you read "Added the service Haircut. Customers can book it once bookings are on: reply turn on orders." You can reply `turn on orders`: it turns on orders and bookings together, and a form you set up before keeps its settings. To turn on bookings only, use the web: choose **Storefront**, go down to **Forms**, find **Bookings**, press **Set up** if you see it, tick **Show this form on your page** and press **Save**. Customers are not told.
 
 **To undo it:** remove the service.
 

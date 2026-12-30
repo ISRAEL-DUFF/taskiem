@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [links]
 on: [web, phone, chat]
 sources: [web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Chatting with a linked business
@@ -34,7 +34,7 @@ Everyone in your business who opens **Chat** sees the same conversation. Your na
 - Two ticks: the message was sent. Coloured ticks: they have opened the chat and read it.
 - **Edited**: the words were changed after sending.
 - **Tools**: the button with four small squares beside the message box. It opens their shop, orders, bills, statement and more.
-- **Chat tools**: a switch for your whole business. It starts off. While it is off there is no tools button, and `@taskiem` does not work in a chat.
+- **Chat tools**: a switch for your whole business. It starts off. While it is off there is no tools button in a chat.
 - **Contact info**: the page about the other business and this chat.
 
 ## Where to find it
@@ -298,7 +298,7 @@ See Saved things (`paying/saved-things`).
 
 ### Ask Taskiem in the chat, without the other business seeing
 
-First make sure Chat tools is on. If it is off, `@taskiem` and your question go to the other business as an ordinary message.
+This works with Chat tools on or off.
 
 **On the web**
 
@@ -436,7 +436,7 @@ You cannot do this from chat.
 
 ### Chat tools: Name a business to message it
 
-- **What it does:** turns on the tools button in chats with businesses, `@taskiem` inside a chat, and writing `@` and a name to message a business from your chat with Taskiem.
+- **What it does:** turns on the tools button in chats with businesses, and writing `@` and a name to message a business from your chat with Taskiem.
 - **Choices:** on or off.
 - **Starts as:** off for a new business. A delivery business starts with it on.
 - **When you change it:** it changes at once, for everyone in your business.

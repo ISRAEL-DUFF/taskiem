@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontLeft.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/Forms.tsx, web/src/pages/ChatAlerts.tsx, web/src/lib/left.ts, web/src/App.tsx, mobile/lib/chat/left_page.dart, mobile/lib/chat/alerts.dart, api/chat_followups.go, api/storefront_followups.go, api/forms_followup_wa.go, api/whatsapp_storefront.go, engine/publicweb/back.go, engine/publicweb/followup_wa.go, engine/publicweb/keepsdb.go, engine/forms/followup.go, engine/forms/left.go, engine/lang/messages/en.json, engine/db/migrations/01060_form_followups.sql, engine/db/migrations/01090_form_left_review.sql, engine/db/migrations/01110_form_followups_wa_own.sql]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # People who left without ordering

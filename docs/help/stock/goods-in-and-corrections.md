@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontStock.tsx, web/src/lib/stock.ts, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/SizesForms.tsx, web/src/lib/tools.ts, mobile/lib/chat/stock_page.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/products_page.dart, mobile/lib/chat/sizes_forms.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_forms.dart, api/stock.go, api/stock_variants.go, api/stock_counts.go, api/whatsapp_stock.go, api/whatsapp_storefront.go, api/stock_words.go, api/chat_actions.go, api/voice_undo.go, api/server.go, engine/stock/stock.go, engine/stock/counts.go, engine/stock/words.go, engine/leaks/leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Goods in and corrections

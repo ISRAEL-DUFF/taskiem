@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links]
 on: [web, phone, chat]
 sources: [api/links.go, api/chat_links.go, api/whatsapp_approvals.go, api/areas.go, engine/links/links.go, engine/links/ended.go, engine/links/orders.go, engine/links/prices.go, engine/areas/areas.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Links.tsx, web/src/lib/links.ts, web/src/pages/Explore.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Invoices.tsx, web/src/App.tsx, mobile/lib/chat/links_screen.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/explore.dart, mobile/lib/main.dart, mobile/lib/app/route.dart]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Linking with a business
@@ -332,7 +332,6 @@ Nobody is told when a request is declined, blocked, taken back, or passes 30 day
 | "Only an owner or admin of Ada's Kitchen can link with other businesses." | Ask an owner or an admin to do it. |
 | "That request is no longer waiting." | It was answered, or its 30 days passed. Type `links` to see what waits now. |
 | "That button is not valid any more. Send approvals for what is waiting for you." | The button is old or cannot be used there. Answer in **Asks to link**, under **Chat**. |
-| "There is no page at this address." after pressing a link request in the bell | Open **Chat**, then **Asks to link**. |
 | I asked and heard nothing | They have not said yes. Taskiem does not say more than that. Call them. |
 | I can't see the chat with a business | Check in **Linked businesses** that it says **Linked**, and that you are in the right business. |
 

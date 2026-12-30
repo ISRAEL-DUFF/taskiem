@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders, links]
 on: [web, phone, chat]
 sources: [web/src/pages/TradeOrders.tsx, web/src/pages/OrderPay.tsx, web/src/pages/OrderQueue.tsx, web/src/pages/ChatAlerts.tsx, web/src/pages/Conversation.tsx, web/src/lib/tradeorders.ts, web/src/lib/orderpay.ts, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/order_view.dart, mobile/lib/chat/order_pay.dart, mobile/lib/chat/order_decide.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/alerts.dart, api/link_orders.go, api/link_accept.go, api/link_pay_now.go, api/link_pay_later.go, api/areas.go, engine/links/orders.go, engine/links/paynow.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Orders from linked businesses
@@ -54,7 +54,7 @@ WhatsApp, Telegram and phone notifications may not be on yet for every business.
 | See the orders, accept at your own price, decline, mark ready, mark delivered | An owner, an admin, a shift manager and a cashier |
 | Change an order, cancel or keep it, agree their count, choose your items, write an order for them, mark a refund sent, accept prices the other business wrote | An owner and an admin |
 
-A shift manager or a cashier who opens one of these orders sees everything on it but no buttons to answer. They answer from the list on the **Orders** page or the **Orders** tab, or with the buttons on the message in chat. Changing how many or the price is for an owner or an admin. Other staff do not see these orders.
+A shift manager or a cashier who opens one of these orders can accept it, decline it, mark it ready and mark it delivered. Changing how many or the price is for an owner or an admin. Other staff do not see these orders.
 
 The **Orders** part and the **Linked businesses** part must both be on. An owner turns them on in **Settings**, under **What your business uses**.
 
@@ -70,14 +70,14 @@ Accepting cannot be taken back. You can only cancel the order.
 2. Press the order's number. Look at **Your items** if you count stock.
 3. Press **Accept**. It does not ask again.
 
-Or tick the order in the list and press **Accept 1**. A shift manager and a cashier do it this way.
+Or tick the order in the list and press **Accept 1**.
 
 **On the phone**
 
 1. Tap **Orders**, then **To accept**, then the order.
 2. Tap **Accept**, then **Accept order**.
 
-A shift manager or a cashier swipes the order to the right in the list.
+Or swipe the order to the right in the list.
 
 **In chat**
 
@@ -313,7 +313,7 @@ There are no settings on these pages. These other settings change how the orders
 | What you see | What to do |
 | --- | --- |
 | I can't see these orders | Your role does not include orders, or the **Orders** part is off. Ask an owner. |
-| The order has no buttons | You are a shift manager or a cashier. Answer from the list on the **Orders** page, or ask an owner or an admin. |
+| The order has no buttons | It does not wait for you now, or it needs an owner or an admin: the words at the top say which. |
 | An item "has no price; change the order to give it yours" | Press **Change** and write your price. |
 | "the buyer priced some lines; someone who sets prices accepts it" | Ask an owner or an admin to accept it. |
 | "cancel needs storefront.manage" or another step that "needs storefront.manage" | Your role cannot do this. Ask an owner or an admin. |

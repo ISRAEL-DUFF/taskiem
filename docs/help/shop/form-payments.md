@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontForms.tsx, web/src/pages/StorefrontOrders.tsx, web/src/lib/orders.ts, mobile/lib/chat/storefront_orders_page.dart, api/storefront_orders.go, api/moderation.go, api/chat_publish.go, api/chat_order_paid.go, api/you_pays.go, engine/billing/service.go, engine/storefront/actions.go, engine/storefront/orders.go, engine/storefront/matched.go, engine/storefront/refunds.go, engine/storefront/bookings.go, engine/publicweb/status.go, engine/publicweb/ordertransfer.go, engine/publicweb/bag.go, engine/publicweb/changes.go, engine/publicweb/joint.go, engine/db/migrations/00285_storefront_claims.sql, engine/lang/messages/en.json, templates/library/storefront-order.json, templates/library/storefront-booking.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Payment on a form
@@ -79,7 +79,7 @@ The app cannot do this. Open Taskiem in your phone's browser and follow the web 
 
 You cannot do this by typing.
 
-Do not type `turn on orders` when your forms are already on. It sets both forms back: your account and deposit are removed, delivery and your delivery areas are removed, and payment goes to **No online payment** unless Paystack is connected.
+`turn on orders` turns on a form you set up before as it is: when customers pay, the account and the deposit do not change.
 
 **What happens next:** you read "Saved; your page is updated." New orders and bookings follow it. Those you already have do not change. If you have no way to be paid yet, it is saved but you also read "Customers can't pay online yet."
 
@@ -128,7 +128,11 @@ You cannot do this by typing.
 
 **What happens next:** the booking form says "Pay ₦34,000 now to book, and the rest at the appointment." The order form shows the deposit and the rest.
 
-**You must collect the rest yourself.** Taskiem does not ask the customer for it when the order is ready or at the appointment. For an order, your order page says **Paid** beside the full price as soon as the deposit comes in. Open the order and look at **Money matched** to see how much really came. Taskiem has no place to write down the rest when you get it, so keep your own note.
+**The rest of an order:** the order says how much is paid and how much is still to pay, such as "₦4,750 paid, ₦4,750 still to pay". When you mark it ready, Taskiem tells the customer what is left and gives them a link to pay it. If you have no way to take money online, it tells them to pay when they collect it or when it is delivered. If you give them the goods before the rest is paid, you must ask for it yourself.
+
+**The rest of a booking:** you collect it at the appointment. Taskiem does not ask the customer for it.
+
+**When you are paid the rest in cash:** in your chat with Taskiem, type `order AD-3HZ8YY paid cash` with the order's own number, and reply `yes`. When it comes by bank transfer, match it to the order in **Money**. See Match money to orders and invoices (`money/match-money-to-orders`).
 
 **To undo it:** empty the box and press **Save**. Orders with a deposit asked already keep it.
 
@@ -183,7 +187,7 @@ Pay before the time on the page. You have a day after the business accepts. When
 
 - **What it does:** says when customers pay on this form.
 - **Choices:** orders: **Customer pays after you accept (recommended)**, **Customer pays when ordering**, **No online payment**. Bookings: **Pay after I confirm**, **Pay when booking**, **Pay at the appointment**.
-- **Starts as:** after you accept, or after you confirm. If you turned orders on by typing `turn on orders` with no Paystack connected, no online payment.
+- **Starts as:** after you accept, or after you confirm. If you turned orders on for the first time by typing `turn on orders` with no way to be paid online, no online payment.
 - **When you change it:** new orders and bookings follow it. Paying when ordering or booking needs a business that Taskiem has verified, and a plan that includes it.
 - **Who can change it:** an owner or an admin.
 - **Where:** web, **Storefront**, **Page**, **Forms**, on **Orders** and **Bookings**. An extra page that sells ordinary items has its own, under **Fronts**. Tickets, classes, hire and spaces have none: they use Paystack only. When a customer orders from more than one of your pages at once, your home page's choice counts.
@@ -225,6 +229,10 @@ Pay before the time on the page. You have a day after the business accepts. When
 | "The payment link for {reference} has expired, so the order is cancelled." | The customer | They did not pay within a day. For a booking, also when they had to pay first |
 | "Your order {reference} was not paid in full in time, so it is cancelled. The {paid} you paid will be sent back to you." | The customer | They paid only part and time ran out |
 | "Send back {paid} for {reference}" | You, in Taskiem | The same. You must send the money back |
+| "{left} is left to pay: {url}", after the words that the order is ready | The customer | You mark ready an order with only its deposit paid |
+| "Your payment of {paid} for {reference} came after the order had closed. It will be sent back to you." | The customer | They paid too late |
+| "{customer} paid {paid} for {reference} after it had closed. Send it back, then mark it refunded." | You, in Taskiem | The same |
+| "Sorry, {reference} cannot go ahead: we cannot take payment online yet. Contact us directly to pay." | The customer | The account on the form stopped taking money |
 | "Your payment of {total} will be refunded." | The customer | You decline an order they paid for |
 
 Someone who must pay first for an order and does not pay in time gets no message. Their page says it expired.
@@ -239,13 +247,15 @@ Someone who must pay first for an order and does not pay in time gets no message
 | "the … plan does not include payment when a customer orders; upgrade on the Billing page" | Your plan does not have it. | Ask for payment after you accept, or change your plan. |
 | "The deposit is 1 to 100 per cent, or leave it empty for the full price." | The number is not allowed. | Type a whole number from 1 to 100. |
 | "Your customer could not be sent a way to pay" on an order | You accepted, but there is no working account. | Take the money another way, or cancel the order. Then fix the account. |
-| An order says **Paid** but only the deposit came | Taskiem counts the first payment as paid. | Open it and look at **Money matched**. Collect the rest before you hand over. |
+| An order says **Part-paid** | Only the deposit came. | The rest is asked for when you mark the order ready. You can also collect it yourself and write it down. |
+| "Your customer had no way to pay, so it was cancelled" on an order | The account on the form stopped taking money after you turned the form on. | Connect it again, or choose another account. Tell the customer to order again. |
+| "{paid} came for {reference}, not counted" | Money came for an order that was paid already, or that had closed. | Look for it in **Money**. Send it back, or match it to what it was for. |
 
 If you are a customer:
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "We are preparing your payment. This page will update in a moment." and it stays | The business cannot take online payments yet. | Contact the business. |
+| "We are preparing your payment. This page will update in a moment." and it stays | The payment page could not be made. | Load the page again after a minute. If it stays, contact the business. |
 | "The last account number has expired. If you already paid into it, this page will show your payment." | The time on the number passed. | If you have not paid, press **Get a new account number**. |
 | "We could not get an account number just now. Please try again in a few minutes." | The bank did not give one. | Try again later. |
 | "Too many account numbers were asked for this order. Please try again in an hour, or contact …" | You asked for many numbers. | Wait an hour, or contact the business. |
@@ -253,10 +263,10 @@ If you are a customer:
 
 ## What it does not do
 
-- It does not ask for the rest after a deposit on an order or a booking, or record it. You collect it yourself. (For a hire or a space it does: see `shop/events-classes-hire-and-spaces`.)
+- It does not ask for the rest of a booking after its deposit. You collect it at the appointment. (For an order, a hire or a space it does.)
 - It does not send bank transfer refunds. When you decline a paid order or booking, the money is due back. A card payment can be refunded through Paystack from Taskiem. A transfer you send back from your bank. See Cancelling and refunds (`orders/cancelling-and-refunds`).
 - It does not take a fixed amount as deposit, only a percentage.
-- It does not have a payment choice on the hire, spaces, tickets, classes or quote forms.
+- It does not let you choose when customers pay on the hire, spaces, tickets, classes and quote forms. You choose only which account takes the money.
 - It does not make linked businesses pay when they book in their chat with you.
 - It does not set paying at the door. That tick is on the order form. See Order forms (`shop/order-forms`).
 
@@ -272,7 +282,7 @@ Only when the form uses Paystack. With the Taskiem wallet they pay by bank trans
 Yes. The order or the time is held until the time on their page. If they do not pay, it is let go.
 
 **The customer transferred late. Is the money lost?**
-No. While the order is still open, it is counted even after the time on the account number passed. If the order was already cancelled for not being paid, the money still reaches the business, but it is not put on the order and the order does not come back. The business must look for it in **Money** and either send it back or take a new order. If you are the customer, contact the business with your reference.
+No. While the order is still open, it is counted even after the time on the account number passed. If the customer had to pay when ordering, the time ran out, and all the money comes within a day after that, the order goes ahead as if it was paid in time. In every other case, such as an order you accepted and they paid too late, or one you cancelled, the order shows **Refund due**: you and the customer are both told that the money must go back.
 
 **What if I decline a booking that was paid for?**
 The customer is told the payment will be refunded. The owner is asked "Refund the customer?" in **Approvals**. The total there is the full price, also when only a deposit was paid. Give back only what they paid.

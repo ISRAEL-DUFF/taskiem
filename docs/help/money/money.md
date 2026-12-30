@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [web/src/pages/Money.tsx, web/src/pages/MoneyParts.tsx, web/src/pages/MoneyIn.tsx, web/src/pages/MoneyPayouts.tsx, web/src/pages/MoneyTerminals.tsx, web/src/pages/ReceiveMoney.tsx, web/src/pages/ChatMoneyWeekCard.tsx, web/src/pages/ChatTools.tsx, web/src/lib/money.ts, web/src/lib/moneyIn.ts, web/src/lib/moneyChart.ts, web/src/lib/moneyweek.ts, web/src/lib/tools.ts, web/src/lib/notifications.ts, web/src/App.tsx, mobile/lib/chat/money_page.dart, mobile/lib/chat/money_in.dart, mobile/lib/chat/settlements.dart, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/today_tab.dart, mobile/lib/chat/tool_sheet.dart, api/money_reports.go, api/money_settlements.go, api/money_digest.go, api/receipts.go, api/chat_money_week.go, api/chat_everyday_answers.go, api/chat_office_find.go, engine/moneyreport/moneyreport.go, engine/moneydigest/moneydigest.go, engine/moneydigest/schools.go, engine/moneydigest/weekly.go, engine/matching/reversals.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Money

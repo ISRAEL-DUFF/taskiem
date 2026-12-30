@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StockCounts.tsx, web/src/pages/StorefrontStock.tsx, web/src/lib/stock.ts, web/src/lib/money.ts, mobile/lib/chat/stock_page.dart, mobile/lib/chat/code_scanner.dart, api/stock_counts.go, api/stock.go, api/stock_purchases.go, api/whatsapp_stock.go, api/chat_leaks.go, engine/stock/counts.go, engine/stock/words.go, engine/stock/purchases.go, engine/leaks/leaks.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Counting the shelf

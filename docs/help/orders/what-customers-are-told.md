@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [orders]
 on: [web, phone, chat]
 sources: [api/voice_commands.go, mobile/lib/voice/voice_customers.dart, mobile/lib/screens/you.dart, api/chat_order_steps.go, engine/lang/messages/en.json, engine/storefront/orders.go, engine/storefront/steps.go, engine/storefront/shares.go, engine/storefront/matched.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/removed.go, engine/dispatch/dispatch.go, engine/dispatch/door.go, engine/dispatch/said.go, engine/sender/sender.go, engine/publicweb/status.go, engine/publicweb/changes.go, engine/publicweb/orderrate.go, engine/publicweb/ordertransfer.go, engine/publicweb/templates/kitchen/status.html, engine/publicweb/templates/shared/base.html, engine/publicweb/templates/shared/shop.html, api/order_batch.go, api/pickup_from.go, api/order_drafts.go, api/order_buttons.go, api/order_refund_due.go, api/storefront_bookings.go, api/voice_customers.go, api/ratings.go, api/bills.go, engine/access/access.go, web/src/pages/OrderCard.tsx, web/src/pages/Voice.tsx, mobile/lib/voice/voice_settings.dart, mobile/lib/chat/rating.dart, templates/library/storefront-order.json, templates/library/storefront-one-product.json, templates/library/storefront-quote.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, templates/library/storefront-hire.json, templates/library/storefront-space.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # What customers are told
@@ -292,6 +292,8 @@ A customer who ordered on your page is not sent the receipt.
 | When | What the customer is told |
 | --- | --- |
 | You mark a pickup order ready, or press **Tell them it's ready** | "Ada's Kitchen: your order AD-3HZ8YY is ready at 14 Allen Avenue, Ikeja." If you have given no address, only that it is ready |
+| You mark a pickup order ready, and only its deposit was paid | The same words, then "₦4,750 is left to pay:" and a link. With no way to pay online: "₦4,750 is left to pay when you collect it." |
+| You mark a delivery order ready, and only its deposit was paid | "Your order AD-3HZ8YY is ready to go out. ₦4,750 is left to pay:" and a link |
 | You add the address of a place after customers were left without one | "Collect your order AD-3HZ8YY from" and the place |
 | You deliver it yourself | "Your order AD-3HZ8YY is on its way." |
 | A rider picks it up | "Your order AD-3HZ8YY is on its way with Musa (0803 000 0000)." This gives the rider's first name and phone number |

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone]
 sources: [web/src/pages/CustomerChat.tsx, web/src/pages/CustomerCards.tsx, web/src/pages/Links.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatLinkPage.tsx, web/src/pages/PersonChats.tsx, web/src/lib/customerchat.ts, web/src/lib/customerlines.ts, web/src/lib/customerlinks.ts, web/src/lib/personchat.ts, web/src/lib/edits.ts, web/src/lib/push.ts, mobile/lib/chat/chats.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/customer_app.dart, mobile/lib/chat/my_chat.dart, mobile/lib/chat/edits.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/screens/chat_link.dart, api/areas.go, api/customer_chat.go, api/customer_app.go, api/customer_lines.go, api/customer_door.go, api/customer_links.go, api/message_edits.go, api/orders_link.go, api/order_drafts.go, api/reach.go, engine/chatlinks/answered.go, engine/push/push.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00411_customer_conversations.sql]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Chatting with customers

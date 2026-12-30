@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links]
 on: [web, phone, chat]
 sources: [api/explore.go, api/explore_market.go, api/chat_links.go, api/links.go, api/business_profile.go, engine/links/explore.go, engine/links/profile.go, engine/links/categories.go, engine/links/links.go, engine/discover/discover.go, engine/db/migrations/00427_explore_sections.sql, engine/db/migrations/00430_explore_scores.sql, engine/db/migrations/01491_explore_area.sql, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/Explore.tsx, web/src/pages/Links.tsx, web/src/lib/links.ts, web/src/pages/BusinessCardSheet.tsx, web/src/pages/BusinessProfile.tsx, web/src/pages/CategoryPicker.tsx, mobile/lib/chat/explore.dart, mobile/lib/chat/market.dart, mobile/lib/chat/find_look.dart, mobile/lib/chat/links_screen.dart, mobile/lib/chat/profile_screen.dart, mobile/lib/chat/chats.dart]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Finding businesses
@@ -164,7 +164,7 @@ A business that somebody names with @ in a chat opens the same card when you pre
 
 **In chat**
 
-Type `find us` to be found. To stop being found, use the switch on the web or the phone.
+Type `find us` to be found. Type `hide us` to stop being found.
 
 **What happens next:** it changes at once. When it is off, no business finds you by searching. Those you are linked with stay linked. Someone with your phone number, your page address or your business's own link can still ask you.
 
@@ -203,7 +203,7 @@ If you turn on being found from the list of chats and have no kind yet, Taskiem 
 - **Starts as:** on while your shop page is published, and off when it is not. Once you choose, your choice stays.
 - **When you change it:** it changes at once. Links you have are not touched. Discover, for customers, follows this switch until you choose there.
 - **Who can change it:** an owner or an admin.
-- **Where:** **Linked businesses**, or **Your business in Explore**, on the web and the phone. In chat, `find us` turns it on.
+- **Where:** **Linked businesses**, or **Your business in Explore**, on the web and the phone. In chat, `find us` turns it on and `hide us` turns it off.
 
 ### What you sell
 
@@ -230,7 +230,6 @@ Searching and looking send nothing. **Connect** tells the other business's owner
 | "Two are chosen already" | Take one off before you choose another. |
 | "You are searching too fast. Wait a moment and try again." | Wait a minute. |
 | "that is enough link requests for today; try again tomorrow" | You sent 20 requests today. Try tomorrow. |
-| "Nothing in your catalogue is called us." after typing `hide us` | Turn off **Let other businesses find us** in **Linked businesses** instead. |
 | I can't see my own business there | You never see yourself. Ask another business to search, or look at the switch in **Linked businesses**. |
 | I can't see a business I am linked with | The groups leave out those you are linked with. Search its name, or open it in your chats. |
 | I can't see **Connect** | Only an owner or an admin has it. |

@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [links, orders]
 on: [web, phone, chat]
 sources: [api/link_pay_later.go, api/link_credit.go, api/link_orders.go, api/link_accept.go, engine/links/paylater.go, engine/links/credit.go, engine/links/accept.go, engine/links/orders.go, engine/stock/pay_how.go, engine/access/access.go, engine/lang/messages/en.json, web/src/pages/PayLater.tsx, web/src/lib/paylater.ts, web/src/lib/orderpay.ts, web/src/lib/statements.ts, web/src/pages/TradeOrders.tsx, mobile/lib/chat/pay_later_page.dart, mobile/lib/chat/orders_settings.dart, mobile/lib/chat/trade_orders_page.dart, mobile/lib/chat/order_pay_words.dart]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Letting a business pay later

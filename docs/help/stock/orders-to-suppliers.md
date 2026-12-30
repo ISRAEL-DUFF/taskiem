@@ -9,7 +9,7 @@ who_can_change: [owner, admin, cashier, shift_manager, builder]
 needs: [stock]
 on: [web, phone, chat]
 sources: [web/src/pages/StockPurchases.tsx, web/src/pages/StorefrontSuppliers.tsx, web/src/pages/TradeOrders.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/ChatStockCard.tsx, web/src/lib/purchases.ts, web/src/lib/tools.ts, web/src/lib/treat.ts, mobile/lib/chat/purchases_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/tools.dart, api/server.go, api/stock_purchases.go, api/datatables_rows.go, api/whatsapp_purchases.go, api/supplier_lines.go, api/chat_order_send.go, api/chat_actions.go, api/saved_deliver.go, engine/stock/purchases.go, engine/stock/watch.go, engine/links/orders.go, engine/spend/purchase.go, engine/moneylog/undo.go, engine/alerts/alerts.go, engine/alerts/people.go, engine/access/access.go, engine/lang/messages/en.json, api/stock_undo.go, engine/stock/undo.go, web/src/lib/onceKey.ts]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Orders to suppliers

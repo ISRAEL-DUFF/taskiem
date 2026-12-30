@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money_accountant.go, api/chat_money_week.go, engine/moneydigest/weekly.go, engine/moneyreport/moneyreport.go, engine/access/access.go, web/src/pages/MoneyAccountant.tsx, web/src/pages/ChatMoneyWeekCard.tsx, web/src/lib/moneyweek.ts, web/src/pages/MoneyInSettings.tsx, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/money_page.dart]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Your accountant

@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [the Taskiem wallet turned on for customers]
 on: [web, phone, chat]
 sources: [web/src/pages/ReceiveMoney.tsx, web/src/pages/Wallet.tsx, web/src/pages/Money.tsx, web/src/pages/Start.tsx, web/src/pages/Connections.tsx, web/src/pages/Saved.tsx, web/src/App.tsx, web/src/lib/receiveMoney.ts, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/main.dart, api/receive_money.go, api/saved_check.go, api/chat_money_in_card.go, engine/access/access.go, engine/billing/service.go, engine/invoicing/issue.go, engine/schools/accounts.go, engine/lang/messages/en.json, connectors/iswallet/manifest.yaml]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Open a Taskiem wallet to be paid into

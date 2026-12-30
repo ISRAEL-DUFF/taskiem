@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, chat]
 sources: [web/src/pages/StorefrontForms.tsx, web/src/pages/Storefront.tsx, web/src/pages/StorefrontFronts.tsx, web/src/pages/FrontItems.tsx, web/src/pages/SellForm.tsx, web/src/pages/Dispatch.tsx, web/src/pages/DeskMore.tsx, web/src/lib/orders.ts, web/src/lib/fronts.ts, web/src/lib/orderPlaces.ts, api/storefront_orders.go, api/storefront_fronts.go, api/storefront_quotes.go, api/pickup_from.go, api/moderation.go, api/chat_fronts.go, api/chat_publish.go, api/whatsapp_storefront.go, api/areas.go, api/server.go, api/order_batch.go, engine/storefront/actions.go, engine/storefront/answers.go, engine/storefront/quotes.go, engine/storefront/orders.go, engine/storefront/kinds.go, engine/publicweb/forms.go, engine/publicweb/joint.go, engine/publicweb/publicweb.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-order.json, templates/library/storefront-enquiry.json, templates/library/storefront-callback.json, templates/library/storefront-booking.json, templates/library/storefront-quote.json, templates/library/storefront-hire.json, templates/library/storefront-space.json, templates/library/storefront-tickets.json, templates/library/storefront-classes.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Order forms
@@ -80,9 +80,9 @@ The app has no page for this. Do it in your phone's browser, or use chat for ord
 
 **In chat**
 
-For your first order form only, type `turn on orders`, then reply `yes`. Customers can then order from your home page, for pickup only and with no delivery. If you have a list of services, bookings are turned on too. If Paystack is connected, customers pay after you accept. If not, they pay you when they collect.
+Type `turn on orders`, then reply `yes`. If this is your first order form, customers can then order from your home page, for pickup only and with no delivery. They pay after you accept if you have Paystack connected or a Taskiem wallet that receives money. If not, they pay you when they collect. If you have a list of services, bookings are turned on too.
 
-**Do not type `turn on orders` if your order form is set up already.** It puts the form back to pickup only. Your delivery areas and their fees, the button's name, the deposit, paying at the door and the line above the button are all lost.
+If your order form is set up already, the same words only turn it back on. Your delivery areas, fees, deposit and other settings stay as they were.
 
 For another page of yours, name it: `turn on orders for Snacks`. The other words are `hire`, `bookings`, `tickets`, `enrolment`, `quotes`, `questions` and `call-backs`, such as `turn on quotes for Catering`. Then reply `yes`. This sets the form up if it needs it, and keeps the settings it has. If the page itself is off, customers do not see it yet: type `front Catering on` too.
 
@@ -168,7 +168,7 @@ These are on the web, under **Forms**. Nothing is kept until you press **Save** 
 - **Starts as:** off.
 - **When you change it:** customers see the change within about half a minute. Requests already sent stay.
 - **Who can change it:** an owner and an admin.
-- **Where:** web, on every form. In chat, `turn on orders` is only for your first order form: it wipes the settings of one you set up already. To turn the home page's order form back on, use the web.
+- **Where:** web, on every form. In chat, `turn on orders` turns the home page's order form on.
 
 ### Button label
 
@@ -343,7 +343,7 @@ Orders sent in between are on the **Orders** page, marked "No workflow is deploy
 
 ### My delivery areas disappeared
 
-Somebody typed `turn on orders` in chat, which puts the form back to pickup only, or saved the form with **Delivery** unticked. Type the areas in again. Orders already sent keep their area and fee.
+Somebody saved the form with **Delivery** unticked, or typed `turn on orders` in chat before 30 December 2026, which used to put the form back to pickup only. Type the areas in again. Orders already sent keep their area and fee.
 
 ### "Customers can't pay online yet"
 

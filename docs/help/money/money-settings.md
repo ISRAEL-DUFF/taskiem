@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone]
 sources: [api/money_recognise.go, api/chat_money_in_card.go, api/money_accountant.go, engine/matching/recognise.go, engine/access/access.go, web/src/pages/MoneyInSettings.tsx, web/src/pages/MoneyAccountant.tsx, web/src/lib/moneyRecognise.ts, mobile/lib/chat/money_in_settings.dart, mobile/lib/chat/money_week_card.dart, mobile/lib/chat/money_page.dart]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Money settings

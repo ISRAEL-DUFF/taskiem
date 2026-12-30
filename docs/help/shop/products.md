@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, stock]
 on: [web, phone, chat]
 sources: [web/src/pages/Storefront.tsx, web/src/pages/PhotoStrip.tsx, web/src/pages/PhotoAdd.tsx, web/src/pages/ProductPhotos.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatToolForms.tsx, web/src/lib/tools.ts, web/src/lib/photos.ts, web/src/lib/storefront.ts, mobile/lib/chat/products_page.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/tool_sheet.dart, mobile/lib/chat/tool_forms.dart, mobile/lib/chat/today_tab.dart, api/storefront.go, api/stock.go, api/whatsapp_storefront.go, api/chat_actions.go, api/areas.go, api/moderation.go, engine/storefront/store.go, engine/storefront/words.go, engine/storefront/price_history.go, engine/access/access.go, engine/publicweb/publicweb.go, engine/publicweb/templates/shared/shop.html, engine/publicweb/templates/kitchen/storefront.html, engine/lang/messages/en.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Products
@@ -62,7 +62,7 @@ An owner turns parts on, on the web, in **Settings**, **What your business uses*
 
 **On the web**
 
-1. Open **Storefront** in the menu. If this is new, fill in your business name and press **Save draft**. If you already sell products with sizes or extras, do not press it: today it takes them off every product.
+1. Open **Storefront** in the menu. If this is new, fill in your business name and press **Save draft**.
 2. Scroll to **Catalogue** and press **Make my catalogue**.
 
 **On the phone**
@@ -296,7 +296,7 @@ You cannot choose a table on the phone. Use the web.
 
 You cannot choose a table by typing. Use the web.
 
-**What happens next:** each row of the table is a product on your page. If your products have choices, or sizes and colours, look at your shop page after you press **Save draft**: for now, that button can take them off.
+**What happens next:** each row of the table is a product on your page.
 
 **To undo it:** choose the old table again and save. Nothing in either table is deleted.
 

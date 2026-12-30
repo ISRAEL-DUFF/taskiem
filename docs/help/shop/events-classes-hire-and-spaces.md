@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/FrontItems.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/Tables.tsx, web/src/pages/Storefront.tsx, web/src/lib/orders.ts, web/src/App.tsx, mobile/lib/chat/table_tool.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/front_items_page.dart, api/chat_fronts.go, api/storefront_front_items.go, api/storefront.go, api/storefront_orders.go, api/order_batch.go, engine/storefront/kinds/hire.json, engine/storefront/kinds/spaces.json, engine/storefront/kinds/tickets.json, engine/storefront/kinds/classes.json, engine/storefront/fronts.go, engine/storefront/actions.go, engine/storefront/tickets.go, engine/storefront/classes.go, engine/storefront/orders.go, engine/storefront/bookings.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/db/migrations/01531_storefront_claim_lines.sql, engine/db/migrations/01533_public_change_held.sql, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-hire.json, templates/library/storefront-space.json, templates/library/storefront-tickets.json, templates/library/storefront-classes.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Events, classes, hire and spaces
@@ -69,7 +69,7 @@ Shop pages open to the public, card payments, the Taskiem wallet, WhatsApp, Tele
 
 ### Set up a page for tickets, classes, hire or a space
 
-Connect Paystack first. These four forms take payment through Paystack and have no other choice on the screen. Without it, people who want tickets or a class cannot pay and cannot finish. See Payment on a form (`shop/form-payments`).
+Get a way to be paid first: connect Paystack, or set up your Taskiem wallet to receive money. A form for tickets or classes cannot be turned on without one, unless everything on it is free. A form for hire or a space can be, but then customers cannot pay when you accept. See Payment on a form (`shop/form-payments`).
 
 **On the web**
 
@@ -258,13 +258,32 @@ Open the order from the **Orders** tab and tap **Cancel order**.
 
 **In chat**
 
-You cannot. Taskiem answers "it can't be cancelled here." Use the web or the app.
+Type `cancel order` and its number, such as `cancel order AD-2EJU8F`. Reply `yes`.
 
 **What happens next:** the chairs, days or places are free again. If the customer paid, the order shows **Refund due**. Taskiem does not send the money by itself. See Cancelling and refunds (`orders/cancelling-and-refunds`).
 
 **To undo it:** you cannot.
 
-**Paid tickets and most paid class places cannot be cancelled in Taskiem.** The order stays **New** and has no **Cancel order** button. If you must give the money back, send it yourself from your bank or your Paystack account. The seat still counts as sold, so raise **Tickets** or **Places** if you want to sell it again. The code still works at the door.
+### Cancel a ticket or a class place that was paid for
+
+An owner, an admin, a shift manager or a cashier can do this. All the seats of that order are cancelled together. The customer is told, and you cannot bring the order back.
+
+**On the web**
+
+1. Choose **Orders**, then **All customer orders**, and open the order.
+2. Press **Cancel order** and answer the question.
+
+**On the phone**
+
+Open the order from the **Orders** tab and tap **Cancel order**.
+
+**In chat**
+
+Type `cancel order` and its number, such as `cancel order AD-CX6WED`. Reply `yes`. An owner or an admin can also type `refund AD-CX6WED`: Taskiem asks to cancel it first.
+
+**What happens next:** the codes stop working at the door, and the seats can be sold again. The order shows **Refund due**. Taskiem does not send the money by itself. See Cancelling and refunds (`orders/cancelling-and-refunds`).
+
+**To undo it:** you cannot. The customer can buy again.
 
 ### If you are a customer: buy tickets
 
@@ -417,11 +436,12 @@ You are told when a customer moves or cancels a hire or a space, such as "Hire A
 | --- | --- | --- |
 | "column "starts" takes a time as RFC 3339" | The date is typed another way. | Type it like `2027-02-14T18:00:00+01:00`. |
 | Your page shows only 1 ticket or 1 chair | The number was never set. | Set it in **Tables**, then press **Refresh** in **Storefront**, **Page**, **Catalogue**. |
-| Customers stay on "We are preparing your payment. This page will update in a moment." | There is no Paystack to pay with. | Connect Paystack. Until then, turn the form off. |
-| "Your customer could not be sent a way to pay" | You accepted a hire or a space, but Paystack is not connected. | Call the customer and take the money another way, or cancel the order. |
+| "customers can't pay for these yet: connect Paystack, or set up your Taskiem wallet to receive money", or in chat "Not turned on: customers can't pay for these yet." | You are turning on tickets or a class with no way to be paid. | Connect Paystack, or set up your wallet. Then turn it on again. |
+| "Your customer had no way to pay, so it was cancelled" on an order | Paystack was disconnected, or your wallet stopped receiving, after you turned the form on. | Connect it again. Tell the customer to order again. |
+| "Your customer could not be sent a way to pay" | You accepted a hire or a space, but the account chosen on the form cannot take money. | Call the customer and take the money another way, or cancel the order. |
 | "It is still being set up. Try again in a minute." | You pressed **Accept** on the **Orders** page. | Accept in **Approvals**, or on the card in your chat with Taskiem. |
 | "No ticket has the code" | The code is typed wrongly, or it is not yours. | Look at the message or the page the customer got, and type it again. |
-| "cannot go in: its order was refunded or cancelled." | The ticket is no longer good. You will rarely see this, because a paid ticket cannot be cancelled in Taskiem today. | Do not let the person in with it. |
+| "cannot go in: its order was refunded or cancelled." | The ticket is no longer good: somebody cancelled its order. | Do not let the person in with it. |
 | "No event has tickets on sale." or "No class is open for enrolment." | The form is off, or nothing is on sale. | Turn on the form and check **On sale** or **Open**. |
 
 If you are a customer:
@@ -468,7 +488,7 @@ No. The second time, Taskiem says the code "is already in" and when it was used.
 Yes, one for each seat, such as AD-CX6WED-1, AD-CX6WED-2 and AD-CX6WED-3.
 
 **Do I have to accept each ticket?**
-No. A paid ticket is final. Only hires and spaces wait for your answer.
+No. Only hires and spaces wait for your answer. You can still cancel a ticket after it is paid.
 
 **Why does a hire of 20 chairs for 2 days show as 40?**
 Your order list counts each chair for each day. The customer's page shows 20.

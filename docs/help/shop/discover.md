@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone]
 sources: [api/trust.go, web/src/pages/DiscoverSettings.tsx, web/src/pages/Discover.tsx, web/src/pages/Settings.tsx, web/src/pages/Switch.tsx, web/src/lib/discover.ts, mobile/lib/chat/discover_settings.dart, mobile/lib/chat/discover.dart, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, api/discover.go, api/server.go, engine/discover/discover.go, engine/discover/sweep.go, engine/alerts/owners.go, engine/db/migrations/01492_discover_market.sql]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Be found in Discover

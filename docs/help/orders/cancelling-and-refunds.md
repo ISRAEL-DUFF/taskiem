@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier]
 needs: [orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontOrders.tsx, web/src/pages/ChatPageOrderCard.tsx, web/src/pages/PaySheet.tsx, web/src/lib/orders.ts, web/src/pages/Approvals.tsx, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/page_order_card.dart, mobile/lib/chat/order_pickers.dart, api/server.go, api/auth.go, api/storefront_bookings.go, api/whatsapp_bookings.go, api/chat_order_steps.go, api/chat_actions.go, api/order_refund_due.go, api/payments.go, connectors/storefront/storefront.go, engine/storefront/refunds.go, engine/storefront/transfers.go, engine/storefront/refund_payment.go, engine/storefront/orders.go, engine/lang/messages/en.json, templates/library/storefront-order.json]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Cancelling and refunds
@@ -257,7 +257,7 @@ You cannot turn these off. The customer is not told why you cancelled, so call o
 
 **To your business**
 
-If a customer paid only part of an order and it closed before the rest came, the people who manage your shop get a notification: "Send back ₦3,000 for AD-3HZ8YY". They get one too if a share of the money comes after the order has closed.
+If a customer paid only part of an order and it closed before the rest came, the people who manage your shop get a notification: "Send back ₦3,000 for AD-3HZ8YY". They get one too if money for the order comes after it has closed.
 
 ## If something goes wrong
 

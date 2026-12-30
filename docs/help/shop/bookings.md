@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [api/storefront_bookings.go, api/approvals.go, api/order_batch.go, api/whatsapp_bookings.go, api/chat_actions.go, api/chat_order_steps.go, api/chat_named.go, api/link_bookings.go, api/customer_door_tools.go, engine/storefront/bookings.go, engine/storefront/orders.go, engine/storefront/slots.go, engine/publicweb/booking.go, engine/publicweb/changes.go, engine/publicweb/status.go, engine/publicweb/visit.go, engine/alerts/alerts.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-booking.json, web/src/pages/StorefrontBookings.tsx, web/src/pages/StorefrontOrders.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatBook.tsx, web/src/pages/PersonTools.tsx, web/src/lib/bookings.ts, mobile/lib/chat/bookings_page.dart, mobile/lib/chat/order_pickers.dart, mobile/lib/chat/orders_tab.dart, mobile/lib/chat/storefront_orders_page.dart, mobile/lib/chat/alerts.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/my_chat_tools.dart]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Bookings

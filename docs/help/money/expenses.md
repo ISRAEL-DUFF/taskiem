@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
 sources: [api/money.go, api/money_entries.go, api/money_labels.go, api/chat_expense.go, api/whatsapp_money.go, api/chat_everyday.go, api/chat_everyday_answers.go, api/voice_said.go, api/chat_actions.go, engine/moneylog/statement.go, engine/moneylog/pairing.go, engine/moneylog/undo.go, engine/moneyreport/moneyreport.go, engine/moneyreport/spending.go, engine/spend/labels.go, engine/access/access.go, engine/lang/messages/en.json, engine/lang/intents/en.json, web/src/pages/Money.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatExpenseCard.tsx, web/src/pages/Transactions.tsx, web/src/lib/money.ts, web/src/lib/chatmoney.ts, web/src/lib/chatexpense.ts, mobile/lib/chat/money_page.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/expense_card.dart, mobile/lib/chat/tools.dart, mobile/lib/chat/wallet_page.dart]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Cash and expenses

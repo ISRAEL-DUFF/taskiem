@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, stock]
 on: [web, phone, chat]
 sources: [web/src/pages/OptionsEditor.tsx, web/src/pages/ChatToolForms.tsx, web/src/pages/FrontItems.tsx, web/src/pages/ChatStaff.tsx, web/src/lib/fronts.ts, web/src/lib/orders.ts, web/src/lib/tools.ts, mobile/lib/chat/option_groups.dart, mobile/lib/chat/product_form.dart, mobile/lib/chat/products_page.dart, api/stock.go, engine/storefront/options.go, engine/publicweb/bag.go, engine/publicweb/forms.go, engine/publicweb/templates/shared/shop.html, engine/access/access.go]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Choices and extras
@@ -52,8 +52,6 @@ A cashier or a shift manager can still pick choices for a customer when they add
 The **Online shop** and **Stock** parts must be on. An owner turns them on, on the web, in **Settings**, **What your business uses**. A shop page open to the public may not be on yet for every business.
 
 ## How to
-
-Pressing **Save draft** on the **Storefront** page turns choices off for the whole shop, for now. After you use it, look at your shop page. If choices have gone, see "If something goes wrong" on this page.
 
 ### Let customers choose a size
 
@@ -266,7 +264,7 @@ None of its own. What the customer picked is part of their order.
 | "a choice adds ₦0 to ₦10,000,000" | The amount is too big or below 0. | Type an amount in between. |
 | "a size or colour has its product's choices: change them on the product" | You opened one size of a product. | Open the product itself. |
 | "Your products table has as many columns as your plan allows: remove one you do not use on the Tables page, then add the choices again." | Your table is full. | Remove a column you do not use on the **Tables** page. |
-| Choices have gone from every product on your shop page | Somebody pressed **Save draft** on the **Storefront** page. For now, that turns choices off for the whole shop. | Open a product that never had choices, add a group to it and save. The choices on the other products come back. Then remove that group and save. |
+| Choices have gone from every product on your shop page | Before 30 December 2026, pressing **Save draft** on the **Storefront** page turned choices off for the whole shop. It no longer does. | Open a product that never had choices, add a group to it and save. The choices on the other products come back. Then remove that group and save. |
 | **Choices** is not in the product on the web | Only an owner or an admin sees it there. | Ask one of them. |
 | "The choices for Jollof rice have changed. Please choose again." (a customer sees this) | The shop changed the choices while the item was in the bag. | The customer picks again. |
 

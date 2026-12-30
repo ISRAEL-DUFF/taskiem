@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, cashier, builder]
 needs: [money]
 on: [web, phone]
 sources: [api/stock_purchases_u1.go, api/money_labels.go, api/server.go, engine/stock/purchases_things.go, engine/stock/purchases_lines.go, engine/stock/purchases.go, engine/moneyreport/spending.go, engine/access/access.go, web/src/pages/Things.tsx, web/src/pages/TreatLine.tsx, web/src/pages/StorefrontStock.tsx, web/src/pages/Money.tsx, web/src/lib/things.ts, web/src/App.tsx, mobile/lib/chat/things_page.dart, mobile/lib/chat/stock_page.dart, mobile/lib/chat/money_page.dart, mobile/lib/chat/purchases_page.dart]
-verified: 128473e87
+verified: 498722b4b
 ---
 
 # Things we have

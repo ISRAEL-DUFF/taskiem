@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web, phone, chat]
 sources: [web/src/pages/StorefrontBookings.tsx, web/src/pages/Tables.tsx, web/src/lib/bookings.ts, web/src/App.tsx, mobile/lib/chat/bookings_page.dart, mobile/lib/chat/service_form.dart, mobile/lib/chat/table_tool.dart, mobile/lib/chat/tools.dart, api/storefront_bookings.go, api/storefront_make.go, api/storefront.go, api/whatsapp_storefront.go, api/whatsapp_bookings.go, engine/storefront/slots.go, engine/storefront/services.go, engine/publicweb/booking.go, engine/publicweb/changes.go, engine/access/access.go, engine/lang/messages/en.json, templates/library/storefront-booking.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Booking settings
@@ -75,7 +75,7 @@ Shop pages open to the public, WhatsApp and Telegram may not be on yet for every
 **In chat**
 
 1. Type `add service Haircut 30 2000`: the name, the minutes, then the price. Reply `yes`.
-2. If you have never set up your order form, type `turn on orders` and reply `yes`. It turns on orders and bookings together. If your order form is set up already, do not type it: it changes that form. Use the web.
+2. Type `turn on orders` and reply `yes`. It turns on orders and bookings together. A form you set up before keeps its settings.
 
 **What happens next:** your page shows your services with a **Book** button. Each booking comes to you to accept, unless bookings confirm by themselves.
 

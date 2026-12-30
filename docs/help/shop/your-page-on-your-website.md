@@ -9,18 +9,16 @@ who_can_change: [owner, admin]
 needs: [storefront, orders]
 on: [web]
 sources: [web/src/pages/StorefrontEmbedSites.tsx, web/src/pages/StorefrontForms.tsx, web/src/pages/SellForm.tsx, web/src/pages/Storefront.tsx, web/src/lib/embedsites.ts, web/src/lib/registrars.ts, api/embedsites.go, api/storefront_quotes.go, api/web_designer.go, engine/embedsites/embedsites.go, engine/publicnames/publicnames.go, engine/runtime/limits.go, engine/alerts/owners.go, engine/publicweb/publicweb.go, engine/publicweb/embednotice.go, engine/publicweb/forms.go, engine/publicweb/templates/clean/embedsetup.html, engine/access/access.go]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Your page on your website
 
 ## What it is
 
-If you already have a website, you can show your Taskiem order form or booking form inside it. Customers fill it in without leaving your website, and the order comes to you in Taskiem as usual.
+If you already have a website, you can show your whole Taskiem shop page inside it, or only one form, such as your order form or your booking form. Customers order without leaving your website, and the order comes to you in Taskiem as usual.
 
 You do two things: prove that the website is yours, then put a small piece of code on it. If somebody else looks after your website, they can do both for you.
-
-Today only a form shows inside a website. The code for your whole shop page shows "Coming soon." there instead of your page. Use the code for a form.
 
 ## When to use it
 
@@ -31,18 +29,19 @@ Today only a form shows inside a website. The code for your whole shop page show
 
 ## Words you will see
 
-- **On your website**: the list of websites that may show your forms.
+- **On your website**: the list of websites that may show your shop page and your forms.
 - **Prove it is yours**: show Taskiem that the website belongs to you, with a record or a file.
 - **TXT record**: a line you add where you bought your web address. Its name is `_taskiem-verify`.
-- **The code**: a few lines you paste into your website where the form should show.
+- **The code**: a few lines you paste into your website where the shop page or the form should show.
 - **Plain frame**: a simpler code, for website builders that do not take scripts.
 - **Pending**: the proof is not found yet.
-- **Live**: the website may show your forms.
+- **Live**: the website may show your shop page and your forms.
 - **Unverified**: it was live, but the proof was missing for over a day.
 
 ## Where to find it
 
 - **Web:** in the menu, under **Selling**, choose **Storefront**. On the **Page** tab, go down to **On your website**. It shows only when your shop page is live.
+- **The code for your whole shop page:** in **On your website**, in the box of your website, under **The code for your website**.
 - **The code for a form:** in **On your website**, under **One order form**. Or on any form, under **Forms**, press **Code for your website**.
 - **Phone:** it is not on the phone. Use the web.
 - **Chat:** you cannot do this by typing.
@@ -84,7 +83,32 @@ You cannot do this by typing. Use the web.
 
 **To undo it:** press **Remove** beside the website.
 
+### Put your whole shop page on your website
+
+Prove the website is yours first. Until then visitors see "This form can't show here yet".
+
+**On the web**
+
+1. Choose **Storefront** and find **On your website**.
+2. In the box of your website, copy everything under **The code for your website**.
+3. Paste it into your website where your shop should show.
+4. Open your website, put something in the bag and send yourself a test order.
+
+**On the phone**
+
+You cannot do this on the phone. Use the web.
+
+**In chat**
+
+You cannot do this by typing. Use the web.
+
+**What happens next:** visitors see your products, your other pages and your forms, and order without leaving your website. The bag, the order form and the order's page all show in the same place. WhatsApp, the map and paying online open in a new tab. When you change your shop in Taskiem and publish it, your website changes too. You do not paste the code again.
+
+**To undo it:** take the code out of your website. To stop it at once, remove the website in Taskiem.
+
 ### Put an order form on your website
+
+This shows one form alone, not your shop page.
 
 Prove the website is yours first. Until then the code does not show.
 
@@ -96,7 +120,7 @@ Prove the website is yours first. Until then the code does not show.
 4. Paste it into your website where the form should show. If your website builder does not take scripts, copy the plain frame below it instead.
 5. Open your website and send yourself a test order.
 
-Two things here have almost the same name. The button **Code for your website**, under **One order form**, is the right one. The box **The code for your website**, higher up, is for the whole shop page, and shows only "Coming soon." today. Do not use it.
+Two things here have almost the same name. The button **Code for your website**, under **One order form**, is for the form alone. The box **The code for your website**, higher up, is for your whole shop page.
 
 **On the phone**
 
@@ -135,7 +159,7 @@ You cannot do this by typing. Use the web.
 
 This sends an email to them. You cannot call it back.
 
-The email has the proof, and the code for your whole shop page, which shows only "Coming soon." today. So also copy the code for your form, and send that to them yourself, for example on WhatsApp.
+The email has the proof, and the code for your whole shop page. If you want only a form to show, copy the code for the form and send it to them yourself, for example on WhatsApp.
 
 **On the web**
 
@@ -233,7 +257,11 @@ Customers are told about their orders in the same way as for orders on your shop
 
 ### My website shows "Coming soon."
 
-You used the code for the whole shop page. Replace it with the code for a form, from **One order form**.
+Your shop page is not published yet. Open **Storefront** and press **Publish**.
+
+### My shop page is cut off, or scrolls in a small box
+
+The code for the whole shop page has a fixed height, 720. Whoever looks after your website can change `min-height:720px` in it to a bigger number.
 
 ### My website says "This form can't show here yet"
 
@@ -272,7 +300,6 @@ No website of yours is **Live** yet. Add it, put the proof in place and press **
 
 ## What it does not do
 
-- It does not show your whole shop page inside your website today. Only forms show.
 - It does not make a website for you, and it cannot change your website.
 - It does not make your website's address open your shop page. See Your own web address.
 - The form cannot show on a website you have not proved is yours.

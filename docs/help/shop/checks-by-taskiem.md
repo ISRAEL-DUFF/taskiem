@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, chat]
 sources: [web/src/pages/StorefrontTrust.tsx, web/src/pages/Storefront.tsx, web/src/pages/StorefrontForms.tsx, web/src/lib/trust.ts, api/trust.go, api/moderation.go, api/whatsapp_storefront.go, api/chat_publish.go, engine/storefront/store.go, engine/publicweb/report.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # Checks by Taskiem

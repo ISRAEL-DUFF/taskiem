@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: [storefront]
 on: [web, chat]
 sources: [web/src/pages/Look.tsx, web/src/pages/Storefront.tsx, web/src/lib/brand.ts, web/src/lib/storefront.ts, api/brand.go, api/storefront.go, api/whatsapp_storefront.go, engine/brand/brand.go, engine/media/image.go, engine/publicweb/look.go, engine/publicweb/preview.go, engine/publicweb/templates/shared/shop.html, engine/publicweb/templates/clean/storefront.html, engine/publicweb/templates/bold/storefront.html, engine/publicweb/templates/editorial/storefront.html, engine/publicweb/templates/kitchen/storefront.html, engine/publicweb/templates/fashion/storefront.html, engine/publicweb/templates/salon/storefront.html, engine/publicweb/templates/grocery/storefront.html, engine/publicweb/static/theme-grocery.css, engine/access/access.go]
-verified: 21ea06e43
+verified: 498722b4b
 ---
 
 # The look of your shop
