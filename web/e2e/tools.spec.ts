@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { axe } from "./a11y";
-import { doneWithStep } from "./builder";
+import { addStep, doneWithStep, newWorkflow } from "./builder";
 import { confirmEmail } from "./confirm";
 
 // Your tools (made tools M1, decision 0073): an owner makes a workflow
@@ -20,6 +20,49 @@ async function signIn(page: Page) {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeVisible();
 }
+
+// What a workflow started by hand asks for is set under "When it runs", by
+// picking, and is what its sheet in the chat then asks.
+test("an owner says what a workflow asks for, and its tool asks it", async ({ page }) => {
+  test.setTimeout(120_000);
+  await signIn(page);
+  await page.goto("/workflows");
+  await newWorkflow(page, "Fuel bought");
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const asks = page.getByTestId("start-asks");
+  await expect(asks).toContainText("No questions yet");
+  await asks.getByRole("button", { name: "+ Add a question" }).click();
+  await asks.getByLabel("Question", { exact: true }).fill("What for");
+  await asks.getByRole("checkbox", { name: "Required" }).check();
+  await asks.getByRole("button", { name: "+ Add a question" }).click();
+  await asks.getByLabel("Question", { exact: true }).fill("Amount");
+  await asks.getByLabel("What kind of answer").selectOption({ label: "Money (naira)" });
+  expect(await axe(page)).toEqual([]);
+  await expect(page.getByTestId("use-from-chat")).toContainText("by a word, like /my-expense");
+
+  // A step can use an answer, and the workflow asks for both when started.
+  await page.getByRole("tab", { name: "Build" }).click();
+  await addStep(page, "approval", /Ask for approval/);
+  await expect(page.getByTestId("step-window").getByLabel("What came in")).toContainText("What for");
+  await expect(page.getByTestId("step-window").getByLabel("What came in")).toContainText("Amount");
+  await doneWithStep(page);
+  await page.getByRole("tab", { name: "Settings" }).click();
+  const card = page.getByTestId("use-from-chat");
+  await card.getByRole("switch", { name: "Use it from chat" }).check();
+  await card.getByLabel("What it is for").fill("Record fuel bought");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText(/is published; new runs use it/)).toBeVisible();
+
+  await page.goto("/tools/fuel-bought");
+  const sheet = page.getByTestId("made-tool-sheet");
+  await sheet.getByLabel("What for").fill("Diesel");
+  await sheet.getByLabel("Amount").fill("4500");
+  // In the order they were set.
+  const [first, second] = [await sheet.getByLabel("What for").boundingBox(), await sheet.getByLabel("Amount").boundingBox()];
+  expect((first?.y ?? 0) < (second?.y ?? 0)).toBe(true);
+  await sheet.getByRole("button", { name: "Next" }).click();
+  await expect(sheet.getByLabel("What will run")).toContainText("Diesel");
+});
 
 /** A draft workflow started by hand that gives back what it was told. */
 async function draft(page: Page, name: string): Promise<string> {

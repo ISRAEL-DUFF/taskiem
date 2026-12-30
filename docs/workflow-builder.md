@@ -21,6 +21,8 @@ Everyone builds the same way. **Advanced** (Settings) adds the technical parts o
 
 The workflow is saved at once as version 1 with no steps, and the builder opens on it. The same page offers a template, or **Describe it** (the [AI builder](ai.md)). **Settings → When it runs** changes the trigger later, with the same choices.
 
+For **When you start it**, **What it asks for** is under the same choice: the questions whoever starts it answers first (What for, Amount), each a question, a kind of answer and whether it is required. They are the workflow's inputs, so they are asked in that order on the web, in the app and in the chat, and every step can use the answers. An input with no kind here (a list of rows, a photo) keeps what it takes; only its question and whether it is required change.
+
 A version with no steps can be saved but not published: wd/v1 needs at least one step.
 
 ## The canvas

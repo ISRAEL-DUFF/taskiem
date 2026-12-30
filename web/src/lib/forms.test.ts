@@ -183,6 +183,14 @@ describe("schema and field editor", () => {
     expect(out.properties?.b?.["x-form"]?.order).toBe(1);
     expect(schemaOrder(out)).toEqual(["b", "a"]);
   });
+  it("says every question's place when asked to", () => {
+    const two = [newField("what_for", "text", "What for"), newField("amount", "money", "Amount")].map((f, i) => ({ ...f, required: i === 0 }));
+    expect(saveFields(two).schema.properties?.amount?.["x-form"]?.order).toBeUndefined();
+    const out = saveFields(two, undefined, undefined, true).schema;
+    expect([out.properties?.what_for?.["x-form"]?.order, out.properties?.amount?.["x-form"]?.order]).toEqual([1, 2]);
+    expect(loadFields(out).fields.map((f) => f.name)).toEqual(["what_for", "amount"]);
+  });
+
   it("keeps other keys while the type stays, and drops them when it changes", () => {
     const f = loadFields(loan).fields.find((x) => x.name === "full_name");
     if (!f) throw new Error("no field");
@@ -193,6 +201,20 @@ describe("schema and field editor", () => {
       "x-pii": "name",
     });
   });
+  it("writes back what it has no type for as it was, when another question changes", () => {
+    const rows = { type: "array", title: "Items", items: { type: "object", properties: { sku: { type: "string" } } } };
+    const photo = { type: "string", format: "photo", title: "Receipt" };
+    const base = { type: "object", required: ["items"], properties: { items: rows, photo, who: { $ref: "#/types/who" }, amount: { type: "integer", title: "Amount" } } };
+    const { fields } = loadFields(base);
+    const changed = fields.map((f) => (f.name === "amount" ? { ...f, label: "How much" } : f.name === "photo" ? { ...f, label: "The receipt" } : f));
+    const out = saveFields(changed, base).schema;
+    expect(out.properties?.items).toEqual(rows);
+    expect(out.properties?.who).toEqual({ $ref: "#/types/who" });
+    expect(out.properties?.photo).toEqual({ ...photo, title: "The receipt" });
+    expect(out.properties?.amount?.title).toBe("How much");
+    expect(out.required).toEqual(["items"]);
+  });
+
   it("writes each type", () => {
     expect(propertyOf({ ...newField("x", "money"), label: "Amount" })).toEqual({
       type: "integer",

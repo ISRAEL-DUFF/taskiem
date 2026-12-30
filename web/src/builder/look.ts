@@ -2,6 +2,7 @@
 // called and the line under the name ("WhatsApp · Send a message"), in an
 // owner's words (docs/brand/screens.md; no-technical-steps Appendix C).
 import type { Step } from "@sdk/wd";
+import { isYesNo } from "../lib/flow";
 
 export type Tone = "brand" | "ok" | "warn" | "info" | "muted";
 
@@ -60,8 +61,10 @@ export function lookOf(s: Step, connectors: ConnectorLike[] = []): Look {
       return { icon: "inbox", tone: "info", title: "Wait for a reply", line: "Wait for a reply" };
     case "callback":
       return { icon: "inbox", tone: "info", title: "Wait to be called back", line: "Wait to be called back" };
-    case "branch":
-      return { icon: "split", tone: "info", title: "Is it so?", line: s.config.paths.length === 1 && s.config.default ? "If · Yes or No" : `Choose · ${s.config.paths.length + (s.config.default ? 1 : 0)} paths` };
+    case "branch": {
+      const n = s.config.paths.length + (s.config.default ? 1 : 0);
+      return { icon: "split", tone: "info", title: "Is it so?", line: isYesNo(s) ? "If · Yes or No" : `Choose · ${n} ${n === 1 ? "path" : "paths"}` };
+    }
     case "parallel":
       return { icon: "split", tone: "info", title: "Do these together", line: `Together · ${s.config.branches.length} at once` };
     case "foreach":

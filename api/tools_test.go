@@ -25,7 +25,7 @@ func TestToolPublish(t *testing.T) {
 			"steps":[` + step + `]}`)
 	}
 	read := `{"id":"look","type":"http","config":{"method":"GET","url":"https://api.example.com/leave"}}`
-	tell := `{"id":"tell","type":"http","config":{"method":"POST","class":"unsafe_write","url":"https://api.example.com/leave","body":{"asked":true}}}`
+	tell := `{"id":"tell","type":"http","name":"Tell the office","config":{"method":"POST","class":"unsafe_write","url":"https://api.example.com/leave","body":{"asked":true}}}`
 
 	wf := owner.must(201, "POST", "/v1/workflows", map[string]any{"name": "Leave left", "definition": def("wf_leave", "Leave left", "leave-left", read)})["id"].(string)
 	owner.must(200, "POST", "/v1/workflows/"+wf+"/versions/1/publish", nil)
@@ -45,6 +45,16 @@ func TestToolPublish(t *testing.T) {
 	owner.must(200, "POST", "/v1/workflows/"+other+"/versions/"+ver+"/publish", nil)
 	if care := owner.must(200, "GET", "/v1/workflows/"+other+"/versions/"+ver, nil)["tool_care"].(map[string]any); care["level"] != "yes" || toJSON(care["because"]) != `["tell"]` {
 		t.Errorf("care of a write: %v", care)
+	}
+	// To a person who calls it, the step is named, not its id.
+	why := ""
+	for _, x := range owner.must(200, "GET", "/v1/tools", nil)["tools"].([]any) {
+		if m := x.(map[string]any); m["command"] == "ask-leave" {
+			why = toJSON(m["care"].(map[string]any)["because"])
+		}
+	}
+	if why != `["Tell the office"]` {
+		t.Errorf("why it asks: %s", why)
 	}
 	// A reserved word is refused when validated.
 	if v := owner.must(200, "POST", "/v1/validate", map[string]any{"definition": def("wf_x", "X", "invoice", read)}); v["valid"] != false || !strings.Contains(toJSON(v["problems"]), "Taskiem's own commands") {

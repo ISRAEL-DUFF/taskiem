@@ -26262,6 +26262,8 @@ class MadeTool {
 class MadeToolCare {
   const MadeToolCare({this.because, required this.level});
 
+  /// The steps that make it ask, by name (or in words what a step without one
+  /// does), to show a person.
   final List<String>? because;
   final String level;
 

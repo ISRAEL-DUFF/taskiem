@@ -64005,6 +64005,7 @@ components:
               type: array
               items:
                 type: string
+              description: The steps that make it ask, by name (or in words what a step without one does), to show a person.
         answer:
           type: string
           description: text, card or list; left out when the tool answers with how its run ended
