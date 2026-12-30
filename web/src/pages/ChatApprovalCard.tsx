@@ -199,7 +199,7 @@ export function ChatApprovalCard({ m, a, onDone }: { m: TaskiemMessage; a: Taski
       )}
       <div className="tk-approval-facts">
         {o && !o.paid && <span className="warn">Not paid yet</span>}
-        {o && o.paid && <span>Paid</span>}
+        {o && o.paid && (o.left_kobo ? <span className="warn">{naira(o.left_kobo)} still to pay</span> : <span>Paid</span>)}
         {a.sole_approver && open && <span>Only you can approve</span>}
         {a.expires_at && open && <span>Expires {expiresWords(a.expires_at)}</span>}
       </div>

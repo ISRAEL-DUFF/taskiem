@@ -281,7 +281,7 @@ func TestEmbedFraming(t *testing.T) {
 		return nil, nil
 	}
 	h := s.Handler()
-	w := get(h, "GET", "ada.shops.test", "/embed/catalogue")
+	w := get(h, "GET", "ada.shops.test", "/embed")
 	csp := w.Header().Get("Content-Security-Policy")
 	if w.Code != 200 || !strings.Contains(csp, "frame-ancestors https://adakitchen.ng https://www.adakitchen.ng") || w.Header().Get("X-Frame-Options") != "" {
 		t.Fatalf("verified sites: %d %q %q", w.Code, csp, w.Header().Get("X-Frame-Options"))
@@ -290,7 +290,7 @@ func TestEmbedFraming(t *testing.T) {
 		t.Fatalf("the rest of the policy must stay: %q", csp)
 	}
 	for _, host := range []string{"bola.shops.test", "odd.shops.test"} {
-		w := get(h, "GET", host, "/embed/catalogue")
+		w := get(h, "GET", host, "/embed")
 		if !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") || w.Header().Get("X-Frame-Options") != "DENY" {
 			t.Errorf("%s must not be frameable: %v", host, w.Header())
 		}

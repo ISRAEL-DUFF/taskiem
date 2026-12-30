@@ -59,8 +59,8 @@ func (s *Server) waLinkCommand(ctx context.Context, c *chat, text, cmd string) (
 	switch {
 	case cmd == "links" || cmd == "my links" || cmd == "linked businesses":
 		return true, s.waLinks(ctx, c)
-	case cmd == "find us" || cmd == "hide us":
-		return true, s.waFindable(ctx, c, cmd == "find us")
+	case cmd == "find us" || cmd == "show us" || cmd == "hide us":
+		return true, s.waFindable(ctx, c, cmd != "hide us")
 	case whoSellsRe.MatchString(text):
 		return true, s.waLinkFind(ctx, c, whoSellsRe.FindStringSubmatch(text)[1])
 	case findBizRe.MatchString(text):

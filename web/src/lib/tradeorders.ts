@@ -47,7 +47,7 @@ export interface TradeLine {
   /** Whose price it is: the list shared with the buyer, our catalogue, or
    * ourselves (a change, an order we drafted); none is the buyer's
    * proposal, which we accept knowingly, and never by itself. */
-  priced_by?: "list" | "catalogue" | "seller";
+  priced_by?: "list" | "catalogue" | "seller" | "offer";
 }
 
 export interface TradeOrder {
@@ -168,6 +168,34 @@ export function sellerSteps(o: Pick<TradeOrder, "status" | "cancel_asked_at" | "
     keep: live && !!o.cancel_asked_at,
     agree: o.status === "delivered" && !!o.short_at && !o.short_agreed_at,
   };
+}
+
+/** The steps this person may take on it (api/link_orders.go
+ * orderStepAllowed): everything, for those who set the prices; for those who
+ * only work the orders (a cashier, a shift manager), the ones that set or
+ * agree no price. An offer is theirs to accept or counter. */
+export function stepsFor(o: Parameters<typeof sellerSteps>[0] & Pick<TradeOrder, "lines">, prices: boolean) {
+  const all = sellerSteps(o);
+  if (prices) return all;
+  const offer = o.lines.some((l) => l.priced_by === "offer");
+  return {
+    ...all,
+    accept: all.accept && (offer || o.lines.every((l) => !!l.priced_by && l.price_kobo > 0)),
+    change: all.change && offer,
+    cancel: false,
+    keep: false,
+    agree: false,
+  };
+}
+
+/** What it still needs, said to someone who works the orders and does not
+ * set the prices: what is theirs to do, and what an owner or admin does. */
+export function handlerAsk(o: TradeOrder): string {
+  const can = stepsFor(o, false);
+  if (o.status === "received" && !can.accept) return `${o.buyer_name} proposed a price on it, so an owner or admin accepts it. You can decline it.`;
+  if (o.status === "received" && !can.change && !o.later?.not_given) return sellerAsk(o).replace("Accept it, change it, or decline it.", "Accept it, or decline it.");
+  const all = sellerSteps(o);
+  return sellerAsk(o) + (all.keep || all.agree ? " An owner or admin answers this." : "");
 }
 
 /** What still needs the seller, in words; empty when nothing does. */

@@ -99,6 +99,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: the order moved on before Yes"
     },
+    "wa.order_paid.cash_part": {
+      "text": "I don record {amount} cash for {ref}. {left} still remain to pay.",
+      "reviewed": false
+    },
     "wa.order_paid.cash_done": {
       "text": "{ref} don pay: {amount} for cash.",
       "reviewed": false,
@@ -118,6 +122,10 @@
       "text": "I no fit undo am now: {ref} don move go front, or the cash don already comot.",
       "reviewed": false,
       "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone_rest": {
+      "text": "I don undo am: the cash don comot, and {left} still remain to pay for {ref}.",
+      "reviewed": false
     },
     "wa.order_paid.undone": {
       "text": "I don undo am: {ref} never pay, and the cash don comot.",
@@ -439,6 +447,38 @@
     },
     "customer.order_lapsed_refund": {
       "text": "Your order {reference} no pay finish on time, so we don cancel am. We go return the {paid} wey you pay.",
+      "reviewed": false
+    },
+    "customer.order_rest_pay": {
+      "text": "{left} remain to pay: {url}",
+      "reviewed": false
+    },
+    "customer.order_rest_pickup": {
+      "text": "{left} remain to pay when you come collect am.",
+      "reviewed": false
+    },
+    "customer.order_rest_delivery": {
+      "text": "{left} remain to pay when dem deliver am.",
+      "reviewed": false
+    },
+    "customer.order_ready_rest": {
+      "text": "Your order {reference} don ready to go out.",
+      "reviewed": false
+    },
+    "customer.order_late_refund": {
+      "text": "Your {paid} for {reference} come after the order don close. We go return am to you.",
+      "reviewed": false
+    },
+    "order.paid_late.body": {
+      "text": "{customer} pay {paid} for {reference} after e don close. Return the money, then mark am as refunded.",
+      "reviewed": false
+    },
+    "order.late_money.title": {
+      "text": "{paid} enter for {reference}, e no count",
+      "reviewed": false
+    },
+    "order.late_money.body": {
+      "text": "Dem don pay {reference} before, or e don close. The {paid} dey the money log: return am give whoever pay am, or match am to wetin e be for.",
       "reviewed": false
     },
     "order.refund_due.title": {
@@ -5721,6 +5761,10 @@
       "text": "Customers go pay when dem collect or receive their order. To collect money online, connect Paystack: {link}",
       "reviewed": false
     },
+    "wa.shop.no_way_to_pay": {
+      "text": "Customers never fit pay online. Connect Paystack: {link}. Or set up your Taskiem wallet to receive money, under Money.",
+      "reviewed": false
+    },
     "wa.shop.orders_on": {
       "text": "Orders don on: customers fit order from your page, and each order go come meet you here.",
       "reviewed": false
@@ -9682,6 +9726,10 @@
     },
     "wa.front.gone": {
       "text": "*{name}* no dey again. Send *fronts* to see your fronts.",
+      "reviewed": false
+    },
+    "wa.front.no_way_to_sell": {
+      "text": "I no turn am on: customers never fit pay for these ones. Connect Paystack: {link}. Or set up your Taskiem wallet to receive money, under Money. Then turn am on again.",
       "reviewed": false
     },
     "wa.front.not_changed": {
@@ -14447,6 +14495,10 @@
     },
     "wa.finish.paid": {
       "text": "Dem don pay.",
+      "reviewed": false
+    },
+    "wa.finish.part_paid": {
+      "text": "Dem pay part: {left} still remain to pay.",
       "reviewed": false
     },
     "wa.finish.not_paid": {

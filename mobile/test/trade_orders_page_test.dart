@@ -592,6 +592,35 @@ void main() {
     expect(find.text('Rivers Foods’s orders'), findsNothing);
   });
 
+  testWidgets('a cashier answers an order at our own prices, and sets none', (t) async {
+    const cashier = ['order.handle'];
+    final ours = {
+      'lines': [
+        {'item': 'Rice 50kg', 'unit': 'bag', 'quantity': 2, 'price_kobo': 500000, 'priced_by': 'list'},
+      ],
+    };
+    final sent = await open(t, _order('received', more: ours), perms: cashier);
+    expect(find.bySemanticsLabel('Change'), findsNothing);
+    expect(find.bySemanticsLabel('Decline'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Accept'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(sent.any((s) => s.contains('/accept')), isTrue, reason: '$sent');
+    await t.pump(const Duration(seconds: 5));
+    // A price they proposed is an owner's to accept.
+    await open(t, _order('received'), perms: cashier);
+    expect(find.bySemanticsLabel('Accept'), findsNothing);
+    expect(find.bySemanticsLabel('Decline'), findsOneWidget);
+    expect(find.text('Rivers Foods proposed a price on it, so an owner or admin accepts it. You can decline it.'), findsOneWidget);
+    // Under way: sent out and delivered, never cancelled.
+    await open(t, _order('ready', more: ours), perms: cashier);
+    expect(find.bySemanticsLabel('Sent on its way'), findsOneWidget);
+    expect(find.bySemanticsLabel('Delivered'), findsOneWidget);
+    expect(find.text('Cancel the order'), findsNothing);
+  });
+
   testWidgets('Record the delivery waits for every count', (t) async {
     final sent = await open(t, _order('accepted'));
     await t.tap(find.bySemanticsLabel('Delivered'));

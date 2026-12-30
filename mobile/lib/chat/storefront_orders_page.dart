@@ -229,7 +229,12 @@ String priceChangeLine(Map<String, dynamic>? pc) {
 /// orders.ts paymentSummary: how the customer pays, and whether they have.
 String paymentSummary(Map<String, dynamic> o) {
   final part = partPaid(o);
-  final paid = _str(o['paid_at']).isNotEmpty ? 'paid' : (part.isEmpty ? 'not paid' : part);
+  // A deposit paid is not the whole of it: what is left is said.
+  final paid = part.isNotEmpty
+      ? part
+      : _str(o['paid_at']).isNotEmpty
+      ? 'paid'
+      : 'not paid';
   final payment = _str(o['payment']);
   // A linked business's order to be paid now (Order.trade_pay).
   switch (o['trade_pay']) {
@@ -269,7 +274,8 @@ String partPaid(Map<String, dynamic> o) {
 String payShort(Map<String, dynamic> o) {
   if (_str(o['trade_pay']).isNotEmpty) return const {'to_pay': 'Not paid yet', 'refunded': 'Refunded'}[o['trade_pay']] ?? 'Paid';
   if (_str(o['paid_at']).isEmpty) return paymentSummary(o).replaceFirst(' · not paid', '');
-  return _int(o['deposit_kobo']) > 0 ? 'Deposit ${naira(_int(o['deposit_kobo']))} paid' : 'Paid';
+  final part = partPaid(o);
+  return part.isEmpty ? 'Paid' : part;
 }
 
 /// orders.ts refundWaits: an order whose refund waits for someone here. A
@@ -990,7 +996,10 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
   /// waiting. Not once a rider has it, or was offered it: taken back first.
   Widget? _cancelOrder(Map<String, dynamic> o) {
     if (o['kind'] == 'booking' || o['kind'] == 'trade' || _holder != null || !_auth.can('storefront.manage|order.handle')) return null;
-    if (!const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(_str(o['status']))) return null;
+    // A ticket or a class place is the customer's at once: never to accept,
+    // so cancelled while it is new too.
+    final atOnce = o['status'] == 'received' && const {'tickets', 'class'}.contains(o['kind']);
+    if (!atOnce && !const {'accepted', 'awaiting_payment', 'paid', 'price_changed'}.contains(_str(o['status']))) return null;
     return Center(
       child: TkTextButton(
         label: 'Cancel order',
@@ -1127,6 +1136,9 @@ class _StorefrontOrderState extends State<_StorefrontOrder> with Polling {
         paid: false,
       );
     }
+    // Its deposit paid, the rest still to come.
+    final part = _str(o['status']) == 'refund_due' ? '' : partPaid(o);
+    if (part.isNotEmpty) return (words: part, paid: false);
     return (
       words: switch (o['paid_by']) {
         'card' => 'Paid by card',

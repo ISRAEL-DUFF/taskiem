@@ -190,9 +190,20 @@ func TestChatToolsRouting(t *testing.T) {
 	// Off again: as before.
 	buyer.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": false})
 	notSent("@Dangote Stores off again")
-	out = buyer.must(201, "POST", "/v1/link-chats/"+dl+"/messages", map[string]any{"text": "@Taskiem is just words"})
+	out = buyer.must(201, "POST", "/v1/link-chats/"+dl+"/messages", map[string]any{"text": "@BUA Foods Plc is just words"})
 	if _, ok := out["also"]; ok {
 		t.Fatalf("no also when off: %v", out)
+	}
+	// "@Taskiem" stays the person's own with the switch off too: the other
+	// business never gets it.
+	n = len(bodies(dangote))
+	out = buyer.must(201, "POST", "/v1/link-chats/"+dl+"/messages", map[string]any{"text": "@Taskiem how much does Dangote owe us?"})
+	w.srv.WaitBackground()
+	if note := out["message"].(map[string]any); note["kind"] != "taskiem" {
+		t.Fatalf("@Taskiem, switch off: %v", out)
+	}
+	if got := bodies(dangote); len(got) != n {
+		t.Fatalf("Dangote got our question to Taskiem: %q", got[len(got)-1])
 	}
 }
 

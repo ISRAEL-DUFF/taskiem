@@ -164,6 +164,11 @@ func (s *Server) waBookingAsk(ctx context.Context, c *chat, b *chatBooking) erro
 			return err
 		})
 		if b.Action == "refund" || b.Action == "refunded" {
+			if err == nil && o.TakenAtOnce() && o.PaidAt != nil && (o.Status == "received" || o.Status == "accepted" || o.Status == "paid") {
+				// A ticket or a class place: cancelled first, its code
+				// letting nobody in, and then its money sent back.
+				return s.waOrderStep(ctx, c, "cancel", b.Reference)
+			}
 			if errors.Is(err, storefront.ErrNoOrder) || (err == nil && o.Status != "refund_due") {
 				return c.say(ctx, s, c.t("wa.booking.nothing_to_refund", "ref", b.Reference))
 			}

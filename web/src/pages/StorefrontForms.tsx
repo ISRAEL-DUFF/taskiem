@@ -14,6 +14,7 @@ import {
   actionProblem,
   actionRequest,
   formURL,
+  paidOnline,
   paymentChoices,
   setupRequest,
   type ActionForm,
@@ -320,6 +321,10 @@ export function FormCard({
           </Field>
           {(kind === "order" || kind === "booking") && (
             <PaymentOptions kind={kind} form={form} set={set} />
+          )}
+          {/* Always paid online: only where the money goes is chosen. */}
+          {paidOnline(kind) && (
+            <PaymentsConnection value={form.connection || "main"} onChange={(connection) => set({ connection })} />
           )}
           {kind === "order" && (
             <OrderOptions

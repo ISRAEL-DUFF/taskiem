@@ -207,7 +207,7 @@ describe("lines in words", () => {
 });
 
 describe("what is wrong with an order to a supplier not on Taskiem", () => {
-  const bare = { ...po, lines: [{ ...po.lines[0]!, cost_kobo: 0 }, po.lines[1]!] };
+  const bare = { ...po, lines: po.lines.map((l, i) => (i === 0 ? { ...l, cost_kobo: 0 } : l)) };
   it("says what has no price, so nothing is owed for it", () => {
     expect(purchaseWrong(po)).toBe("");
     expect(purchaseWrong(bare)).toBe("No price yet for Indomie, so nothing is owed for it. Set the price on the order.");

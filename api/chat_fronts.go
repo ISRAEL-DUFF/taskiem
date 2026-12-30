@@ -998,16 +998,13 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 	}
 	front := whatsapp.SafeText(sh.FrontName)
 	var wf uuid.UUID
-	var held, paystack bool
+	var held bool
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
 		wf, held, err = s.setupActionTx(ctx, tx, c.p, id, func(action, target string, detail map[string]any) error {
 			return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 		})
-		if err != nil {
-			return err
-		}
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = 'paystack' AND status = 'active')`).Scan(&paystack)
+		return err
 	})
 	if errors.Is(err, storefront.ErrNotFound) {
 		return c.say(ctx, s, c.t("wa.front.gone", "name", front))
@@ -1028,6 +1025,8 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 		}
 	}
 	var on bool
+	var payment string
+	takes := true
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		actions, err := storefront.Actions(ctx, tx, c.tenant.ID)
 		if err != nil {
@@ -1044,12 +1043,24 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 		}
 		next := *cur
 		next.Enabled = true
-		if next.Kind == "order" && !paystack {
-			next.Payment = "none"
+		if next.Kind == "order" && next.Payment != "none" {
+			var way bool
+			if _, way, err = storefront.WayToPayTx(ctx, tx, next.Options.Connection); err != nil {
+				return err
+			}
+			if !way {
+				next.Payment = "none"
+			}
 		}
 		a, err := storefront.SaveAction(ctx, tx, c.tenant.ID, next)
 		if err != nil {
 			return err
+		}
+		if payment = a.Payment; payment != "none" {
+			// Paid online, with no way to pay yet: said with it.
+			if takes, err = storefront.TakesMoneyTx(ctx, tx, a.Options.Connection); err != nil {
+				return err
+			}
 		}
 		if sf, err := storefront.Get(ctx, tx, c.tenant.ID); err == nil && sf.PublishedVersion > 0 {
 			if _, err := s.publishGated(ctx, tx, c.tenant.ID, c.p.Actor()); err != nil {
@@ -1061,6 +1072,10 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "storefront.action_save", id.String(), map[string]any{"enabled": true, "payment": a.Payment, "front": sh.Front})
 	})
+	if errors.Is(err, storefront.ErrNoWayToSell) {
+		// The form was refused, not the page.
+		return c.say(ctx, s, c.t("wa.front.no_way_to_sell", "link", c.t("connect.hint", "service", "paystack")))
+	}
 	if reason, ok := publishRefusal(err); ok {
 		return c.say(ctx, s, c.t("wa.shop.publish_failed", "reason", whatsapp.SafeText(reason)))
 	}
@@ -1077,8 +1092,11 @@ func (s *Server) shopTurnOnFrontAction(ctx context.Context, c *chat) error {
 	if !on {
 		msg += " " + c.t("wa.front.turn_on_hint", "front", front)
 	}
-	if sh.Kind == "order" && !paystack {
+	switch {
+	case sh.Kind == "order" && payment == "none":
 		msg += "\n" + c.t("wa.shop.orders_no_paystack", "link", c.t("connect.hint", "service", "paystack"))
+	case !takes:
+		msg += "\n" + c.t("wa.shop.no_way_to_pay", "link", c.t("connect.hint", "service", "paystack"))
 	}
 	return c.say(ctx, s, msg)
 }

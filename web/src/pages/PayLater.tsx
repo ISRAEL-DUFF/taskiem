@@ -57,7 +57,7 @@ export function PayLaterList() {
       {picking && (
         <Modal title="Which business?" onClose={() => setPicking(false)}>
           {now.length === 0 ? (
-            <EmptyState icon="links" action={<Link className="button small" to="/links">Linked businesses</Link>}>
+            <EmptyState icon="links" action={<Link className="button small" to="/settings/links">Linked businesses</Link>}>
               {later.length > 0 ? "Every business linked to you can pay later already." : "No business that buys from you is linked yet."}
             </EmptyState>
           ) : (

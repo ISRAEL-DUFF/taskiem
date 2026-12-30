@@ -804,6 +804,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
           c = _chats.conversations.where((x) => x.link == id).firstOrNull;
         }
         if (c != null && mounted) _openConv(context, c);
+      case RouteScreen.links:
+        _links(context);
       case RouteScreen.taskiem:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => _OpenTaskiem(chats: _chats)));
       case RouteScreen.money:

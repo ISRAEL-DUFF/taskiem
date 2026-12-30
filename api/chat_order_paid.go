@@ -197,7 +197,12 @@ func (s *Server) shopOrderPaidCash(ctx context.Context, c *chat, sh *chatShop) e
 	if err := s.Orders.Paid(ctx, c.tenant.ID, counted); err != nil {
 		s.Logger.Warn("chat: after an order paid in cash", "reference", sh.Reference, "err", err)
 	}
-	return c.say(ctx, s, c.t("wa.order_paid.cash_done", "ref", sh.Reference, "amount", storefront.FormatNaira(amount)),
+	done := c.t("wa.order_paid.cash_done", "ref", sh.Reference, "amount", storefront.FormatNaira(amount))
+	if now, ok, err := s.shopGetOrder(ctx, c, sh.Reference); err == nil && ok && now.LeftKobo() > 0 {
+		// Its deposit: the rest is still to pay.
+		done = c.t("wa.order_paid.cash_part", "ref", sh.Reference, "amount", storefront.FormatNaira(amount), "left", storefront.FormatNaira(now.LeftKobo()))
+	}
+	return c.say(ctx, s, done,
 		whatsapp.Button{ID: "undo cash " + strings.ToLower(sh.Reference) + " " + sh.Nonce, Title: c.t("button.undo")})
 }
 
@@ -229,7 +234,7 @@ func (s *Server) shopOrderPaidTransfer(ctx context.Context, c *chat, sh *chatSho
 	if sh.PriceKobo != nil {
 		amount = *sh.PriceKobo
 	}
-	if x.LeftKobo > 0 || x.Order != nil && x.Order.PaidAt == nil {
+	if x.LeftKobo > 0 || x.Order != nil && (x.Order.PaidAt == nil || x.Order.LeftKobo() > 0) {
 		// More than the order takes, or less: said as To match says it.
 		return c.say(ctx, s, matchedSaid(c.lang.Tag, x))
 	}
@@ -253,6 +258,7 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref, nonce string
 	if c.p.Environment != "" {
 		return c.say(ctx, s, c.t("wa.order_paid.denied", "org", c.tenant.Name))
 	}
+	var now storefront.Order
 	err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		// Only an order of the person's places (phase 7), as every other
 		// road to an order.
@@ -277,7 +283,7 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref, nonce string
 		if err != nil {
 			return err
 		}
-		if _, _, err := s.Orders.UndoPayment(ctx, tx, c.tenant.ID, payment, c.p.Actor()); err != nil {
+		if now, _, err = s.Orders.UndoPayment(ctx, tx, c.tenant.ID, payment, c.p.Actor()); err != nil {
 			return err
 		}
 		if _, err := s.moneyLog().UndoEnteredTx(ctx, tx, c.tenant.ID, entry, c.p.Actor(), false); err != nil {
@@ -296,6 +302,9 @@ func (s *Server) waOrderCashUndo(ctx context.Context, c *chat, ref, nonce string
 	}
 	if err != nil {
 		return err
+	}
+	if left := now.LeftKobo(); left > 0 {
+		return c.say(ctx, s, c.t("wa.order_paid.undone_rest", "ref", ref, "left", storefront.FormatNaira(left)))
 	}
 	return c.say(ctx, s, c.t("wa.order_paid.undone", "ref", ref))
 }

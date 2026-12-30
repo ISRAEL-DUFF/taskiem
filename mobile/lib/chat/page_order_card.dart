@@ -85,6 +85,7 @@ class PageOrderCardData {
     this.payment = '',
     this.paidBy = '',
     this.paid = false,
+    this.leftKobo = 0,
     this.approval,
     this.next = '',
     this.also = const [],
@@ -107,6 +108,9 @@ class PageOrderCardData {
   final String payment;
   final String paidBy;
   final bool paid;
+
+  /// What is still to pay, its deposit paid.
+  final int leftKobo;
 
   /// Its "Needs your OK", when the person may decide it.
   final Map<String, dynamic>? approval;
@@ -163,6 +167,7 @@ class PageOrderCardData {
         payment: str('payment'),
         paidBy: str('paid_by'),
         paid: j['paid'] == true,
+        leftKobo: j['left_kobo'] is num ? (j['left_kobo'] as num).toInt() : 0,
         approval: j['approval'] is Map ? (j['approval'] as Map).cast<String, dynamic>() : null,
         next: str('next'),
         also: j['also'] is List ? [for (final x in j['also'] as List) if (x is String) x] : const [],
@@ -232,7 +237,7 @@ List<String> pageOrderSteps(PageOrderCardData c) {
       return c.stage == 'ready' ? (word: 'Ready', tone: CardTone.blue, step: 1) : (word: 'To collect', tone: CardTone.warn, step: 0);
   }
   return switch (c.status) {
-    'received' => (word: c.paid ? 'Paid' : 'New', tone: CardTone.lime, step: 0),
+    'received' => (word: c.paid && c.leftKobo == 0 ? 'Paid' : 'New', tone: CardTone.lime, step: 0),
     'price_changed' => (word: 'Price changed', tone: CardTone.warn, step: 0),
     'accepted' || 'paid' => (word: 'Accepted', tone: CardTone.lime, step: 0),
     'awaiting_payment' => (word: 'Waiting for payment', tone: CardTone.warn, step: 0),
@@ -246,7 +251,9 @@ List<String> pageOrderSteps(PageOrderCardData c) {
 }
 
 /// How it is paid: "Paid by transfer", "Pays at the door".
-String pageOrderPaid(PageOrderCardData c) => c.paid
+String pageOrderPaid(PageOrderCardData c) => c.leftKobo > 0
+    ? '${naira(c.leftKobo)} still to pay'
+    : c.paid
     ? switch (c.paidBy) {
         'card' => 'Paid by card',
         'transfer' => 'Paid by transfer',

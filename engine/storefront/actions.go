@@ -379,9 +379,10 @@ func Actions(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Action, error)
 // other action's by its id (its kind its own). A form can be enabled only
 // once a workflow is deployed in prod for it.
 func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Action, error) {
+	var wasOn bool
 	if a.ID != nil {
 		var kind string
-		err := tx.QueryRow(ctx, `SELECT kind FROM storefront_actions WHERE id = $1 AND NOT builtin`, *a.ID).Scan(&kind)
+		err := tx.QueryRow(ctx, `SELECT kind, enabled FROM storefront_actions WHERE id = $1 AND NOT builtin`, *a.ID).Scan(&kind, &wasOn)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return Action{}, fmt.Errorf("%w: no such action", ErrInvalid)
 		}
@@ -550,6 +551,17 @@ func SaveAction(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a Action) (Act
 		}
 		if n == 0 {
 			return Action{}, fmt.Errorf("%w: deploy a workflow with a storefront %s trigger to prod first", ErrNoWorkflow, a.Kind)
+		}
+	}
+	if a.ID == nil {
+		err := tx.QueryRow(ctx, `SELECT enabled FROM storefront_actions WHERE storefront_id = $1 AND kind = $2 AND builtin`, sf.ID, a.Kind).Scan(&wasOn)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Action{}, err
+		}
+	}
+	if a.Enabled && !wasOn {
+		if err := a.wayToPay(ctx, tx); err != nil {
+			return Action{}, err
 		}
 	}
 	opts, _ := json.Marshal(a.Options)

@@ -60,6 +60,9 @@ describe("the page order card", () => {
     expect(pageOrderWhat(card)).toBe("Chiamaka · 2 Jollof rice, 1 Chicken · Paid by transfer · delivery to Yaba, ₦1,500 inside");
     expect(pageOrderPaid({ ...card, paid: false, payment: "on_delivery" })).toBe("Pays at the door");
     expect(pageOrderPaid({ ...card, paid: false, payment: "none" })).toBe("No online payment");
+    // Its deposit paid is not the whole of it.
+    expect(pageOrderPaid({ ...card, left_kobo: 700_000 })).toBe("₦7,000 still to pay");
+    expect(pageOrderState({ ...card, left_kobo: 700_000 }).word).toBe("New");
     expect(pageOrderWhat({ ...card, fulfilment: "pickup", customer: undefined, delivery_kobo: 0 })).toBe("2 Jollof rice, 1 Chicken · Paid by transfer · they collect it");
   });
 

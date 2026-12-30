@@ -187,10 +187,14 @@ func (s *Server) renderWith(w http.ResponseWriter, r *http.Request, status int, 
 		http.Error(w, "Something went wrong", http.StatusInternalServerError)
 		return
 	}
+	page := buf.Bytes()
+	if isEmbedded(r.Context()) {
+		page = embedLinks(page)
+	}
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	if shared && status == http.StatusOK {
-		sum := sha256.Sum256(buf.Bytes())
+		sum := sha256.Sum256(page)
 		etag := `"` + hex.EncodeToString(sum[:12]) + `"`
 		h.Set("ETag", etag)
 		// Browsers revalidate; a CDN may keep it briefly (storefronts 8.7).
@@ -204,7 +208,7 @@ func (s *Server) renderWith(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		_, _ = w.Write(buf.Bytes())
+		_, _ = w.Write(page)
 	}
 }
 

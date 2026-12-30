@@ -372,6 +372,19 @@ export interface ActionRequest {
   options: ActionOptions;
 }
 
+/** Whether an order can be cancelled from its page: one taken, or a ticket
+ * or class place, which is the customer's at once and never waits to be
+ * accepted. A booking and a linked business's order have their own. */
+export function canCancel(o: { kind: string; status: string }) {
+  if (o.kind === "trade" || o.kind === "booking") return false;
+  if (o.status === "received") return o.kind === "tickets" || o.kind === "class";
+  return ["accepted", "awaiting_payment", "paid", "price_changed"].includes(o.status);
+}
+
+/** The forms with no choice of how they are paid: always online, tickets
+ * and classes as they are taken, the others once accepted. */
+export const paidOnline = (kind: FormKind) => kind === "hire" || kind === "space" || kind === "tickets" || kind === "class" || kind === "quote";
+
 /** The PUT /v1/storefront/actions/{kind} body: the whole form, as the
  * server replaces it. Only an order and a booking have payment and options. */
 export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
@@ -403,6 +416,7 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
     const rest: Record<string, unknown> = { ...f.kept };
     for (const k of ["pickup", "delivery", "delivery_note", "zones"]) Reflect.deleteProperty(rest, k);
     const options: ActionOptions = { ...rest } as ActionOptions;
+    if (f.connection.trim()) options.connection = f.connection.trim();
     if (f.pickup) options.pickup = true;
     if (f.delivery) options.delivery = true;
     const note = f.deliveryNote.trim();
@@ -411,15 +425,15 @@ export function actionRequest(kind: FormKind, f: ActionForm): ActionRequest {
     if (f.delivery && zones.length > 0) options.zones = zones;
     return { enabled: f.enabled, label: f.label.trim(), payment: "after_accept", options };
   }
-  // A space, tickets, a class or a quote: this editor changes its name and
-  // whether it is on, nothing else, so its payment and options (a deposit,
-  // a connection) go back as they came, never emptied.
+  // A space, tickets, a class or a quote: this editor changes its name,
+  // whether it is on and where its money goes, nothing else, so its other
+  // options (a deposit, instalments) go back as they came, never emptied.
   if (kind === "space" || kind === "tickets" || kind === "class" || kind === "quote")
     return {
       enabled: f.enabled,
       label: f.label.trim(),
       payment: f.payment,
-      options: { ...f.kept } as ActionOptions,
+      options: { ...f.kept, ...(f.connection.trim() ? { connection: f.connection.trim() } : {}) } as ActionOptions,
     };
   if (kind !== "order")
     return {
@@ -697,16 +711,17 @@ export function paymentSummary(
     const deposit = o.deposit_kobo
       ? ` · deposit ${formatPrice(o.deposit_kobo)}`
       : "";
-    return `${when}${deposit} · ${o.paid_at ? "paid" : "not paid"}`;
+    return `${when}${deposit} · ${o.paid_at ? partPaid(o) || "paid" : "not paid"}`;
   }
   if (isShopOrder(o.kind) && o.payment === "on_delivery") return `Pays at the door · ${o.paid_at ? "paid" : partPaid(o) || "not paid"}`;
   if (!isShopOrder(o.kind) || o.payment === "none") {
-    if (!o.paid_at) return partPaid(o) || "No online payment";
+    if (!o.paid_at || partPaid(o)) return partPaid(o) || "No online payment";
     return o.paid_by === "cash" ? "Paid in cash" : "Paid";
   }
   const when =
     o.payment === "at_order" ? "Pays when ordering" : "Pays after you accept";
-  return `${when} · ${o.paid_at ? "paid" : partPaid(o) || "not paid"}`;
+  // A deposit paid is not the whole of it: what is left is said.
+  return `${when} · ${partPaid(o) || (o.paid_at ? "paid" : "not paid")}`;
 }
 
 /** An order paid in part: "₦5,000 paid, ₦2,500 still to pay"; "" when

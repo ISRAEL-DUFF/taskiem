@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  canCancel,
   type ActionOptions,
   paystackLine,
   formRails,
@@ -147,6 +148,8 @@ describe("a form's settings", () => {
         payment: "at_order",
         options: { deposit_percent: 50, connection: "paystack" },
       });
+      // Where its money goes is chosen here; the rest is kept.
+      expect(actionRequest(kind, { ...f, connection: "iswallet/taskiem" }).options).toEqual({ deposit_percent: 50, connection: "iswallet/taskiem" });
     }
   });
 
@@ -290,6 +293,18 @@ describe("a form's settings", () => {
   });
 });
 
+describe("cancelling an order from its page", () => {
+  it("cancels one taken, and a paid ticket or class place while it is new", () => {
+    for (const status of ["accepted", "awaiting_payment", "paid", "price_changed"]) expect(canCancel({ kind: "order", status })).toBe(true);
+    expect(canCancel({ kind: "order", status: "received" })).toBe(false); // declined instead
+    expect(canCancel({ kind: "tickets", status: "received" })).toBe(true);
+    expect(canCancel({ kind: "class", status: "received" })).toBe(true);
+    expect(canCancel({ kind: "tickets", status: "refund_due" })).toBe(false);
+    expect(canCancel({ kind: "booking", status: "accepted" })).toBe(false);
+    expect(canCancel({ kind: "trade", status: "accepted" })).toBe(false);
+  });
+});
+
 describe("order statuses", () => {
   it("labels and colours every status", () => {
     for (const s of Object.keys(ORDER_STATUS)) {
@@ -406,6 +421,10 @@ describe("an order as the list reads it", () => {
         paid_at: "2026-10-20T12:00:00Z",
       }),
     ).toBe("Pays when ordering · paid");
+    // Its deposit paid is not the whole of it.
+    expect(paymentSummary({ kind: "order", payment: "at_order", paid_at: "2026-10-20T12:00:00Z", deposit_kobo: 300000, paid_kobo: 300000, total_kobo: 1000000 })).toContain(
+      "₦3,000 paid, ₦7,000 still to pay",
+    );
     expect(paymentSummary({ kind: "order", payment: "none" })).toBe(
       "No online payment",
     );

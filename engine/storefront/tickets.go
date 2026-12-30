@@ -114,6 +114,11 @@ func ticketsOf(ctx context.Context, tx pgx.Tx, ord Order) ([]Ticket, error) {
 	return list, err
 }
 
+// TakenAtOnce is whether an order is taken with nobody accepting it: a
+// ticket or a class place, the customer's as soon as it is paid for. Paid,
+// it stays received until the day, so that is no order still to answer.
+func (x Order) TakenAtOnce() bool { return x.Kind == "tickets" || x.Kind == "class" }
+
 // CheckIn lets a ticket in, once. already reports a ticket checked in
 // before (Ticket says when); a refunded or cancelled order's tickets are
 // refused.

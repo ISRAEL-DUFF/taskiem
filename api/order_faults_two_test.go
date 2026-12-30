@@ -145,6 +145,26 @@ func TestCancelPaidOrderInChatSaysTheRefund(t *testing.T) {
 	}
 }
 
+// TestCancelTicketInChat: a paid ticket is cancelled in chat, or by asking
+// to refund it, and its money is then due back.
+func TestCancelTicketInChat(t *testing.T) {
+	w, _, adaWA := finishWorld(t, false)
+	for _, say := range []string{"cancel order ", "refund "} {
+		ref := w.submitWith(t, pickupOrder)
+		if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE storefront_orders SET kind = 'tickets', status = 'received', paid_at = now(), paid_kobo = 500000 WHERE reference = $1`, ref); err != nil {
+			t.Fatal(err)
+		}
+		w.whatsapp(t, adaWA, say+ref)
+		if got := w.graph.Last(t, adaWA).Text; !strings.Contains(got, "Cancel order "+ref) {
+			t.Fatalf("%s: %s", say, got)
+		}
+		w.whatsapp(t, adaWA, "yes")
+		if got := w.graph.Last(t, adaWA).Text; !strings.Contains(got, "₦5,000 is due back") {
+			t.Fatalf("%s, yes: %s", say, got)
+		}
+	}
+}
+
 // TestOrderWithNoRequestIsNotStuck: an order whose workflow broke before
 // its request was answered is accepted or declined from the Orders tab
 // all the same, and its customer is told.

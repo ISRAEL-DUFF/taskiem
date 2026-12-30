@@ -498,7 +498,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, host string, site
 			return
 		}
 		httpsec.SetPublicEmbed(w.Header(), origins)
-		path = strings.TrimPrefix(path, "/embed")
+		if path = strings.TrimPrefix(path, "/embed"); path == "" {
+			path = "/"
+		}
+		r = r.WithContext(embedded(r.Context()))
 	}
 	if site.Kind == "storefront" && s.storefrontSuspended(w, r, site) {
 		return
@@ -534,17 +537,16 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request, host string, site
 	case r.Method != http.MethodGet && r.Method != http.MethodHead:
 		w.Header().Set("Allow", "GET, HEAD")
 		s.page(w, r, http.StatusMethodNotAllowed, "notfound", pageData{Title: "Page not found"})
-	case embed:
-		// The other embedded views arrive with S6.
+	case embed && site.Kind != "storefront":
 		s.page(w, r, http.StatusOK, "embedsetup", pageData{Title: "Coming soon"})
-	case site.Kind == "storefront" && !embed && itemPath.MatchString(path):
+	case site.Kind == "storefront" && itemPath.MatchString(path):
 		// An item's page on the home page, /i/<id>.
 		s.serveItem(w, r, site, "", itemPath.FindStringSubmatch(path)[1])
-	case site.Kind == "storefront" && !embed && frontItemPath.MatchString(path):
+	case site.Kind == "storefront" && frontItemPath.MatchString(path):
 		// An item's page on a front, /<front>/i/<id> (fronts F3).
 		m := frontItemPath.FindStringSubmatch(path)
 		s.serveItem(w, r, site, m[1], m[2])
-	case site.Kind == "storefront" && !embed && frontPath.MatchString(path):
+	case site.Kind == "storefront" && frontPath.MatchString(path):
 		// A front's page, /<front> (fronts F3).
 		s.serveFront(w, r, site, path[1:])
 	case path != "/":

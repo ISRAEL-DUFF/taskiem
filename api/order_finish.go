@@ -381,7 +381,7 @@ func (s *Server) finishNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return "", "", "", err
 	}
 	is := "is accepted"
-	if o.PaidAt != nil {
+	if o.PaidAt != nil && o.LeftKobo() == 0 {
 		is = "is paid"
 	}
 	link = "/storefront/orders/" + o.Reference
@@ -448,11 +448,14 @@ func (s *Server) finishMessage(ctx context.Context, tx pgx.Tx, tenant tenantRef,
 		text = tr(l, "wa.finish.pickup", kv...)
 		buttons = []whatsapp.Button{{ID: cmd + " ready", Title: tr(l, "button.order_ready")}}
 	}
-	paid := "wa.finish.not_paid"
-	if o.PaidAt != nil {
-		paid = "wa.finish.paid"
+	switch left := o.LeftKobo(); {
+	case left > 0:
+		text += "\n\n" + tr(l, "wa.finish.part_paid", "left", storefront.FormatNaira(left))
+	case o.PaidAt != nil:
+		text += "\n\n" + tr(l, "wa.finish.paid")
+	default:
+		text += "\n\n" + tr(l, "wa.finish.not_paid")
 	}
-	text += "\n\n" + tr(l, paid)
 	title, _, link, err := s.finishNotice(ctx, tx, tenant.ID, t)
 	if err != nil {
 		return whatsapp.Message{}, false, err

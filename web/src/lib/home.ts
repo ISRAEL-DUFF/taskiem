@@ -7,12 +7,13 @@ import { scheduleOf, scheduleWords } from "./plaincanvas";
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
 /** Money taken today: orders paid since midnight, local time. */
-export function moneyToday(orders: Pick<Order, "paid_at" | "total_kobo" | "status">[], now = new Date()): { kobo: number; count: number } {
+export function moneyToday(orders: (Pick<Order, "paid_at" | "total_kobo" | "status"> & Partial<Pick<Order, "paid_kobo">>)[], now = new Date()): { kobo: number; count: number } {
   let kobo = 0;
   let count = 0;
   for (const o of orders) {
     if (!o.paid_at || o.status === "refunded" || !sameDay(new Date(o.paid_at), now)) continue;
-    kobo += o.total_kobo;
+    // A deposit is what came in, not the whole order.
+    kobo += o.paid_kobo && o.paid_kobo < o.total_kobo ? o.paid_kobo : o.total_kobo;
     count++;
   }
   return { kobo, count };

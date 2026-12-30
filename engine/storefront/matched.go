@@ -66,6 +66,10 @@ type Counted struct {
 	// instalment) on an order paid before (fronts F5): its run is told,
 	// with the step's number in the signal's key.
 	Step bool
+	// Late is true when the money came for an order that had closed unpaid:
+	// it is on the order, which now waits for it to be sent back
+	// (refund_due), and Paid tells the customer and the business.
+	Late bool
 	// wake: the paid flow starts the order's run (start) or wakes the run
 	// waiting for its payment (!start).
 	wake, start bool
@@ -110,6 +114,9 @@ func (x Order) Matchable() bool {
 	if x.Kind == "trade" && x.Status == "awaiting_payment" {
 		return false // paid through its invoice (trade_pay.go)
 	}
+	if x.RestOwed() {
+		return true // its deposit paid, the rest taken when it is ready
+	}
 	if x.PaidAt != nil || x.Kind == "enquiry" || x.Kind == "callback" || x.Payable() < 100 {
 		return false
 	}
@@ -137,10 +144,17 @@ func (x Order) owedKobo() int64 {
 }
 
 // matchableSQL is Matchable in SQL.
-const matchableSQL = `(kind <> 'trade' OR status <> 'awaiting_payment') AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
+const matchableSQL = `(` + restOwedSQL + ` OR (kind <> 'trade' OR status <> 'awaiting_payment') AND (pay_to_kobo IS NOT NULL AND status NOT IN ('refunded', 'refund_due', 'cancelled', 'declined', 'expired')
 	OR pay_to_kobo IS NULL AND paid_at IS NULL AND kind NOT IN ('enquiry', 'callback') AND COALESCE(deposit_kobo, total_kobo) >= 100
 	AND (status = 'awaiting_payment' OR payment = 'none' AND status IN ('received', 'accepted')
-	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived')))`
+	  OR payment = 'on_delivery' AND status IN ('received', 'accepted', 'dispatched', 'on_the_way', 'arrived'))))`
+
+// restOwedSQL is RestOwed in SQL, but not one invoiced for its rest: its
+// invoice is what the money is matched to.
+const restOwedSQL = `(paid_at IS NOT NULL AND pay_to_kobo IS NULL AND deposit_kobo IS NOT NULL AND paid_kobo > 0 AND NOT paid_in_shares
+	AND total_kobo + extra_kobo - paid_kobo >= 100 AND kind IN ('order', 'chat', 'app', 'booking')
+	AND status IN ('received', 'accepted', 'paid', 'dispatched', 'on_the_way', 'arrived', 'completed')
+	AND NOT EXISTS (SELECT 1 FROM customer_invoices i WHERE i.order_id = storefront_orders.id AND i.voided_at IS NULL AND i.status NOT IN ('draft', 'void')))`
 
 // CountPayment counts a payment towards the order with this reference, in
 // the caller's transaction, and moves the order to paid when it is not
@@ -191,6 +205,15 @@ func (o *Orders) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	c.PaymentID, c.AmountKobo = k.ID, p.AmountKobo
 	if c.Order, err = o.GetOrder(ctx, tx, tenant, c.Order.Reference); err != nil {
 		return c, err
+	}
+	if c.Late {
+		c.Order.Note = "Paid by card after it had closed: refund it to send the money back."
+		if c.Order.PaidBy != "card" {
+			c.Order.Note = refundByHandNote(c.Order)
+		}
+		if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET note = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, c.Order.ID, c.Order.Note); err != nil {
+			return c, err
+		}
 	}
 	return c, o.issueReceipt(ctx, tx, tenant, c, p)
 }
@@ -284,7 +307,35 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 			// Its own payment check came first.
 			return nil, nil
 		}
+		if ord.RestOwed() {
+			// The rest after its deposit, or a part of it: counted, and the
+			// order goes on as it was.
+			return nil, audit(ctx, tx, tenant, "storefront.order_rest_paid", ord.Reference, map[string]any{"amount_kobo": p.AmountKobo,
+				"left_kobo": max(ord.BalanceKobo()-p.AmountKobo, 0), "how": p.How, "by": p.By})
+		}
 		return nil, fmt.Errorf("%w: %s is already paid, and asks for nothing more", ErrDecision, ord.Reference)
+	}
+	// Paid through its own checkout page or account number after it closed
+	// unpaid: never left in the money log with nobody told. An order whose
+	// time only ran out, with nothing done on it yet, goes ahead as if paid
+	// in time (its page says a late transfer is still counted); any other
+	// (accepted before, its seat or slot let go, cancelled) is to be sent
+	// back.
+	if p.How == "exact" && ord.closedUnpaid() {
+		again := ord
+		again.Status = "awaiting_payment"
+		if ord.Status == "expired" && ord.Kind == "order" && ord.DecidedAt == nil && ord.ExpiresAt != nil && o.now().Sub(*ord.ExpiresAt) < lateFor &&
+			p.AmountKobo >= again.AskedKobo() {
+			ord = again
+		} else {
+			from := ord.Status
+			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET status = 'refund_due', paid_at = now(), updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+				tenant, ord.ID); err != nil {
+				return nil, err
+			}
+			c.Late = true
+			return &from, audit(ctx, tx, tenant, "storefront.order_paid_late", ord.Reference, map[string]any{"amount_kobo": p.AmountKobo, "was": from, "how": p.How, "by": p.By})
+		}
 	}
 	if !ord.Matchable() {
 		return nil, fmt.Errorf("%w: %s is not waiting for a payment (%s)", ErrDecision, ord.Reference, strings.ReplaceAll(ord.Status, "_", " "))
@@ -347,10 +398,45 @@ func (o *Orders) payOrder(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, c *C
 	return &ord.Status, nil
 }
 
+// lateFor is how long after its time ran out an order still goes ahead
+// when its money comes; later than that it is sent back.
+const lateFor = 24 * time.Hour
+
+// closedUnpaid is an order closed with nothing paid on it: money for it
+// came too late. One paid in shares, or by a linked business, has its own
+// way of giving money back.
+func (x Order) closedUnpaid() bool {
+	return (x.Status == "expired" || x.Status == "cancelled" || x.Status == "declined") && x.PaidAt == nil && x.PaidKobo == 0 && x.PayToKobo == nil &&
+		!x.PaidInShares && x.Kind != "trade" && x.Kind != "enquiry" && x.Kind != "callback"
+}
+
+// tellLate tells the customer that what they paid for an order that had
+// closed comes back, and the business at once.
+func (o *Orders) tellLate(ctx context.Context, tenant uuid.UUID, ord Order) {
+	text := lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.order_late_refund", "reference", ord.Reference, "paid", FormatNaira(ord.RefundKobo()))
+	if err := o.tell(ctx, tenant, ord.Reference, text, "refund_due:"+ord.Reference); err != nil {
+		o.log().Warn("storefront: telling a customer their late payment comes back", "reference", ord.Reference, "err", err)
+	}
+	if o.RefundDue != nil {
+		o.RefundDue(ctx, tenant, ord, 0)
+	}
+}
+
+// NotCounted tells the business of money paid through an order's own
+// checkout page or account number that the order could not take (paid by
+// other money already, or being sent back): it waits in the money log.
+func (o *Orders) NotCounted(ctx context.Context, tenant uuid.UUID, reference string, kobo int64) {
+	o.lateShare(ctx, tenant, reference, kobo)
+}
+
 // Paid runs an order's paid flow after the transaction that counted its
 // payment commits: its run starts, or the run waiting for its payment is
 // woken. Nothing when the payment did not move the order to paid.
 func (o *Orders) Paid(ctx context.Context, tenant uuid.UUID, c Counted) error {
+	if c.Late {
+		o.tellLate(ctx, tenant, c.Order)
+		return nil
+	}
 	if c.Became && o.AfterPaid != nil {
 		// Dispatch tells a rider at the door (D4).
 		if err := o.AfterPaid(ctx, tenant, c.Order); err != nil {
@@ -444,6 +530,54 @@ func TakesMoneyTx(ctx context.Context, tx pgx.Tx, connection string) (bool, erro
 		err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = $1 AND name = $2 AND status = 'active')`, c, name).Scan(&ok)
 	}
 	return ok, err
+}
+
+// WayToPayTx is the connection a form can take customers' money with now:
+// its own; or, for one that names none and has no Paystack connected, the
+// business's Taskiem wallet set up to receive money. ok is false when there
+// is no way to pay yet. A connection the business chose is never swapped.
+func WayToPayTx(ctx context.Context, tx pgx.Tx, connection string) (string, bool, error) {
+	ok, err := TakesMoneyTx(ctx, tx, connection)
+	if err != nil || ok || connection != "" {
+		return connection, ok, err
+	}
+	wallet := "iswallet/" + secrets.PlatformName
+	if ok, err = TakesMoneyTx(ctx, tx, wallet); err != nil || !ok {
+		return connection, false, err
+	}
+	return wallet, true, nil
+}
+
+// ErrNoWayToSell is tickets or a class turned on with no way to pay for
+// them: they are paid for as they are taken, so nobody could get one.
+var ErrNoWayToSell = fmt.Errorf("%w: customers can't pay for these yet: connect Paystack, or set up your Taskiem wallet to receive money (Money), then turn it on", ErrInvalid)
+
+// wayToPay finds how an action being turned on is paid (WayToPayTx), and
+// refuses tickets and classes with none, unless all they sell is free.
+func (a *Action) wayToPay(ctx context.Context, tx pgx.Tx) error {
+	if !takesPayment(a.Kind) || a.Payment == "none" {
+		return nil
+	}
+	connection, ok, err := WayToPayTx(ctx, tx, a.Options.Connection)
+	if err != nil {
+		return err
+	}
+	a.Options.Connection = connection
+	if ok || a.Kind != "tickets" && a.Kind != "class" {
+		return nil // paid after acceptance or at the door too: said, not refused
+	}
+	var free bool
+	if err := tx.QueryRow(ctx, `SELECT count(*) > 0 AND bool_and(COALESCE((c.item->>'price_kobo')::bigint, 0) < 100)
+		FROM storefront_actions a
+		JOIN LATERAL (SELECT x.config FROM storefront_blocks x WHERE x.front_id = a.front_id AND x.kind = 'list' ORDER BY x.position LIMIT 1) b ON true
+		JOIN storefront_catalogue c ON c.storefront_id = a.storefront_id AND c.table_name = b.config->>'table_name'
+		WHERE a.id = $1 AND COALESCE((c.item->>'available')::boolean, false)`, a.ID).Scan(&free); err != nil {
+		return err
+	}
+	if !free {
+		return ErrNoWayToSell
+	}
+	return nil
 }
 
 // paystackConnection is the Paystack connection a form's card payments

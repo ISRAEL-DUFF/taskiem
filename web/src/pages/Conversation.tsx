@@ -1869,8 +1869,7 @@ export function ConversationPane({
     onType: (v) => {
       // "/pro" opens the tools and "@Taskiem" asks Taskiem: neither reaches
       // them, so they are not told we are typing.
-      if (chatTools && (/^\//.test(v) || /(^|[\s,(])@taskiem\b/i.test(v)))
-        return;
+      if ((chatTools && /^\//.test(v)) || /(^|[\s,(])@taskiem\b/i.test(v)) return;
       const now = Date.now();
       if (v.trim() && now - typedAt.current > 3000) {
         typedAt.current = now;

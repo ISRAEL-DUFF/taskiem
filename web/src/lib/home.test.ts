@@ -14,6 +14,8 @@ describe("moneyToday", () => {
       { paid_at: null, total_kobo: 300_000, status: "received" as const },
     ];
     expect(moneyToday(orders, now)).toEqual({ kobo: 1_850_000, count: 2 });
+    // A deposit is what came in, not the whole order.
+    expect(moneyToday([{ paid_at: at(9), total_kobo: 1_000_000, paid_kobo: 300_000, status: "paid" }], now)).toEqual({ kobo: 300_000, count: 1 });
   });
 });
 

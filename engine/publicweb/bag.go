@@ -139,6 +139,15 @@ func (f *formData) stepFor(q url.Values) {
 	f.setLinks()
 }
 
+// fromShop gives a framed order opened from the framed shop's bag its way
+// back there and its cart. A form framed alone has no shop around it.
+func (f *formData) fromShop(home string) {
+	f.Home, f.MoreHref, f.BagHref = home, home, f.Action
+	if len(f.Bag) > 0 {
+		f.setLinks()
+	}
+}
+
 // setLinks sets where to add more and where the bag is changed from.
 func (f *formData) setLinks() {
 	f.MoreHref = f.Home

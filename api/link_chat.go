@@ -419,47 +419,37 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 	if !s.allowLinkWrite(w, r) {
 		return
 	}
-	// Chat tools: "@Taskiem" is for the person's own Taskiem conversation,
-	// never the business (chat_tools.go).
-	var tools bool
-	if err := s.tx(r, func(tx pgx.Tx) (err error) {
-		tools, err = chatToolsOn(r.Context(), tx, p.TenantID)
-		return err
-	}); err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	if tools {
-		if text, tagged := cutTaskiem(in.Text); tagged {
-			if p.UserID == uuid.Nil {
-				s.fail(w, r, errForbidden)
-				return
-			}
-			if !s.limiter("web-chat:"+p.UserID.String(), 3*time.Second, 20).Allow() {
-				writeErr(w, http.StatusTooManyRequests, "slow down: a moment between messages")
-				return
-			}
-			msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil, uuid.Nil)
-			if err != nil {
-				s.fail(w, r, err)
-				return
-			}
-			// Nothing went to the business: Taskiem answered in the
-			// person's own conversation with it, and the answer is kept
-			// here as a note only this side sees.
-			note, err := s.taskiemNote(r.Context(), p, link, strings.TrimSpace(in.Text), msgs, in.ClientID)
-			if errors.Is(err, links.ErrDuplicate) {
-				if first, ferr := s.sentWith(r.Context(), p, link, in.ClientID); ferr == nil && first != nil {
-					note, err = *first, nil
-				}
-			}
-			if err != nil {
-				s.fail(w, r, linkMessageErr(err))
-				return
-			}
-			writeJSON(w, http.StatusCreated, linkMessageOut{Message: note, Messages: msgs})
+	// "@Taskiem" is for the person's own Taskiem conversation, never the
+	// business, whether or not chat tools are on (chat_tools.go).
+	if text, tagged := cutTaskiem(in.Text); tagged {
+		if p.UserID == uuid.Nil {
+			s.fail(w, r, errForbidden)
 			return
 		}
+		if !s.limiter("web-chat:"+p.UserID.String(), 3*time.Second, 20).Allow() {
+			writeErr(w, http.StatusTooManyRequests, "slow down: a moment between messages")
+			return
+		}
+		msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil, uuid.Nil)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		// Nothing went to the business: Taskiem answered in the
+		// person's own conversation with it, and the answer is kept
+		// here as a note only this side sees.
+		note, err := s.taskiemNote(r.Context(), p, link, strings.TrimSpace(in.Text), msgs, in.ClientID)
+		if errors.Is(err, links.ErrDuplicate) {
+			if first, ferr := s.sentWith(r.Context(), p, link, in.ClientID); ferr == nil && first != nil {
+				note, err = *first, nil
+			}
+		}
+		if err != nil {
+			s.fail(w, r, linkMessageErr(err))
+			return
+		}
+		writeJSON(w, http.StatusCreated, linkMessageOut{Message: note, Messages: msgs})
+		return
 	}
 	var ments []links.Mention
 	// The shares saved things make, recorded once the message is sent.
@@ -509,6 +499,14 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 		s.recordShare(r, rec)
 	}
 	out := linkMessageOut{Message: m}
+	// Chat tools: a business named in the words gets them too.
+	var tools bool
+	if err := s.tx(r, func(tx pgx.Tx) (err error) {
+		tools, err = chatToolsOn(r.Context(), tx, p.TenantID)
+		return err
+	}); err != nil {
+		s.warn("link chat: reading the chat tools switch", "business", p.TenantID, "err", err) // the message went
+	}
 	if tools {
 		out.Also = s.sendAlso(r.Context(), p, link, in.Text, ments)
 	}

@@ -321,7 +321,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 	}
 	var made storefront.OneProductFront
 	var wf uuid.UUID
-	var held, paystack bool
+	var held, online bool
 	audit := func(tx pgx.Tx, action, target string, detail map[string]any) error {
 		return waAudit(ctx, tx, c.ch.Name(), c.p, action, target, detail)
 	}
@@ -334,7 +334,8 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 		if err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = 'paystack' AND status = 'active')`).Scan(&paystack)
+		_, online, err = storefront.WayToPayTx(ctx, tx, made.Action.Options.Connection)
+		return err
 	})
 	if errors.Is(err, storefront.ErrInvalid) || errors.Is(err, errBadRequest) || errors.Is(err, errConflict) || errors.Is(err, errForbidden) {
 		return c.say(ctx, s, c.t("wa.page.not_made", "reason", whatsapp.SafeText(chatReason(err))))
@@ -359,7 +360,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 	err = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		next := made.Action
 		next.Enabled = true
-		if !paystack {
+		if !online {
 			// Paid at the door, in cash or by transfer, as the page says.
 			next.Payment = "none"
 		}
@@ -396,7 +397,7 @@ func (s *Server) shopSellOnPage(ctx context.Context, c *chat) error {
 		return c.say(ctx, s, c.t("wa.page.made_unpublished", "name", name)+" "+c.t("wa.shop.publish_hint"))
 	}
 	msg := c.t("wa.page.made", "name", name, "link", s.frontLink(sf, f))
-	if !paystack {
+	if !online {
 		msg += "\n" + c.t("wa.page.pay_at_door")
 	}
 	return c.say(ctx, s, msg)

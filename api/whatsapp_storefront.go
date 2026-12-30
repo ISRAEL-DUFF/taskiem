@@ -185,6 +185,10 @@ func (s *Server) waShopCommand(ctx context.Context, c *chat, text, cmd string) (
 		// not a product shown again; the words go on to what they ask
 		// (chat-understanding-plan.md, the tester's).
 		return false, nil
+	case cmd == "hide us" || cmd == "show us":
+		// Not a product called "us": whether other businesses find ours
+		// (chat_links.go).
+		return false, nil
 	case words[0] == "price" || words[0] == "hide" || words[0] == "stock" || words[0] == "show" && cmd != "show tables":
 		do = func() error { return s.waShopChange(ctx, c, words[0], args(1)) }
 	case words[0] == "hours" || cmd == "opening hours" || strings.HasPrefix(cmd, "opening hours "):

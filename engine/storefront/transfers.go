@@ -55,7 +55,10 @@ func (o *Orders) TransferRequested(ctx context.Context, tenant, order uuid.UUID)
 			return err
 		}
 		now := o.now()
-		if ord.Status != "awaiting_payment" || ord.ExpiresAt != nil && !ord.ExpiresAt.After(now) {
+		// A later step (a balance), or the rest after a deposit: no time to
+		// pay it by, so nothing of the order's is lengthened.
+		later := ord.Status != "awaiting_payment" && (ord.PayToKobo != nil || ord.RestOwed()) && ord.Matchable()
+		if !later && (ord.Status != "awaiting_payment" || ord.ExpiresAt != nil && !ord.ExpiresAt.After(now)) {
 			return fmt.Errorf("%w: %s is not waiting for its payment", ErrDecision, ord.Reference)
 		}
 		if err := tx.QueryRow(ctx, `SELECT COALESCE(options->>'connection', '') FROM storefront_actions WHERE storefront_id = $1 AND id = $2`,
@@ -67,11 +70,11 @@ func (o *Orders) TransferRequested(ctx context.Context, tenant, order uuid.UUID)
 			least = transferBookingMinutes
 		}
 		until := now.Add(time.Duration(least) * time.Minute)
-		if ord.ExpiresAt != nil && ord.ExpiresAt.After(until) {
+		if !later && ord.ExpiresAt != nil && ord.ExpiresAt.After(until) {
 			until = *ord.ExpiresAt
 		}
 		minutes = int(math.Ceil(until.Sub(now).Minutes()))
-		if ord.ExpiresAt == nil || until.After(*ord.ExpiresAt) {
+		if !later && (ord.ExpiresAt == nil || until.After(*ord.ExpiresAt)) {
 			if _, err := tx.Exec(ctx, `UPDATE storefront_orders SET expires_at = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID, until); err != nil {
 				return err
 			}
@@ -98,12 +101,13 @@ func (o *Orders) TransferRequested(ctx context.Context, tenant, order uuid.UUID)
 // TransferReceived counts a payment the rail confirmed into an order's
 // account number (the invoices' checker found it), as the matcher counts
 // the rail's event: one money log entry and one match whichever is first.
-// A payment the order can no longer take (expired, paid by other money)
-// stays in the money log for a person.
+// Money for an order that had closed goes on it all the same (payOrder); a
+// payment it can no longer take (paid by other money) stays in the money
+// log for a person, and the business is told (NotCounted).
 func (o *Orders) TransferReceived(ctx context.Context, tenant, order uuid.UUID, paymentID, channel string, amount int64, account uuid.UUID) error {
 	var c Counted
+	var reference string
 	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
-		var reference string
 		if err := tx.QueryRow(ctx, `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND id = $2`, tenant, order).Scan(&reference); err != nil {
 			return err
 		}
@@ -122,6 +126,7 @@ func (o *Orders) TransferReceived(ctx context.Context, tenant, order uuid.UUID, 
 	})
 	if errors.Is(err, ErrDecision) {
 		o.log().Warn("storefront: a transfer for an order was not counted", "order", order, "err", err)
+		o.NotCounted(ctx, tenant, reference, amount)
 		return nil
 	}
 	if err != nil {

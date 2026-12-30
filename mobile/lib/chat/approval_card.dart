@@ -260,7 +260,8 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
     ];
     final facts = <Widget>[
       if (o != null && !o.paid) TkSlipSmall('Not paid yet', size: 14, ink: paper.warn),
-      if (o != null && o.paid) const TkSlipSmall('Paid', size: 14),
+      if (o != null && o.paid)
+        (o.leftKobo ?? 0) > 0 ? TkSlipSmall('${naira(o.leftKobo!)} still to pay', size: 14, ink: paper.warn) : const TkSlipSmall('Paid', size: 14),
       if (a.soleApprover == true && state == 'open') const TkSlipSmall('Only you can approve', size: 14),
       if (a.expiresAt != null && state == 'open') TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14),
     ];

@@ -527,7 +527,7 @@ func (s *Server) tellLink(ctx context.Context, tenant uuid.UUID, pick func(links
 			return err
 		}
 		title, body := text(lang.EN, link, org)
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: "/links", Group: "link:" + link.ID.String()}); err != nil {
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: "/settings/links", Group: "link:" + link.ID.String()}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {

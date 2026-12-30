@@ -62,6 +62,8 @@ type pageOrderCard struct {
 	Payment      string `json:"payment,omitempty"`
 	PaidBy       string `json:"paid_by,omitempty"`
 	Paid         bool   `json:"paid,omitempty"`
+	// LeftKobo is what is still to pay, its deposit paid.
+	LeftKobo int64 `json:"left_kobo,omitempty"`
 	// Approval is the open "Needs your OK" that accepts or declines it,
 	// when the person may decide it (POST /v1/approvals/{run}/{step}).
 	Approval *approvalItem `json:"approval,omitempty"`
@@ -236,7 +238,7 @@ func pageOrderCustomer(c storefront.Customer, reveal bool) string {
 func cardOfOrder(o storefront.Order, reveal bool) pageOrderCard {
 	return pageOrderCard{Reference: o.Reference, Status: o.Status, Customer: pageOrderCustomer(o.Customer, reveal), Items: pageOrderItems(o.Basket),
 		Fulfilment: o.Fulfilment, Zone: o.Zone, TotalKobo: o.TotalKobo, DeliveryKobo: o.DeliveryKobo, Payment: o.Payment, PaidBy: o.PaidBy,
-		Paid: o.PaidAt != nil, Stage: o.Stage}
+		Paid: o.PaidAt != nil, LeftKobo: o.LeftKobo(), Stage: o.Stage}
 }
 
 // orderDecideApprovals are the open "Needs your OK" approvals (the order

@@ -1069,6 +1069,8 @@ function SignedIn() {
                       path="/settings/links"
                       element={<LinkedBusinessesPage />}
                     />
+                    {/* Bell messages about links, sent before 30 December 2026. */}
+                    <Route path="/links" element={<Navigate to="/settings/links" replace />} />
                     <Route
                       path="/settings/links/profile"
                       element={<BusinessProfilePage />}

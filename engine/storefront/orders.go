@@ -1169,7 +1169,36 @@ func (x Order) payNowKobo() int64 {
 	return x.Payable()
 }
 
+// noWayNote is on an order cancelled because its customer had no way to pay
+// for it.
+const noWayNote = "Your customer had no way to pay, so it was cancelled: connect Paystack, or set up your Taskiem wallet to receive money."
+
 func (o *Orders) createPayment(ctx context.Context, tenant uuid.UUID, ord Order, c Customer, statusKey, slug, connection string) error {
+	if o.TakesMoney != nil {
+		// No way to take the money (no Paystack connected, or the wallet not
+		// set up): said to the customer and on the order at once, rather
+		// than a payment page that never comes.
+		takes := true
+		if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+			var err error
+			if takes, err = o.TakesMoney(ctx, tx, connection); err != nil || takes {
+				return err
+			}
+			if _, err = tx.Exec(ctx, `UPDATE storefront_orders SET status = 'cancelled', expires_at = NULL, note = $3, updated_at = now()
+				WHERE tenant_id = $1 AND id = $2 AND status = 'awaiting_payment' AND paid_kobo = 0`, tenant, ord.ID, noWayNote); err != nil {
+				return err
+			}
+			if _, err = tx.Exec(ctx, `DELETE FROM storefront_claims WHERE reference = $1`, ord.Reference); err != nil {
+				return err
+			}
+			return audit(ctx, tx, tenant, "storefront.order_no_way_to_pay", ord.Reference, map[string]any{"connection": connection})
+		}); err != nil {
+			return err
+		}
+		if !takes {
+			return o.tell(ctx, tenant, ord.Reference, "Sorry, "+ord.Reference+" cannot go ahead: we cannot take payment online yet. Contact us directly to pay.", "gone:"+ord.Reference)
+		}
+	}
 	name, card := paystackConnection(connection)
 	if !card {
 		// Another rail's form: the customer pays by bank transfer from the
@@ -1258,8 +1287,37 @@ func (x Order) AskedKobo() int64 {
 		return max(*x.CommitmentKobo-x.PaidKobo, 0)
 	case x.PaidAt == nil:
 		return max(x.Payable()-x.PaidKobo, 0)
+	case x.RestOwed():
+		return x.BalanceKobo()
 	}
 	return 0
+}
+
+// LeftKobo is what is still to pay on an order that was paid before (a
+// deposit, a first instalment); 0 when it is paid in full, never paid, or
+// closed. An order with something left is never said to be paid.
+func (x Order) LeftKobo() int64 {
+	if x.RestOwed() || x.PaidAt != nil && x.PayToKobo != nil && x.Matchable() {
+		return x.BalanceKobo()
+	}
+	return 0
+}
+
+// RestOwed is whether an order or a booking has its deposit paid and the
+// rest still to pay, with nothing asking for it by itself: the business
+// takes it when it is ready or delivered, and it can be recorded, matched
+// or paid at any time. A hire's, a space's, a quote's and a class's rest is
+// asked by their own workflow, as a step (stepLink).
+func (x Order) RestOwed() bool {
+	if x.PaidAt == nil || x.PayToKobo != nil || x.DepositKobo == nil || x.PaidKobo <= 0 || x.PaidInShares || x.BalanceKobo() < 100 {
+		return false
+	}
+	switch x.Kind {
+	case "order", "chat", "app", "booking":
+	default:
+		return false
+	}
+	return x.Status == "completed" || slices.Contains(PayableStatuses, x.Status) && x.Status != "awaiting_payment"
 }
 
 // Committing is whether the order waits for its commitment: the part of
@@ -1649,6 +1707,7 @@ func (o *Orders) markPaid(ctx context.Context, tenant uuid.UUID, d due, amount i
 		// Paid by other money meanwhile, or moved on: the payment waits in
 		// the money log for a person.
 		o.log().Warn("storefront: a checkout payment was not counted", "reference", d.reference, "err", err)
+		o.NotCounted(ctx, tenant, d.reference, amount)
 		return nil
 	}
 	if err != nil {

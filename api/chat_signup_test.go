@@ -182,6 +182,13 @@ func TestChatSignupOnWhatsApp(t *testing.T) {
 	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT findable FROM link_settings WHERE tenant_id = $1`, tenant).Scan(&findable); err != nil || findable == nil || !*findable {
 		t.Errorf("after find us: %v %v", findable, err)
 	}
+	// Never a product called "us" hidden from the shop.
+	if r := w.say(t, ada, "Hide us"); !strings.Contains(r, "no longer find Ada Foods") {
+		t.Errorf("hide us: %q", r)
+	}
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT findable FROM link_settings WHERE tenant_id = $1`, tenant).Scan(&findable); err != nil || findable == nil || *findable {
+		t.Errorf("after hide us: %v %v", findable, err)
+	}
 
 	// The first template, without the AI: its one missing detail, the
 	// steps, saved as a draft.

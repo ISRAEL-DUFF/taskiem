@@ -63,11 +63,13 @@ func (s *Server) waOrderStep(ctx context.Context, c *chat, step, ref string) err
 	case "cancel":
 		switch o.Status {
 		case "accepted", "awaiting_payment", "paid", "price_changed", "dispatched", "on_the_way", "arrived":
-			if o.Kind == "trade" || !isOrder(o) {
+			if o.Kind == "trade" || o.Kind == "booking" || o.Kind == "enquiry" || o.Kind == "callback" {
 				return no()
 			}
 		case "received":
-			return s.waOrderStep(ctx, c, "decline", ref) // not taken yet
+			if !o.TakenAtOnce() {
+				return s.waOrderStep(ctx, c, "decline", ref) // not taken yet
+			}
 		default:
 			return no()
 		}

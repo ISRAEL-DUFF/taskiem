@@ -159,9 +159,22 @@ func TestTicketsSoldIssuedAndCheckedIn(t *testing.T) {
 	if len(left) != 1 || left[0].Tickets != 3 || left[0].Taken != 3 || left[0].CheckedIn != 1 {
 		t.Fatalf("left: %+v", left)
 	}
-	// Refunded, its codes go in no more and its tickets are free again.
-	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET status = 'refund_due' WHERE reference = $1`, ref); err != nil {
-		t.Fatal(err)
+	// Cancelled by the business, paid and new still (nobody accepts a
+	// ticket): its money is due back, its codes go in no more and its
+	// tickets are free again.
+	if o = w.order(ref); o.Status != "received" || !o.TakenAtOnce() {
+		t.Fatalf("a paid ticket: %+v", o)
+	}
+	if out, err := w.orders.Decide(ctx, w.env.Tenant, ref, "cancel", "", "user:ada"); err != nil || out["status"] != "refund_due" {
+		t.Fatalf("cancelled: %v %v", out, err)
+	}
+	w.in(func(tx pgx.Tx) error {
+		var err error
+		left, err = storefront.TicketsLeft(ctx, tx, w.env.Tenant, "tickets")
+		return err
+	})
+	if left[0].Taken != 1 {
+		t.Fatalf("cancelled, its tickets are free: %+v", left)
 	}
 	if _, _, err := w.orders.CheckIn(ctx, w.env.Tenant, ref+"-1", "user:ada"); !errors.Is(err, storefront.ErrDecision) {
 		t.Fatalf("a refunded ticket: %v", err)

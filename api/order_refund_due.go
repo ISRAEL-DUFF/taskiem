@@ -25,6 +25,10 @@ func (s *Server) OrderRefundDue(ctx context.Context, tenant uuid.UUID, ord store
 		paid := storefront.FormatNaira(late)
 		s.tellHolders(ctx, tenant, []string{PermStorefrontManage}, "order:late_share:"+ord.Reference+":"+strconv.FormatInt(late, 10), link,
 			func(l lang.Tag) (string, string) {
+				if !ord.PaidInShares {
+					return tr(l, "order.late_money.title", "paid", paid, "reference", ord.Reference),
+						tr(l, "order.late_money.body", "paid", paid, "reference", ord.Reference)
+				}
 				return tr(l, "order.refund_due.title", "paid", paid, "reference", ord.Reference),
 					tr(l, "order.late_share.body", "paid", paid, "reference", ord.Reference)
 			})
@@ -38,7 +42,11 @@ func (s *Server) OrderRefundDue(ctx context.Context, tenant uuid.UUID, ord store
 			if who == "" {
 				who = tr(l, "order.refund_due.someone")
 			}
+			body := "order.refund_due.body"
+			if ord.PaidAt != nil {
+				body = "order.paid_late.body" // the whole of it, after it closed
+			}
 			return tr(l, "order.refund_due.title", "paid", paid, "reference", ord.Reference),
-				tr(l, "order.refund_due.body", "customer", who, "paid", paid, "reference", ord.Reference)
+				tr(l, body, "customer", who, "paid", paid, "reference", ord.Reference)
 		})
 }

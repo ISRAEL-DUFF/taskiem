@@ -841,7 +841,7 @@ func (s *Server) attachMoneyInHeld(ctx context.Context, tx pgx.Tx, p *Principal,
 func matchedSaid(l lang.Tag, x matching.Result) string {
 	var out string
 	switch {
-	case x.Order != nil && x.Order.PaidAt != nil:
+	case x.Order != nil && x.Order.PaidAt != nil && x.Order.LeftKobo() == 0:
 		out = tr(l, "wa.match.matched_order", "number", x.Order.Reference)
 	case x.Order != nil:
 		out = tr(l, "wa.match.matched_order_part", "number", x.Order.Reference, "due", invoicing.Naira(x.Order.BalanceKobo()))

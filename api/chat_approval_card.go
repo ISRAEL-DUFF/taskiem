@@ -60,6 +60,8 @@ type TaskiemApprovalOrder struct {
 	DeliveryKobo int64              `json:"delivery_kobo,omitempty"`
 	TotalKobo    int64              `json:"total_kobo"`
 	Paid         bool               `json:"paid"`
+	// LeftKobo is what is still to pay, its deposit paid.
+	LeftKobo int64 `json:"left_kobo,omitempty"`
 }
 
 // TaskiemOrderLine is one line of the order on an approval card.
@@ -240,7 +242,7 @@ func approvalSentLine(channel string) string {
 // approvalOrderOf is an order as its approval card shows it.
 func approvalOrderOf(o storefront.Order, reveal bool) *TaskiemApprovalOrder {
 	out := &TaskiemApprovalOrder{Reference: o.Reference, Customer: pageOrderCustomer(o.Customer, reveal), Lines: []TaskiemOrderLine{},
-		DeliveryKobo: o.DeliveryKobo, TotalKobo: o.TotalKobo, Paid: o.PaidAt != nil}
+		DeliveryKobo: o.DeliveryKobo, TotalKobo: o.TotalKobo, Paid: o.PaidAt != nil, LeftKobo: o.LeftKobo()}
 	for _, l := range o.Basket {
 		kobo := l.LineKobo
 		if kobo == 0 {

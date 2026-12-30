@@ -31,9 +31,10 @@ import { deliveryWords } from "../lib/sellercheckout";
 import {
   buyerSteps,
   linesTotal,
+  handlerAsk,
   sellerAsk,
   sellerLine,
-  sellerSteps,
+  stepsFor,
   tradeStatus,
   type TradeLine,
   type TradeOrder,
@@ -290,7 +291,7 @@ export function TradeOrderPage() {
           <SellerPay o={o} onDone={reload} />
           {sellerAsk(o) && (
             <div className="notice" role="status" data-testid="trade-ask">
-              {sellerAsk(o)}
+              {!can("storefront.manage") && can("order.handle") ? handlerAsk(o) : sellerAsk(o)}
             </div>
           )}
           {o.over_limit_at && o.status === "received" && (
@@ -344,7 +345,7 @@ export function TradeOrderPage() {
               is {o.buyer_name}'s bill on Taskiem.
             </p>
           )}
-          {can("storefront.manage") && <SellerActions o={o} onDone={reload} />}
+          {can("storefront.manage|order.handle") && <SellerActions o={o} prices={can("storefront.manage")} onDone={reload} />}
           <DocThread doc="order" reference={o.reference} />
           {o.connected === false ? (
             <FirstOrderCard link={o.link} name={o.buyer_name} reference={o.reference} onDone={reload} />
@@ -448,8 +449,8 @@ type SellerStep =
   | "agree";
 
 /** The seller's steps on an order, as its status allows. */
-function SellerActions({ o, onDone }: { o: TradeOrder; onDone: () => void }) {
-  const can = sellerSteps(o);
+function SellerActions({ o, prices, onDone }: { o: TradeOrder; prices: boolean; onDone: () => void }) {
+  const can = stepsFor(o, prices);
   const act = useAction();
   const [open, setOpen] = useState<"change" | "decline" | "delivered">();
   const [note, setNote] = useState("");

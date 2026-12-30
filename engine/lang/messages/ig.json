@@ -95,6 +95,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: the order moved on before Yes"
     },
+    "wa.order_paid.cash_part": {
+      "text": "Edekọla {amount} n'ego aka maka {ref}. {left} ka fọdụrụ ịkwụ.",
+      "reviewed": false
+    },
     "wa.order_paid.cash_done": {
       "text": "A kwụọla {ref}: {amount} n'ego aka.",
       "reviewed": false,
@@ -114,6 +118,10 @@
       "text": "Enweghị ike iweghachi ya ugbu a: {ref} agaala n'ihu, ma ọ bụ e weghachiela ego ahụ.",
       "reviewed": false,
       "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone_rest": {
+      "text": "E weghachiri ya: e wepụla ego ahụ, {left} ka fọdụrụ ịkwụ na {ref}.",
+      "reviewed": false
     },
     "wa.order_paid.undone": {
       "text": "E weghachiri ya: a kwụbeghị {ref}, e wepụkwara ego ahụ.",
@@ -415,6 +423,38 @@
     },
     "customer.order_lapsed_refund": {
       "text": "Akwụghị ụgwọ order gị {reference} niile n'oge, ya mere akagburu ya. A ga-eweghachiri gị {paid} ị kwụrụ.",
+      "reviewed": false
+    },
+    "customer.order_rest_pay": {
+      "text": "Ọ fọdụrụ {left} ịkwụ: {url}",
+      "reviewed": false
+    },
+    "customer.order_rest_pickup": {
+      "text": "Ọ fọdụrụ {left} ịkwụ mgbe ị bịara nara ya.",
+      "reviewed": false
+    },
+    "customer.order_rest_delivery": {
+      "text": "Ọ fọdụrụ {left} ịkwụ mgbe ebugara ya.",
+      "reviewed": false
+    },
+    "customer.order_ready_rest": {
+      "text": "Iwu gị {reference} adịla njikere ịpụ.",
+      "reviewed": false
+    },
+    "customer.order_late_refund": {
+      "text": "Ụgwọ gị {paid} maka {reference} batara mgbe order ahụ mechiri. A ga-eweghachiri gị ya.",
+      "reviewed": false
+    },
+    "order.paid_late.body": {
+      "text": "{customer} kwụrụ {paid} maka {reference} mgbe o mechiri. Weghachi ego ahụ, wee kaa ya akara na eweghachiri ya.",
+      "reviewed": false
+    },
+    "order.late_money.title": {
+      "text": "{paid} batara maka {reference}, agụghị ya",
+      "reviewed": false
+    },
+    "order.late_money.body": {
+      "text": "Akwụọla {reference} ụgwọ mbụ, ma ọ bụ o mechiela. {paid} dị n'akwụkwọ ego: weghachi ya nye onye kwụrụ ya, ma ọ bụ jikọta ya na ihe ọ bụ maka ya.",
       "reviewed": false
     },
     "order.refund_due.title": {
@@ -5549,6 +5589,10 @@
       "text": "Ndị ahịa ga-akwụ ụgwọ mgbe ha natara iwu ha. Iji nara ego n'ịntanetị, jikọọ Paystack: {link}",
       "reviewed": false
     },
+    "wa.shop.no_way_to_pay": {
+      "text": "Ndị ahịa enwebeghị ike ịkwụ ụgwọ n'ịntanetị. Jikọọ Paystack: {link}. Ma ọ bụ hazie obere akpa Taskiem gị ka ọ nata ego, n'okpuru Money.",
+      "reviewed": false
+    },
     "wa.shop.orders_on": {
       "text": "Agbanyela iwu: ndị ahịa nwere ike ịzụ site na peeji gị, iwu ọ bụla ga-abịakwute gị ebe a.",
       "reviewed": false
@@ -9394,6 +9438,10 @@
     },
     "wa.front.gone": {
       "text": "*{name}* adịghịzi. Ziga *fronts* ka ị hụ fronts gị.",
+      "reviewed": false
+    },
+    "wa.front.no_way_to_sell": {
+      "text": "Agbanyeghị ya: ndị ahịa enwebeghị ike ịkwụ ụgwọ ndị a. Jikọọ Paystack: {link}. Ma ọ bụ hazie obere akpa Taskiem gị ka ọ nata ego, n'okpuru Money. Mgbe ahụ gbanye ya ọzọ.",
       "reviewed": false
     },
     "wa.front.not_changed": {
@@ -14152,6 +14200,10 @@
     },
     "wa.finish.paid": {
       "text": "Akwụọla ụgwọ ya.",
+      "reviewed": false
+    },
+    "wa.finish.part_paid": {
+      "text": "Akwụrụ akụkụ: {left} ka fọdụrụ ịkwụ.",
       "reviewed": false
     },
     "wa.finish.not_paid": {

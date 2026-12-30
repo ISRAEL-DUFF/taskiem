@@ -74273,6 +74273,9 @@ components:
           type: string
         paid:
           type: boolean
+        left_kobo:
+          type: integer
+          description: What is still to pay, its deposit paid
         approval:
           $ref: '#/components/schemas/Approval'
         assign:
@@ -74555,6 +74558,10 @@ components:
               format: int64
             paid:
               type: boolean
+            left_kobo:
+              type: integer
+              format: int64
+              description: What is still to pay, its deposit paid
         reorder:
           type: object
           additionalProperties: false

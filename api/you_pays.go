@@ -346,7 +346,9 @@ func youOrderPayable(ord storefront.Order) error {
 	case !ord.PayableNow():
 		return refusePays(http.StatusConflict, "not_payable", "you.pays.after_accept")
 	case ord.AskedKobo() <= 0 && ord.PaidAt != nil && ord.PayToKobo == nil:
-		// What it asked was paid; any rest is asked later, as a step.
+		// What it asked was paid; the rest of a hire, a quote or a class is
+		// asked later, as a step. (An order's rest after its deposit can be
+		// paid now: RestOwed.)
 		return errPaysPaid
 	case ord.AskedKobo() <= 0:
 		return refusePays(http.StatusConflict, "not_payable", "you.pays.later")

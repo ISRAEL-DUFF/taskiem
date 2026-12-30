@@ -260,6 +260,56 @@ func TestChatFrontsInPidgin(t *testing.T) {
 	}
 }
 
+// "turn on orders" turns on a form that was set up before as it is: its
+// areas and fees, its name, its deposit and how it is paid are kept. One
+// never set up is paid on collection until the money can be taken online.
+func TestChatTurnOnOrdersKeepsTheForm(t *testing.T) {
+	w := shopWorld(t)
+	w.srv.Orders = &storefront.Orders{Pool: w.env.DB.App, Vault: w.env.Vault}
+	if err := w.env.Registry.Register(sfconn.New(w.srv.Orders)); err != nil {
+		t.Fatal(err)
+	}
+	owner := w.tenant(t, "Ada's Kitchen", "ada@ada.test")
+	verifyPhone(t, w.world, owner, "phone", "business")
+	const on = "+2348010000051"
+	w.bind(t, owner, on)
+	owner.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "ada-kitchen", "draft": map[string]any{"name": "Ada's Kitchen"}})
+	owner.must(200, "POST", "/v1/storefront/publish", nil)
+	form := func() map[string]any {
+		t.Helper()
+		for _, a := range owner.must(200, "GET", "/v1/storefront/actions", nil)["actions"].([]any) {
+			if m := a.(map[string]any); m["kind"] == "order" {
+				return m
+			}
+		}
+		t.Fatal("no order form")
+		return nil
+	}
+	if r := w.say(t, on, "turn on orders"); !strings.Contains(r, "Turn on") {
+		t.Fatalf("asked: %q", r)
+	}
+	if r := w.yes(t, on); !strings.Contains(r, "Customers pay when they collect") {
+		t.Fatalf("new, no Paystack: %q", r)
+	}
+	if a := form(); a["enabled"] != true || a["payment"] != "none" {
+		t.Fatalf("new: %v", a)
+	}
+	// Set up on the web, then turned off, then on again in chat.
+	paystackConnected(t, w.world, owner)
+	set := map[string]any{"enabled": false, "label": "Buy now", "payment": "at_order", "options": map[string]any{"pickup": true, "delivery": true, "deposit_percent": 30,
+		"zones": []any{map[string]any{"name": "Yaba", "fee_kobo": 200000}}}}
+	owner.must(200, "PUT", "/v1/storefront/actions/order", set)
+	w.say(t, on, "turn on orders")
+	if r := w.yes(t, on); strings.Contains(r, "Paystack") {
+		t.Fatalf("paid online, connected: %q", r)
+	}
+	a := form()
+	if o := toJSON(a["options"]); a["enabled"] != true || a["label"] != "Buy now" || a["payment"] != "at_order" ||
+		!strings.Contains(o, `"Yaba"`) || !strings.Contains(o, `"deposit_percent":30`) || !strings.Contains(o, "200000") {
+		t.Fatalf("turned on again: %v", a)
+	}
+}
+
 // Hire, Spaces, Tickets and Classes fronts from chat (fronts F5, F6): made with their tables and
 // calendars, an item added with a count to start from, and their forms
 // turned on with their workflows.
@@ -272,9 +322,10 @@ func TestChatHireAndSpaceFronts(t *testing.T) {
 	}
 	owner := w.tenant(t, "Ada's Events", "ada@ada.test")
 	verifyPhone(t, w.world, owner, "phone", "business")
-	const on, an = "+2348010000049", "+2348010000041"
+	const on, an, tk = "+2348010000049", "+2348010000041", "+2348010000052"
 	w.bind(t, owner, on)
-	// Two people, so no number sends more than chat's burst allows.
+	w.bind(t, w.member(t, owner, "tik@ada.test", "admin"), tk)
+	// Three people, so no number sends more than chat's burst allows.
 	w.bind(t, w.member(t, owner, "adm@ada.test", "admin"), an)
 	owner.must(200, "PUT", "/v1/storefront", map[string]any{"slug": "ada-events", "draft": map[string]any{"name": "Ada's Events"}})
 	owner.must(200, "POST", "/v1/storefront/publish", nil)
@@ -282,7 +333,7 @@ func TestChatHireAndSpaceFronts(t *testing.T) {
 	for _, c := range []struct{ by, make, title, item, added, turnOn, kind string }{
 		{on, "add hire front Tools", "a Hire front", "add item Canopy 5000 to Tools", "Added *Canopy* at ₦5,000 to *Tools*.", "turn on hire for Tools", "hire"},
 		{on, "add spaces front Halls", "a Spaces front", "add item Main hall 150000 to Halls", "Added *Main hall* at ₦150,000 to *Halls*.", "turn on bookings for Halls", "space"},
-		{an, "add tickets front Concerts", "a Tickets front", "add item Owambe night 5000 to Concerts", "Added *Owambe night* at ₦5,000 to *Concerts*.", "turn on tickets for Concerts", "tickets"},
+		{tk, "add tickets front Concerts", "a Tickets front", "add item Owambe night 5000 to Concerts", "Added *Owambe night* at ₦5,000 to *Concerts*.", "turn on tickets for Concerts", "tickets"},
 		{an, "add class front Courses", "a Classes front", "add item Baking class 30000 to Courses", "Added *Baking class* at ₦30,000 to *Courses*.", "turn on enrolment for Courses", "class"},
 	} {
 		if r := w.say(t, c.by, c.make); !strings.Contains(r, c.title) {
@@ -301,6 +352,16 @@ func TestChatHireAndSpaceFronts(t *testing.T) {
 			t.Fatalf("%s: %q", c.turnOn, r)
 		}
 		r := w.yes(t, c.by)
+		if c.kind == "tickets" {
+			// Paid for as they are taken, with no way to pay: not turned
+			// on, and why.
+			if !strings.Contains(r, "Not turned on: customers can't pay for these yet") {
+				t.Fatalf("tickets nobody could pay for: %q", r)
+			}
+			paystackConnected(t, w.world, owner)
+			w.say(t, c.by, c.turnOn)
+			r = w.yes(t, c.by)
+		}
 		var enabled bool
 		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT a.enabled FROM storefront_actions a JOIN triggers t ON t.storefront_action_id = a.id AND t.environment = 'prod'
 			WHERE a.kind = $1 AND t.storefront_action = $1`, c.kind).Scan(&enabled); err != nil || !enabled {

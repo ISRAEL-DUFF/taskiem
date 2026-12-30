@@ -287,10 +287,11 @@ export function guessColumns(table: Table): Columns {
   return out;
 }
 
-/** The mapping without the fields left empty, as the API stores it. */
-export function cleanColumns(c: Columns): Columns {
-  const out: Columns = {};
-  for (const m of MAPPING) if (c[m.key]) out[m.key] = c[m.key];
+/** The mapping without the fields left empty, as the API stores it. Columns
+ * these pages do not show (sizes and colours, options, an event's start) are
+ * kept: Taskiem made them, and saving must not lose them. */
+export function cleanColumns<T extends { price?: string; price_unit?: string }>(c: T): T {
+  const out = Object.fromEntries(Object.entries(c).filter(([k, v]) => v && k !== "price_unit")) as T;
   if (out.price) out.price_unit = c.price_unit || "naira";
   return out;
 }

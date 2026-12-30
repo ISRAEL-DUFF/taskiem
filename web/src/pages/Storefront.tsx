@@ -585,6 +585,7 @@ function StorefrontEditor({
               <CatalogueMapping
                 form={form}
                 setForm={setForm}
+                saved={base}
                 tables={tables}
                 tablesError={tablesError}
               />
@@ -819,11 +820,13 @@ export function HoursEditor({
 function CatalogueMapping({
   form,
   setForm,
+  saved,
   tables,
   tablesError,
 }: {
   form: Form;
   setForm: (fn: (f: Form) => Form) => void;
+  saved: Form;
   tables: Table[] | undefined;
   tablesError: unknown;
 }) {
@@ -859,7 +862,8 @@ function CatalogueMapping({
             setForm((f) => ({
               ...f,
               table: id,
-              columns: t ? guessColumns(t) : { price_unit: "naira" },
+              // The table it has now, picked again: its columns as saved.
+              columns: id === saved.table ? saved.columns : t ? guessColumns(t) : { price_unit: "naira" },
             }));
           }}
         >

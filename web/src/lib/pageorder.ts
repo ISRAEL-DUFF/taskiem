@@ -51,6 +51,8 @@ export interface PageOrderCard {
   payment?: string;
   paid_by?: string;
   paid?: boolean;
+  /** What is still to pay, its deposit paid. */
+  left_kobo?: number;
   /** Its "Needs your OK", when the person may decide it: Accept, Decline. */
   approval?: Approval;
   /** Where it is in the business's day. */
@@ -127,7 +129,7 @@ export function pageOrderState(c: PageOrderCard): { word: string; tone: Tone; st
   }
   switch (c.status) {
     case "received":
-      return { word: c.paid ? "Paid" : "New", tone: "lime", step: 0 };
+      return { word: c.paid && !c.left_kobo ? "Paid" : "New", tone: "lime", step: 0 };
     case "price_changed":
       return { word: "Price changed", tone: "warn", step: 0 };
     case "accepted":
@@ -151,6 +153,7 @@ export function pageOrderState(c: PageOrderCard): { word: string; tone: Tone; st
 
 /** How it is paid: "Paid by transfer", "Pays at the door". */
 export function pageOrderPaid(c: PageOrderCard): string {
+  if (c.left_kobo) return `${naira(c.left_kobo)} still to pay`;
   if (c.paid) return c.paid_by === "card" ? "Paid by card" : c.paid_by === "transfer" ? "Paid by transfer" : "Paid";
   if (c.payment === "on_delivery") return "Pays at the door";
   if (c.payment === "after_accept") return "Pays after you accept";

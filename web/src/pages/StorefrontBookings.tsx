@@ -377,7 +377,7 @@ function BookingSettings({ initial, tables, tablesError }: { initial: SF; tables
         )}
         <details open={!saved.services_table && !!form.table}>
           <summary>{saved.services_table ? "Services settings" : "Use a table you already have"}</summary>
-          <ServicesMapping form={form} setForm={setForm} tables={tables} tablesError={tablesError} />
+          <ServicesMapping saved={settingsFrom(saved)} form={form} setForm={setForm} tables={tables} tablesError={tablesError} />
         </details>
         {mapProblem && <p className="error-text">{mapProblem}</p>}
       </section>
@@ -416,11 +416,13 @@ function BookingSettings({ initial, tables, tablesError }: { initial: SF; tables
 }
 
 function ServicesMapping({
+  saved,
   form,
   setForm,
   tables,
   tablesError,
 }: {
+  saved: SettingsForm;
   form: SettingsForm;
   setForm: (fn: (f: SettingsForm) => SettingsForm) => void;
   tables: Table[] | undefined;
@@ -450,7 +452,7 @@ function ServicesMapping({
           onChange={(e) => {
             const id = e.target.value || null;
             const t = tables.find((x) => x.id === id);
-            setForm((f) => ({ ...f, table: id, columns: t ? guessServiceColumns(t) : { price_unit: "naira" } }));
+            setForm((f) => ({ ...f, table: id, columns: id === saved.table ? saved.columns : t ? guessServiceColumns(t) : { price_unit: "naira" } }));
           }}
         >
           <option value="">No bookings</option>

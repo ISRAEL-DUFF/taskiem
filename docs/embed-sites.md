@@ -2,7 +2,7 @@
 
 A business that already has a website can put its storefront's catalogue, a form or an order button on it ([storefronts 6.11](spec/storefronts.md#611-on-a-website-the-business-already-has), [forms 6.9](spec/forms.md#69-on-a-website)). The public host's `/embed/` pages may be framed only by the websites the organisation has **proven it controls**. Every other public page may not be framed at all.
 
-This is built in Phase 5, S1. The embed views, script and overlay come with S6; until then a verified site frames a "Coming soon" page.
+A verified site can frame the business's whole page, or [one order form](#one-order-form).
 
 ## Why sites must be proven
 
@@ -42,6 +42,14 @@ This stops a domain that lapses or changes hands from framing the business's pag
 `POST /v1/embed-sites/{id}/send-to-designer` with `{"email": "…"}` (`storefront.manage`; no-technical-steps N9) emails whoever looks after the website the code that shows the page (`<iframe src="<the page's address>/embed" …>`) and the proof to publish (the TXT record, or the file and its line), so the owner never handles either. 409 when the deployment sends no email or the page is not published. It is audited as `embed_site.sent_to_designer` with the recipient's domain only. The DNS proof's `prove` also has `record_short`, the record's name as registrars ask for it.
 
 In the web app, **On your website** on the storefront page adds a site, shows the registrar guides and the code, sends it to the designer and checks it ([owners' guide](guide/your-website.md)).
+
+## The whole page
+
+The code (`<iframe src="https://<page>/embed" …>`, the owner's own from **On your website**, or in the designer's email) shows the business's page inside the website: its home page, its fronts, its items' pages, its bag and its forms, each at the same address as on the page itself with `/embed` before it (`/embed/<front>`, `/embed/i/<id>`, `/embed/a/order`).
+
+- **A link to a page of the shop stays in the frame**; one that leads out of it (WhatsApp, a map, the report form, paying online) opens in a new tab, since those pages refuse to be framed. The links are turned as the page is written (`engine/publicweb/embedlinks.go`), so every look has it.
+- **The bag** is kept in the buyer's browser, for that website. An order form opened from the bag has its way back to the shop; one framed alone has none.
+- It has a fixed height and scrolls inside: only a form tells the website its height.
 
 ## One order form
 

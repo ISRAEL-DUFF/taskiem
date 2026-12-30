@@ -4,7 +4,7 @@
 
 import type { Order } from "./orders";
 import type { ColumnType, Table } from "./tables";
-import { itemRow, DAYS, MAX_OPENINGS, columnsFor, formatPrice, type Columns, type Hours, type Item, type Span } from "./storefront";
+import { itemRow, cleanColumns, DAYS, MAX_OPENINGS, columnsFor, formatPrice, type Columns, type Hours, type Item, type Span } from "./storefront";
 
 // --- the services table ---
 
@@ -67,11 +67,11 @@ export function guessServiceColumns(table: Pick<Table, "columns">): ServiceColum
   return out;
 }
 
-/** The mapping without the fields left empty, as the API stores it. */
+/** The mapping without the fields left empty, as the API stores it, any
+ * column these pages do not show kept ("Comes to you"). */
 export function cleanServiceColumns(c: ServiceColumns): ServiceColumns {
-  const out: ServiceColumns = {};
-  for (const m of SERVICE_MAPPING) if (c[m.key]) out[m.key] = c[m.key];
-  if (out.price) out.price_unit = c.price_unit || "naira";
+  const out: ServiceColumns & Pick<Columns, "stock"> = cleanColumns(c);
+  delete out.stock; // services have none
   return out;
 }
 

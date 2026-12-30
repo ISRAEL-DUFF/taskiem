@@ -90,6 +90,39 @@ SellerSteps sellerSteps(Map<String, dynamic> o) {
 }
 
 
+/// tradeorders.ts stepsFor: the steps this person may take on it: all, for
+/// those who set the prices; for those who only work the orders (a cashier,
+/// a shift manager), the ones that set or agree no price. An offer is theirs
+/// to accept or counter.
+SellerSteps tradeStepsFor(Map<String, dynamic> o, {required bool prices}) {
+  final all = sellerSteps(o);
+  if (prices) return all;
+  final lines = _maps(o['lines']);
+  final offer = lines.any((l) => _str(l['priced_by']) == 'offer');
+  final priced = lines.every((l) => _str(l['priced_by']).isNotEmpty && _int(l['price_kobo']) > 0);
+  return (
+    accept: all.accept && (offer || priced),
+    change: all.change && offer,
+    decline: all.decline,
+    ready: all.ready,
+    dispatched: all.dispatched,
+    delivered: all.delivered,
+    cancel: false,
+    keep: false,
+    agree: false,
+  );
+}
+
+/// tradeorders.ts handlerAsk: [sellerAsk] for someone who works the orders
+/// and does not set the prices.
+String handlerAsk(Map<String, dynamic> o, [DateTime? at]) {
+  final can = tradeStepsFor(o, prices: false), all = sellerSteps(o);
+  if (all.accept && !can.accept) return '${_str(o['buyer_name'])} proposed a price on it, so an owner or admin accepts it. You can decline it.';
+  final ask = sellerAsk(o, at);
+  if (all.accept && !can.change) return ask.replaceFirst('Accept it, change it, or decline it.', 'Accept it, or decline it.');
+  return all.keep || all.agree ? '$ask An owner or admin answers this.' : ask;
+}
+
 /// tradeorders.ts sellerAsk: what still needs the seller, in words; empty
 /// when nothing does.
 String sellerAsk(Map<String, dynamic> o, [DateTime? at]) {
@@ -711,9 +744,13 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final status = _str(o['status']);
-    final ask = sellerAsk(o);
+    // A cashier works the orders and sets no price: their own steps, and
+    // what an owner or admin answers said.
+    final prices = _auth.can('storefront.manage'), works = _auth.can('storefront.manage|order.handle');
+    final ask = works && !prices ? handlerAsk(o) : sellerAsk(o);
     final asked = _asksToCancel(o);
-    final can = sellerSteps(o);
+    final short = sellerSteps(o).agree;
+    final can = tradeStepsFor(o, prices: prices);
     // Paid right after we accept: Paid is a step of its own.
     final pay = payOf(o);
     final order = ['received', 'accepted', if (pay != null) 'paid', 'ready', 'dispatched', 'delivered'];
@@ -733,7 +770,7 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
     (String, VoidCallback)? main;
     final acts = <_Act>[];
     final after = <_Act>[];
-    if (_auth.can('storefront.manage')) {
+    if (works) {
       void add(bool may, String label, VoidCallback onTap, {bool first = false}) {
         if (!may) return;
         if (first && main == null) {
@@ -785,10 +822,10 @@ class _TradeOrderPageState extends State<TradeOrderPage> {
             ),
           ],
           // What it waits on, where no note under it says it.
-          if (ask.isNotEmpty && (status != 'received' || _whyItWaits(o) != null) && !asked && !can.agree) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
+          if (ask.isNotEmpty && (status != 'received' || _whyItWaits(o) != null || works && !can.accept) && !asked && !short) ...[const SizedBox(height: 6), Semantics(liveRegion: true, child: TkQuiet(ask))],
           SizedBox(height: at >= 0 ? 12 : 4),
           TkQuiet('${linesWords(tradeLines(o))} · invoiced ${_str(o['invoice_id']).isNotEmpty ? 'already' : (pay != null || o['invoice_at'] == 'accepted' ? 'when you accept' : 'when delivered')}'),
-          if (asked || can.agree) ...[
+          if (asked || short) ...[
             const SizedBox(height: 16),
             Semantics(
               liveRegion: true,

@@ -63,9 +63,24 @@ func TestYouPayReviewSteps(t *testing.T) {
 	if paidOf(ref) != int64(200000) {
 		t.Fatalf("the deposit counted: %v", paidOf(ref))
 	}
-	// Nothing asked until the business asks the rest.
-	if e := tolu.must(409, "POST", "/v1/me/payments", w.orderBody(ref)); e["code"] != "already_paid" {
-		t.Fatalf("before the rest is asked: %v", e)
+	// The rest is still due, so it can be paid before the business asks for
+	// it: the rest only, once, and then nothing.
+	early := w.order(t, tolu, chat)
+	w.exec(t, `UPDATE storefront_orders SET deposit_kobo = 200000 WHERE tenant_id = $1 AND reference = $2`, w.biz, early)
+	for _, want := range []float64{200000, 250000} {
+		x = tolu.must(201, "POST", "/v1/me/payments", w.orderBody(early))["payment"].(map[string]any)
+		if x["amount_kobo"] != want {
+			t.Fatalf("paying it in two: %v, want %v", x, want)
+		}
+		if p := w.pay(t, tolu, x["id"].(string)); p["status"] != "paid" || pays(t, p)["settled"] != true {
+			t.Fatalf("paying it in two: %v", p)
+		}
+	}
+	if paidOf(early) != int64(450000) {
+		t.Fatalf("both counted: %v", paidOf(early))
+	}
+	if e := tolu.must(409, "POST", "/v1/me/payments", w.orderBody(early)); e["code"] != "already_paid" {
+		t.Fatalf("after all of it is paid: %v", e)
 	}
 	// The business asks the rest: paid from the wallet the same way.
 	w.exec(t, `UPDATE storefront_orders SET pay_to_kobo = 450000, pay_step_kobo = 250000, pay_seq = 1 WHERE tenant_id = $1 AND reference = $2`, w.biz, ref)

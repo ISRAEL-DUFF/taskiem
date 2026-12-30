@@ -49,6 +49,9 @@ void main() {
     expect(routeOf('/storefront/orders/ORD-9'), (tab: tabOrders, screen: RouteScreen.storefrontOrder, id: 'ORD-9'));
     expect(routeOf('/invoices'), (tab: tabWallet, screen: RouteScreen.money, id: ''));
     expect(routeOf('/money?period=week'), (tab: tabWallet, screen: RouteScreen.money, id: ''), reason: 'Money over the Wallet tab');
+    // A link request's bell message; "/links" is what the first ones said.
+    expect(routeOf('/settings/links'), (tab: tabChats, screen: RouteScreen.links, id: ''));
+    expect(routeOf('/links'), (tab: tabChats, screen: RouteScreen.links, id: ''));
     expect(routeOf('/orders/settings'), (tab: tabOrders, screen: RouteScreen.ordersSettings, id: ''));
     expect(routeOf('/storefront/orders'), (tab: tabOrders, screen: RouteScreen.none, id: ''));
     // A bad escape opens the tab, not a crash.

@@ -121,6 +121,96 @@ func TestOrderPaidByTransfer(t *testing.T) {
 	}
 }
 
+// Money into an order's own account number after the order's time ran out
+// (its page: "A transfer made after this time is still counted"): one with
+// nothing done on it yet goes ahead; one accepted before is on the order
+// as money to send back, and the customer and the business are told; a
+// second payment is left in the money log, and the business told.
+func TestTransferAfterTheOrderExpired(t *testing.T) {
+	w := newMatchWorld(t)
+	ctx := context.Background()
+	got := w.transfers()
+	type told struct {
+		ref  string
+		late int64
+	}
+	var heard []told
+	w.orders.RefundDue = func(_ context.Context, _ uuid.UUID, ord storefront.Order, late int64) {
+		heard = append(heard, told{ord.Reference, late})
+	}
+	pay := func(kind string) {
+		w.in(func(tx pgx.Tx) error {
+			_, err := storefront.SaveAction(ctx, tx, w.env.Tenant, storefront.Action{Kind: "order", Enabled: true, Payment: kind,
+				Options: storefront.ActionOptions{Connection: "iswallet/taskiem"}})
+			return err
+		})
+	}
+	expire := func(ref string) {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE storefront_orders SET expires_at = now() - interval '5 minutes' WHERE reference = $1`, ref); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.orders.CheckPayments(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if o := w.order(ref); o.Status != "expired" {
+			t.Fatalf("not expired: %+v", o)
+		}
+	}
+	pay("at_order")
+	ref := w.submit("order", "at_order", 200000)
+	if err := w.orders.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	o := w.order(ref)
+	if err := w.orders.TransferRequested(ctx, w.env.Tenant, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	expire(ref)
+	for range 2 {
+		if err := w.orders.TransferReceived(ctx, w.env.Tenant, o.ID, "late_1", "iswallet/taskiem", 200000, (*got)[0].account); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if o = w.order(ref); o.Status != "received" || o.RunID == nil || o.PaidKobo != 200000 || len(heard) != 0 {
+		t.Fatalf("late, nothing done on it yet: %+v %v", o, heard)
+	}
+	// The same number paid again: in the money log, the business told.
+	if err := w.orders.TransferReceived(ctx, w.env.Tenant, o.ID, "again_1", "iswallet/taskiem", 200000, (*got)[0].account); err != nil {
+		t.Fatal(err)
+	}
+	if len(heard) != 1 || heard[0] != (told{ref, 200000}) {
+		t.Fatalf("a second payment: %v", heard)
+	}
+
+	// Accepted, its link sent, and the day it stands for over.
+	pay("after_accept")
+	ref = w.submitted(t, "order")
+	w.env.Drain(t)
+	w.decide(ref, "decide", "approved")
+	o = w.order(ref)
+	if o.Status != "awaiting_payment" {
+		t.Fatalf("accepted: %+v", o)
+	}
+	if err := w.orders.TransferRequested(ctx, w.env.Tenant, o.ID); err != nil {
+		t.Fatal(err)
+	}
+	expire(ref)
+	if err := w.orders.TransferReceived(ctx, w.env.Tenant, o.ID, "late_2", "iswallet/taskiem", 100000, (*got)[1].account); err != nil {
+		t.Fatal(err)
+	}
+	o = w.order(ref)
+	if o.Status != "refund_due" || o.PaidKobo != 100000 || o.RefundDueKobo != 100000 || !strings.Contains(o.Note, "send ₦1,000 back") {
+		t.Fatalf("late, accepted before: %+v", o)
+	}
+	if len(heard) != 2 || heard[1] != (told{ref, 0}) {
+		t.Fatalf("the business was not told: %v", heard)
+	}
+	var texts int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM platform_messages WHERE dedup_key LIKE '%refund_due:'||$1||'%'`, ref).Scan(&texts); err != nil || texts == 0 {
+		t.Errorf("the customer was not told: %d %v", texts, err)
+	}
+}
+
 // submitted is a fresh order taken from the inbox, by its reference.
 func (w *world) submitted(t *testing.T, kind string) string {
 	ref := w.submit(kind, "after_accept", 100000)

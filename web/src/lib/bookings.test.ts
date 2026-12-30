@@ -87,6 +87,9 @@ describe("services columns", () => {
     expect(cleanServiceColumns({ name: "name", duration: "mins", price: "", price_unit: "kobo", buffer: "" })).toEqual({ name: "name", duration: "mins" });
     expect(cleanServiceColumns({ name: "name", duration: "mins", price: "cost", price_unit: "" })).toEqual({ name: "name", duration: "mins", price: "cost", price_unit: "naira" });
     expect(cleanServiceColumns({ name: "n", duration: "d", stock: "qty" } as never)).toEqual({ name: "n", duration: "d" });
+    // Where the business travels to is not on this page, and stays.
+    const kept = { name: "n", duration: "d", comes_to_you: "comes_to_you", travels_to: "travels_to" };
+    expect(cleanServiceColumns(kept)).toEqual(kept);
   });
 
   it("asks for the name and duration columns", () => {

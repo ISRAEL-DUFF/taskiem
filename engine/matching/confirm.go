@@ -88,8 +88,11 @@ func (m *Matcher) exactOrder(ctx context.Context, tenant uuid.UUID, e entry, ord
 		return matched(ctx, tx, tenant, e.ID, m.now())
 	})
 	if errors.Is(err, storefront.ErrDecision) || errors.Is(err, storefront.ErrInvalid) {
-		// Paid by other money, cancelled or expired, or too little: a
-		// person decides.
+		// Paid by other money, or on its way back: a person decides, and
+		// the business is told of it now.
+		if errors.Is(err, storefront.ErrDecision) {
+			m.Orders.NotCounted(ctx, tenant, order, e.AmountKobo)
+		}
 		m.log().Info("matching: exact order match refused", "tenant", tenant, "entry", e.ID, "err", err)
 		return m.mark(ctx, tenant, e.ID, "unmatched")
 	}

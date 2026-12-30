@@ -28,6 +28,7 @@ import type { OrderNeeds } from "../lib/pageorder";
 import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
+  canCancel,
   isShopOrder,
   ridersCarry,
   ORDER_FILTERS,
@@ -467,10 +468,7 @@ export function StorefrontOrder() {
           {/* Taken, and can no longer be fulfilled (no way for the customer
               to pay, out of stock): cancelled, the customer told, never left
               stuck waiting. */}
-          {o.kind !== "trade" &&
-            o.kind !== "booking" &&
-            ["accepted", "awaiting_payment", "paid", "price_changed"].includes(o.status) &&
-            can("storefront.manage|order.handle") && (
+          {canCancel(o) && can("storefront.manage|order.handle") && (
               <div className="toolbar" data-testid="order-cancel">
                 {o.note && <span className="hint">{o.note}</span>}
                 <button

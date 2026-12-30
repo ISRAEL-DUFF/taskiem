@@ -65,6 +65,8 @@ void main() {
     expect(orderTotal({'kind': 'booking', 'total_kobo': 0}), 'Price on the day');
     expect(orderTotal({'kind': 'enquiry', 'total_kobo': 0}), '—');
     expect(paymentSummary(_order()), 'Pays when ordering · paid');
+    expect(paymentSummary({'kind': 'order', 'payment': 'at_order', 'paid_at': '2026-12-20T12:00:00Z', 'deposit_kobo': 300000, 'paid_kobo': 300000, 'total_kobo': 1000000}),
+        contains('₦3,000 paid, ₦7,000 still to pay'));
     expect(paymentSummary({'kind': 'order', 'payment': 'on_delivery'}), 'Pays at the door · not paid');
     expect(paymentSummary({'kind': 'booking', 'payment': 'after_accept', 'deposit_kobo': 200000}), 'Pays after you confirm · deposit ₦2,000 · not paid');
     expect(orderWhat(_order()), '2 × Jollof rice, 1 × Chapman');

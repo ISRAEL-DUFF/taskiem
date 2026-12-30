@@ -107,6 +107,31 @@ func TestChatOrderMarkedPaid(t *testing.T) {
 		t.Fatalf("the first Undo again: %q", r)
 	}
 
+	// One paid only its deposit asks for the rest, and takes it.
+	ref3 := another("Ngozi Ade", "+2348031234569", 1000000)
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE storefront_orders SET deposit_kobo = 300000 WHERE reference = $1`, ref3); err != nil {
+		t.Fatal(err)
+	}
+	low3 := strings.ToLower(ref3)
+	if r := say("order " + low3 + " paid cash"); !strings.Contains(r, "₦3,000 from") {
+		t.Fatalf("the deposit: %q", r)
+	}
+	if r := say("yes"); !strings.Contains(r, "₦3,000 in cash is recorded on "+ref3+". ₦7,000 is still to pay.") {
+		t.Fatalf("the deposit, yes: %q", r)
+	}
+	if r := say("order " + low3 + " paid cash"); !strings.Contains(r, "₦7,000 from") {
+		t.Fatalf("the rest: %q", r)
+	}
+	if r := say("yes"); !strings.Contains(r, ref3+" is paid: ₦7,000 in cash.") {
+		t.Fatalf("the rest, yes: %q", r)
+	}
+	if r := say("order " + low3 + " paid cash"); !strings.Contains(r, "already paid") {
+		t.Fatalf("all of it paid: %q", r)
+	}
+	if r := say("undo cash " + low3); !strings.Contains(r, "₦7,000 is still to pay") {
+		t.Fatalf("undo the rest: %q", r)
+	}
+
 	// By transfer: none yet, said; one that came in, offered and used.
 	// Only by those who manage the money, as Money's To match.
 	ref2 := another("Chidi Obi", "+2348031234568", 450000)

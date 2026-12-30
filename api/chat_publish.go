@@ -428,8 +428,9 @@ func yesNoButtons(c *chat) []whatsapp.Button {
 // form's default workflow (and the booking form's, for a business with
 // services) is made from its template and published with the same checks
 // as the web app's Forms page, the form is switched on, and the page
-// republished. Payment after acceptance when Paystack is connected,
-// otherwise none (paid on delivery or collection).
+// republished. A form set up before keeps its settings; a new one is paid
+// after acceptance when the money can be taken online (Paystack, or the
+// Taskiem wallet), otherwise on delivery or collection.
 func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 	if !c.p.Can(PermWorkflowEdit) || !c.p.Can(PermWorkflowPublish) {
 		return c.say(ctx, s, c.t("wa.publish.denied", "org", c.tenant.Name))
@@ -437,7 +438,6 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 	type form struct{ kind, template, name string }
 	forms := []form{{"order", "storefront-order", "Storefront orders"}}
 	var actions []storefront.Action
-	var paystack bool
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		sf, err := storefront.Get(ctx, tx, c.tenant.ID)
 		if err != nil {
@@ -446,22 +446,27 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 		if sf.ServicesTable != nil {
 			forms = append(forms, form{"booking", "storefront-booking", "Storefront bookings"})
 		}
-		if actions, err = storefront.Actions(ctx, tx, c.tenant.ID); err != nil {
-			return err
-		}
-		return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM connections WHERE environment = 'prod' AND connector = 'paystack' AND status = 'active')`).Scan(&paystack)
+		actions, err = storefront.Actions(ctx, tx, c.tenant.ID)
+		return err
 	})
 	if err != nil {
 		return err
 	}
 	var on []string
+	// What the order form takes, and whether it can be paid online now.
+	payment, takes := "none", true
 	for _, f := range forms {
 		var have *uuid.UUID
+		// The form as it is: one set up before (its areas and fees, name,
+		// deposit, how it is paid) is only turned on, never set again.
+		next := storefront.Action{Kind: f.kind}
 		for _, a := range actions {
 			if a.Builtin && a.Kind == f.kind {
-				have = a.Workflow
+				have, next = a.Workflow, a
 			}
 		}
+		isNew := next.ID == nil
+		next.ID, next.Enabled = nil, true // a built-in form is saved by its kind
 		if have == nil {
 			tpl, ok := templates.Default().Get(f.template)
 			if !ok {
@@ -485,15 +490,29 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 				return c.say(ctx, s, s.publishReply(ctx, c, state, f.name, needs, wf))
 			}
 		}
-		payment := "none"
-		if paystack {
-			payment = "after_accept"
-		}
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
-			a, err := storefront.SaveAction(ctx, tx, c.tenant.ID, storefront.Action{Kind: f.kind, Enabled: true, Payment: payment,
-				Options: storefront.ActionOptions{Pickup: true}})
+			if isNew {
+				// Paid after we accept, where the money can be taken; else
+				// when they collect or receive it.
+				_, way, err := storefront.WayToPayTx(ctx, tx, "")
+				if err != nil {
+					return err
+				}
+				next.Payment, next.Options = "none", storefront.ActionOptions{Pickup: true}
+				if way {
+					next.Payment = "after_accept"
+				}
+			}
+			a, err := storefront.SaveAction(ctx, tx, c.tenant.ID, next)
 			if err != nil {
 				return err
+			}
+			if a.Kind == "order" {
+				if payment = a.Payment; payment != "none" {
+					if takes, err = storefront.TakesMoneyTx(ctx, tx, a.Options.Connection); err != nil {
+						return err
+					}
+				}
 			}
 			if sf, err := storefront.Get(ctx, tx, c.tenant.ID); err == nil && sf.PublishedVersion > 0 {
 				if _, err := s.publishGated(ctx, tx, c.tenant.ID, c.p.Actor()); err != nil {
@@ -513,8 +532,11 @@ func (s *Server) shopTurnOnOrders(ctx context.Context, c *chat) error {
 	if slices.Contains(on, "booking") {
 		msg += " " + c.t("wa.shop.bookings_on")
 	}
-	if !paystack {
+	switch {
+	case payment == "none":
 		msg += "\n" + c.t("wa.shop.orders_no_paystack", "link", c.t("connect.hint", "service", "paystack"))
+	case !takes:
+		msg += "\n" + c.t("wa.shop.no_way_to_pay", "link", c.t("connect.hint", "service", "paystack"))
 	}
 	return c.say(ctx, s, msg)
 }

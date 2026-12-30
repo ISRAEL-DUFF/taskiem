@@ -101,6 +101,8 @@ func paymentWord(o storefront.Order) string {
 	switch {
 	case o.TradePay == "to_pay":
 		return "unpaid" // to be paid before it is prepared: never owed
+	case o.LeftKobo() > 0:
+		return "part_paid" // its deposit; the rest is still to come
 	case o.PaidAt != nil || o.TradePay != "":
 		return "paid"
 	case o.PaidKobo > 0:

@@ -79,6 +79,8 @@ void main() {
       {'status': 'received', 'created_at': '2026-11-11T08:00:00Z', 'total_kobo': 200000},
     ];
     expect(moneyToday(orders, _now), (kobo: 500000, count: 1));
+    // A deposit is what came in, not the whole order.
+    expect(moneyToday([{...orders.first, 'paid_kobo': 150000}], _now), (kobo: 150000, count: 1));
     expect(ordersToday(orders, _now), (count: 1, waiting: 1));
     // A linked business's refund on its way by itself waits for nobody.
     expect(ordersToday([{'status': 'refund_due', 'trade_pay': 'refund_due', 'created_at': '2026-11-11T08:00:00Z'}, {'status': 'refund_due', 'trade_pay': 'refund_short', 'created_at': '2026-11-11T08:00:00Z'}], _now), (count: 0, waiting: 1));

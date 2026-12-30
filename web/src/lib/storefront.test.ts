@@ -146,6 +146,11 @@ describe("catalogue columns", () => {
     expect(cleanColumns({ name: "name", price: "", price_unit: "kobo", photo: "image" })).toEqual({ name: "name", photo: "image" });
     expect(cleanColumns({ name: "name", price: "cost", price_unit: "" })).toEqual({ name: "name", price: "cost", price_unit: "naira" });
   });
+
+  it("keeps the columns the page does not show", () => {
+    const kept = { choices: "choices", variant: "variant", variant_of: "variant_of", options: "options", ready_in: "ready_in", starts: "starts_at", venue: "venue" };
+    expect(cleanColumns({ name: "name", price: "price", price_unit: "kobo", ...kept })).toEqual({ name: "name", price: "price", price_unit: "kobo", ...kept });
+  });
 });
 
 describe("images", () => {

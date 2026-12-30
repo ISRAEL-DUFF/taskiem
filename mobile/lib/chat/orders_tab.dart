@@ -151,6 +151,7 @@ String queueLanding(List<Map<String, dynamic>> tabs) {
   if (r['accepted_by_itself'] == true) return (words: 'Accepted by itself', mine: false);
   final paid = switch (r['payment']) {
     'paid' => 'Paid',
+    'part_paid' => 'Part-paid',
     'on_delivery' => 'Pay on delivery',
     'credit' => 'Credit',
     _ => null,

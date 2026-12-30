@@ -332,6 +332,9 @@ func (s *Server) cancelStorefrontOrder(w http.ResponseWriter, r *http.Request) {
 	case o.Kind == "booking":
 		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "A booking is cancelled from Bookings."))
 		return
+	case o.Status == "received" && o.TakenAtOnce():
+		// A ticket or a class place, paid for and nobody's to accept:
+		// cancelled here until its day.
 	case o.Status == "received" || o.Status == "proposed" || o.Status == "changed":
 		s.fail(w, r, fmt.Errorf("%w: %s", errConflict, "This order is still to accept: decline it instead."))
 		return

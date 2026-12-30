@@ -136,6 +136,9 @@ void main() {
     PageOrderCardData read(Map<String, Object?> v) => PageOrderCardData.parse(jsonEncode(_card(v)))!;
     expect(pageOrderState(read({'status': 'received', 'paid': false, 'payment': 'on_delivery'})).word, 'New');
     expect(pageOrderPaid(read({'paid': false, 'payment': 'on_delivery'})), 'Pays at the door');
+    // Its deposit paid is not the whole of it.
+    expect(pageOrderPaid(read({'left_kobo': 700000})), '₦7,000 still to pay');
+    expect(pageOrderState(read({'status': 'received', 'left_kobo': 700000})).word, 'New');
     final needs = read({'status': 'accepted', 'next': 'give_rider', 'also': ['deliver_self']});
     expect(pageOrderState(needs), (word: 'Needs a rider', tone: CardTone.warn, step: 0));
     expect(pageOrderSteps(needs), ['Paid', 'With rider', 'On the way', 'Delivered']);

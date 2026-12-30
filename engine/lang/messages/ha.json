@@ -95,6 +95,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: the order moved on before Yes"
     },
+    "wa.order_paid.cash_part": {
+      "text": "An rubuta {amount} na kuɗi a hannu a kan {ref}. Saura {left} a biya.",
+      "reviewed": false
+    },
     "wa.order_paid.cash_done": {
       "text": "An biya {ref}: {amount} da tsabar kuɗi.",
       "reviewed": false,
@@ -114,6 +118,10 @@
       "text": "Ba za a iya mayarwa yanzu ba: {ref} ya ci gaba, ko an riga an mayar da kuɗin.",
       "reviewed": false,
       "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone_rest": {
+      "text": "An mayar: an cire kuɗin, kuma saura {left} a biya a kan {ref}.",
+      "reviewed": false
     },
     "wa.order_paid.undone": {
       "text": "An mayar: ba a biya {ref} ba, kuma an cire kuɗin.",
@@ -415,6 +423,38 @@
     },
     "customer.order_lapsed_refund": {
       "text": "Ba a biya odar ku {reference} gaba ɗaya a kan lokaci ba, don haka an soke ta. Za a mayar muku da {paid} da kuka biya.",
+      "reviewed": false
+    },
+    "customer.order_rest_pay": {
+      "text": "Saura {left} a biya: {url}",
+      "reviewed": false
+    },
+    "customer.order_rest_pickup": {
+      "text": "Saura {left} a biya idan kun zo karɓa.",
+      "reviewed": false
+    },
+    "customer.order_rest_delivery": {
+      "text": "Saura {left} a biya idan an kawo.",
+      "reviewed": false
+    },
+    "customer.order_ready_rest": {
+      "text": "Odar ku {reference} ta shirya don a kawo muku.",
+      "reviewed": false
+    },
+    "customer.order_late_refund": {
+      "text": "Kuɗin ku {paid} na {reference} ya zo bayan odar ta rufe. Za a mayar muku da shi.",
+      "reviewed": false
+    },
+    "order.paid_late.body": {
+      "text": "{customer} ya biya {paid} na {reference} bayan ta rufe. Mayar da kuɗin, sannan ku nuna an mayar.",
+      "reviewed": false
+    },
+    "order.late_money.title": {
+      "text": "{paid} ya zo na {reference}, ba a ƙirga ba",
+      "reviewed": false
+    },
+    "order.late_money.body": {
+      "text": "An riga an biya {reference}, ko ta rufe. {paid} yana cikin littafin kuɗi: mayar da shi ga wanda ya biya, ko a haɗa shi da abin da aka biya dominsa.",
       "reviewed": false
     },
     "order.refund_due.title": {
@@ -5550,6 +5590,10 @@
       "text": "Abokan ciniki za su biya idan sun karɓi odarsu. Don karɓar kuɗi ta intanet, ku haɗa Paystack: {link}",
       "reviewed": false
     },
+    "wa.shop.no_way_to_pay": {
+      "text": "Abokan ciniki ba za su iya biya ta intanet ba tukuna. Haɗa Paystack: {link}. Ko ku shirya walat ɗin Taskiem don karɓar kuɗi, a ƙarƙashin Money.",
+      "reviewed": false
+    },
     "wa.shop.orders_on": {
       "text": "An kunna odar: abokan ciniki za su iya yin odar daga shafinku, kowace odar kuma za ta zo nan.",
       "reviewed": false
@@ -9395,6 +9439,10 @@
     },
     "wa.front.gone": {
       "text": "*{name}* baya nan kuma. Aika *fronts* don ganin fronts ɗinka.",
+      "reviewed": false
+    },
+    "wa.front.no_way_to_sell": {
+      "text": "Ba a kunna ba: abokan ciniki ba za su iya biyan waɗannan ba tukuna. Haɗa Paystack: {link}. Ko ku shirya walat ɗin Taskiem don karɓar kuɗi, a ƙarƙashin Money. Sannan ku sake kunnawa.",
       "reviewed": false
     },
     "wa.front.not_changed": {
@@ -14152,6 +14200,10 @@
     },
     "wa.finish.paid": {
       "text": "An biya kuɗinta.",
+      "reviewed": false
+    },
+    "wa.finish.part_paid": {
+      "text": "An biya wani ɓangare: saura {left} a biya.",
       "reviewed": false
     },
     "wa.finish.not_paid": {

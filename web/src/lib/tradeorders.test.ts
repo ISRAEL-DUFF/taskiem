@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buyerSteps, linesTotal, sameName, sellerAsk, sellerLine, sellerSteps, tradeStatus, type TradeOrder } from "./tradeorders";
+import { buyerSteps, handlerAsk, linesTotal, sameName, sellerAsk, sellerLine, sellerSteps, stepsFor, tradeStatus, type TradeOrder } from "./tradeorders";
 
 const order: TradeOrder = {
   id: "o1",
@@ -40,6 +40,21 @@ describe("orders from linked businesses", () => {
     );
     expect(sellerAsk({ ...order, status: "accepted", cancel_asked_at: "x" })).toContain("asks to cancel it");
     expect(sellerAsk({ ...order, status: "accepted" })).toBe("");
+  });
+  it("gives a cashier the steps that set no price", () => {
+    const line = (priced_by: "list" | "offer") => ({ item: "Rice", unit: "bag", quantity: 10, price_kobo: 4_000_000, priced_by });
+    const priced: TradeOrder = { ...order, lines: [line("list")] };
+    expect(stepsFor(priced, true)).toEqual(sellerSteps(priced));
+    expect(stepsFor(priced, false)).toMatchObject({ accept: true, decline: true, change: false, cancel: false });
+    expect(handlerAsk(priced)).toBe("Accept it, or decline it.");
+    // A price the buyer proposed is not theirs to agree; an offer is.
+    expect(stepsFor(order, false)).toMatchObject({ accept: false, decline: true });
+    expect(handlerAsk(order)).toBe("Ada's Kitchen proposed a price on it, so an owner or admin accepts it. You can decline it.");
+    expect(stepsFor({ ...order, lines: [line("offer")] }, false)).toMatchObject({ accept: true, change: true });
+    // Under way: ready, sent out and delivered; never cancelled or kept.
+    const asked: TradeOrder = { ...priced, status: "ready", cancel_asked_at: "x" };
+    expect(stepsFor(asked, false)).toMatchObject({ dispatched: true, delivered: true, cancel: false, keep: false });
+    expect(handlerAsk(asked)).toContain("An owner or admin answers this.");
   });
   it("says the seller's side on the buyer's order", () => {
     const p = { supplier: "Dangote", link_id: "l1" };

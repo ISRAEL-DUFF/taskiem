@@ -94,7 +94,9 @@ bool _sameLagosDay(String iso, DateTime now) {
   var kobo = 0, count = 0;
   for (final o in orders) {
     if (_str(o['paid_at']).isEmpty || o['status'] == 'refunded' || !_sameLagosDay(_str(o['paid_at']), now)) continue;
-    kobo += _int(o['total_kobo']);
+    // A deposit is what came in, not the whole order.
+    final paid = _int(o['paid_kobo']), total = _int(o['total_kobo']);
+    kobo += paid > 0 && paid < total ? paid : total;
     count++;
   }
   return (kobo: kobo, count: count);

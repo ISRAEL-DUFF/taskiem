@@ -524,6 +524,9 @@ func (s *Server) serveFrontForm(w http.ResponseWriter, r *http.Request, site Sit
 	}
 	if r.Method != http.MethodPost {
 		f.stepFor(r.URL.Query())
+		if embed && f.Step != "" {
+			f.fromShop(strings.TrimSuffix(strings.TrimSuffix(f.Action, "/a/"+act.Ref()), "/"))
+		}
 		f.Packages.choose(r.URL.Query())
 		// Opened from an item's page or card (fronts F4): that item chosen,
 		// one of it; a full class's, its waiting list.

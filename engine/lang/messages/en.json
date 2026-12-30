@@ -94,6 +94,11 @@
       "reviewed": true,
       "context": "the order moved on before Yes"
     },
+    "wa.order_paid.cash_part": {
+      "text": "{amount} in cash is recorded on {ref}. {left} is still to pay.",
+      "reviewed": true,
+      "context": "a deposit marked paid in cash"
+    },
     "wa.order_paid.cash_done": {
       "text": "{ref} is paid: {amount} in cash.",
       "reviewed": true,
@@ -113,6 +118,11 @@
       "text": "That can't be undone now: {ref} has moved on, or the cash was taken back already.",
       "reviewed": true,
       "context": "Undo refused"
+    },
+    "wa.order_paid.undone_rest": {
+      "text": "Undone: the cash is taken back, and {left} is still to pay on {ref}.",
+      "reviewed": true,
+      "context": "Undo done, on an order whose deposit is paid"
     },
     "wa.order_paid.undone": {
       "text": "Undone: {ref} is not paid, and the cash is taken back.",
@@ -468,6 +478,46 @@
       "text": "Your order {reference} was not paid in full in time, so it is cancelled. The {paid} you paid will be sent back to you.",
       "reviewed": true,
       "context": "To a customer: an order paid in parts closed before it was paid in full; what they paid comes back"
+    },
+    "customer.order_rest_pay": {
+      "text": "{left} is left to pay: {url}",
+      "reviewed": true,
+      "context": "After 'your order is ready' or 'on its way': the rest after the customer's deposit, with its payment page"
+    },
+    "customer.order_rest_pickup": {
+      "text": "{left} is left to pay when you collect it.",
+      "reviewed": true,
+      "context": "After 'your order is ready': the rest after the customer's deposit, with no way to pay it online"
+    },
+    "customer.order_rest_delivery": {
+      "text": "{left} is left to pay when it is delivered.",
+      "reviewed": true,
+      "context": "After 'on its way': the rest after the customer's deposit, with no way to pay it online"
+    },
+    "customer.order_ready_rest": {
+      "text": "Your order {reference} is ready to go out.",
+      "reviewed": true,
+      "context": "Before asking for the rest after a deposit on an order for delivery; order_rest_pay or order_rest_delivery follows"
+    },
+    "customer.order_late_refund": {
+      "text": "Your payment of {paid} for {reference} came after the order had closed. It will be sent back to you.",
+      "reviewed": true,
+      "context": "To a customer whose payment came after their order had expired or been cancelled"
+    },
+    "order.paid_late.body": {
+      "text": "{customer} paid {paid} for {reference} after it had closed. Send it back, then mark it refunded.",
+      "reviewed": true,
+      "context": "To the business: a payment that came after its order had closed; the order is now waiting for its refund"
+    },
+    "order.late_money.title": {
+      "text": "{paid} came for {reference}, not counted",
+      "reviewed": true,
+      "context": "To the business: a second payment for an order that takes no more"
+    },
+    "order.late_money.body": {
+      "text": "{reference} was paid already, or had closed. The {paid} is in the money log: send it back to whoever paid it, or match it to what it was for.",
+      "reviewed": true,
+      "context": "To the business: a second payment for an order that takes no more"
     },
     "order.refund_due.title": {
       "text": "Send back {paid} for {reference}",
@@ -6434,6 +6484,11 @@
       "reviewed": true,
       "context": "Orders on without Paystack"
     },
+    "wa.shop.no_way_to_pay": {
+      "text": "Customers can't pay online yet. Connect Paystack: {link}. Or set up your Taskiem wallet to receive money, under Money.",
+      "reviewed": true,
+      "context": "A form on that is paid online, with no way to take the money yet"
+    },
     "wa.shop.orders_on": {
       "text": "Orders are on: customers can order from your page, and each order comes to you here.",
       "reviewed": true,
@@ -11108,6 +11163,11 @@
       "text": "*{name}* is not there any more. Send *fronts* to see your fronts.",
       "reviewed": true,
       "context": "The front was removed meanwhile"
+    },
+    "wa.front.no_way_to_sell": {
+      "text": "Not turned on: customers can't pay for these yet. Connect Paystack: {link}. Or set up your Taskiem wallet to receive money, under Money. Then turn it on again.",
+      "reviewed": true,
+      "context": "Tickets or classes, paid for as they are taken, turned on with no way to take the money"
     },
     "wa.front.not_changed": {
       "text": "Nothing was changed: {reason}",
@@ -16168,6 +16228,11 @@
       "text": "It is paid.",
       "reviewed": true,
       "context": "under an order: it is paid"
+    },
+    "wa.finish.part_paid": {
+      "text": "Paid in part: {left} is still to pay.",
+      "reviewed": true,
+      "context": "under an order: its deposit is paid, the rest is not"
     },
     "wa.finish.not_paid": {
       "text": "It is not paid yet.",

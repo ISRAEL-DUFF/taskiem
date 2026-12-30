@@ -95,6 +95,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: the order moved on before Yes"
     },
+    "wa.order_paid.cash_part": {
+      "text": "A ti kọ {amount} owó lọ́wọ́ sílẹ̀ fún {ref}. {left} ṣì kù láti san.",
+      "reviewed": false
+    },
     "wa.order_paid.cash_done": {
       "text": "Wọ́n ti san {ref}: {amount} ní owó ọwọ́.",
       "reviewed": false,
@@ -114,6 +118,10 @@
       "text": "A kò lè dá a padà báyìí: {ref} ti tẹ̀síwájú, tàbí a ti dá owó náà padà tẹ́lẹ̀.",
       "reviewed": false,
       "context": "Draft, not reviewed: Undo refused"
+    },
+    "wa.order_paid.undone_rest": {
+      "text": "A ti dá a padà: a ti mú owó náà kúrò, {left} sì ṣì kù láti san fún {ref}.",
+      "reviewed": false
     },
     "wa.order_paid.undone": {
       "text": "A ti dá a padà: {ref} kò tíì di sísan, a sì ti mú owó náà kúrò.",
@@ -415,6 +423,38 @@
     },
     "customer.order_lapsed_refund": {
       "text": "A kò san owó àṣẹ yín {reference} tán lásìkò, nítorí náà a ti fagilé e. A ó dá {paid} tí ẹ san padà fún yín.",
+      "reviewed": false
+    },
+    "customer.order_rest_pay": {
+      "text": "Ó ku {left} láti san: {url}",
+      "reviewed": false
+    },
+    "customer.order_rest_pickup": {
+      "text": "Ó ku {left} láti san nígbà tí ẹ bá wá gbà á.",
+      "reviewed": false
+    },
+    "customer.order_rest_delivery": {
+      "text": "Ó ku {left} láti san nígbà tí a bá fi jíṣẹ́.",
+      "reviewed": false
+    },
+    "customer.order_ready_rest": {
+      "text": "Àṣẹ yín {reference} ti ṣetán láti jáde lọ.",
+      "reviewed": false
+    },
+    "customer.order_late_refund": {
+      "text": "Owó yín {paid} fún {reference} dé lẹ́yìn tí àṣẹ náà ti parí. A ó dá a padà fún yín.",
+      "reviewed": false
+    },
+    "order.paid_late.body": {
+      "text": "{customer} san {paid} fún {reference} lẹ́yìn tí ó ti parí. Dá owó náà padà, lẹ́yìn náà sàmì sí i pé ẹ ti dá a padà.",
+      "reviewed": false
+    },
+    "order.late_money.title": {
+      "text": "{paid} wọlé fún {reference}, a kò kà á",
+      "reviewed": false
+    },
+    "order.late_money.body": {
+      "text": "A ti san {reference} tẹ́lẹ̀, tàbí ó ti parí. {paid} wà nínú ìwé owó: dá a padà fún ẹni tó san án, tàbí so ó pọ̀ mọ́ ohun tí ó wà fún.",
       "reviewed": false
     },
     "order.refund_due.title": {
@@ -5550,6 +5590,10 @@
       "text": "Àwọn oníbàárà yóò sanwó nígbà tí wọ́n bá gba ọjà wọn. Láti gba owó lórí ayélujára, ẹ so Paystack pọ̀: {link}",
       "reviewed": false
     },
+    "wa.shop.no_way_to_pay": {
+      "text": "Àwọn oníbàárà kò tíì lè san owó lórí ayélujára. Ẹ so Paystack pọ̀: {link}. Tàbí ẹ ṣètò àpamọ́wọ́ Taskiem yín láti gba owó, lábẹ́ Money.",
+      "reviewed": false
+    },
     "wa.shop.orders_on": {
       "text": "A ti tan àwọn àṣẹ: àwọn oníbàárà lè ra láti ojú-ìwé yín, gbogbo àṣẹ yóò sì wá bá yín níbí.",
       "reviewed": false
@@ -9396,6 +9440,10 @@
     },
     "wa.front.gone": {
       "text": "*{name}* kò sí mọ́. Fi *fronts* ránṣẹ́ láti rí àwọn front rẹ.",
+      "reviewed": false
+    },
+    "wa.front.no_way_to_sell": {
+      "text": "A kò tan án: àwọn oníbàárà kò tíì lè san owó fún ìwọ̀nyí. Ẹ so Paystack pọ̀: {link}. Tàbí ẹ ṣètò àpamọ́wọ́ Taskiem yín láti gba owó, lábẹ́ Money. Lẹ́yìn náà ẹ tún tan án.",
       "reviewed": false
     },
     "wa.front.not_changed": {
@@ -14153,6 +14201,10 @@
     },
     "wa.finish.paid": {
       "text": "Wọ́n ti sanwó rẹ̀.",
+      "reviewed": false
+    },
+    "wa.finish.part_paid": {
+      "text": "A san apá kan: {left} ṣì kù láti san.",
       "reviewed": false
     },
     "wa.finish.not_paid": {

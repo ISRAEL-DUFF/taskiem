@@ -71,7 +71,20 @@ func (o *Orders) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, st
 	}); err != nil {
 		return nil, err
 	}
-	if !StepTold(ord, step) {
+	told := StepTold(ord, step)
+	// Ready, or on its way: the rest after a deposit is asked for with it.
+	if step == StepReady || step == StepOnTheWay {
+		if ask := o.askRest(ctx, tenant, ord); ask != "" && told {
+			text += " " + ask
+		} else if ask != "" && !OnCard(ord) {
+			// For delivery, "ready" is told by "on its way" next: what is
+			// left to pay is asked now, before it leaves.
+			if _, err := o.NotifyCustomer(ctx, tenant, reference, lang.Default().Text(o.CustomerLanguage(ctx, tenant), "customer.order_ready_rest", "reference", reference)+" "+ask, "", "rest:"+reference); err != nil {
+				o.log().Warn("storefront: asking a customer for the rest", "reference", reference, "err", err)
+			}
+		}
+	}
+	if !told {
 		return map[string]any{"reference": reference, "told": false, "why": "shown on the order's card"}, nil
 	}
 	if key == "" {
@@ -89,6 +102,48 @@ func (o *Orders) NotifyStep(ctx context.Context, tenant uuid.UUID, reference, st
 		}
 	}
 	return out, err
+}
+
+// askRest is what a customer is told of the rest after their deposit, with
+// where to pay it: the order's next payment (stepLink), or, with no way to
+// take it online, that it is paid as they get the order. "" when nothing
+// is left, or it was invoiced for.
+func (o *Orders) askRest(ctx context.Context, tenant uuid.UUID, ord Order) string {
+	asked := ord.PayToKobo != nil && ord.Matchable() && (ord.Kind == "order" || ord.Kind == "chat")
+	if !asked && !ord.RestOwed() || ord.Kind == "booking" {
+		return ""
+	}
+	l := o.CustomerLanguage(ctx, tenant)
+	var connection string
+	takes, invoiced := true, false
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `SELECT COALESCE((SELECT options->>'connection' FROM storefront_actions WHERE id = $2), ''),
+			EXISTS (SELECT 1 FROM customer_invoices WHERE tenant_id = $1 AND order_id = $3 AND voided_at IS NULL AND status NOT IN ('draft', 'void'))`,
+			tenant, ord.action, ord.ID).Scan(&connection, &invoiced); err != nil || o.TakesMoney == nil {
+			return err
+		}
+		var err error
+		takes, err = o.TakesMoney(ctx, tx, connection)
+		return err
+	}); err != nil {
+		o.log().Warn("storefront: how the rest of an order is paid", "reference", ord.Reference, "err", err)
+		takes = false
+	}
+	if invoiced {
+		return ""
+	}
+	left := FormatNaira(ord.AskedKobo())
+	if takes && ord.Kind == "order" {
+		link, err := o.PaymentLink(ctx, tenant, ord.Reference, 0)
+		if url, _ := link["url"].(string); err == nil && url != "" {
+			return lang.Default().Text(l, "customer.order_rest_pay", "left", left, "url", url)
+		}
+		o.log().Warn("storefront: a payment link for the rest of an order", "reference", ord.Reference, "err", err)
+	}
+	if ord.Fulfilment == "delivery" {
+		return lang.Default().Text(l, "customer.order_rest_delivery", "left", left)
+	}
+	return lang.Default().Text(l, "customer.order_rest_pickup", "left", left)
 }
 
 // NotifySay tells reference's customer one of the catalogue's messages

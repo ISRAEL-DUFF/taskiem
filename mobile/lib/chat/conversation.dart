@@ -421,7 +421,7 @@ class ConversationData extends ChangeNotifier {
   /// (asking Taskiem) reach neither them, so they are not told.
   void typed(String words) {
     if (words.trim().isEmpty || _disposed) return;
-    if (chats.chatTools && (words.startsWith('/') || RegExp(r'(^|[\s,(])@taskiem\b', caseSensitive: false).hasMatch(words))) return;
+    if (chats.chatTools && words.startsWith('/') || RegExp(r'(^|[\s,(])@taskiem\b', caseSensitive: false).hasMatch(words)) return;
     final now = chats.now();
     final was = _typedAt;
     if (was != null && now.difference(was) <= const Duration(seconds: 3)) return;

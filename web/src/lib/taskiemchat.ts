@@ -62,6 +62,8 @@ export interface TaskiemApproval {
     delivery_kobo?: number;
     total_kobo: number;
     paid: boolean;
+    /** What is still to pay, its deposit paid. */
+    left_kobo?: number;
   };
   /** Automatic reorders to our suppliers. */
   reorder?: TaskiemReorder;

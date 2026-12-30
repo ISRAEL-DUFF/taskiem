@@ -8179,12 +8179,14 @@ class TaskiemApproval {
 /// The order it accepts or declines, on the shop's own order workflow, for a
 /// person who works the orders
 class TaskiemApprovalOrder {
-  const TaskiemApprovalOrder({this.customer, this.deliveryKobo, required this.lines, required this.paid, required this.reference, required this.totalKobo});
+  const TaskiemApprovalOrder({this.customer, this.deliveryKobo, this.leftKobo, required this.lines, required this.paid, required this.reference, required this.totalKobo});
 
   /// The customer's first name, or masked for those who may not see customers'
   /// details
   final String? customer;
   final int? deliveryKobo;
+  /// What is still to pay, its deposit paid
+  final int? leftKobo;
   final List<TaskiemApprovalOrderLinesItem> lines;
   final bool paid;
   final String reference;
@@ -8193,6 +8195,7 @@ class TaskiemApprovalOrder {
   factory TaskiemApprovalOrder.fromJson(Map<String, dynamic> j) => TaskiemApprovalOrder(
         customer: j['customer'] == null ? null : j['customer'] as String,
         deliveryKobo: j['delivery_kobo'] == null ? null : (j['delivery_kobo'] as num).toInt(),
+        leftKobo: j['left_kobo'] == null ? null : (j['left_kobo'] as num).toInt(),
         lines: (j['lines'] as List).map((e) => TaskiemApprovalOrderLinesItem.fromJson(e as Map<String, dynamic>)).toList(),
         paid: j['paid'] as bool,
         reference: j['reference'] as String,
@@ -8202,6 +8205,7 @@ class TaskiemApprovalOrder {
   Map<String, dynamic> toJson() => {
         'customer': ?customer,
         'delivery_kobo': ?deliveryKobo,
+        'left_kobo': ?leftKobo,
         'lines': lines.map((e) => e.toJson()).toList(),
         'paid': paid,
         'reference': reference,
