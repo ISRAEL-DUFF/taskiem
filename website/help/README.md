@@ -10,6 +10,7 @@ It writes `dist/` (not committed): a home page, one page for each guide in `docs
 
 - `src/pictures.json` names each guide's picture, then the ones its phone turns to as a task is opened (`"part of the task's heading": "picture"`).
 - `p/` holds the pictures: the app's own screens with example data, taken by the app's tests. To take one, copy `mobile/` to a scratch folder, put `website/help-sample/src/capture/looks.dart` over its `test/looks.dart`, and run the tests that call `looks(t, '<name>')` with `SITE_DIR` set to an empty folder. Then `python3 pictures.py <that folder> <folder of status bars>`; `website/help-sample/src/capture/sb7.cjs` draws the status bars.
+- The private site holds at most 512 files, and with Settings it has 512. Before the next area's pages go up, pictures must share files (one file of pictures for each guide), or be fewer.
 - `AREAS` in `src/build.mjs` lists the areas whose pages are all written. Add an area there when its pages are.
 
 It is a private draft. It goes public when the founder says so, with only the guides whose features are on for customers.
