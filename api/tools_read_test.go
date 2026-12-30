@@ -150,12 +150,12 @@ func TestReaderKnowsYourTools(t *testing.T) {
 	if r := w.say(t, on, "fuel 4500 diesel"); !strings.Contains(r, "1. Log fuel") || asked() != n {
 		t.Fatalf("says pick: %q (asked %d)", r, asked()-n)
 	}
-	if r := w.say(t, on, "1"); !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4500") || !strings.Contains(r, "diesel") {
+	if r := w.say(t, on, "1"); !strings.Contains(r, "Start Log fuel") || !strings.Contains(r, "4,500") || !strings.Contains(r, "diesel") {
 		t.Fatalf("says picked: %q", r)
 	}
 	w.say(t, on, "cancel")
 	// A command after it, with words for several inputs: read, shown.
-	if r := w.say(t, on, "/gen-fuel 4500 diesel"); !strings.Contains(r, "Start Log generator fuel") || !strings.Contains(r, "4500") {
+	if r := w.say(t, on, "/gen-fuel 4500 diesel"); !strings.Contains(r, "Start Log generator fuel") || !strings.Contains(r, "4,500") {
 		t.Fatalf("command and words: %q", r)
 	}
 	w.say(t, on, "cancel")
@@ -180,7 +180,7 @@ func TestReaderKnowsYourTools(t *testing.T) {
 	// In Pidgin, the reader that knows the tools reads it, not the
 	// shorter router.
 	w.say(t, on, "language pidgin")
-	if r := w.say(t, on, "I don spend 4500 for gas"); !strings.Contains(r, "4500") || !strings.Contains(r, "gas") {
+	if r := w.say(t, on, "I don spend 4500 for gas"); !strings.Contains(r, "4,500") || !strings.Contains(r, "gas") {
 		t.Fatalf("pidgin: %q", r)
 	}
 	reqs := fake.Requests()
