@@ -183,9 +183,9 @@ v0 = V["reads"]
 at("reads", v0["term"][0] + .7, "whoosh", 1.1)
 at("reads", v0["read1"][0] - 1.27, "tap")
 at("reads", v0["read1"][0] - 1.0, "node", .7)
-for t in (0.6 + 9.1, 17.7 + 2.0):                                      # the scores land: three, and three more
-    for n in range(3):
-        at("reads", v0["read1"][0] + t + n * .09, "pop", .45)
+for t, k in ((16.72, 3), (26.35, 3), (36.2, 2)):                          # the scores land: three, three more, the last two
+    for n in range(k):
+        at("reads", t + n * .09, "pop", .45)
 for n in range(24):
     at("reads", v0["names"][0] + .7 + n * .125, "key", .45)
 at("reads", v0["read2"][0] + 7.44, "tap", 1.1)
