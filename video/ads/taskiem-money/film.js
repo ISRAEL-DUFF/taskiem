@@ -228,7 +228,7 @@ scene.day = async (s, t) => {
   const inn = up(t, 0, 1.2), go0 = glide(t, v.total[0] - 0.9, 1.1), fr = v.from[0] - 0.1; place(k.ph, 1.24, inn, t, -0.24 + Math.sin(t * 0.4) * 0.04, fit(0, 0.42) * (1 - go0)); await k.ph.show("day", t < fr ? 0 : 15 + cl(t - fr, 0, 1.75) * 30);
   const LAG = [0.05, 0.5, 1.35, 2.25];
   k.c.forEach((c, n) => { const a = up(t, v.each[0] + LAG[n], 0.8), z = glide(t, v.total[0] - 0.9 + n * 0.09, 0.85), x0 = fit(-0.86, [-0.42, 0.42][n % 2]), y0 = fit(0.15 - n * 0.385, 0.76 - Math.floor(n / 2) * 0.25), sc = fit(0.8, 0.43); c.put(lerp(x0 - (1 - a) * fit(0.5, 0), fit(1.0, 0), z), lerp(y0 - (1 - a) * fit(0, 0.3), fit(0.35, 0.05), z) + Math.sin(t * 0.8 + n) * 0.008, lerp(0.15, 0.1, z) + Math.sin(Math.PI * z) * 0.3, fit(0.12, 0), sc * lerp(1, 0.25, z)).fade(cl(a * 2) * (1 - span(z, 0.72, 0.28)));
-    const u = glide(t, v.each[0] + LAG[n] + 0.35, 0.8) * (1 - go0); if (TALL) { show(k.l[n], false); show(k.b[n], false); return; } k.l[n].along([V3(x0 + 0.78, y0, 0.1), V3(0.22, y0 * 0.8 + 0.02, 0.05), V3(0.78, y0 * 0.55 + 0.05, -0.05)], false).lit(0, u, u > 0 ? 1 : 0, 0); const r = ((t - v.each[0] - LAG[n]) * 0.9) % 1; show(k.b[n], u > 0.95); k.b[n].position.copy(k.l[n].point(r)); });
+    const u = glide(t, v.each[0] + LAG[n] + 0.35, 0.8) * (1 - go0); if (TALL) { show(k.l[n], false); show(k.b[n], false); return; } k.l[n].along([V3(x0 + 0.78, y0, 0.1), V3(0.22, y0 * 0.8 + 0.02, 0.05), V3(0.78, y0 * 0.55 + 0.05, -0.05)], false).lit(0, u, u > 0 ? 1 : 0, 0); const r = ((t - v.each[0] - LAG[n]) * 0.9) % 1; show(k.b[n], u > 0.95 && go0 < 0.05); show(k.l[n], u > 0.06); k.b[n].position.copy(k.l[n].point(r)); });
   k.g.position.set(fit(1.2, 0), 0.1, -0.7); k.g.scale.setScalar(5); k.g.material.opacity = 0.12 + 0.4 * Math.sin(Math.PI * span(t, v.total[0] - 0.2, 1.6));
   bg({ pine: 1 }); R.render(k.w, cam);
   words("d1", 130, fit(150, 0), ["Now it’s", "<b>one page.</b>"].slice(0), t, v.page[0], v.total[0] - 0.8, fit(96, 96), { y: 212 });
@@ -270,7 +270,7 @@ scene.what = async (s, t) => {
   const c0 = pair(k.c[0], k.c[1], v.own[0] - 0.4, m0, v.unsure[0] - 0.95), c1 = pair(k.c[2], k.c[3], v.unsure[0] - 0.3, m1, 1e9), m = t < v.unsure[0] - 0.5 ? m0 : m1;
   k.g.position.set(fit(-0.83, 0), Y, fit(-0.3, 0.3)); k.g.scale.setScalar(fit(4.2, 2.6)); k.g.material.opacity = 0.5 * Math.sin(Math.PI * span(t, m, 1.3)) + 0.14 * Math.max(c0, c1);
   bg({ pine: 1 }); R.render(k.w, cam); 
-  words("w1", 130, 230, ["What was each", "payment <b>for?</b>"], t, v.for[0] - 0.05, v.own[0] - 0.45, fit(96, 96), { y: 212 }); words("w2", 130, 200, ["Its own", "account number."], t, v.own[0] + 1.3, v.matched[0] - 0.25, fit(92, 92), { y: 212 }); words("w3", 130, 200, ["<b>Matched.</b>"], t, v.matched[0], v.unsure[0] - 0.5, fit(120, 120), { y: 212 });
+  words("w0", 130, 230, ["Then, the", "harder question."], t, v.then[0], v.for[0] - 0.3, fit(96, 96), { y: 212 }); words("w1", 130, 230, ["What was each", "payment <b>for?</b>"], t, v.for[0], v.own[0] - 0.45, fit(96, 96), { y: 212 }); words("w2", 130, 200, ["Its own", "account number."], t, v.own[0] + 1.3, v.matched[0] - 0.25, fit(92, 92), { y: 212 }); words("w3", 130, 200, ["<b>Matched.</b>"], t, v.matched[0], v.unsure[0] - 0.5, fit(120, 120), { y: 212 });
   words("w4", 130, 200, ["Not sure?", "<b>It asks.</b>"], t, [v.unsure[0], v.asks[0]], v.is[0] - 0.35, fit(100, 100), { y: 212 }); words("w5", 130, 200, ["“Is it for this?”"], t, v.is[0], v.yes[0] - 0.25, fit(92, 92), { y: 212 }); words("w6", 130, 200, ["“Yes.”"], t, v.yes[0], v.paid[0] - 0.12, fit(120, 120), { y: 212 }); words("w7", 130, 200, ["And the invoice", "<b>is paid.</b>"], t, v.paid[0] + 0.1, 1e9, fit(96, 96), { y: 212 });
   if (t > v.unsure[0] - 0.1 && t < m1 + 0.2) { const [x, y] = at((x0 + x1) / 2, Y, 0.3), e = el("q", "h", "?", x, y - 62, up(t, v.unsure[0] + 0.7, 0.6) * (1 - glide(t, m1 - 0.35, 0.5)), "translateX(-50%)"); e.style.cssText += "width:112px;height:112px;line-height:112px;text-align:center;border-radius:50%;background:#0f4a39;color:#c8f169;font-size:72px;box-shadow:0 14px 40px #0007"; }
 };
@@ -291,13 +291,13 @@ scene.gone = async (s, t) => {
   // she says so
   const inn = up(t, v.taps[0] - 0.75, 1.2), tp = v.taps[0] + 0.75, ok = v.ready[0] - 0.95, sent = v.send[0] + 0.25, lk = v.late[0] - 0.85; show(k.ph, inn > 0.001);
   if (inn > 0.001) { place(k.ph, 1.24, inn, t, -0.24 + Math.sin(t * 0.4) * 0.04, fit(0, 0.22)); const w = t < tp ? 0 : t < ok ? SA.tap + cl(t - tp, 0, 1.75) * 30 : t < sent - 0.55 ? SA.tap2 + cl(t - ok, 0, 1.85) * 30 : SA.copy + cl(t - sent + 0.55, 0, 1.7) * 30; if (t < lk) await k.ph.show("sale", w); else await k.ph.show("leaks", 0); k.ph.lit(Math.abs(t - lk) < 0.35 ? 0.35 + 0.65 * soft(Math.abs(t - lk) / 0.35) : 1); press(k.ph, 122, 654, t, tp + 0.2); if (t > tp + 1) press(k.ph, 195, 728, t, ok + 0.2); if (t > ok + 1.5) press(k.ph, 195, 611, t, sent - 0.35); }
-  const fl = glide(t, sent, 1.25), pop = up(t, sent - 0.1, 0.4), x = fit(1.0, 0); k.msg.put(lerp(x, fit(-1.4, 0), fl), lerp(-0.05, fit(-0.5, 0.58), fl) + Math.sin(Math.PI * fl) * 0.06, lerp(0.15, 0.5, fl), fit(0.16, 0) * fl, lerp(0.42, fit(0.94, 0.6), fl)).fade(pop * (1 - glide(t, v.late[0] - 1.0, 0.7)));
+  const fl = glide(t, sent, 1.25), pop = up(t, sent - 0.1, 0.4), x = fit(1.0, 0); k.msg.put(lerp(x, fit(-1.18, 0), fl), lerp(-0.05, fit(-0.5, 0.58), fl) + Math.sin(Math.PI * fl) * 0.06, lerp(0.15, 0.5, fl), fit(0.16, 0) * fl, lerp(0.42, fit(0.94, 0.6), fl)).fade(pop * (1 - glide(t, v.late[0] - 1.0, 0.7)));
   bg({ pine: glide(t, v.taps[0] - 1.2, 1.4), path: 1 }); R.render(k.w, cam); 
   words("g1", W / 2, fit(112, 212), fit(["₦10,000, at ten past two."], ["₦10,000,", "at ten past two."]), t, v.ten[0], v.approved[0] - 0.35, fit(96, 100), { center: true }); words("g2", W / 2, fit(112, 212), ["“Approved.”"], t, v.approved[0] + 0.4, v.never[0] - 0.25, fit(112, 112), { center: true }); words("g3", W / 2, fit(112, 212), fit(["It never reached her account."], ["It never reached", "her account."]), t, v.never[0], v.taps[0] - 0.95, fit(96, 100), { center: true });
   words("g4", 130, 230, ["“I didn’t", "get this.”"], t, v.taps[0] + 0.5, v.ready[0] - 0.4, fit(104, 100), { y: 212 }); words("g5", 130, 230, ["The message to", "OPay is <b>ready.</b>"], t, v.ready[0], v.send[0] - 0.35, fit(88, 92), { y: 212 });
   [["The terminal", "Counter 1", "term"], ["The time", "14:10", "time"], ["The reference", "233414100931", "ref"]].forEach(([a0, b0, h], n) => { const u = up(t, v[h][0] - 0.05, 0.7) * (1 - glide(t, v.send[0] - 0.4, 0.5)); if (TALL) { const e = el("gr" + n, "pill", `<span>${a0.replace("The ", "")}</span>&nbsp; ${b0}`, 92, 448 + n * 80, u); e.style.cssText += "height:70px;line-height:70px;font-size:32px;padding:0 30px"; return; } const e = el("gr" + n, "row", `${a0}<b>${b0}</b>`, 134, 500 + n * 112 + (1 - u) * 22, u); e.style.display = u > 0.003 ? "flex" : "none"; });
   words("g6", 130, 230, ["She just", "<b>sends it.</b>"], t, v.send[0], v.late[0] - 0.75, fit(104, 100), { y: 212 });
-  words("g7", 130, 230, ["A payout", "that is late."], t, v.late[0], v.charge[0] - 0.35, fit(100, 96), { y: 212 }); words("g8", 130, 230, ["A charge higher", "than you agreed."], t, v.charge[0], v.watches[0] - 0.3, fit(92, 92), { y: 212 }); words("g9", 130, 230, ["Taskiem", "<b>watches for those.</b>"], t, v.watches[0], 1e9, fit(88, 92), { y: 212 });
+  words("g7", 130, 230, ["A payout", "that is late."], t, v.late[0], v.charge[0] - 0.35, fit(100, 96), { y: 212 }); para("g7p", fit(134, 96), fit(470, 444), "₦64,000 was due on 25 November.", t, v.late[0] + 0.45, v.charge[0] - 0.35, { size: fit(40, 40) }); para("g8p", fit(134, 96), fit(470, 444), "₦950 taken, where ₦700 was agreed.", t, v.charge[0] + 0.45, v.watches[0] - 0.3, { size: fit(40, 40) }); words("g8", 130, 230, ["A charge higher", "than you agreed."], t, v.charge[0], v.watches[0] - 0.3, fit(92, 92), { y: 212 }); words("g9", 130, 230, ["Taskiem", "<b>watches for those.</b>"], t, v.watches[0], 1e9, fit(88, 92), { y: 212 });
 };
 
 // ---------------------------------------------------------------- she locks the shop
@@ -343,14 +343,15 @@ scene.end = async (s, t) => {
   words("e3", W / 2, fit(640, 1010), ["Start with Taskiem"], t, v.start[0] - 0.05, 1e9, fit(118, 100), { center: true }); const u = up(t, v.start[0] + 0.7, 0.9); el("url", "cta", "taskiem.ng", W / 2, fit(828, 1190) + (1 - u) * 24, u, "translateX(-50%)");
 };
 
-const DIP = { shop: [0.9, 0], one: [0, 0.45], day: [0.4, 0], not: [0, 0], what: [0, 0], gone: [0, 0.4], home: [0.5, 0.5], end: [0.4, 0.9] };
+const DIP = { shop: [0.9, 0.35], one: [0.45, 0.45], day: [0.4, 0], not: [0, 0], what: [0, 0], gone: [0, 0.4], home: [0.5, 0.5], end: [0.4, 0.9] };
 const LEAVES = ["day", "not", "what"]; // the ground stays, and what stands on it goes softly
 window.seek = async (id, t) => {
-  used = new Set(); const s = SC[id]; await scene[id](s, t);
+  used = new Set(); const s = SC[id], fall = id === "home" ? t - s.v.locks[0] + 0.8 : -1; await scene[id](s, t);
   const [a, b] = DIP[id], cut = id === "home" ? s.v.locks[0] - 1.0 : -9, d = Math.max(a ? 1 - soft(span(t, 0, a)) : 0, b ? soft(span(t, s.dur - b, b - 1 / 30)) : 0, 1 - soft(cl(Math.abs(t - cut) / 0.4))); dip.style.opacity = d;
   const o = LEAVES.includes(id) ? 1 - soft(span(t, s.dur - 0.45, 0.45 - 1 / 30)) : 1; small.canvas.style.opacity = o; document.getElementById("ui").style.opacity = o;
   for (const k in pool) if (!used.has(k)) pool[k].style.display = "none";
   small.clearRect(0, 0, W, H); small.drawImage(R.domElement, 0, 0, W, H);
+  if (fall > 0 && fall < 1.95) { for (let n = 1; n < 6; n++) { await scene[id](s, t + n * 0.8 / 6 / 30); small.globalAlpha = 1 / (n + 1); small.drawImage(R.domElement, 0, 0, W, H); } small.globalAlpha = 1; } // the shutter falls fast: blurred, as a camera would see it
 };
 /** The film's cover. */
 window.cover = async () => {
