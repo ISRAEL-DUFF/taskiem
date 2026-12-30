@@ -69,10 +69,12 @@ function task(body, pic) {
 const cap = s => { s = s.trim(); return s.charAt(0).toUpperCase() + s.slice(1) };
 /** The ### parts of a section: what comes before the first, then each heading with its words. */
 const split = t => { const [first, ...r] = ('\n' + t).split(/\n### /); return [first.trim(), r.map(x => { const i = x.indexOf('\n'); return [x.slice(0, i < 0 ? undefined : i).trim(), i < 0 ? '' : x.slice(i + 1).trim()] })] };
+/** A line's name and its words: "**Name:** words", "**Name**: words", or a name of more than one part, "**This** (web) or **That** (phone): words". */
+const name = l => l.match(/^- \*\*([^*]+?):?\*\*:? ?(.*)$/)?.[0] && (l.match(/^- \*\*([^*]+):\*\* ?(.*)$/) || (m => m && [m[0], m[1].replaceAll('**', ''), m[2]])(l.match(/^- (\*\*[^*]+\*\*(?:[^*:]|\*\*[^*]+\*\*)*): ?(.*)$/)));
 /** A list of "- **Name:** words" as names and words side by side; anything else as it is written. */
 function pairs(t) {
   const L = t.split('\n'), items = [], rest = [];
-  for (const l of L) { const m = l.match(/^- \*\*(.+?):?\*\*:? ?(.*)$/); if (m) items.push([m[1], m[2]]); else if (/^\s+\S/.test(l) && items.length) items.at(-1)[1] += '\n' + l.trim(); else rest.push(l) }
+  for (const l of L) { const m = name(l); if (/^- /.test(l) && !m) return md(t); if (m) items.push([m[1], m[2]]); else if (/^\s+\S/.test(l) && items.length) items.at(-1)[1] += '\n' + l.trim(); else rest.push(l) }
   if (items.length < 2) return md(t);
   return `<dl>${items.map(([a, b]) => `<div><dt>${inline(a)}</dt><dd>${b.includes('\n') ? md(cap(b)) : inline(cap(b))}</dd></div>`).join('')}</dl>${md(rest.join('\n').trim())}`;
 }
