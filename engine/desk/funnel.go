@@ -135,7 +135,7 @@ func FunnelTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 		form(id)
 	}
 	rows, err := tx.Query(ctx, `SELECT o.action_id, COALESCE(o.source, ''), d.state,
-			EXISTS (SELECT 1 FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered')
+			(o.status = 'completed' OR EXISTS (SELECT 1 FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered'))
 		FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id AND o.tenant_id = d.tenant_id
 		WHERE d.tenant_id = $1 AND d.created_at >= $2 AND d.created_at < $3 AND o.outside_source IS NULL AND o.action_id IS NOT NULL
 		LIMIT $4`, tenant, out.From, to, profitMax+1)

@@ -258,7 +258,8 @@ type Delivery struct {
 	LinkOrderID *uuid.UUID `json:"link_order_id,omitempty"`
 	// ConfirmedAt is when the business confirmed the delivery (phase 4:
 	// the fee is payable); FeePaid how the fee stands: "" (not confirmed),
-	// pending (being paid), bank or cash (paid).
+	// pending (being paid), bank or cash (paid), or owed (taken off the
+	// cash they owed, so nothing went to their bank).
 	ConfirmedAt *time.Time `json:"confirmed_at,omitempty"`
 	FeePaid     string     `json:"fee_paid,omitempty"`
 	// FailedReason is why it could not be delivered, for status failed.
@@ -279,7 +280,7 @@ func (x Delivery) ProofPath() string { return x.proofPath }
 const deliveryCols = `d.id, d.order_id, o.reference, d.rider_id, d.status, d.offered_by, d.offered_at, d.expires_at, d.answered_at, d.accepted_at,
 	d.picked_up_at, d.arrived_at, d.delivered_at, d.released_at, d.fee_kobo, COALESCE(d.paid_how, ''), COALESCE(d.proof, ''), COALESCE(d.location, ''),
 	d.rating, COALESCE(o.zone, ''), d.link_order_id, d.confirmed_at,
-	COALESCE((SELECT CASE WHEN p.status = 'paid' THEN p.how WHEN p.status = 'pending' THEN 'pending' END FROM rider_payouts p WHERE p.id = d.payout_id), ''),
+	COALESCE((SELECT CASE WHEN p.status = 'paid' AND p.how = 'bank' AND p.net_kobo = 0 AND p.owed_kobo > 0 THEN 'owed' WHEN p.status = 'paid' THEN p.how WHEN p.status = 'pending' THEN 'pending' END FROM rider_payouts p WHERE p.id = d.payout_id), ''),
 	d.finished_at, d.failed_reason`
 
 func scanDelivery(r pgx.Row) (Delivery, error) {
@@ -433,6 +434,9 @@ type OfferIn struct {
 	// asked who takes it instead.
 	Ask bool
 	By  string
+	// Again: a person offering it, so with no rider left who was not
+	// offered it before, one who was is asked again.
+	Again bool
 }
 
 // OfferOut is what came of an offer.
@@ -529,7 +533,10 @@ func (d *Dispatch) offerTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref
 		out.Status = "asked_owner"
 		return out, nil, d.askOwner(ctx, tx, tenant, ord, "")
 	default:
-		cands, err := d.candidates(ctx, tx, tenant, ord, exclude)
+		cands, err := d.candidates(ctx, tx, tenant, ord, exclude, false)
+		if err == nil && len(cands) == 0 && in.Again {
+			cands, err = d.candidates(ctx, tx, tenant, ord, exclude, true)
+		}
 		if err != nil {
 			return out, nil, err
 		}
@@ -554,6 +561,12 @@ func (d *Dispatch) offerTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref
 	expires := d.now().Add(time.Duration(s.OfferMinutes) * time.Minute)
 	if _, err := tx.Exec(ctx, `INSERT INTO deliveries (id, tenant_id, order_id, rider_id, status, offered_by, expires_at, fee_kobo)
 		VALUES ($1, $2, $3, $4, 'offered', $5, $6, $7)`, id, tenant, ord.ID, rider.ID, by, expires, fee); err != nil {
+		return out, nil, err
+	}
+	// An order the desk had as not delivered goes out again: it no longer
+	// waits there to be tried again, or to close.
+	if _, err := tx.Exec(ctx, `UPDATE desk_orders SET delivery = '', retry_at = NULL WHERE tenant_id = $1 AND order_id = $2 AND delivery IN ('failed', 'retry')`,
+		tenant, ord.ID); err != nil {
 		return out, nil, err
 	}
 	if err := d.queue(ctx, tx, tenant, id, rider.ID, StageOffer, ""); err != nil {
@@ -606,11 +619,12 @@ func covers(r riders.Rider, zone string) bool {
 }
 
 // candidates are the riders an order may be offered to by rotation, best
-// first: active riders reached on a chat app who cover its area, are not
-// off or not answering, and were not offered it already; free ones
+// first: active riders reached on a chat app (or in their own business on
+// Taskiem) who cover its area, are not off or not answering, and were not
+// offered it already (again: whether they were or not); free ones
 // first, then the least loaded (deliveries held for any business), then
 // the one offered anything longest ago.
-func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord storefront.Order, exclude []uuid.UUID) ([]riders.Rider, error) {
+func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord storefront.Order, exclude []uuid.UUID, again bool) ([]riders.Rider, error) {
 	list, err := d.Riders.ListTx(ctx, tx, tenant, riders.Filter{ActiveOnly: true})
 	if err != nil {
 		return nil, err
@@ -628,7 +642,7 @@ func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 		return nil, err
 	}
 	for _, id := range ids {
-		tried[id] = true
+		tried[id] = tried[id] || !again
 	}
 	last := map[uuid.UUID]time.Time{}
 	rows, err = tx.Query(ctx, `SELECT rider_id, max(offered_at) FROM deliveries WHERE tenant_id = $1 GROUP BY rider_id`, tenant)
@@ -659,7 +673,7 @@ func (d *Dispatch) candidates(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	}
 	var out []riders.Rider
 	for _, r := range list {
-		if tried[r.ID] || r.Reached == "sms" || r.NotAnswering || r.Presence.State == "off" || !covers(r, ord.Zone) {
+		if tried[r.ID] || r.Reached == "sms" && r.LinkID == nil || r.NotAnswering || r.Presence.State == "off" || !covers(r, ord.Zone) {
 			continue
 		}
 		if agents && !has[r.ID].Enough {
@@ -1590,7 +1604,9 @@ func (d *Dispatch) smsOffer(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, r 
 	}
 	_, err = m.Enqueue(ctx, tx, sender.Message{Tenant: tenant, Channel: sender.SMS, Purpose: sender.PurposeNotice, To: r.Phone, SenderName: business,
 		Text: text, Key: key})
-	if errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrInvalid) {
+	if errors.Is(err, sender.ErrAllowance) || errors.Is(err, sender.ErrInvalid) || errors.Is(err, sender.ErrRecipientLimit) {
+		// It could not be texted; the offer stands, on the rider's page and
+		// in their app.
 		return nil
 	}
 	return err

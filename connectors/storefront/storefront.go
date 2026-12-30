@@ -42,6 +42,9 @@ type Ops interface {
 	MarkReturned(ctx context.Context, tenant uuid.UUID, reference, actor string) (sf.Returned, error)
 	IssueTickets(ctx context.Context, tenant uuid.UUID, reference string) ([]sf.Ticket, sf.Order, error)
 	OfferPlace(ctx context.Context, tenant uuid.UUID, reference, actor string) (sf.Order, error)
+	// RefundWords is what an order that is refund_due gives back ("₦500"),
+	// "" when it gives none.
+	RefundWords(ctx context.Context, tenant uuid.UUID, reference string) (string, error)
 	// CustomerLanguage is the business's language for its customers
 	// (its default chat language), English when it has none.
 	CustomerLanguage(ctx context.Context, tenant uuid.UUID) lang.Tag
@@ -134,6 +137,15 @@ func (a *actions) notify(ctx context.Context, req connector.Request) (connector.
 		var kv []string
 		if vars, ok := req.Input["vars"].(map[string]any); ok {
 			for k, v := range vars {
+				// What will be refunded is what they paid, whatever the step
+				// says the total was.
+				if k == "total" && strings.HasSuffix(say, "_refund") {
+					if back, err := a.ops.RefundWords(ctx, c.Tenant, ref); err != nil {
+						return connector.Response{}, classify(err)
+					} else if back != "" {
+						v = back
+					}
+				}
 				kv = append(kv, k, fmt.Sprint(v))
 			}
 		}
@@ -148,10 +160,23 @@ func (a *actions) notify(ctx context.Context, req connector.Request) (connector.
 			// A step of the order: shown on its card in the app; elsewhere
 			// told only where it matters.
 			out, err := a.ops.NotifyStep(ctx, c.Tenant, ref, step, text, subject, key)
-			return connector.Response{Output: out}, classify(err)
+			return unsent(ref, say, out, err)
 		}
+		out, err := a.ops.NotifyCustomer(ctx, c.Tenant, ref, text, subject, key)
+		return unsent(ref, say, out, err)
 	}
 	out, err := a.ops.NotifyCustomer(ctx, c.Tenant, ref, text, subject, key)
+	return connector.Response{Output: out}, classify(err)
+}
+
+// unsent answers one of Taskiem's own messages: one the customer has had
+// too many of lately to be sent is left unsaid, and the order goes on (it
+// is confirmed, and goes to a rider, all the same). A payment link is not:
+// with no link nothing can be paid, so the step fails and says why.
+func unsent(ref, say string, out map[string]any, err error) (connector.Response, error) {
+	if errors.Is(err, sender.ErrRecipientLimit) && say != "order_pay" {
+		return connector.Response{Output: map[string]any{"reference": ref, "told": false, "why": "they have had many messages lately, so this one was not sent"}}, nil
+	}
 	return connector.Response{Output: out}, classify(err)
 }
 
@@ -345,6 +370,14 @@ func (l *Late) CustomerLanguage(ctx context.Context, tenant uuid.UUID) lang.Tag 
 		return lang.EN
 	}
 	return ops.CustomerLanguage(ctx, tenant)
+}
+
+func (l *Late) RefundWords(ctx context.Context, tenant uuid.UUID, reference string) (string, error) {
+	ops, err := l.get()
+	if err != nil {
+		return "", err
+	}
+	return ops.RefundWords(ctx, tenant, reference)
 }
 
 func (l *Late) GetBooking(ctx context.Context, tenant uuid.UUID, reference string) (map[string]any, error) {

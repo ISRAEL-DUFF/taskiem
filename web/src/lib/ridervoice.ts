@@ -147,6 +147,16 @@ export function riderRowSub(o: TradeOrder & { said?: SaidLine[] }): string {
   return parts.join(" · ");
 }
 
+/** Why a rider could not deliver, as they choose it: the server's reason, and its words. */
+export const COULD_NOT: [string, string][] = [
+  ["unreachable", "The customer could not be reached"],
+  ["not_home", "Nobody was at the address"],
+  ["no_money", "The customer had no money"],
+  ["refused", "The customer refused the goods"],
+  ["another_day", "The customer wants it another day"],
+  ["wrong_address", "The address was wrong"],
+];
+
 /** What a step said by voice was, in a word or two. */
 export function saidStepWords(step: string): string {
   switch (step) {

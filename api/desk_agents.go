@@ -374,7 +374,14 @@ func (s *Server) riderStockTell(ctx context.Context, tenant uuid.UUID, x riderst
 func riderStockWords(l lang.Tag, x riderstock.Sending, business string) string {
 	text := tr(l, "rider.stock_sent", "business", business, "quantity", strconv.FormatInt(x.Quantity, 10), "item", x.Item)
 	if x.Carrier != "" || x.Waybill != "" {
-		text += "\n" + tr(l, "rider.stock_carrier", "carrier", x.Carrier, "waybill", x.Waybill)
+		switch {
+		case x.Carrier == "":
+			text += "\n" + tr(l, "rider.stock_waybill", "waybill", x.Waybill)
+		case x.Waybill == "":
+			text += "\n" + tr(l, "rider.stock_by", "carrier", x.Carrier)
+		default:
+			text += "\n" + tr(l, "rider.stock_carrier", "carrier", x.Carrier, "waybill", x.Waybill)
+		}
 	}
 	return text
 }

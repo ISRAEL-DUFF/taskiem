@@ -196,6 +196,8 @@ type deskBuyer struct {
 	Email    string `json:"email,omitempty"`
 	Address  string `json:"address,omitempty"`
 	Landmark string `json:"landmark,omitempty"`
+	// Message is what they wrote on the form.
+	Message string `json:"message,omitempty"`
 }
 
 // getDeskOrder is GET /v1/desk/orders/{reference}: one order the caller
@@ -222,7 +224,7 @@ func (s *Server) getDeskOrder(w http.ResponseWriter, r *http.Request) {
 			}
 			return err
 		}
-		buyer = deskBuyer{Name: o.Customer.Name, Phone: o.Customer.Phone, Email: o.Customer.Email, Address: o.Customer.Address, Landmark: o.Customer.Landmark}
+		buyer = deskBuyer{Name: o.Customer.Name, Phone: o.Customer.Phone, Email: o.Customer.Email, Address: o.Customer.Address, Landmark: o.Customer.Landmark, Message: o.Customer.Message}
 		first, err := desk.OpenedTx(r.Context(), tx, p.TenantID, e, p.UserID)
 		if err != nil || !first {
 			return err
@@ -683,6 +685,15 @@ func (s *Server) putDeskFormMore(w http.ResponseWriter, r *http.Request) {
 			}
 			if err := s.payOnOrderAllowed(r.Context(), p.TenantID, v); err != nil {
 				return storefrontErr(err)
+			}
+			// With no way to take it, every order that pays at the door
+			// would be cancelled as it comes.
+			if s.Orders != nil && s.Orders.TakesMoney != nil {
+				if takes, err := s.Orders.TakesMoney(r.Context(), tx, was.Options.Connection); err != nil {
+					return err
+				} else if !takes {
+					return fmt.Errorf("%w: a commitment fee is paid online, and you have no way to take that yet: connect Paystack, or set up your Taskiem wallet to receive money, first", errConflict)
+				}
 			}
 		}
 		next := storefront.Action{Kind: was.Kind, Enabled: was.Enabled, Label: was.Label, Payment: was.Payment, Options: was.Options}

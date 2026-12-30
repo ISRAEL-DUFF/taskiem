@@ -77,20 +77,47 @@ String deliveryLine(String step, String reference, String business) => switch (s
   'cant' => 'Passed on $reference for $business',
   'picked_up' => 'Picked up $reference from $business',
   'arrived' => 'At the door with $reference',
+  'cash' => 'Delivered $reference for $business, cash received',
+  'could_not' => '$business is told $reference could not be delivered',
   _ => 'Delivered $reference for $business',
 };
 
 /// Sends a rider's step on a delivery (POST /v1/trade-orders/{id}/{step}):
 /// Delivered with the door's photo as a form when there is one, as the
 /// Orders sheet and the Deliveries tab both do.
-Future<void> sendDeliveryStep(Auth auth, Map<String, dynamic> order, String step, {PickedFile? photo}) async {
+Future<void> sendDeliveryStep(Auth auth, Map<String, dynamic> order, String step, {PickedFile? photo, String? reason}) async {
   final path = '/v1/trade-orders/${Uri.encodeComponent(_str(order['id']))}/$step';
-  if (step == 'delivered' && photo != null) {
+  if ((step == 'delivered' || step == 'cash') && photo != null) {
     await auth.transport.upload(path, bytes: photo.bytes, filename: photo.name.isEmpty ? 'door.jpg' : photo.name, type: photo.type, field: 'photo');
   } else {
-    await auth.transport.send('POST', path, body: const {});
+    await auth.transport.send('POST', path, body: {'reason': ?reason});
   }
 }
+
+/// Why a rider could not deliver, as they choose it (web/src/lib/desk.ts
+/// FAIL_WORDS).
+const couldNotReasons = <(String, String, String)>[
+  ('unreachable', 'The customer could not be reached', ''),
+  ('not_home', 'Nobody was at the address', ''),
+  ('no_money', 'The customer had no money', ''),
+  ('refused', 'The customer refused the goods', ''),
+  ('another_day', 'The customer wants it another day', ''),
+  ('wrong_address', 'The address was wrong', ''),
+];
+
+/// Cash still to take at the door for a delivery the rider holds.
+bool cashToTake(Map<String, dynamic> o) => o['status'] == 'arrived' && _int((o['delivery'] as Map?)?['cash_kobo']) > 0;
+
+/// Asks before cash is recorded: the rider owes it to the business from
+/// then on.
+Future<bool> askCashTaken(BuildContext context, Map<String, dynamic> o) => askSure(
+  context,
+  title: 'You took ${naira(_int((o['delivery'] as Map?)?['cash_kobo']))} in cash?',
+  body: 'It marks ${_str(o['order_reference'])} delivered and paid. You hand the cash to ${_str(o['buyer_name'])}.',
+  ok: 'Cash received',
+  cancel: 'Not yet',
+  icon: 'b-cash',
+);
 
 /// An order from a linked business, or a delivery for one.
 class OrderView extends StatelessWidget {
@@ -261,7 +288,14 @@ class _DeliveryViewState extends State<DeliveryView> {
   Map<String, dynamic> get _d => (_o['delivery'] as Map).cast<String, dynamic>();
   String get _ref => _str(_o['order_reference']);
 
-  Future<void> _act(String step) async {
+  Future<void> _couldNot() async {
+    final reason = await showTkPick<String>(context, crumb: _ref, goes: true, title: 'Why could you not deliver it?', choices: couldNotReasons);
+    if (reason != null && mounted) await _act('could_not', reason: reason);
+  }
+
+  Future<void> _act(String step, {String? reason}) async {
+    if (step == 'cash' && !await askCashTaken(context, _o)) return;
+    if (!mounted) return;
     if (step == 'cant' &&
         !await askSure(context, title: 'Pass on $_ref?', body: 'It goes to another rider.', ok: 'Can’t take it', cancel: 'Keep it', danger: true, icon: 'b-bike')) {
       return;
@@ -270,7 +304,7 @@ class _DeliveryViewState extends State<DeliveryView> {
     if (!mounted) return;
     setState(() => (_busy = true, _error = null));
     try {
-      await sendDeliveryStep(widget.auth, _o, step, photo: _photo);
+      await sendDeliveryStep(widget.auth, _o, step, photo: _photo, reason: reason);
       widget.onSaved(deliveryLine(step, _ref, _str(_o['buyer_name'])));
     } on Object catch (e) {
       if (mounted) setState(() => (_error = errorWords(e), _busy = false));
@@ -300,7 +334,9 @@ class _DeliveryViewState extends State<DeliveryView> {
       'received' => ('accept', 'Accept'),
       'accepted' => ('picked_up', 'Picked up'),
       'dispatched' => ('arrived', 'Arrived'),
-      'arrived' => ('delivered', 'Delivered'),
+      // Not paid yet: the cash is what delivers it. Paid by transfer, the
+      // order says so and it is Delivered again.
+      'arrived' => cashToTake(_o) ? ('cash', 'Cash received') : ('delivered', 'Delivered'),
       _ => null,
     };
     final proof = d['proof_required'] == true && status == 'arrived';
@@ -401,6 +437,7 @@ class _DeliveryViewState extends State<DeliveryView> {
                         TkButtonRow([
                           TkSmallButton(label: next.$2, primary: true, onPressed: _busy || needsPhoto ? null : () => _act(next.$1)),
                           if (status == 'received') TkSmallButton(label: 'Can’t', onPressed: _busy ? null : () => _act('cant')),
+                          if (status == 'dispatched' || status == 'arrived') TkSmallButton(label: 'Could not deliver', onPressed: _busy ? null : _couldNot),
                         ]),
                       ],
                     ],

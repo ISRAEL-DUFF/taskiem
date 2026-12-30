@@ -34,6 +34,7 @@ actions:
         status:     { type: string }
         refund_due: { type: boolean }
         total:      { type: string }
+        refund:     { type: string, description: "What the customer is owed back, when refund_due: what they paid, which may be only part of the total" }
         short:      { type: array, items: { type: string }, description: "On accept, the items there was too little stock of (stock is lowered to zero)" }
   payment_link:
     title: Make the order's payment link

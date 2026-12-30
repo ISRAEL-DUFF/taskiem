@@ -441,6 +441,26 @@
       "text": "Sorry, we no fit take your order {reference}.",
       "reviewed": false
     },
+    "customer.order_cancelled": {
+      "text": "Your order {reference} don cancel. You fit order again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: their order was cancelled at the order desk"
+    },
+    "customer.order_cancelled_refund": {
+      "text": "Your order {reference} don cancel. We go return your {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer who had paid: their order was cancelled at the order desk"
+    },
+    "customer.order_not_delivered": {
+      "text": "We no fit deliver your order {reference}, so e don close. You fit order again.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: their delivery could not be made and the order is closed"
+    },
+    "customer.order_not_delivered_refund": {
+      "text": "We no fit deliver your order {reference}, so e don close. We go return your {total}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer who had paid: their delivery could not be made and the order is closed"
+    },
     "customer.order_declined_refund": {
       "text": "Sorry, we no fit take your order {reference}. We go return your {total}.",
       "reviewed": false
@@ -2469,6 +2489,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
     },
+    "rider.which": {
+      "text": "Which one? Tap am, or reply with the order, like: {word} {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed picked up, arrived, delivered or cash with more than one delivery it fits; {word} is the word they typed"
+    },
     "rider.no_delivery": {
       "text": "You no get delivery wey fit that one now.",
       "reviewed": false
@@ -2557,6 +2582,16 @@
     "rider.stock_carrier": {
       "text": "Dem send am with {carrier}, waybill {waybill}.",
       "reviewed": false
+    },
+    "rider.stock_by": {
+      "text": "{carrier} dey carry am come.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under a rider's stock card: who carries it, with no waybill number"
+    },
+    "rider.stock_waybill": {
+      "text": "Waybill {waybill}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under a rider's stock card: its waybill number, with no carrier named"
     },
     "rider.stock_arrived": {
       "text": "Thank you. {quantity} × {item} dey your hand now.",
@@ -4453,6 +4488,11 @@
       "text": "delivered",
       "reviewed": false,
       "same": true
+    },
+    "wa.dispatch.state.failed": {
+      "text": "no fit deliver",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A delivery's state"
     },
     "wa.dispatch.state.offered": {
       "text": "offered",

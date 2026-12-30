@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,6 +28,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/areas"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/notices"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
 
@@ -131,7 +134,7 @@ func (s *Server) addDeskInbound(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if n >= 10 {
-			return fmt.Errorf("%w: a business keeps up to 10 webhooks; remove one first", errConflict)
+			return fmt.Errorf("%w: a business keeps up to 10 links for orders; remove one first", errConflict)
 		}
 		var ok bool
 		if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM storefront_actions a WHERE a.tenant_id = $1 AND a.kind = 'order' AND a.front_id IS NOT NULL
@@ -245,6 +248,11 @@ var wooTaken = map[string]bool{"processing": true, "on-hold": true}
 
 const wooCompleted = "completed"
 
+// wooGone are the statuses of an order that is over in the shop without
+// being delivered. One Taskiem took before is not cancelled here by
+// itself (a rider may be at the door): the desk's managers are told.
+var wooGone = map[string]bool{"cancelled": true, "refunded": true, "failed": true}
+
 // inboundRefSource is the word an order's ref is unique within for one
 // webhook: its kind and its id, so two shops' order 1234 are two orders
 // and one shop's order sent again is one.
@@ -262,7 +270,11 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 	if err := json.Unmarshal(body, &o); err != nil || o.ID == 0 {
 		return out, "", fmt.Errorf("%w: that is not a WooCommerce order", errBadRequest)
 	}
-	if !wooTaken[o.Status] && o.Status != wooCompleted {
+	gone := ""
+	if wooGone[o.Status] {
+		gone = o.Status
+	}
+	if !wooTaken[o.Status] && o.Status != wooCompleted && gone == "" {
 		return out, "an order that is " + o.Status + " is not taken", nil
 	}
 	a := o.Shipping
@@ -277,23 +289,27 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 	if strings.TrimSpace(phone) == "" {
 		phone = o.Billing.Phone
 	}
-	out = storefront.OutsideOrder{Source: inboundWoo, Ref: strconv.FormatInt(o.ID, 10), KnownOnly: o.Status == wooCompleted, Paid: o.DatePaid != nil && *o.DatePaid != "",
+	out = storefront.OutsideOrder{Source: inboundWoo, Ref: strconv.FormatInt(o.ID, 10), Number: strings.TrimSpace(o.Number), KnownOnly: !wooTaken[o.Status], Gone: gone,
+		Paid: o.DatePaid != nil && *o.DatePaid != "",
 		Customer: storefront.Customer{Name: name, Phone: phone, Email: o.Billing.Email, Message: o.Note,
 			Address: strings.Join(nonEmptyParts(a.Line1, a.Line2, a.City), ", ")},
 		Zone: strings.TrimSpace(a.City)}
 	if out.Zone == "" {
 		out.Zone = strings.TrimSpace(a.State)
 	}
+	if gone != "" {
+		return out, "", nil
+	}
 	for _, l := range o.Lines {
 		total, ok := koboOf(l.Total)
 		if !ok || l.Quantity < 1 {
-			return out, "", fmt.Errorf("%w: a line of the order has no quantity or price", errBadRequest)
+			return out, "", fmt.Errorf("%w: a line of the order has no quantity or price", storefront.ErrInvalid)
 		}
 		out.Lines = append(out.Lines, storefront.Line{Name: l.Name, Quantity: l.Quantity, PriceKobo: total / int64(l.Quantity), LineKobo: total})
 	}
 	ship, ok := koboOf(o.ShippingTotal)
 	if !ok {
-		return out, "", fmt.Errorf("%w: the order's shipping is not an amount", errBadRequest)
+		return out, "", fmt.Errorf("%w: the order's shipping is not an amount", storefront.ErrInvalid)
 	}
 	out.DeliveryKobo = ship
 	// A fee the shop adds (a handling charge) is a line of its own.
@@ -306,7 +322,7 @@ func fromWoo(body []byte) (out storefront.OutsideOrder, skip string, err error) 
 	// to a line of its own, a discount it gave comes off (PlaceOutsideTx).
 	total, ok := koboOf(o.Total)
 	if !ok {
-		return out, "", fmt.Errorf("%w: the order's total is not an amount", errBadRequest)
+		return out, "", fmt.Errorf("%w: the order's total is not an amount", storefront.ErrInvalid)
 	}
 	out.TotalKobo = total
 	return out, "", nil
@@ -396,12 +412,14 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	var ord storefront.Order
 	var fresh bool
-	var skipped string
+	var skipped, hookName, number, notTaken string
+	var gone string
+	var paid bool
 	err = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{*tenant}, func(tx pgx.Tx) error {
 		var kind string
 		var action *uuid.UUID
 		var sealed []byte
-		if err := tx.QueryRow(ctx, `SELECT kind, action_id, secret FROM desk_inbound WHERE tenant_id = $1 AND id = $2`, *tenant, id).Scan(&kind, &action, &sealed); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT kind, action_id, secret, name FROM desk_inbound WHERE tenant_id = $1 AND id = $2`, *tenant, id).Scan(&kind, &action, &sealed, &hookName); err != nil {
 			return err
 		}
 		if on, err := areas.Enabled(ctx, tx, *tenant, areas.Ecommerce); err != nil {
@@ -428,29 +446,47 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 			return errInboundSignature
 		}
 		var in storefront.OutsideOrder
+		// An order the desk cannot take (a number that is not a Nigerian
+		// mobile, no name): the managers are told why, so it is not lost.
+		// WooCommerce's is answered, not failed: a shop's tool that sees
+		// failures stops sending every order.
+		refused := func(err error) error {
+			notTaken = strings.TrimPrefix(err.Error(), storefront.ErrInvalid.Error()+": ")
+			if kind == inboundWoo {
+				skipped = notTaken
+				return nil
+			}
+			return storefrontErr(err)
+		}
 		if kind == inboundWoo {
-			if in, skipped, err = fromWoo(body); err != nil || skipped != "" {
+			if in, skipped, err = fromWoo(body); errors.Is(err, storefront.ErrInvalid) {
+				number = cmp.Or(in.Number, in.Ref)
+				return refused(err)
+			} else if err != nil || skipped != "" {
 				return err
 			}
 		} else if in, err = fromPlain(body, inboundPlain); err != nil {
 			return err
 		}
 		in.Action, in.RefSource = action, inboundRefSource(kind, id)
+		number, gone = cmp.Or(in.Number, strings.TrimSpace(in.Ref)), in.Gone
 		if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, *tenant, in, "webhook:"+id.String()); errors.Is(err, storefront.ErrNotKnown) {
-			skipped = "an order that is " + wooCompleted + " is not taken"
+			skipped = "an order that is " + cmp.Or(gone, wooCompleted) + " is not taken"
+			gone = ""
 			return nil
-		} else if errors.Is(err, storefront.ErrInvalid) && kind == inboundWoo {
-			// An order the desk cannot take (a number that is not a
-			// Nigerian mobile, no name) is answered, not failed: a shop's
-			// tool that sees failures stops sending every order.
-			skipped = strings.TrimPrefix(err.Error(), storefront.ErrInvalid.Error()+": ")
-			return nil
+		} else if errors.Is(err, storefront.ErrInvalid) {
+			return refused(err)
 		} else if err != nil {
 			return storefrontErr(err)
 		}
 		add := 0
 		if fresh {
 			add = 1
+		} else if in.Paid && gone == "" {
+			// Paid in the shop since it was taken: nothing is due at the door.
+			if ord, paid, err = s.Orders.OutsidePaidTx(ctx, tx, *tenant, ord, "webhook:"+id.String()); err != nil {
+				return err
+			}
 		}
 		_, err = tx.Exec(ctx, `UPDATE desk_inbound SET last_at = now(), orders = orders + $3 WHERE tenant_id = $1 AND id = $2`, *tenant, id, add)
 		return err
@@ -461,8 +497,19 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case notTaken != "":
+		s.tellManagers(ctx, *tenant, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: "An order from " + hookName + " did not come in",
+			Many: "{n} orders from " + hookName + " did not come in",
+			Body: strings.TrimSpace("Order "+number) + ": " + notTaken + ". Look it up where it was made, and call the buyer or add the order yourself.",
+			Link: "/desk", Group: "inbound-refused:" + id.String()})
+	case err == nil && gone != "" && !orderOver(ord.Status):
+		s.tellManagers(ctx, *tenant, notices.Notice{Kind: notices.Setup, Level: notices.Warning, Title: "Order " + ord.Reference + " was " + gone + " in " + hookName,
+			Body: "It is order " + number + " there. It goes on here until you cancel it: open it to stop it.",
+			Link: "/storefront/orders/" + ord.Reference, Group: "inbound-gone:" + ord.Reference})
+	}
+	switch {
 	case errors.Is(err, errInboundSignature):
-		writeErr(w, http.StatusUnauthorized, "the delivery's signature does not match this webhook's secret")
+		writeErr(w, http.StatusUnauthorized, "the order's signature does not match the secret of this link")
 		return
 	case err != nil:
 		s.fail(w, r, err)
@@ -474,12 +521,45 @@ func (s *Server) inboundOrder(w http.ResponseWriter, r *http.Request) {
 	// Its run starts now, or again for an order whose run did not start
 	// when it was first sent: the other tool sending it again mends it.
 	// Not started, the delivery is failed so the tool sends it again.
+	if paid {
+		if err := s.Orders.OutsidePaid(context.WithoutCancel(ctx), *tenant, ord); err != nil {
+			s.Logger.Warn("desk: a rider was not told that an order is paid", "reference", ord.Reference, "err", err)
+		}
+	}
+	if gone != "" {
+		writeJSON(w, http.StatusOK, map[string]any{"taken": true, "new": false, "reference": ord.Reference})
+		return
+	}
 	if err := s.Orders.StartOutside(context.WithoutCancel(ctx), *tenant, ord); err != nil {
 		s.Logger.Warn("desk: an order from outside did not start its run", "reference", ord.Reference, "err", err)
 		writeErr(w, http.StatusServiceUnavailable, "the order was kept and will go ahead when it is sent again")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"taken": true, "new": fresh, "reference": ord.Reference})
+}
+
+// orderOver is whether an order goes no further.
+func orderOver(status string) bool {
+	switch status {
+	case "completed", "declined", "cancelled", "refund_due", "refunded":
+		return true
+	}
+	return false
+}
+
+// tellManagers puts a notice in the bell of everyone who manages the
+// desk. Failing, it is logged: what it tells of has happened already.
+func (s *Server) tellManagers(ctx context.Context, tenant uuid.UUID, n notices.Notice) {
+	ctx = context.WithoutCancel(ctx)
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		managers, err := deskManagersTx(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		return notices.AddTx(ctx, tx, tenant, managers, n)
+	}); err != nil {
+		s.Logger.Warn("desk: the managers were not told", "title", n.Title, "err", err)
+	}
 }
 
 var errInboundSignature = errors.New("desk: a delivery whose signature does not match")
@@ -490,7 +570,8 @@ type importProblem struct {
 }
 
 // importDeskOrders is POST /v1/desk/orders/import?action_id=: a file of
-// orders (CSV, one order a row) brought onto the desk. The first row
+// orders (CSV) brought onto the desk: a row is an order, and rows with the
+// same ref and phone are one order of several items. The first row
 // names the columns: name, phone, address, area, item, quantity, price,
 // delivery, paid, ref, note; price and delivery are in naira. A row
 // brought in before (by its ref, or the same row again) is not brought in
@@ -512,7 +593,9 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: the file is too large (1 MB at most)", errBadRequest))
 		return
 	}
-	rd := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))))
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
+	rd := csv.NewReader(bytes.NewReader(raw))
+	rd.Comma = csvComma(raw)
 	rd.FieldsPerRecord, rd.TrimLeadingSpace = -1, true
 	rows, err := rd.ReadAll()
 	if err != nil || len(rows) < 2 {
@@ -554,7 +637,19 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	imported, already := 0, 0
+	// Each order of the file, with the rows it is made of.
+	type fileOrder struct {
+		in   storefront.OutsideOrder
+		rows []int
+	}
+	var list []*fileOrder
+	byRef := map[string]*fileOrder{}
+	fail := func(rows []int, why string) {
+		for _, n := range rows {
+			problems = append(problems, importProblem{Row: n, Problem: why})
+		}
+	}
+	bad := map[string]bool{}
 	for n, row := range rows[1:] {
 		get := func(name string) string {
 			if i, ok := col[name]; ok && i < len(row) {
@@ -565,42 +660,84 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 		if strings.TrimSpace(strings.Join(row, "")) == "" {
 			continue
 		}
-		fail := func(why string) { problems = append(problems, importProblem{Row: n + 2, Problem: why}) }
+		at := []int{n + 2}
+		ref, key := get("ref"), ""
+		if ref == "" {
+			sum := sha256.Sum256([]byte(strings.Join(row, "\x1f")))
+			ref = "row-" + hex.EncodeToString(sum[:8])
+		} else {
+			key = ref + "\x1f" + get("phone")
+		}
+		// A row that cannot be read keeps the whole of its order out: half
+		// an order is worse than one said to be missing.
+		wrong := func(why string) {
+			fail(at, why)
+			if key != "" {
+				bad[key] = true
+			}
+		}
 		qty, err := strconv.Atoi(get("quantity"))
 		if err != nil || qty < 1 {
-			fail("The quantity is not a whole number above nothing.")
+			wrong("The quantity is not a whole number above nothing.")
 			continue
 		}
 		price, ok := koboOf(get("price"))
 		if !ok {
-			fail("The price is not an amount in naira.")
+			wrong("The price is not an amount in naira.")
 			continue
 		}
 		delivery, ok := koboOf(get("delivery"))
 		if !ok {
-			fail("The delivery fee is not an amount in naira.")
+			wrong("The delivery fee is not an amount in naira.")
 			continue
 		}
-		ref := get("ref")
-		if ref == "" {
-			sum := sha256.Sum256([]byte(strings.Join(row, "\x1f")))
-			ref = "row-" + hex.EncodeToString(sum[:8])
+		line := storefront.Line{Name: get("item"), Quantity: qty, PriceKobo: price}
+		if o := byRef[key]; key != "" && o != nil {
+			// The next item of an order above. The delivery fee is the
+			// order's, written once or on every row.
+			o.rows = append(o.rows, at...)
+			o.in.Lines = append(o.in.Lines, line)
+			o.in.DeliveryKobo = max(o.in.DeliveryKobo, delivery)
+			o.in.Zone = cmp.Or(o.in.Zone, get("area"))
+			o.in.Customer.Name = cmp.Or(o.in.Customer.Name, get("name"))
+			o.in.Customer.Address = cmp.Or(o.in.Customer.Address, get("address"))
+			o.in.Customer.Message = cmp.Or(o.in.Customer.Message, get("note"))
+			continue
 		}
 		paid := strings.ToLower(get("paid"))
-		in := storefront.OutsideOrder{Source: "file", Ref: ref, Action: action, DeliveryKobo: delivery, Zone: get("area"),
+		o := &fileOrder{rows: at, in: storefront.OutsideOrder{Source: "file", Ref: ref, RefPerBuyer: key != "", Action: action, DeliveryKobo: delivery, Zone: get("area"),
 			Paid:     paid == "yes" || paid == "true" || paid == "paid" || paid == "1",
 			Customer: storefront.Customer{Name: get("name"), Phone: get("phone"), Address: get("address"), Message: get("note")},
-			Lines:    []storefront.Line{{Name: get("item"), Quantity: qty, PriceKobo: price}}}
+			Lines:    []storefront.Line{line}}}
+		list = append(list, o)
+		if key != "" {
+			byRef[key] = o
+		}
+	}
+	imported, already := 0, 0
+	for _, o := range list {
+		if o.in.RefPerBuyer && bad[o.in.Ref+"\x1f"+o.in.Customer.Phone] {
+			fail(o.rows, "Another row of this order could not be read, so none of it was brought in.")
+			continue
+		}
 		var ord storefront.Order
-		var fresh bool
+		var fresh, paid bool
 		err = s.tx(r, func(tx pgx.Tx) (err error) {
-			ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, p.TenantID, in, p.Actor())
+			if ord, fresh, err = s.Orders.PlaceOutsideTx(ctx, tx, p.TenantID, o.in, p.Actor()); err != nil || fresh || !o.in.Paid {
+				return err
+			}
+			ord, paid, err = s.Orders.OutsidePaidTx(ctx, tx, p.TenantID, ord, p.Actor())
 			return err
 		})
+		if err == nil && paid {
+			if err := s.Orders.OutsidePaid(context.WithoutCancel(ctx), p.TenantID, ord); err != nil {
+				s.Logger.Warn("desk: a rider was not told that an order is paid", "reference", ord.Reference, "err", err)
+			}
+		}
 		switch {
 		case errors.Is(err, storefront.ErrInvalid):
 			why := strings.TrimPrefix(err.Error(), storefront.ErrInvalid.Error()+": ")
-			fail(strings.ToUpper(why[:1]) + why[1:] + ".")
+			fail(o.rows, strings.ToUpper(why[:1])+why[1:]+".")
 		case storefront.OutsideTaken(err):
 			already++
 		case err != nil:
@@ -616,6 +753,7 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 			started = append(started, ord)
 		}
 	}
+	slices.SortStableFunc(problems, func(a, b importProblem) int { return a.Row - b.Row })
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		return auditTx(r, tx, "desk.orders_imported", "", map[string]any{"imported": imported, "already": already, "problems": len(problems)})
 	}); err != nil {
@@ -625,4 +763,16 @@ func (s *Server) importDeskOrders(w http.ResponseWriter, r *http.Request) {
 	}
 	start()
 	writeJSON(w, http.StatusOK, map[string]any{"imported": imported, "already": already, "problems": problems})
+}
+
+// csvComma is what separates a file's columns: a comma, or what a
+// computer set to another country writes in its place.
+func csvComma(raw []byte) rune {
+	first, _, _ := bytes.Cut(raw, []byte("\n"))
+	for _, c := range []byte{',', ';', '\t'} {
+		if bytes.IndexByte(first, c) >= 0 {
+			return rune(c)
+		}
+	}
+	return ','
 }

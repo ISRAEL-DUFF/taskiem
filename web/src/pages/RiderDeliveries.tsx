@@ -4,6 +4,7 @@ import { get, post, postForm } from "../api";
 import { naira } from "../lib/invoices";
 import { lagosTime } from "../lib/bookings";
 import {
+  COULD_NOT,
   RIDER_HINT,
   cashWords,
   RIDER_STEPS,
@@ -274,11 +275,14 @@ export function NotHome({ o }: { o: TradeOrder }) {
 export function PhotoSheet({
   o,
   said,
+  cash = false,
   onClose,
   onDone,
 }: {
   o: TradeOrder;
   said: boolean;
+  /** The customer paid in cash: delivered with the cash. */
+  cash?: boolean;
   onClose: () => void;
   onDone: (line: string) => void;
 }) {
@@ -288,7 +292,7 @@ export function PhotoSheet({
     void act.run(async () => {
       const form = new FormData();
       form.append("photo", file);
-      await postForm(`${orderPath(o.id)}/delivered`, form);
+      await postForm(`${orderPath(o.id)}/${cash ? "cash" : "delivered"}`, form);
       onDone(`Delivered ${o.order_reference}`);
     }, false);
   };
@@ -317,6 +321,40 @@ export function PhotoSheet({
         <button type="button" className="link" onClick={onClose}>
           Not yet
         </button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Could not deliver: why, one tap each; the business is told and takes it back. */
+export function CouldNotSheet({
+  o,
+  busy,
+  onClose,
+  onWhy,
+}: {
+  o: TradeOrder;
+  busy: boolean;
+  onClose: () => void;
+  onWhy: (reason: string) => void;
+}) {
+  return (
+    <Modal title={`Why could you not deliver ${o.order_reference}?`} onClose={onClose}>
+      <p className="hint">
+        {o.buyer_name} is told, and says whether it goes out again.
+      </p>
+      <div className="voice-answers" role="group" aria-label="Reasons" data-testid="rider-could-not">
+        {COULD_NOT.map(([reason, words]) => (
+          <button
+            key={reason}
+            type="button"
+            className="voice-answer"
+            disabled={busy}
+            onClick={() => onWhy(reason)}
+          >
+            {words}
+          </button>
+        ))}
       </div>
     </Modal>
   );
@@ -432,6 +470,7 @@ export function RiderDeliveryPage({
   const held = riderHeld(o);
   const photoAsked = params.get("photo") === "1";
   const [photo, setPhoto] = useState(false);
+  const [couldNot, setCouldNot] = useState(false);
   useVoicePlace(deliveryPlace(o.order_reference));
   useHeard(reload);
   // Delivered said by voice waits for the photo, at the door or still
@@ -446,12 +485,17 @@ export function RiderDeliveryPage({
       setParams(params, { replace: true });
     }
   };
-  const step = (s: string, line: string) =>
+  const step = (s: string, line: string, body?: { reason: string }) =>
     void act.run(async () => {
-      await post(`${orderPath(o.id)}/${s}`);
+      await post(`${orderPath(o.id)}/${s}`, body);
+      setCouldNot(false);
       toast(line);
       reload();
     }, false);
+  const cash = d?.cash_kobo ?? 0;
+  // Not paid yet: the cash is what delivers it. Paid by transfer, the
+  // order says so and it is Delivered again.
+  const takeCash = cash > 0 && o.status === "arrived" && !waitsPhoto;
   const next = waitsPhoto
     ? { s: "delivered", word: "Take the photo", line: `Delivered ${o.order_reference}` }
     : o.status === "received"
@@ -460,6 +504,8 @@ export function RiderDeliveryPage({
         ? { s: "picked_up", word: "Picked up", line: `Picked up ${o.order_reference}` }
         : o.status === "dispatched"
           ? { s: "arrived", word: "At the door", line: `At the door with ${o.order_reference}` }
+          : takeCash
+            ? { s: "cash", word: "Cash received", line: `Delivered ${o.order_reference}, cash received` }
           : o.status === "arrived"
             ? { s: "delivered", word: "Delivered", line: `Delivered ${o.order_reference}` }
             : undefined;
@@ -485,7 +531,18 @@ export function RiderDeliveryPage({
     )
       step("not_home", `${o.order_reference}: ${who} told you’re at the door · ${o.buyer_name} told`);
   };
-  const cash = d?.cash_kobo ?? 0;
+  const tookCash = async () => {
+    if (
+      !(await confirm({
+        title: `You took ${naira(cash)} in cash?`,
+        body: `It marks ${o.order_reference} delivered and paid. You hand the cash to ${o.buyer_name}.`,
+        ok: "Cash received",
+      }))
+    )
+      return;
+    if (proof) setPhoto(true);
+    else step("cash", `Delivered ${o.order_reference}, cash received`);
+  };
   return (
     <>
       <p className="crumbs">
@@ -610,15 +667,32 @@ export function RiderDeliveryPage({
             className="primary"
             disabled={act.busy}
             onClick={() =>
-              next.s === "delivered" && proof
-                ? setPhoto(true)
-                : step(next.s, next.line)
+              next.s === "cash"
+                ? void tookCash()
+                : next.s === "delivered" && proof
+                  ? setPhoto(true)
+                  : step(next.s, next.line)
             }
             data-testid="rider-next"
           >
             {next.word}
           </button>
+          {takeCash && (
+            <p className="hint" data-testid="rider-cash-hint">
+              Paid by transfer? This becomes Delivered once the money arrives.
+            </p>
+          )}
           <div className="toolbar">
+            {(o.status === "dispatched" || o.status === "arrived") && (
+              <button
+                type="button"
+                className="link"
+                disabled={act.busy}
+                onClick={() => setCouldNot(true)}
+              >
+                Could not deliver
+              </button>
+            )}
             {o.status === "arrived" && (
               <button
                 type="button"
@@ -647,12 +721,23 @@ export function RiderDeliveryPage({
         <PhotoSheet
           o={o}
           said={photoAsked || waitsPhoto}
+          cash={takeCash}
           onClose={closePhoto}
           onDone={(line) => {
             closePhoto();
             toast(line);
             reload();
           }}
+        />
+      )}
+      {couldNot && (
+        <CouldNotSheet
+          o={o}
+          busy={act.busy}
+          onClose={() => setCouldNot(false)}
+          onWhy={(reason) =>
+            step("could_not", `${o.buyer_name} is told you could not deliver ${o.order_reference}`, { reason })
+          }
         />
       )}
       {node}

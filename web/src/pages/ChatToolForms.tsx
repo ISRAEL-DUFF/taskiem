@@ -70,7 +70,7 @@ import {
 } from "../lib/toolforms";
 import { ErrorBox, useLoad } from "../ui";
 import { TableViewer } from "./TableViewer";
-import { NotHome, RiderSaid, useVoicePlace } from "./RiderDeliveries";
+import { CouldNotSheet, NotHome, RiderSaid, useVoicePlace } from "./RiderDeliveries";
 import { deliveryPlace, withSaid, type SaidLine } from "../lib/ridervoice";
 import type { Prefill } from "../lib/intents";
 
@@ -1258,6 +1258,10 @@ function deliveryLine(
       return `Picked up ${reference} from ${business}`;
     case "arrived":
       return `At the door with ${reference}`;
+    case "cash":
+      return `Delivered ${reference} for ${business}, cash received`;
+    case "could_not":
+      return `${business} is told ${reference} could not be delivered`;
     case "not_home":
       return `${reference}: the customer was told you’re at the door · ${business} told`;
     default:
@@ -1283,6 +1287,7 @@ export function DeliveryView({
   const [photo, setPhoto] = useState<File>();
   const d = order.delivery;
   const step = DELIVERY_STEP[order.status];
+  const [couldNot, setCouldNot] = useState(false);
   const c = d?.customer;
   useVoicePlace(deliveryPlace(order.order_reference));
   // What was said on it, and the cash, are on the delivery's own read.
@@ -1296,8 +1301,18 @@ export function DeliveryView({
     [order.id],
   ).data;
   const act = async (
-    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered" | "not_home",
+    s: "accept" | "cant" | "picked_up" | "arrived" | "delivered" | "cash" | "could_not" | "not_home",
+    reason?: string,
   ) => {
+    if (
+      s === "cash" &&
+      !(await confirm({
+        title: `You took ${formatPrice(d?.cash_kobo ?? 0)} in cash?`,
+        body: `It marks ${order.order_reference} delivered and paid. You hand the cash to ${order.buyer_name}.`,
+        ok: "Cash received",
+      }))
+    )
+      return;
     if (
       s === "not_home" &&
       !(await confirm({
@@ -1320,12 +1335,12 @@ export function DeliveryView({
     setBusy(true);
     try {
       const path = `/v1/trade-orders/${encodeURIComponent(order.id)}/${s}`;
-      if (s === "delivered" && photo) {
+      if ((s === "delivered" || s === "cash") && photo) {
         const form = new FormData();
         form.append("photo", photo);
         await postForm(path, form);
       } else {
-        await post(path);
+        await post(path, reason ? { reason } : undefined);
       }
       onSaved(deliveryLine(s, order.order_reference, order.buyer_name));
     } catch (e) {
@@ -1341,7 +1356,9 @@ export function DeliveryView({
         : order.status === "dispatched"
           ? { step: "arrived", word: "Arrived" }
           : order.status === "arrived"
-            ? { step: "delivered", word: "Delivered" }
+            ? (d?.cash_kobo ?? 0) > 0
+              ? { step: "cash", word: "Cash received" }
+              : { step: "delivered", word: "Delivered" }
             : undefined;
   const needsPhoto =
     !!d?.proof_required && order.status === "arrived" && !photo;
@@ -1469,6 +1486,16 @@ export function DeliveryView({
             />
           </KitField>
         )}
+        {canEdit && (order.status === "dispatched" || order.status === "arrived") && (
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => setCouldNot(true)}
+          >
+            Could not deliver
+          </button>
+        )}
         <ErrorBox error={error} />
       </div>
       {canEdit && next && (
@@ -1503,6 +1530,17 @@ export function DeliveryView({
             {next.word}
           </button>
         </div>
+      )}
+      {couldNot && (
+        <CouldNotSheet
+          o={order}
+          busy={busy}
+          onClose={() => setCouldNot(false)}
+          onWhy={(why) => {
+            setCouldNot(false);
+            void act("could_not", why);
+          }}
+        />
       )}
       {node}
     </>

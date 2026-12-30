@@ -24,6 +24,7 @@ import {
   PAYOUT_STATUS,
   WEEKDAYS,
   bankProblem,
+  confirmedWords,
   currentDelivery,
   deliveryStatus,
   deliverySteps,
@@ -234,12 +235,16 @@ export function OrderDelivery({
                 disabled={act.busy}
                 onClick={() =>
                   void act.run(
-                    async () => (
-                      await post(`/v1/storefront/orders/${ref}/confirm`, {}),
-                      setSaid(""),
-                      done()
-                    ),
-                    "Confirmed: the fee is on its way",
+                    async () => {
+                      const out = await post<{ net_kobo: number }>(
+                        `/v1/storefront/orders/${ref}/confirm`,
+                        {},
+                      );
+                      setSaid("");
+                      toast(confirmedWords(out.net_kobo));
+                      done();
+                    },
+                    false,
                   )
                 }
                 data-testid="delivery-confirm"
@@ -250,6 +255,9 @@ export function OrderDelivery({
                 type="button"
                 disabled={act.busy}
                 onClick={() =>
+                  confirm(
+                    `Did you pay ${cur.rider} their fee${cur.fee_kobo ? ` of ${formatPrice(cur.fee_kobo)}` : ""} in cash? It is recorded as money out.`,
+                  ) &&
                   void act.run(
                     async () => (
                       await post(`/v1/storefront/orders/${ref}/confirm`, {
@@ -764,7 +772,9 @@ export function RidersPayPage() {
           <div className="hero-amount">{formatPrice(due)}</div>
           <p className="hero-sub">
             {p.workflow_id
-              ? "Paid weekly, after you approve"
+              ? p.pay_day !== undefined && p.pay_time
+                ? `Paid weekly on ${WEEKDAYS[p.pay_day]} at ${p.pay_time}, after you approve`
+                : "Paid weekly, after you approve"
               : "Weekly pay is not set up yet"}
           </p>
           <div className="toolbar">
@@ -971,6 +981,7 @@ export function RidersPayPage() {
       )}
       {setup && (
         <PaySetupModal
+          now={p}
           onClose={() => setSetup(false)}
           onDone={() => (setSetup(false), reload())}
         />
@@ -1164,14 +1175,17 @@ function BankModal({
 }
 
 function PaySetupModal({
+  now,
   onClose,
   onDone,
 }: {
+  /** The weekly pay as it is set now. */
+  now?: Pick<RidersPay, "pay_day" | "pay_time">;
   onClose: () => void;
   onDone: () => void;
 }) {
-  const [day, setDay] = useState(5);
-  const [time, setTime] = useState("17:00");
+  const [day, setDay] = useState(now?.pay_day ?? 5);
+  const [time, setTime] = useState(now?.pay_time || "17:00");
   const act = useAction();
   return (
     <Modal title="Weekly pay" onClose={onClose}>

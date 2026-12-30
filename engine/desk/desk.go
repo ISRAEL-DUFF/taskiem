@@ -103,6 +103,11 @@ type Entry struct {
 	SourceName string    `json:"source_name,omitempty"`
 	Status     string    `json:"status"`
 	OrderedAt  time.Time `json:"ordered_at"`
+	// Paid: the buyer owes nothing. DiscountKobo is what a discount code
+	// (DiscountCode) took off; the total is after it.
+	Paid         bool   `json:"paid"`
+	DiscountKobo int64  `json:"discount_kobo,omitempty"`
+	DiscountCode string `json:"discount_code,omitempty"`
 }
 
 // Person is someone an order can be given to.
@@ -224,8 +229,13 @@ func PassTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string, 
 			return Entry{}, fmt.Errorf("%w: that person does not work the desk", ErrInvalid)
 		}
 	}
+	// Given by hand from a blocked number, it is let through: the person
+	// could not answer it otherwise. Taken back, it stays with the managers
+	// (GiveUnheldTx leaves it), who know of it already.
 	if _, err := tx.Exec(ctx, `UPDATE desk_orders SET holder = $3, given_at = CASE WHEN $3::uuid IS NULL THEN NULL ELSE now() END, given_by = $4,
-			opened_at = NULL, told_at = NULL
+			opened_at = NULL, told_at = CASE WHEN $3::uuid IS NULL THEN now() END,
+			released_at = CASE WHEN $3::uuid IS NOT NULL AND hold = 'blocked' THEN COALESCE(released_at, now()) ELSE released_at END,
+			released_by = CASE WHEN $3::uuid IS NOT NULL AND hold = 'blocked' AND released_at IS NULL THEN $4 ELSE released_by END
 		WHERE tenant_id = $1 AND order_id = $2`, tenant, e.OrderID, to, by); err != nil {
 		return Entry{}, err
 	}
@@ -443,7 +453,8 @@ func mayWorkTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) (bool, er
 
 const entrySQL = `SELECT d.order_id, d.reference, d.state, d.reason, d.holder, COALESCE(NULLIF(u.name, ''), u.email, ''), d.given_at, d.answered_at, d.created_at,
 		d.attempts, d.call_at, d.call_why, d.delivery, d.delivery_reason, d.delivery_tries, d.retry_at, d.hold, d.hold_ref, d.hold_count, d.released_at IS NOT NULL,
-		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), COALESCE(s.name, ''), o.status, o.created_at
+		o.basket, o.total_kobo, COALESCE(o.fulfilment, ''), COALESCE(o.zone, ''), o.payment, COALESCE(o.source, ''), COALESCE(s.name, ''), o.status, o.created_at,
+		o.paid_at IS NOT NULL AND (o.due_kobo IS NULL OR o.paid_kobo = 0 OR o.paid_kobo >= o.due_kobo), o.discount_kobo, COALESCE(o.discount_code, '')
 	FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id LEFT JOIN users u ON u.id = d.holder
 	LEFT JOIN desk_sources s ON s.tenant_id = d.tenant_id AND s.word = o.source`
 
@@ -459,7 +470,7 @@ func scan(r pgx.Row) (Entry, error) {
 	var e Entry
 	var basket []byte
 	if err := r.Scan(&e.OrderID, &e.Reference, &e.State, &e.Reason, &e.Holder, &e.HolderName, &e.GivenAt, &e.AnsweredAt, &e.CreatedAt,
-		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.SourceName, &e.Status, &e.OrderedAt); err != nil {
+		&e.Attempts, &e.CallAt, &e.CallWhy, &e.Delivery, &e.DeliveryReason, &e.DeliveryTries, &e.RetryAt, &e.Hold, &e.HoldRef, &e.HoldCount, &e.Released, &basket, &e.TotalKobo, &e.Fulfilment, &e.Zone, &e.Payment, &e.Source, &e.SourceName, &e.Status, &e.OrderedAt, &e.Paid, &e.DiscountKobo, &e.DiscountCode); err != nil {
 		return Entry{}, err
 	}
 	e.Summary = summary(basket)
@@ -524,11 +535,23 @@ type Later struct {
 func nextCall(n int, now time.Time, loc *time.Location) time.Time {
 	switch n {
 	case 1:
-		return now.Add(time.Hour)
+		return calling(now.Add(time.Hour), loc)
 	case 2:
-		return now.Add(3 * time.Hour)
+		return calling(now.Add(3*time.Hour), loc)
 	}
 	return Morning(now.In(loc).AddDate(0, 0, 1), loc)
+}
+
+// calling is at, or the next morning's start when at is in the hours
+// nobody calls a buyer (DayEnds to DayStarts).
+func calling(at time.Time, loc *time.Location) time.Time {
+	switch at = at.In(loc); {
+	case at.Hour() < DayStarts:
+		return Morning(at, loc)
+	case at.Hour() >= DayEnds:
+		return Morning(at.AddDate(0, 0, 1), loc)
+	}
+	return at
 }
 
 // Morning is the morning of day's date in the business's time.
@@ -563,7 +586,7 @@ func LaterTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, reference string,
 			return Later{}, fmt.Errorf("%w: say the day the buyer wants it", ErrInvalid)
 		}
 		at := Morning(*day, loc)
-		if !at.After(Morning(now, loc)) || at.After(now.AddDate(0, 0, maxLaterDays)) {
+		if !at.After(Morning(now, loc)) || at.After(Morning(now.In(loc).AddDate(0, 0, maxLaterDays), loc)) {
 			return Later{}, fmt.Errorf("%w: the day is from tomorrow, and within %d days", ErrInvalid, maxLaterDays)
 		}
 		if last := e.CreatedAt.Add(MaxAge - LapseAfter); at.After(last) {
@@ -738,12 +761,13 @@ func LapseIdleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before, made 
 }
 
 // GiveUnheldTx gives each order nobody holds to the next person by
-// rotation, once there is one (someone was added, or clocked in).
+// rotation, once there is one (someone was added, or clocked in). One a
+// manager took back is theirs until they give or answer it.
 func GiveUnheldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('desk:' || $1::text, 0))`, tenant.String()); err != nil {
 		return nil, err
 	}
-	rows, err := tx.Query(ctx, `SELECT reference, order_id FROM desk_orders WHERE tenant_id = $1 AND state = 'new' AND holder IS NULL AND NOT (hold = 'blocked' AND released_at IS NULL) ORDER BY created_at`, tenant)
+	rows, err := tx.Query(ctx, `SELECT reference, order_id FROM desk_orders WHERE tenant_id = $1 AND state = 'new' AND holder IS NULL AND given_by NOT LIKE 'user:%' AND NOT (hold = 'blocked' AND released_at IS NULL) ORDER BY created_at`, tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -843,6 +867,29 @@ func GiveLeftTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Passed, err
 			}
 			out = append(out, Passed{Entry: e, From: h, FromName: x.name})
 		}
+	}
+	return out, nil
+}
+
+// UnheldUntoldTx are the unanswered orders no sales person has, which the
+// managers have not been told of: each held from a blocked number, or
+// waiting with nobody to give it to. Each is marked told.
+func UnheldUntoldTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]Entry, error) {
+	rows, err := tx.Query(ctx, `UPDATE desk_orders SET told_at = now() WHERE tenant_id = $1 AND state = 'new' AND holder IS NULL AND told_at IS NULL RETURNING reference`, tenant)
+	if err != nil {
+		return nil, err
+	}
+	refs, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Entry, 0, len(refs))
+	for _, ref := range refs {
+		e, err := getTx(ctx, tx, tenant, ref)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, e)
 	}
 	return out, nil
 }
@@ -1199,10 +1246,12 @@ const CloseAfter = 24 * time.Hour
 
 // CloseStaleTx closes each order whose delivery failed MaxTries times or
 // more, the last before `before`, and which nobody has sent out again or
-// closed since. The caller cancels each order.
+// closed since. One that is out with a rider again is left. The caller
+// cancels each order.
 func CloseStaleTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, before time.Time) ([]Entry, error) {
 	rows, err := tx.Query(ctx, `SELECT d.reference FROM desk_orders d WHERE d.tenant_id = $1 AND d.delivery = 'failed' AND d.delivery_tries >= $2
-		AND NOT EXISTS (SELECT 1 FROM desk_events e WHERE e.tenant_id = d.tenant_id AND e.order_id = d.order_id AND e.kind = 'delivery_failed' AND e.at >= $3)`,
+		AND NOT EXISTS (SELECT 1 FROM desk_events e WHERE e.tenant_id = d.tenant_id AND e.order_id = d.order_id AND e.kind = 'delivery_failed' AND e.at >= $3)
+		AND NOT EXISTS (SELECT 1 FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`,
 		tenant, MaxTries, before)
 	if err != nil {
 		return nil, err

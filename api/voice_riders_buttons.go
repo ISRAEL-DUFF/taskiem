@@ -144,7 +144,7 @@ func (s *Server) riderWordsPress(ctx context.Context, ch chatChannel, channel, a
 	if !s.Dispatch.Ready() || s.Store == nil {
 		return invalid()
 	}
-	if !s.limiter("rider-press:"+addr, time.Minute, 12).Allow() {
+	if !s.limiter("rider-press:"+addr, time.Minute, 40).Allow() {
 		return true, nil
 	}
 	tenant, words, err := parseRiderWords(s.chatSigner().Key, channel, addr, payload)
@@ -163,6 +163,10 @@ func (s *Server) riderWordsPress(ctx context.Context, ch chatChannel, channel, a
 	list = slices.DeleteFunc(list, func(o dispatch.Open) bool { return own != uuid.Nil && o.Tenant != own })
 	if len(list) == 0 {
 		return true, s.waSay(ctx, ch, addr, "", tr(l, "rider.no_delivery"))
+	}
+	// "picked up TK-A1B2C3", from the answer to Which one.
+	if m := riderWordRef.FindStringSubmatch(strings.ToLower(words)); m != nil && riderActionWords[m[1]] != "" {
+		return true, s.riderWhich(ctx, ch, channel, addr, l, list, riderActionWords[m[1]], m[1], strings.ToUpper(m[2]))
 	}
 	return s.riderWords(ctx, ch, channel, addr, own, tenant, s.riderJobsOf(ctx, list), words, 0)
 }

@@ -142,7 +142,7 @@ export function DeskProfitPage() {
             )}
             {data.costs && p.no_cost > 0 && (
               <p className="warning" role="note">
-                {p.no_cost === 1 ? "1 delivered order took" : `${p.no_cost} delivered orders took`} goods with no cost price in Stock, so their goods count as nothing here. Give each item its cost price under
+                {p.no_cost === 1 ? "1 delivered order took" : `${p.no_cost} delivered orders took`} goods with no cost here, so those goods count as nothing: they were not taken from Stock, or have no cost price there. Link each package to its item, and give each item its cost price under
                 Stock.
               </p>
             )}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -33,6 +34,11 @@ var deliveryOrderSteps = map[string]string{
 	"picked_up":       dispatch.PickedUp,
 	"arrived":         dispatch.Arrived,
 	"delivered":       dispatch.Delivered,
+	// Cash received: the customer paid the rider at the door, and it is
+	// delivered with it.
+	"cash": dispatch.Cash,
+	// Could not deliver, with why ({"reason"}, dispatch.FailReasons).
+	"could_not": dispatch.Failed,
 	// Customer not home, as a tap (docs/spec/voice.md §33): the customer
 	// and the business told, the delivery stays at the door.
 	"not_home": dispatch.NotHome,
@@ -49,10 +55,24 @@ func (s *Server) deliveryStep(w http.ResponseWriter, r *http.Request, ref links.
 		s.fail(w, r, errors.New("deliveries are not configured"))
 		return
 	}
+	if action == dispatch.Failed {
+		var in struct {
+			Reason string `json:"reason"`
+		}
+		if err := decodeBody(r, &in); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if !slices.Contains(dispatch.FailReasons, in.Reason) {
+			s.fail(w, r, fmt.Errorf("%w: reason is one of %s", errBadRequest, strings.Join(dispatch.FailReasons, ", ")))
+			return
+		}
+		action = dispatch.FailedFor + in.Reason
+	}
 	// The photo, when one came with Delivered, is kept once the step is
 	// taken: a refused step (not paid at the door yet) keeps nothing.
 	var photo []byte
-	if action == dispatch.Delivered && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
+	if (action == dispatch.Delivered || action == dispatch.Cash) && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 		r.Body = http.MaxBytesReader(w, r.Body, media.MaxImageBytes+(1<<20))
 		if err := r.ParseMultipartForm(1 << 20); err != nil { //nolint:gosec // the body is bounded by MaxBytesReader above
 			s.fail(w, r, fmt.Errorf("%w: send the photo as a multipart form with a photo field", errBadRequest))
@@ -150,8 +170,13 @@ func deliveryStepWords(action, reference, business string) string {
 		return fmt.Sprintf("At the door with %s", reference)
 	case dispatch.Delivered:
 		return fmt.Sprintf("Delivered %s for %s", reference, business)
+	case dispatch.Cash:
+		return fmt.Sprintf("Delivered %s for %s, cash received", reference, business)
 	case dispatch.NotHome:
 		return fmt.Sprintf("At the door with %s: customer not home", reference)
+	}
+	if reason, ok := strings.CutPrefix(action, dispatch.FailedFor); ok {
+		return fmt.Sprintf("Could not deliver %s for %s: %s", reference, business, deskFailWords[reason])
 	}
 	return fmt.Sprintf("%s: %s", reference, strings.ReplaceAll(action, "_", " "))
 }

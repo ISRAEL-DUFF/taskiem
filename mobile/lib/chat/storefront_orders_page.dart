@@ -372,6 +372,8 @@ List<({String label, String at})> deliveryStepsOf(Map<String, dynamic> d) {
           ? 'Confirmed, fee paid in cash'
           : fee == 'bank'
           ? 'Confirmed, fee paid to the rider’s bank'
+          : fee == 'owed'
+          ? 'Confirmed, fee taken off the cash they owed'
           : fee == 'pending'
           ? 'Confirmed, fee on its way'
           : 'Confirmed, fee not paid yet',
@@ -1789,9 +1791,10 @@ class OrderDeliveryState extends State<OrderDelivery> {
           onTap: _busy
               ? null
               : () => _run(() async {
-                  await _t.send('POST', '/v1/storefront/orders/$_ref/confirm', body: const {});
+                  final out = await _t.send('POST', '/v1/storefront/orders/$_ref/confirm', body: const {}) as Map?;
                   _said = '';
-                }, 'Confirmed: the fee is on its way'),
+                  if (mounted) showTkToast(context, _int(out?['net_kobo']) > 0 ? 'Confirmed: the fee is on its way' : 'Confirmed: the fee is taken off the cash they owe you');
+                }, ''),
         ),
         (
           label: 'Paid in cash',

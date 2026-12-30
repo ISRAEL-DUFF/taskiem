@@ -40,6 +40,11 @@ export interface DeskOrder {
   source_name?: string;
   status: string;
   ordered_at: string;
+  /** The buyer owes nothing more. */
+  paid?: boolean;
+  /** What a discount code took off; the total is after it. */
+  discount_kobo?: number;
+  discount_code?: string;
 }
 
 export interface DeskBuyer {
@@ -48,6 +53,8 @@ export interface DeskBuyer {
   email?: string;
   address?: string;
   landmark?: string;
+  /** What they wrote on the form. */
+  message?: string;
 }
 
 export interface DeskPerson {
@@ -192,6 +199,13 @@ export function whereWords(o: Pick<DeskOrder, "fulfilment" | "zone" | "source" |
   else if (o.fulfilment === "pickup") parts.push("Pickup");
   if (o.source) parts.push(`From ${o.source_name || sourceName(o.source, names)}`);
   return parts.join(" · ");
+}
+
+/** How an order is paid, for the call: paid already, or at the door; "" when it is paid after it is confirmed. */
+export function payWords(o: Pick<DeskOrder, "paid" | "payment" | "fulfilment">): string {
+  if (o.paid) return "Paid";
+  if (o.payment === "on_delivery") return "Pays on delivery";
+  return "";
 }
 
 /** An order's badge on the desk, and the tone its row takes: what is to be done with it now. */

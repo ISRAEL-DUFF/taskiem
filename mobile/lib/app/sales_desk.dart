@@ -7,6 +7,7 @@
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter/widgets.dart';
 
+import '../chat/groups.dart' show askSure;
 import '../chat/words.dart' show naira;
 import '../kit/forms.dart' show errorWords;
 import '../kit/icon.dart';
@@ -33,6 +34,10 @@ String deskWhere(Map<String, dynamic> o) => [
   if (o['fulfilment'] == 'delivery') (str(o['zone']).isEmpty ? 'Delivery' : 'Delivery to ${str(o['zone'])}') else if (o['fulfilment'] == 'pickup') 'Pickup',
   if (str(o['source']).isNotEmpty) 'From ${str(o['source_name']).isNotEmpty ? str(o['source_name']) : str(o['source'])}',
 ].join(' · ');
+
+/// How an order is paid, for the call (web/src/lib/desk.ts payWords): paid
+/// already, or at the door; '' when it is paid after it is confirmed.
+String deskPay(Map<String, dynamic> o) => o['paid'] == true ? 'Paid' : (o['payment'] == 'on_delivery' ? 'Pays on delivery' : '');
 
 /// Why an order was put aside (web/src/lib/desk.ts asideWords).
 String deskAside(Map<String, dynamic> o) {
@@ -300,6 +305,10 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
     }
   }
 
+  Future<void> _close() async {
+    if (await askSure(context, title: 'Close ${widget.reference}?', body: 'The order is cancelled and the buyer is told.', ok: 'Close it', cancel: 'Keep it', danger: true)) await _delivery('close');
+  }
+
   Future<void> _delivery(String action, {String? day}) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -343,6 +352,9 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
     final phone = str(b?['phone']), address = str(b?['address']), landmark = str(b?['landmark']);
     final what = o == null || str(o['summary']).isEmpty ? '' : str(o['summary']);
     final aside = o == null ? '' : deskAside(o);
+    final where = o == null ? '' : [deskWhere(o), deskPay(o)].where((x) => x.isNotEmpty).join(' · ');
+    final off = o == null ? 0 : kobo(o['discount_kobo']);
+    final message = str(b?['message']);
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final softly = [
       TkSoftCta(label: 'Not reached', onTap: _busy ? null : () => _answer('not_reached')),
@@ -360,7 +372,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (what.isNotEmpty) Text(what, style: tkOpenType(what, size: 23, lineHeight: 1.3, color: t.text)),
-                if (deskWhere(o).isNotEmpty) Padding(padding: EdgeInsets.only(top: what.isEmpty ? 0 : 6), child: Text(deskWhere(o), style: tkText(size: 15, lineHeight: 1.42, color: t.muted))),
+                if (where.isNotEmpty) Padding(padding: EdgeInsets.only(top: what.isEmpty ? 0 : 6), child: Text(where, style: tkText(size: 15, lineHeight: 1.42, color: t.muted))),
                 if (!isNew) Padding(padding: const EdgeInsets.only(top: 4), child: Text(o['state'] == 'confirmed' ? 'Confirmed' : 'Cancelled', style: tkText(size: 15, weight: 600, lineHeight: 1.42, color: o['state'] == 'confirmed' ? look.accent : t.danger))),
                 const SizedBox(height: 14),
                 MergeSemantics(
@@ -374,6 +386,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
                     ],
                   ),
                 ),
+                if (off > 0) Padding(padding: const EdgeInsets.only(top: 4), child: Text('${naira(off)} taken off${str(o['discount_code']).isEmpty ? '' : ' with ${str(o['discount_code'])}'}', style: tkText(size: 15, lineHeight: 1.4, color: t.muted))),
                 if (aside.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(aside, style: tkText(size: 15, weight: 600, lineHeight: 1.4, color: o['call_why'] == 'not_now' ? t.muted : look.orangeInk))),
               ],
             ),
@@ -410,6 +423,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
                   semanticsLabel: 'Call $phone',
                 ),
               if (address.isNotEmpty || landmark.isNotEmpty) TkListRow(icon: 'b-pin', title: address.isEmpty ? landmark : address, titleLines: 5, sub: address.isEmpty ? '' : landmark, subLines: 3, chevron: false),
+              if (message.isNotEmpty) TkListRow(icon: 'b-chat', title: '“$message”', titleLines: 8, chevron: false, semanticsLabel: 'They wrote: $message'),
             ],
           ),
           if (isNew)
@@ -435,7 +449,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
                   TkSoftCta(label: 'Try on a day', onTap: _busy ? null : _retryOn),
                   const SizedBox(height: 6),
                 ],
-                Center(child: TkInWords(label: 'Close it', size: 16, danger: true, room: const EdgeInsets.symmetric(horizontal: 20, vertical: 13), onTap: _busy ? null : () => _delivery('close'))),
+                Center(child: TkInWords(label: 'Close it', size: 16, danger: true, room: const EdgeInsets.symmetric(horizontal: 20, vertical: 13), onTap: _busy ? null : _close)),
               ],
             ),
         ],

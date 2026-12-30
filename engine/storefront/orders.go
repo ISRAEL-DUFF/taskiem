@@ -1945,7 +1945,11 @@ func (o *Orders) DecideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, refe
 				}
 			}
 		}
-		out = map[string]any{"reference": reference, "status": next, "refund_due": next == "refund_due", "total": FormatNaira(ord.TotalKobo), "short": []string{}}
+		out = map[string]any{"reference": reference, "status": next, "refund_due": next == "refund_due", "total": FormatNaira(ord.TotalKobo), "refund": "", "short": []string{}}
+		if next == "refund_due" {
+			// What goes back: what they paid, which may be only part.
+			out["refund"] = FormatNaira(ord.RefundKobo())
+		}
 		if decision == "accept" {
 			accepted = &ord
 		}

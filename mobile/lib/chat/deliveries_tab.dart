@@ -34,7 +34,7 @@ import 'book_sheet.dart' show lagosDay, lagosTime;
 import 'composer.dart' show Pickers;
 import 'customer.dart' show phoneWords;
 import 'order_decide.dart' show askDelivery;
-import 'order_view.dart' show deliveryLine, sendDeliveryStep;
+import 'order_view.dart' show askCashTaken, cashToTake, couldNotReasons, deliveryLine, sendDeliveryStep;
 import 'pick_problem.dart' show sayPickProblem;
 import 'tools.dart' show availabilityWord;
 import 'words.dart' show naira;
@@ -431,12 +431,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
     }
   }
 
-  Future<void> _step(String step, {PickedFile? photo}) async {
+  Future<void> _step(String step, {PickedFile? photo, String? reason}) async {
     final o = _o;
     if (o == null || _busy) return;
     setState(() => _busy = true);
     try {
-      await sendDeliveryStep(_auth, o, step, photo: photo);
+      await sendDeliveryStep(_auth, o, step, photo: photo, reason: reason);
       if (mounted) showTkToast(context, deliveryLine(step, deliveryRef(o), _str(o['buyer_name'])));
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -456,10 +456,13 @@ class _DeliveryPageState extends State<DeliveryPage> {
 
   /// Delivered: with the photo first when the business asks for one
   /// (drawing 3); Not yet leaves it at the door.
-  Future<void> _delivered() async {
+  Future<void> _delivered({bool cash = false}) async {
     final o = _o;
     if (o == null) return;
-    if (_map(o['delivery'])['proof_required'] != true) return _step('delivered');
+    final step = cash ? 'cash' : 'delivered';
+    if (cash && !await askCashTaken(context, o)) return;
+    if (!mounted) return;
+    if (_map(o['delivery'])['proof_required'] != true) return _step(step);
     if (!await askDeliveryPhoto(context, business: _str(o['buyer_name'])) || !mounted) return;
     PickedFile? p;
     try {
@@ -469,7 +472,12 @@ class _DeliveryPageState extends State<DeliveryPage> {
       if (mounted) sayPickProblem(context, e);
       return;
     }
-    if (p != null && mounted) await _step('delivered', photo: p);
+    if (p != null && mounted) await _step(step, photo: p);
+  }
+
+  Future<void> _couldNot() async {
+    final reason = await showTkPick<String>(context, crumb: deliveryRef(_o ?? const {}), goes: true, title: 'Why could you not deliver it?', choices: couldNotReasons);
+    if (reason != null && mounted) await _step('could_not', reason: reason);
   }
 
   Future<void> _notHome() async {
@@ -552,7 +560,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
       'received' => ('accept', 'Accept'),
       'accepted' => ('picked_up', 'Picked up'),
       'dispatched' => ('arrived', 'At the door'),
-      'arrived' => ('delivered', 'Delivered'),
+      'arrived' => cashToTake(o) ? ('cash', 'Cash received') : ('delivered', 'Delivered'),
       _ => null,
     };
     final asked = [
@@ -706,6 +714,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
             children: [
               TkCta(label: next.$2, onTap: _busy ? null : () => unawaited(switch (next.$1) {
                 'delivered' => _delivered(),
+                'cash' => _delivered(cash: true),
                 'accept' => _accept(),
                 _ => _step(next.$1),
               })),
@@ -714,6 +723,7 @@ class _DeliveryPageState extends State<DeliveryPage> {
                 spacing: 24,
                 children: [
                   if (status == 'arrived' && notHome == null) TkTextButton(label: 'Customer not home', onTap: _busy ? null : () => unawaited(_notHome())),
+                  if (status == 'dispatched' || status == 'arrived') TkTextButton(label: 'Could not deliver', onTap: _busy ? null : () => unawaited(_couldNot())),
                   if (status == 'received') TkTextButton(label: 'Can’t take it', onTap: _busy ? null : () => unawaited(_cant())),
                   // A held delivery is released by the business, not the
                   // rider: the server's Can't answers an offer only.

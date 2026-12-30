@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
-import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
+import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, payWords, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
 import { del } from "../api";
 import { confirmLine, firstCallLine, mineWords, type MyFigures, type ProfitView } from "../lib/profit";
 import { moreWords } from "../lib/deskMore";
@@ -74,7 +74,7 @@ function DeskScreen() {
                 sub={
                   <>
                     <span className="sub">
-                      {naira(o.total_kobo)} · {o.reference} · {fmtTime(o.ordered_at)}
+                      {[naira(o.total_kobo), payWords(o), o.reference, fmtTime(o.ordered_at)].filter(Boolean).join(" · ")}
                     </span>
                     {whereWords(o, names) && <span className="sub">{whereWords(o, names)}</span>}
                     {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
@@ -162,7 +162,12 @@ function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged
           <p className="desk-total">
             {naira(o.total_kobo)} <span className="hint">· {o.reference}</span>
           </p>
-          {whereWords(o, names) && <p className="hint">{whereWords(o, names)}</p>}
+          {[whereWords(o, names), payWords(o)].some(Boolean) && <p className="hint">{[whereWords(o, names), payWords(o)].filter(Boolean).join(" · ")}</p>}
+          {!!o.discount_kobo && (
+            <p className="hint">
+              {naira(o.discount_kobo)} taken off{o.discount_code ? ` with the code ${o.discount_code}` : ""}
+            </p>
+          )}
           <dl className="desk-buyer">
             <dt>Buyer</dt>
             <dd>{b.name}</dd>
@@ -183,6 +188,12 @@ function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged
               <>
                 <dt>Email</dt>
                 <dd>{b.email}</dd>
+              </>
+            )}
+            {b.message && (
+              <>
+                <dt>They wrote</dt>
+                <dd className="desk-message">{b.message}</dd>
               </>
             )}
           </dl>
@@ -231,7 +242,7 @@ function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged
                       </button>
                     </>
                   )}
-                  <button type="button" className="danger" disabled={act.busy} onClick={() => void delivery("close")}>
+                  <button type="button" className="danger" disabled={act.busy} onClick={() => window.confirm(`Close ${o.reference}? The order is cancelled and the customer is told.`) && void delivery("close")}>
                     Close it
                   </button>
                 </div>

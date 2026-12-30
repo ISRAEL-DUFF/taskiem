@@ -711,6 +711,15 @@ func (s *Server) decideNoRequest(r *http.Request, p *Principal, ref, action, not
 		return batchWhy(err)
 	}
 	if !over {
+		// Not being set up: with the desk, whose answer it waits for.
+		if e, err := s.deskHas(ctx, p.TenantID, ref); err != nil {
+			return batchWhy(err)
+		} else if e != nil {
+			if e.HolderName != "" {
+				return "It is on the Desk with " + e.HolderName + ", who calls the customer. Answer it there."
+			}
+			return "It is on the Desk, waiting for an answer. Answer it there."
+		}
 		return "It is still being set up. Try again in a minute."
 	}
 	if _, err := s.Orders.Decide(ctx, p.TenantID, ref, action, note, p.Actor()); err != nil {

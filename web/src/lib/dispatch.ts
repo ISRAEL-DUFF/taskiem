@@ -49,7 +49,7 @@ export interface Delivery {
   late?: "pickup" | "arrival";
   /** The business confirmed it (the fee is payable), and how the fee stands. */
   confirmed_at?: string;
-  fee_paid?: "pending" | "bank" | "cash";
+  fee_paid?: "pending" | "bank" | "cash" | "owed";
   zone?: string;
   /** The steps the rider said by voice (voice V6, §33): the words, when,
    * which step and the command, to Play it while it is kept. */
@@ -125,6 +125,8 @@ export function deliverySteps(d: Delivery): { label: string; at: string }[] {
         ? "Confirmed, fee paid in cash"
         : d.fee_paid === "bank"
           ? "Confirmed, fee paid to the rider's bank"
+          : d.fee_paid === "owed"
+            ? "Confirmed, fee taken off the cash they owed"
           : d.fee_paid === "pending"
             ? "Confirmed, fee on its way"
             : "Confirmed, fee not paid yet",
@@ -268,7 +270,16 @@ export interface RidersPay {
   lines: PayLine[];
   payouts: Payout[];
   workflow_id: string | null;
+  /** When the weekly pay is: 0 is Sunday, "17:00" in Lagos; not there before it is set up. */
+  pay_day?: number;
+  pay_time?: string;
 }
+
+/** What a confirm did with the fee, by what is to reach the rider's bank. */
+export const confirmedWords = (netKobo: number): string =>
+  netKobo > 0
+    ? "Confirmed: the fee is on its way"
+    : "Confirmed: the fee is taken off the cash they owe you";
 
 /** A pay line underneath the rider's name. */
 export function payLineSub(l: PayLine): string {

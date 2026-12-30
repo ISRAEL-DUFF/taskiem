@@ -326,6 +326,11 @@ func (d *Dispatch) riderStepTx(ctx context.Context, tx pgx.Tx, rider uuid.UUID, 
 	if !t.Moved {
 		return t, ref, after, nil
 	}
+	// Could not deliver is taken back by press itself (mirrorStep): the
+	// rider's order says so already.
+	if strings.HasPrefix(action, FailedFor) {
+		return t, ref, after, nil
+	}
 	if err := links.DeliveryStepTx(ctx, tx, d.Vault, rider, ref.OrderID, stageOf(action), pair, true); err != nil {
 		return t, ref, nil, err
 	}

@@ -261,7 +261,7 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	       COALESCE(f.occurred_at, f.recorded_at) AS at,
 	       ` + f.Payees.feeWords("m", "COALESCE(m.description, f.description, '')") + ` AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
 	       COALESCE(m.category, f.category, '') AS category, COALESCE(m.note, f.note, '') AS note,
-	       CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` ELSE 0 END AS payout,
+	       CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` + ` + handedIn + ` ELSE 0 END AS payout, ` + handedIn + ` AS handed,
 	       (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement)
 	         ORDER BY (x.direction = 'in' AND x.status = 'settled') DESC, x.recorded_at, x.id LIMIT 1) AS pick,
 	       (SELECT count(*) FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement))::int AS statuses
@@ -280,7 +280,9 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	            AND p.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM storefront_order_payments u WHERE u.undoes = p.id)
 	         UNION
 	         SELECT 'sale ' || s.reference FROM stock_sales s
-	          WHERE s.tenant_id = $1 AND s.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = b.movement OR x.corrects = b.movement))) t), '') AS towards,
+	          WHERE s.tenant_id = $1 AND s.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = b.movement OR x.corrects = b.movement))
+	         UNION
+	         SELECT 'cash a rider owed, counted when they took it' WHERE b.handed > 0) t), '') AS towards,
 	       COALESCE((SELECT string_agg(` + WhatItWasSQL("y") + `, '; ' ORDER BY y.created_at, y.id) FROM money_entry_reasons y
 	          WHERE y.tenant_id = $1 AND y.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = b.movement OR x.corrects = b.movement))
 	            AND y.undoes IS NULL AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)), '') AS what_it_was,
@@ -297,7 +299,7 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 
 // salesSQL finds a movement (r) of which some is a sale, as inByKind
 // shares money in out: settled naira money in with something not counted
-// towards invoices and orders, and a counter sale or a rider's cash
+// towards invoices and orders, and a counter sale
 // counting it, an explanation of reason sale, or, for POS and cash
 // takings, money left that nothing counts (not a customer's).
 const salesSQL = `r.direction = 'in' AND r.status = 'settled' AND r.currency = 'NGN'
@@ -310,8 +312,6 @@ const salesSQL = `r.direction = 'in' AND r.status = 'settled' AND r.currency = '
 	AND ('sale' = ANY (r.reasons)
 	  OR EXISTS (SELECT 1 FROM stock_sales s WHERE s.tenant_id = $1
 	      AND s.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = r.movement OR x.corrects = r.movement)))
-	  OR EXISTS (SELECT 1 FROM rider_remittance_parts p
-	      WHERE p.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = r.movement OR x.corrects = r.movement)))
 	  OR r.kind IN ('pos_sale', 'cash') AND COALESCE(r.left_kobo, 0) > 0
 	     AND NOT EXISTS (SELECT 1 FROM money_entry_customers c
 	      WHERE c.entry_id IN (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = r.movement OR x.corrects = r.movement))))`
@@ -490,7 +490,7 @@ func SumMovements(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) (T
 	err = tx.QueryRow(ctx, with+`
 SELECT count(*)::int, `+in("settled")+`, `+in("pending")+`, `+sum("out", "settled")+`, `+sum("out", "pending")+`,
        COALESCE(sum(r.fee) FILTER (WHERE r.currency = 'NGN' AND r.status = 'settled'), 0)::bigint,
-       COALESCE(sum(LEAST(r.payout, r.amount)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.status = 'settled'), 0)::bigint,
+       COALESCE(sum(GREATEST(LEAST(r.payout, r.amount) - r.handed, 0)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.status = 'settled'), 0)::bigint,
        COALESCE(sum(r.amount) FILTER (WHERE r.currency = 'NGN' AND r.kind = 'pos_withdrawal' AND r.status = 'settled'), 0)::bigint,
        (count(*) FILTER (WHERE r.currency <> 'NGN'))::int
   FROM mv r WHERE TRUE`+cond, args...).Scan(&t.Count, &t.InSettled, &t.InPending, &t.OutSettled, &t.OutPending, &t.FeesKobo, &t.PayoutsKobo, &t.WithdrawnKobo, &t.Other)

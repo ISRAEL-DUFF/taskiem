@@ -780,23 +780,28 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	// An order's tries are the deliveries riders took and did not give
 	// back, the first first.
 	rows, err := tx.Query(ctx, `SELECT d.order_id, d.holder, d.answered_by, d.state, COALESCE(o.zone, ''), COALESCE(o.source, ''), d.created_at, d.answered_at,
-			dl.delivered_at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket,
+			done.at, o.total_kobo, COALESCE(dl.fee_kobo, 0), (o.paid_at IS NOT NULL OR dl.paid_how IS NOT NULL), dl.rider_id, o.basket,
 			d.reason, d.delivery, tr.tries, d.opened_at, dl.accepted_at, COALESCE(o.discount_code, ''), o.discount_kobo,
-			(dl.delivered_at IS NOT NULL AND ph.phone_hash IS NOT NULL), COALESCE(rep.again, false)
+			(done.at IS NOT NULL AND ph.phone_hash IS NOT NULL), COALESCE(rep.again, false)
 		FROM desk_orders d JOIN storefront_orders o ON o.id = d.order_id AND o.tenant_id = d.tenant_id
 		LEFT JOIN LATERAL (SELECT x.delivered_at, x.fee_kobo, x.paid_how, x.rider_id, x.accepted_at FROM deliveries x
 			WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id AND x.status = 'delivered' ORDER BY x.delivered_at DESC LIMIT 1) dl ON true
+		-- An order nobody carried (the business took it itself, or the buyer
+		-- came for it) reached its buyer when it was completed.
+		CROSS JOIN LATERAL (SELECT COALESCE(dl.delivered_at, CASE WHEN o.status = 'completed' THEN o.completed_at END) AS at) done
 		LEFT JOIN LATERAL (SELECT json_agg(json_build_object('rider', x.rider_id, 'status', x.status, 'reason', x.failed_reason) ORDER BY x.offered_at, x.id) AS tries
 			FROM deliveries x WHERE x.tenant_id = d.tenant_id AND x.order_id = d.order_id
 			  AND x.status IN ('accepted', 'picked_up', 'arrived', 'delivered', 'failed')) tr ON true
 		-- A repeat buyer: the same phone (the phone index's keyed hash) had
 		-- another order of the business delivered before this one was.
 		LEFT JOIN customer_phone_index ph ON ph.tenant_id = d.tenant_id AND ph.order_id = d.order_id
-		LEFT JOIN LATERAL (SELECT true AS again FROM customer_phone_index j JOIN deliveries x ON x.tenant_id = j.tenant_id AND x.order_id = j.order_id
-			AND x.status = 'delivered' AND x.delivered_at < dl.delivered_at
-			WHERE j.tenant_id = d.tenant_id AND j.phone_hash = ph.phone_hash AND j.order_id <> d.order_id LIMIT 1) rep ON dl.delivered_at IS NOT NULL
+		LEFT JOIN LATERAL (SELECT true AS again FROM customer_phone_index j
+			WHERE j.tenant_id = d.tenant_id AND j.phone_hash = ph.phone_hash AND j.order_id <> d.order_id
+			  AND (EXISTS (SELECT 1 FROM deliveries x WHERE x.tenant_id = j.tenant_id AND x.order_id = j.order_id AND x.status = 'delivered' AND x.delivered_at < done.at)
+			    OR EXISTS (SELECT 1 FROM storefront_orders y WHERE y.tenant_id = j.tenant_id AND y.id = j.order_id AND y.status = 'completed' AND y.completed_at < done.at))
+			LIMIT 1) rep ON done.at IS NOT NULL
 		WHERE d.tenant_id = $1 AND ((d.created_at >= $2 AND d.created_at < $3) OR (d.answered_at >= $2 AND d.answered_at < $3)
-			OR (dl.delivered_at >= $2 AND dl.delivered_at < $3))
+			OR (done.at >= $2 AND done.at < $3))
 		ORDER BY d.created_at LIMIT $4`, tenant, from, to, profitMax+1)
 	if err != nil {
 		return out, err
@@ -824,7 +829,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 	}
 	type costKey struct{ order, product string }
 	cost := map[costKey]int64{}
-	unknown := map[string]bool{}
+	moved, unknown := map[costKey]bool{}, map[string]bool{}
 	if len(delivered) > 0 {
 		// A movement's cost when it moved, else the item's cost price, else
 		// the last cost a movement of the item kept (stock.CostSQL).
@@ -846,6 +851,7 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			if err := rows.Scan(&k.order, &k.product, &kobo, &none); err != nil {
 				return out, err
 			}
+			moved[k] = true
 			if kobo > 0 {
 				cost[k] = kobo
 			}
@@ -857,6 +863,20 @@ func ProfitTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Ti
 			return out, err
 		}
 		rows.Close()
+	}
+	// Goods that took nothing from Stock (an order from another tool or a
+	// file, a product not counted there) have no cost to show either.
+	for _, o := range orders {
+		if !in(o.delivered) {
+			continue
+		}
+		var lines []profitLine
+		_ = json.Unmarshal(o.basket, &lines)
+		for _, l := range productsOf(lines) {
+			if !moved[costKey{o.id.String(), l.ID}] {
+				unknown[o.id.String()] = true
+			}
+		}
 	}
 	out.NoCost = len(unknown)
 

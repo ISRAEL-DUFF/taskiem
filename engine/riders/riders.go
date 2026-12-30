@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -550,7 +551,24 @@ func (r *Riders) UpdateTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, 
 		if err != nil {
 			return Rider{}, err
 		}
-		zones, err := CleanZones(*in.Zones, known)
+		// An area they had which the business no longer delivers to goes,
+		// where others are left; the form cannot show it to be unticked.
+		given := *in.Zones
+		if len(known) > 0 {
+			is := func(list []string, z string) bool {
+				return slices.ContainsFunc(list, func(k string) bool { return strings.EqualFold(k, z) })
+			}
+			var names []string
+			for _, k := range known {
+				names = append(names, k.Name)
+			}
+			left := slices.DeleteFunc(slices.Clone(given), func(z string) bool { return is(x.Zones, z) && !is(names, z) })
+			if len(left) == 0 && len(given) > 0 {
+				return Rider{}, fmt.Errorf("%w: you no longer deliver to %s: choose the areas %s covers now", ErrInvalid, strings.Join(given, ", "), x.Name)
+			}
+			given = left
+		}
+		zones, err := CleanZones(given, known)
 		if err != nil {
 			return Rider{}, err
 		}

@@ -213,7 +213,7 @@ func (s *Server) riderWord(ctx context.Context, ch chatChannel, channel, addr, t
 // rider's name, whatever the case), or by rotation to any rider.
 func (s *Server) waOfferOrder(ctx context.Context, c *chat, ref, who string) error {
 	who = strings.TrimSpace(who)
-	in := dispatch.OfferIn{By: c.p.Actor()}
+	in := dispatch.OfferIn{By: c.p.Actor(), Again: true}
 	if who == "any rider" || who == "anyone" || who == "any" {
 		in.By = "rotation"
 	} else {

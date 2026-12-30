@@ -47,7 +47,8 @@ const latest = `WITH moves AS (
 	SELECT id, COALESCE(occurred_at, recorded_at) AS at, amount_kobo FROM money_entries WHERE tenant_id = $1 AND corrects IS NULL
 )
 SELECT m.*, COALESCE(m.amount_kobo, f.amount_kobo, 0) AS amount, f.at AS first_at,
-	CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` ELSE 0 END AS payout,
+	CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` + ` + handedIn + ` ELSE 0 END AS payout,
+	` + handedIn + ` AS handed,
 	` + terminalOf + ` AS serial FROM moves m JOIN firsts f ON f.id = m.movement WHERE f.at >= $2 AND f.at < $3`
 
 // Money that moves without coming in (docs/spec/reconciliation-plan.md, R0).
@@ -57,13 +58,18 @@ const (
 	// the bank, never money in a second time.
 	payoutOfSales = `COALESCE((SELECT sum(y.amount_kobo) FROM money_entry_reasons y WHERE y.entry_id = m.movement AND y.reason = 'settlement' AND y.undoes IS NULL
 		AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)), 0)::bigint`
+	// handedIn is what of a movement was cash a rider took at a door and
+	// then handed in or sent: money in when the rider took it (the entry
+	// "Cash at the door"), never a second time.
+	handedIn = `COALESCE((SELECT sum(r.amount_kobo) FROM rider_remittance_parts r WHERE r.entry_id = m.movement), 0)::bigint`
 	// terminalOf is a sale's or a withdrawal's terminal; entries written
 	// before it was kept say it in their note.
 	terminalOf = `CASE WHEN m.kind IN ('pos_sale', 'pos_withdrawal') THEN COALESCE(m.terminal, substring(m.note FROM '^Terminal (.+)$')) END`
 )
 
 // cameIn is what of money in counts as money in: not a payout of sales
-// already counted, nor what a customer withdrew in cash at a terminal,
+// already counted, nor cash a rider took at a door and handed in after
+// (payout is the two together), nor what a customer withdrew in cash at a terminal,
 // which the shop handed out.
 func cameIn(kind string, amount, payout int64) int64 {
 	if kind == "pos_withdrawal" {
@@ -160,7 +166,7 @@ type Summary struct {
 
 // InByKind is a period's money in by what it was. A movement's money is
 // shared out in this order, never beyond what it is: invoices and orders,
-// counter sales and riders' cash, each reason said of it, then what is
+// counter sales, each reason said of it, then what is
 // left (a customer's credit; POS and cash takings as sales; else not
 // explained yet).
 type InByKind struct {
@@ -335,7 +341,7 @@ func Summarise(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 		return s, err
 	}
 	rows, err := tx.Query(ctx, `SELECT m.movement, m.channel, m.direction, m.status, m.amount, COALESCE(m.fee_kobo, 0), m.fee_kobo IS NOT NULL, m.first_at,
-			m.kind, m.payout, COALESCE(m.serial, '')
+			m.kind, m.payout, m.handed, COALESCE(m.serial, '')
 		FROM (`+latest+`) m WHERE m.currency = 'NGN'`, tenant, from, to)
 	if err != nil {
 		return s, err
@@ -346,10 +352,10 @@ func Summarise(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 	for rows.Next() {
 		var movement uuid.UUID
 		var channel, dir, status, kind, serial string
-		var amount, fee, payout int64
+		var amount, fee, payout, handed int64
 		var hasFee bool
 		var at time.Time
-		if err := rows.Scan(&movement, &channel, &dir, &status, &amount, &fee, &hasFee, &at, &kind, &payout, &serial); err != nil {
+		if err := rows.Scan(&movement, &channel, &dir, &status, &amount, &fee, &hasFee, &at, &kind, &payout, &handed, &serial); err != nil {
 			rows.Close()
 			return s, err
 		}
@@ -398,7 +404,7 @@ func Summarise(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.T
 			if kind == "pos_withdrawal" {
 				c.WithdrawnKobo += whole
 			} else {
-				c.PayoutsKobo += whole - amount
+				c.PayoutsKobo += max(whole-amount-handed, 0)
 			}
 			if serial != "" {
 				k := [2]string{channel, serial}
@@ -555,9 +561,8 @@ const (
 	whatItWas     = `COALESCE((SELECT string_agg(%s, '; ' ORDER BY y.created_at, y.id) FROM ` + activeReasons + `), '')`
 	explainedJSON = `COALESCE((SELECT jsonb_agg(jsonb_build_object('reason', g.reason, 'words', g.words, 'kobo', g.kobo) ORDER BY g.reason, g.words) FROM (
 			SELECT y.reason, y.words, sum(y.amount_kobo)::bigint AS kobo FROM ` + activeReasons + ` GROUP BY y.reason, y.words) g), '[]'::jsonb)`
-	// What of a movement counter sales and riders' parts count.
-	soldKobo = `(COALESCE((SELECT sum(x.amount_kobo) FROM stock_sales x WHERE x.entry_id = m.movement), 0)
-			+ COALESCE((SELECT sum(r.amount_kobo) FROM rider_remittance_parts r WHERE r.entry_id = m.movement), 0))::bigint`
+	// What of a movement counter sales count.
+	soldKobo = `COALESCE((SELECT sum(x.amount_kobo) FROM stock_sales x WHERE x.entry_id = m.movement), 0)::bigint`
 )
 
 // explainedPart is what of a movement was said to be one reason (Other in
@@ -567,6 +572,10 @@ type explainedPart struct {
 	Words  string `json:"words"`
 	Kobo   int64  `json:"kobo"`
 }
+
+// riderHanded is, in the journal, cash a rider took at a door and handed
+// in or sent: a sale when taken (debit cash), it now leaves that cash.
+const riderHanded = "rider_handed"
 
 // AccountToSendBack is money sent to the business by mistake: owed back,
 // credited when it came, debited again by the payout that sent it back.
@@ -815,7 +824,8 @@ func Expense(category string) string {
 // part of a split for what it counts; POS sales and money for storefront
 // orders are sales; a cash withdrawal at a terminal moves the till's cash
 // into the account, and a payout of sales moves what the payment company
-// held; what is left of a customer's money is their credit;
+// held; cash a rider took at a door is a sale then, and handed in or sent
+// it leaves that cash; what is left of a customer's money is their credit;
 // other money in waits to be identified. The share of money for invoices
 // that their pass-through lines count (own lines paid first) is credited
 // to Collected for <body>, not to the receivable or sales. Money a rail
@@ -832,7 +842,7 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 			`+matchedInvoices+`, `+matchedOrders+`, `+invoicedKobo+`, `+orderedKobo+`, m.net, `+customersMoney+`, `+explainedJSON+`,
 			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.sent_back_entry = m.movement),
 			EXISTS (SELECT 1 FROM money_entry_reasons y WHERE y.tenant_id = $1 AND y.paired_entry = m.movement AND y.undoes IS NULL
-			          AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id))
+			          AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = y.id)), m.handed
 		FROM (`+latest+`) m WHERE m.status = 'settled' AND m.amount > 0 AND m.currency = 'NGN'
 		ORDER BY COALESCE(m.occurred_at, m.recorded_at), m.movement`, tenant, from, to)
 	if err != nil {
@@ -858,16 +868,19 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 		var id uuid.UUID
 		var at time.Time
 		var dir, kind, channel, ref, desc, category, invoice, order string
-		var amount, fee, invoiced, ordered int64
+		var amount, fee, invoiced, ordered, handed int64
 		var net, customers, sentBack, paired bool
 		var rawExplained []byte
 		if err := rows.Scan(&id, &at, &dir, &kind, &amount, &fee, &channel, &ref, &desc, &category, &invoice, &order, &invoiced, &ordered, &net, &customers,
-			&rawExplained, &sentBack, &paired); err != nil {
+			&rawExplained, &sentBack, &paired, &handed); err != nil {
 			return err
 		}
 		var explained []explainedPart
 		if err := json.Unmarshal(rawExplained, &explained); err != nil {
 			return err
+		}
+		if dir == "in" && handed > 0 {
+			explained = append(explained, explainedPart{Reason: riderHanded, Kobo: handed})
 		}
 		bank := Bank(channel)
 		if desc == "" {
@@ -912,7 +925,11 @@ func ExportJournal(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to ti
 					if x.Words != "" {
 						d = x.Words
 					}
-					line(at, id, ReasonAccounts[x.Reason], 0, k, d, ref)
+					account := ReasonAccounts[x.Reason]
+					if x.Reason == riderHanded {
+						account = Bank("cash")
+					}
+					line(at, id, account, 0, k, d, ref)
 				}
 				if customers {
 					line(at, id, AccountCredit, 0, left, desc, ref)

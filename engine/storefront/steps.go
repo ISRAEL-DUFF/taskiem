@@ -156,3 +156,19 @@ func (o *Orders) NotifySay(ctx context.Context, tenant uuid.UUID, reference, say
 	}
 	return o.NotifyCustomer(ctx, tenant, reference, text, "", key)
 }
+
+// RefundWords is what an order that is refund_due gives back to its
+// customer ("₦500"), "" when it gives none.
+func (o *Orders) RefundWords(ctx context.Context, tenant uuid.UUID, reference string) (string, error) {
+	var ord Order
+	if err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) (err error) {
+		ord, err = o.GetOrder(ctx, tx, tenant, reference)
+		return err
+	}); err != nil {
+		return "", err
+	}
+	if ord.Status != "refund_due" {
+		return "", nil
+	}
+	return FormatNaira(ord.RefundKobo()), nil
+}

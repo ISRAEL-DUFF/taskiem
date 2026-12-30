@@ -301,7 +301,7 @@ export function DeskInbound({ forms }: { forms: DeskForm[] }) {
           </label>
         </div>
       )}
-      <p className="sub">A file is a CSV, one order a row, with a first row naming its columns: name, phone, address, area, item, quantity, price, delivery, paid, ref.</p>
+      <p className="sub">A file is a CSV, one order a row (rows with the same ref and phone are one order), with a first row naming its columns: name, phone, address, area, item, quantity, price, delivery, paid, ref.</p>
       {result && (
         <div className="agent-owed" role="status" data-testid="desk-import">
           <strong>{importWords(result)}</strong>

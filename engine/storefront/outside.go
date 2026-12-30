@@ -2,6 +2,8 @@ package storefront
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,6 +34,13 @@ type OutsideOrder struct {
 	Source    string
 	RefSource string
 	Ref       string
+	// Number is what people call the order in the other tool, for what the
+	// business is told of it; empty, its Ref.
+	Number string
+	// RefPerBuyer: a ref names an order of one buyer only (a file whose
+	// rows are numbered from 1 again): the same ref for another phone is
+	// another order.
+	RefPerBuyer bool
 	// KnownOnly: the order is returned only when the business has it
 	// already; else ErrNotKnown (WooCommerce's completed order, seen for
 	// the first time, is an old one, not one to call).
@@ -46,6 +55,9 @@ type OutsideOrder struct {
 	Zone         string
 	// Paid: the buyer paid in the other tool; else it is paid on delivery.
 	Paid bool
+	// Gone is the other tool's word for an order that is over there without
+	// being delivered (cancelled, refunded, failed); it comes with KnownOnly.
+	Gone string
 	// TotalKobo is what the other tool charged for the whole order, when it
 	// says (0: the lines and delivery together). More than the lines and
 	// delivery come to (tax, a charge) is a line of its own; less (a
@@ -61,7 +73,7 @@ const (
 
 // PlaceOutsideTx writes an order from another tool. fresh is false when
 // the business already has the order of that source and ref, which is
-// then returned as it is. The caller starts its run (StartOutside) once
+// then returned as it is (OutsidePaidTx records that it was paid since). The caller starts its run (StartOutside) once
 // the transaction commits.
 func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in OutsideOrder, by string) (ord Order, fresh bool, err error) {
 	source, ref := CleanSource(in.Source), strings.TrimSpace(in.Ref)
@@ -74,11 +86,27 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return Order{}, false, fmt.Errorf("%w: where the order came from is a word of small letters, numbers and dashes", ErrInvalid)
 	case ref == "" || len(ref) > MaxOutsideRef:
 		return Order{}, false, fmt.Errorf("%w: the order needs the other tool's own number for it, up to %d characters", ErrInvalid, MaxOutsideRef)
-	case len(in.Lines) == 0 || len(in.Lines) > MaxOutsideLines:
-		return Order{}, false, fmt.Errorf("%w: an order has 1 to %d lines", ErrInvalid, MaxOutsideLines)
 	}
+	phone, perr := outsidePhone(in.Customer.Phone)
 	var was string
-	err = tx.QueryRow(ctx, `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND outside_source = $2 AND outside_ref = $3`, tenant, key, ref).Scan(&was)
+	known := func() error {
+		return tx.QueryRow(ctx, `SELECT reference FROM storefront_orders WHERE tenant_id = $1 AND outside_source = $2 AND outside_ref = $3`, tenant, key, ref).Scan(&was)
+	}
+	err = known()
+	if err == nil && in.RefPerBuyer && perr == nil {
+		first, err := o.GetOrder(ctx, tx, tenant, was)
+		if err != nil {
+			return Order{}, false, err
+		}
+		if first.Customer.Phone != "" && first.Customer.Phone != phone {
+			sum := sha256.Sum256([]byte(phone))
+			ref = clip(ref, MaxOutsideRef-10) + "~" + hex.EncodeToString(sum[:4])
+			was = ""
+		}
+	}
+	if err == nil && was == "" {
+		err = known()
+	}
 	if err == nil {
 		ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, tenant, was))
 		return ord, false, err
@@ -89,12 +117,14 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if in.KnownOnly {
 		return Order{}, false, ErrNotKnown
 	}
+	if len(in.Lines) == 0 || len(in.Lines) > MaxOutsideLines {
+		return Order{}, false, fmt.Errorf("%w: an order has 1 to %d items", ErrInvalid, MaxOutsideLines)
+	}
 	c := in.Customer
 	c.Name, c.Address, c.Landmark, c.Message = clip(c.Name, 80), clip(c.Address, 200), clip(c.Landmark, 120), clip(c.Message, 500)
 	if c.Name == "" {
 		return Order{}, false, fmt.Errorf("%w: the order has no buyer's name", ErrInvalid)
 	}
-	phone, perr := sender.NormalisePhone(c.Phone, []string{"234"})
 	if perr != nil {
 		return Order{}, false, fmt.Errorf("%w: the buyer's phone is not a Nigerian mobile number", ErrInvalid)
 	}
@@ -197,6 +227,43 @@ func (o *Orders) PlaceOutsideTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	}
 	ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND reference = $2`, tenant, reference))
 	return ord, true, err
+}
+
+// outsidePhone is a buyer's phone as another tool wrote it. A sheet that
+// keeps a number as a number drops its first 0 (8031234567).
+func outsidePhone(v string) (string, error) {
+	if d := strings.TrimSpace(v); len(d) == 10 && strings.IndexByte("789", d[0]) >= 0 && strings.Trim(d, "0123456789") == "" {
+		v = "0" + d
+	}
+	return sender.NormalisePhone(v, []string{"234"})
+}
+
+// OutsidePaidTx records that an order taken from another tool before it
+// was paid there is paid now, so nobody asks its buyer for the money
+// again. False when there is nothing to record: it is paid already, part
+// of it is, or it is over. The caller calls OutsidePaid once the
+// transaction commits.
+func (o *Orders) OutsidePaidTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ord Order, by string) (Order, bool, error) {
+	tag, err := tx.Exec(ctx, `UPDATE storefront_orders SET paid_at = now(), payment = 'none', updated_at = now()
+		WHERE tenant_id = $1 AND id = $2 AND outside_ref IS NOT NULL AND paid_at IS NULL AND paid_kobo = 0
+		  AND status NOT IN ('declined', 'cancelled', 'refund_due', 'refunded')`, tenant, ord.ID)
+	if err != nil || tag.RowsAffected() == 0 {
+		return ord, false, err
+	}
+	if err := audit(ctx, tx, tenant, "storefront.order_paid_outside", ord.Reference, map[string]any{"by": by}); err != nil {
+		return ord, false, err
+	}
+	ord, err = scanOrder(tx.QueryRow(ctx, `SELECT `+orderCols+` FROM storefront_orders WHERE tenant_id = $1 AND id = $2`, tenant, ord.ID))
+	return ord, true, err
+}
+
+// OutsidePaid tells the rider who has the order that nothing is due at
+// the door.
+func (o *Orders) OutsidePaid(ctx context.Context, tenant uuid.UUID, ord Order) error {
+	if o.AfterPaid == nil {
+		return nil
+	}
+	return o.AfterPaid(ctx, tenant, ord)
 }
 
 // StartOutside starts the run of an order PlaceOutsideTx wrote: its order

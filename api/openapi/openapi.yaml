@@ -15876,7 +15876,7 @@ paths:
       tags:
       - Links
       summary: Take a step on an order from a linked business
-      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
+      description: 'accept, decline, change (with lines), ready, dispatched, delivered (with what was delivered), cancel (our own, or yes to the buyer''s request), keep (no to the buyer''s request to cancel), or agree (the buyer''s count of a short delivery). The buyer''s purchase order follows in the same transaction, and the buyer is told. An invoice to the buyer is raised at acceptance or once the delivery is received, as set for the link (PUT /v1/links/{id}/trade), and becomes its bill. 409 when the order''s status does not allow the step. On a delivery for a linked business (the order carries delivery; the rider is a business on Taskiem), the steps are accept, decline or cant, picked_up, arrived, not_home (customer not home: the customer and the business told, the delivery stays at the door) and delivered, which may be sent as a multipart form with a photo field when the business asks for proof (a delivered said by voice that waits for it, state needs_photo, is taken as said: docs/spec/voice.md §33), cash (the customer paid the rider at the door: delivered, with the cash theirs to hand in; the photo as delivered) and could_not (it could not be delivered, with reason): each runs on the business''s delivery as the rider''s WhatsApp button would, the customer told, and both sides'' cards follow.'
       security:
       - sessionCookie: []
         csrfHeader: []
@@ -15895,7 +15895,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, not_home, delivered, cancel, keep, agree]
+          enum: [accept, decline, cant, change, ready, dispatched, picked_up, arrived, not_home, delivered, cash, could_not, cancel, keep, agree]
       requestBody:
         required: false
         content:
@@ -15926,6 +15926,10 @@ paths:
                 note:
                   type: string
                   maxLength: 500
+                reason:
+                  type: string
+                  enum: [unreachable, not_home, no_money, refused, another_day, wrong_address]
+                  description: could_not only, why it could not be delivered
                 as_total:
                   type: boolean
                   description: change only, a counter that is a total spread over the lines (a deal)
@@ -28861,6 +28865,9 @@ paths:
                         type: string
                       landmark:
                         type: string
+                      message:
+                        type: string
+                        description: What they wrote on the form
         default:
           $ref: '#/components/responses/Error'
   /v1/desk/orders/{reference}/answer:
@@ -66388,6 +66395,14 @@ components:
         status:
           type: string
           description: The order's own status.
+        paid:
+          type: boolean
+          description: The buyer owes nothing more on it
+        discount_kobo:
+          type: integer
+          description: What a discount code took off; the total is after it
+        discount_code:
+          type: string
         ordered_at:
           type: string
           format: date-time
@@ -71513,8 +71528,8 @@ components:
           description: When the business confirmed the delivery (the fee is payable)
         fee_paid:
           type: string
-          enum: [pending, bank, cash]
-          description: How the rider's fee stands once confirmed
+          enum: [pending, bank, cash, owed]
+          description: How the rider's fee stands once confirmed; owed, it was taken off the cash they owed, so nothing went to their bank
         said:
           type: array
           description: The rider's steps said by voice (docs/spec/voice.md §33), oldest first.
@@ -74438,7 +74453,7 @@ components:
               description: Their pay for it, to those who run the storefront
             fee_paid:
               type: string
-              enum: [pending, bank, cash]
+              enum: [pending, bank, cash, owed]
         address_missing:
           type: string
           format: uuid

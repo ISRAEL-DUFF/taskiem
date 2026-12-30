@@ -417,6 +417,26 @@
       "text": "Ẹ má bínú, a kò lè gba àṣẹ yín {reference}.",
       "reviewed": false
     },
+    "customer.order_cancelled": {
+      "text": "A ti fagilé àṣẹ yín {reference}. Ẹ lè tún ra.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: their order was cancelled at the order desk"
+    },
+    "customer.order_cancelled_refund": {
+      "text": "A ti fagilé àṣẹ yín {reference}. A ó dá owó yín {total} padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer who had paid: their order was cancelled at the order desk"
+    },
+    "customer.order_not_delivered": {
+      "text": "A kò rí àṣẹ yín {reference} fi jíṣẹ́, nítorí náà a ti pa á dé. Ẹ lè tún ra.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer: their delivery could not be made and the order is closed"
+    },
+    "customer.order_not_delivered_refund": {
+      "text": "A kò rí àṣẹ yín {reference} fi jíṣẹ́, nítorí náà a ti pa á dé. A ó dá owó yín {total} padà.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: SMS to a customer who had paid: their delivery could not be made and the order is closed"
+    },
     "customer.order_declined_refund": {
       "text": "Ẹ má bínú, a kò lè gba àṣẹ yín {reference}. A ó dá owó yín {total} padà.",
       "reviewed": false
@@ -2375,6 +2395,11 @@
       "reviewed": false,
       "context": "Draft, not reviewed: A rider typed Can't with more than one delivery it fits"
     },
+    "rider.which": {
+      "text": "Èwo ni? Tẹ̀ ẹ́, tàbí fèsì pẹ̀lú àṣẹ rẹ̀, bí: {word} {reference}",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A rider typed picked up, arrived, delivered or cash with more than one delivery it fits; {word} is the word they typed"
+    },
     "rider.no_delivery": {
       "text": "O kò ní ìfijíṣẹ́ tó bá ìyẹn mu báyìí.",
       "reviewed": false
@@ -2462,6 +2487,16 @@
     "rider.stock_carrier": {
       "text": "A fi {carrier} ránṣẹ́, nọ́mbà waybill {waybill}.",
       "reviewed": false
+    },
+    "rider.stock_by": {
+      "text": "{carrier} ló ń gbé e bọ̀.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under a rider's stock card: who carries it, with no waybill number"
+    },
+    "rider.stock_waybill": {
+      "text": "Waybill {waybill}.",
+      "reviewed": false,
+      "context": "Draft, not reviewed: Under a rider's stock card: its waybill number, with no carrier named"
     },
     "rider.stock_arrived": {
       "text": "A dúpẹ́. {quantity} × {item} wà lọ́wọ́ rẹ báyìí.",
@@ -4308,6 +4343,11 @@
     "wa.dispatch.state.delivered": {
       "text": "a ti fi jíṣẹ́",
       "reviewed": false
+    },
+    "wa.dispatch.state.failed": {
+      "text": "kò ṣeé fi jíṣẹ́",
+      "reviewed": false,
+      "context": "Draft, not reviewed: A delivery's state"
     },
     "wa.dispatch.state.offered": {
       "text": "a ti fi lọ̀",
