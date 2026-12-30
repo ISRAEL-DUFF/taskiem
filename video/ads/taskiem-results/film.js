@@ -371,7 +371,7 @@ const LEAVES = ["done", "head"]; // the ground stays, and what stands on it goes
 window.seek = async (id, t) => {
   used = new Set(); const s = SC[id], fine = id === "table" || id === "sums" ? 1.5 : window.SS || 2; if (R.getPixelRatio() !== fine) { R.setPixelRatio(fine); R.setSize(W, H, false); } await scene[id](s, t);
   const [a, b] = DIP[id], cut = id === "end" ? CUT() : -9, d = Math.max(a ? 1 - soft(span(t, 0, a)) : 0, b ? soft(span(t, s.dur - b, b - 1 / 30)) : 0, 1 - soft(cl(Math.abs(t - cut) / 0.4))); dip.style.opacity = d;
-  const o = LEAVES.includes(id) ? 1 - soft(span(t, s.dur - 0.45, 0.45 - 1 / 30)) : 1; small.canvas.style.opacity = o; ui.style.opacity = o;
+  const o = LEAVES.includes(id) ? 1 - soft(span(t, s.dur - 0.45, 0.45 - 1 / 30)) : id === "card" ? soft(span(t, -0.03, 0.42)) : 1; // the report card comes softly onto the same ground small.canvas.style.opacity = o; ui.style.opacity = o;
   for (const k in pool) if (!used.has(k)) pool[k].style.display = "none";
   small.clearRect(0, 0, W, H); small.drawImage(R.domElement, 0, 0, W, H);
 };

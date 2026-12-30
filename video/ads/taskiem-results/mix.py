@@ -61,10 +61,14 @@ heard = lambda x: 20 * np.log10(np.sqrt((x[np.abs(x) > .012] ** 2).mean()))
 of = {k: takes[p["take"]] for k, p in T["voice"].items()}
 level = {k: heard(of[k][int(a * SR):int(b * SR)]) for k, (a, b) in cuts.items()}
 usual, last = np.median(list(level.values())), 0
+SOFT = {"ife": [(91.2, 92.2, 7.5)], "asleep": [(93.7, 94.7, 4.5)], "read2": [(27.7, 28.4, 9)]}    # seconds of the take, dB
 for s in T["scenes"]:
     for pid, (a, _) in s["v"].items():
         i, j = (int(t * SR) for t in cuts[pid])
         x, f = of[pid][i:j] * 10 ** (np.clip((usual - level[pid]) * (1 if pid.startswith("read1") or pid == "read2" else .7), -4, 5) / 20), int(.012 * SR)   # a quiet phrase is brought nearer the others
+        for a1, a2, db1 in SOFT.get(pid, ()):                              # words said under the breath: lifted by themselves, from silence to silence
+            sec = np.arange(i, j) / SR
+            x = x * 10 ** (db1 * np.interp(sec, [a1 - .15, a1, a2, a2 + .15], [0, 1, 1, 0]) / 20)
         x[:f] *= np.linspace(0, 1, f)
         x[-f:] *= np.linspace(1, 0, f)
         at0 = int((s["at"] + a - T["voice"][pid]["in"]) * SR) + i        # the words stay where the pictures expect them
