@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -399,10 +400,20 @@ func (s *Server) getChatBriefing(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handover is a shift so far (today, Lagos): what was sold and how, the
-// orders still open, the deliveries out and done, and what is low.
+// handover is a shift so far: what was sold since the last handover (since
+// the day began, Lagos, when there was none) and how, the orders still
+// open, the deliveries out and done today, and what is low.
 type handover struct {
-	Day   string            `json:"day"`
+	Day string `json:"day"`
+	// Since is the handover the sales are counted from; none before it,
+	// they are today's.
+	Since *time.Time `json:"since,omitempty"`
+	// Replaces is the person's own handover of a moment ago, which this one
+	// takes the place of: the same shift, counted again.
+	Replaces *time.Time `json:"replaces,omitempty"`
+
+	from time.Time
+
 	Sales *handoverSales    `json:"sales,omitempty"`
 	Open  *int              `json:"orders_open,omitempty"`
 	Out   *handoverDelivery `json:"deliveries,omitempty"`
@@ -421,20 +432,54 @@ type handoverDelivery struct {
 	Done int `json:"done"`
 }
 
-func (s *Server) handoverOf(ctx context.Context, p *Principal) (handover, error) {
-	today := lagosToday(time.Now())
-	out := handover{Day: today.Format("2006-01-02"), Low: []string{}}
-	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
-		if s.Stock.Ready() {
-			day, err := stock.DayTx(ctx, tx, p.TenantID, today)
-			if err != nil {
-				return err
-			}
-			out.Sales = &handoverSales{TotalKobo: day.TotalKobo, Count: day.Count, ByHow: day.ByHow, Waiting: day.Waiting}
-			if out.Sales.ByHow == nil {
-				out.Sales.ByHow = map[string]int64{}
-			}
+// handoverAgain is how long after handing over the same person handing over
+// again counts the same shift again (a wrong count put right).
+const handoverAgain = 30 * time.Minute
+
+// shiftSoldTx puts in out the shift the person would hand over at now, and
+// what was sold in it: from where the business's last handover stopped, so
+// that every sale is in one shift. Their own of a moment ago, with nobody's
+// after it, is counted again from where it began.
+func (s *Server) shiftSoldTx(ctx context.Context, tx pgx.Tx, p *Principal, now time.Time, out *handover) error {
+	today := lagosToday(now)
+	out.from = today
+	soldFrom := &today
+	var by string
+	var at, stopped time.Time
+	var began *time.Time
+	var first bool
+	err := tx.QueryRow(ctx, `SELECT actor_id, at, COALESCE((detail->>'to')::timestamptz, at), (detail->>'from')::timestamptz, COALESCE((detail->>'first')::boolean, false)
+		FROM audit_log WHERE tenant_id = $1 AND action = 'chat.handover' ORDER BY at DESC, chain_seq DESC LIMIT 1`, p.TenantID).Scan(&by, &at, &stopped, &began, &first)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return err
+	case by == p.Actor() && began != nil && now.Sub(at) < handoverAgain:
+		out.from, out.Replaces = *began, &stopped
+		if first {
+			soldFrom = began
+		} else {
+			out.Since, soldFrom = began, nil
 		}
+	default:
+		out.from, out.Since, soldFrom = stopped, &stopped, nil
+	}
+	if !s.Stock.Ready() {
+		return nil
+	}
+	x, err := stock.ShiftTx(ctx, tx, p.TenantID, out.from, now, soldFrom)
+	if err != nil {
+		return err
+	}
+	out.Sales = &handoverSales{TotalKobo: x.TotalKobo, Count: x.Count, ByHow: x.ByHow, Waiting: x.Waiting}
+	return nil
+}
+
+// handoverOf is what a handover tells beside the shift's sales
+// (shiftSoldTx): the orders open, the deliveries and what is low.
+func (s *Server) handoverOf(ctx context.Context, p *Principal, now time.Time) (handover, error) {
+	out := handover{Day: lagosToday(now).Format("2006-01-02"), Low: []string{}}
+	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		if p.Can(PermOrders) {
 			list, err := links.ListOrdersTx(ctx, tx, true, 200)
 			if err != nil {
@@ -487,7 +532,11 @@ func (s *Server) handoverOf(ctx context.Context, p *Principal) (handover, error)
 
 // getChatHandover is GET /v1/chat-handover: the shift so far.
 func (s *Server) getChatHandover(w http.ResponseWriter, r *http.Request) {
-	out, err := s.handoverOf(r.Context(), principalFrom(r.Context()))
+	p, now := principalFrom(r.Context()), time.Now()
+	out, err := s.handoverOf(r.Context(), p, now)
+	if err == nil {
+		err = s.tx(r, func(tx pgx.Tx) error { return s.shiftSoldTx(r.Context(), tx, p, now, &out) })
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -495,12 +544,32 @@ func (s *Server) getChatHandover(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// handoverTime is when a handover was, in Lagos: the time, with the day when
+// it was not today.
+func handoverTime(at, now time.Time) string {
+	at = at.In(storefront.Lagos)
+	switch day := lagosToday(at); {
+	case day.Equal(lagosToday(now)):
+		return at.Format("15:04")
+	case day.Equal(lagosToday(now).AddDate(0, 0, -1)):
+		return "yesterday " + at.Format("15:04")
+	}
+	return at.Format("Mon 2 Jan 15:04")
+}
+
 // handoverWords is a handover told: the sales and how paid, the cash
 // counted against the cash sold, what is open and low, and the note.
-func handoverWords(who string, h handover, cash *int64, note string) string {
+func handoverWords(who string, h handover, cash *int64, note string, now time.Time) string {
 	lines := []string{fmt.Sprintf("%s handed the shift over.", whatsapp.SafeText(who))}
+	if h.Replaces != nil {
+		lines[0] = fmt.Sprintf("%s counted again. This replaces the handover of %s.", whatsapp.SafeText(who), handoverTime(*h.Replaces, now))
+	}
 	if h.Sales != nil {
-		lines = append(lines, "Sold "+naira(h.Sales.TotalKobo)+" in "+plural(h.Sales.Count, "sale"))
+		since := " today"
+		if h.Since != nil {
+			since = " since the last handover, " + handoverTime(*h.Since, now)
+		}
+		lines = append(lines, "Sold "+naira(h.Sales.TotalKobo)+" in "+plural(h.Sales.Count, "sale")+since)
 		var hows []string
 		for _, how := range []string{"cash", "transfer", "pos", "credit"} {
 			if v := h.Sales.ByHow[how]; v > 0 {
@@ -521,6 +590,9 @@ func handoverWords(who string, h handover, cash *int64, note string) string {
 			default:
 				lines = append(lines, fmt.Sprintf("Cash counted: %s, %s over the %s sold", naira(*cash), naira(*cash-want), naira(want)))
 			}
+		} else if h.Sales.ByHow["cash"] > 0 {
+			// The next shift counts from here: nobody will count this cash.
+			lines = append(lines, "The cash was not counted")
 		}
 	}
 	if h.Open != nil && *h.Open > 0 {
@@ -590,13 +662,23 @@ func (s *Server) postChatHandover(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, fmt.Errorf("%w: the shift was handed over a moment ago", errConflict))
 		return
 	}
-	h, err := s.handoverOf(r.Context(), p)
+	h, err := s.handoverOf(r.Context(), p, time.Now())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	who := "Someone"
+	var now time.Time
 	if err := s.tx(r, func(tx pgx.Tx) error {
+		// One at a time: two pressing at once hand over two shifts, not the
+		// same one twice.
+		if _, err := tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('handover:' || $1::text, 0))`, p.TenantID); err != nil {
+			return err
+		}
+		now = time.Now().UTC().Truncate(time.Microsecond) // as the database keeps it: the next shift starts here
+		if err := s.shiftSoldTx(r.Context(), tx, p, now, &h); err != nil {
+			return err
+		}
 		var name, email string
 		if err := tx.QueryRow(r.Context(), `SELECT name, email FROM users WHERE id = $1`, p.UserID).Scan(&name, &email); err != nil {
 			return err
@@ -612,12 +694,19 @@ func (s *Server) postChatHandover(w http.ResponseWriter, r *http.Request) {
 		if _, err := clockOutTx(r.Context(), tx, p.TenantID, p.UserID, "handover", s.staffNow()); err != nil {
 			return err
 		}
-		return auditTx(r, tx, "chat.handover", h.Day, map[string]any{"cash_counted_kobo": in.Cash, "sales_kobo": sold, "cash_kobo": cash})
+		detail := map[string]any{"cash_counted_kobo": in.Cash, "sales_kobo": sold, "cash_kobo": cash, "from": h.from, "to": now}
+		if h.Since == nil {
+			detail["first"] = true
+		}
+		if h.Replaces != nil {
+			detail["replaces"] = *h.Replaces
+		}
+		return auditTx(r, tx, "chat.handover", h.Day, detail)
 	}); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	words := handoverWords(who, h, in.Cash, in.Note)
+	words := handoverWords(who, h, in.Cash, in.Note, now)
 	title, body, _ := strings.Cut(words, "\n")
 	s.background(withoutUser(r.Context(), p.UserID), "handover", func(ctx context.Context) {
 		s.tellHolders(ctx, p.TenantID, []string{PermStorefrontManage + "|" + PermInvoiceManage}, "handover:"+uuid.NewString(), "/chat?with=taskiem",

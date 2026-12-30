@@ -13,6 +13,8 @@ import {
   SHOW_BRIEFING,
   type Briefing,
   type Handover,
+  handoverTime,
+  soldSince,
   type PaidHow,
   type SalesChart,
 } from "../lib/staff";
@@ -399,7 +401,7 @@ export function HandoverSheet({
         <div className="tk-sheet-list tk-form-body">
           {h.sales && (
             <div className="tk-bill-hero" data-testid="handover-hero">
-              <span className="tk-kicker">Sold today</span>
+              <span className="tk-kicker">{soldSince(h)}</span>
               <b>{formatPrice(h.sales.total_kobo)}</b>
               <span className="tk-row-sub">
                 {h.sales.count === 1 ? "1 sale" : `${h.sales.count} sales`}
@@ -410,6 +412,12 @@ export function HandoverSheet({
             </div>
           )}
           <ul className="tk-lines">
+            {h.replaces && (
+              <li>
+                <span>Replaces your handover of</span>
+                <b>{handoverTime(h.replaces)}</b>
+              </li>
+            )}
             {Object.entries(h.sales?.by_how ?? {})
               .filter(([, v]) => v > 0)
               .map(([how, v]) => (

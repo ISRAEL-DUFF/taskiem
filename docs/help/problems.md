@@ -674,16 +674,15 @@ On 30 December 2026 the web and chat steps on the 26 Settings pages were tried i
 
 ## Found while writing the Team pages
 
-On 30 December 2026 the web and chat steps on the 12 Team pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. 43 faults were fixed the same day and are not here: among them people added by email who could never sign in, forgotten shifts nobody could correct, a new role that took the place of an old one, tasks said by name that marked an order delivered, and a school that could not pay for its plan. **Tried** says which of the rest were seen.
+On 30 December 2026 the web and chat steps on the 12 Team pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. 45 faults were fixed the same day and are not here: among them people added by email who could never sign in, forgotten shifts nobody could correct, a new role that took the place of an old one, tasks said by name that marked an order delivered, and a school that could not pay for its plan. **Tried** says which of the rest were seen.
 
 ### Money, hours or private records are at risk
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| The cash counted is set against the whole business's cash sales since midnight, not the shift's. On a day with two handovers the second shift manager is told to be "₦X short" to every owner and on their staff page, if the morning cash has left the shop. Change in the drawer, cash taken out, and cash paid for invoices and orders are not in the figure either, and nothing on the form says so. After midnight a night shift shows only the sales since midnight **The user must decide:** count from the last handover, or from when the person clocked in | `api/chat_briefing.go:426` handoverOf; `engine/stock/sales.go:599` DayTx | Yes for the second handover; the rest read only |
+| Change in the drawer, cash taken out during the shift, and cash paid for invoices and orders are not in the figure the cash counted is set against, and nothing on the form says so. (Counting from the last handover, not from midnight, was settled and fixed on 30 December 2026) | `api/chat_briefing.go` shiftSoldTx; `engine/stock/sales.go` ShiftTx | Read only |
 | Removing somebody closes their page for good: their hours, usual pay and note can no longer be read by anybody, just when the last wages are worked out. The question before **Remove** now warns of it, but the page should stay readable for a while | `api/staff.go` (removeStaff); `api/staff_figures.go` (member check); `web/src/pages/Staff.tsx` | Yes |
 | If yesterday's repeating task is still open, today's is added beside it, so a daily task nobody ticks piles up as many late ones | `api/staff_tasks.go:985` | Read only |
-| A handover cannot be corrected or taken back. A wrong count stays on the person's staff page and is added to the right one | `api/staff_figures.go:288` | Yes |
 | After joining a second business the chat moves to it, so the next "in" clocks the person in there and not where they work today. The answer names the business, but nothing warns them | `api/chat_invites.go`; `api/staff_clock.go` | Yes |
 | Adding a number that is already waiting sends the WhatsApp message again at once, however often: the 5 minutes hold only on **Send again** | `api/staff.go` (inviteStaff, staffInviteTx) | Yes |
 | A number that is not a mobile (01 333 4444) is taken and shown as "Invitation sent", though nothing can arrive | `engine/whatsapp/mask.go:27`; `api/staff.go` | Yes |

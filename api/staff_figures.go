@@ -189,8 +189,11 @@ func staffFiguresTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, peri
 	}
 
 	// Handovers, and the orders they worked, from what they did.
-	rows, err = tx.Query(ctx, `SELECT at, (detail->>'cash_counted_kobo')::bigint, (detail->>'cash_kobo')::bigint FROM audit_log
-		WHERE tenant_id = $1 AND actor_id = $2 AND action = 'chat.handover' AND at >= $3 AND at < $4 ORDER BY at`, tenant, user.String(), from, end)
+	// One counted again a moment later is kept as the last count only.
+	rows, err = tx.Query(ctx, `SELECT a.at, (a.detail->>'cash_counted_kobo')::bigint, (a.detail->>'cash_kobo')::bigint FROM audit_log a
+		WHERE a.tenant_id = $1 AND a.actor_id = $2 AND a.action = 'chat.handover' AND a.at >= $3 AND a.at < $4
+		  AND NOT EXISTS (SELECT 1 FROM audit_log b WHERE b.tenant_id = a.tenant_id AND b.action = 'chat.handover' AND b.at >= a.at
+		                  AND (b.detail->>'replaces')::timestamptz = (a.detail->>'to')::timestamptz) ORDER BY a.at`, tenant, user.String(), from, end)
 	if err != nil {
 		return f, err
 	}

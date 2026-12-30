@@ -513,6 +513,25 @@ class _PaidSheetState extends State<_PaidSheet> with TkSending {
 
 const _howWords = {'cash': 'Cash', 'transfer': 'Transfer', 'pos': 'POS', 'credit': 'On credit'};
 
+/// lib/staff.ts handoverTime: when a handover was, in Lagos: "14:05",
+/// "yesterday 20:00", "Mon 28 Dec 20:00".
+String handoverTime(String at, [DateTime? now]) {
+  final d = DateTime.tryParse(at)?.toUtc().add(const Duration(hours: 1));
+  if (d == null) return '';
+  final n = (now ?? DateTime.now()).toUtc().add(const Duration(hours: 1));
+  final clock = '${'${d.hour}'.padLeft(2, '0')}:${'${d.minute}'.padLeft(2, '0')}';
+  final days = DateTime.utc(n.year, n.month, n.day).difference(DateTime.utc(d.year, d.month, d.day)).inDays;
+  if (days == 0) return clock;
+  if (days == 1) return 'yesterday $clock';
+  const week = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return '${week[d.weekday - 1]} ${d.day} ${months[d.month - 1]} $clock';
+}
+
+/// lib/staff.ts soldSince: today's sales, or those since the last handover.
+String soldSince(Map<String, dynamic>? h, [DateTime? now]) =>
+    h?['since'] is String ? 'Sold since the last handover, ${handoverTime(h!['since'] as String, now)}' : 'Sold today';
+
 /// Opens Handover.
 Future<void> showHandoverSheet(BuildContext context, {required Auth auth, VoidCallback? onSent}) =>
     tkPush<void>(context, HandoverSheet(auth: auth, onSent: onSent));
@@ -627,7 +646,7 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
           hero: sales == null
               ? null
               : TkMoneyTop(
-                  label: 'Sold today',
+                  label: soldSince(h),
                   kobo: _int(sales['total_kobo']) ?? 0,
                   sub: _int(sales['count']) == 1 ? '1 sale' : '${_int(sales['count']) ?? 0} sales',
                   subLate: (_int(sales['waiting']) ?? 0) > 0 ? '${_int(sales['waiting'])} waiting for their money' : '',
@@ -639,10 +658,11 @@ class _HandoverSheetState extends State<_HandoverSheetOpen> with CloseSoon {
           children: h == null
               ? [if (_loadError != null) TkErrorBox(_loadError!) else const TkLoading(rows: 3, label: 'Adding up the shift…')]
               : [
-                  if (h['orders_open'] != null || deliveries != null || low.isNotEmpty)
+                  if (h['replaces'] is String || h['orders_open'] != null || deliveries != null || low.isNotEmpty)
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (h['replaces'] is String) fact('Replaces your handover of', handoverTime(h['replaces'] as String)),
                         if (h['orders_open'] != null) fact('Orders still open', '${h['orders_open']}'),
                         if (deliveries != null) fact('Deliveries on the way · done', '${deliveries['out']} · ${deliveries['done']}'),
                         if (low.isNotEmpty) fact('Low', low.join(', ')),

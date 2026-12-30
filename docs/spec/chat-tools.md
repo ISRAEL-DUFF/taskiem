@@ -386,15 +386,22 @@ On WhatsApp a cashier sells as before ("sold 2 bags of rice 156,000 cash"),
 works the orders ("orders", "order ADA-1234 ready") and their buttons, and is
 told of new orders.
 
-**Handover** (a shift manager's): the shift so far (`GET /v1/chat-handover`,
-today in Lagos): sold and how it was paid, the orders still open, deliveries
+**Handover** (a shift manager's): the shift so far (`GET /v1/chat-handover`):
+sold and how it was paid since the business's last handover, whoever's it was
+(settled with the founder on 30 December 2026; today's, in Lagos, before the
+first one), by when each sale was recorded, so that every sale is in exactly
+one shift; the orders still open, deliveries
 on the way and done, what is low; the cash counted against the cash sold
 ("₦6,000 short"), and a note (300 characters at most). Handing over (`POST
 /v1/chat-handover`, `invoice.manage` or `storefront.manage`, chat tools on,
 three in ten minutes at most) tells those who run the business, not the one
 handing over, in the bell and on their chat ("Sam handed the shift over. Sold
 ₦234,000 in 3 sales…", at most five low items then "and N more"), with a
-diary line for the manager. The open orders count the storefront's too.
+diary line for the manager. The open orders count the storefront's too. The
+same person handing over again within 30 minutes, with nobody else's in
+between, counts the same shift again: it replaces the first, for the team and
+in their figures. Cash sales with no count are said ("The cash was not
+counted"), since the next shift starts after them.
 
 **A rider** works the shift on WhatsApp or Telegram as before (Accept, Can't,
 Picked up, Arrived, Delivered, Cash, the proof photo and location, the drop's

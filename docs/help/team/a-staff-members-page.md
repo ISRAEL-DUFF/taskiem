@@ -36,7 +36,7 @@ The pay on this page is a note for you. Taskiem pays nobody because of it.
 - **Late**: they clocked in more than 15 minutes after their usual start.
 - **Did not come** (web) or **missed** (phone): a day in their usual hours with no clock-in, once 3 hours have passed.
 - **Orders worked** (web): how many orders they did something on.
-- **Handovers** (web) or **Till** (phone): the cash they counted when they handed over a shift, against the cash sold. **short** means less, **over** means more.
+- **Handovers** (web) or **Till** (phone): the cash they counted when they handed over a shift, against the cash sold in that shift. **short** means less, **over** means more.
 - **Where we pay them**: the bank account linked to them, for payments outside payroll.
 - **Payrolla**: the service that pays salaries.
 

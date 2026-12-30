@@ -56025,7 +56025,7 @@ paths:
       tags:
       - Account
       summary: The shift so far, for its handover
-      description: Today (Lagos) so far, for a shift manager's handover in chat; what was sold and how it was paid, the orders still open and the deliveries out and done (for those who work the orders), and the items that are low.
+      description: What was sold since the business's last handover, whoever's it was, and how it was paid (today's, Lagos, when there was none before), for a shift manager's handover in chat; with the orders still open and the deliveries out and done (for those who work the orders), and the items that are low.
       x-taskiem-permission: table.read
       security:
       - sessionCookie: []
@@ -56045,7 +56045,7 @@ paths:
       tags:
       - Account
       summary: Hand the shift over
-      description: The shift so far, with the cash counted against the cash sold and a note (300 characters at most), told to those who run the business but not the one handing over (in the app's bell and on their chat), and a diary line for the person. Needs invoice.manage or storefront.manage (a shift manager or those who run the business) and chat tools on; three handovers in ten minutes at most.
+      description: The shift so far, with the cash counted against the cash sold since the last handover and a note (300 characters at most), told to those who run the business but not the one handing over (in the app's bell and on their chat), and a diary line for the person. Needs invoice.manage or storefront.manage (a shift manager or those who run the business) and chat tools on; three handovers in ten minutes at most. Handing over again within 30 minutes, with nobody else's in between, replaces the first; the same shift is counted again.
       x-taskiem-permission: table.read
       security:
       - sessionCookie: []
@@ -63450,6 +63450,14 @@ components:
         day:
           type: string
           format: date
+        since:
+          type: string
+          format: date-time
+          description: The last handover, which the sales are counted from; left out when there was none, and the sales are today's.
+        replaces:
+          type: string
+          format: date-time
+          description: The person's own handover of a moment ago, which this one takes the place of.
         sales:
           type: object
           properties:

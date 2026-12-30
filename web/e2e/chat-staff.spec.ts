@@ -78,7 +78,7 @@ async function answer(page: Page) {
   await page.route("**/v1/stock/sales", (r) => remember(r, { sale: { id: "x", reference: "S-1" } }, 201));
   await page.route("**/v1/chat-handover", (r) =>
     r.request().method() === "GET"
-      ? r.fulfill(json({ day: day(0), sales: { total_kobo: 23_400_000, count: 3, by_how: { cash: 15_600_000, pos: 7_800_000 }, waiting: 0 }, orders_open: 2, deliveries: { out: 1, done: 3 }, low: ["Garri, Ijebu"] }))
+      ? r.fulfill(json({ day: day(0), since: new Date(Date.now() - 3 * 86_400_000).toISOString(), sales: { total_kobo: 23_400_000, count: 3, by_how: { cash: 15_600_000, pos: 7_800_000 }, waiting: 0 }, orders_open: 2, deliveries: { out: 1, done: 3 }, low: ["Garri, Ijebu"] }))
       : remember(r, { handover: {}, words: "" }),
   );
   const brief = { ready: true, day: day(0), key: `briefing:${day(0)}`, put_off: false, part: "morning", now: "08:05",
@@ -140,6 +140,7 @@ test("a shift manager hands the shift over, the cash counted against the cash so
   await member.getByRole("region", { name: "Tools" }).getByRole("button", { name: /^Handover/ }).click();
   const sheet = member.getByTestId("handover-sheet");
   await expect(sheet.getByTestId("handover-hero")).toContainText("₦234,000");
+  await expect(sheet.getByTestId("handover-hero")).toContainText("Sold since the last handover");
   await expect(sheet).toContainText("Orders still open");
   await expect(sheet).toContainText("Garri, Ijebu");
   await sheet.getByLabel("Cash counted (₦)").fill("150,000");

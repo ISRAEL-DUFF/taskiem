@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksBriefing, saleOf } from "./staff";
+import { asksBriefing, handoverTime, saleOf, soldSince } from "./staff";
 import type { StockItem } from "./stock";
 
 describe("staff", () => {
@@ -47,5 +47,19 @@ describe("asksBriefing", () => {
       expect(asksBriefing(w)).toBe(true);
     for (const w of ["what is in the briefing", "briefings", "how did we do"])
       expect(asksBriefing(w)).toBe(false);
+  });
+});
+
+describe("a handover", () => {
+  const now = new Date("2026-11-12T14:00:00Z");
+  it("says when it was, in Lagos", () => {
+    expect(handoverTime("2026-11-12T13:05:00Z", now)).toBe("14:05");
+    expect(handoverTime("2026-11-11T23:30:00Z", now)).toBe("00:30");
+    expect(handoverTime("2026-11-11T19:30:00Z", now)).toBe("yesterday 20:30");
+    expect(handoverTime("2026-11-09T19:30:00Z", now)).toBe("Mon 9 Nov 20:30");
+  });
+  it("counts from the last one, or today before the first", () => {
+    expect(soldSince({ day: "2026-11-12", low: [] }, now)).toBe("Sold today");
+    expect(soldSince({ day: "2026-11-12", low: [], since: "2026-11-12T13:05:00Z" }, now)).toBe("Sold since the last handover, 14:05");
   });
 });

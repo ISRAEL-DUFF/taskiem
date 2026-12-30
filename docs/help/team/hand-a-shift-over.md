@@ -16,7 +16,7 @@ verified: 96f1c2666
 
 ## What it is
 
-When a shift ends, you count the cash and hand the shop over. Taskiem shows what was sold today and how it was paid. You type the cash you counted and a short note. Taskiem sends it all to those who run the business.
+When a shift ends, you count the cash and hand the shop over. Taskiem shows what was sold since the last handover and how it was paid. You type the cash you counted and a short note. Taskiem sends it all to those who run the business.
 
 They see at once if the cash is right, short or over.
 
@@ -28,7 +28,9 @@ They see at once if the cash is right, short or over.
 
 ## Words you will see
 
-- **Sold today**: all sales recorded in Taskiem today, by everybody, from midnight. It is not only your own sales.
+- **Sold since the last handover**: all sales recorded in Taskiem after the last person handed over, by everybody. It is not only your own sales. The time of that handover is beside it.
+- **Sold today**: shown in its place when nobody has handed over in your business before. It counts from midnight.
+- **Replaces your handover of**: you handed over a short time ago, and this one takes its place.
 - **waiting for their money**: transfer and POS sales whose money Taskiem has not seen yet.
 - **Cash counted**: the cash you have in hand after counting.
 - **As sold**: the cash counted is the same as the cash sales.
@@ -58,12 +60,12 @@ The business must use the **Stock** part, and **Chat tools** must be on in Setti
 
 Before you start, record every sale that is not yet in Taskiem. Then count the cash.
 
-This sends a message to the people who run the business, and it clocks you out. It cannot be taken back.
+This sends a message to the people who run the business, and it clocks you out. It cannot be taken back, but you can count again.
 
 **On the web**
 
 1. Open **Chat**, then **Taskiem**. Press the four small squares, then **Handover**. If you are not a shift manager, type `menu`, then press **Sales** and **Hand over a shift**.
-2. Read **Sold today** and the cash, POS and transfer under it.
+2. Read **Sold since the last handover** and the cash, POS and transfer under it.
 3. Under **Cash counted (₦)**, type the cash you counted. Under the box you see "As sold", or how much is short or over.
 4. If you like, write under **A note for the next shift (optional)**.
 5. Press **Hand over**.
@@ -71,7 +73,7 @@ This sends a message to the people who run the business, and it clocks you out. 
 **On the phone**
 
 1. Tap **Chats**, then **Taskiem**. Tap the four small squares, then **Handover**. If you are not a shift manager, type `menu`, then tap **Sales** and **Hand over a shift**.
-2. Read **Sold today** at the top.
+2. Read **Sold since the last handover** at the top.
 3. Under **Cash counted**, type the cash you counted. Under the box you see "As sold", or how much is short or over.
 4. If you like, write under **A note for the next shift (optional)**.
 5. Tap **Hand over**.
@@ -89,8 +91,33 @@ On the web, a shift manager can also type `/handover` in the Taskiem chat and pr
 - The owner, the admins, the shift managers and the operators are told. You do not get the message yourself.
 - Your Taskiem chat keeps a line, such as "Handed the shift over: ₦118,500 sold".
 - The cash counted is kept on your staff page, as short or over.
+- The next shift starts from this moment. The next person answers only for what is sold after it.
 
-**To undo it:** you cannot. If you typed a wrong figure, hand over again with the right one, and say so in the note. Both stay on your staff page. If you are still working, clock in again.
+**To undo it:** you cannot take it back, but you can put a wrong count right. See the next part. If you are still working, clock in again.
+
+### Put a wrong count right
+
+Do this within 30 minutes, before anybody else hands over.
+
+**On the web**
+
+1. Open the form again. It says **Replaces your handover of** and the time.
+2. Type the right figure under **Cash counted (₦)**, and press **Hand over**.
+
+**On the phone**
+
+1. Open the form again. It says **Replaces your handover of** and the time.
+2. Type the right figure under **Cash counted**, and tap **Hand over**.
+
+**In chat**
+
+You cannot do it by message. Write `hand over my shift` and open the link.
+
+**What happens next:** the same shift is counted again, with anything sold since. The people who run the business get a new message: "Sam counted again. This replaces the handover of 18:02." Only the last count stays on your staff page.
+
+**To undo it:** count again in the same way.
+
+After 30 minutes, or once another person has handed over, the form starts a new shift. Tell the owner the right figure yourself.
 
 ### Hand over without counting the cash
 
@@ -108,15 +135,15 @@ On the web, a shift manager can also type `/handover` in the Taskiem chat and pr
 
 You cannot do it by message. Write `hand over my shift` and open the link.
 
-**What happens next:** the message goes out without a line about the cash counted. Do not type 0 for this: 0 says you counted and there was no cash.
+**What happens next:** the message says "The cash was not counted". The next shift still starts from this moment, so nobody will be asked about this cash later. Do not type 0 for this: 0 says you counted and there was no cash.
 
-**To undo it:** you cannot. Hand over again with the cash counted.
+**To undo it:** open the form again within 30 minutes and type the cash you counted.
 
 ## Every setting
 
 ### Cash counted
 
-- **What it does:** says how much cash you have in hand. Taskiem compares it with the day's cash sales.
+- **What it does:** says how much cash you have in hand. Taskiem compares it with the cash sales since the last handover.
 - **Choices:** empty, 0 or any amount in naira, such as 45,000.
 - **Starts as:** empty.
 - **When you change it:** the words under the box change as you type. Nothing is sent until you press **Hand over**.
@@ -139,7 +166,7 @@ You cannot do it by message. Write `hand over my shift` and open the link.
 One message, to every owner, admin, shift manager and operator except the person handing over:
 
 > Sam handed the shift over.
-> Sold ₦118,500 in 7 sales
+> Sold ₦118,500 in 7 sales since the last handover, 14:05
 > ₦38,500 cash · ₦38,800 transfer · ₦41,200 POS
 > Cash counted: ₦38,000, ₦500 short of the ₦38,500 sold
 > 1 orders still open
@@ -175,7 +202,7 @@ It cannot be turned off.
 
 ### The cash looks short or over
 
-The cash counted is set against the cash sales of the whole day, for the whole business. For example, cash sales today are ₦38,500:
+The cash counted is set against the cash sales since the last handover, for the whole business. For example, cash sales since then are ₦38,500:
 
 | You count | The message says |
 | --- | --- |
@@ -186,9 +213,11 @@ The cash counted is set against the cash sales of the whole day, for the whole b
 These can make the cash look short or over when nobody did wrong:
 
 - **Money you started with**, such as change in the drawer, is not counted as sold.
-- **Cash taken out** during the day, for diesel or for the bank, is not taken away from the figure.
-- **A second handover the same day** is still set against the whole day. If the morning cash has left the shop, the evening count looks short.
-- **A shift that passes midnight** shows only the sales since midnight.
+- **Cash taken out** during the shift, for diesel or for the bank, is not taken away from the figure.
+- **Cash left from the shift before you.** Count only what came in after the last handover.
+- **A long time since the last handover.** Every sale since then is counted, even if it was days ago. If the cash went to the bank in between, the count looks short.
+- **A sale recorded late** counts in the shift when somebody records it, even if it was sold before.
+- **An old sale undone** after its shift was handed over. The customer's cash came out of the drawer now.
 - **Cash paid for an invoice, or for an order on your page or the Desk**, is not in this figure. Only sales recorded as a sale are.
 - **A sale nobody recorded**, or one recorded with the wrong way of paying.
 
@@ -213,7 +242,11 @@ If a sale is missing, record it first, then hand over. If a sale was recorded tw
 
 **Cash short by ₦500. Dem go remove am from my pay?** Taskiem does not take it from your pay. The owner sees that it is short, and may ask you.
 
-**Two shift managers work the same day. Will the second one look short?** Yes, if the first one took the cash away. The figure is for the whole day. Write in the note how much was taken.
+**Two shift managers work the same day. Will the second one look short?** No. The second one answers only for what was sold after the first one handed over. If the first one left cash in the drawer, do not count it as yours.
+
+**Does a night shift lose its sales at midnight?** No. It counts from the last handover, even past midnight.
+
+**The first shift manager forgot to hand over. What happens?** Their sales are added to yours. Say so in the note.
 
 **Where can I see old handovers?** Open the staff member's page. **Handovers** on the web, or **Till** on the phone, shows how much was short or over in the period. The notes are not there. They are only in the messages.
 

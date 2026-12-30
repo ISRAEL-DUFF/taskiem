@@ -643,6 +643,54 @@ func DayTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, day time.Time) (Day
 	return d, nil
 }
 
+// Shift is what was sold between two moments, added up.
+type Shift struct {
+	TotalKobo int64
+	Count     int
+	ByHow     map[string]int64
+	Waiting   int
+}
+
+// ShiftTx adds up the sales recorded from from up to to, those undone left
+// out. It goes by when a sale was recorded, which its id (a UUIDv7) keeps,
+// not by the day it is dated: a sale put in late, for an earlier hour or
+// day, is then in exactly one shift. With soldFrom, only sales dated from
+// then on.
+func ShiftTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, from, to time.Time, soldFrom *time.Time) (Shift, error) {
+	x := Shift{ByHow: map[string]int64{Cash: 0, Transfer: 0, POS: 0}}
+	rows, err := tx.Query(ctx, `SELECT paid_how, sum(amount_kobo)::bigint, count(*), count(*) FILTER (WHERE status = 'waiting') FROM stock_sales
+		WHERE tenant_id = $1 AND id >= $2 AND id < $3 AND undone_at IS NULL AND ($4::timestamptz IS NULL OR sold_at >= $4) GROUP BY paid_how`,
+		tenant, firstIDAt(from), firstIDAt(to), soldFrom)
+	if err != nil {
+		return x, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var how string
+		var kobo int64
+		var n, waiting int
+		if err := rows.Scan(&how, &kobo, &n, &waiting); err != nil {
+			return x, err
+		}
+		x.ByHow[how] = kobo
+		x.TotalKobo += kobo
+		x.Count += n
+		x.Waiting += waiting
+	}
+	return x, rows.Err()
+}
+
+// firstIDAt is the lowest UUIDv7 of a moment, to the millisecond.
+func firstIDAt(at time.Time) uuid.UUID {
+	var id uuid.UUID
+	ms := uint64(at.UnixMilli())
+	for i := range 6 {
+		id[i] = byte(ms >> (8 * (5 - i)))
+	}
+	id[6], id[8] = 0x70, 0x80
+	return id
+}
+
 func sortTop(t []TopItem) {
 	for i := 1; i < len(t); i++ {
 		for j := i; j > 0 && (t[j].TotalKobo > t[j-1].TotalKobo || t[j].TotalKobo == t[j-1].TotalKobo && t[j].Quantity > t[j-1].Quantity); j-- {

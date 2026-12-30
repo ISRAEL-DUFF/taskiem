@@ -18,7 +18,7 @@ verified: 498722b4b
 
 The **Sell** tool is for customers who stand in front of you. You press what they are buying, say how they paid, and the sale is written down. Your stock goes down by itself.
 
-At the end of a shift, you can hand over to the next person. Taskiem adds up the day, you type the cash you counted, and the people who run the business are told.
+At the end of a shift, you can hand over to the next person. Taskiem adds up what was sold since the last handover, you type the cash you counted, and the people who run the business are told.
 
 ## When to use it
 
@@ -174,15 +174,15 @@ An owner, an admin or a shift manager can do this. The other people who run the 
 **On the web**
 
 1. In your chat with Taskiem, type `/` and choose **Hand the shift over**. If it is not there, type `menu`, press **Sales**, then **Hand over a shift**.
-2. Read the day: what was sold, how it was paid, orders still open, deliveries, and what is low.
-3. Count the cash from today's sales and type it in **Cash counted (₦)**. Take out the change you started the day with first. You see **As sold**, or how much is short or over.
+2. Read the shift: what was sold since the last handover, how it was paid, orders still open, deliveries, and what is low.
+3. Count the cash from sales since the last handover and type it in **Cash counted (₦)**. Take out the change you started with first. You see **As sold**, or how much is short or over.
 4. If you want, type **A note for the next shift**, such as `Gas is finishing`.
 5. Press **Hand over**.
 
 **On the phone**
 
 1. In your chat with Taskiem, open the tools and tap **Handover**. If it is not there, type `menu`, tap **Sales**, then **Hand over a shift**.
-2. Read the day.
+2. Read the shift.
 3. Type the cash you counted in **Cash counted**.
 4. Add a note if you want, then tap **Hand over**.
 
@@ -192,7 +192,7 @@ There are no words that do it. Type `/handover` or `menu` to open the form.
 
 **What happens next:** owners, admins and shift managers get "Sam handed the shift over." with the totals, the cash counted, the open orders, what is low and your note. You do not get it yourself. If you had clocked in, you are clocked out. Your stock and your money do not change.
 
-**To undo it:** it cannot be taken back. If the count was wrong, hand over again with the right number, or tell them.
+**To undo it:** it cannot be taken back. If the count was wrong, hand over again within 30 minutes with the right number. It takes the place of the first one.
 
 ### See how much you sold
 
@@ -226,7 +226,7 @@ Type `how did we do today`, or `how did we do this week`.
 
 ### Cash counted
 
-- **What it does:** compares the cash you counted with today's cash sales.
+- **What it does:** compares the cash you counted with the cash sales since the last handover.
 - **Choices:** an amount in naira, or empty.
 - **Starts as:** empty.
 - **When you change it:** you see if it is short or over before you send it.
@@ -265,7 +265,7 @@ Type `how did we do today`, or `how did we do this week`.
 
 - It does not take the customer's money or work your card machine.
 - It has no place for a special price, a discount or a note on a sale. The Stock page's form does.
-- It does not show each person's own sales in the handover. The totals are for the whole business today.
+- It does not show each person's own sales in the handover. The totals are for the whole business, since the last handover.
 - It does not put cash into the bank or into your records when you hand over.
 - It does not send a receipt by itself.
 

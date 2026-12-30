@@ -65,6 +65,10 @@ export const asksBriefing = (words: string) =>
 /** The shift so far (GET /v1/chat-handover). */
 export interface Handover {
   day: string;
+  /** The last handover, which the sales are counted from; none, they are today's. */
+  since?: string;
+  /** Your own handover of a moment ago, which this one takes the place of. */
+  replaces?: string;
   sales?: { total_kobo: number; count: number; by_how: Record<string, number>; waiting: number };
   orders_open?: number;
   deliveries?: { out: number; done: number };
@@ -90,6 +94,20 @@ export function firstName(name: string | undefined, email: string | undefined): 
   const n = (name ?? "").trim().split(/\s+/)[0];
   return n || (email ?? "").split("@")[0] || "";
 }
+
+/** When a handover was, in Lagos: "14:05", "yesterday 20:00", "Mon 28 Dec 20:00". */
+export function handoverTime(at: string, now = new Date()): string {
+  const timeZone = "Africa/Lagos";
+  const d = new Date(at);
+  const day = (x: Date) => x.toLocaleDateString("en-CA", { timeZone });
+  const clock = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone });
+  if (day(d) === day(now)) return clock;
+  if (day(d) === day(new Date(now.getTime() - 86_400_000))) return `yesterday ${clock}`;
+  return `${d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone }).replace(",", "")} ${clock}`;
+}
+
+/** What the handover's total is: today's, or since the last handover. */
+export const soldSince = (h: Handover, now = new Date()) => (h.since ? `Sold since the last handover, ${handoverTime(h.since, now)}` : "Sold today");
 
 /** The cash counted against the cash sold, in words. */
 export function cashWords(counted: number, sold: number, naira: (k: number) => string): string {

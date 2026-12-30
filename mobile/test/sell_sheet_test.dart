@@ -54,6 +54,8 @@ void main() {
             }),
             '/v1/chat-handover' => ok({
               'day': '2026-11-12',
+              'since': '2026-11-11T19:30:00Z',
+              'replaces': '2026-11-12T13:05:00Z',
               'sales': {
                 'total_kobo': 1500000,
                 'count': 4,
@@ -159,6 +161,15 @@ void main() {
     final r = await open(t, (chats) => HandoverSheet(auth: chats.auth));
     expect(find.text('₦15,000'), findsOneWidget);
     expect(find.text('4 sales'), findsOneWidget);
+    // Counted from the last handover, which this one's own does not end.
+    expect(find.textContaining('Sold since the last handover, '), findsOneWidget);
+    expect(find.text('Replaces your handover of'), findsOneWidget);
+    final now = DateTime.utc(2026, 11, 12, 14);
+    expect(handoverTime('2026-11-12T13:05:00Z', now), '14:05');
+    expect(handoverTime('2026-11-11T23:30:00Z', now), '00:30');
+    expect(handoverTime('2026-11-11T19:30:00Z', now), 'yesterday 20:30');
+    expect(handoverTime('2026-11-09T19:30:00Z', now), 'Mon 9 Nov 20:30');
+    expect(soldSince(const {}, now), 'Sold today');
     expect(find.text('Coke 50cl'), findsOneWidget);
     await t.enterText(find.byType(EditableText).first, '9,500');
     await t.pump();
