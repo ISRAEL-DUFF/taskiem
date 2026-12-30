@@ -32795,7 +32795,7 @@ paths:
         in: query
         schema:
           type: string
-        description: Only this action.
+        description: Only actions with this in them ("role", "invoice.void").
   /v1/audit/anchors:
     get:
       operationId: listAnchors
@@ -51153,6 +51153,10 @@ paths:
                             type: string
                         chat:
                           type: boolean
+                          description: Their WhatsApp or Telegram is linked.
+                        telegram:
+                          type: boolean
+                          description: It is their Telegram, not WhatsApp.
                         you:
                           type: boolean
                   invites:
@@ -51160,11 +51164,18 @@ paths:
                     items:
                       type: object
                       additionalProperties: false
-                      required: [id, phone, roles, inviter, expires_at, created_at]
+                      required: [id, channel, phone, roles, inviter, expires_at, created_at]
                       properties:
                         id:
                           type: string
                           format: uuid
+                        channel:
+                          type: string
+                          enum: [whatsapp, telegram]
+                          description: telegram is a link the inviter passes on, which Taskiem cannot send again.
+                        expired:
+                          type: boolean
+                          description: It ran out in the last two weeks with no answer.
                         name:
                           type: string
                         phone:
@@ -51344,6 +51355,52 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/StaffLate'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/staff/clock/{id}:
+    put:
+      operationId: correctStaffClock
+      tags:
+      - Account
+      summary: Correct a shift's hours
+      description: 'Puts right when a shift began and ended, for someone who forgot to say in or out. Nobody but an owner corrects their own. The person is told, and the audit log keeps what it was.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: member.manage
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Shift id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [in_at, out_at]
+              properties:
+                in_at:
+                  type: string
+                  format: date-time
+                out_at:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: The shift as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffShift'
         default:
           $ref: '#/components/responses/Error'
   /v1/staff/tasks:
@@ -65568,6 +65625,9 @@ components:
         gate_only:
           type: boolean
           description: "A gate session: the gate role's school.gate and nothing else. Every route but GET /v1/me and sign-out answers 403 with gate_only."
+        decides:
+          type: boolean
+          description: Whether approvals may wait for this person, by approval.decide or by a business role a step can name.
         sales_only:
           type: boolean
           description: "A sales person's session: the Sales person role's desk.work and nothing else. Every route but GET /v1/me, sign-out, linking their own WhatsApp or Telegram, and the order desk's (/v1/desk) answers 403 with sales_only."
@@ -70143,10 +70203,14 @@ components:
       type: object
       required:
       - user_id
+      - emailed
       properties:
         user_id:
           type: string
           format: uuid
+        emailed:
+          type: boolean
+          description: Whether an email goes to the address saying what to do next (false where this deployment sends no email).
       additionalProperties: false
     EmailRequest:
       type: object
@@ -84077,6 +84141,9 @@ components:
           description: '`user`, `api_key`, `system`, …'
         actor_id:
           type: string
+        actor_name:
+          type: string
+          description: The person's name, when they have one and are of the business.
         action:
           type: string
           description: e.g. `workflow.publish`, `member.grant`.
@@ -88393,6 +88460,9 @@ components:
           items:
             type: string
           description: Only permissions the caller holds.
+        create:
+          type: boolean
+          description: Only make a new role. A name already used answers 409 instead of replacing that role.
       additionalProperties: false
     SCIMSettings:
       type: object

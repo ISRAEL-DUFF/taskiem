@@ -13,11 +13,16 @@ export interface StaffPerson {
   roles: string[];
   /** Their WhatsApp or Telegram is linked. */
   chat: boolean;
+  /** It is their Telegram, not WhatsApp. */
+  telegram?: boolean;
   you?: boolean;
 }
 
 export interface StaffInvite {
   id: string;
+  channel?: string;
+  /** It ran out with no answer. */
+  expired?: boolean;
   name?: string;
   phone: string;
   roles: string[];
@@ -42,6 +47,8 @@ const ROLE_WORDS: Record<string, string> = {
   approver: "Approver",
   builder: "Builder",
   auditor: "Auditor",
+  sales: "Sales person",
+  gate: "Gate keeper",
 };
 
 /** A role as people say it: shift_manager is "Shift manager". */
@@ -82,7 +89,13 @@ export function personSub(p: StaffPerson): string {
 
 /** An invitation's line: the role, the number, and when it was sent. */
 export function inviteSub(x: StaffInvite): string {
-  const sent = x.sent_at ? `sent ${dateLabel(x.sent_at)}` : "not sent yet";
+  const sent = x.expired
+    ? `ran out ${dateLabel(x.expires_at)}, no answer`
+    : x.channel === "telegram"
+      ? `Telegram link made ${dateLabel(x.sent_at ?? x.created_at)}`
+      : x.sent_at
+        ? `sent ${dateLabel(x.sent_at)}`
+        : "not sent yet";
   return [x.roles.map(roleWords).join(", "), x.phone, sent].join(" · ");
 }
 
@@ -287,6 +300,13 @@ export function shiftWords(s: StaffShift): string {
   const how = s.out_how === "auto" ? " · closed by Taskiem" : s.out_how === "handover" ? " · handed over" : "";
   return `${hm(s.in_at)} to ${hm(s.out_at)} · ${lengthWords(Date.parse(s.out_at) - Date.parse(s.in_at))}${how}`;
 }
+
+/** A time as a datetime-local box holds it, and back (Lagos, always UTC+1). */
+export const toBox = (iso: string) => new Date(Date.parse(iso) + 3_600_000).toISOString().slice(0, 16);
+export const fromBox = (v: string) => new Date(`${v}:00+01:00`).toISOString();
+
+/** What to call someone in a sentence, with no name kept. */
+export const whoWords = (p: StaffPerson) => p.name || p.email || p.phone || "this person";
 
 /** The briefing's staff tile: "2 in · 1 late". */
 export function staffTile(n: { in: unknown[]; late: unknown[] }): string {

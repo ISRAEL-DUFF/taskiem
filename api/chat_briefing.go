@@ -500,7 +500,7 @@ func (s *Server) getChatHandover(w http.ResponseWriter, r *http.Request) {
 func handoverWords(who string, h handover, cash *int64, note string) string {
 	lines := []string{fmt.Sprintf("%s handed the shift over.", whatsapp.SafeText(who))}
 	if h.Sales != nil {
-		lines = append(lines, fmt.Sprintf("Sold %s in %d sales", naira(h.Sales.TotalKobo), h.Sales.Count))
+		lines = append(lines, "Sold "+naira(h.Sales.TotalKobo)+" in "+plural(h.Sales.Count, "sale"))
 		var hows []string
 		for _, how := range []string{"cash", "transfer", "pos", "credit"} {
 			if v := h.Sales.ByHow[how]; v > 0 {
@@ -524,10 +524,14 @@ func handoverWords(who string, h handover, cash *int64, note string) string {
 		}
 	}
 	if h.Open != nil && *h.Open > 0 {
-		lines = append(lines, fmt.Sprintf("%d orders still open", *h.Open))
+		lines = append(lines, plural(*h.Open, "order")+" still open")
 	}
 	if h.Out != nil && h.Out.Out > 0 {
-		lines = append(lines, fmt.Sprintf("%d deliveries on the way", h.Out.Out))
+		if h.Out.Out == 1 {
+			lines = append(lines, "1 delivery on the way")
+		} else {
+			lines = append(lines, fmt.Sprintf("%d deliveries on the way", h.Out.Out))
+		}
 	}
 	if len(h.Low) > 0 {
 		low := h.Low

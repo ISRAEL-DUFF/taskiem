@@ -25,6 +25,15 @@ import (
 // rotaDays are the days of the week as a rota names them, Monday first.
 var rotaDays = []string{"mon", "tue", "wed", "thu", "fri", "sat", "sun"}
 
+// rotaDayName is a rota day in full: "Friday".
+func rotaDayName(d string) string {
+	names := []string{"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+	if i := slices.Index(rotaDays, d); i >= 0 {
+		return names[i]
+	}
+	return d
+}
+
 var clockRe = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d$`)
 
 // rotaShift is one day's usual hours: an end before its start runs past

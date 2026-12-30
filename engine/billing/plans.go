@@ -444,3 +444,8 @@ func PlanByID(ctx context.Context, tx pgx.Tx, id string) (Plan, error) {
 
 // ErrNotFound: no such plan, subscription, invoice or payment.
 var ErrNotFound = errors.New("not found")
+
+// ResultsRoles are the roles Taskiem gives a school with its results
+// set-up, whatever its plan (api/schools_results.go): they never stand in
+// the way of a plan without roles of one's own.
+var ResultsRoles = []string{"exam_officer", "head_teacher", "teacher"}

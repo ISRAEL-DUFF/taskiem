@@ -492,6 +492,15 @@ func (s *Server) signupAsk(ctx context.Context, sc *signupChat, st *signupState)
 	return nil
 }
 
+// noWord is a plain no.
+func noWord(w string) bool {
+	switch w {
+	case "no", "n", "no thanks", "no thank you":
+		return true
+	}
+	return false
+}
+
 func yesWord(w string) bool {
 	switch w {
 	case "yes", "y", "ok", "okay", "i agree", "agree", "yes i agree":

@@ -352,7 +352,7 @@ class _TodayTabState extends State<_Today> with Polling {
   bool get _manages => _auth.can('storefront.manage');
   bool get _money => _auth.can('invoice.read') && _area('money');
   bool get _runsOK => _auth.can('run.read');
-  bool get _decides => _auth.can('approval.decide') || _auth.can('workflow.publish');
+  bool get _decides => _auth.can('approval.decide') || _auth.can('workflow.publish') || _auth.me?.decides == true;
 
   @override
   void initState() {

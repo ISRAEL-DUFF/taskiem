@@ -9,6 +9,7 @@ export interface ChatAbout {
 }
 import { ApiError, del, get, post, put, type Invitation, type InvitationAccepted } from "../api";
 import { useAuth } from "../auth";
+import { roleWords } from "../lib/team";
 import { NoVoice } from "../voice";
 import { addPasskey, passkeysSupported, proof, stepUpAssert } from "../passkeys";
 import { ErrorBox, Field, Items, PageHeader, Row, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
@@ -941,7 +942,7 @@ export function Invitations({
             title={i.tenant}
             sub={
               <span className="sub">
-                {i.roles.join(", ")} · invited {fmtTime(i.invited_at)}
+                {i.roles.map(roleWords).join(", ")} · invited {fmtTime(i.invited_at)}
               </span>
             }
             testid="my-invitation"

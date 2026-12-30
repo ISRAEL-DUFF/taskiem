@@ -471,8 +471,14 @@ func TestStaffTasks(t *testing.T) {
 	if len(all["repeats"].([]any)) != 1 || slices.ContainsFunc(all["tasks"].([]any), func(x any) bool { return x.(map[string]any)["what"] == "open the shop" }) {
 		t.Fatalf("the repeat: %v", all)
 	}
+	// Not in the night: in the morning.
 	clock(1, 0, 5)
 	toBisi = since(cashNumber)
+	tick()
+	if got := toBisi(); len(got) != 0 {
+		t.Fatalf("told after midnight: %q", got)
+	}
+	clock(1, 6, 1)
 	tick()
 	tick()
 	if got := toBisi(); !has(got, "open the shop, by 07:00") || len(got) != 1 {
@@ -579,7 +585,7 @@ func TestStaffTasksFixes(t *testing.T) {
 	if n := tasksNamed("count the float"); n != 0 {
 		t.Fatalf("today's made late: %d", n)
 	}
-	clock(1, 0, 5)
+	clock(1, 6, 1)
 	tick()
 	if n := tasksNamed("count the float"); n != 1 {
 		t.Fatalf("tomorrow's: %d", n)

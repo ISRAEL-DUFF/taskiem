@@ -3921,7 +3921,7 @@ class SignupResult {
 }
 
 class Me {
-  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
+  const Me({this.advanced, this.areas, required this.authMethod, this.businesses, this.decides, this.delivers, this.enrolPasskey, this.factors, this.fieldAgent, this.gateOnly, this.invitationsOnly, required this.permissions, this.personal, this.roles, this.salesOnly, this.schools, this.secondProof, this.teaches, this.tenantId, this.tenantKind, this.tenantName, this.terms, this.totp, this.user});
 
   /// Whether the business sees the web app's technical parts (the Advanced
   /// switch).
@@ -3937,6 +3937,9 @@ class Me {
   /// The person's businesses, for the switcher, each with what locks it for
   /// this session.
   final List<BusinessEntry>? businesses;
+  /// Whether approvals may wait for this person, by approval.decide or by a
+  /// business role a step can name.
+  final bool? decides;
   /// The business delivers for other businesses (a rider), so its chat has the
   /// Availability tool
   final bool? delivers;
@@ -3991,6 +3994,7 @@ class Me {
         areas: j['areas'] == null ? null : j['areas'] as Map<String, dynamic>,
         authMethod: j['auth_method'] as String,
         businesses: j['businesses'] == null ? null : (j['businesses'] as List).map((e) => BusinessEntry.fromJson(e as Map<String, dynamic>)).toList(),
+        decides: j['decides'] == null ? null : j['decides'] as bool,
         delivers: j['delivers'] == null ? null : j['delivers'] as bool,
         enrolPasskey: j['enrol_passkey'] == null ? null : j['enrol_passkey'] as bool,
         factors: j['factors'],
@@ -4017,6 +4021,7 @@ class Me {
         'areas': ?areas,
         'auth_method': authMethod,
         'businesses': ?businesses?.map((e) => e.toJson()).toList(),
+        'decides': ?decides,
         'delivers': ?delivers,
         'enrol_passkey': ?enrolPasskey,
         'factors': ?factors,

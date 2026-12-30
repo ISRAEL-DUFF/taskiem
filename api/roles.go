@@ -119,12 +119,15 @@ func rolesTx(ctx context.Context, tx pgx.Tx) ([]roleInfo, error) {
 	return out, nil
 }
 
-// putRole creates or replaces a custom role.
+// putRole creates or replaces a custom role. With "create" it only
+// creates: a name already used is refused, so a new role never takes the
+// place of one people hold.
 func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 	name := chi.URLParam(r, "name")
 	var req struct {
 		Description string   `json:"description"`
 		Permissions []string `json:"permissions"`
+		Create      bool     `json:"create,omitempty"`
 	}
 	if err := decodeBody(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -180,6 +183,8 @@ func (s *Server) putRole(w http.ResponseWriter, r *http.Request) {
 			}
 		} else if err != nil {
 			return err
+		} else if req.Create {
+			return fmt.Errorf("%w: there is a role called %s already: change that one, or choose another name", errConflict, name)
 		} else {
 			// Changing a role changes it for everyone who holds it: it takes
 			// the standing to grant (and so take away) the role as it is,
@@ -329,8 +334,13 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	}
 	role := chi.URLParam(r, "role")
 	p := principalFrom(r.Context())
+	left, name, returned := false, "", []staffTask(nil)
 	err = s.tx(r, func(tx pgx.Tx) error {
 		if err := mayTakeRoles(r.Context(), tx, p, user, []string{role}); err != nil {
+			return err
+		}
+		var err error
+		if name, err = leaverNameTx(r.Context(), tx, user); err != nil {
 			return err
 		}
 		tag, err := tx.Exec(r.Context(), `DELETE FROM memberships WHERE user_id = $1 AND role = $2`, user, role)
@@ -344,8 +354,14 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 		if err := endDelegations(r.Context(), tx, user, role); err != nil {
 			return err
 		}
-		if err := dropLeaverLinksTx(r.Context(), tx, p.TenantID, user); err != nil {
+		// Their last role: they leave the business, as when Staff removes them.
+		if err := tx.QueryRow(r.Context(), `SELECT NOT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2)`, p.TenantID, user).Scan(&left); err != nil {
 			return err
+		}
+		if left {
+			if returned, err = s.leaveTx(r.Context(), tx, p.TenantID, user, p.UserID, name); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL
 			AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`, user); err != nil {
@@ -359,6 +375,9 @@ func (s *Server) revokeRole(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if left {
+		s.toldLeft(r.Context(), p, name, returned)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

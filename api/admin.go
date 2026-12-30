@@ -508,6 +508,7 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 		Seq       int64           `json:"seq"`
 		ActorType string          `json:"actor_type"`
 		ActorID   string          `json:"actor_id"`
+		ActorName string          `json:"actor_name,omitempty"`
 		Action    string          `json:"action"`
 		Target    string          `json:"target"`
 		Detail    json.RawMessage `json:"detail"`
@@ -524,8 +525,9 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []entry
 	err := s.tx(r, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT chain_seq, actor_type, actor_id, action, target, detail, at FROM audit_log
-			WHERE chain_seq < $1 AND ($2 = '' OR action = $2) ORDER BY chain_seq DESC LIMIT $3`, before, q.Get("action"), limit)
+		rows, err := tx.Query(r.Context(), `SELECT a.chain_seq, a.actor_type, a.actor_id, COALESCE(u.name, ''), a.action, a.target, a.detail, a.at FROM audit_log a
+			LEFT JOIN users u ON a.actor_type = 'user' AND u.id::text = a.actor_id
+			WHERE a.chain_seq < $1 AND ($2 = '' OR position(lower($2) in a.action) > 0) ORDER BY a.chain_seq DESC LIMIT $3`, before, strings.TrimSpace(q.Get("action")), limit)
 		if err != nil {
 			return err
 		}

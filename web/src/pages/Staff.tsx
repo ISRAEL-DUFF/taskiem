@@ -1,19 +1,23 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { del, get, post } from "../api";
+import { del, get, post, put } from "../api";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { toast } from "../toast";
 import { SavedFill } from "./SavedFill";
 import {
   STAFF_ROLES,
   emptyStaff,
+  fromBox,
   inviteSub,
   personSub,
   roleWords,
   shiftWords,
   staffProblem,
+  toBox,
+  whoWords,
   type StaffDay,
   type StaffForm,
+  type StaffShift,
   type StaffView,
 } from "../lib/team";
 
@@ -21,7 +25,9 @@ import {
  * joined and who is still to tap Join, and remove someone who has left. */
 export function Staff() {
   const view = useLoad(() => get<StaffView>("/v1/staff"), []);
-  const day = useLoad(() => get<StaffDay>("/v1/staff/clock"), []);
+  const [date, setDate] = useState("");
+  const day = useLoad(() => get<StaffDay>(`/v1/staff/clock${date ? `?day=${date}` : ""}`), [date]);
+  const [fixing, setFixing] = useState<StaffShift | null>(null);
   const roles = useLoad(() => get<{ roles: { name: string }[] }>("/v1/roles").catch(() => ({ roles: [] })), []);
   const [adding, setAdding] = useState(false);
   const act = useAction();
@@ -43,14 +49,18 @@ export function Staff() {
       />
       <ErrorBox error={view.error ?? act.error} />
       {!v && !view.error && <Skeleton rows={4} label="Loading your staff…" />}
-      {day.data && (day.data.in.length > 0 || day.data.late.length > 0 || day.data.shifts.length > 0) && (
+      {day.data && (
         <section className="card" aria-labelledby="staff-today">
           <h2 id="staff-today" style={{ marginTop: 0 }}>
-            Today
+            {date ? "Who worked" : "Today"}
           </h2>
-          <p className="hint">Staff say in and out to Taskiem on WhatsApp when they start and finish.</p>
-          <Items label="Today">
-            {day.data.late.map((l) => (
+          <p className="hint">Staff say in and out to Taskiem on WhatsApp, Telegram or the Taskiem chat when they start and finish. Forgot, or got it wrong? Correct it here.</p>
+          <Field label="Day">
+            <input type="date" value={date || day.data.day} max={toBox(new Date().toISOString()).slice(0, 10)} onChange={(e) => setDate(e.target.value)} />
+          </Field>
+          {day.data.shifts.length === 0 && <p>No one clocked in.</p>}
+          <Items label={date ? "Who worked" : "Today"}>
+            {(date ? [] : day.data.late).map((l) => (
               <Row key={`late-${l.user_id}`} letter={l.name} title={l.name} side={<span className="badge warn">Not in yet</span>} sub={<span className="sub">Due at {l.due}</span>} testid="staff-late" />
             ))}
             {day.data.shifts.map((x) => (
@@ -73,7 +83,11 @@ export function Staff() {
                   </span>
                 }
                 testid="staff-shift"
-              />
+              >
+                <button type="button" className="small" onClick={() => setFixing(x)}>
+                  Correct<span className="sr-only"> the hours of {x.name}</span>
+                </button>
+              </Row>
             ))}
           </Items>
         </section>
@@ -83,11 +97,11 @@ export function Staff() {
           <h2 id="staff-waiting" style={{ marginTop: 0 }}>
             Waiting to join
           </h2>
-          <p className="hint">They tap Join in the WhatsApp message Taskiem sent them. An invitation lasts seven days.</p>
+          <p className="hint">They tap Join in the WhatsApp message Taskiem sent them, or open the Telegram link you passed on. An invitation lasts seven days; you are told when someone says no.</p>
           <Items label="Waiting to join">
             {v.invites.map((x) => (
               <Row key={x.id} letter={x.name || "?"} title={x.name || x.phone} sub={<span className="sub">{inviteSub(x)}</span>} testid="staff-invite">
-                <button
+                {x.channel !== "telegram" && <button
                   type="button"
                   className="small"
                   disabled={act.busy}
@@ -100,7 +114,7 @@ export function Staff() {
                   }
                 >
                   Send again<span className="sr-only"> to {x.name || x.phone}</span>
-                </button>
+                </button>}
                 <button
                   type="button"
                   className="small danger"
@@ -132,11 +146,11 @@ export function Staff() {
                   letter={p.name || p.email || "?"}
                   title={
                     <>
-                      <Link to={`/staff/${p.user_id}`}>{p.name || p.email}</Link>
+                      <Link to={`/staff/${p.user_id}`}>{p.name || p.email || "No name yet"}</Link>
                       {p.you ? " (you)" : ""}
                     </>
                   }
-                  side={<span className={`badge ${p.chat ? "ok" : "muted"}`}>{p.chat ? "On chat" : "Web only"}</span>}
+                  side={<span className={`badge ${p.chat ? "ok" : "muted"}`}>{p.telegram ? "On Telegram" : p.chat ? "On chat" : "Web only"}</span>}
                   sub={<span className="sub">{personSub(p)}</span>}
                   testid="staff-person"
                 >
@@ -146,11 +160,12 @@ export function Staff() {
                       className="small danger"
                       disabled={act.busy}
                       onClick={() =>
-                        confirm(`Remove ${p.name || p.email} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays.`) &&
-                        void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${p.name || p.email} removed`)
+                        confirm(
+                          `Remove ${whoWords(p)} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays. Their page closes, so note the hours and pay you still need from it first.`,
+                        ) && void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${whoWords(p)} removed`)
                       }
                     >
-                      Remove<span className="sr-only"> {p.name || p.email}</span>
+                      Remove<span className="sr-only"> {whoWords(p)}</span>
                     </button>
                   )}
                 </Row>
@@ -159,6 +174,7 @@ export function Staff() {
           )}
         </section>
       )}
+      {fixing && <CorrectShift shift={fixing} onClose={() => setFixing(null)} onDone={() => (setFixing(null), day.reload())} />}
       {adding && (
         <AddStaff
           own={own}
@@ -174,6 +190,40 @@ export function Staff() {
         />
       )}
     </>
+  );
+}
+
+/** Puts a shift right: someone forgot to say in or out. */
+function CorrectShift({ shift, onClose, onDone }: { shift: StaffShift; onClose: () => void; onDone: () => void }) {
+  const [from, setFrom] = useState(toBox(shift.in_at));
+  const [to, setTo] = useState(shift.out_at ? toBox(shift.out_at) : "");
+  const act = useAction();
+  return (
+    <Modal title={`Correct the hours of ${shift.name || "this person"}`} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void act.run(async () => (await put(`/v1/staff/clock/${shift.id}`, { in_at: fromBox(from), out_at: fromBox(to) }), onDone()), "Hours corrected");
+        }}
+      >
+        <Field label="Started">
+          <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} required />
+        </Field>
+        <Field label="Finished">
+          <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} required />
+        </Field>
+        <p className="hint">They are told their hours were corrected, and the audit log keeps what they were before.</p>
+        <ErrorBox error={act.error} />
+        <div className="toolbar">
+          <button type="submit" className="primary" disabled={act.busy || !from || !to}>
+            Save
+          </button>
+          <button type="button" onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 

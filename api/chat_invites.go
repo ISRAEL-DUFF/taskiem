@@ -178,7 +178,7 @@ func (s *Server) waInviteReply(ctx context.Context, c *chat, cmd string) error {
 		}
 		return c.say(ctx, s, c.t("invite.cancelled"))
 	default:
-		return c.say(ctx, s, c.t("invite.confirm", "who", inv.Shown, "org", c.tenant.Name, "role", strings.Join(inv.Roles, ", ")),
+		return c.say(ctx, s, c.t("invite.confirm", "who", inv.Shown, "org", c.tenant.Name, "role", roleWords(inv.Roles)),
 			whatsapp.Button{ID: "yes", Title: c.t("button.yes")}, whatsapp.Button{ID: "no", Title: c.t("button.no")})
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
@@ -219,15 +219,15 @@ func (s *Server) waInviteReply(ctx context.Context, c *chat, cmd string) error {
 		if inviter = clip(strings.TrimSpace(inviter), 80); inviter == "" {
 			inviter = c.tenant.Name
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO chat_invites (id, tenant_id, channel, address, roles, invited_by, inviter, token_hash, expires_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + $9::interval)`, id, c.tenant.ID, inv.Channel, inv.Address, inv.Roles, c.p.UserID, inviter, hash, chatInviteTTL.String()); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO chat_invites (id, tenant_id, channel, address, name, roles, invited_by, inviter, token_hash, sent_at, expires_at)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now(), now() + $10::interval)`, id, c.tenant.ID, inv.Channel, inv.Address, inv.Name, inv.Roles, c.p.UserID, inviter, hash, chatInviteTTL.String()); err != nil {
 			return err
 		}
 		return waAudit(ctx, tx, c.ch.Name(), c.p, "member.invite", inviteShown(inv.Channel, inv.Address), map[string]any{"roles": inv.Roles, "via": "chat"})
 	}); err != nil {
 		return err
 	}
-	role := strings.Join(inv.Roles, ", ")
+	role := roleWords(inv.Roles)
 	switch inv.Channel {
 	case "whatsapp":
 		if s.WhatsApp == nil {
@@ -263,7 +263,7 @@ func inviteShown(channel, address string) string {
 
 // inviteOffer is the invitation as its person reads it, with Join and No.
 func inviteOffer(l lang.Tag, inv *inviteRow) whatsapp.Message {
-	return whatsapp.Message{Text: tr(l, "invite.offer", "inviter", inv.Inviter, "org", inv.Business, "role", strings.Join(inv.Roles, ", ")),
+	return whatsapp.Message{Text: tr(l, "invite.offer", "inviter", inv.Inviter, "org", inv.Business, "role", roleWords(inv.Roles)),
 		Buttons: []whatsapp.Button{{ID: invPrefix + "join:" + inv.ID.String(), Title: tr(l, "invite.button_join")}, {ID: invPrefix + "no:" + inv.ID.String(), Title: tr(l, "button.no")}}}
 }
 
@@ -313,13 +313,20 @@ func (s *Server) chatInviteMessage(ctx context.Context, ic *inviteChat, text, re
 		return true, s.inviteAnswer(ctx, ic, inv, action)
 	}
 	if ic.ch.Name() == "telegram" {
-		return false, nil // Telegram's invitations come by their link
+		return s.inviteTermsTyped(ctx, ic, word) // its invitations come by their link
 	}
 	waiting, err := s.invitesFor(ctx, ic.ch.Name(), ic.addr)
 	if err != nil || len(waiting) == 0 {
 		return false, err
 	}
+	if done, err := s.inviteTermsTyped(ctx, ic, word); done || err != nil {
+		return done, err
+	}
 	switch {
+	case ic.user == uuid.Nil && word != "stop" && noWord(word):
+		return true, s.inviteAnswer(ctx, ic, &waiting[0], "no")
+	case ic.user == uuid.Nil && yesWord(word):
+		return true, s.inviteAnswer(ctx, ic, &waiting[0], "join")
 	case word == "join" || word == "stop" && ic.user == uuid.Nil:
 		inv := waiting[0]
 		action := "join"
@@ -333,6 +340,61 @@ func (s *Server) chatInviteMessage(ctx context.Context, ic *inviteChat, text, re
 		return true, err
 	}
 	return false, nil
+}
+
+// inviteTermsTyped takes Yes or No typed to the terms, which say "Reply
+// Yes": the invitation they were shown for is kept (inviteAnswer), so a Yes
+// to something else is never taken for it.
+func (s *Server) inviteTermsTyped(ctx context.Context, ic *inviteChat, word string) (bool, error) {
+	action := ""
+	switch {
+	case yesWord(word):
+		action = "yes"
+	case noWord(word):
+		action = "no"
+	case ic.ch.Name() == "telegram" && word != "cancel" && word != "stop" && !strings.HasPrefix(word, "/"):
+		action = "join" // anything else: the terms again
+	}
+	if ic.user != uuid.Nil || action == "" {
+		return false, nil
+	}
+	w, ok, err := s.inviteWaiting(ctx, ic.addr)
+	if err != nil || !ok || w.Contact || w.Agreed != nil {
+		return false, err
+	}
+	inv, err := s.inviteByID(ctx, w.Invite, nil)
+	if err != nil {
+		return true, err
+	}
+	if inv == nil || inv.State != "sent" || inv.Channel != ic.ch.Name() || (inv.Channel != "telegram" && inv.Address != ic.addr) {
+		return false, s.signupDrop(ctx, ic.addr)
+	}
+	return true, s.inviteAnswer(ctx, ic, inv, action)
+}
+
+// inviteWaiting is the join a chat is in the middle of, if it is.
+func (s *Server) inviteWaiting(ctx context.Context, addr string) (inviteWait, bool, error) {
+	var w inviteWait
+	var step string
+	var raw []byte
+	err := s.Store.Pool.QueryRow(ctx, `SELECT step, data FROM taskiem_chat_signup_get($1)`, signupKey(addr)).Scan(&step, &raw)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && step != suInvite) {
+		return w, false, nil
+	}
+	if err != nil {
+		return w, false, err
+	}
+	return w, true, json.Unmarshal(raw, &w)
+}
+
+// putInviteWait keeps the join a chat is in the middle of.
+func (s *Server) putInviteWait(ctx context.Context, ic *inviteChat, w inviteWait) error {
+	raw, err := json.Marshal(w)
+	if err != nil {
+		return err
+	}
+	_, err = s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_signup_put($1, $2, $3, $4, $5::interval)`, signupKey(ic.addr), ic.ch.Name(), suInvite, raw, chatSignupTTL.String())
+	return err
 }
 
 func (s *Server) invitesFor(ctx context.Context, channel, addr string) ([]inviteRow, error) {
@@ -350,11 +412,35 @@ func (s *Server) invitesFor(ctx context.Context, channel, addr string) ([]invite
 func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRow, action string) error {
 	switch action {
 	case "no":
+		said, who := false, ""
 		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{inv.Tenant}, func(tx pgx.Tx) error {
-			_, err := tx.Exec(ctx, `UPDATE chat_invites SET state = 'declined', answered_at = now() WHERE id = $1 AND state = 'sent'`, inv.ID)
+			err := tx.QueryRow(ctx, `UPDATE chat_invites SET state = 'declined', answered_at = now() WHERE id = $1 AND state = 'sent' RETURNING name`, inv.ID).Scan(&who)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			said = err == nil
 			return err
 		}); err != nil {
 			return err
+		}
+		if ic.user == uuid.Nil {
+			if err := s.signupDrop(ctx, ic.addr); err != nil {
+				return err
+			}
+		}
+		if said {
+			if who == "" {
+				who = inviteShown(inv.Channel, inv.Address)
+			}
+			if inv.Channel == "slack" && strings.HasPrefix(who, "sl:") {
+				who = "Someone you invited"
+			}
+			s.background(ctx, "invitation declined", func(ctx context.Context) {
+				s.tellHolders(ctx, inv.Tenant, []string{PermMemberManage}, "declined:"+inv.ID.String(), "/staff",
+					func(lang.Tag) (string, string) {
+						return who + " said no to joining " + inv.Business, "You invited them as " + roleWords(inv.Roles) + "."
+					})
+			})
 		}
 		return ic.say(ctx, s, ic.t("invite.declined"))
 	case "join", "yes":
@@ -368,6 +454,9 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 		now := time.Now().UTC()
 		agreed = &now
 	} else if ic.user == uuid.Nil && s.Terms.On() {
+		if err := s.putInviteWait(ctx, ic, inviteWait{Invite: inv.ID}); err != nil {
+			return err
+		}
 		return ic.say(ctx, s, ic.t("invite.terms", "org", inv.Business, "link", s.termsLink()),
 			whatsapp.Button{ID: invPrefix + "yes:" + inv.ID.String(), Title: ic.t("button.yes")}, whatsapp.Button{ID: invPrefix + "no:" + inv.ID.String(), Title: ic.t("button.no")})
 	}
@@ -378,8 +467,7 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 		if !ok || s.Telegram == nil {
 			return nil
 		}
-		raw, _ := json.Marshal(inviteWait{Invite: inv.ID, Agreed: agreed})
-		if _, err := s.Store.Pool.Exec(ctx, `SELECT taskiem_chat_signup_put($1, 'telegram', $2, $3, $4::interval)`, signupKey(ic.addr), suInvite, raw, chatSignupTTL.String()); err != nil {
+		if err := s.putInviteWait(ctx, ic, inviteWait{Invite: inv.ID, Agreed: agreed, Contact: true}); err != nil {
 			return err
 		}
 		return s.Telegram.Client.AskContact(ctx, id, ic.t("invite.ask_contact"), ic.t("agent.share_button"))
@@ -387,26 +475,21 @@ func (s *Server) inviteAnswer(ctx context.Context, ic *inviteChat, inv *inviteRo
 	return s.inviteJoin(ctx, ic, inv, agreed)
 }
 
-// inviteWait is a Telegram join waiting for the contact.
+// inviteWait is a join in the middle: the terms shown and not answered, or
+// a Telegram join waiting for the contact.
 type inviteWait struct {
-	Invite uuid.UUID  `json:"invite"`
-	Agreed *time.Time `json:"agreed,omitempty"`
+	Invite  uuid.UUID  `json:"invite"`
+	Agreed  *time.Time `json:"agreed,omitempty"`
+	Contact bool       `json:"contact,omitempty"`
 }
 
 // inviteContact takes the contact a Telegram join asked for: the person's
 // own, and the number invited. false when no join waits for it.
 func (s *Server) inviteContact(ctx context.Context, ic *inviteChat, c *telegram.Contact) (bool, error) {
-	var step string
-	var raw []byte
-	err := s.Store.Pool.QueryRow(ctx, `SELECT step, data FROM taskiem_chat_signup_get($1)`, signupKey(ic.addr)).Scan(&step, &raw)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && step != suInvite) {
-		return false, nil
+	w, ok, err := s.inviteWaiting(ctx, ic.addr)
+	if err != nil || !ok || !w.Contact && w.Agreed == nil {
+		return false, err
 	}
-	if err != nil {
-		return true, err
-	}
-	var w inviteWait
-	_ = json.Unmarshal(raw, &w)
 	inv, err := s.inviteByID(ctx, w.Invite, nil)
 	if err != nil {
 		return true, err
@@ -518,6 +601,10 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 				return err
 			}
 		}
+		// The name those who invited them read: theirs, when they had one.
+		if err := tx.QueryRow(ctx, `SELECT name FROM users WHERE id = $1`, user).Scan(&name); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `UPDATE chat_invites SET state = 'joined', joined_user = $2, answered_at = now() WHERE id = $1 AND state = 'sent'`, inv.ID, user)
 		if err != nil {
 			return err
@@ -545,12 +632,17 @@ func (s *Server) inviteJoin(ctx context.Context, ic *inviteChat, inv *inviteRow,
 	if err := toucher.Touch(ctx, ic.addr, false, true, &inv.Tenant); err != nil {
 		return err
 	}
+	if ic.user == uuid.Nil {
+		if err := s.signupDrop(ctx, ic.addr); err != nil {
+			return err
+		}
+	}
 	// Those who bring people in are told (Staff, phase 3).
 	who := name
 	if who == "" {
 		who = "Someone you invited"
 	}
-	roles := strings.ReplaceAll(strings.Join(inv.Roles, ", "), "_", " ")
+	roles := roleWords(inv.Roles)
 	s.background(ctx, "staff joined", func(ctx context.Context) {
 		s.tellHolders(ctx, inv.Tenant, []string{PermMemberManage}, "joined:"+inv.ID.String(), "/staff",
 			func(lang.Tag) (string, string) { return who + " joined " + inv.Business, "As " + roles + "." })

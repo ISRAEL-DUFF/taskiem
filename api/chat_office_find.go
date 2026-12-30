@@ -36,6 +36,12 @@ func anyPerm(ps ...string) func(*Server, *chat, areas.State) bool {
 	return func(_ *Server, c *chat, _ areas.State) bool { return slices.ContainsFunc(ps, c.p.Can) }
 }
 
+// mayApprovals: those who decide approvals, those with a business role a
+// step may name among them.
+func mayApprovals(_ *Server, c *chat, _ areas.State) bool {
+	return c.p.Can(PermApprovalDecide) || c.p.Can(PermWorkflowPublish) || len(c.p.businessRoles()) > 0
+}
+
 func pageOwner(_ *Server, c *chat, _ areas.State) bool { return isOwner(c.p) }
 
 // officePages are the pages opened by name, with the rights their place in
@@ -44,7 +50,7 @@ var officePages = []chatPage{
 	{"home", "/home", "Home", []string{"home", "dashboard", "today", "main", "start", "homepage"}, anyone},
 	{"chat", "/chat", "Chat", []string{"chat", "chats", "messages", "inbox"}, anyone},
 	{"tasks", "/tasks", "Tasks", []string{"tasks", "task", "staff tasks", "to do", "to do list"}, anyone},
-	{"approvals", "/approvals", "Approvals", []string{"approvals", "approval"}, anyPerm(PermApprovalDecide, PermWorkflowPublish)},
+	{"approvals", "/approvals", "Approvals", []string{"approvals", "approval"}, mayApprovals},
 	{"orders", "/storefront/orders", "Orders", []string{"orders", "order", "order list"}, permIn(PermOrders+"|"+PermStorefrontManage, areas.Orders)},
 	{"bookings", "/storefront/bookings", "Bookings", []string{"bookings", "booking", "appointments", "calendar", "diary"}, permIn(PermStorefrontManage, areas.Storefront)},
 	{"riders", "/storefront/riders", "Riders", []string{"riders", "rider"}, permIn(PermOrders+"|"+PermStorefrontManage, areas.Orders)},
@@ -349,7 +355,7 @@ func (s *Server) officeSays(ctx context.Context, c *chat, on areas.State, n offi
 			return namedOut{}, false, nil
 		}
 	case n.Action == "staff.approvals":
-		if !c.p.Can(PermApprovalDecide) {
+		if !c.p.Can(PermApprovalDecide) && len(c.p.businessRoles()) == 0 {
 			return namedOut{Tell: c.t("wa.office.page_denied", "page", "Approvals", "org", c.tenant.Name)}, true, nil
 		}
 	case n.Say == "clock in" || n.Say == "clock out" || n.Say == "who is in":

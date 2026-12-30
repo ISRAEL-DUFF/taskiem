@@ -324,7 +324,8 @@ func (s *Service) blockers(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, p P
 	}{
 		{FeatureSSO, `SELECT count(*) FROM sso_connections WHERE tenant_id = $1 AND disabled_at IS NULL`, "turn off your company's sign-in (Members > Single sign-on)"},
 		{FeatureSCIM, `SELECT count(*) FROM api_keys WHERE tenant_id = $1 AND 'scim.provision' = ANY (permissions) AND revoked_at IS NULL AND expires_at > now()`, "revoke the provisioning (SCIM) tokens (Members > Provisioning)"},
-		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1`, "delete the custom roles"},
+		// Not the school results roles, which Taskiem adds itself on every plan.
+		{FeatureCustomRoles, `SELECT count(*) FROM roles WHERE tenant_id = $1 AND name <> ALL ('{` + strings.Join(ResultsRoles, ",") + `}')`, "delete the custom roles"},
 		{FeatureGit, `SELECT count(*) FROM git_connections WHERE tenant_id = $1`, "disconnect Git from every environment"},
 		{FeatureEmbedded, `SELECT count(*) FROM embed_apps WHERE tenant_id = $1`, "delete the embed apps"},
 		{FeatureWhiteLabel, `SELECT count(*) FROM embed_app_domains WHERE tenant_id = $1`, "remove the embed apps' custom domains"},

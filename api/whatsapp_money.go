@@ -571,8 +571,14 @@ func (s *Server) waMoneyReply(ctx context.Context, c *chat, text, cmd string) er
 		}
 		id, made, err := s.moneyLog().EnterTx(ctx, tx, c.tenant.ID, c.p.Actor(), in)
 		entry = id
-		if err != nil || !made || m.Reason == "" || m.Kind != "cash" || m.Direction != "in" {
+		if err != nil || !made {
 			return err
+		}
+		if err := waAudit(ctx, tx, c.ch.Name(), c.p, "money.entry_added", id.String(), map[string]any{"kind": m.Kind, "direction": m.Direction, "amount_kobo": in.AmountKobo}); err != nil {
+			return err
+		}
+		if m.Reason == "" || m.Kind != "cash" || m.Direction != "in" {
+			return nil
 		}
 		x, err := matching.ExplainTx(ctx, tx, c.tenant.ID, id, matching.Explain{Reason: m.Reason, Words: m.Words, Note: m.Note}, c.p.Actor(), time.Now())
 		if err != nil {

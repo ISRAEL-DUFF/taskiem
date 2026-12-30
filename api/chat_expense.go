@@ -191,6 +191,9 @@ func (s *Server) saveExpenseCardTx(ctx context.Context, tx pgx.Tx, p *Principal,
 		if err != nil {
 			return err
 		}
+		if err := audit("money.entry_added", entry.String(), map[string]any{"kind": e.Kind, "direction": e.Direction, "amount_kobo": e.AmountKobo}); err != nil {
+			return err
+		}
 		card.State, card.EntryID = "saved", &entry
 		b, _ := json.Marshal(card)
 		sealed, err := s.sealMemberText(ctx, tx, p.TenantID, p.UserID, string(b))

@@ -185,7 +185,7 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 	// The partner names both; a name that reads as a link or an address
 	// stays out of an email from Taskiem.
 	via := ""
-	if name, ok := plainName(partner, 2, 200); ok {
+	if name, ok := plainName(partner, 2, 200); ok && partner != "" {
 		via = " through " + name
 	}
 	if name, ok := plainName(tenant, 2, 200); ok {
@@ -202,7 +202,7 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 
 `, base, token)
 	} else {
-		how = fmt.Sprintf(`To accept, sign in to Taskiem as you usually do and open your invitations:
+		how = fmt.Sprintf(`To accept, sign in to Taskiem as you usually do. The invitation is waiting on the first page:
 
 %s/login
 
@@ -211,7 +211,7 @@ func (s *Server) sendInvitation(ctx context.Context, email, tenant, partner stri
 	body := fmt.Sprintf(`You are invited to %s on Taskiem%s, as %s.
 
 %sIf you did not expect this, ignore this email: nothing happens unless you accept.
-`, tenant, via, strings.Join(roles, ", "), how)
+`, tenant, via, roleWords(roles), how)
 	if err := s.sendMail(ctx, email, "You are invited to "+tenant+" on Taskiem", body); err != nil {
 		s.Logger.Error("invitation email not sent", "err", err)
 	}

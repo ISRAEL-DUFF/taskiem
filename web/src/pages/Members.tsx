@@ -4,6 +4,8 @@ import { useAuth } from "../auth";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
+import { roleWords } from "../lib/team";
+import { toast } from "../toast";
 import { roleLabel, roleName, type ApproverRole } from "../forms/RolePicker";
 
 interface Permission {
@@ -126,7 +128,12 @@ export function Members() {
                     className="chip-x"
                     aria-label={`Take ${r} from ${m.email}`}
                     title={`Take ${r} from ${m.email}`}
-                    onClick={() => confirm(`Take ${r} from ${m.email}?`) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
+                    onClick={() =>
+                      confirm(
+                        m.roles.length === 1
+                          ? `${roleWords(r)} is the only role of ${m.name || m.email}. Taking it removes them from the business: they can no longer open it, and their open tasks go back to whoever gave them. Remove them?`
+                          : `Take ${roleWords(r)} from ${m.name || m.email}?`,
+                      ) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
                   >
                     ×
                   </button>
@@ -250,7 +257,7 @@ function EditRole({ role, onClose, onDone }: { role: Role | null; onClose: () =>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void act.run(async () => (await put(`/v1/roles/${name}`, { description, permissions: chosen }), onDone()), "Role saved");
+          void act.run(async () => (await put(`/v1/roles/${name}`, { description, permissions: chosen, ...(!role && { create: true }) }), onDone()), "Role saved");
         }}
       >
         {!role && (
@@ -317,13 +324,21 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
   const [roles, setRoles] = useState<string[]>(["viewer"]);
   const [custom, setCustom] = useState("");
   const act = useAction();
+  const add = async () => {
+    const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
+    const r = await post<{ emailed?: boolean }>("/v1/members", { email, name, password, roles: all });
+    toast(
+      r.emailed ? `Done. ${email} gets an email saying what to do next.` : "Done. No email goes out from this Taskiem, so tell them yourself: they sign in with this email address.",
+      "success",
+    );
+    onDone();
+  };
   return (
     <Modal title="Add member" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
-          void act.run(async () => (await post("/v1/members", { email, name, password, roles: all }), onDone()), "Member added");
+          void act.run(add, false);
         }}
       >
         <Field label="Email">
@@ -334,7 +349,7 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
         </Field>
         <Field
           label="Initial password"
-          hint="For someone new (12+ characters; leave empty if they sign in with single sign-on). Someone who already has a Taskiem account is invited instead, and appears here once they accept (unless their email is on a domain you verified for single sign-on)."
+          hint="Leave it empty: they get an email with a link to join, and appear here once they accept. Or give someone new a first password (12 letters or more) and pass it on yourself. It does nothing for someone who already uses Taskiem."
         >
           <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>

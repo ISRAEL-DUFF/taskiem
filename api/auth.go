@@ -735,6 +735,9 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		out["gate_only"] = access.GateOnly(p.Permissions)
 		// A sales person: the order desk and nothing else (desk.go).
 		out["sales_only"] = access.SalesOnly(p.Permissions)
+		// decides: Approvals is theirs, by the permission or by a business
+		// role a step may name.
+		out["decides"] = p.Can(PermApprovalDecide) || len(p.businessRoles()) > 0
 		return nil
 	})
 	// The switcher: the person's businesses and their own side
@@ -877,9 +880,10 @@ func (s *Server) listMembers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"members": out})
 }
 
-// addMember grants roles to a person by email. Someone new is created, with
-// the password given (or none, to sign in by SSO or not until they have
-// one). Someone who already has an account is a person, not the tenant's to
+// addMember grants roles to a person by email. Someone new is created with
+// the password given; with none, and mail on, they are invited with a link
+// to set their account up (invitationlinks.go), since they could not sign
+// in otherwise. Each hears by email what to do next. Someone who already has an account is a person, not the tenant's to
 // claim: unless they are already a member, or their email is on one of the
 // tenant's verified SSO domains (the tenant speaks for those addresses, as
 // with SSO and SCIM), they are invited, and the roles apply when they
@@ -918,24 +922,50 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		h := hashPassword(req.Password)
 		hash = &h
 	}
+	// Each of these emails the address: five, then one every ten minutes
+	// (as a partner's invitations).
+	if s.mailOn() && !s.limiter("invite-email:"+strings.ToLower(req.Email), 10*time.Minute, 5).Allow() {
+		writeErr(w, http.StatusTooManyRequests, "too many invitations to this address lately; try again in a few minutes")
+		return
+	}
 	var user uuid.UUID
+	var business string
+	joined, linked := false, false
+	token, selector, secretHash := newResetToken()
 	err := s.tx(r, func(tx pgx.Tx) error {
 		ctx := r.Context()
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, p.TenantID).Scan(&business); err != nil {
+			return err
+		}
 		err := s.Store.Pool.QueryRow(ctx, `SELECT user_id FROM taskiem_auth_find_user($1)`, req.Email).Scan(&user)
-		if errors.Is(err, pgx.ErrNoRows) {
+		fresh := errors.Is(err, pgx.ErrNoRows)
+		if err != nil && !fresh {
+			return err
+		}
+		if fresh {
 			user = uuid.Must(uuid.NewV7())
 			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, password_hash) VALUES ($1, $2, $3, $4)`, user, req.Email, req.Name, hash); err != nil {
 				return err
 			}
-		} else if err != nil {
+		}
+		direct, err := joinsDirectly(ctx, tx, user, req.Email)
+		if err != nil {
 			return err
-		} else if direct, err := joinsDirectly(ctx, tx, user, req.Email); err != nil {
-			return err
-		} else if !direct {
+		}
+		// Someone new with a password, or whom no email can reach, joins now.
+		if fresh && (hash != nil || !s.mailOn() || s.WebAuthn.RPID == "") {
+			direct = true
+		}
+		if !direct {
 			if _, err := tx.Exec(ctx, `INSERT INTO member_invitations (tenant_id, user_id, roles, invited_by) VALUES ($1, $2, $3, $4)
 				ON CONFLICT (tenant_id, user_id) DO UPDATE SET roles = ARRAY(SELECT DISTINCT unnest(member_invitations.roles || EXCLUDED.roles) ORDER BY 1),
 				invited_by = EXCLUDED.invited_by`, p.TenantID, user, req.Roles, p.Actor()); err != nil {
 				return err
+			}
+			if s.mailOn() {
+				if err := tx.QueryRow(ctx, `SELECT taskiem_invitation_link_issue($1, $2, $3, $4::interval)`, user, selector, secretHash, invitationLinkTTL.String()).Scan(&linked); err != nil {
+					return err
+				}
 			}
 			return auditTx(r, tx, "member.invite", user.String(), map[string]any{"roles": req.Roles})
 		}
@@ -944,13 +974,61 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
+		joined = true
 		return auditTx(r, tx, "member.grant", user.String(), map[string]any{"roles": req.Roles})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, map[string]any{"user_id": user})
+	if s.mailOn() {
+		s.background(r.Context(), "member email", func(ctx context.Context) {
+			if joined {
+				s.sendMemberAdded(ctx, req.Email, business, req.Roles)
+				return
+			}
+			s.sendInvitation(ctx, req.Email, business, "", req.Roles, linked, token)
+		})
+	}
+	// emailed is the same whoever it is, as the rest of the answer.
+	writeJSON(w, http.StatusCreated, map[string]any{"user_id": user, "emailed": s.mailOn()})
+}
+
+// sendMemberAdded tells someone given roles at once, with no invitation to
+// accept, that they were, and where to sign in.
+func (s *Server) sendMemberAdded(ctx context.Context, email, tenant string, roles []string) {
+	if name, ok := plainName(tenant, 2, 200); ok {
+		tenant = name
+	} else {
+		tenant = "an organisation"
+	}
+	body := fmt.Sprintf(`You were added to %s on Taskiem, as %s.
+
+Sign in with this email address here:
+
+%s/login
+
+If they gave you a password, use it to sign in, then change it under Account. If you did not expect this, ignore this email.
+`, tenant, roleWords(roles), strings.TrimRight(s.PublicURL, "/"))
+	if err := s.sendMail(ctx, email, "You were added to "+tenant+" on Taskiem", body); err != nil {
+		s.Logger.Error("member email not sent", "err", err)
+	}
+}
+
+// roleWords are roles as people read them: "shift manager, cashier".
+func roleWords(roles []string) string {
+	out := make([]string, len(roles))
+	for i, r := range roles {
+		switch r {
+		case access.Sales:
+			out[i] = "sales person"
+		case access.Gate:
+			out[i] = "gate keeper"
+		default:
+			out[i] = strings.ReplaceAll(r, "_", " ")
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // joinsDirectly reports whether an existing person can be given roles in
@@ -1019,7 +1097,7 @@ func (s *Server) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !slices.Contains(tenants, tenant) {
-		writeErr(w, http.StatusNotFound, "not found")
+		writeErr(w, http.StatusNotFound, "This invitation is no longer there: it was taken back or answered already. Ask the person who invited you for a new one.")
 		return
 	}
 	var roles []string

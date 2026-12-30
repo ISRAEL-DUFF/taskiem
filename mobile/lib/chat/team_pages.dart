@@ -44,7 +44,7 @@ import 'words.dart' show dayKey, naira;
 import '../kit/look.dart';
 import '../kit/mobile.dart';
 import '../theme/look.dart';
-import 'storefront_orders_page.dart' show groupedPhone, whatsappLink;
+import 'storefront_orders_page.dart' show groupedPhone, isMasked, whatsappLink;
 import 'pick_problem.dart';
 import 'saved_fill.dart' show SavedButton, pickSavedPhone;
 
@@ -381,13 +381,14 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
     final open = tasks.where((x) => x['state'] == 'open').toList();
     final lateTasks = open.where((x) => x['late'] == true).length;
     final doneToday = tasks.where((x) => x['state'] == 'done' && _str(x['done_at']).isNotEmpty && _day0(_str(x['done_at']), _str(d?['day']))).length;
-    String? phoneOf(String id) => people.where((p) => p['user_id'] == id).map((p) => _str(p['phone'])).where((x) => x.isNotEmpty).firstOrNull;
+    // A number shown in part ('•••0101') cannot be called.
+    String? phoneOf(String id) => people.where((p) => p['user_id'] == id).map((p) => _str(p['phone'])).where((x) => x.isNotEmpty && !isMasked(x)).firstOrNull;
     final firstLate = late.firstOrNull;
     final latePhone = late.length != 1 ? null : phoneOf(_str(firstLate!['user_id']));
     final lateName = firstLate == null ? '' : _str(firstLate['name']);
     return TkPageScreen(
       title: 'Team',
-      description: 'The people who work with you: who is in today, what each one does, and the invitations waiting. Someone clocks in by saying “in” to Taskiem on WhatsApp.',
+      description: 'The people who work with you: who is in today, what each one does, and the invitations waiting. Someone clocks in by saying “in” to Taskiem on WhatsApp, Telegram or the Taskiem chat.',
       onRefresh: _load,
       foot: v == null ? null : TkCta(label: 'Add staff', icon: 'b-plus', waits: false, onTap: _add),
       hero: v == null || people.isEmpty
@@ -475,7 +476,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
                       if (s.word == 'Gone' && shift != null) shiftWords(shift).toLowerCase(),
                       if (s.word == 'Late' && due != null) 'due ${due['due']}',
                       if (s.word == 'Off') 'off today',
-                      if (p['chat'] != true) 'on the web only',
+                      if (p['telegram'] == true) 'on Telegram' else if (p['chat'] != true) 'on the web only',
                     ].where((x) => x.isNotEmpty).join(' · '),
                     subLines: 4,
                     status: s.word,
@@ -503,7 +504,7 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
                     merge: false,
                     onTap: _busy ? null : () => _invite(x, who),
                     semanticsLabel: '$who, waiting to join',
-                    trailing: TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
+                    trailing: _byTelegram(x) ? null : TkInWords(label: 'Send again', size: 15, semantics: 'Send again to $who', onTap: _busy ? null : () => _sendAgain(x, who)),
                   );
                 }(),
             ],
@@ -518,12 +519,17 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
 
   /// "5 days left", or that it was not sent.
   String _left(Map<String, dynamic> x) {
+    if (x['expired'] == true) return 'ran out, no answer';
     // Its days run even when the message never went.
     if (_str(x['sent_at']).isEmpty) return 'not sent yet';
     final left = DateTime.tryParse(_str(x['expires_at']))?.difference(_now);
     if (left != null && !left.isNegative) return left.inDays == 0 ? 'its last day' : '${left.inDays == 1 ? '1 day' : '${left.inDays} days'} left';
     return '';
   }
+
+  /// Invited by a Telegram link the inviter passed on: Taskiem cannot send
+  /// it again.
+  bool _byTelegram(Map<String, dynamic> x) => x['channel'] == 'telegram';
 
   /// Whether a time falls on [day] (the clock's today), else today.
   bool _day0(String iso, String day) {
@@ -548,16 +554,16 @@ class _StaffPageState extends State<_StaffOpen> with Polling {
         lead: TkFace(tkInitials(who), size: 56, name: who),
         title: who,
         sub: _inviteWho(x),
-        action: 'Send the invitation again',
-        actionIcon: 'b-send',
-        onAction: () => Navigator.of(context).pop('send'),
+        action: _byTelegram(x) ? 'Close' : 'Send the invitation again',
+        actionIcon: _byTelegram(x) ? null : 'b-send',
+        onAction: () => Navigator.of(context).pop(_byTelegram(x) ? null : 'send'),
         second: 'Cancel the invitation',
         secondDanger: true,
         secondUnder: true,
         onSecond: () => Navigator.of(context).pop('cancel'),
         children: [
           TkFactLines([
-            (words: 'Joins on WhatsApp', note: '', end: left),
+            (words: _byTelegram(x) ? 'Joins with the Telegram link' : 'Joins on WhatsApp', note: '', end: left),
             if (phone.isNotEmpty && phone != who) (words: 'Their number', note: '', end: groupedPhone(phone)),
           ]),
         ],
@@ -939,7 +945,7 @@ class _StaffPersonPageState extends State<_PersonOpen> {
     final yes = await askSure(
       context,
       title: 'Remove $name from the business?',
-      body: 'They lose ${_strs(p['roles']).map(roleWords).join(', ')}; what they did stays.',
+      body: 'They lose ${_strs(p['roles']).map(roleWords).join(', ')}; what they did stays. This page closes, so note the hours and pay you still need from it first.',
       ok: 'Remove',
       cancel: 'Keep them',
       danger: true,
@@ -1006,7 +1012,7 @@ class _StaffPersonPageState extends State<_PersonOpen> {
                 titleLines: 2,
                 sub: [
                   if (_str(pr['started_on']).isNotEmpty) 'Since ${dateLabel(_str(pr['started_on']))}',
-                  p['chat'] == true ? 'on chat' : 'on the web only',
+                  p['telegram'] == true ? 'on Telegram' : p['chat'] == true ? 'on chat' : 'on the web only',
                 ].join(' · '),
                 icon: 'b-people',
               ),
@@ -1043,7 +1049,7 @@ class _StaffPersonPageState extends State<_PersonOpen> {
       if (shifts > 0 || missed.isNotEmpty) missed.isEmpty ? 'no days missed' : '${_count(missed.length, 'day')} missed',
     ].join(' · ');
     final actions = [
-      if (phone.isNotEmpty) TkRoundAction(icon: 'b-phone', label: 'Call', semantics: 'Call $name', onTap: () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
+      if (phone.isNotEmpty && !isMasked(phone)) TkRoundAction(icon: 'b-phone', label: 'Call', semantics: 'Call $name', onTap: () => openOrSay(context, () => callPhone(phone), 'That number could not be called.')),
       if (wa != null) TkRoundAction(icon: 'b-chat', label: 'WhatsApp', semantics: 'WhatsApp $name', onTap: () => openOrSay(context, () => openOutside(Uri.parse(wa)), 'WhatsApp could not be opened.')),
       if (p['pay_account'] is Map && widget.page.auth.can('money.pay')) TkRoundAction(icon: 'b-cash', label: 'Pay', semantics: 'Pay $name', onTap: () => _pay(name)),
     ];

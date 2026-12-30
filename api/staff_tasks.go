@@ -28,6 +28,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/access"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/media"
@@ -236,7 +237,23 @@ func checkWhoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, in *staffTaskI
 		if !ok {
 			return fmt.Errorf("%w: that person is not in the business", errBadRequest)
 		}
-		return nil
+		// Someone whose only roles work one screen (a sales person, the gate)
+		// has no Tasks to open: only their WhatsApp or Telegram reaches them.
+		var name string
+		if err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND user_id = $2 AND role <> ALL ($3)), name FROM users WHERE id = $2`,
+			tenant, *in.ToUser, []string{access.Sales, access.Gate}).Scan(&ok, &name); err != nil || !ok {
+			return err
+		}
+		for _, channel := range []string{"whatsapp", "telegram"} {
+			at, err := chatAddrsTx(ctx, tx, channel, []uuid.UUID{*in.ToUser})
+			if err != nil || len(at) > 0 {
+				return err
+			}
+		}
+		if name == "" {
+			name = "that person"
+		}
+		return fmt.Errorf("%w: %s would never see it: their role has no Tasks, and no WhatsApp or Telegram of theirs is linked", errBadRequest, name)
 	}
 	var ok bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM memberships WHERE tenant_id = $1 AND role = $2)`, tenant, in.ToRole).Scan(&ok); err != nil {
@@ -880,11 +897,16 @@ func (s *Server) cancelTask(w http.ResponseWriter, r *http.Request) {
 		return err
 	}, func(t staffTask) {
 		h := t.holder()
-		if h == nil || *h == p.UserID {
+		if h != nil && *h == p.UserID {
 			return
 		}
 		s.background(r.Context(), "tasks", func(ctx context.Context) {
-			s.tellAbout(ctx, p.TenantID, []uuid.UUID{*h}, "task:"+t.ID.String(), "Called off: "+t.What, "Nothing more to do.", nil, nil)
+			// Everyone in the role was told of it, when no one has taken it.
+			to := s.roleUsers(ctx, p.TenantID, t.ToRole, p.UserID)
+			if h != nil {
+				to = []uuid.UUID{*h}
+			}
+			s.tellAbout(ctx, p.TenantID, to, "task:"+t.ID.String(), "Called off: "+t.What, "Nothing more to do.", nil, nil)
 		})
 	})
 }
@@ -952,6 +974,9 @@ func returnTasksTx(ctx context.Context, tx pgx.Tx, tenant, user, by uuid.UUID) (
 
 // --- the staff job ---
 
+// repeatsFrom is the hour of the day repeats' tasks are made and told.
+const repeatsFrom = 6
+
 // staffTaskTick makes repeats' tasks, nudges, and tells givers of late
 // tasks, for one business.
 func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.Time) error {
@@ -981,6 +1006,11 @@ func (s *Server) staffTaskTick(ctx context.Context, tenant uuid.UUID, now time.T
 		for _, x := range reps {
 			due, ok := repeatDue(x.every, x.wday, x.at, day)
 			if !ok {
+				continue
+			}
+			// Someone else's is made, and told, in the morning (or an hour
+			// before an early one), not just after midnight.
+			if mine := x.to != nil && *x.to == x.giver; !mine && now.Before(due.Add(-time.Hour)) && day.Hour() < repeatsFrom {
 				continue
 			}
 			id := uuid.Must(uuid.NewV7())
@@ -1261,7 +1291,7 @@ func (s *Server) waTaskWords(ctx context.Context, c *chat, text, cmd string) (bo
 	if m := taskCantRe.FindStringSubmatch(strings.TrimSpace(text)); m != nil && strings.HasPrefix(cmd, "can") {
 		return true, s.waTaskCant(ctx, c, nil, m[1])
 	}
-	if strings.HasPrefix(strings.TrimSpace(text), "@") && c.p.Can(taskGive) {
+	if strings.HasPrefix(strings.TrimSpace(text), "@") {
 		return s.waTaskSaid(ctx, c, text)
 	}
 	return false, nil
@@ -1503,6 +1533,10 @@ func parseTaskWords(words string, now time.Time) (staffTaskIn, bool) {
 		if !ok {
 			return nil, false
 		}
+		// "every Friday at 4": four in the afternoon, as "tomorrow at 4" is.
+		if m[4] == "" && len(m[2]) == 1 && h >= 1 && h <= 6 {
+			h += 12
+		}
 		r := &taskRepeatIn{Every: "day", At: fmt.Sprintf("%02d:%02d", h, mi)}
 		if d := strings.ToLower(m[1]); d != "day" {
 			r.Every, r.Day = "week", d[:3]
@@ -1601,10 +1635,11 @@ func (s *Server) waTaskSaid(ctx context.Context, c *chat, text string) (bool, er
 	var in staffTaskIn
 	var who string
 	var n int
+	var full bool     // the whole name was said, not the first alone
 	var same []string // others whose name fits as well: which one is meant
 	// The longest name that starts the words: "Tunde Bakare" before "Tunde".
 	for _, p := range people {
-		best := 0
+		best, whole := 0, starts(p.name)
 		for _, name := range []string{p.name, strings.Fields(p.name)[0]} {
 			if starts(name) && len(name) > best {
 				best = len(name)
@@ -1612,9 +1647,11 @@ func (s *Server) waTaskSaid(ctx context.Context, c *chat, text string) (bool, er
 		}
 		switch {
 		case best == 0:
-		case best > n:
+		case best > n, best == n && whole && !full:
+			// "@Tunde" is Tunde, not Tunde Alli, when one is called just that.
 			id := p.id
-			in.ToUser, in.ToRole, who, n, same = &id, "", p.name, best, nil
+			in.ToUser, in.ToRole, who, n, same, full = &id, "", p.name, best, nil, whole
+		case best == n && full && !whole:
 		case best == n && in.ToUser != nil && *in.ToUser != p.id:
 			same = append(same, p.name)
 		}
@@ -1643,6 +1680,14 @@ func (s *Server) waTaskSaid(ctx context.Context, c *chat, text string) (bool, er
 			return false, nil
 		}
 	}
+	if !c.p.Can(taskGive) {
+		// A thing to do for a colleague; other words by a name (a saved
+		// account's) are read as they always were.
+		if said, ok := parseTaskWords(rest[n:], s.staffNow()); !ok || !strings.Contains(said.What, " ") {
+			return false, nil
+		}
+		return true, c.say(ctx, s, "Your role in "+c.tenant.Name+" does not give tasks. Ask an owner, or whoever runs the shift, to give it to "+strings.Fields(who)[0]+".")
+	}
 	if len(same) > 0 {
 		names := append([]string{who}, same...)
 		return true, c.say(ctx, s, "Which one: "+strings.Join(names, " or ")+"? Say the whole name, like @"+names[0]+" "+strings.TrimSpace(rest[n:])+".")
@@ -1661,7 +1706,7 @@ func (s *Server) waTaskSaid(ctx context.Context, c *chat, text string) (bool, er
 	case said.Repeat != nil && said.Repeat.Every == "day":
 		line += ", every day at " + said.Repeat.At
 	case said.Repeat != nil:
-		line += ", every " + said.Repeat.Day + " at " + said.Repeat.At
+		line += ", every " + rotaDayName(said.Repeat.Day) + " at " + said.Repeat.At
 	case said.DueAt != nil:
 		line += ", " + dueWords(*said.DueAt, s.staffNow())
 	}

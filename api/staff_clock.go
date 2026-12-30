@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
@@ -314,13 +315,13 @@ func staffNowTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, now time.Time)
 	if err != nil {
 		return out, err
 	}
-	rows, err := tx.Query(ctx, `SELECT id, user_id, in_at, COALESCE(in_where, '') FROM staff_clock WHERE tenant_id = $1 AND (out_at IS NULL OR in_at > $2)`, tenant, now.Add(-24*time.Hour))
+	rows, err := tx.Query(ctx, `SELECT id, user_id, in_at, out_at, COALESCE(in_where, '') FROM staff_clock WHERE tenant_id = $1 AND (out_at IS NULL OR in_at > $2)`, tenant, now.Add(-24*time.Hour))
 	if err != nil {
 		return out, err
 	}
 	recent, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (staffClock, error) {
 		var c staffClock
-		return c, r.Scan(&c.ID, &c.User, &c.In, &c.Where)
+		return c, r.Scan(&c.ID, &c.User, &c.In, &c.Out, &c.Where)
 	})
 	if err != nil {
 		return out, err
@@ -413,9 +414,14 @@ func (s *Server) StaffTick(ctx context.Context) error {
 
 func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time.Time) error {
 	var late []staffLate
+	var shut []staffClock
+	var business string
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
 		people, err := staffRotasTx(ctx, tx, tenant)
 		if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, tenant).Scan(&business); err != nil {
 			return err
 		}
 		// Shifts left open: closed at their usual end, or after 16 hours.
@@ -449,6 +455,13 @@ func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time
 			if _, err := tx.Exec(ctx, `UPDATE staff_clock SET out_at = $2, out_how = 'auto' WHERE id = $1 AND out_at IS NULL`, c.ID, end); err != nil {
 				return err
 			}
+			// The shift over, the orders they were on are let go, as when
+			// they say out.
+			if _, err := orderqueue.ReleaseAllTx(ctx, tx, tenant, c.User); err != nil {
+				return err
+			}
+			c.Out = &end
+			shut = append(shut, c)
 		}
 		state, err := staffNowTx(ctx, tx, tenant, now)
 		if err != nil {
@@ -471,12 +484,27 @@ func (s *Server) staffTickTenant(ctx context.Context, tenant uuid.UUID, now time
 	if err != nil {
 		return err
 	}
+	for _, c := range shut {
+		at := c.Out.In(storefront.Lagos)
+		s.tellAbout(ctx, tenant, []uuid.UUID{c.User}, "clock:"+c.ID.String(), "You did not say out at "+business,
+			"Taskiem closed the shift you began at "+clockAt(c.In)+", at "+at.Format("15:04 on 2 January")+". If that is not when you finished, tell whoever runs the business: they can correct it on Staff.", nil, nil)
+	}
 	for _, l := range late {
-		l := l
-		s.tellHolders(ctx, tenant, []string{PermMemberManage + "|" + PermInvoiceManage}, "late:"+l.User.String(), "/staff/"+l.User.String(),
-			func(lang.Tag) (string, string) {
-				return l.Name + " has not clocked in", "Due at " + l.Due + "."
-			})
+		// Never the person themselves; those who cannot open the person's
+		// page (a shift manager) open Tasks, where they ask someone else.
+		words := func(lang.Tag) (string, string) {
+			return l.Name + " has not clocked in", "Due at " + l.Due + " at " + business + "."
+		}
+		ctx := withoutUser(ctx, l.User)
+		s.tellHolders(ctx, tenant, []string{PermMemberManage}, "late:"+l.User.String(), "/staff/"+l.User.String(), words)
+		s.tellPeopleSent(ctx, tenant, func(tx pgx.Tx) ([]uuid.UUID, error) {
+			run, err := holdersTx(ctx, tx, PermInvoiceManage)
+			if err != nil {
+				return nil, err
+			}
+			told, err := holdersTx(ctx, tx, PermMemberManage)
+			return slices.DeleteFunc(run, func(u uuid.UUID) bool { return slices.Contains(told, u) }), err
+		}, "late:"+l.User.String(), "/tasks", words, nil, nil)
 	}
 	return nil
 }
@@ -527,4 +555,78 @@ func (s *Server) staffClockDay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// correctClock is PUT /v1/staff/clock/{id} {in_at, out_at}: a shift put
+// right by those who manage the staff, never one's own (their hours are
+// what they are paid by). The audit log keeps what it was.
+func (s *Server) correctClock(w http.ResponseWriter, r *http.Request) {
+	p := principalFrom(r.Context())
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil {
+		s.fail(w, r, pgx.ErrNoRows)
+		return
+	}
+	var in struct {
+		In  time.Time `json:"in_at"`
+		Out time.Time `json:"out_at"`
+	}
+	if err := decodeBody(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	now := s.staffNow()
+	switch {
+	case in.In.IsZero() || in.Out.IsZero():
+		err = fmt.Errorf("%w: give when the shift began and when it ended", errBadRequest)
+	case !in.Out.After(in.In):
+		err = fmt.Errorf("%w: the shift must end after it began", errBadRequest)
+	case in.Out.After(now):
+		err = fmt.Errorf("%w: the shift cannot end later than now", errBadRequest)
+	case in.Out.Sub(in.In) > 24*time.Hour:
+		err = fmt.Errorf("%w: a shift is 24 hours at most", errBadRequest)
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var c staffClock
+	var name, business string
+	if err := s.tx(r, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `SELECT c.user_id, c.in_at, c.out_at, CASE WHEN u.name = '' THEN 'Someone' ELSE u.name END, t.name
+			FROM staff_clock c JOIN users u ON u.id = c.user_id JOIN tenants t ON t.id = c.tenant_id WHERE c.tenant_id = $1 AND c.id = $2 FOR UPDATE OF c`, p.TenantID, id).
+			Scan(&c.User, &c.In, &c.Out, &name, &business); err != nil {
+			return err
+		}
+		if c.User == p.UserID && !slices.Contains(p.Roles, "owner") {
+			return fmt.Errorf("%w: someone else corrects your own hours", errForbidden)
+		}
+		if c.In.Sub(in.In).Abs() > 24*time.Hour {
+			return fmt.Errorf("%w: that is another day's shift", errBadRequest)
+		}
+		var clash bool
+		if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM staff_clock WHERE tenant_id = $1 AND user_id = $2 AND id <> $3 AND in_at < $5 AND COALESCE(out_at, 'infinity') > $4)`,
+			p.TenantID, c.User, id, in.In, in.Out).Scan(&clash); err != nil {
+			return err
+		}
+		if clash {
+			return fmt.Errorf("%w: %s has another shift in those hours", errConflict, name)
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE staff_clock SET in_at = $2, out_at = $3, out_how = 'web' WHERE id = $1`, id, in.In, in.Out); err != nil {
+			return err
+		}
+		return auditTx(r, tx, "staff.clock_correct", c.User.String(), map[string]any{"shift": id, "in_at": in.In, "out_at": in.Out, "in_was": c.In, "out_was": c.Out})
+	}); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.diaryChange(r.Context(), p, "Corrected "+name+"'s hours")
+	if c.User != p.UserID {
+		from, to := in.In.In(storefront.Lagos), in.Out.In(storefront.Lagos)
+		s.background(r.Context(), "clock corrected", func(ctx context.Context) {
+			s.tellAbout(ctx, p.TenantID, []uuid.UUID{c.User}, "clock:"+id.String(), "Your hours at "+business+" were corrected",
+				"Your shift of "+from.Format("2 January")+" is now "+clockAt(from)+" to "+clockAt(to)+".", nil, nil)
+		})
+	}
+	writeJSON(w, http.StatusOK, staffClock{ID: id, User: c.User, Name: name, In: in.In, Out: &in.Out, OutHow: "web"})
 }

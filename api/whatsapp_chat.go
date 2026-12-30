@@ -1057,6 +1057,17 @@ func (s *Server) waCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waOrderAnswer(ctx, c, text); done || err != nil {
 		return err
 	}
+	// The gate's and a sales person's role work one screen, in chat too.
+	if done, err := s.waConfined(ctx, c, text); done || err != nil {
+		return err
+	}
+	// "@Tunde deliver Rivers Foods' order by 3pm" is a task for Tunde,
+	// whatever command its words would be without the name.
+	if c.state == stateIdle && c.in.Reply == "" && strings.HasPrefix(strings.TrimSpace(text), "@") {
+		if done, err := s.waTaskWords(ctx, c, text, normalizeCommand(text)); done || err != nil {
+			return err
+		}
+	}
 	// Said in people's own words ("I buy fuel 5k"): read as the command it
 	// is (chat_everyday.go). When no command of theirs is one, the model is
 	// given what they typed, not that.

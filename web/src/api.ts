@@ -431,6 +431,8 @@ export interface Me {
   areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools" | "ecommerce", boolean>>;
   /** A gate session: the gate screen only; the server refuses the rest. */
   gate_only?: boolean;
+  /** Decides approvals: by the permission, or by a business role a step may name. */
+  decides?: boolean;
   /** A sales person's session: the order desk only; the server refuses the rest. */
   sales_only?: boolean;
   /** Terms the person has not answered yet: asked once (POST /v1/me/terms). */

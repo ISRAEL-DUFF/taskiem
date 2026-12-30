@@ -19,6 +19,7 @@ import { MoneyCard } from "./MoneyParts";
 import { channelWords, invoiceAccess, naira, UNMATCHED_PATH, type UnmatchedMoney } from "../lib/invoices";
 import { SUMMARY_PATH, type MoneySummary } from "../lib/money";
 import { subjectWords } from "../lib/approvals";
+import { Invitations } from "./Account";
 import { SignInWayCallout } from "./SignInWay";
 
 const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -50,7 +51,7 @@ export function Home() {
     () => (runsOK ? get<{ runs: { total: number; failed: number } }>(`/v1/dashboard?environment=prod&days=7&tz=${encodeURIComponent(tz)}`) : none<{ runs: { total: number; failed: number } }>()),
     [runsOK],
   );
-  const decides = can("approval.decide") || can("workflow.publish");
+  const decides = can("approval.decide") || can("workflow.publish") || !!me?.decides;
   const approvals = useLoad(() => (decides ? get<{ approvals: Approval[] }>("/v1/approvals") : none<{ approvals: Approval[] }>()), [decides]);
   const toFill = useLoad(() => noAccess(get<{ requests: FormRequest[] }>("/v1/form-requests")), []);
   const workflows = useLoad(() => (can("workflow.read") ? get<{ workflows: WorkflowSummary[] }>(`/v1/workflows?tz=${encodeURIComponent(tz)}`) : none<{ workflows: WorkflowSummary[] }>()), []);
@@ -98,6 +99,8 @@ export function Home() {
         </p>
       </div>
       <SignInWayCallout to="/account#sign-in-way" />
+      {/* Another business asking them to join: its email says it waits here. */}
+      <Invitations />
 
       <div className={day.data || money ? "home-top" : undefined}>
         {day.data ? (

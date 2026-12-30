@@ -9,6 +9,7 @@ interface Entry {
   seq: number;
   actor_type: string;
   actor_id: string;
+  actor_name?: string;
   action: string;
   target: string;
   detail: unknown;
@@ -47,20 +48,23 @@ export function Audit() {
         <label className="search">
           <span className="sr-only">Filter by action</span>
           <Icon name="search" />
-          <input type="search" placeholder="Filter by action, such as workflow.publish" value={action} onChange={(e) => setAction(e.target.value)} />
+          <input type="search" placeholder="Filter by action, such as role or invoice" value={action} onChange={(e) => setAction(e.target.value)} />
         </label>
       </div>
       <ErrorBox error={error ?? act.error} />
       {verdict && (
         <div className={verdict.intact ? "notice" : "error"} data-testid="audit-verdict">
-          {verdict.intact ? "The hash chain is intact." : `The chain is broken at entry ${verdict.first_broken_seq}.`} Verify an export offline with <code>taskiem audit verify FILE</code>, and against the daily signed anchors with{" "}
-          <code>taskiem audit verify --anchors taskiem-anchors.json --key KEY FILE</code> (the key is in the anchors file).
+          <p>{verdict.intact ? "Nothing in the log has been changed or taken out." : `The log was changed at entry ${verdict.first_broken_seq}. Tell Taskiem.`}</p>
+          <details>
+            <summary>For your auditor or developer</summary>
+            Verify an export offline with <code>taskiem audit verify FILE</code>, and against the daily signed anchors with <code>taskiem audit verify --anchors taskiem-anchors.json --key KEY FILE</code> (the key is in the anchors file).
+          </details>
         </div>
       )}
       {!data && !error && <Skeleton rows={6} />}
       {data && data.entries.length === 0 && (
         <EmptyState icon="audit">
-          {action ? `No entry has the action “${action}”.` : "Each sign-in, change, publish and decision is recorded here as it happens."}
+          {action ? `No entry has “${action}” in its action.` : "Each sign-in, change, publish and decision is recorded here as it happens."}
         </EmptyState>
       )}
       {data && data.entries.length > 0 && (
@@ -75,7 +79,7 @@ export function Audit() {
               sub={
                 <>
                   <span className="sub" title={e.actor_id}>
-                    {names.get(e.actor_id) ?? (
+                    {names.get(e.actor_id) || e.actor_name || (
                       <>
                         {e.actor_type} <code>{shortIds(e.actor_id)}</code>
                       </>

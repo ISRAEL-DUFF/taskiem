@@ -198,6 +198,7 @@ import {
   VoiceSettingsPage,
 } from "./pages/Voice";
 import { Toaster } from "./toast";
+import { roleWords } from "./lib/team";
 import { NotificationSettings } from "./pages/NotificationSettings";
 import { PaymentsSettings } from "./pages/ReceiveMoney";
 import { SavedPage } from "./pages/Saved";
@@ -604,7 +605,7 @@ function SignedIn() {
       "/approvals",
       "Approvals",
       "approvals",
-      can("approval.decide") || can("workflow.publish"),
+      can("approval.decide") || can("workflow.publish") || !!me.decides,
       bell.approvals > 0 ? String(bell.approvals) : undefined,
     ),
     // Selling: the Online shop and Orders areas.
@@ -944,7 +945,7 @@ function SignedIn() {
               </span>
               <div>
                 <NavLink to="/account">{name}</NavLink>
-                <div className="roles">{me.roles.join(", ")}</div>
+                <div className="roles">{me.roles.map(roleWords).join(", ")}</div>
               </div>
               <button className="signout" onClick={() => void logout()}>
                 Sign out

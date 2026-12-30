@@ -473,7 +473,7 @@ var chatActions = []chatAction{
 		Fields:   []chatField{f("who", "Who is it for? Their name as on the team.", "text"), f("what", "What should they do, and by when? Like count the float by 7am.", "text")},
 		Make:     fill("@{who} {what}"), may: perm(PermTaskGive)},
 	{ID: "staff.approvals", Topic: "staff", Title: "Waiting for your approval", Line: "Cash, discounts, payments", Icon: "approvals", Does: doesShow, Opens: opensShow,
-		Shortcut: "approvals", may: perm(PermApprovalDecide)},
+		Shortcut: "approvals", may: mayApprovals},
 
 	// Your lists
 	{ID: "lists.all", Topic: "lists", Title: "Your lists", Line: "Customers, members, anything you keep", Icon: "tables", Does: doesShow, Opens: opensShow,

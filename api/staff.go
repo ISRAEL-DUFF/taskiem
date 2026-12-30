@@ -75,7 +75,7 @@ func (s *Server) deliverStaffInvite(ctx context.Context, tenant uuid.UUID, busin
 	if s.WhatsApp == nil {
 		return false
 	}
-	role := strings.ReplaceAll(strings.Join(roles, ", "), "_", " ")
+	role := roleWords(roles)
 	if _, err := s.WhatsApp.SendTemplate(ctx, tenant, number, whatsapp.TplInvite, map[string]string{"tenant": business, "inviter": inviter, "role": role},
 		[]string{invPrefix + "join:" + id.String(), invPrefix + "no:" + id.String()}); err != nil {
 		s.Logger.Warn("staff: sending the invitation", "err", err)
@@ -98,14 +98,21 @@ type staffMember struct {
 	Email string   `json:"email,omitempty"`
 	Phone string   `json:"phone,omitempty"`
 	Roles []string `json:"roles"`
-	// Chat: their WhatsApp or Telegram is linked.
-	Chat bool `json:"chat"`
-	You  bool `json:"you,omitempty"`
+	// Chat: their WhatsApp or Telegram is linked; Telegram: it is by
+	// Telegram and not WhatsApp.
+	Chat     bool `json:"chat"`
+	Telegram bool `json:"telegram,omitempty"`
+	You      bool `json:"you,omitempty"`
 }
 
 // staffInvite is an invitation by phone not yet answered.
 type staffInvite struct {
-	ID        uuid.UUID  `json:"id"`
+	ID uuid.UUID `json:"id"`
+	// Channel is whatsapp, or telegram: a link the inviter passes on, which
+	// Taskiem cannot send again.
+	Channel string `json:"channel"`
+	// Expired: it ran out unanswered, in the last two weeks.
+	Expired   bool       `json:"expired,omitempty"`
 	Name      string     `json:"name,omitempty"`
 	Phone     string     `json:"phone"`
 	Roles     []string   `json:"roles"`
@@ -134,14 +141,16 @@ func (s *Server) listStaff(w http.ResponseWriter, r *http.Request) {
 		if people, err = staffPeopleTx(r.Context(), tx, p, uuid.Nil, show); err != nil {
 			return err
 		}
-		rows, err := tx.Query(r.Context(), `SELECT id, name, address, roles, inviter, sent_at, expires_at, created_at FROM chat_invites
-			WHERE tenant_id = $1 AND channel = 'whatsapp' AND state = 'sent' AND expires_at > now() ORDER BY created_at DESC`, p.TenantID)
+		rows, err := tx.Query(r.Context(), `SELECT id, channel, expires_at <= now(), name, address, roles, inviter, sent_at, expires_at, created_at FROM chat_invites i
+			WHERE tenant_id = $1 AND channel IN ('whatsapp', 'telegram') AND state = 'sent' AND expires_at > now() - interval '14 days'
+			AND (expires_at > now() OR NOT EXISTS (SELECT 1 FROM chat_invites n WHERE n.tenant_id = $1 AND n.address = i.address AND n.created_at > i.created_at))
+			ORDER BY expires_at <= now(), created_at DESC`, p.TenantID)
 		if err != nil {
 			return err
 		}
 		if invites, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (staffInvite, error) {
 			var x staffInvite
-			err := row.Scan(&x.ID, &x.Name, &x.Phone, &x.Roles, &x.Inviter, &x.SentAt, &x.ExpiresAt, &x.CreatedAt)
+			err := row.Scan(&x.ID, &x.Channel, &x.Expired, &x.Name, &x.Phone, &x.Roles, &x.Inviter, &x.SentAt, &x.ExpiresAt, &x.CreatedAt)
 			x.Phone = show(x.Phone)
 			return x, err
 		}); err != nil {
@@ -189,14 +198,26 @@ func staffPeopleTx(ctx context.Context, tx pgx.Tx, p *Principal, user uuid.UUID,
 		Number string
 	}
 	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[bound])
+	if err != nil {
+		return nil, err
+	}
+	tg, err := chatAddrsTx(ctx, tx, "telegram", ids)
+	if err != nil {
+		return nil, err
+	}
+	for i := range people {
+		if _, ok := tg[people[i].UserID]; ok {
+			people[i].Chat, people[i].Telegram = true, true
+		}
+	}
 	for _, b := range got {
 		for i := range people {
 			if people[i].UserID == b.User {
-				people[i].Phone, people[i].Chat = show(b.Number), true
+				people[i].Phone, people[i].Chat, people[i].Telegram = show(b.Number), true, false
 			}
 		}
 	}
-	return people, err
+	return people, nil
 }
 
 // nullUUID is nil for the zero id, for "any" in a query.
@@ -276,7 +297,7 @@ func (s *Server) inviteStaff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sent := s.deliverStaffInvite(r.Context(), p.TenantID, business, inviter, number, roles, id)
-	s.diaryChange(r.Context(), p, "Invited "+name+" as "+strings.ReplaceAll(strings.Join(roles, ", "), "_", " "))
+	s.diaryChange(r.Context(), p, "Invited "+name+" as "+roleWords(roles))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": id, "sent": sent})
 }
 
@@ -350,6 +371,54 @@ func dropLeaverLinksTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID) e
 	return err
 }
 
+// leaveTx is what goes with somebody whose last role in the business was
+// just taken, by whatever button: the owners are asked about their place in
+// Payrolla (P4b-2), their profile's links go, their open tasks go back to
+// whoever gave them (staff_tasks.go), an invitation still waiting goes.
+// toldLeft says so after the commit.
+func (s *Server) leaveTx(ctx context.Context, tx pgx.Tx, tenant, user, by uuid.UUID, name string) ([]staffTask, error) {
+	if err := askEndLeaverTx(ctx, tx, tenant, user, name); err != nil {
+		return nil, err
+	}
+	if err := dropLeaverLinksTx(ctx, tx, tenant, user); err != nil {
+		return nil, err
+	}
+	returned, err := returnTasksTx(ctx, tx, tenant, user, by)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM member_invitations WHERE tenant_id = $1 AND user_id = $2`, tenant, user)
+	return returned, err
+}
+
+// leaverNameTx is what to call someone about to leave, read while they are
+// still of the business (their row is out of sight after).
+func leaverNameTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) (string, error) {
+	var name string
+	if err := tx.QueryRow(ctx, `SELECT CASE WHEN name = '' THEN email ELSE name END FROM users WHERE id = $1`, user).Scan(&name); err != nil {
+		return "", err
+	}
+	if emailPlaceholder(name) {
+		name = "Someone"
+	}
+	return name, nil
+}
+
+// toldLeft puts a person's leaving in the diary, and tells those whose
+// tasks came back.
+func (s *Server) toldLeft(ctx context.Context, p *Principal, name string, returned []staffTask) {
+	s.diaryChange(ctx, p, "Removed "+name+" from the business")
+	s.background(ctx, "tasks", func(ctx context.Context) {
+		for _, t := range returned {
+			if t.GivenBy == p.UserID {
+				continue
+			}
+			s.tellAbout(ctx, p.TenantID, []uuid.UUID{t.GivenBy}, "task:"+t.ID.String(), "Back to you: "+t.What,
+				name+" left the business, so the task is yours again. Give it to someone else in Tasks.", nil, nil)
+		}
+	})
+}
+
 // removeStaff is POST /v1/staff/{user}/remove: every role the person holds
 // in the business goes, so their chat and the web no longer reach it. Not
 // oneself, an owner only by an owner, never the last owner, and only by
@@ -385,28 +454,14 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 		if err := mayTakeRoles(r.Context(), tx, p, user, roles); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(r.Context(), `SELECT CASE WHEN name = '' THEN email ELSE name END FROM users WHERE id = $1`, user).Scan(&name); err != nil {
+		var err error
+		if name, err = leaverNameTx(r.Context(), tx, user); err != nil {
 			return err
-		}
-		if emailPlaceholder(name) {
-			name = "Someone"
 		}
 		if _, err := tx.Exec(r.Context(), `DELETE FROM memberships WHERE tenant_id = $1 AND user_id = $2`, p.TenantID, user); err != nil {
 			return err
 		}
-		// Still in Payrolla: the owners are asked whether to end it (P4b-2).
-		if err := askEndLeaverTx(r.Context(), tx, p.TenantID, user, name); err != nil {
-			return err
-		}
-		if err := dropLeaverLinksTx(r.Context(), tx, p.TenantID, user); err != nil {
-			return err
-		}
-		// Their open tasks go back to whoever gave them (staff_tasks.go).
-		var err error
-		if returned, err = returnTasksTx(r.Context(), tx, p.TenantID, user, p.UserID); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(r.Context(), `DELETE FROM member_invitations WHERE tenant_id = $1 AND user_id = $2`, p.TenantID, user); err != nil {
+		if returned, err = s.leaveTx(r.Context(), tx, p.TenantID, user, p.UserID, name); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "member.remove", user.String(), map[string]any{"roles": roles})
@@ -414,15 +469,6 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.diaryChange(r.Context(), p, "Removed "+name+" from the business")
-	s.background(r.Context(), "tasks", func(ctx context.Context) {
-		for _, t := range returned {
-			if t.GivenBy == p.UserID {
-				continue
-			}
-			s.tellAbout(ctx, p.TenantID, []uuid.UUID{t.GivenBy}, "task:"+t.ID.String(), "Back to you: "+t.What,
-				name+" left the business, so the task is yours again. Give it to someone else in Tasks.", nil, nil)
-		}
-	})
+	s.toldLeft(r.Context(), p, name, returned)
 	w.WriteHeader(http.StatusNoContent)
 }

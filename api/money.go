@@ -596,8 +596,14 @@ func (s *Server) enterMoney(w http.ResponseWriter, r *http.Request) {
 			req.LabelID, req.Category = &l.ID, l.Name
 		}
 		id, fresh, err = s.moneyLog().EnterTx(r.Context(), tx, p.TenantID, p.Actor(), req.Entered)
-		if err != nil || !fresh || req.Explain == nil {
+		if err != nil || !fresh {
 			return err
+		}
+		if err := auditTx(r, tx, "money.entry_added", id.String(), map[string]any{"kind": req.Kind, "direction": req.Direction, "amount_kobo": req.AmountKobo}); err != nil {
+			return err
+		}
+		if req.Explain == nil {
+			return nil
 		}
 		x, err := matching.ExplainTx(r.Context(), tx, p.TenantID, id, *req.Explain, p.Actor(), time.Now())
 		if err != nil {
