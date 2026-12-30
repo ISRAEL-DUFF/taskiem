@@ -14,7 +14,7 @@ function el(key, cls, html, x, y, a, tf = "") {
 }
 /** A headline: each line comes up from behind an edge; it goes as it came. */
 function head(key, x, y, size, lines, t, a, b = 1e9, o = {}) {
-  const live = t > a && t < b + 0.6; if (!live) return;
+  const live = t > (Array.isArray(a) ? a[0] : a) && t < b + 0.6; if (!live) return;
   const e = el(key, "h " + (o.cls || ""), lines.map((l) => `<span class="m"><span>${l}</span></span>`).join(""), x, y, 1, o.center ? "translateX(-50%)" : ""); e.style.fontSize = size + "px"; e.style.textAlign = o.center ? "center" : "left";
   [...e.children].forEach((m, i) => { const at0 = Array.isArray(a) ? a[i] : a + i * (o.gap ?? 0.14), u = up(t, at0, 0.95), g = 1 - soft(span(t, b, 0.45)); m.firstChild.style.transform = `translateY(${(1 - u) * 112}%)`; m.style.opacity = g * cl(u * 3); });
 }
