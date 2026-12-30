@@ -16,4 +16,4 @@ def make(name, to, width):
     im.resize((width, round(im.height * width / im.width)), Image.LANCZOS).save(os.path.join(out, to + '.webp'), quality=84, method=6)
 os.makedirs(out, exist_ok=True)
 print('not taken:', [x for x in map(lambda n: make(n, n, 780), sorted(want)) if x])
-for k, n in {'chats': 'order-slip-chat', 'shop': 'public-shop', 'linked': 'box-business', 'invoices': 'invoices-owed', 'stock': 'stock', 'wallet': 'wallet', 'money': 'money', 'pay': 'pay-check', 'ask': 'taskiem-order-day', 'settings': 'settings-all'}.items(): make(n, 'home-' + k, 1170)
+for k, n in {'chats': 'order-slip-chat', 'shop': 'public-shop', 'linked': 'box-business', 'invoices': 'invoices-owed', 'stock': 'stock', 'wallet': 'wallet', 'money': 'money', 'pay': 'pay-check', 'ask': 'taskiem-order-day', 'team': 'team', 'settings': 'settings-all'}.items(): make(n, 'home-' + k, 1170)

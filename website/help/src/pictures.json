@@ -130,5 +130,17 @@
 "settings/billing": ["business-settings", {}],
 "settings/what-your-business-uses": ["business-settings", {}],
 "settings/business-settings": ["business-settings", {}],
-"settings/taskiem-agents": ["public-shop", {}]
+"settings/taskiem-agents": ["public-shop", {}],
+"team/add-staff": ["team-add", {"Send the invitation again": "team-invited", "Cancel an invitation": "team-invited"}],
+"team/your-staff": ["team", {"Remove somebody": "staff-person"}],
+"team/a-staff-members-page": ["staff-person", {"Change somebody": "staff-change", "Pay somebody": "staff-pay-linked", "where somebody is paid": "staff-pay-none"}],
+"team/clock-in-and-out": ["tools-tray-staff", {"See who has come": "team", "Be told when somebody is late": "staff-change"}],
+"team/give-a-task": ["task-give", {"Make a task repeat": "tasks-repeating"}],
+"team/do-and-follow-tasks": ["tasks", {"Say a task is done": "task-one", "a task that needs a photo": "task-one", "do a task": "task-cant", "everyone": "tasks-everyone", "Remind the person": "tasks-everyone", "Stop a repeating task": "tasks-repeating"}],
+"team/hand-a-shift-over": ["handover", {}],
+"team/what-each-role-may-do": ["team-add", {"your screen": "today"}],
+"team/members-and-roles": ["team", {}],
+"team/accept-an-invitation": ["team-invited", {}],
+"team/make-your-own-role": ["team-add", {}],
+"team/audit-log": ["business-settings", {}]
 }

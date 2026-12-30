@@ -672,6 +672,85 @@ On 30 December 2026 the web and chat steps on the 26 Settings pages were tried i
 | Pay people and **Payroll** stay in the menu under Money when Money and invoices is off | `web/src/App.tsx:620` | Yes |
 | After the agent's code has run out the owner reads "No business is waiting for your agreement. Ask the agent to start again.", also when the message came from another number than the one the agent wrote. It does not say which of the two | `api/agents.go` (consentReplies) | Yes |
 
+## Found while writing the Team pages
+
+On 30 December 2026 the web and chat steps on the 12 Team pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures. 43 faults were fixed the same day and are not here: among them people added by email who could never sign in, forgotten shifts nobody could correct, a new role that took the place of an old one, tasks said by name that marked an order delivered, and a school that could not pay for its plan. **Tried** says which of the rest were seen.
+
+### Money, hours or private records are at risk
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| The cash counted is set against the whole business's cash sales since midnight, not the shift's. On a day with two handovers the second shift manager is told to be "₦X short" to every owner and on their staff page, if the morning cash has left the shop. Change in the drawer, cash taken out, and cash paid for invoices and orders are not in the figure either, and nothing on the form says so. After midnight a night shift shows only the sales since midnight **The user must decide:** count from the last handover, or from when the person clocked in | `api/chat_briefing.go:426` handoverOf; `engine/stock/sales.go:599` DayTx | Yes for the second handover; the rest read only |
+| Removing somebody closes their page for good: their hours, usual pay and note can no longer be read by anybody, just when the last wages are worked out. The question before **Remove** now warns of it, but the page should stay readable for a while | `api/staff.go` (removeStaff); `api/staff_figures.go` (member check); `web/src/pages/Staff.tsx` | Yes |
+| If yesterday's repeating task is still open, today's is added beside it, so a daily task nobody ticks piles up as many late ones | `api/staff_tasks.go:985` | Read only |
+| A handover cannot be corrected or taken back. A wrong count stays on the person's staff page and is added to the right one | `api/staff_figures.go:288` | Yes |
+| After joining a second business the chat moves to it, so the next "in" clocks the person in there and not where they work today. The answer names the business, but nothing warns them | `api/chat_invites.go`; `api/staff_clock.go` | Yes |
+| Adding a number that is already waiting sends the WhatsApp message again at once, however often: the 5 minutes hold only on **Send again** | `api/staff.go` (inviteStaff, staffInviteTx) | Yes |
+| A number that is not a mobile (01 333 4444) is taken and shown as "Invitation sent", though nothing can arrive | `engine/whatsapp/mask.go:27`; `api/staff.go` | Yes |
+| A task taken, done or sent back in chat leaves no line in the audit log; the same thing pressed on the web or the phone does | `api/staff_tasks.go:1150` waTaskPress, `:1298`, `:1357` (no `waAudit`) | Read only |
+
+### Someone who should be told is not
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| Nobody is told when a person accepts or declines an invitation made by email. (For **Add staff** everybody who can add staff is told.) The owner must keep looking at Members | `api/auth.go:1043`; `api/invitations.go:93` | Yes for declining and accepting; the bell read in code |
+| When an order is finished or an invoice is paid or cancelled, a task about it closes by itself. Neither the person doing it nor the giver is told, and a photo that was asked for is never sent | `api/staff_tasks.go:1011` | Yes for cancelled; done read only |
+| When another manager reminds somebody, or gives the task to someone else, the message says the first giver did it ("Ada Obi reminds you", when Sam pressed it). The first giver is not told it was given to someone else or called off, and only the first giver hears that it is done | `api/staff_tasks.go:424` tellNewTask; `:830` passTask | Yes |
+| A task given to somebody else keeps its old time and there is no way to change it. If it was already late, or its reminder has gone, the new person gets no reminder and the giver is not told again that it is late | `api/staff_tasks.go:830`; the `staff_notices` keys are per task | Read only for the reminder; time Yes |
+| "A note for the next shift" does not reach the next shift if a cashier takes it. Only an owner, an admin, a shift manager and an operator get it, and it is kept nowhere but in that message | `api/chat_briefing.go:616` | Yes |
+| When one cashier takes a role's task, the others are not told, and neither is the person who gave it | `api/staff_tasks.go:732` | Yes |
+| The web and the phone take a day that has passed, and the task starts late with nobody told that it is late | `api/staff_tasks.go:196` check; `:287` | Yes on the web |
+| Nobody is told when an invitation runs out. (A no is told now, and one that ran out stays on **Staff** for two weeks) | `api/chat_invites.go:352` (inviteAnswer) | Yes |
+| An owner or admin who removes somebody is not told that repeating tasks of that person have stopped | `api/staff_tasks.go:931` | Read only |
+| A shift that starts after 23:45 is never told late: 15 minutes later it is the next day | `api/staff_clock.go` (staffNowTx looks only at today's hours) | Read only |
+| The message to a role does not say that a photo is wanted. The person learns it only after **I'll do it** | `api/staff_tasks.go:437` tellNewTask | Yes |
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| Somebody who joins by accident, or has left the job, cannot leave the business: there is no way on the web, the phone or in chat | no route in `api/server.go` | Yes (looked for) |
+| A member of staff has no way to leave a business: no button on the web, on the phone or in chat. Somebody who joined the wrong one must ask an owner or an admin | `api/roles.go` (revokeRole needs member.manage); `web/src/pages/You.tsx`; `mobile/lib/screens/you.dart` | Read only |
+| Nobody can change their own name, or somebody else's, anywhere. A person who joined with no name stays "No name yet" until they are removed and added again | `api/server.go` (no route) | Yes: looked for |
+| A shift can be corrected on the web only, and a day somebody never clocked in cannot be added: only a shift that is there can be put right | `web/src/pages/Staff.tsx` (CorrectShift); `mobile/lib/chat/team_pages.dart`; `api/staff_clock.go` (correctClock) | Yes |
+| An invitation in Slack is not listed on **Staff**, and cannot be cancelled | `api/staff.go` (listStaff) | Read only |
+| An admin has **Approvals** in the menu and on Home for the shop's orders, but typing `approvals` in chat answers "You can't open Approvals in Ada's Kitchen. Ask the owner." | `api/chat_office_find.go` (waNamed) | Read only |
+| When somebody is removed from the business while on orders, those orders are not let go, as they are when they clock out | `api/staff.go` (leaveTx) | Read only |
+| Somebody more than 3 hours late is no longer "Not in yet" anywhere. The phone then shows them as **Off**, "off today", as if they were not due. So it does before they are due | `api/staff_clock.go` (staffLateUntil); `mobile/lib/chat/team_pages.dart` (state) | The list: read; the phone: Read only |
+| Taskiem's own answer to "how do I add staff" says type "add Kemi as cashier" with their number; typed as shown it answers `No data table matches "Kemi as cashier"` and never asks for the number. "add 0803... Kemi as my cashier" answers "There is no role called my_cashier" | `api/whatsapp_chat.go:1719`; `api/chat_invites.go:43` | Yes |
+| Refusals on Staff show code words an admin cannot read: "you cannot grant approver: it carries approval.decide, which you do not hold". The same words, "grant", come when an admin tries to remove an approver | `api/roles.go:263,268` | Yes |
+| **What they do** offers an admin roles they may not give (Approver, Gate), refused only at the end; and it offers **Gate** to a business that is not a school | `web/src/pages/Staff.tsx`; `mobile/lib/chat/team_pages.dart` | Yes on the web, phone read |
+| "I'm at work", "clock me in" and "is Kemi at the shop" typed are not understood; said by voice they are | `api/chat_office_find.go:355` | Yes, typed |
+| Where somebody clocked in shows on the web only; the phone does not have it | `mobile/lib/chat/team_pages.dart` | Read only |
+| In the Taskiem chat on the web, only the newest message's buttons work, and only for 30 minutes. **Done**, **Can't**, **I'll do it** and **Remind** on earlier messages look the same but do nothing when pressed. Staff with no WhatsApp who get two tasks can press only the last one | `api/chat_history.go:1103`, `:1156`; `web/src/pages/TaskiemChat.tsx:1228` | Yes |
+| On WhatsApp, outside 24 hours of the person's last message, a role's new task comes with no **I'll do it** button and no word of how to take it. `DONE` and the number is the only way in words, and that says it is finished | `api/staff_tasks.go:437`; template `taskiem_link_message` | Yes |
+| On the phone, a shift manager or operator who has no task of their own finds no way to Tasks on **Today** (**Your team** shows only for those who manage members, or who have an open task). While **Chat tools** is off, the Tasks tool is not there either, so they cannot open Tasks to give one or follow one | `mobile/lib/chat/today_tab.dart:1012`; `mobile/lib/chat/taskiem.dart:1251` | Read only |
+| Tapping **Can't** in chat sends the task back at once with "No reason given." It never asks why, says "Say why next time, so they know.", and a reason cannot be added after | `api/staff_tasks.go:1393` waTaskCant | Yes |
+| A photo sent before `DONE` is not kept for the task. A cashier is told "Your role in Ada's Kitchen does not include this. Ask an owner or an admin." | `api/whatsapp_chat.go:757` | Yes on WhatsApp |
+| "Hand over the shift to Sam" in chat answers "To hand over to Sam, open the page and count the cash. Then choose them there." There is nobody to choose on the form, and Sam is not named to anyone | `api/chat_office_find.go:201`; `web/src/pages/ChatStaff.tsx:332` | Yes on Telegram |
+| A cashier, a builder, an auditor and a viewer are given the handover link and the whole form with the day's sales. Only after counting and pressing **Hand over** are they told "handing a shift over is a shift manager's" | `api/chat_actions.go:268`; `api/chat_briefing.go:573` | Yes |
+| "my tasks" does not say which tasks want a photo or who gave them, and the numbers move as tasks are finished, so `DONE 2` sent twice closes two different tasks | `api/staff_tasks.go:1267` waMyTasks | Yes |
+| On the phone a task's photo can only be taken with the camera, never chosen from the gallery. With no camera the phone says "Choose a photo from your phone instead.", which it does not offer | `mobile/lib/chat/team_pages.dart:1305`; `mobile/lib/chat/pick_problem.dart` | Read only |
+| Nobody can finish a task for somebody else: an owner who sees it done, or whose staff have no phone that day, can only call it off or give it to themself | `api/staff_tasks.go:203` mayDo | Yes |
+| A task's words, person, time and photo cannot be changed once it is given; a repeating one can only be stopped | `api/staff_tasks.go`; no edit route | Yes |
+| An owner or an operator who may hand over has no **Handover** tool, and `/handover` answers "Sorry, I did not understand that." They must find it under `menu`, **Sales** | `web/src/lib/tools.ts:593` | Yes |
+| Audit log: there is no list of actions, no filter by person or day, and nothing older than the newest 200 entries can be opened except by **Export** | `web/src/pages/Audit.tsx:21`; `api/admin.go:530` | Yes |
+| **New role** opens and takes a whole form on a plan without roles of your own. Only **Save** says "the Growing Business plan does not include custom roles; upgrade on the Billing page" | `web/src/pages/Members.tsx:148`; `api/server.go:1069` | Yes |
+| An admin sees the × on roles they may not take (owner, approver, gate, a business role) and may tick a business role for a new member. Both end in a refusal in code words. Taking a role away says "you cannot grant owner: it carries approval.decide, which you do not hold" | `web/src/pages/Members.tsx`; `api/roles.go:248` | Yes |
+| The Approvals page offers **Delegate** to people who may not delegate; it ends in a refusal | `web/src/pages/Approvals.tsx`; `api/server.go:1090` | Seen; the refusal by the server's answer |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A photo over 10 MB on the web is refused with "add the photo (up to 10 MB)", as if none was sent; in chat with "The photo did not come through. Send it again.", which will fail again | `api/staff_tasks.go:745`; `:1434` | Yes |
+| A reminder made with `@Ada call the landlord by 11:45pm` is answered "I will remind you call the landlord, by 23:45" | `api/staff_tasks.go:1732`; `wa.office.remind_set` | Yes |
+| `@Tunde sweep the shop by 2` keeps "by 2" in the task's words and gives no time, without saying so | `api/staff_tasks.go` parseTaskWords | Yes |
+| A task you give yourself on the web or the phone tells you at once that "Ada Obi asked you: …". In chat it does not | `api/staff_tasks.go:690` giveTask | Yes on the web |
+| On the web, a minus sign in **Cash counted** is taken ("₦39,000 short") and refused only after **Hand over**; letters only make the button dead, with no word why | `web/src/pages/ChatStaff.tsx:349` | Yes |
+| The answer in the web Taskiem chat to "hand over my shift" links to the chat itself, without opening the form. The link on WhatsApp opens it | `api/chat_office_find.go:199` | Yes |
+| The **New role** form's limits, the audit log's action words and the roles' names in the list are code words (`order.handle`, `member.grant`, `shift_manager`) that a shop owner cannot read | `web/src/pages/Members.tsx`; `web/src/pages/Audit.tsx` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

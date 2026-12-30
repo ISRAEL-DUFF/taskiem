@@ -158,8 +158,8 @@ The words Taskiem knows in every topic, in the app and on WhatsApp, Telegram and
 | See your plan | Action | Settings, Billing | No | Type "plan" | `settings/billing.md` | Written | `chat:account.plan` `api/chat_doors.go` |
 | Pay for Taskiem | Action | Settings, Billing, Pay now | No | Type "pay" | `settings/billing.md` | Written | `api/chat_doors.go` |
 | Start a business | Action | Switch to, Start something | Switch to, Start a business or workflows | Type "sign up" or "new business" | `settings/signing-up.md` | Written | `api/chat_signup.go` |
-| Clock in and out | Action | Chat, Taskiem, Tools, Clock in or Clock out | Chats, Taskiem, Tools, Clock in or Clock out | Type "in" or "out" | `team/clock-in-and-out.md` | To do | `phone:chat/taskiem#TaskiemScreen` `api/whatsapp_chat.go` |
-| Invite someone to the business | Action | Members, Invite a colleague | Team, Add staff | Type "invite", their name, phone and role | `team/add-staff.md` | To do | `api/chat_invites.go` |
+| Clock in and out | Action | Chat, Taskiem, Tools, Clock in or Clock out | Chats, Taskiem, Tools, Clock in or Clock out | Type "in" or "out" | `team/clock-in-and-out.md` | Written | `phone:chat/taskiem#TaskiemScreen` `api/whatsapp_chat.go` |
+| Invite someone to the business | Action | Staff, Add staff | Team, Add staff | Type "invite", their name, phone and role | `team/add-staff.md` | Written | `api/chat_invites.go` |
 | Use a saved thing in what you type | Action | Chat, Taskiem, "@" | Chats, Taskiem, "@" | Type "@" and its name, like "@mum" | `paying/saved-things.md` | Written | `api/chat_menus.go` `phone:chat/taskiem#TaskiemScreen` |
 | Message a linked business from Taskiem | Action | Chat, the business | Chats, the business | Type "... @Dangote" and your message | `linked/chatting-with-a-business.md` | Written | `api/chat_direct.go` |
 
@@ -213,7 +213,7 @@ Selling, checking stock, sending an invoice and more, over the chat.
 | Search inside a tool | Action | A tool's sheet, Search | A tool's sheet, Search; or type in the message box with the tool in it | No | `chat/tools.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Show only some of a tool's things, such as Low stock or Hidden | Setting | A tool's sheet, Show | A tool's sheet, Show | No | `chat/tools.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Sell | Screen | Taskiem chat, "Open tools", Sell | Orders, "+", "Record a sale"; or Tools, Sell | Type `/sell` | `stock/recording-sales.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.sell` |
-| Tool: Handover | Screen | Tools, Handover | Tools, Handover | Type "/handover" | `team/hand-a-shift-over.md` | To do | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.handover` |
+| Tool: Handover, for a shift manager | Screen | Tools, Handover, or type "/handover" and press it | Tools, Handover | No | `team/hand-a-shift-over.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` `chat:sales.handover` |
 | Tool: Availability (for riders and businesses that deliver for others) | Screen | Tools, Availability | Tools, Availability | No | `desk/for-riders.md` | To do | `web/src/lib/tools.ts` `phone:chat/tool_sheet#ToolSheet` `mobile/lib/chat/tools.dart` |
 | Tool: Products | Screen | Tools, Products | Tools, Products | Type "/products" | `shop/products.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
 | Tool: Services | Screen | Tools, Services; or Storefront, Bookings, "Services" | Tools, Services | Type "/services" | `shop/services.md` | Written | `web:pages/ChatTools#ToolSheet` `phone:chat/tool_sheet#ToolSheet` |
@@ -238,7 +238,7 @@ Selling, checking stock, sending an invoice and more, over the chat.
 | Add or change a row in the Tables tool | Action | Tools, Tables, a table, Add a row | Tools, Tables, a table, Add a row | Type "add to" and the table | `chat/tools.md` | Written | `web:pages/ChatToolForms#TableTool` `mobile/lib/chat/table_tool.dart` |
 | Remove a row in the Tables tool | Action | No | Tools, Tables, a table, a row, Remove this row | No | `chat/tools.md` | Written | `mobile/lib/chat/table_tool.dart` |
 | A table kept by Taskiem cannot be changed | Limit | Tools, Tables, Save | Tools, Tables, a table | Type "add to" and the table | `chat/tools.md` | Written | `web:pages/ChatToolForms#TableTool` `mobile/lib/chat/table_tool.dart` |
-| Tasks: to do, and given | Screen | Tools, Tasks | Tools, Tasks | Type "my tasks" | `team/do-and-follow-tasks.md` | To do | `phone:chat/taskiem#TaskiemScreen` `chat:staff.mine` |
+| Tasks: to do, and given | Screen | Tools, Tasks | Tools, Tasks | Type "my tasks" | `team/do-and-follow-tasks.md` | Written | `phone:chat/taskiem#TaskiemScreen` `chat:staff.mine` |
 | Add a ready-made tool | Action | No | Tools, Add a tool | No | `building/templates.md` | To do | `phone:chat/taskiem#TaskiemScreen` `mobile/lib/chat/recipes.dart` |
 | A product's category | Setting | Tools, Products, a product, Category | Tools, Products, a product | No | `shop/products.md` | Written | `web:pages/ChatToolForms#CategoryField` |
 | Add something to count | Action | Tools, Stock, Add something to count | No: open the Stock page and tap + | Type "add 20 yards of ankara fabric" | `stock/items.md` | Written | `web:pages/ChatToolForms#CountAdd` `phone:chat/tool_sheet#ToolSheet` `chat:stock.new` |

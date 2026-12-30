@@ -55,7 +55,7 @@ Open it with `help sales`, `sell` or `selling`.
 | **Record a sale** | Opens the Sell form | `sold 3 bags of rice 45,000 cash` | Owners, admins, shift managers, cashiers, builders | Recording sales |
 | **Today's sales** | Says what you sold today | `how did we do today` | Everybody except approvers | Recording sales |
 | **How we did this week** | Says your sales, and money in and out | `how did we do this week` | Everybody except approvers | Recording sales |
-| **Hand over a shift** | Opens the form to count the cash and close the shift. Only a shift manager can send it | No words | Everybody except approvers | Hand a shift over |
+| **Hand over a shift** | Opens the form to count the cash and close the shift. Only an owner, an admin, a shift manager or an operator can send it | No words | Everybody except approvers | Hand a shift over |
 
 **Record a sale** and **Hand over a shift** need the Stock part.
 

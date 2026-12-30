@@ -83,6 +83,9 @@ func TestForgotPasswordDoesNotTellWhoHasAnAccount(t *testing.T) {
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "op@acme.test", "password": testPassword, "roles": []string{"operator"}})
 	owner.must(201, "POST", "/v1/members", map[string]any{"email": "nopw@acme.test", "roles": []string{"viewer"}}) // SSO or passkeys only
 
+	w.srv.WaitBackground()
+	before := len(mail.all()) // their being added was told by email too
+
 	anon := &client{t: t, base: w.base}
 	var answers []string
 	for _, email := range []string{"op@acme.test", "nobody@acme.test", "nopw@acme.test", "OP@acme.test"} {
@@ -101,7 +104,7 @@ func TestForgotPasswordDoesNotTellWhoHasAnAccount(t *testing.T) {
 	// Only the person with a password gets a link (twice: case does not
 	// matter), and nobody without one is given a password this way.
 	// Each is sent on its own, so they may arrive in either order.
-	sent := mail.all()
+	sent := mail.all()[before:]
 	if len(sent) == 2 && strings.Contains(sent[1], "To: op@") {
 		sent[0], sent[1] = sent[1], sent[0]
 	}
@@ -128,7 +131,7 @@ func TestForgotPasswordDoesNotTellWhoHasAnAccount(t *testing.T) {
 	for range 4 {
 		w.forgot(t, mail, "op@acme.test")
 	}
-	if n := len(mail.all()); n != 5 {
+	if n := len(mail.all()[before:]); n != 5 {
 		t.Errorf("%d emails after the per-email limit (want 5)", n)
 	}
 
