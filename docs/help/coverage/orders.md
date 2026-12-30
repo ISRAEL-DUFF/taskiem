@@ -165,7 +165,7 @@ Everything about one order: what was bought, who bought it, how it was paid and 
 | Mark an order paid, in cash or by a transfer that came in | Action | In the chat with Taskiem | In the chat with Taskiem | Type `order AD-3HZ8YY paid cash` or `order AD-3HZ8YY paid transfer` | `orders/one-order.md` | Written | `chat:orders.paid` |
 | Undo an order marked paid in cash | Action | In the chat with Taskiem | In the chat with Taskiem | Tap Undo under the answer, or type `undo cash AD-3HZ8YY` | `orders/one-order.md` | Written | `api/chat_order_paid.go` |
 | Add the address of a place an order is collected from, on the order's card | Action | The order card, "Add address" | The order card, "Add address" | No | `orders/one-order.md` | Written | `web/src/pages/ChatPageOrderCard.tsx` `mobile/lib/chat/page_order_card.dart` |
-| Fill in the chat menu's questions about an order (which order, ready or delivered, cash or transfer) | Action | In the chat with Taskiem, the menu | In the chat with Taskiem, the menu's form | Send `menu`, then Orders | `chat/menus.md` | To do | `phone:chat/menu_card#_ActionForm` `phone:chat/menu_card#ActionFormSheet` `phone:chat/menu_card#ActionFormSlip` `phone:chat/menu_card#_ActionAnswer` |
+| Fill in the chat menu's questions about an order (which order, ready or delivered, cash or transfer) | Action | In the chat with Taskiem, the menu | In the chat with Taskiem, the menu's form | Send `menu`, then Orders; asked one at a time | `chat/menus.md` | Written | `phone:chat/menu_card#_ActionForm` `phone:chat/menu_card#ActionFormSheet` `phone:chat/menu_card#ActionFormSlip` `phone:chat/menu_card#_ActionAnswer` |
 
 ## Cancelling and refunds
 

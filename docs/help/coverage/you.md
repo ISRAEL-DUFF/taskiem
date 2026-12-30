@@ -296,7 +296,7 @@ The extra things a business lets you ask for in its chat.
 | Fill in a tool, check what will happen, and say yes | Action | Their tools, "Yes, go ahead" | Their tools, Next, "Yes, ask them" | No | `you/their-tools.md` | To do | `web:pages/PersonTools#TheirToolSheet` `phone:chat/my_chat_their_tools#TheirToolSheet` `api:POST /v1/me/chats/{id}/tools/{command}/start` `api:POST /v1/me/chats/{id}/tools/{command}/confirm` |
 | Press a button on a tool's answer | Action | The answer in the chat | The answer in the chat | No | `you/their-tools.md` | To do | `route:/you/chats/:id` `phone:chat/my_chat#MyChatScreen` `api:POST /v1/me/chats/{id}/tools/buttons/{token}` |
 | The answer, with your reference: working on it, done, or it did not go through | Message | In the chat | In the chat | No | `you/their-tools.md` | To do | `web:pages/PersonTools#TheirToolSheet` `phone:chat/my_chat_their_tools#TheirToolSheet` |
-| Sign with your finger when a business you work in asks for a signature in a form or a tool | Action | The form or tool, draw the signature | The form or tool, "Use this signature" | No | `chat/your-own-tools.md` | To do | `phone:chat/signature_pad#SignatureScreen` `web/src/pages/MadeToolSheet.tsx` |
+| Sign with your finger when a business you work in asks for a signature in a form or a tool | Action | The form or tool, draw the signature | The form or tool, "Use this signature" | No | `chat/your-own-tools.md` | Written | `phone:chat/signature_pad#SignatureScreen` `web/src/pages/MadeToolSheet.tsx` |
 
 ## Order together
 
@@ -414,9 +414,11 @@ A business's link that lets people outside Taskiem take its updates on WhatsApp 
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| People you message: the people outside your business who take its updates on WhatsApp or Telegram | Screen | Settings, People you message | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` |
-| Copy your link, or share it on WhatsApp | Action | Settings, People you message, Your link | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` |
-| Make a new link: the old one stops working | Action | Settings, People you message, New link | No | No | `chat/people-you-message.md` | To do | `api:POST /v1/reach/page` `web/src/pages/PeopleYouMessage.tsx` |
-| Remove someone who takes your updates | Action | Settings, People you message, Remove | No | No | `chat/people-you-message.md` | To do | `api:DELETE /v1/reach/contacts/{id}` `web/src/pages/PeopleYouMessage.tsx` |
-| "Get updates from" a business: the page its link opens, to pick WhatsApp or Telegram | Screen | The link | The link, in the browser | Send the message it fills in, or press Start | `chat/people-you-message.md` | To do | `public:reach` |
-| Stop a business's updates, or start them again | Action | No | No | Send "STOP" or "START" on WhatsApp or Telegram | `chat/people-you-message.md` | To do | `api/reach.go` |
+| People you message: the people outside your business who take its updates on WhatsApp or Telegram | Screen | Settings, Secrets & settings, People you message | No | No | `chat/people-you-message.md` | Written | `web/src/pages/PeopleYouMessage.tsx` |
+| Copy your link, or share it on WhatsApp | Action | Settings, Secrets & settings, People you message, Your link | Riders, "The link for riders" (the same link) | No | `chat/people-you-message.md` | Written | `web/src/pages/PeopleYouMessage.tsx` |
+| Make a new link: the old one stops working | Action | Settings, Secrets & settings, People you message, New link (owner or admin) | No | No | `chat/people-you-message.md` | Written | `api:POST /v1/reach/page` `web/src/pages/PeopleYouMessage.tsx` |
+| Remove someone who takes your updates | Action | Settings, Secrets & settings, People you message, Remove (owner or admin) | No | No | `chat/people-you-message.md` | Written | `api:DELETE /v1/reach/contacts/{id}` `web/src/pages/PeopleYouMessage.tsx` |
+| "Get updates from" a business: the page its link opens, to pick WhatsApp or Telegram | Screen | The link | The link, in the browser | Send the message it fills in, or press Start | `chat/people-you-message.md` | Written | `public:reach` |
+| Stop a business's updates, or start them again | Action | No | No | Send "STOP" or "START" on WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/reach.go` |
+| A message from the "Get updates" page works once, and for 7 days | Limit | No | No | WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/reach.go` `engine/reach/reach.go` |
+| "my orders" from someone who takes updates: a link to their orders with each business | Action | No | No | Send "my orders" on WhatsApp or Telegram | `chat/people-you-message.md` | Written | `api/orders_link.go` |

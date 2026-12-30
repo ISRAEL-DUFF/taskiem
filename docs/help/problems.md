@@ -451,6 +451,93 @@ On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in 
 | "Someone changed this account just now" is said for a person, a place or a text too. | `api/saved.go` | Read only |
 | Filling a date from something saved offers a date marked Never share on the web; the phone leaves it out. | `web/src/pages/SavedFill.tsx` | Read only |
 
+## Found while writing the Chat pages
+
+On 30 December 2026 the web and chat steps on the 14 Chat pages were tried in demo businesses. Phone steps were read in the code and in the app's test pictures, and WhatsApp, Telegram and Slack in the code. **Tried** says which.
+
+### Private words, money or stock go to the wrong place
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| A question to Taskiem that names a linked business with @ is sent to that business, with no question first. `what is @Bayo Rice Mills owed` went to Bayo Rice Mills ("✓ Sent to"), so they read what was meant for Taskiem. | `api/chat_direct.go` | Yes |
+| On the web, typing "20 bags of rice came in" offers a form already filled with **Jollof rice**, though Rice 25kg and Rice 50kg exist. It picks the shortest name that matches, and the form's button records the stock at once, on the wrong item | `web/src/lib/intents.ts` (matchThing) | Yes |
+| A `no` meant for a new request answered an older question that was still waiting | `api/whatsapp_chat.go` | Yes |
+| `approvals` in chat shows a payment as "amount_kobo: 4.5e+07", with "account_name", "bank_code: 058" and "(prod)". The person who must say yes to ₦450,000 cannot read the amount | `api/whatsapp_approvals.go:675`, `:692` | Yes |
+| Typing `sign out everywhere` signs the person out in every place at once, with no question first | `api/chat_said.go` | Yes |
+| **Send reminder** on the late invoice card messages the customer at once, on one press, with no question. (The list has the same fault for **Send again** on the invoice page.) | `web/src/pages/ChatAlerts.tsx` | Yes |
+| **Add a rider** acts and sends the rider an SMS as soon as the form is saved, with no "are you sure"; other rows of the menu ask for Yes | `api/chat_menus.go:722`, `:867` | Yes |
+
+### Someone who should be told is not
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| On WhatsApp, someone whose number is not from a country Taskiem sends to (only +234 unless set) taps "Get updates" and is told "You'll get updates from X here", but nothing is saved and no update ever comes. Telegram says it cannot. | `api/reach.go:92-94,107` (`ErrInvalid` is dropped) | Read only |
+| The "Get updates from" page tells customers they will get updates "about your orders". News of a shop order never goes there: only invoices, receipts, workflow messages, supplier orders and rider jobs do. | `engine/publicweb/templates/*/reach.html`; `engine/invoicing/chat.go:48`; `connectors/notify/teller.go:211` | Page: yes, with WhatsApp and Telegram switched on by SQL. The rest read only |
+| A shift manager and a cashier work the orders, but Home (and the phone's Today) never shows them a new order waiting or how many came in: it asks for the right to manage the shop, though the server lets those who handle orders read them. "Needs you" can say "Nothing needs you right now." while an order waits to be accepted. | `web/src/pages/Home.tsx:39`; `mobile/lib/chat/today_tab.dart:345` | Yes on the web; phone read only |
+| The web's Home says "Nothing needs you right now." while it is still reading, and also when the orders or the payments to match could not be read: only an error reading approvals is shown. The phone waits for every part and says what failed. | `web/src/pages/Home.tsx:41`, `:52`, `:175` | Read only |
+| The card "New order", **Review order**, and the card "needs a rider", **Assign rider**, are never shown to anyone who works on orders: the switch that keeps them is set only in tests. Rows 241 and 242 of the coverage `chat.md` are wrong; no finished page names these cards. People see only the bar "1 order today · 1 needs you". | `api/chat_alerts.go:196,951` (`PageOrderCards`) | New order: yes. Rider: read only |
+| The number on **Unread** leaves out customers, though pressing it lists them. An owner reading "Unread" with no number can miss customers who wait. The count on the tab includes them. | `web/src/pages/Links.tsx` (`unreadCount`); `mobile/lib/chat/chats.dart:545` | Read only |
+| When no WhatsApp, Telegram or Slack is set up on the server, a tool typed in the chat with Taskiem on the web ("yes", or "Starting Open tickets.") never says its answer: the part that sends it stops at once. The runs finished, and all six answers were still unsent. Where one of those is set up, the code sends it; not tried | `api/whatsapp_approvals.go:50` (RunWhatsApp), `api/channel.go:42` | Yes |
+| A photo and its caption sent to Taskiem are lost if sending fails; they are not put back in the box. | `web/src/pages/TaskiemChat.tsx` (sendFile); `mobile/lib/chat/taskiem.dart` (sendFile) | Read only |
+| On You with no wallet open, asking for airtime, data or electricity says "aren't available on Taskiem yet", though they work once the person opens a wallet. The person is not told to open one | `api/you_chat.go` (waAirtimeCommand, waBuyBillCommand) | Yes |
+| On You with no wallet, sending only an account number says "Connect a payments account first", which is a business's step | `api/you_chat.go` (waPayPastedAccount) | Yes |
+
+### Someone gets stuck, or has to go somewhere else
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| While Taskiem waits for an answer ("Which one?", a customer's phone number, "Who is mum?" on You), every later message is taken as that answer, even `balance` or a new sale. Only `cancel` stops it, and the question does not say so. A misspelt `how much is jolof rice` starts one too. A list of stock items takes the number, not the item's name. On WhatsApp the same is true of "Which one? Reply with its number.", where even `no` is refused | `api/whatsapp_chat.go`; `api/you_chat.go` (waPayWhoReply) | Yes |
+| **Scan a code** is put on Taskiem's icon for everyone in the business, though only those who can start runs (owner, admin, builder, operator) may use it. A cashier scans, and then is told "You do not have access to this. An owner can give it to you, under Team." The server's refusal was seen as a cashier. | `mobile/lib/main.dart` (`_putShortcuts`), `mobile/lib/app/shortcuts.dart`; `api/server.go` (`/scan/offers`) | Server only |
+| On the phone, the card "... is waiting for an answer" has only **Later**. There is no button to open the customer's chat. | `mobile/lib/chat/alerts.dart` (`_step` has no `customer_waiting`) | Read only |
+| **Add stock that came in** on the web opens the form for a new item. For an item already counted it ends in "an item named Chapman is there already: record goods received on it instead" | `api/chat_actions.go:274`; `web/src/pages/ChatTools.tsx:708` | Yes |
+| A shift manager who may not change prices sees the web's price offer over the box. Pressing it empties the box and opens nothing, with no reason | `web/src/pages/RequestChip.tsx` | Yes |
+| With **Linked businesses** turned off, the web's chat list still shows "Link with the businesses you trade with" and **Find a business**. Pressing it opens Find a business on an error: "Linked businesses is not turned on for this business. An owner turns it on in Settings." The three dots also still offer **Linked businesses**. The phone hides the card. | `web/src/pages/Links.tsx` (`GetStarted`, shown when `!searching` without asking `linksOn`) | Yes |
+| The empty chat on You suggests "recharge N500 MTN", which is answered "Sorry, I did not understand that." It needs a phone number: `recharge 500 MTN to 08031234567`. `buy airtime` alone is not understood either | `web/src/pages/TaskiemChat.tsx:785`; `api/you_chat.go` | Yes |
+| **Search everything** tells people to try "sell", and typing it finds nothing: "Nothing found for “sell”." The action is called **Record a sale**, and its words do not include sell. Seen as the owner. | `web/src/pages/SearchEverywhere.tsx` (hint); `mobile/lib/chat/search_everywhere.dart`; the action's title in the catalogue | Yes, on the web |
+| `find stock items chapman` says nothing matches, though it is there: it looks in the item's hidden number first. `find stock items name:chapman` works | `api/chat_tables_rows.go:70` | Yes |
+| With two tables of the same name ("Products"), `find products …` asks "Which one? 1. Products 2. Products" and to send the full name, which can never choose one | `api/whatsapp_tables.go:588` | Yes |
+| `orders` lists orders numbered P-… and says "Reply order and a reference for one", but `order P-…` only opens the Orders menu | `api/whatsapp_storefront.go` | Yes |
+| `ok`, `yeah` and `yes please` repeat the question for a sale or cash, though they are accepted for tasks, reminders and expenses. `Tomorrow morning`, typed and not tapped, is not understood | `api/whatsapp_chat.go` | Yes |
+| `cancel` while an expense card waits says "Nothing to cancel.", and the card still waits. Only `no` stops it | `api/whatsapp_chat.go` | Yes |
+| Adding a rider in chat offers the areas Victoria Island, Ikoyi, Lekki and Surulere, then refuses "Lekki is not one of your delivery areas (Yaba)" | `api/chat_menus.go` | Yes |
+| `invoice Chidi 0803 123 4567 25,000 for…` takes the phone number as part of the name, then asks for the number | `api/whatsapp_invoices.go` | Yes |
+| `send @mum 5k` is not understood; `pay @mum 5k` is. `send 5k to mum` asks who mum is although `@mum` is saved | `api/you_chat.go` | Yes |
+| `sold two jollof rice cash`, with the number in words, is not understood. `price of jollof rice` looks for a linked business | `api/chat_said.go` | Yes |
+| `my reminders` on You suggests "remind me when @car insurance is due". If nothing is saved as `@car`, that is answered "Sorry, I did not understand that.", which does not say what is missing | `api/saved_reminders.go` | Yes |
+| A file too big for the chat sends the person to "Import on the Tables page", which takes only CSV files, not Excel | `web/src/pages/Tables.tsx:540`, `:703` | Read only |
+| The questions a tool asks cannot be written in plain words: only as technical text in **Inputs schema**, seen after **Advanced** is turned on. So an owner can only use ready-made tools as they come. A tool's buttons, and the phrases that find it, have no screen at all | `web/src/pages/Editor.tsx:999`; `web/src/pages/UseFromChat.tsx` | Yes |
+| `/handover` typed by an owner or a cashier answers "Sorry, I did not understand that", though the menu shows them **Hand over a shift** with that word | `web/src/lib/tools.ts:234`; `api/chat_actions.go:269` | Yes |
+| The menu's own example, `add supplier Dangote Depot 0803 123 4567 for rice`, answers "Nothing in your catalogue is called rice." when rice is not counted | `engine/lang/messages/en.json:7513` | Yes |
+| The Tables tool offers **Add a row** and Save on tables Taskiem keeps itself, and refuses only at the end. Amounts there are asked in "(kobo)" | `web/src/pages/ChatToolForms.tsx:1819` | Yes |
+| A tool started with a needed answer left empty says "Some answers do not fit: /: missing property 'proof'.", not the question's name | `web/src/lib/toolanswer.ts:218` | Yes |
+| A voice note may be recorded for 10 minutes, but a chat refuses one over 5, after it was recorded. | `web/src/pages/VoiceNote.tsx:9`; `mobile/lib/chat/composer.dart` (`_maxVoice`); `engine/media/chatfile.go:141` | Read only |
+| A photo of 10 to 25 MB is let into the box in a business's chat, uploaded, then refused: "Not sent. not a usable image: a photo larger than 10 MB". | `web/src/pages/ChatComposer.tsx:92`; `engine/media/chatfile.go:155` | Yes |
+| The phone cannot save a photo from a chat, and **Save** on a PDF opens the share list. | `mobile/lib/chat/attachments.dart` (`_PhotoView`); `mobile/lib/chat/file_card.dart` (saveToPhone) | Read only |
+| The phone cannot open a PDF that has a password: there is nowhere to type it. | `mobile/lib/chat/file_card.dart` (pdfPages) | Read only |
+| **Finish setting up** shows every member of staff the business's own steps (Make your page, Pick a template, Publish it), which a cashier cannot do; the links lead to pages without access. | `api/onboarding.go:560`; `web/src/pages/Home.tsx:267` | Yes (a shift manager was offered "Run it once") |
+| Home counts orders, waiting ones and the money of paid ones from the newest 200 only, so a very busy shop's older waiting orders are left out without a word. | `web/src/pages/Home.tsx:41`; `mobile/lib/chat/today_tab.dart:394` | Read only |
+| Search on the web does not list the **Wallet**, **Money** and **Transactions** pages. The phone does. Typing `wallet` on the web says "Nothing found for “wallet”." | `web/src/pages/SearchEverywhere.tsx` | Yes |
+| Pressing a result under **In customers' messages** opens the customer's chat at its end, not at the message found. A linked business's result opens at the message. | `web/src/pages/CustomerChat.tsx` (`CustomerSearch`) | Read only |
+| A workflow offered after a scan that needs more than the code can only be started on the web, though the phone can show forms. The row cannot be pressed. | `mobile/lib/chat/scan_start.dart` | Read only |
+
+### Something said or shown is wrong, or hard to understand
+
+| Problem | Where | Tried |
+| --- | --- | --- |
+| On the web's Home, a shift manager and a cashier see the panel **Running for you** with nothing in it, and its **All** link leads to "You do not have access to this." | `web/src/pages/Home.tsx:300` | Yes |
+| On Home, a payment to approve can say its amount twice: "Pay Bayo Rice Mills ₦450,000 ₦450,000". | `web/src/pages/Home.tsx:336` | Yes |
+| A business with customers' chats but no linked business sees "Link with the businesses you trade with" under **Starred** on the web, and no words saying that messages from customers cannot be starred. | `web/src/pages/Links.tsx` | Read only |
+| The number of an invoice can be the same for one you sent and one you received (two "INV-0002" show). Only the name beside it tells them apart, and a customer's name is hidden, as "L•••". | `web/src/pages/SearchEverywhere.tsx` | Yes |
+| `email` told a shift manager who has a login email to add one (cause not found; the demo email is not confirmed) | `api/whatsapp_chat.go` | Yes |
+| Code words shown to people: "(it takes run.read)" (a cashier who types `status`), "needs 1 input(s)", "(it takes invoice.manage)", "1 approval(s)", "4 session(s)", "organisation's data tables", "1 open orders" | `engine/lang/messages/en.json`; `api/whatsapp_chat.go` | Yes |
+| Voice notes: the web says **Delete** and the phone **Delete recording** for the same step | `web/src/lib/taskiemvoice.ts:34`; `mobile/lib/chat/voice_note_card.dart:69` | Read only |
+| A tool or workflow in chat speaks in technical words: "needs 1 input(s)", "Start Fuel note (version 3) in prod with: what: diesel" (its inside name, not "What for"), "it takes run.start" | `engine/lang/messages/en.json:6002`, `:6008`, `:6122` | Yes |
+| `pay` in chat answers "There is nothing to pay on this Taskiem.", though Pay is a topic of the menu | `engine/lang/messages/en.json:3048` | Yes |
+| The same payment not matched can show twice at once: the card "came in" and the card "is not matched yet". | `api/chat_money_in_card.go`; `api/chat_alerts.go` | Yes |
+| The briefing says "Low stock 5 items" while the card under it says 4: the card leaves out an item already on order. | `api/chat_briefing.go`; `api/chat_alerts.go` | Yes |
+| When a new file is refused on the web, the file chosen before it stays waiting beside the error, and looks like the refused one. | `web/src/pages/ChatComposer.tsx` | Yes |
+| The hint on People you message speaks of "workflows" and a "chat ID", words a shop owner does not know. | `web/src/pages/PeopleYouMessage.tsx:45-54` | Yes |
+
 ## Nowhere to do it
 
 The server can do these, and no screen or chat offers them.

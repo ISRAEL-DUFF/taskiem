@@ -109,9 +109,9 @@ Moving between the businesses you work in and your own side.
 | Sign in your organisation's way before its business opens | Action | Continue with your organisation's sign-in | No: the app says to open it on the web | No | `settings/switching.md` | To do | `web:pages/Switch#SSOStep` `phone:screens/switcher#SwitcherSheet` |
 | Use your passkey before a business opens | Action | Use your passkey | Switch to, the business | No | `settings/switching.md` | To do | `web:pages/Switch#PasskeyStep` `phone:screens/switcher#SwitcherSheet` `api:POST /v1/me/step-up/options` |
 | Add a passkey before you can work in a business that needs one | Action | Add a passkey | No | No | `settings/switching.md` | To do | `web:pages/Switch#PasskeyStep` `web:pages/Account#Passkeys` `api:POST /v1/me/passkeys` |
-| The tabs along the bottom of the app | Screen | The bar along the bottom, on a phone-sized screen | Chats, Today, Wallet, and Orders, School, Results or Deliveries by what you do | No | `chat/home-and-today.md` | To do | `phone:screens/home_tabs#_Tab` `phone:main#_Home` |
+| The tabs along the bottom of the app | Screen | The bar along the bottom, on a phone-sized screen | Chats, Today, Wallet, and Orders, School, Results or Deliveries by what you do | No | `chat/home-and-today.md` | Written | `phone:screens/home_tabs#_Tab` `phone:main#_Home` |
 | A tab that is coming later | Screen | No | No | No | None | Not for users: in the code but nothing shows it | `phone:screens/home_tabs#ComingTab` |
-| Search everything | Screen | Search, at the top | Search, at the top of Chats | No | `chat/search.md` | To do | `route:/search` |
+| Search everything | Screen | Home or Chat, the magnifying glass at the top | Chats or Today, the magnifying glass at the top | No | `chat/search.md` | Written | `route:/search` |
 
 ## Get started
 
@@ -509,8 +509,8 @@ Messaging your customers from your business's own WhatsApp number.
 | Send a template to WhatsApp to accept | Action | Secrets & settings, WhatsApp number, Templates, Submit | No | No | `settings/whatsapp-number.md` | To do | `web:pages/WhatsAppNumber#WhatsAppNumber` `api:POST /v1/whatsapp/number/templates/{name}/submit` |
 | Your menu for customers | Setting | Secrets & settings, WhatsApp number, Your menu for customers | No | No | `settings/whatsapp-number.md` | To do | `web:pages/WhatsAppNumber#WhatsAppNumber` `route:/settings` |
 | WhatsApp templates sent this month | Screen | Secrets & settings, Plan limits | No | No | `settings/whatsapp-number.md` | To do | `route:/settings` |
-| People you message: the link to share so they get your updates | Action | Secrets & settings, People you message, Copy the link | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` `route:/settings` |
-| Remove someone from People you message | Action | Secrets & settings, People you message | No | No | `chat/people-you-message.md` | To do | `web/src/pages/PeopleYouMessage.tsx` `route:/settings` |
+| People you message: the link to share so they get your updates | Action | Settings, Secrets & settings, People you message, Copy or "Share on WhatsApp" | No | No | `chat/people-you-message.md` | Written | `web/src/pages/PeopleYouMessage.tsx` `route:/settings` |
+| Remove someone from People you message | Action | Settings, Secrets & settings, People you message, Remove | No | No | `chat/people-you-message.md` | Written | `web/src/pages/PeopleYouMessage.tsx` `route:/settings` |
 | Send a failed WhatsApp message again | Action | No | No | No | `settings/whatsapp-number.md` | To do | `api:POST /v1/whatsapp/outbox/{id}/retry` |
 
 ## Inviting a Taskiem field agent
@@ -544,8 +544,8 @@ Switches the owner and administrators set for everyone.
 | How your public pages look: theme, colour, logo and cover photo | Setting | Storefront, "Look" | No | No | `shop/look.md` | Written | `api:PUT /v1/settings/brand` `web:pages/Look#LookEditor` |
 | See your public pages in the new look before saving | Action | Storefront, "Look", the preview | No | No | `shop/look.md` | Written | `api:POST /v1/settings/brand/preview` `web:pages/Look#LookEditor` |
 | Add a ready-made page (page starters) | Action | Pages, Start from a starter | Page starters | No | `building/make-a-page.md` | To do | `api:POST /v1/page-starters/{id}/install` `web:pages/PageStarters#StartersModal` `phone:chat/page_starters#PageStartersPage` |
-| A row that turns something on or off in a chat tool's form | Setting | Chat, a tool's form | No | No | `chat/tools.md` | To do | `web:pages/ChatToolForms#Switch` |
-| Run a menu's action with its answers | Action | Chat on You, a menu | Chats on You, Taskiem | Tap the menu's row | `chat/taskiem-on-you.md` | To do | `api:POST /v1/me/chat/actions/{id}/run` `phone:chat/you_taskiem#YouTaskiemScreen` |
+| A row that turns something on or off in a chat tool's form, such as Show on your storefront | Setting | Chat, a tool's form | No | No | `chat/tools.md` | Written | `web:pages/ChatToolForms#Switch` |
+| Run a menu's action with its answers | Action | You, Taskiem, a menu, its row, then the form's button | Chats on You, Taskiem, a menu, its row | No | `chat/taskiem-on-you.md` | Written | `api:POST /v1/me/chat/actions/{id}/run` `phone:chat/you_taskiem#YouTaskiemScreen` |
 
 ## Settings for workflows
 
