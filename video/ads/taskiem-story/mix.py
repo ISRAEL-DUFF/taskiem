@@ -2,7 +2,7 @@
 """The sound of the film, from timeline.json: the voice in its places, the two pieces of music
 under it (a ticking one while the work is done by hand, then the main one), the sounds of the picture.
 
-    python3 mix.py <out.wav>
+    python3 mix.py <out.wav> [-v]      -v lists the cuts and writes the voice alone beside it
 """
 import json
 import subprocess
@@ -48,21 +48,45 @@ def band(x, lo, hi):
     return np.fft.irfft(F / (1 + (lo / np.maximum(f, 1)) ** 4) / (1 + (f / hi) ** 4), len(x))
 
 
-# ---- the voice: each phrase cut from the take, set in its place, evened out
+# ---- the voice: each phrase cut from the take inside the silences round it, and set in its place.
+# The transcript's times are only a guide: a phrase can start half a second before the time given, and the
+# next one can follow at once, so the cuts are made where the take is really silent.
 take, v = load("audio/voice.mp3", 1)[:, 0], np.zeros(N)
+H = SR // 200
+loud = 20 * np.log10(np.sqrt((take[:len(take) // H * H].reshape(-1, H) ** 2).mean(1)) + 1e-7)
+edge = np.flatnonzero(np.diff(np.concatenate([[0], (loud < -48).astype(int), [0]])))
+quiet = [(0.0, 0.0)] + [(i * H / SR, j * H / SR) for i, j in edge.reshape(-1, 2) if j - i >= 18]    # 0.09 s and longer
+said, cuts = [(p["in"] + .06, p["out"] - .22, k) for k, p in T["voice"].items()], {}       # the transcript's first and last word
+joins = [quiet[0]]
+for (a, b, k), (c, _, n) in zip(said, said[1:]):                       # the pause between this phrase and the next
+    joins.append(max((p for p in quiet if p[1] > b - .45 and p[0] < c + .1 and p[1] > a + .4), key=lambda p: p[1] - p[0]))
+joins.append((said[-1][1] - .25, len(take) / SR))
+for (a, b, k), p, q in zip(said, joins, joins[1:]):
+    cuts[k] = (max(p[1] - .10, (p[0] + p[1]) / 2), min(q[0] + .18, (q[0] + q[1]) / 2))
+heard = lambda x: 20 * np.log10(np.sqrt((x[np.abs(x) > .012] ** 2).mean()))
+level = {k: heard(take[int(a * SR):int(b * SR)]) for k, (a, b) in cuts.items()}
+usual, last = np.median(list(level.values())), 0
 for s in T["scenes"]:
     for pid, (a, _) in s["v"].items():
-        p = T["voice"][pid]
-        x = take[int(p["in"] * SR):int(p["out"] * SR)].copy()
-        i, j = int(.02 * SR), int(.07 * SR)
-        x[:i] *= np.linspace(0, 1, i)
-        x[-j:] *= np.linspace(1, 0, j)
-        add(v, x, s["at"] + a)
-v = band(v, 80, 15000)
-v += .22 * band(v, 2600, 7500)                                      # a little presence
-env = np.sqrt(smooth(v * v, .012)) + 1e-6
-v *= smooth(np.where(env > .06, (.06 / env) ** .4, 1.0), .006)        # gentle, over the threshold
+        i, j = (int(t * SR) for t in cuts[pid])
+        x, f = take[i:j] * 10 ** (np.clip((usual - level[pid]) * .7, -2, 5) / 20), int(.012 * SR)   # a quiet phrase is brought nearer the others
+        x[:f] *= np.linspace(0, 1, f)
+        x[-f:] *= np.linspace(1, 0, f)
+        at0 = int((s["at"] + a - T["voice"][pid]["in"] - .06) * SR) + i   # the words stay where the pictures expect them
+        assert at0 >= last, (pid, "runs over the phrase before it", (last - at0) / SR)
+        last = at0 + len(x)
+        add(v, x, at0 / SR)
+        if "-v" in sys.argv:
+            print(f"{pid:9} take {i / SR:7.2f}-{j / SR:7.2f}  film {at0 / SR:7.2f}-{last / SR:7.2f}")
+v = band(v, 70, 15500)
+v += .16 * band(v, 2600, 7500)                                       # a little presence
+want = np.minimum(1, (.07 / (np.sqrt(smooth(v * v, .06)) + 1e-6)) ** .3)  # evened out slowly, so that it never crackles
+v *= np.roll(smooth(want, .16), -int(.10 * SR))
 v *= .15 / np.sqrt((v[np.abs(v) > .01] ** 2).mean())
+if "-v" in sys.argv:                                                  # the voice alone, to check
+    with wave.open(sys.argv[1] + ".voice.wav", "wb") as f:
+        f.setnchannels(1), f.setsampwidth(2), f.setframerate(SR)
+        f.writeframes((np.clip(v, -1, 1) * 32767).astype(np.int16).tobytes())
 
 # ---- the music: the ticking piece stops short after "forty times today"; the main one ends with the film
 hand, main, turn = load("audio/music-hand.mp3"), load("audio/music-main.mp3"), SC["sale"]["at"]
@@ -178,8 +202,8 @@ for n in range(6):
 at("end", V["end"]["start"][0] - .9, "whoosh")
 at("end", V["end"]["start"][0] - .2, "chime")
 
+fx *= (1 - .6 * np.clip(talk * 1.3, 0, 1))[:, None]                      # the clicks and rustles stay under the words
 mix = music + st(v) + fx
-mix = np.tanh(mix * 1.05) / 1.05
 mix *= .89 / max(np.abs(mix).max(), .89)
 with wave.open(sys.argv[1], "wb") as f:
     f.setnchannels(2), f.setsampwidth(2), f.setframerate(SR)
