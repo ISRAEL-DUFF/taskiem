@@ -110,8 +110,12 @@ type formOut struct {
 	SellsAs *uuid.UUID `json:"sells_as"`
 }
 
+// formAnswers is how many answers a form has taken. Members' answers were
+// not counted on the form before, so what it has kept counts too.
+const formAnswers = `GREATEST(e.submissions, (SELECT count(*) FROM form_submissions s WHERE s.endpoint_id = e.id))::int`
+
 const formCols = `e.id, e.public_id, e.workflow_id, w.name, e.environment, e.version, COALESCE(v.definition->'trigger'->'config'->>'title', ''),
-	COALESCE(v.definition->'trigger'->'config'->>'access', 'public'), e.status, e.opens_at, e.closes_at, e.max_submissions, e.submissions,
+	COALESCE(v.definition->'trigger'->'config'->>'access', 'public'), e.status, e.opens_at, e.closes_at, e.max_submissions, ` + formAnswers + `,
 	(SELECT count(*) FROM form_submissions s WHERE s.endpoint_id = e.id AND s.created_at > now() - interval '7 days')::int, e.closed_message, e.action_id`
 
 const formFrom = ` FROM form_endpoints e JOIN workflows w ON w.id = e.workflow_id JOIN workflow_versions v ON v.workflow_id = e.workflow_id AND v.version = e.version`
@@ -536,6 +540,8 @@ func (s *Server) memberForm(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+var errFormShut = fmt.Errorf("%w: this form is not taking answers now", errConflict)
+
 func (s *Server) memberFormDef(ctx context.Context, tx pgx.Tx, id string) (formOut, *wd.Definition, error) {
 	f, err := s.getForm(ctx, tx, id)
 	if err != nil {
@@ -544,8 +550,12 @@ func (s *Server) memberFormDef(ctx context.Context, tx pgx.Tx, id string) (formO
 	if f.Access != "members" {
 		return f, nil, pgx.ErrNoRows
 	}
-	if f.Status != "live" {
-		return f, nil, fmt.Errorf("%w: this form is not taking answers now", errConflict)
+	// Open as the form host's doors are (taskiem_public_form_submit): on,
+	// within its times and under its limit.
+	now := time.Now()
+	if f.Status != "live" || (f.OpensAt != nil && f.OpensAt.After(now)) || (f.ClosesAt != nil && !f.ClosesAt.After(now)) ||
+		(f.MaxSubmissions != nil && f.Submissions >= *f.MaxSubmissions) {
+		return f, nil, errFormShut
 	}
 	var raw []byte
 	if err := tx.QueryRow(ctx, `SELECT definition FROM workflow_versions WHERE workflow_id = $1 AND version = $2`, f.WorkflowID, f.Version).Scan(&raw); err != nil {
@@ -625,6 +635,16 @@ func (s *Server) submitMemberForm(w http.ResponseWriter, r *http.Request) {
 		body, _ := json.Marshal(req.Answers)
 		if msgs := d.ValidateInputs(body); len(msgs) > 0 {
 			return fmt.Errorf("%w: %s", errBadRequest, strings.Join(msgs, "; "))
+		}
+		// Counted as it is received, as the form host counts, so two sent at
+		// once cannot both be the last one taken.
+		tag, err := tx.Exec(r.Context(), `UPDATE form_endpoints e SET submissions = `+formAnswers+` + 1, updated_at = now()
+			WHERE e.id = $1 AND (e.max_submissions IS NULL OR `+formAnswers+` < e.max_submissions)`, f.ID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errFormShut
 		}
 		return nil
 	})

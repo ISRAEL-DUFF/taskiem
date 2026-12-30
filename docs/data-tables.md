@@ -16,7 +16,7 @@ Names (of tables and columns) are lower-case letters, digits and underscores, st
 
 ## Creating one
 
-On the Tables page, "New table" asks for the name and the columns. Through the API:
+On the Tables page, **New table** opens a page of its own (`/tables/new`): start blank or from Customers, Debtors, Staff or Equipment, say what the table is called, and give each column a line (its name, what it holds, whether it must be filled in, whether it is private), with the table as it will look beside them. The names workflows use are worked out from those words ("Amount owed (₦)" is `amount_owed`) and shown under **Description, and the names workflows use**, where the table's may be changed. Through the API:
 
 ```sh
 curl -X POST $TASKIEM/v1/tables -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{

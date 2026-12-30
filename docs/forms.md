@@ -121,7 +121,9 @@ A form that sells can **follow up a buyer who left it half-filled** ([storefront
 ## In the web app
 
 - **New form** on the Forms page (`workflow.edit`) makes a form and the workflow behind it: its title, a starter question or two, and what happens with each answer (Tell me on WhatsApp or by email, or just keep them). The editor opens on its questions; publishing it gives its link.
-- **Forms** lists every form: its workflow and environment, link, status and submissions this week; pause, reopen or close it, set opening and closing times or a maximum number of submissions, and make one-time links for link forms (`form.links`, owners and admins).
+- **Forms** lists every form, each once: how it stands (Taking answers, Paused, Closed, or on but not open: Opens at a time, Ended, Full), who fills it in, its answers this week and in all, and on its row **Edit**, **Answers** and **Pause** or **Resume**. A form not published yet is in the list too, with **Finish it**. Past five forms there is a search and a choice of which to show. With Advanced on, the form of each environment has a row of its own.
+- **A form's page** (`/forms/<id>/manage`; `/forms/<id>` is where members fill it in) has its latest answers, what it asks (**See it as people do** shows it), its link and its code for a website, when it is open and its limit, what happens with an answer, and whether changes wait to be published. Closing it, one-time links for link forms (`form.links`, owners and admins) and **Sell something with this form** are here.
+- **Opening times and the limit** hold for every form, a members form too: outside them it says it is not taking answers now.
 - **Submissions** are masked like runs; `pii.reveal` shows them (audited), and file downloads are audited.
 - **Members forms** and **form steps for a role** open in the app.
 

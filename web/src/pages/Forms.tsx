@@ -1,20 +1,21 @@
-// The organisation's forms (docs/forms.md, In the web app): each form's
-// link, embed code, status and answers this week; pausing, closing and
+// The organisation's forms (docs/forms.md, In the web app): the list, with
+// what is done to a form most on its row (its own page is FormPage.tsx);
 // opening times; one-time links for link forms; and the submissions,
 // masked unless revealed.
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { formWorkflow, type AfterAnswer } from "../lib/newform";
-import { get, patch, post } from "../api";
+import { get, patch, post, type WorkflowSummary } from "../api";
 import { RowTable, Split, useSplit } from "../frame";
-import { useAuth } from "../auth";
-import { embedSnippet, linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
+import { useAdvanced, useAuth } from "../auth";
+import { formDrafts, formEditor, formMatches, formPage, formState, listedForms } from "../lib/formList";
+import { COLUMNS_FROM } from "../lib/frame";
+import { useMediaQuery } from "../kit";
+import { linksCSV, maskContact, parseRecipients, showAnswer } from "../lib/forms";
 import { saveFile } from "../lib/saveFile";
 import { Badge, EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { VoiceTextarea } from "../voiceType";
-import { toast } from "../toast";
-import { ProveWebsiteFirst, SellSheet, sitesWords } from "./SellForm";
 
 export interface FormInfo {
   id: string;
@@ -61,7 +62,7 @@ interface MintedLink {
   expires_at: string;
 }
 
-const ACCESS: Record<FormInfo["access"], string> = { public: "Anyone with the link", link: "One-time links", members: "Members, in the app" };
+export const ACCESS: Record<FormInfo["access"], string> = { public: "Anyone with the link", link: "One-time links", members: "Members, in the app" };
 
 /** The address to open a form at: its own, or the app's for members forms. */
 export const formLink = (f: FormInfo) => f.url || (f.access === "members" ? `${window.location.origin}/forms/${f.id}` : "");
@@ -129,18 +130,71 @@ function NewForm({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Turning a form on and off, from the list and from its page. */
+export function useFormStatus(f: FormInfo, onChange: () => void) {
+  const { can } = useAuth();
+  const act = useAction();
+  const set = (status: string, done: string) => act.run(async () => (await patch(`/v1/forms/${f.id}`, { status }), onChange()), done);
+  // A form that sells is turned on and off under Fronts; a suspended one by nobody here.
+  const may = can("workflow.publish") && f.status !== "suspended" && !f.sells_as;
+  return {
+    act,
+    pause: may && f.status === "live" ? () => set("paused", "Paused") : undefined,
+    resume: may && f.status !== "live" ? () => set("live", "Taking answers again") : undefined,
+    close: may && f.status !== "closed" ? () => (confirm(`Close "${f.title || f.workflow}"? People see its closed message until it is reopened.`) ? set("closed", "Closed") : undefined) : undefined,
+  };
+}
+
+/** How a form stands, as its badge. */
+export function FormBadge({ form }: { form: FormInfo }) {
+  const s = formState(form, new Date(), fmtTime);
+  return <span className={`badge said ${s.tone}`}>{s.words}</span>;
+}
+
+/** Where a form runs, said only where some form runs outside prod. */
+const placeOf = (f: FormInfo) => (f.environment === "prod" ? "Live" : f.environment);
+
+const SHOWS: [string, string][] = [
+  ["", "All forms"],
+  ["open", "Taking answers"],
+  ["shut", "Not taking answers"],
+  ["draft", "Not published"],
+];
+
 export function Forms() {
   const { can } = useAuth();
   const [making, setMaking] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const q = params.get("q") ?? "";
+  const show = params.get("show") ?? "";
+  const set = (key: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: true });
+  };
   const { data, error, reload } = useLoad(() => get<{ forms: FormInfo[]; sites?: string[] }>("/v1/forms"), []);
+  // A form not published yet has no form of its own on the server: its
+  // workflow says what it will be. Not read, the list is still whole.
+  const flows = useLoad(() => get<{ workflows: WorkflowSummary[] }>("/v1/workflows").catch(() => ({ workflows: [] as WorkflowSummary[] })), []);
+  const columns = useMediaQuery(COLUMNS_FROM);
+  const forms = listedForms(data?.forms ?? [], useAdvanced());
+  const drafts = data && flows.data ? formDrafts(flows.data.workflows, data.forms) : [];
+  const total = forms.length + drafts.length;
+  const places = forms.some((f) => f.environment !== "prod");
+  const shown = forms.filter((f) => formMatches(q, f.title, f.workflow) && (!show || formState(f, new Date(), fmtTime).group === show));
+  const shownDrafts = drafts.filter((d) => formMatches(q, d.title) && (!show || show === "draft"));
+  const find = total > 5 || !!q || !!show;
+  const ready = !!data && !!flows.data;
   return (
     <>
       <PageHeader
         title="Forms"
-        description="Forms in front of your workflows: share the link, embed it on your website, and see what comes in."
+        description="Forms in front of your workflows: share the link, put it on your website, and see what comes in."
         actions={
           can("workflow.edit") && (
             <button className="primary" onClick={() => setMaking(true)}>
+              <Icon name="plus" />
               New form
             </button>
           )
@@ -148,161 +202,143 @@ export function Forms() {
       />
       {making && <NewForm onClose={() => setMaking(false)} />}
       <ErrorBox error={error} />
-      {!data && !error && <Skeleton rows={3} label="Loading your forms…" />}
-      {data?.forms.length === 0 && (
+      {!ready && !error && <Skeleton rows={4} label="Loading your forms…" />}
+      {ready && total === 0 && (
         <EmptyState icon="forms" action={can("workflow.edit") ? <button onClick={() => setMaking(true)}>Make your first form</button> : undefined}>
           No forms yet. A form collects answers from your customers or team and starts a workflow with them.
         </EmptyState>
       )}
-      <div className="form-cards">
-        {data?.forms.map((f) => (
-          <FormCard key={f.id} form={f} sites={data?.sites} onChange={reload} />
-        ))}
-      </div>
+      {ready && total > 0 && find && (
+        <div className="find-bar">
+          <label className="field grow">
+            <span className="sr-only">Search forms</span>
+            <input type="search" value={q} placeholder="Search forms" onChange={(e) => set("q", e.target.value)} />
+          </label>
+          <div className="field">
+            <select aria-label="Which forms to show" value={show} onChange={(e) => set("show", e.target.value)}>
+              {SHOWS.map(([v, words]) => (
+                <option key={v} value={v}>
+                  {words}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+      {ready && total > 0 && shown.length + shownDrafts.length === 0 && (
+        <EmptyState icon="search" action={<button onClick={() => setParams({}, { replace: true })}>Show every form</button>}>
+          No form matches.
+        </EmptyState>
+      )}
+      {ready && shown.length + shownDrafts.length > 0 && columns && (
+        <RowTable
+          caption="Forms"
+          first="Form"
+          cols={[{ label: "Status" }, { label: "Who fills it in", under: 860 }, { label: "This week", num: true, under: 700 }, { label: "Answers", num: true }, { label: "Actions" }]}
+          rows={[
+            ...shownDrafts.map((d) => ({
+              id: d.workflow_id,
+              testid: "form-draft",
+              to: formEditor(d.workflow_id),
+              lead: <Icon name="forms" />,
+              title: d.title,
+              sub: `Made ${fmtTime(d.created_at)}`,
+              cells: [
+                <span className="badge said muted">Not published</span>,
+                "–",
+                "–",
+                "–",
+                <span className="row-do">
+                  <Link className="button" to={formEditor(d.workflow_id)}>
+                    {can("workflow.edit") ? "Finish it" : "See it"}
+                    <span className="sr-only"> {d.title}</span>
+                  </Link>
+                </span>,
+              ],
+            })),
+            ...shown.map((f) => ({
+              id: f.id,
+              testid: "form-row",
+              to: formPage(f.id),
+              lead: <Icon name="forms" />,
+              title: f.title || f.workflow,
+              sub: (
+                <>
+                  {places && <span>{placeOf(f)}</span>}
+                  <span className="then-860">{ACCESS[f.access]}</span>
+                  <span className="then-700">{f.submissions_this_week} answers this week</span>
+                </>
+              ),
+              cells: [<FormBadge form={f} />, ACCESS[f.access], f.submissions_this_week.toLocaleString(), f.submissions.toLocaleString(), <FormButtons form={f} onChange={reload} />],
+            })),
+          ]}
+        />
+      )}
+      {ready && shown.length + shownDrafts.length > 0 && !columns && (
+        <Items label="Forms">
+          {shownDrafts.map((d) => (
+            <Row key={d.workflow_id} icon="forms" tone="muted" title={<Link to={formEditor(d.workflow_id)}>{d.title}</Link>} side={<span className="badge said muted">Not published</span>} sub={<span className="sub">Made {fmtTime(d.created_at)}</span>} testid="form-draft">
+              <Link className="button" to={formEditor(d.workflow_id)}>
+                {can("workflow.edit") ? "Finish it" : "See it"}
+                <span className="sr-only"> {d.title}</span>
+              </Link>
+            </Row>
+          ))}
+          {shown.map((f) => (
+            <Row
+              key={f.id}
+              icon="forms"
+              title={<Link to={formPage(f.id)}>{f.title || f.workflow}</Link>}
+              side={<FormBadge form={f} />}
+              sub={
+                <span className="sub">
+                  {places && `${placeOf(f)} · `}
+                  {ACCESS[f.access]} · {f.submissions_this_week} this week, {f.submissions.toLocaleString()} in all
+                </span>
+              }
+              testid="form-row"
+            >
+              <FormButtons form={f} onChange={reload} bare />
+            </Row>
+          ))}
+        </Items>
+      )}
     </>
   );
 }
 
-function FormCard({ form: f, sites, onChange }: { form: FormInfo; sites?: string[]; onChange: () => void }) {
+/** What is done to a form most, on its row; the rest is on its page. */
+function FormButtons({ form: f, onChange, bare }: { form: FormInfo; onChange: () => void; bare?: boolean }) {
   const { can } = useAuth();
-  const act = useAction();
-  const [settings, setSettings] = useState(false);
-  const [links, setLinks] = useState(false);
-  const [selling, setSelling] = useState(false);
-  const [sold, setSold] = useState<{ url?: string; warnings: string[] } | null>(null);
-  const link = formLink(f);
-  // Sell something with this form (forms that sell §5.1): a live public
-  // form becomes the storefront's order form, keeping its address.
-  const canSell = can("workflow.publish") && can("storefront.manage") && f.environment === "prod" && f.status === "live" && f.access === "public" && !f.sells_as;
-  const headingId = `form-${f.id}`;
-  const setStatus = (status: string) => act.run(async () => (await patch(`/v1/forms/${f.id}`, { status }), onChange()), "Saved");
-  const publish = can("workflow.publish") && f.status !== "suspended";
-  return (
-    <article className="card form-card" aria-labelledby={headingId}>
-      <div className="toolbar">
-        <h2 id={headingId} className="grow" style={{ margin: 0 }}>
-          {f.title || f.workflow}
-        </h2>
-        <Badge value={f.sells_as ? "selling" : f.status} />
-      </div>
-      <dl className="kv">
-        <dt>Workflow</dt>
-        <dd>
-          <Link to={`/workflows/${f.workflow_id}?v=${f.version}`}>{f.workflow}</Link> <span className="hint">v{f.version}</span>
-        </dd>
-        <dt>Environment</dt>
-        <dd>{f.environment}</dd>
-        <dt>Who can fill it in</dt>
-        <dd>{ACCESS[f.access]}</dd>
-        <dt>Answers</dt>
-        <dd>
-          {f.submissions_this_week} this week, {f.submissions} in all{f.max_submissions ? ` (of at most ${f.max_submissions})` : ""} ·{" "}
-          {can("run.read") && <Link to={`/forms/${f.id}/submissions`}>See the answers</Link>}
-        </dd>
-        {(f.opens_at || f.closes_at) && (
-          <>
-            <dt>Open</dt>
-            <dd>
-              {f.opens_at ? `from ${fmtTime(f.opens_at)}` : ""} {f.closes_at ? `until ${fmtTime(f.closes_at)}` : ""}
-            </dd>
-          </>
-        )}
-        {link && (
-          <>
-            <dt>Link</dt>
-            <dd>
-              {f.access === "members" ? <Link to={`/forms/${f.id}`}>{link}</Link> : <code>{link}</code>} <Copy text={link} label={`Copy the link to ${f.title}`} />
-              {f.access === "link" && <div className="hint">This page is reached only through one-time links.</div>}
-            </dd>
-          </>
-        )}
-        {f.embed_url && f.access !== "members" && (
-          <>
-            <dt>On your website</dt>
-            <dd>
-              {sites?.length === 0 ? (
-                <ProveWebsiteFirst />
-              ) : (
-                <>
-                  <code className="embed-code">{embedSnippet(f.embed_url, f.title)}</code> <Copy text={embedSnippet(f.embed_url, f.title)} label={`Copy the embed code of ${f.title}`} />
-                  <div className="hint">{sites ? `Shows on ${sitesWords(sites)}; any other website shows a note instead.` : "Works on your verified websites only."}</div>
-                </>
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
-      {(f.sells_as || sold) && (
-        <div className="notice" role="status">
-          This form sells on your page now: its link and its code on your website lead to your order form there.{" "}
-          {sold?.url && (
-            <a href={sold.url} target="_blank" rel="noreferrer">
-              Open it
-            </a>
-          )}{" "}
-          <Link to="/storefront/fronts">Change its packages under Fronts</Link>.{" "}
-          {f.sells_as && <Link to={`/storefront/left/${f.sells_as}`}>Left without ordering</Link>}
-          {sold?.warnings.map((w) => (
-            <p key={w} className="hint">
-              {w}
-            </p>
-          ))}
-        </div>
+  const s = useFormStatus(f, onChange);
+  const of = <span className="sr-only"> {f.title || f.workflow}</span>;
+  const buttons = (
+    <>
+      {can("workflow.edit") && (
+        <Link className="button" to={formEditor(f.workflow_id)}>
+          Edit{of}
+        </Link>
       )}
-      {f.status === "suspended" && <div className="error">Taskiem's operators suspended this form. Contact support to have it looked at.</div>}
-      <ErrorBox error={act.error} />
-      <div className="toolbar">
-        {publish && !f.sells_as && f.status !== "live" && (
-          <button disabled={act.busy} onClick={() => void setStatus("live")}>
-            {f.status === "closed" ? "Reopen" : "Resume"}
-          </button>
-        )}
-        {publish && !f.sells_as && f.status === "live" && (
-          <button disabled={act.busy} onClick={() => void setStatus("paused")}>
-            Pause
-          </button>
-        )}
-        {publish && !f.sells_as && f.status !== "closed" && (
-          <button disabled={act.busy} onClick={() => confirm(`Close "${f.title}"? People see its closed message until it is reopened.`) && void setStatus("closed")}>
-            Close
-          </button>
-        )}
-        {publish && <button onClick={() => setSettings(true)}>Opening times and limit</button>}
-        {canSell && !sold && <button onClick={() => setSelling(true)}>Sell something with this form</button>}
-        {can("form.links") && f.access === "link" && f.status !== "suspended" && (
-          <button className="primary" onClick={() => setLinks(true)}>
-            Make links
-          </button>
-        )}
-      </div>
-      {settings && (
-        <FormSettings
-          form={f}
-          onClose={() => setSettings(false)}
-          onSaved={() => {
-            setSettings(false);
-            onChange();
-          }}
-        />
+      {can("run.read") && (
+        <Link className="button" to={`/forms/${f.id}/submissions`}>
+          Answers{of}
+        </Link>
       )}
-      {links && <MakeLinks form={f} onClose={() => setLinks(false)} />}
-      {selling && (
-        <SellSheet
-          title="Sell something with this form"
-          formId={f.id}
-          workflowId={f.workflow_id}
-          defaultLabel={(f.title || "Order now").slice(0, 40)}
-          onClose={() => setSelling(false)}
-          onDone={(s) => {
-            setSelling(false);
-            setSold(s);
-            toast("This form sells on your page now");
-            onChange();
-          }}
-        />
+      {s.pause && (
+        <button type="button" disabled={s.act.busy} onClick={() => void s.pause?.()}>
+          Pause{of}
+        </button>
       )}
-    </article>
+      {s.resume && (
+        <button type="button" disabled={s.act.busy} onClick={() => void s.resume?.()}>
+          {f.status === "closed" ? "Reopen" : "Resume"}
+          {of}
+        </button>
+      )}
+      <ErrorBox error={s.act.error} />
+    </>
   );
+  return bare ? buttons : <span className="row-do">{buttons}</span>;
 }
 
 /** datetime-local value of an RFC 3339 time, in the browser's zone. */
@@ -313,7 +349,7 @@ function toLocal(s: string | null): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: () => void; onSaved: () => void }) {
+export function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: () => void; onSaved: () => void }) {
   const [opens, setOpens] = useState(toLocal(f.opens_at));
   const [closes, setCloses] = useState(toLocal(f.closes_at));
   const [max, setMax] = useState(f.max_submissions ? String(f.max_submissions) : "");
@@ -365,7 +401,7 @@ function FormSettings({ form: f, onClose, onSaved }: { form: FormInfo; onClose: 
   );
 }
 
-function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () => void }) {
+export function MakeLinks({ form: f, onClose }: { form: FormInfo; onClose: () => void }) {
   const [mode, setMode] = useState<"count" | "list">("count");
   const [count, setCount] = useState("10");
   const [list, setList] = useState("");
@@ -475,7 +511,7 @@ export function FormSubmissions() {
         title={form ? `Answers: ${form.title}` : "Answers"}
         description={
           <>
-            Personal answers are masked. <Link to="/forms">All forms</Link>
+            Personal answers are masked. {form && <Link to={formPage(id)}>About this form</Link>} <Link to="/forms">All forms</Link>
           </>
         }
       />

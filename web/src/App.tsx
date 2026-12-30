@@ -80,6 +80,8 @@ import { Guide, Start } from "./pages/Start";
 import { OnboardingProvider, useOnboarding } from "./onboarding";
 import { Keys } from "./pages/Keys";
 import { TablePage, Tables } from "./pages/Tables";
+import { NewTable } from "./pages/NewTable";
+import { FormPage } from "./pages/FormPage";
 import { PageScreen, Pages, pageIcon } from "./pages/Pages";
 import { PageEditor } from "./pages/PageEditor";
 import { Storefront } from "./pages/Storefront";
@@ -721,7 +723,13 @@ function SignedIn() {
               isActive && !pathname.startsWith("/money/transactions")
                 ? "active"
                 : ""
-          : undefined
+          : // One form, its answers: still Forms. To fill in has its own row.
+            to === "/forms"
+            ? ({ isActive }) =>
+                isActive || /^\/forms\/[^/]+\/(manage|submissions)$/.test(pathname)
+                  ? "active"
+                  : ""
+            : undefined
       }
     >
       <Icon name={icon} />
@@ -988,6 +996,7 @@ function SignedIn() {
                     <Route path="/workflows/:id" element={<Editor />} />
                     <Route path="/templates" element={<Templates />} />
                     <Route path="/tables" element={<Tables />} />
+                    <Route path="/tables/new" element={<NewTable />} />
                     <Route path="/tables/:id" element={<TablePage />} />
                     <Route path="/pages" element={<Pages />} />
                     <Route path="/pages/:name" element={<PageScreen />} />
@@ -1245,6 +1254,7 @@ function SignedIn() {
                       element={<FormRequestPage />}
                     />
                     <Route path="/forms/:id" element={<MemberForm />} />
+                    <Route path="/forms/:id/manage" element={<FormPage />} />
                     <Route
                       path="/forms/:id/submissions"
                       element={<FormSubmissions />}

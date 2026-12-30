@@ -321,6 +321,7 @@ tr.clickable td.primary a { color: var(--text); font-weight: 500; }
   white-space: nowrap; color: color-mix(in srgb, var(--tone) 82%, var(--text)); background: color-mix(in srgb, var(--tone) 11%, var(--panel));
   text-transform: capitalize; vertical-align: middle;
 }
+.badge.said { text-transform: none; }
 .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
 .badge.completed, .badge.approved, .badge.published, .badge.ok { --tone: var(--ok); }
 .badge.failed, .badge.rejected, .badge.parked, .badge.needs_reconciliation, .badge.broken, .badge.missing { --tone: var(--danger); }
@@ -927,8 +928,6 @@ button.small:focus-visible { box-shadow: var(--ring); } /* the ring, which the l
 .form-buttons { margin-top: 8px; }
 .form-page { max-width: 680px; }
 .form-done { max-width: 680px; }
-.form-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); gap: 14px; }
-.form-card .kv { margin-bottom: 12px; }
 .embed-code { display: block; word-break: break-all; font-size: 12px; margin: 2px 0 4px; }
 .sell-embed-row { margin: 0 0 16px; }
 /* Forms that sell: a package per row (how many, the price, its words), wrapping on a phone. */

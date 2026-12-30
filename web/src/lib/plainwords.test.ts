@@ -118,6 +118,10 @@ const OWNER_FILES = [
   // Forms left half-filled (forms that sell L3): who left, and the follow-ups.
   "pages/StorefrontLeft.tsx",
   "lib/left.ts",
+  // One form's own page, the words for how a form stands, and a new table.
+  "pages/FormPage.tsx",
+  "lib/formList.ts",
+  "pages/NewTable.tsx",
   "pages/StorefrontFronts.tsx",
   "pages/FrontItems.tsx",
   "pages/BookingWeek.tsx",

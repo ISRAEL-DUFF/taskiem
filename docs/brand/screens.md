@@ -134,6 +134,8 @@ From 861 px wide the page has the desktop's frame (`web/src/frame.tsx`): the sid
 - **Rows under a label** are the same `RowTable` with `days` (Things we have, with each label's count and cost in its heading).
 - **What was a sheet over a list is the panel beside it** where there is room (a form's answers, an order on the desk), kept in the address (`?answer=`, `?order=`); narrower it stays the sheet, with the same parts in it.
 - **What is done in the panel shows in the list at once** (Voice, Things we have): the page is given `onChanged` and tells the list, whose tab and place stay.
+- **A row may have its own buttons** (Forms): put them in the last cell in `.row-do`, which stands over the link that opens the row; two or three at most, each named with its row for a screen reader, the rest on the row's page.
+- **Several things of one kind made at once are a line each** (a new table's columns, `ColumnLines`), under one heading row, never a card each; Enter starts the next. What is wrong is said once it is sent, by the line it is about.
 - **A new page, in short**: a list → `RowTable`, with `Split` when a row opens something; one thing → `.run-desk`, what to do at the right; settings → `.desk-columns`, or the parts at the left (`SectionIndex`) when there are many; a form → `.form-desk`, with something of use beside it. Look at it at 1440, 1280 and 390 px, in both themes and empty, and give its test a run at 1440 px with axe and by keyboard.
 - The chat and the workflow builder fill the window and have no bar.
 

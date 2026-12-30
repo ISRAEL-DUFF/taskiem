@@ -9,12 +9,12 @@ import { COLUMNS_FROM } from "../lib/frame";
 import { Badge, EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Item, Items } from "../ui";
 import { Icon } from "../icons";
 import { ShowAsPage } from "./Pages";
+import { ColumnLines, blankColumn } from "./NewTable";
 import {
-  COLUMN_TYPES,
   TYPE_HELP,
+  TYPE_WORDS,
   cellText,
   cellValue,
-  columnErrors,
   exampleStep,
   importError,
   isKept,
@@ -23,11 +23,11 @@ import {
   tableControls,
   matchHeaders,
   tableFromCSV,
-  nameError,
-  newColumn,
   parseCSV,
-  personalByDefault,
+  draftColumns,
+  draftErrors,
   type Column,
+  type DraftColumn,
   type Row,
   type Table,
   type TablesStatus,
@@ -47,7 +47,6 @@ export function Tables() {
   const { can } = useAuth();
   const list = useLoad(() => get<{ tables: Table[] }>("/v1/tables"), []);
   const status = useLoad(() => get<TablesStatus>("/v1/tables/status"), []);
-  const [adding, setAdding] = useState(false);
   const edit = can("table.edit");
   const unavailable = status.data && !status.data.available;
   const columns = useMediaQuery(COLUMNS_FROM);
@@ -60,10 +59,17 @@ export function Tables() {
         actions={
           edit && (
             <>
-              <button className="primary" disabled={!!unavailable} onClick={() => setAdding(true)}>
-                <Icon name="plus" />
-                New table
-              </button>
+              {unavailable ? (
+                <button className="primary" disabled>
+                  <Icon name="plus" />
+                  New table
+                </button>
+              ) : (
+                <Link className="button primary" to="/tables/new">
+                  <Icon name="plus" />
+                  New table
+                </Link>
+              )}
               <TableFromFile disabled={!!unavailable} onDone={list.reload} />
             </>
           )
@@ -83,9 +89,9 @@ export function Tables() {
           action={
             edit &&
             !unavailable && (
-              <button className="primary" onClick={() => setAdding(true)}>
-                Create your first table
-              </button>
+              <Link className="button primary" to="/tables/new">
+                Make your first table
+              </Link>
             )
           }
         >
@@ -140,106 +146,8 @@ export function Tables() {
           ))}
         </Items>
       )}
-      {adding && <NewTable onClose={() => setAdding(false)} onDone={() => (setAdding(false), list.reload(), status.reload())} />}
       {can("connection.manage") && status.data && <ProjectSettings status={status.data} tables={list.data?.tables.length ?? 0} onChange={() => (status.reload(), list.reload())} />}
     </>
-  );
-}
-
-/** The columns builder, shared by the new-table form and the add-column form. */
-function ColumnsEditor({ columns, onChange, errors }: { columns: Column[]; onChange: (c: Column[]) => void; errors: Map<number, string> }) {
-  const set = (i: number, patchValue: Partial<Column>) => onChange(columns.map((c, j) => (j === i ? { ...c, ...patchValue } : c)));
-  return (
-    <div>
-      {columns.map((c, i) => (
-        <div key={i} className="card" style={{ marginBottom: 8, padding: 12 }}>
-          <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 8 }}>
-            <Field label="Name" hint={errors.get(i)}>
-              <input value={c.name} placeholder="balance_kobo" onChange={(e) => set(i, { name: e.target.value.trim() })} required />
-            </Field>
-            <Field label="Title">
-              <input value={c.title} placeholder="Balance (kobo)" onChange={(e) => set(i, { title: e.target.value })} />
-            </Field>
-            <Field label="Type" hint={TYPE_HELP[c.type]}>
-              <select value={c.type} onChange={(e) => set(i, { type: e.target.value as Column["type"], personal: personalByDefault(e.target.value as Column["type"]) })}>
-                {COLUMN_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              <input type="checkbox" checked={c.required} onChange={(e) => set(i, { required: e.target.checked })} /> required
-            </label>
-            <label className="hint" style={{ display: "flex", gap: 4, alignItems: "center" }}>
-              <input type="checkbox" checked={c.personal} onChange={(e) => set(i, { personal: e.target.checked })} /> personal data
-            </label>
-            {columns.length > 1 && (
-              <button type="button" className="icon-button" aria-label={`Remove column ${c.name || i + 1}`} onClick={() => onChange(columns.filter((_, j) => j !== i))}>
-                <Icon name="close" />
-              </button>
-            )}
-          </div>
-        </div>
-      ))}
-      <button type="button" onClick={() => onChange([...columns, newColumn()])}>
-        <Icon name="plus" />
-        Add a column
-      </button>
-    </div>
-  );
-}
-
-function NewTable({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [name, setName] = useState("");
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [columns, setColumns] = useState<Column[]>([{ ...newColumn(), name: "name", title: "Name", required: true }]);
-  const act = useAction();
-  const problems = columnErrors(columns);
-  const errors = new Map(problems.filter((p) => p.index >= 0).map((p) => [p.index, p.message]));
-  const nameBad = name ? nameError(name) : null;
-  const ok = !nameBad && name !== "" && problems.length === 0;
-  return (
-    <Modal title="New table" onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!ok) return;
-          void act.run(async () => (await post("/v1/tables", { name, title, description, columns }), onDone()), "Table made");
-        }}
-      >
-        <p className="hint">The first table makes your organisation's data project, which takes a minute or two. Every table gets an id, created_at and updated_at.</p>
-        <div className="row">
-          <Field label="Name" hint={nameBad ?? "Lower-case letters, digits and underscores, e.g. debtors"}>
-            <input value={name} onChange={(e) => setName(e.target.value.trim())} required autoFocus />
-          </Field>
-          <Field label="Title">
-            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Debtors" />
-          </Field>
-        </div>
-        <Field label="Description">
-          <input value={description} onChange={(e) => setDescription(e.target.value)} />
-        </Field>
-        <h3>Columns</h3>
-        <ColumnsEditor columns={columns} onChange={setColumns} errors={errors} />
-        {problems.filter((p) => p.index < 0).map((p) => (
-          <div key={p.message} className="error-text">
-            {p.message}
-          </div>
-        ))}
-        <ErrorBox error={act.error} />
-        <div className="toolbar">
-          <button type="submit" className="primary" disabled={act.busy || !ok}>
-            {act.busy ? "Creating…" : "Create table"}
-          </button>
-          <button type="button" onClick={onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 
@@ -339,9 +247,9 @@ export function TablePage() {
           <thead>
             <tr>
               <th>Column</th>
-              <th>Type</th>
-              <th>Required</th>
-              <th>Personal</th>
+              <th>Holds</th>
+              <th>Must fill in</th>
+              <th>Private</th>
               {edit && <th><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
@@ -410,15 +318,21 @@ function ColumnRow({ table, column, edit, onChanged }: { table: Table; column: C
   return (
     <tr>
       <td>
-        <code>{column.name}</code>
-        {column.title && <div className="hint">{column.title}</div>}
+        {column.title || column.name}
+        {column.title && (
+          <div className="hint">
+            <code>{column.name}</code>
+          </div>
+        )}
       </td>
-      <td>{column.type}</td>
-      <td>{column.required ? "yes" : ""}</td>
-      <td>{column.personal ? "yes" : ""}</td>
+      <td>{TYPE_WORDS[column.type]}</td>
+      <td>{column.required ? "Yes" : ""}</td>
+      <td>{column.personal ? "Yes" : ""}</td>
       {edit && (
         <td>
-          <button onClick={() => setDropping(true)}>Drop</button>
+          <button onClick={() => setDropping(true)}>
+            Remove<span className="sr-only"> {column.title || column.name}</span>
+          </button>
           {dropping && (
             <ConfirmDelete
               what={`the column ${column.name} and its data`}
@@ -434,24 +348,29 @@ function ColumnRow({ table, column, edit, onChanged }: { table: Table; column: C
 }
 
 function AddColumn({ table, onClose, onDone }: { table: Table; onClose: () => void; onDone: () => void }) {
-  const [column, setColumn] = useState<Column>(newColumn());
+  const [column, setColumn] = useState<DraftColumn>(blankColumn);
+  const [tried, setTried] = useState(false);
   const act = useAction();
-  const bad = column.name ? (nameError(column.name) ?? (table.columns.some((c) => c.name === column.name) ? "the table already has this column" : null)) : null;
+  const taken = table.columns.map((c) => c.name);
+  const same = table.columns.some((c) => (c.title || c.name).toLowerCase() === column.title.trim().toLowerCase());
+  const bad = same ? `The table already has a column called ${column.title.trim()}.` : draftErrors([column], taken).get(column.key);
   return (
     <Modal title="Add a column" onClose={onClose}>
       <form
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (bad || !column.name) return;
-          void act.run(async () => (await post(`/v1/tables/${table.id}/columns`, column), onDone()), "Column added");
+          setTried(true);
+          if (bad) return;
+          void act.run(async () => (await post(`/v1/tables/${table.id}/columns`, draftColumns([column], taken)[0]), onDone()), "Column added");
         }}
       >
-        <p className="hint">A required column cannot be added once the table has rows.</p>
-        <ColumnsEditor columns={[column]} onChange={(cs) => setColumn(cs[0] ?? newColumn())} errors={new Map(bad ? [[0, bad]] : [])} />
+        <p className="hint">One that must be filled in cannot be added once the table has rows.</p>
+        <ColumnLines one columns={[column]} onChange={(cs) => setColumn((c) => cs[0] ?? c)} errors={new Map(tried && bad ? [[column.key, bad]] : [])} />
         <ErrorBox error={act.error} />
         <div className="toolbar">
-          <button type="submit" className="primary" disabled={act.busy || !!bad || !column.name}>
-            Add
+          <button type="submit" className="primary" disabled={act.busy}>
+            {act.busy ? "Adding…" : "Add the column"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
