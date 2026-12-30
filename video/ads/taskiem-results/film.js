@@ -70,7 +70,8 @@ function script(who, mark, no = 4) {
   return lit(new Card(2.8, 3.96, (g, w, h, u) => {
     D.round(g, 0, 0, w, h, 0, "#fbf8ee"); g.fillStyle = "#c9d6df"; for (let y = 330; y < h - 60; y += 62) g.fillRect(0, y, w, 2); g.fillStyle = "#e3a9a3"; g.fillRect(132, 0, 2, h);
     D.text(g, "BRIGHT HILL ACADEMY", 160, 82, 32, "#2a2f33", { w: 700, ls: 1 }); D.text(g, "First term examination · Mathematics · JSS 2A", 160, 126, 27, "#4a5258"); D.text(g, "Name:", 160, 200, 30, "#4a5258"); hand(g, who, 252, 202, 56);
-    SUM.forEach(([n, q, a], i) => { const y = 322 + i * 248; hand(g, n, 76, y, 50); hand(g, q, 160, y, 50); hand(g, a, 160, y + 62, 54); const ok = i !== no; wire(g, RED, 7, (c) => { const x = w - 210, z = y + 34; if (ok) { c.moveTo(x, z); c.lineTo(x + 24, z + 30); c.lineTo(x + 82, z - 52); } else { c.moveTo(x, z - 30); c.lineTo(x + 58, z + 28); c.moveTo(x + 58, z - 30); c.lineTo(x, z + 28); } }); });
+    SUM.forEach(([n, q, a], i) => { const y = 322 + i * 248; hand(g, n, 76, y, 50); hand(g, q, 160, y, 50); const ok = i !== no; hand(g, ok ? a : a.replace("= 360", "= 240"), 160, y + 62, 54);   // the one marked wrong is wrong
+      wire(g, RED, 7, (c) => { const x = w - 210, z = y + 34; if (ok) { c.moveTo(x, z); c.lineTo(x + 24, z + 30); c.lineTo(x + 82, z - 52); } else { c.moveTo(x, z - 30); c.lineTo(x + 58, z + 28); c.moveTo(x + 58, z - 30); c.lineTo(x, z + 28); } }); });
     const cx = w - 170, cy = 150; if (u > 0) { const k = cl(u * 2.2); hand(g, mark.slice(0, Math.ceil(mark.length * k)), cx - 6, cy + 14, 92, RED, "center"); hand(g, "70", cx + 4, cy + 84, 58, RED, "center"); wire(g, RED, 5, (c) => { c.moveTo(cx - 44, cy + 32); c.lineTo(cx + 44, cy + 28); }); }
     if (u > 0.45) wire(g, RED, 8, (c) => c.ellipse(cx, cy + 22, 112, 104, -0.2, -2, -2 + cl((u - 0.45) / 0.5) * 6.7));
   }, { r: 0.004, px: 400 }));
