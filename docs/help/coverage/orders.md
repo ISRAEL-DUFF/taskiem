@@ -434,8 +434,8 @@ Rows whose home is another list, kept here so that nothing is lost.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pay for your Taskiem plan, or an unpaid bill for it | Action | Settings, Billing | No | No | `settings/billing.md` | To do | `api:POST /v1/billing/checkout` |
-| Put the photos on your business's profile in order | Action | Settings, your business's profile, the photos | Settings, your business's profile, the photos | No | `settings/business-profile.md` | To do | `api:PUT /v1/business-profile/gallery/order` |
+| Pay for your Taskiem plan, or an unpaid bill for it | Action | Settings, Billing | No | Type "pay" | `settings/billing.md` | Written | `api:POST /v1/billing/checkout` |
+| Put the photos on your business's profile in order | Action | Your business in Explore, Photos, the arrows | Your business in Explore, a photo | No | `settings/business-profile.md` | Written | `api:PUT /v1/business-profile/gallery/order` |
 | Show just one order form on your own website | Action | Storefront, "On your website", "One order form" | No | No | `shop/your-page-on-your-website.md` | Written | `web:pages/StorefrontEmbedSites#OneOrderForm` |
 | How customers get their order, on your order form | Setting | Storefront, Forms, Orders, "How customers get their order" | No | No | `shop/order-forms.md` | Written | `web:pages/StorefrontForms#OrderOptions` |
 | Booking hours for each day | Setting | Bookings, "Booking hours" | Bookings, "Booking hours" | No | `shop/booking-settings.md` | Written | `web:pages/StorefrontBookings#AvailabilityEditor` |

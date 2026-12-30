@@ -1,0 +1,152 @@
+---
+id: settings/privacy-of-customers
+title: When a customer asks you to erase their details
+area: settings
+also_called: [erase a customer, delete a customer, customer data, privacy, data protection, NDPA, right to be forgotten, "please erase the details you keep about me", forget me, remove customer details, personal data request, "This customer's details were erased"]
+for: [owner, staff, customer]
+who_can_see: [owner, admin, shift_manager, operator, cashier]
+who_can_change: [owner]
+needs: []
+on: [web, phone, chat]
+sources: [api/admin.go, api/person_account.go, engine/access/access.go, web/src/pages/YouAccount.tsx, web/src/pages/Settings.tsx, web/src/lib/customerlines.ts, web/src/pages/Saved.tsx, mobile/lib/screens/you_account.dart, docs/privacy.md]
+verified: aa743961c
+---
+
+# When a customer asks you to erase their details
+
+## What it is
+
+A customer may ask you to erase what you keep about them: their name, their phone number, what they wrote to you.
+
+Taskiem has no button for this yet, on the web, on the phone or in chat. You can remove some things yourself, one by one. This page says which. For the rest, ask Taskiem for help.
+
+Taskiem tells customers that, under Nigeria's Data Protection Act, a business must erase what it holds about them when they ask, unless the law makes it keep a record, such as for tax. So do not leave a request without an answer.
+
+## When to use it
+
+- A customer writes "Hello, please erase the details you keep about me". The phone app writes these words for them.
+- Somebody who once bought from you does not want you to have their number.
+- You are a customer, and want to ask a business.
+
+## Words you will see
+
+- **Erase**: remove for good, so nobody can bring it back.
+- "This customer's details were erased.": what a chat says when this has been done. The chat is closed.
+
+## Where to find it
+
+- **Web:** there is no one page. The places are in the steps below.
+- **Phone:** the same. Some places are on the web only.
+- **Chat:** nothing here can be done by typing.
+
+## Who can use it
+
+Only an owner may have a person's details erased from the whole business. Staff who get the request should tell the owner.
+
+Removing one thing yourself follows the rules of the place it is in. An owner can do everything below.
+
+## How to
+
+### Remove what you can yourself
+
+Each of these is for good. Check that you do not still need it, for an order that is not finished or money that is still owed.
+
+**On the web**
+
+1. **Saved things:** choose **Settings**, **Secrets & settings**. Under **Saved**, press **Open saved accounts**. Find the person, press **Remove**, then **Remove** again.
+2. **People you message:** choose **Settings**, **Secrets & settings**, and go down to **People you message**. Press **Remove** beside the person.
+3. **Voice notes:** in **Chat**, open the customer's chat. Press the arrow on a voice note, then **Delete the recording**.
+
+**On the phone**
+
+1. **Saved things:** tap the **Chats** tab, the three dots at the top, then **Settings**, then **Saved things**. Tap the person, then **Remove**, and **Remove** again.
+2. **Voice notes:** open the customer's chat, press and hold a voice note, then tap **Delete the recording**.
+3. For **People you message**, use the web.
+
+**In chat**
+
+You cannot do this in chat.
+
+**What happens next:** that thing is gone for everybody in the business. The customer is not told, so write to them. Orders, invoices, receipts, messages and form answers with their name are still there.
+
+**To undo it:** you cannot bring it back. You can only type it again.
+
+### Ask Taskiem for help with the rest
+
+**On the web**
+
+1. Make sure the request really comes from that person. Answer them where they wrote to you before.
+2. Write to Taskiem from the owner's account. Say the customer's name, and the phone number or email you have for them.
+3. Tell the customer that you have passed it on.
+
+**On the phone**
+
+The steps are the same.
+
+**In chat**
+
+There are no words for it in Taskiem's chat.
+
+**What happens next:** nothing is erased by asking. If a person's details are erased, their chat says "This customer's details were erased." and is closed.
+
+**To undo it:** once details are erased, nobody can bring them back.
+
+### If you are a customer: ask a business to erase your details
+
+**On the web**
+
+1. Go to your own side, **You**. Open **Settings**, then **Privacy**.
+2. Under **Businesses that have your number**, find the one you want to ask.
+3. Press **Ask in the chat**, or **Start a chat** if you have none with them. Write that you want them to erase what they keep about you.
+
+**On the phone**
+
+1. Go to **You**, tap the three dots, then **Settings**, then **Privacy**.
+2. Choose the business and tap **Ask to erase**. Taskiem writes the start of the message for you. Finish it and send it.
+
+**In chat**
+
+On WhatsApp, sending `STOP` to the business's own number deletes what you wrote to them there. It does not erase your orders.
+
+**What happens next:** the business reads your message. Nothing is erased by sending it. If they do not answer, use **Report** in your chat with them.
+
+**To undo it:** write to them again.
+
+## Every setting
+
+There are no settings for this.
+
+## Messages it sends
+
+Taskiem sends no message about it. The customer hears only what you write to them.
+
+## If something goes wrong
+
+| What you see | Why | What to do |
+| --- | --- | --- |
+| You cannot find a button to erase a customer | There is none yet. | Remove what you can, and ask Taskiem for help with the rest. |
+| "This customer's details were erased." | Their details were erased. | You cannot write in that chat any more. If they buy again, they start a new chat. |
+| The old messages of a customer are gone | They sent `STOP` to your WhatsApp number. | Nothing. Their confirmed orders stay. |
+
+## What it does not do
+
+- Archiving, muting or blocking a customer erases nothing.
+- A customer who deletes their Taskiem account does not erase what your business keeps.
+- It does not reach what you wrote on paper, or saved on your phone or in another app.
+
+## Questions people ask
+
+**Must I erase everything a customer asks for?**
+Not records the law makes you keep, such as for tax. Taskiem cannot tell you which those are. Ask your accountant or lawyer.
+
+**How long are chats kept if nobody asks?**
+A message is deleted a year after it was sent.
+
+**Can my manager do it?**
+A manager can remove some single things. Erasing a person from the whole business is for the owner.
+
+## Related
+
+- Chatting with customers (`orders/chatting-with-customers`): recordings, STOP, blocking and archiving.
+- Saved things (`paying/saved-things`): removing a person you saved.
+- People you message (`chat/people-you-message`): removing somebody who gets your updates.

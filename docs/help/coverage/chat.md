@@ -123,7 +123,7 @@ Your own conversation with Taskiem: say it in your words, answer its questions, 
 | "Let's leave it for now", after three answers that do not fit | Message | Chat, Taskiem | Chats, Taskiem | A menu's question | `chat/talking-to-taskiem.md` | Written | `api/chat_menus.go` |
 | What your role may not do, said when you ask | Message | Chat, Taskiem | Chats, Taskiem | Any words your role does not cover | `chat/talking-to-taskiem.md` | Written | `api/whatsapp_chat.go` `engine/access/access.go` |
 | Messages with a card number or mostly long numbers are not kept | Limit | Chat, Taskiem | Chats, Taskiem | No | `chat/talking-to-taskiem.md` | Written | `api/chat_history.go` |
-| A chat silent for a long time rests until you prove it is you | Limit | Account, Link again | Settings, Chats you work from | Type your PIN, or link it again | `settings/link-whatsapp.md` | To do | `api/chat_dormant.go` |
+| A chat silent for 90 days rests until you prove it is you | Limit | Account, WhatsApp, Link again | Settings, Chats you work from | Type your PIN in the form, if one comes; else link it again on the web or the phone | `settings/link-whatsapp.md` | Written | `api/chat_dormant.go` |
 
 ## Words that work everywhere
 
@@ -148,16 +148,16 @@ The words Taskiem knows in every topic, in the app and on WhatsApp, Telegram and
 | Clock in and out, and your own day, week or month, in words | Action | Chat, Taskiem | Chats, Taskiem | Type "in", "out", "my day", "my week" or "my month" | `chat/words-that-work.md` | Written | `api/staff_clock.go` `api/staff_figures.go` |
 | Be reminded to do something, once, every day or every week | Action | Chat, Taskiem | Chats, Taskiem | Type "remind me tomorrow at 10 to call Bisi"; "stop reminding me about" ends it | `chat/words-that-work.md` | Written | `api/chat_office_find.go` `api/staff_tasks.go` |
 | Words that act at once, with no question | Limit | Chat, Taskiem | Chats, Taskiem | "in", "out", "done", "can't 1" | `chat/words-that-work.md` | Written | `api/chat_said.go` |
-| Work in another business | Action | Switch to | Switch to | Type "switch" and its name | `settings/switching.md` | To do | `api/whatsapp_chat.go` `chat:account.switch` |
-| Change the language Taskiem answers in | Action | No | No | Type "language" and its name | `settings/languages.md` | To do | `api/languages.go` `chat:account.lang` |
-| Get a link to sign in on the web | Action | No | No | Type "sign in", "log in" or "web link" | `settings/signing-in.md` | To do | `api/chat_signin.go` `chat:account.signin` |
-| Set or change your password | Action | Account, Password | Sign in on a new phone, Set a password | Type "password" | `settings/forgotten-password.md` | To do | `api/chat_signin.go` |
-| Sign out of the web everywhere | Action | No | No | Type "sign out everywhere" | `settings/signing-in.md` | To do | `api/chat_signin.go` |
-| Set your PIN | Action | Account, Your PIN | Settings, PIN | Type "pin" | `settings/passkeys-and-codes.md` | To do | `api/whatsapp_pin.go` |
-| Add your email | Action | Account, Add your email | Settings, Add your email | Type "email" and the address | `settings/your-account.md` | To do | `api/chat_doors.go` |
-| See your plan | Action | Settings, Billing | No | Type "plan" | `settings/billing.md` | To do | `chat:account.plan` `api/chat_doors.go` |
-| Pay for Taskiem | Action | Settings, Billing, Pay now | No | Type "pay" | `settings/billing.md` | To do | `api/chat_doors.go` |
-| Start a business | Action | Switch to, Start something | Switch to, Start a business or workflows | Type "sign up" or "new business" | `settings/signing-up.md` | To do | `api/chat_signup.go` |
+| Work in another business | Action | Switch to | Switch to | Type "switch" and its name | `settings/switching.md` | Written | `api/whatsapp_chat.go` `chat:account.switch` |
+| Change the language Taskiem answers in | Action | Chat, Taskiem, type "language" and its name | Chats, Taskiem, type "language" and its name | Type "language" and its name | `settings/languages.md` | Written | `api/languages.go` `chat:account.lang` |
+| Get a link to sign in on the web | Action | No | No | Type "sign in", "log in" or "web link" | `settings/signing-in.md` | Written | `api/chat_signin.go` `chat:account.signin` |
+| Set or change your password | Action | Account, Password or Set a password | Set a first password only: Add a way to sign in on a new phone, Set a password | Type "password" | `settings/forgotten-password.md` | Written | `api/chat_signin.go` |
+| Sign out of the web everywhere | Action | No | No | Type "sign out everywhere" | `settings/signing-in.md` | Written | `api/chat_signin.go` |
+| Set your PIN | Action | Account, Your PIN | Settings, Signing in, PIN | Type "pin" on WhatsApp, only for a first PIN when there is no password, passkey or authenticator | `settings/passkeys-and-codes.md` | Written | `api/whatsapp_pin.go` |
+| Add your email | Action | Account, Add your email | Settings, Add your email | Type "email" and the address | `settings/your-account.md` | Written | `api/chat_doors.go` |
+| See your plan | Action | Settings, Billing | No | Type "plan" | `settings/billing.md` | Written | `chat:account.plan` `api/chat_doors.go` |
+| Pay for Taskiem | Action | Settings, Billing, Pay now | No | Type "pay" | `settings/billing.md` | Written | `api/chat_doors.go` |
+| Start a business | Action | Switch to, Start something | Switch to, Start a business or workflows | Type "sign up" or "new business" | `settings/signing-up.md` | Written | `api/chat_signup.go` |
 | Clock in and out | Action | Chat, Taskiem, Tools, Clock in or Clock out | Chats, Taskiem, Tools, Clock in or Clock out | Type "in" or "out" | `team/clock-in-and-out.md` | To do | `phone:chat/taskiem#TaskiemScreen` `api/whatsapp_chat.go` |
 | Invite someone to the business | Action | Members, Invite a colleague | Team, Add staff | Type "invite", their name, phone and role | `team/add-staff.md` | To do | `api/chat_invites.go` |
 | Use a saved thing in what you type | Action | Chat, Taskiem, "@" | Chats, Taskiem, "@" | Type "@" and its name, like "@mum" | `paying/saved-things.md` | Written | `api/chat_menus.go` `phone:chat/taskiem#TaskiemScreen` |
@@ -410,7 +410,7 @@ Parts found with the chat whose home is another page.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Notifications when Taskiem is closed: Notify me on this device | Setting | Settings, Notifications | Settings, Notifications, Notify me on this phone | No | `settings/notifications.md` | To do | `web:pages/ChatPush#ChatPush` `phone:screens/signed_in#NotificationsPage` |
+| Notifications when Taskiem is closed: Notify me on this device | Setting | Settings, Notifications | Settings, Notifications, Notify me on this phone | No | `settings/notifications.md` | Written | `web:pages/ChatPush#ChatPush` `phone:screens/signed_in#NotificationsPage` |
 | Choose the environment to look at: dev or prod | Setting | Activity, the editor, and Secrets & settings, the environment list | No | No | `building/environments.md` | To do | `web:environments#EnvSelect` |
 | Allowed hosts | Setting | Secrets & settings, Allowed hosts | No | No | `building/workflow-settings.md` | To do | `api:POST /v1/egress` |
 | Write or check a step's code | Action | A workflow, a code step | No | No | `building/code-and-json.md` | To do | `api:POST /v1/code/compile` `api:POST /v1/code/generate` |
@@ -418,4 +418,4 @@ Parts found with the chat whose home is another page.
 | One bill, and paying it | Screen | A bill opened from Tools, Bills, or from its card | Money, Bills, a bill | Type "bill INV-0042" to see it, "pay INV-0042" for an account number | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#BillPage` `phone:chat/bills_page#_BillPage` |
 | Say you paid a bill outside Taskiem | Action | Tools, Bills, a bill, I paid outside Taskiem | Tools, Bills, a bill, I paid outside Taskiem | No, not by typing | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#_Declare` |
 | Query a bill | Action | Tools, Bills, a bill, Question it | Tools, Bills, a bill, Question it | No | `paying/supplier-bills.md` | Written | `phone:chat/bills_page#_Query` |
-| Erase a person's details everywhere in the business | Action | No | No | No | `settings/privacy-of-customers.md` | To do | `api:POST /v1/pii/erase` |
+| Erase a person's details everywhere in the business | Action | No | No | No | `settings/privacy-of-customers.md` | Waiting: a button for owners; and whether Taskiem can do it when an owner writes to it | `api:POST /v1/pii/erase` |

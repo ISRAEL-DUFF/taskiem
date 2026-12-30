@@ -9,7 +9,7 @@ What You is, what its tabs hold, and how it differs from a business.
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | You: your own chats, wallet, orders and Discover | Screen | You, tabs Chats, Wallet, Orders, Discover, Settings | You, tabs Chats, Wallet, Orders, Discover | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` |
-| Go from You to a business, or back | Action | You, Your businesses; or the name on top | You, Your businesses; or the three dots, "Switch to a business" | No | `settings/switching.md` | To do | `route:/you` `phone:screens/you#YouHome` `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` |
+| Go from You to a business, or back | Action | You, Your businesses; or the name on top | You, Your businesses; or the three dots, "Switch to a business" | No | `settings/switching.md` | Written | `route:/you` `phone:screens/you#YouHome` `web:pages/Switch#Switcher` `phone:screens/switcher#SwitcherSheet` |
 | Open your Taskiem chat on You (send money, buy airtime and bills, ask about your wallet) | Action | You, Chats, Taskiem | You, Chats, Taskiem | You, the Taskiem chat; type "help" for its choices | `you/your-side.md` | To do | `route:/you/taskiem` `phone:chat/you_taskiem#YouTaskiemScreen` `api:POST /v1/me/taskiem-chat` |
 | "That is for a business. Start something to have one": Taskiem's answer to business words typed on You | Message | You, the Taskiem chat | You, the Taskiem chat | Type "record a sale" in your Taskiem chat on You | `you/your-side.md` | To do | `route:/you/taskiem` `phone:chat/you_taskiem#YouTaskiemScreen` `api/you_chat.go` |
 | Accept or decline an invitation to join a business | Action | You, Invitations | You, Chats, Invitations, Join or Decline | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` `api:POST /v1/me/invitations/{tenant}/accept` `api:POST /v1/me/invitations/{tenant}/decline` |
@@ -17,7 +17,7 @@ What You is, what its tabs hold, and how it differs from a business.
 | See the chats you archived | Action | You, Chats, Archived | Chats, Archived | No | `you/your-side.md` | To do | `route:/you` `phone:chat/my_chat#ArchivedChatsScreen` |
 | Find a chat by its name | Action | No (Search messages looks inside chats with people) | Chats, "Search chats" | No | `you/your-side.md` | To do | `phone:screens/you#YouHome` |
 | Show more chats when the list is long | Action | Chats, Show more chats | Chats, scroll down | No | `you/your-side.md` | To do | `route:/you` `phone:screens/you#YouHome` `phone:chat/my_chat#ArchivedChatsScreen` |
-| "Your businesses are locked", with Prove it's you, on a phone or browser you have not used before | Message | You, under Chats | You, Chats | No | `settings/proving-its-you.md` | To do | `route:/you` `phone:screens/you#YouHome` |
+| "Your businesses are locked", with Prove it's you, on a phone or browser you have not used before | Message | You, under Chats | You, Chats | No | `settings/proving-its-you.md` | Written | `route:/you` `phone:screens/you#YouHome` |
 | A reminder to add another way to sign in | Message | You, Chats, "Add a way" | No | No | `you/your-side.md` | To do | `route:/you` |
 | An opened link belongs to You while you are in a business: "Open it on You" | Message | The page the link opened | No (the app opens it on You by itself) | No | `you/your-side.md` | To do | `route:/you/chats/:id` `route:/you/wallet/*` `route:/you/pay` `route:/you/payments/:id` `route:/you/taskiem` |
 
@@ -50,7 +50,7 @@ Your photo, number, email and appearance on You, and signing out.
 | Appearance: light, dark or as your device | Setting | Settings, Appearance | No on You (it is in a business's Settings and holds for the whole app) | No | `you/your-account.md` | To do | `route:/you/settings` `phone:screens/signed_in#_AppearanceSheet` |
 | My pay, for staff paid by a business | Screen | No on You | Settings, Your account, My pay | No | `payroll/my-pay.md` | To do | `phone:screens/you#YouSettingsScreen` |
 | Voice: typing by voice and speaking, on You | Setting | No on You | Settings, Businesses, Voice | No | `you/your-account.md` | To do | `phone:screens/you#YouSettingsScreen` |
-| Sign out | Action | Settings, Sign out | Settings, Sign out | No | `settings/signing-in.md` | To do | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
+| Sign out | Action | Settings, Sign out | Settings, Sign out | No | `settings/signing-in.md` | Written | `route:/you/settings` `phone:screens/you#YouSettingsScreen` |
 
 ## Notifications on You
 
