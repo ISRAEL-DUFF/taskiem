@@ -388,38 +388,22 @@ On 29 December 2026 the web and chat steps were tried in demo businesses, and th
 
 ## Found while writing the Paying pages
 
-On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. **Tried** says which.
+On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in demo businesses, with a stand-in for the wallet company. Phone steps were read in the code and in the app's test pictures. The worst were fixed the same day and are not in this list any more; the first row left needs the owner's decision. **Tried** says which.
 
 ### Money or private words go to the wrong place, or are paid twice
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| An `@` name typed to Taskiem that starts a linked business's name goes to that business as a message, even when it is the exact name of something saved. "pay @bayo 5k for rice", "show @bayo", `recharge @bayo-rice 200 MTN airtime` and a whole `pay these` list with everybody's account numbers and amounts were sent to Bayo Rice Mills. Nobody is paid, and private words go to another business. (`pay these` and `recharge` need **Chat tools** on.) Beginning with `@Taskiem` avoids it. | `api/mentions.go` (waMentionOrder, parseMentions); `api/chat_tools.go:142-180` (toolsDirect) | Yes |
-| Riders paid with **Pay all riders** or **Add riders** still show the same amount as due in **Pay riders**, so they can be paid twice | `engine/dispatch/payouts.go:42`; no link in `api/payments*.go` | Yes |
-| Import: a line whose kind is "supplier", "customer" or "vendor" and that has a bank and an account number is saved as a person. The account number is dropped with no warning, before or after saving. | Saved, Import from a file, `engine/saved/importer.go` (importKinds, importRow) | Yes |
-| Import: a line with an account number and a phone, an email or an address is saved as a bank account and the rest is dropped with no warning. | Saved, Import from a file, `engine/saved/importer.go` (importRow) | Yes |
-| **Send them a receipt** on Check and pay (web) and Confirm (phone) does nothing when the payment was started from the web or phone page: nothing is sent to the person, and the payer is given no link or reminder. It only adds a link to the WhatsApp, Telegram or Slack result of a payment started by typing. The payer believes a receipt went. | `web/src/pages/PaySheet.tsx:1075`; `mobile/lib/chat/pay_sheet.dart:1526`; `api/payments_chat_result.go:44`, `:258` | Read only (the tick was seen on the web) |
 | The phone says **Transfer successful**, with a green tick and Status "Successful", as soon as a bank transfer is sent, while the bank may still fail it. The web says **Sending** for the same payment. (A note in the code says this was decided on 7 December 2026; it can make a payer tell someone they are paid when they are not.) | `mobile/lib/chat/pay_sheet.dart:1420`, `:1558` | Read only |
-| Ask for the same reminder twice, then move the date on the saved thing earlier, and the reminder jumps a whole year (3 Mar 2027 moved to 10 Feb 2027 gives 10 Feb 2028). With "just once" it disappears. The person is never told on the day the insurance ends. | `api/saved_reminders.go` (waRemindSet, `last_sent = remind_on - 1`; resetRemindersTx) | Yes |
-| "remind me 7 days before @car insurance is due" and "a week before" are accepted, but set for the day itself. The person thinks they have a week of warning. | `api/saved_reminders.go` (waRemindSet) | Yes |
-| The web says a day's total is "Everything this role pays in a day, added up". The server adds up each person's own payments, so two people in one role can pay twice that total without the owner's OK. | `web/src/pages/Payments.tsx:240`; `api/payments.go:1295` | Read only |
-| **Pay from wallet** is offered, down to the passkey or PIN, on a bill from a supplier who has no wallet and gave your business no account number. It is refused only after you confirm. | `api/bill_transfer.go` (billView); `api/bills.go` (startBillPayVia) | Yes |
 
 ### Someone who should be told is not
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| When an owner refuses a staff member's payment, the staff member gets no notice in the bell, and the owner's comment does not show on the payment. Only the payment and its line in their own Taskiem chat change to Refused. | `api/payments.go`; `api/payments_after.go`; `web/src/pages/Payments.tsx` | Yes |
-| When an approved bill payment fails because the wallet is too low, or is rejected, the person who asked is told only "Your run of Pay bills from linked suppliers finished. In prod." They think it was paid. | `templates/library/pay-linked-bill.json`; the run-finished notice | Yes |
-| A reminder on your own saved thing goes only to phone or browser notifications and a linked WhatsApp or Telegram. With none of them, nothing arrives and nothing says so when it is set. | `api/saved_reminders.go` (savedReminderDue, tellOwnReminder); `api/push.go:463` | Read only |
-| On a list, a person paid the same amount in the last day is refused only after confirming, with nothing said before. The **Pay again** tick never shows, and **Pay the failed ones again** answers "Nothing in this batch failed.", so the list has no way to pay them | `api/payment_batches.go:412-424`; `web/src/pages/PayBatch.tsx:1042`; `mobile/lib/chat/pay_many.dart` | Yes (web), phone read |
-| A payment on a list that failed says only "Not paid", with no reason (seen when the wallet ran out of money) | `web/src/pages/PayBatch.tsx`; `api/payment_batches.go` | Yes |
-| A held out staff member or rider is called "a staff member" or "a rider", so nobody can tell who will not be paid | `api/payment_batches.go:238-252` (rowLabel) | Yes |
 | When staff check a payment that will wait for the owner (over the limit, first payment), Check and pay does not say so before they confirm; for the limit there is no warning at all. | `web/src/pages/PaySheet.tsx`; `api/payments.go:1290` | Yes |
 | Removing a saved thing deletes everybody's reminders on it without saying so: "Its name is free to use again." | `web/src/pages/Saved.tsx` (remove) | Yes |
 | A payment the supplier has not counted after three days must be confirmed with **It was for this bill**, which is only on WhatsApp, Telegram and Slack. The bell tells people on the web and the phone, where there is no button. | `api/bills.go:271`; `web/src/pages/Bills.tsx` | Read only |
-| A date marked as sensitive is said in full when a reminder is set and in "my reminders", though the reminder itself hides it. | `api/saved_reminders.go` (waRemindSet, waRemindersList) | Yes |
-| The approval of a payment on the web's Approvals page shows raw words ("Confirm the payment", "Needs ok Yes", "Why limit", "Amount naira") and does not name who asked. The notice says "Approval waiting: Pay one person", with no name or amount. After a payment ends, the bell says "Your run of Pay one person finished. In prod." | `web/src/pages/Approvals.tsx`; `api/payments.go:1553` | Yes |
+| The approval of a payment on the web's Approvals page shows raw words ("Confirm the payment", "Needs ok Yes", "Why limit", "Amount naira") and does not name who asked. The notice says "Approval waiting: Pay one person", with no name or amount. | `web/src/pages/Approvals.tsx`; `api/payments.go:1553` | Yes |
 
 ### Someone gets stuck, or has to go somewhere else
 
@@ -461,9 +445,7 @@ On 30 December 2026 the web and chat steps on the 11 Paying pages were tried in 
 | A web page and the phone still have a box to confirm a payment with an authenticator code, which the server refuses always. It never shows. | `web/src/pages/PaySheet.tsx`; `mobile/lib/chat/pay_confirm.dart`; `api/payments.go` | Read only |
 | After another number was typed in **Airtime**, **Check and buy** still says "You paid ••4567 ₦500 in the last day. Pay again?" and the button says **Pay … again**, about the number before | `web/src/pages/PaySheet.tsx`; `web/src/pages/BillBuy.tsx` | Yes |
 | Buying airtime on a network the number does not look like is warned about in chat and on the purchase's own page, but not on the web form's **Check and buy** | `web/src/pages/BillBuy.tsx`; `web/src/lib/billbuy.ts:235` | Yes |
-| **Pay the failed ones again** names the new list only "(again)" when the first list had no name | `api/payment_batches.go` | Yes |
 | After **Give the OK for all**, the list says it waits for the owner's OK for some seconds more | `web/src/pages/PayBatch.tsx` | Yes |
-| The screens say "list" and the refusals say "batch" ("Nothing in this batch failed.", "Some of your list waits in a batch") | `api/payment_batches.go`; `api/pay_collect.go` | Yes |
 | A Smarto's page on the web and the phone says it takes "the main one of its kind when you don't say which", and **Make main** says "Used when no other account is said". Taskiem never does this for a payment: it asks every time. | `web/src/pages/SavedSmart.tsx` (SmartSheet); `mobile/lib/chat/saved_smart.dart:308,425`; `engine/saved/smart.go` (PickFor) | Yes (web, chat), phone read |
 | With paying bills turned off, the page says "Bills offer Pay by transfer only", even for a bill that offers only the supplier's own page. | `web/src/pages/Bills.tsx` (PayingBills) | Yes |
 | Some refusals give money in kobo: "pay up to what is left, 500000 kobo". | `engine/links/bills.go:503,507` | Read only |

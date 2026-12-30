@@ -33,6 +33,30 @@ func TestReadImport(t *testing.T) {
 		t.Fatalf("a place: %+v", rows[2].Details)
 	}
 
+	// A supplier with a bank account is the account, to be paid; what a
+	// kind has no place for is said, never dropped unsaid.
+	rows, err = saved.ReadImport("title,kind,bank,account number,phone,email,address\n" +
+		"Dangote Cement,supplier,GTBank,0123456789,08031234567,sales@dangote.test,\n" +
+		"Musa,staff,Access,0123456780,,,\n" +
+		"Ngozi,person,Zenith,0123456781,08031234568,,4 Creek Road\n" +
+		"Tola,customer,,C0012,08031234569,,\n" +
+		"Ada,supplier,,,08031234560,,\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"bank_account Saved as a bank account, which does not keep the phone and email on this line.",
+		"bank_account ",
+		"person Saved as a person, which does not keep the bank and account number on this line.",
+		"person Saved as a person, which does not keep the account number on this line.",
+		"person ",
+	}
+	for i, r := range rows {
+		if got := r.Kind + " " + r.Warning; got != want[i] {
+			t.Errorf("%s: %q, want %q", r.Title, got, want[i])
+		}
+	}
+
 	// Any line that cannot be taken: nothing, each line and why.
 	_, err = saved.ReadImport("title,account_number,bank,name\nAda Bank,123,GTBank,\nBola,,,\nChi Stores,0123456780,Access,chi\nDayo,0123456789,,\n")
 	var ie *saved.ImportError

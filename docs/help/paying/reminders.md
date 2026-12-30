@@ -104,9 +104,10 @@ You cannot add a date field by typing. Use the web or the phone.
 
 - Each year: `remind me when @van insurance is due`.
 - One time only: `remind me when @van insurance is due just once`.
+- Days before: `remind me 7 days before @van insurance is due`, or `a week before`, or `the day before`.
 - A birthday: `remind me on @chidi's birthday`.
 
-**What happens next:** Taskiem says the day, such as "I'll remind you on 3 Mar 2027 that @van's Insurance due is due, and each year after." Read the day and check it is the right one. If that day has passed this year, it takes the same day next year.
+**What happens next:** Taskiem says the day, such as "I'll remind you on 3 Mar 2027 that @van's Insurance due is due, and each year after." With days before, it says both days: "I'll remind you on 24 Feb 2027, 7 days before @van's Insurance due (3 Mar 2027), and each year after." Read the day and check it is the right one. If that day has passed this year, it takes the same day next year.
 
 **To undo it:** type `stop reminding me about @van`.
 
@@ -126,7 +127,7 @@ You cannot add a date field by typing. Use the web or the phone.
 
 Type `my reminders`.
 
-**What happens next:** you get a list, the nearest day first: "@van: Insurance due, 3 Mar 2027, each year". In a business chat it shows your reminders on the business's things and on your own. Things you asked to be reminded to do, such as "call Bisi, tomorrow at 10:00", are at the end.
+**What happens next:** you get a list, the nearest day first: "@van: Insurance due, 3 Mar 2027, each year". One set for days before says so too. In a business chat it shows your reminders on the business's things and on your own. Things you asked to be reminded to do, such as "call Bisi, tomorrow at 10:00", are at the end.
 
 **To undo it:** there is nothing to undo. You are only looking.
 
@@ -183,10 +184,19 @@ Type `stop reminding me about @van`.
 - **Who can change it:** the person who set it.
 - **Where:** in the words you type to Taskiem.
 
+### How many days before
+
+- **What it does:** says if you are told ahead of the date.
+- **Choices:** on the day, or any number of days before, up to 180. You can also say weeks or months: a month is 30 days.
+- **Starts as:** on the day.
+- **When you change it:** ask with the number you want. A reminder 7 days before and one on the day are two reminders, and you can have both.
+- **Who can change it:** the person who set it.
+- **Where:** in the words you type to Taskiem, such as `remind me 7 days before @van insurance is due`.
+
 ### The hour it is told
 
 - **What it does:** says when in the day you are told.
-- **Choices:** none. It is from 8 in the morning, Nigerian time, on the day itself.
+- **Choices:** none. It is from 8 in the morning, Nigerian time, on the day itself, or on the day you asked for before it.
 - **Starts as:** 8 in the morning.
 - **When you change it:** you cannot.
 - **Who can change it:** nobody.
@@ -201,9 +211,11 @@ Only the person who asked is told. The person whose birthday it is, and the othe
 | A saved thing of the business | The bell. Also your WhatsApp, Telegram or Slack if you linked one. If you linked none, your chat with Taskiem. | "@van: Insurance due", then "Delivery van: Insurance due is today (3 Mar 2027)." |
 | A saved thing of your own | A notification on your phone or browser if you allowed them, and the WhatsApp or Telegram you linked yourself. Not the bell. | "@chidi: Birthday", then "Chidi: Birthday is today (15 Jan 2027)." |
 
-If you marked the date as sensitive when you made the kind, the reminder does not say the date. It says "is due."
+One set for days before says how long is left: "Delivery van: Insurance due is 3 Mar 2027, in 7 days."
 
-For your own saved things, if you have not allowed notifications and have linked no WhatsApp or Telegram, nothing reaches you. Look with `my reminders` instead.
+If you marked the date as sensitive when you made the kind, Taskiem never says it: not when you set the reminder, not in `my reminders`, and not in the reminder.
+
+For your own saved things, if you have not allowed notifications and have linked no WhatsApp or Telegram, nothing reaches you. Taskiem says so when you set one: "I have no way to reach you yet." Allow notifications, or link WhatsApp or Telegram.
 
 ## If something goes wrong
 
@@ -216,11 +228,9 @@ For your own saved things, if you have not allowed notifications and have linked
 | "You have no reminders." | You have set none, or they ended because the thing or its date was removed. |
 | "You have no reminders about @van." | There is nothing to stop. Check the name with `my reminders`. |
 
-**You asked for "7 days before" and it says the day itself.** Taskiem does not remind you ahead of the date. It leaves out those words and sets the day itself. To be told a week early, save a second date a week earlier, such as Renew insurance, and ask for that one.
+**"How many days before? Say it with a number, up to 180 days".** Taskiem did not understand how long before. Say it with a number: `remind me 7 days before @van insurance is due`.
 
 **A birthday with "just once" is refused.** The birthday holds the year the person was born, which has passed. Ask without `just once`, and stop it after it comes.
-
-**You changed the date, and "my reminders" now shows a day one year too late, or the reminder is gone.** This can happen when you had asked for the same reminder more than once. Type `stop reminding me about @van`, then ask for it again.
 
 **The reminder did not come.** Type `my reminders` and look at the day. For something of the business, look in the bell. Check too that nobody removed the saved thing or cleared its date: that stops the reminder and nobody is told.
 
@@ -228,7 +238,6 @@ For your own saved things, if you have not allowed notifications and have linked
 
 ## What it does not do
 
-- It does not remind you days or weeks before.
 - It does not repeat each week or each month. It is each year, or once.
 - It cannot be told to somebody else. Each person asks for themselves.
 - It does not pay, renew or buy anything.
@@ -242,6 +251,8 @@ For your own saved things, if you have not allowed notifications and have linked
 **How I go take remember my car papers?** Save the car with the date its papers end. Then type `remind me when @car` and the name of that date, `is due`.
 
 **What time will it tell me?** From 8 in the morning, Nigerian time, on that day.
+
+**Can it tell me a week before?** Yes. Type `remind me 7 days before @van insurance is due`.
 
 **Can my manager get it too?** Yes, when they ask for it themselves. The thing must be one of the business's, so they can see it.
 

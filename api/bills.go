@@ -84,6 +84,14 @@ func (s *Server) listBills(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	views := make([]*billWithWays, len(out.Bills))
+	for i := range out.Bills {
+		views[i] = &out.Bills[i]
+	}
+	if err := s.dropNoWay(r.Context(), principalFrom(r.Context()).TenantID, views...); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -125,6 +133,10 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.Pending != nil && approval != nil {
 		b.Pending.Approvers = s.billApprovers(r.Context(), principalFrom(r.Context()).TenantID, st)
+	}
+	if err := s.dropNoWay(r.Context(), principalFrom(r.Context()).TenantID, &b); err != nil {
+		s.fail(w, r, err)
+		return
 	}
 	// Pay from wallet: how it goes, told before the sheet asks to confirm
 	// (bill_wallet.go). The bank's fee is asked of the provider only with

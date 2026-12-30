@@ -56,6 +56,9 @@ export interface Payment {
   finished_at: string | null;
   /** The staff member paid, when it was one (to the account linked to them). */
   staff_id?: string | null;
+  /** What is paying it: none until it is confirmed, or when it was refused
+   * as a list was confirmed. */
+  run_id?: string | null;
   /** The same amount to the same payee in the last day. */
   again: boolean;
   /** Confirmed by you, and its run still waits for your own OK, which did
@@ -427,11 +430,11 @@ export function outcomeWords(x: Payment): string {
         : "Received.";
     case "failed":
       return x.reason
-        ? `Not paid: ${x.reason}. Any money taken is returned to your balance.`
+        ? `Not paid: ${x.reason.replace(/[. ]+$/, "")}. Any money taken is returned to your balance.`
         : "Not paid. Any money taken is returned to your balance.";
     case "rejected":
       return x.reason
-        ? `The owner refused it: ${x.reason}.`
+        ? `The owner refused it: ${x.reason.replace(/[. ]+$/, "")}.`
         : "The owner refused it. Nothing was paid.";
     case "cancelled":
       return "Cancelled before it was sent. Nothing was paid.";

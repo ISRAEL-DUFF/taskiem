@@ -104,7 +104,7 @@ type listLine struct {
 // POST /v1/payment-batches do.
 func (s *Server) waPayPasted(ctx context.Context, c *chat, what string, lines []string) error {
 	if len(lines) > maxBatchLen {
-		return c.say(ctx, s, c.t("wa.pay.not", "reason", fmt.Sprintf("Up to %d people a batch.", maxBatchLen)))
+		return c.say(ctx, s, c.t("wa.pay.not", "reason", fmt.Sprintf("Up to %d people a list.", maxBatchLen)))
 	}
 	purpose, purposeNote := "", ""
 	if strings.TrimSpace(what) != "" {

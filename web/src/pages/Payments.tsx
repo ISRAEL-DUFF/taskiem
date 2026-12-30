@@ -237,7 +237,7 @@ function LimitForm({ role, limit, onClose, onSaved }: { role: string; limit?: Pa
         <Field label="One payment, at most" hint="In naira. ₦0: every payment waits for your OK.">
           <input inputMode="decimal" value={one} autoComplete="off" onChange={(e) => setOne(e.target.value)} />
         </Field>
-        <Field label="A day's total, at most" hint="Everything this role pays in a day, added up.">
+        <Field label="A day's total, at most" hint="For each person with this role: what one of them pays in a day, added up.">
           <input inputMode="decimal" value={day} autoComplete="off" onChange={(e) => setDay(e.target.value)} />
         </Field>
         {problem && (

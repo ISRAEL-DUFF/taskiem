@@ -8,7 +8,7 @@ who_can_see: [owner]
 who_can_change: [owner]
 needs: [a Taskiem wallet that is open, or another payments account you connected, a role of your own that may pay people]
 on: [web, phone]
-sources: [api/payments.go, api/payments_pin.go, api/staff_pay.go, api/staff_profile.go, api/roles.go, api/auth.go, api/keys.go, api/server.go, engine/access/access.go, engine/billing/plans.go, engine/lang/messages/en.json, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/Members.tsx, web/src/pages/Staff.tsx, web/src/pages/StaffPerson.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatApprovalCard.tsx, web/src/lib/payments.ts, web/src/lib/team.ts, mobile/lib/chat/payments_page.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/approval_card.dart]
+sources: [engine/alerts/payments.go, api/payments.go, api/payments_pin.go, api/staff_pay.go, api/staff_profile.go, api/roles.go, api/auth.go, api/keys.go, api/server.go, engine/access/access.go, engine/billing/plans.go, engine/lang/messages/en.json, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/Members.tsx, web/src/pages/Staff.tsx, web/src/pages/StaffPerson.tsx, web/src/pages/Approvals.tsx, web/src/pages/ChatApprovalCard.tsx, web/src/lib/payments.ts, web/src/lib/team.ts, mobile/lib/chat/payments_page.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/team_pages.dart, mobile/lib/chat/approve.dart, mobile/lib/chat/approval_card.dart]
 verified: 2f3ed8539
 ---
 
@@ -133,7 +133,7 @@ You can also press **Approve** or **Decline** on the card in your chat with Task
 
 Type `approvals`. It lists what waits, with buttons. This one needs your passkey, so on WhatsApp, Telegram or Slack you finish it in the app or on the web.
 
-**What happens next:** if you approve, the money goes to the bank. If you refuse, the payment says **Refused** and nothing is paid. The staff member sees either one on the payment and on its line in their own chat with Taskiem. They do not see your comment there, so tell them why yourself.
+**What happens next:** if you approve, the money goes to the bank. If you refuse, the payment says **Refused** and nothing is paid. The staff member is told in the bell, and sees it on the payment and on its line in their own chat with Taskiem. If you wrote a comment when you refused, they see it, so say why there.
 
 If no owner answers in 48 hours, the payment is refused by itself.
 
@@ -204,7 +204,7 @@ You cannot do this by typing.
 
 Look for the payment's line in your own chat with Taskiem. It says **Waiting for the owner's OK**.
 
-**What happens next:** an owner approves or refuses it. Do not pay the person again while it waits. You get no separate notice when an owner refuses, so look at the line again.
+**What happens next:** an owner approves or refuses it. Do not pay the person again while it waits. Your bell tells you how it ended, with the owner's reason if they wrote one.
 
 **To undo it:** you cannot cancel a payment that is waiting. Ask an owner to refuse it.
 
@@ -221,7 +221,7 @@ Look for the payment's line in your own chat with Taskiem. It says **Waiting for
 
 ### A day's total, at most
 
-- **What it does:** how much a person with this role may pay in one day, all together, without an owner's OK. Each person has their own total, though the web's words say "Everything this role pays in a day". The day ends at midnight, Lagos time.
+- **What it does:** how much a person with this role may pay in one day, all together, without an owner's OK. Each person has their own total: two people with the role can each pay up to it. The day ends at midnight, Lagos time.
 - **Choices:** any amount that is not less than **One payment, at most**.
 - **Starts as:** ₦0, for every role.
 - **When you change it:** it counts from the next payment somebody confirms. What they paid earlier today still counts, and so does a payment that waits for you. A failed or refused one does not.
@@ -242,7 +242,7 @@ A person with two roles gets the larger limit of the two.
 ## Messages it sends
 
 - **To the owners, when a payment waits:** a notice, "Approval waiting: Pay one person", and a card in their chat with Taskiem that says who asked.
-- **To the staff member who paid:** the line in their own chat with Taskiem changes to **Received** or **Refused: nothing was paid**. If they started the payment by typing on WhatsApp, Telegram or Slack, a message there says how it ended.
+- **To the staff member who paid:** a notice in the bell when the payment ends, such as "Refused, not paid: Bayo Rice Mills ₦45,000", with who refused it and why. The line in their own chat with Taskiem changes to **Received** or **Refused: nothing was paid**. If they started the payment by typing on WhatsApp, Telegram or Slack, a message there says how it ended.
 - **To the person being paid:** nothing while it waits, and nothing if it is refused.
 - **When you change a limit, or link, change or unlink an account:** nobody gets a message.
 
@@ -273,7 +273,7 @@ Only an owner sees it. If you are an owner and the web says "Only owners may pay
 | "Staff pay the business's saved accounts: an owner confirms this one." | It is for a new account number. An owner must confirm it. |
 | "This one needs the owner's OK: confirm it with your passkey." | A PIN or a fingerprint cannot send a payment that needs an OK. Use your passkey. |
 | "It waits for the owner's OK in Approvals: it is over the payer's limit." | Wait for an owner. |
-| "The owner refused it. Nothing was paid." | Ask the owner why. |
+| "The owner refused it. Nothing was paid." | The owner's reason shows with it, if they wrote one. If not, ask them. |
 | "Only a payment not sent yet is cancelled; one waiting for the owner's OK is refused in Approvals." | Ask an owner to refuse it. |
 | "Type both amounts; ₦0 means every payment needs the owner's OK." | Fill both boxes. |
 | "Type amounts in naira, like 50,000 or 50k." or "Type an amount, like 50,000 or 50k." | Type a number only. |

@@ -376,7 +376,7 @@ func (s *Server) collectionBatch(r *http.Request, title, purpose, from string) (
 			return err
 		}
 		if c.InBatch != nil {
-			return refusePay(http.StatusConflict, "in_batch", "Some of your list waits in a batch: send it or cancel it first.")
+			return refusePay(http.StatusConflict, "in_batch", "Some of your list waits on a list not sent yet: pay it or cancel it first.")
 		}
 		if c.Count == 0 {
 			return refusePay(http.StatusBadRequest, "rows", "Your list is empty: add someone to pay.")
@@ -470,7 +470,7 @@ func (s *Server) collectionBatch(r *http.Request, title, purpose, from string) (
 			return batchView{}, err
 		}
 		if taken {
-			return batchView{}, refusePay(http.StatusConflict, "in_batch", "Some of your list waits in a batch: send it or cancel it first.")
+			return batchView{}, refusePay(http.StatusConflict, "in_batch", "Some of your list waits on a list not sent yet: pay it or cancel it first.")
 		}
 	}
 	return b, nil

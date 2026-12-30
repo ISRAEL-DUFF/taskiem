@@ -155,6 +155,15 @@ func (s *Server) toolsDirect(ctx context.Context, c *chat) (bool, error) {
 	if s.saysOtherThanBuying(ctx, c, text) {
 		return false, nil
 	}
+	// Paying, reminding, a saved thing's own name: never sent on in
+	// silence (chat_tools_private.go).
+	kept, mine, err := s.keptFromLinks(ctx, c, text)
+	if kept || err != nil {
+		return err != nil, err
+	}
+	if mine != nil {
+		return true, c.say(ctx, s, c.t("chat.direct.saved_name", "name", whatsapp.SafeText(mine.Typed), "business", whatsapp.SafeText(mine.Links[0].Name)))
+	}
 	to, parts, which, err := s.mentionedLinks(ctx, c, text)
 	if err != nil {
 		return true, err
@@ -183,6 +192,9 @@ func (s *Server) toolsDirect(ctx context.Context, c *chat) (bool, error) {
 func (s *Server) toolsFileTo(ctx context.Context, c *chat, caption string) (bool, error) {
 	if !c.tools || c.toTaskiem || c.state != stateIdle || !strings.Contains(caption, "@") {
 		return false, nil
+	}
+	if kept, mine, err := s.keptFromLinks(ctx, c, caption); kept || mine != nil || err != nil {
+		return false, err
 	}
 	to, _, which, err := s.mentionedLinks(ctx, c, caption)
 	return len(to) > 0 || which != nil, err

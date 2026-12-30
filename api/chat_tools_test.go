@@ -282,3 +282,55 @@ func TestServiceMention(t *testing.T) {
 	seller.must(400, "POST", "/v1/link-chats/"+link+"/messages", map[string]any{
 		"text": "@Rice milling", "mentions": []any{map[string]any{"kind": "service", "service_id": "nope"}}})
 }
+
+// What is asked of Taskiem is never sent to a linked business whose name
+// an "@" starts: paying, a list with account numbers, airtime, a reminder;
+// nor words naming a saved thing by its own name.
+func TestChatToolsKeepsPrivateWords(t *testing.T) {
+	w := shopWorld(t)
+	withStock(w.world)
+	withPurchases(w.world)
+	withLinkedOrders(w.world)
+	dangote, buyer, _, _ := linkedPair(t, w.waWorld)
+	const buyerOn = "+2348010000725"
+	w.bind(t, buyer, buyerOn)
+	w.say(t, buyerOn, "links")
+	theirs := dangote.must(200, "GET", "/v1/link-chats", nil)["conversations"].([]any)[0].(map[string]any)["link"].(string)
+	count := func() int {
+		t.Helper()
+		n := 0
+		for _, m := range dangote.must(200, "GET", "/v1/link-chats/"+theirs+"/messages", nil)["messages"].([]any) {
+			if m.(map[string]any)["kind"] != "card" {
+				n++
+			}
+		}
+		return n
+	}
+	had := count()
+	kept := func(text, want string) {
+		t.Helper()
+		r := w.say(t, buyerOn, text)
+		w.srv.WaitBackground()
+		if n := count(); strings.Contains(r, "Sent to") || n != had || !strings.Contains(r, want) {
+			t.Fatalf("%q: %d messages (had %d), said %q, want %q", text, n, had, r, want)
+		}
+	}
+	buyer.must(200, "PUT", "/v1/settings/chat-tools", map[string]any{"chat_tools": true})
+	// No saved thing of the name: a payment is still never a message.
+	for _, text := range []string{"pay @dangote 5k for rice", "send 45k to @dangote", "please pay @Dangote Stores 50k", "recharge @dangote 200 MTN airtime",
+		"pay these\n@dangote 45k\nChidi 0123456789 GTBank 20k", "remind me when @dangote insurance is due", "share @dangote with @Dangote Stores"} {
+		kept(text, "")
+		w.say(t, buyerOn, "cancel") // whatever it asked
+	}
+	buyer.must(201, "POST", "/v1/saved", map[string]any{"name": "dangote", "title": "Dangote's account", "kind": "bank_account", "bank_name": "Access Bank", "account_number": "0123456789"})
+	kept("show @dangote", "Access Bank")
+	kept("@dangote?", "Access Bank")
+	// Words for no one in particular: asked, not sent; the full name, and
+	// "...", are the business.
+	kept("@dangote my new number is 08030000000", "is something you saved, and also the start of *Dangote Stores*")
+	for _, text := range []string{"@Dangote Stores is the depot open?", "... @dangote is the depot open?"} {
+		if r := w.say(t, buyerOn, text); !strings.Contains(r, "✓ Sent to *Dangote Stores*") {
+			t.Fatalf("%q: %q", text, r)
+		}
+	}
+}

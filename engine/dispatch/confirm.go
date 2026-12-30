@@ -80,7 +80,7 @@ func (d *Dispatch) ConfirmTx(ctx context.Context, tx pgx.Tx, tenant, delivery uu
 	// What is still to pay of the fee: a rider who keeps their fee from the
 	// cash took it at the door (fee_kept_kobo), and is not paid it again.
 	var kept int64
-	if err := tx.QueryRow(ctx, `SELECT fee_kept_kobo FROM deliveries WHERE tenant_id = $1 AND id = $2`, tenant, delivery).Scan(&kept); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT fee_kept_kobo + fee_part_kobo FROM deliveries WHERE tenant_id = $1 AND id = $2`, tenant, delivery).Scan(&kept); err != nil {
 		return out, err
 	}
 	fee := max(x.FeeKobo-kept, 0)

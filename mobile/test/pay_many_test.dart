@@ -362,7 +362,7 @@ void main() {
     await settle(t);
     expect(find.text('Paid the same in the last day'), findsOneWidget);
     expect(find.text('You paid them ₦20,000 in the last day.'), findsOneWidget);
-    expect(find.text('Pay 1 person'), findsOneWidget);
+    expect(find.text('Nobody to pay yet'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Pay Chidi Okeke again'));
     await settle(t);
     expect(find.text('Paying again'), findsOneWidget);
@@ -373,6 +373,43 @@ void main() {
     expect(last['again'], ['p2']);
     await t.pump(const Duration(seconds: 2));
     await settle(t);
+  });
+
+  testWidgets('paid the same in the last day: said before Pay, left out of the count until Pay again', (t) async {
+    phone(t);
+    fakeKeys();
+    final api = _Api();
+    await t.pumpWidget(
+      TaskiemApp(
+        mode: TkMode.light,
+        home: _Host(
+          (c) => showTkOpenSheet<PaymentBatch>(
+            c,
+            (_) => BatchSheet(
+              auth: api.auth(),
+              batch: PaymentBatch.fromJson(
+                batch('B2', [
+                  bayo,
+                  {...chidi, 'again': true},
+                ]),
+              ),
+              follow: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await settle(t);
+    expect(find.text('Paid the same in the last day'), findsOneWidget);
+    expect(find.text('Pay 1 person'), findsOneWidget);
+    await snap(t, 'pay-batch-again-before');
+    await t.tap(find.bySemanticsLabel('Pay Chidi Okeke again'));
+    await settle(t);
+    expect(find.text('Pay 2 people'), findsOneWidget);
+  });
+
+  testWidgets('a batch refused as it was confirmed can be paid again; one the owner refused cannot', (t) async {
+    expect(batchToRetry(PaymentBatch.fromJson(batch('B2', [{...bayo, 'status': 'rejected'}, {...chidi, 'status': 'rejected', 'run_id': 'r1'}]))), 1);
   });
 
   testWidgets('a batch sent: the owner gives the OK for all with one passkey; their own left; the failed ones again', (t) async {

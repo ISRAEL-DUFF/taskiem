@@ -17,6 +17,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/notices"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
@@ -42,6 +43,48 @@ var (
 	// Words that say a date is meant: due, a birthday, an end.
 	remindDue = regexp.MustCompile(`(?i)\b(?:due|birthday|expires?|expiry|ends?|renew(?:al|s)?|anniversary)\b`)
 )
+
+var (
+	// "7 days before", "a week to", "one month ahead": how long before.
+	remindBefore = regexp.MustCompile(`(?i)\b(?:in\s+)?(\d{1,3}|[a-z]+)\s+(day|week|month)s?\s+(?:before|to|ahead(?:\s+of)?|prior(?:\s+to)?|earlier|in\s+advance)\b`)
+	// "before" with a length of time not read, or none: "a few days before".
+	remindEarly = regexp.MustCompile(`(?i)\b(?:before|ahead|prior|earlier|in\s+advance)\b`)
+	remindLong  = regexp.MustCompile(`(?i)\b(?:minutes?|hours?|days?|weeks?|months?|years?)\b`)
+)
+
+// maxRemindBefore is the most days before a date a reminder is told.
+const maxRemindBefore = 180
+
+// readRemindBefore reads how many days before the date the words ask to be
+// told (0, on the day), and the words without them; ok false when they say
+// "before" and how long cannot be read.
+func readRemindBefore(text string) (days int, rest string, ok bool) {
+	m := remindBefore.FindStringSubmatchIndex(text)
+	if m == nil {
+		if !remindEarly.MatchString(text) {
+			return 0, text, true
+		}
+		if remindLong.MatchString(text) {
+			return 0, text, false
+		}
+		// "remind me before @car insurance is due": the day before.
+		return 1, text, true
+	}
+	word := strings.ToLower(text[m[2]:m[3]])
+	n, err := strconv.Atoi(word)
+	if err != nil {
+		if n = deliverNumbers[word]; word == "the" {
+			n = 1 // "the day before"
+		}
+	}
+	switch strings.ToLower(text[m[4]:m[5]]) {
+	case "week":
+		n *= 7
+	case "month":
+		n *= 30
+	}
+	return n, text[:m[0]] + " " + text[m[1]:], n > 0 && n <= maxRemindBefore
+}
 
 // remindHour is when a reminder is told on its day, Lagos time.
 const remindHour = 8
@@ -179,8 +222,9 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 	if err != nil {
 		return false, nil //nolint:nilerr // not a saved thing's name: not this
 	}
+	before, when, readable := readRemindBefore(text)
 	// "remind me every Friday to pay @landlord" is a workflow to build.
-	if remindSchedule.MatchString(text) {
+	if remindSchedule.MatchString(when) {
 		return false, nil
 	}
 	got, err := s.savedFind(ctx, c, name)
@@ -201,7 +245,7 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 	}
 	// The things of the name the words can be about: those holding a date
 	// they name, or any date when they say "due".
-	asked := withoutName(text, name)
+	asked := withoutName(when, name)
 	due := remindDue.MatchString(text)
 	var fit, empty []savedFound
 	datesOf := map[bool][]savedDateField{}
@@ -262,31 +306,108 @@ func (s *Server) waRemindSet(ctx context.Context, c *chat, text, typed string) (
 	if err != nil {
 		return true, c.say(ctx, s, c.t("wa.saved.field_empty", "name", x.Name, "label", f.label))
 	}
+	if !readable {
+		// Never set for the day itself when an earlier one was asked.
+		return true, c.say(ctx, s, c.t("wa.remind.how_long", "name", x.Name, "most", strconv.Itoa(maxRemindBefore)))
+	}
 	yearly := !remindOnce.MatchString(text)
 	today := remindDay(s.staffNow())
-	on, ok := nextOccurrence(v, yearly, today.AddDate(0, 0, -1))
-	if !ok {
-		return true, c.say(ctx, s, c.t("wa.remind.passed", "name", x.Name, "label", f.label, "date", sayDay(v)))
-	}
+	var date, on time.Time
+	passed := false
 	err = s.savedTx(ctx, o, func(tx pgx.Tx) error {
+		passed = false
+		// Set again: what was told already is not told again.
+		var told *time.Time
+		if err := tx.QueryRow(ctx, `SELECT last_sent FROM saved_reminders WHERE object_id = $1 AND field = $2 AND tell_user = $3 AND days_before = $4 FOR UPDATE`,
+			x.ID, f.key, c.p.UserID, before).Scan(&told); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		var ok bool
+		if date, on, ok = nextReminder(v, yearly, before, told, today); !ok {
+			passed = true
+			return nil
+		}
 		// One's own is told to one's own devices, tied to no business.
-		_, err := tx.Exec(ctx, `INSERT INTO saved_reminders (id, person_id, tenant_id, object_id, field, remind_on, yearly, tell_tenant, tell_user)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $3, $8)
-			ON CONFLICT (object_id, field, tell_user) DO UPDATE SET remind_on = EXCLUDED.remind_on, yearly = EXCLUDED.yearly,
-				tell_tenant = EXCLUDED.tell_tenant,
-				-- Set again: what was told already is not told again.
-				last_sent = CASE WHEN saved_reminders.last_sent >= EXCLUDED.remind_on THEN saved_reminders.last_sent ELSE EXCLUDED.remind_on - 1 END`,
-			uuid.Must(uuid.NewV7()), nullable(o.person), nullable(o.tenant), x.ID, f.key, on, yearly, c.p.UserID)
+		_, err := tx.Exec(ctx, `INSERT INTO saved_reminders (id, person_id, tenant_id, object_id, field, remind_on, yearly, tell_tenant, tell_user, days_before)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $3, $8, $9)
+			ON CONFLICT (object_id, field, tell_user, days_before) DO UPDATE SET remind_on = EXCLUDED.remind_on, yearly = EXCLUDED.yearly,
+				tell_tenant = EXCLUDED.tell_tenant`,
+			uuid.Must(uuid.NewV7()), nullable(o.person), nullable(o.tenant), x.ID, f.key, on, yearly, c.p.UserID, before)
 		return err
 	})
 	if err != nil {
 		return true, err
 	}
-	key := "wa.remind.set"
-	if !yearly {
-		key = "wa.remind.set_once"
+	if passed {
+		return true, c.say(ctx, s, c.t("wa.remind.passed", "name", x.Name, "label", f.label, "date", sayDay(v)))
 	}
-	return true, c.say(ctx, s, c.t(key, "name", x.Name, "label", f.label, "date", sayDay(on)))
+	key := "wa.remind.set"
+	switch {
+	case f.sensitive:
+		// A sensitive date is never said, as its reminder never says it.
+		key = "wa.remind.set_hidden"
+	case before > 0:
+		key = "wa.remind.set_before"
+	}
+	if !yearly {
+		key += "_once"
+	}
+	said := c.t(key, "name", x.Name, "label", f.label, "date", sayDay(on), "due", sayDay(date), "before", c.daysBefore(before))
+	if o.mine() {
+		reached, err := s.ownRemindersReach(ctx, c.p.UserID)
+		if err != nil {
+			return true, err
+		}
+		if !reached {
+			said += "\n\n" + c.t("wa.remind.no_way")
+		}
+	}
+	return true, c.say(ctx, s, said)
+}
+
+// daysBefore is "7 days before" in the chat's language; "on the day".
+func (c *chat) daysBefore(n int) string {
+	switch n {
+	case 0:
+		return c.t("wa.remind.on_day")
+	case 1:
+		return c.t("wa.remind.day_before")
+	}
+	return c.t("wa.remind.days_before", "days", strconv.Itoa(n))
+}
+
+// nextReminder is the next date v falls on that is still to be told, and
+// the day it is told, before days earlier (today, when that has passed and
+// the date has not). told is the day it was last told, nil for never: a
+// day still to come was never told (older rows were kept so).
+func nextReminder(v time.Time, yearly bool, before int, told *time.Time, today time.Time) (date, on time.Time, ok bool) {
+	after := today.AddDate(0, 0, -1)
+	if told != nil && !told.After(today) {
+		if t := told.AddDate(0, 0, before); t.After(after) {
+			after = t
+		}
+	}
+	date, ok = nextOccurrence(v, yearly, after)
+	if on = date.AddDate(0, 0, -before); on.Before(today) {
+		on = today
+	}
+	return date, on, ok
+}
+
+// ownRemindersReach is whether a person's own reminders can reach them: a
+// device that takes notifications, or their WhatsApp or Telegram.
+func (s *Server) ownRemindersReach(ctx context.Context, user uuid.UUID) (bool, error) {
+	if s.Push.Enabled() {
+		var live bool
+		if err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) (err error) {
+			live, err = push.LiveYouTx(ctx, tx, user, s.Push.WebPushOn(), s.Push.FCMOn())
+			return err
+		}); err != nil || live {
+			return live, err
+		}
+	}
+	number, telegram, err := s.ownChats(ctx, user)
+	return number != "" || telegram != 0, err
 }
 
 // savedReminderView is one of the person's reminders, as the chat lists
@@ -295,6 +416,8 @@ type savedReminderView struct {
 	name, label string
 	on          time.Time
 	yearly      bool
+	before      int
+	sensitive   bool
 }
 
 // remindersOf are the person's reminders on what they reach: their own,
@@ -303,7 +426,7 @@ func (s *Server) remindersOf(ctx context.Context, c *chat) ([]savedReminderView,
 	var out []savedReminderView
 	read := func(o savedOwner) error {
 		return s.savedTx(ctx, o, func(tx pgx.Tx) error {
-			rows, err := tx.Query(ctx, `SELECT object_id, field, remind_on, yearly FROM saved_reminders WHERE tell_user = $1 AND `+map[bool]string{true: "person_id IS NOT NULL", false: "tenant_id IS NOT NULL"}[o.mine()], c.p.UserID)
+			rows, err := tx.Query(ctx, `SELECT object_id, field, remind_on, yearly, days_before FROM saved_reminders WHERE tell_user = $1 AND `+map[bool]string{true: "person_id IS NOT NULL", false: "tenant_id IS NOT NULL"}[o.mine()], c.p.UserID)
 			if err != nil {
 				return err
 			}
@@ -313,7 +436,7 @@ func (s *Server) remindersOf(ctx context.Context, c *chat) ([]savedReminderView,
 			}
 			list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rem, error) {
 				var x rem
-				return x, r.Scan(&x.object, &x.v.label, &x.v.on, &x.v.yearly)
+				return x, r.Scan(&x.object, &x.v.label, &x.v.on, &x.v.yearly, &x.v.before)
 			})
 			if err != nil {
 				return err
@@ -329,7 +452,8 @@ func (s *Server) remindersOf(ctx context.Context, c *chat) ([]savedReminderView,
 				r.v.name = x.Name
 				for _, d := range savedDates(x, nil) {
 					if d.key == r.v.label {
-						r.v.label = d.label
+						r.v.label, r.v.sensitive = d.label, d.sensitive
+						break
 					}
 				}
 				out = append(out, r.v)
@@ -368,7 +492,14 @@ func (s *Server) waRemindersList(ctx context.Context, c *chat) error {
 		if r.yearly {
 			every = c.t("wa.remind.every_year")
 		}
-		lines[i] = fmt.Sprintf("• @%s: %s, %s%s", r.name, whatsapp.SafeText(r.label), sayDay(r.on), every)
+		on := sayDay(r.on)
+		if r.sensitive {
+			on = c.t("wa.remind.hidden")
+		}
+		if r.before > 0 {
+			on += " (" + c.daysBefore(r.before) + ")"
+		}
+		lines[i] = fmt.Sprintf("• @%s: %s, %s%s", r.name, whatsapp.SafeText(r.label), on, every)
 	}
 	now := s.staffNow()
 	for _, o := range own {
@@ -448,7 +579,7 @@ func (s *Server) SavedRemindersTick(ctx context.Context) error {
 			if err := s.savedTx(ctx, o, func(tx pgx.Tx) error {
 				// Kept counted from before its day, so it is told late, not
 				// moved to its next year.
-				_, err := tx.Exec(ctx, `UPDATE saved_reminders SET last_sent = COALESCE(last_sent, remind_on - 1), remind_on = $2 WHERE id = $1`, d.id, today.AddDate(0, 0, 1))
+				_, err := tx.Exec(ctx, `UPDATE saved_reminders SET last_sent = COALESCE(last_sent, remind_on - 1 - days_before), remind_on = $2 WHERE id = $1`, d.id, today.AddDate(0, 0, 1))
 				return err
 			}); err != nil {
 				errs = append(errs, err)
@@ -469,10 +600,11 @@ func (s *Server) savedReminderDue(ctx context.Context, o savedOwner, id uuid.UUI
 		var object uuid.UUID
 		var field string
 		var yearly bool
-		// Counted from the day after it was last told, or from its day.
+		var before int
+		// The dates after the one it was last told of, or from its day.
 		var after time.Time
-		err := tx.QueryRow(ctx, `SELECT object_id, field, yearly, COALESCE(last_sent, remind_on - 1), tell_user, tell_tenant
-			FROM saved_reminders WHERE id = $1 FOR UPDATE`, id).Scan(&object, &field, &yearly, &after, &tellUser, &tellTenant)
+		err := tx.QueryRow(ctx, `SELECT object_id, field, yearly, COALESCE(last_sent + days_before, remind_on - 1), tell_user, tell_tenant, days_before
+			FROM saved_reminders WHERE id = $1 FOR UPDATE`, id).Scan(&object, &field, &yearly, &after, &tellUser, &tellTenant, &before)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -522,22 +654,28 @@ func (s *Server) savedReminderDue(ctx context.Context, o savedOwner, id uuid.UUI
 		if !ok {
 			return end()
 		}
-		if on.After(today) {
+		if tell := on.AddDate(0, 0, -before); tell.After(today) {
 			// The date was changed to a later one: wait for it.
-			_, err := tx.Exec(ctx, `UPDATE saved_reminders SET remind_on = $2 WHERE id = $1`, id, on)
+			_, err := tx.Exec(ctx, `UPDATE saved_reminders SET remind_on = $2 WHERE id = $1`, id, tell)
 			return err
 		}
-		next, again := nextOccurrence(v, yearly, today)
+		next, again := nextOccurrence(v, yearly, today.AddDate(0, 0, before))
 		if !again {
 			if err := end(); err != nil {
 				return err
 			}
-		} else if _, err := tx.Exec(ctx, `UPDATE saved_reminders SET last_sent = $2, remind_on = $3 WHERE id = $1`, id, today, next); err != nil {
+		} else if _, err := tx.Exec(ctx, `UPDATE saved_reminders SET last_sent = $2, remind_on = $3 WHERE id = $1`, id, today, next.AddDate(0, 0, -before)); err != nil {
 			return err
 		}
 		title = "@" + x.Name + ": " + f.label
 		body = x.Title + ": " + f.label + " is " + sayDay(on) + "."
-		switch {
+		switch left := int(on.Sub(today).Hours() / 24); {
+		case f.sensitive && left > 0:
+			body = x.Title + ": " + f.label + " is coming soon."
+		case left == 1:
+			body = x.Title + ": " + f.label + " is tomorrow (" + sayDay(on) + ")."
+		case left > 1:
+			body = x.Title + ": " + f.label + " is " + sayDay(on) + ", in " + strconv.Itoa(left) + " days."
 		case f.sensitive:
 			// A sensitive date is never said, only that it has come.
 			body = x.Title + ": " + f.label + " is due."
@@ -609,28 +747,44 @@ func (s *Server) tellSavedReminder(ctx context.Context, tenant, user uuid.UUID, 
 // number and bot, tied to no business.
 func (s *Server) tellOwnReminder(ctx context.Context, user uuid.UUID, title, body string) {
 	msg := linkPhoneMessage(uuid.Nil, "", whatsapp.SafeText(title), whatsapp.SafeText(body), nil)
+	number, telegram, err := s.ownChats(ctx, user)
+	if err != nil {
+		s.Logger.Warn("saved: one's own chats", "err", err)
+	}
+	if number != "" {
+		if _, err := s.WhatsApp.Send(ctx, number, msg); err != nil {
+			s.Logger.Warn("saved: one's own reminder on WhatsApp", "err", err)
+		}
+	}
+	if telegram != 0 {
+		if _, err := s.Telegram.Send(ctx, "tg:"+strconv.FormatInt(telegram, 10), msg); err != nil {
+			s.Logger.Warn("saved: one's own reminder on Telegram", "err", err)
+		}
+	}
+}
+
+// ownChats are the WhatsApp number and the Telegram account a person
+// linked and proved theirs; "" and 0 for one not linked, or not here. One
+// that cannot be read does not hide the other.
+func (s *Server) ownChats(ctx context.Context, user uuid.UUID) (number string, telegram int64, err error) {
+	var verified *time.Time
 	if s.WhatsApp != nil {
-		var number *string
-		var verified *time.Time
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT number, verified_at FROM taskiem_wa_binding($1)`, user).Scan(&number, &verified); err != nil {
-			s.Logger.Warn("saved: one's own number", "err", err)
-		} else if number != nil && verified != nil {
-			if _, err := s.WhatsApp.Send(ctx, *number, msg); err != nil {
-				s.Logger.Warn("saved: one's own reminder on WhatsApp", "err", err)
-			}
+		var n *string
+		if e := s.Store.Pool.QueryRow(ctx, `SELECT number, verified_at FROM taskiem_wa_binding($1)`, user).Scan(&n, &verified); e != nil {
+			err = e
+		} else if n != nil && verified != nil {
+			number = *n
 		}
 	}
 	if s.Telegram != nil {
 		var id *int64
-		var verified *time.Time
-		if err := s.Store.Pool.QueryRow(ctx, `SELECT telegram_id, verified_at FROM taskiem_tg_binding($1)`, user).Scan(&id, &verified); err != nil {
-			s.Logger.Warn("saved: one's own Telegram", "err", err)
+		if e := s.Store.Pool.QueryRow(ctx, `SELECT telegram_id, verified_at FROM taskiem_tg_binding($1)`, user).Scan(&id, &verified); e != nil {
+			err = errors.Join(err, e)
 		} else if id != nil && verified != nil {
-			if _, err := s.Telegram.Send(ctx, "tg:"+strconv.FormatInt(*id, 10), msg); err != nil {
-				s.Logger.Warn("saved: one's own reminder on Telegram", "err", err)
-			}
+			telegram = *id
 		}
 	}
+	return number, telegram, err
 }
 
 // dateWordsAny are words a date's label shares with many others: they name
@@ -666,7 +820,7 @@ func dateNamed(asked string, dates []savedDateField) *savedDateField {
 // they are now (it was just changed): a date moved earlier is told on its
 // new day, not on the old one; a date gone ends them.
 func (s *Server) resetRemindersTx(ctx context.Context, tx pgx.Tx, o savedOwner, x savedRow, today time.Time) error {
-	rows, err := tx.Query(ctx, `SELECT id, field, yearly, last_sent FROM saved_reminders WHERE object_id = $1 FOR UPDATE`, x.ID)
+	rows, err := tx.Query(ctx, `SELECT id, field, yearly, last_sent, days_before FROM saved_reminders WHERE object_id = $1 FOR UPDATE`, x.ID)
 	if err != nil {
 		return err
 	}
@@ -675,10 +829,11 @@ func (s *Server) resetRemindersTx(ctx context.Context, tx pgx.Tx, o savedOwner, 
 		field    string
 		yearly   bool
 		lastSent *time.Time
+		before   int
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (rem, error) {
 		var m rem
-		return m, r.Scan(&m.id, &m.field, &m.yearly, &m.lastSent)
+		return m, r.Scan(&m.id, &m.field, &m.yearly, &m.lastSent, &m.before)
 	})
 	if err != nil || len(list) == 0 {
 		return err
@@ -693,13 +848,9 @@ func (s *Server) resetRemindersTx(ctx context.Context, tx pgx.Tx, o savedOwner, 
 	}
 	for _, m := range list {
 		v, err := time.Parse(time.DateOnly, dates[m.field])
-		after := today.AddDate(0, 0, -1)
-		if m.lastSent != nil && m.lastSent.After(after) {
-			after = *m.lastSent
-		}
 		on, ok := time.Time{}, false
 		if err == nil {
-			on, ok = nextOccurrence(v, m.yearly, after)
+			_, on, ok = nextReminder(v, m.yearly, m.before, m.lastSent, today)
 		}
 		if !ok {
 			if _, err := tx.Exec(ctx, `DELETE FROM saved_reminders WHERE id = $1`, m.id); err != nil {

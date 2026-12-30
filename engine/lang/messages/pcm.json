@@ -3915,6 +3915,46 @@
       "text": "I go remind you on {date} say @{name} {label} don due. Talk *my reminders* to see dem.",
       "reviewed": false
     },
+    "wa.remind.set_before": {
+      "text": "I go remind you on {date}, {before} @{name} {label} ({due}), and every year after. Talk *my reminders* to see dem.",
+      "reviewed": false
+    },
+    "wa.remind.set_before_once": {
+      "text": "I go remind you on {date}, {before} @{name} {label} ({due}). Talk *my reminders* to see dem.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden": {
+      "text": "I go remind you about @{name} {label}, {before}, and every year after. The date na private, so I no go talk am here. Talk *my reminders* to see dem.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden_once": {
+      "text": "I go remind you about @{name} {label}, {before}. The date na private, so I no go talk am here. Talk *my reminders* to see dem.",
+      "reviewed": false
+    },
+    "wa.remind.days_before": {
+      "text": "{days} days before am",
+      "reviewed": false
+    },
+    "wa.remind.day_before": {
+      "text": "one day before",
+      "reviewed": false
+    },
+    "wa.remind.on_day": {
+      "text": "for di day itself",
+      "reviewed": false
+    },
+    "wa.remind.hidden": {
+      "text": "date na private",
+      "reviewed": false
+    },
+    "wa.remind.how_long": {
+      "text": "How many days before? Talk am with number, up to {most} days, like: remind me 7 days before @{name} is due",
+      "reviewed": false
+    },
+    "wa.remind.no_way": {
+      "text": "I never get way to reach you. Turn on notifications for Taskiem for this phone or browser, or link WhatsApp or Telegram, if not the reminder no go reach you.",
+      "reviewed": false
+    },
     "wa.remind.no_dates": {
       "text": "@{name} no get any date wey I fit remind you. Give im kind one date field for the Saved page.",
       "reviewed": false
@@ -9358,6 +9398,10 @@
       "text": "To send am to *{name}* as message, start am with *...*",
       "reviewed": false
     },
+    "chat.direct.saved_name": {
+      "text": "@{name} na something wey you save, and e still start *{business}* name. I no send anything. To write dem, use dia full name, like @{business}, or start with *...*",
+      "reviewed": false
+    },
     "chat.direct.sent": {
       "text": "✓ E don reach {names}.",
       "reviewed": false
@@ -10492,6 +10536,10 @@
       "text": "E no pay: dem decline the payment of {amount} to {to}.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was declined at its approval"
+    },
+    "wa.pay.result.rejected_why": {
+      "text": "The owner talk say: {reason}",
+      "reviewed": false
     },
     "wa.pay.result.no_reason": {
       "text": "The bank no talk why.",

@@ -1524,7 +1524,7 @@ class _PaymentSheetState extends State<_PaymentSheet> {
                 else
                   TkSwitchRow(
                     label: 'Send them a receipt',
-                    hint: 'For someone not on Taskiem: a receipt to send them once it is paid.',
+                    hint: 'For someone not on Taskiem. Once it is paid, your bell tells you and you send it from there.',
                     on: _receipt,
                     onChanged: (v) => setState(() => _receipt = v),
                   ),

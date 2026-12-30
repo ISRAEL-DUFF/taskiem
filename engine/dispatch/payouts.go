@@ -40,9 +40,12 @@ type PayLine struct {
 // PayLinesTx is what each rider is due now: their delivered deliveries
 // not yet paid, their fees and the cash they owe.
 func (d *Dispatch) PayLinesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]PayLine, error) {
+	if err := d.SyncPaymentsTx(ctx, tx, tenant); err != nil {
+		return nil, err
+	}
 	rows, err := tx.Query(ctx, `SELECT r.id, COALESCE(r.bank_shown, ''),
 		  (SELECT count(*) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
-		  (SELECT COALESCE(sum(x.fee_kobo - x.fee_kept_kobo), 0) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
+		  (SELECT COALESCE(sum(x.fee_kobo - x.fee_kept_kobo - x.fee_part_kobo), 0) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
 		  (SELECT COALESCE(sum(m.amount_kobo - m.paid_kobo), 0) FROM rider_remittances m WHERE m.rider_id = r.id AND m.settled_at IS NULL)
 		FROM riders r WHERE r.tenant_id = $1`, tenant)
 	if err != nil {
@@ -209,7 +212,7 @@ func (d *Dispatch) PrepareBatch(ctx context.Context, tenant, batch, run uuid.UUI
 	b := Batch{ID: batch, Payouts: []Payout{}, NotPaid: []string{}}
 	err := d.tx(ctx, tenant, func(tx pgx.Tx) error {
 		// One batch is made at a time.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('rider_payouts:' || $1::text, 0))`, tenant); err != nil {
+		if err := lockPayoutsTx(ctx, tx, tenant); err != nil {
 			return err
 		}
 		var made bool
@@ -227,7 +230,7 @@ func (d *Dispatch) PrepareBatch(ctx context.Context, tenant, batch, run uuid.UUI
 				// delivered after this (the line above was added up in an
 				// earlier statement) waits for the next payout, and is
 				// never marked paid by a payout that did not count its fee.
-				drows, err := tx.Query(ctx, `SELECT id, fee_kobo - fee_kept_kobo FROM deliveries WHERE tenant_id = $1 AND rider_id = $2 AND status = 'delivered' AND payout_id IS NULL
+				drows, err := tx.Query(ctx, `SELECT id, fee_kobo - fee_kept_kobo - fee_part_kobo FROM deliveries WHERE tenant_id = $1 AND rider_id = $2 AND status = 'delivered' AND payout_id IS NULL
 					ORDER BY id FOR UPDATE`, tenant, l.RiderID)
 				if err != nil {
 					return err
@@ -413,9 +416,12 @@ func (d *Dispatch) FinishBatch(ctx context.Context, tenant, batch uuid.UUID, res
 // yet pay, or is checking a payment whose outcome is unknown), and for a
 // payout no longer being paid.
 func (d *Dispatch) MarkNotPaidTx(ctx context.Context, tx pgx.Tx, tenant, payout uuid.UUID, actor string) error {
+	if err := d.SyncPaymentsTx(ctx, tx, tenant); err != nil {
+		return err
+	}
 	var status string
-	var run *uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT status, run_id FROM rider_payouts WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, payout).Scan(&status, &run)
+	var run, payment *uuid.UUID
+	err := tx.QueryRow(ctx, `SELECT status, run_id, payment_id FROM rider_payouts WHERE tenant_id = $1 AND id = $2 FOR UPDATE`, tenant, payout).Scan(&status, &run, &payment)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrNoDelivery
 	}
@@ -436,10 +442,12 @@ func (d *Dispatch) MarkNotPaidTx(ctx context.Context, tx pgx.Tx, tenant, payout 
 			return fmt.Errorf("%w: the payout is still running and may yet pay; wait for it to finish, or stop its run first", ErrMove)
 		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE rider_payouts SET status = 'failed', settled_at = now() WHERE id = $1`, payout); err != nil {
-		return err
+	if payment != nil {
+		if err := paymentHoldsPayoutTx(ctx, tx, *payment); err != nil {
+			return err
+		}
 	}
-	if _, err := tx.Exec(ctx, `UPDATE deliveries SET payout_id = NULL WHERE tenant_id = $1 AND payout_id = $2`, tenant, payout); err != nil {
+	if err := d.releasePayoutTx(ctx, tx, tenant, payout, "failed"); err != nil {
 		return err
 	}
 	if err := d.payoutNotPaidTx(ctx, tx, tenant, payout); err != nil {

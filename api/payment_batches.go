@@ -99,8 +99,9 @@ func (s *Server) paymentBatchRoutes(r chi.Router) {
 // batchTx reads a batch with its payments.
 func batchTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner bool) (batchView, error) {
 	var b batchView
-	if err := tx.QueryRow(ctx, `SELECT id, title, kind, status, created_by, created_at, confirmed_at, held FROM payment_batches WHERE id = $1`, id).
-		Scan(&b.ID, &b.Title, &b.Kind, &b.Status, &b.CreatedBy, &b.CreatedAt, &b.ConfirmedAt, &b.Held); err != nil {
+	var tenant uuid.UUID
+	if err := tx.QueryRow(ctx, `SELECT tenant_id, id, title, kind, status, created_by, created_at, confirmed_at, held FROM payment_batches WHERE id = $1`, id).
+		Scan(&tenant, &b.ID, &b.Title, &b.Kind, &b.Status, &b.CreatedBy, &b.CreatedAt, &b.ConfirmedAt, &b.Held); err != nil {
 		return b, err
 	}
 	rows, err := tx.Query(ctx, `SELECT `+paymentCols+` FROM payments WHERE batch_id = $1 AND (NOT personal OR $2) ORDER BY created_at, id`, id, owner)
@@ -112,6 +113,28 @@ func batchTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner bool) (batchVie
 	}
 	if b.Payments == nil {
 		b.Payments = []payment{}
+	}
+	// A row still to confirm whose person was paid the same amount in the
+	// last day, or is on this list twice for it, says so before the payer
+	// confirms: without their "Pay again" it is refused then.
+	twice := map[string]bool{}
+	for i, x := range b.Payments {
+		if x.Status != "prepared" {
+			continue
+		}
+		var err error
+		if b.Payments[i].Again, err = paidAgainTx(ctx, tx, tenant, x); err != nil {
+			return b, err
+		}
+		if x.Personal {
+			continue
+		}
+		key := fmt.Sprint(x.bankCode, x.Account, x.AmountKobo)
+		if x.SavedID != nil {
+			key = fmt.Sprint(*x.SavedID, x.AmountKobo)
+		}
+		b.Payments[i].Again = b.Payments[i].Again || twice[key]
+		twice[key] = true
 	}
 	for _, x := range b.Payments {
 		if x.Status == "rejected" {
@@ -177,7 +200,7 @@ func (s *Server) createBatch(w http.ResponseWriter, r *http.Request) {
 		in.Kind = "list"
 	}
 	if !slices.Contains([]string{"list", "riders", "messages"}, in.Kind) {
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "kind", "A batch is a list, riders, or from messages."))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "kind", "A list is typed, riders, or from messages."))
 		return
 	}
 	if len([]rune(in.Title)) > 80 {
@@ -203,7 +226,7 @@ func (s *Server) createBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(in.Rows) > maxBatchLen {
-		s.payFail(w, r, refusePay(http.StatusBadRequest, "rows", fmt.Sprintf("Up to %d people a batch.", maxBatchLen)))
+		s.payFail(w, r, refusePay(http.StatusBadRequest, "rows", fmt.Sprintf("Up to %d people a list.", maxBatchLen)))
 		return
 	}
 	from := in.From
@@ -233,9 +256,46 @@ func (s *Server) createBatch(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"batch": out})
 }
 
-// rowLabel is how a held row is named back: its saved name, or the
-// account masked.
-func rowLabel(in payIn) string {
+// againTitle names the list made of another's unpaid rows.
+func againTitle(title string) string {
+	if title = strings.TrimSpace(title); title == "" {
+		return "Those not paid, again"
+	}
+	return strings.TrimSuffix(title, " (again)") + " (again)"
+}
+
+// rowLabel is how a held row is named back: the rider's or the staff
+// member's name, its saved name, or the account masked.
+func (s *Server) rowLabel(ctx context.Context, tenant uuid.UUID, in payIn) string {
+	name := ""
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		var err error
+		switch {
+		case in.RiderID != nil:
+			var sealed map[string]any
+			if err = tx.QueryRow(ctx, `SELECT name FROM riders WHERE id = $1`, *in.RiderID).Scan(&sealed); err != nil {
+				break
+			}
+			var v any
+			if v, err = s.Store.PII.OpenTx(ctx, tx, tenant, sealed); err == nil && v != nil {
+				name = strings.TrimSpace(fmt.Sprint(v))
+			}
+		case in.StaffID != nil:
+			// Staff of this business only, or it says nothing of them.
+			err = tx.QueryRow(ctx, `SELECT u.name FROM users u JOIN memberships m ON m.user_id = u.id WHERE m.tenant_id = $1 AND u.id = $2`, tenant, *in.StaffID).Scan(&name)
+		case in.SavedID != nil:
+			err = tx.QueryRow(ctx, `SELECT '@' || name FROM saved_objects WHERE id = $1 AND tenant_id = $2`, *in.SavedID, tenant).Scan(&name)
+		}
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	}); err != nil {
+		s.Logger.Warn("payments: naming a held row", "err", err)
+	}
+	if name != "" {
+		return name
+	}
 	switch {
 	case in.Payee != "":
 		return "@" + strings.TrimPrefix(in.Payee, "@")
@@ -252,7 +312,8 @@ func rowLabel(in payIn) string {
 }
 
 // batchRowsOf are a batch's rows as they were asked for (only those whose
-// status is in keep, when given): a saved account or a rider by its id,
+// status is in keep, when given; "refused" is one refused as the list was
+// confirmed, before it was sent, not one the owner refused): a saved account or a rider by its id,
 // an owner's own, or an account number (opened from the payment's seal).
 func (s *Server) batchRowsOf(ctx context.Context, tenant, id uuid.UUID, owner bool, keep []string) ([]batchRow, string, string, error) {
 	var rows []batchRow
@@ -261,7 +322,8 @@ func (s *Server) batchRowsOf(ctx context.Context, tenant, id uuid.UUID, owner bo
 		if err := tx.QueryRow(ctx, `SELECT title, kind FROM payment_batches WHERE id = $1`, id).Scan(&title, &kind); err != nil {
 			return err
 		}
-		list, err := tx.Query(ctx, `SELECT saved_id, rider_id, staff_id, personal, bank_name, account_sealed, amount_kobo, purpose, purpose_note, note, status
+		list, err := tx.Query(ctx, `SELECT saved_id, rider_id, staff_id, personal, bank_name, account_sealed, amount_kobo, purpose, purpose_note, note,
+			CASE WHEN status = 'rejected' AND run_id IS NULL THEN 'refused' ELSE status END
 			FROM payments WHERE batch_id = $1 AND (NOT personal OR $2) ORDER BY created_at, id`, id, owner)
 		if err != nil {
 			return err
@@ -303,7 +365,7 @@ func (s *Server) batchRowsOf(ctx context.Context, tenant, id uuid.UUID, owner bo
 		return nil
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, "", "", refusePay(http.StatusNotFound, "no_batch", "There is no such batch.")
+		return nil, "", "", refusePay(http.StatusNotFound, "no_batch", "There is no such list.")
 	}
 	return rows, title, kind, err
 }
@@ -337,7 +399,7 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if status != "prepared" {
-			return refusePay(http.StatusConflict, "not_prepared", "This batch is "+status+".")
+			return refusePay(http.StatusConflict, "not_prepared", "This list is "+status+".")
 		}
 		rows, err := tx.Query(ctx, `SELECT id FROM payments WHERE batch_id = $1 AND status = 'prepared' AND (NOT personal OR $2) ORDER BY created_at, id`, id, owner)
 		if err != nil {
@@ -350,12 +412,12 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(list) == 0 {
-		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_to_send", "Nothing in this batch is left to send."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_to_send", "Nobody on this list is left to send to."))
 		return
 	}
 	// The rows the person saw, exactly: none added meanwhile.
 	if !sameIDs(list, in.Payments) {
-		s.payFail(w, r, refusePay(http.StatusConflict, "changed", "The batch changed since it was shown: look at it again."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "changed", "The list changed since it was shown: look at it again."))
 		return
 	}
 	// The balance covers the rows and their fees, or it says by how much
@@ -376,7 +438,7 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 		var needs string
 		err := s.tx(r, func(tx pgx.Tx) error {
 			var err error
-			x, needs, err = confirmCheckTx(ctx, tx, p, owner, pid, slices.Contains(in.Again, pid), true)
+			x, needs, err = s.confirmCheckTx(ctx, tx, p, owner, pid, slices.Contains(in.Again, pid), true)
 			return err
 		})
 		var pr payRefused
@@ -386,7 +448,7 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 			continue
 		case err != nil:
 			s.Logger.Warn("payments: checking a batch's row", "batch", id, "payment", pid, "err", err)
-			results = append(results, batchResult{Payment: pid, Code: "not_sent", Problem: "It could not be sent just now: send the batch again."})
+			results = append(results, batchResult{Payment: pid, Code: "not_sent", Problem: "It could not be sent just now: send the list again."})
 			continue
 		}
 		run, err := s.sendPayment(r, x, needs, p, method)
@@ -395,7 +457,7 @@ func (s *Server) confirmBatch(w http.ResponseWriter, r *http.Request) {
 			results = append(results, batchResult{Payment: pid, Code: pr.code, Problem: pr.msg})
 		case err != nil && run == uuid.Nil:
 			s.Logger.Warn("payments: sending a batch's row", "batch", id, "payment", pid, "err", err)
-			results = append(results, batchResult{Payment: pid, Code: "not_sent", Problem: "It could not be sent just now: send the batch again."})
+			results = append(results, batchResult{Payment: pid, Code: "not_sent", Problem: "It could not be sent just now: send the list again."})
 		case err != nil:
 			// The run started and the payer's own OK (tried twice) did not
 			// reach it: nobody else can give it, so it is said as it is;
@@ -529,7 +591,7 @@ func (s *Server) approveBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(list) == 0 {
-		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_waiting", "Nothing in this batch waits for your OK."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_waiting", "Nobody on this list waits for your OK."))
 		return
 	}
 	ids := make([]uuid.UUID, len(list))
@@ -610,7 +672,7 @@ func (s *Server) cancelBatch(w http.ResponseWriter, r *http.Request) {
 			if out, err = batchTx(ctx, tx, id, isOwnerOf(principalFrom(ctx))); err != nil {
 				return err
 			}
-			return refusePay(http.StatusConflict, "not_prepared", "This batch was "+out.Status+" already.")
+			return refusePay(http.StatusConflict, "not_prepared", "This list was "+out.Status+" already.")
 		}
 		if out, err = batchTx(ctx, tx, id, isOwnerOf(principalFrom(ctx))); err != nil {
 			return err
@@ -628,7 +690,8 @@ func (s *Server) cancelBatch(w http.ResponseWriter, r *http.Request) {
 }
 
 // batchAgain is POST /v1/payment-batches/{id}/again: the rows that failed
-// (or the bank did not answer for), prepared again as a new batch.
+// and those refused as the list was confirmed (paid the same in the last
+// day, not said to be paid again), prepared again as a new batch.
 func (s *Server) batchAgain(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.batchID(w, r)
 	if !ok {
@@ -636,16 +699,16 @@ func (s *Server) batchAgain(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	p := principalFrom(ctx)
-	rows, title, kind, err := s.batchRowsOf(ctx, p.TenantID, id, isOwnerOf(p), []string{"failed"})
+	rows, title, kind, err := s.batchRowsOf(ctx, p.TenantID, id, isOwnerOf(p), []string{"failed", "refused"})
 	if err != nil {
 		s.payFail(w, r, err)
 		return
 	}
 	if len(rows) == 0 {
-		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_failed", "Nothing in this batch failed."))
+		s.payFail(w, r, refusePay(http.StatusConflict, "nothing_failed", "Nobody on this list is left to pay again."))
 		return
 	}
-	s.prepareBatch(w, r, rows, strings.TrimSpace(title+" (again)"), kind, &id, "tools")
+	s.prepareBatch(w, r, rows, againTitle(title), kind, &id, "tools")
 }
 
 // prepareBatch prepares rows as a new batch and answers it (201). The
@@ -693,12 +756,12 @@ func (s *Server) prepareBatchView(r *http.Request, rows []batchRow, title, kind 
 		x, err := s.preparePayment(ctx, p.TenantID, p.UserID, owner, row.payIn, p.Actor())
 		var pr payRefused
 		if errors.As(err, &pr) {
-			held = append(held, batchHeld{Row: i, Payee: rowLabel(row.payIn), Code: pr.code, Problem: pr.msg})
+			held = append(held, batchHeld{Row: i, Payee: s.rowLabel(ctx, p.TenantID, row.payIn), Code: pr.code, Problem: pr.msg})
 			continue
 		}
 		if err != nil {
 			s.Logger.Warn("payments: preparing a batch's row", "batch", id, "row", i, "err", err)
-			held = append(held, batchHeld{Row: i, Payee: rowLabel(row.payIn), Code: "not_prepared", Problem: "It could not be checked just now: add it again."})
+			held = append(held, batchHeld{Row: i, Payee: s.rowLabel(ctx, p.TenantID, row.payIn), Code: "not_prepared", Problem: "It could not be checked just now: add it again."})
 			continue
 		}
 		if err := s.tx(r, func(tx pgx.Tx) error {
@@ -838,7 +901,7 @@ func (s *Server) readBatchLines(ctx context.Context, p *Principal, text string) 
 		}
 	}
 	if len(lines) > maxBatchLen {
-		return nil, refusePay(http.StatusBadRequest, "rows", fmt.Sprintf("Up to %d people a batch.", maxBatchLen))
+		return nil, refusePay(http.StatusBadRequest, "rows", fmt.Sprintf("Up to %d people a list.", maxBatchLen))
 	}
 	out := make([]batchLine, 0, len(lines))
 	for i, l := range lines {

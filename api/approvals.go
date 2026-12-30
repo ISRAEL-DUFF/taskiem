@@ -309,7 +309,7 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ref := runtime.RunRef{ID: run, TenantID: p.TenantID}
-	vote := runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(r.Context(), p, run, step), Decision: req.Decision, Channel: "web", IP: clientIP(r)}
+	vote := runtime.Vote{UserID: p.UserID, Roles: s.orderVoteRoles(r.Context(), p, run, step), Decision: req.Decision, Channel: "web", IP: clientIP(r), Comment: req.Comment}
 	// Eligibility first: a vote that would be refused anyway does not use
 	// up the approver's authenticator code or passkey challenge.
 	if req.TOTP != "" || req.Passkey != nil {

@@ -278,7 +278,7 @@ func (s *Server) importBanks(ctx context.Context, o savedOwner, rows []saved.Imp
 		}
 		b, ok := matchBank(items, x.Account.BankName)
 		if !ok {
-			rows[i].Warning = fmt.Sprintf("%s is not a bank Taskiem knows by that name: its name will not be checked.", x.Account.BankName)
+			rows[i].Warning = strings.TrimSpace(fmt.Sprintf("%s is not a bank Taskiem knows by that name: its name will not be checked. ", x.Account.BankName) + x.Warning)
 			continue
 		}
 		name := b.Name

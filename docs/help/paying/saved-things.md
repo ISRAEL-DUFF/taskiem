@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, builder, operator, approver, auditor,
 who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
-sources: [api/saved.go, api/saved_check.go, api/saved_files.go, api/saved_file_links.go, api/saved_share.go, api/saved_chat.go, api/saved_words.go, api/saved_chat_share.go, api/saved_question.go, api/saved_offer.go, api/saved_uses.go, api/mentions.go, api/chat_account_card.go, api/chat_actions.go, api/customer_app.go, engine/saved/saved.go, engine/saved/kinds.go, engine/access/access.go, engine/media/chatfile.go, web/src/App.tsx, web/src/pages/Settings.tsx, web/src/pages/You.tsx, web/src/pages/Saved.tsx, web/src/pages/SavedKinds.tsx, web/src/pages/SavedCard.tsx, web/src/pages/SavedFill.tsx, web/src/pages/SavedRuns.tsx, web/src/pages/SaveAs.tsx, web/src/pages/SaveAfter.tsx, web/src/pages/ChatAccountCard.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Conversation.tsx, web/src/lib/saved.ts, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/saved_one.dart, mobile/lib/chat/saved_files.dart, mobile/lib/chat/saved_fill.dart, mobile/lib/chat/saved_card.dart, mobile/lib/chat/saved_picks.dart, mobile/lib/chat/save_after.dart, mobile/lib/chat/account_card.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/my_chat.dart]
+sources: [api/chat_tools_private.go, api/saved.go, api/saved_check.go, api/saved_files.go, api/saved_file_links.go, api/saved_share.go, api/saved_chat.go, api/saved_words.go, api/saved_chat_share.go, api/saved_question.go, api/saved_offer.go, api/saved_uses.go, api/mentions.go, api/chat_account_card.go, api/chat_actions.go, api/customer_app.go, engine/saved/saved.go, engine/saved/kinds.go, engine/access/access.go, engine/media/chatfile.go, web/src/App.tsx, web/src/pages/Settings.tsx, web/src/pages/You.tsx, web/src/pages/Saved.tsx, web/src/pages/SavedKinds.tsx, web/src/pages/SavedCard.tsx, web/src/pages/SavedFill.tsx, web/src/pages/SavedRuns.tsx, web/src/pages/SaveAs.tsx, web/src/pages/SaveAfter.tsx, web/src/pages/ChatAccountCard.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Conversation.tsx, web/src/lib/saved.ts, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/saved_one.dart, mobile/lib/chat/saved_files.dart, mobile/lib/chat/saved_fill.dart, mobile/lib/chat/saved_card.dart, mobile/lib/chat/saved_picks.dart, mobile/lib/chat/save_after.dart, mobile/lib/chat/account_card.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/my_chat.dart]
 verified: 2f3ed8539
 ---
 
@@ -285,7 +285,7 @@ Staff who cannot change saved things see the list but can only open photos and d
 
 Type its name to Taskiem, like `@mum`. You see its details. Account numbers, phones and emails are partly hidden here, even your own. If you and the business both have that name, you see both.
 
-If a linked business has the same name as your saved thing, Taskiem takes the name as the business. With an account saved as `@bayo` and a linked business called Bayo Rice Mills, `pay @bayo 5k for rice` is sent to Bayo Rice Mills as a message, and no money moves. Give the saved thing a different name, such as `@bayo-gtb`.
+If a linked business's name starts like your saved thing's name, Taskiem does not send your words to that business. With an account saved as `@bayo` and a linked business called Bayo Rice Mills, `pay @bayo 5k for rice` pays your saved account, and `show @bayo` shows it. For any other words, Taskiem sends nothing and says "@bayo is something you saved, and also the start of Bayo Rice Mills." To write to the business, use its full name.
 
 **What happens next:** nothing changes, and nobody is told.
 
@@ -555,7 +555,7 @@ An automation of yours can send a link to a saved file in a message. The link wo
 | "No linked business or customer is called …" | Check the name of the business or customer. |
 | "was not sent: photos and documents go in the app, and this customer isn't chatting in it." | The customer is on WhatsApp or another app. Share words instead. |
 | "You are not linked with mama." after you typed `@mama` | Nothing is saved as that name. Check the spelling on the Saved page. |
-| Taskiem says "Sent to" a business when you typed a saved name | A linked business has that name, so your words went to it as a message. No payment was made. Change your saved thing's name. |
+| "@bayo is something you saved, and also the start of Bayo Rice Mills. I sent nothing." | To write to the business, use its full name, like `@Bayo Rice Mills`. |
 | Chat shows "[nin]" where a number should be | Taskiem hid an 11-digit number in the chat. See it in full on the Saved page. |
 | You cannot see **Save something** for the business | You are not an owner or admin. You can still save for yourself. |
 

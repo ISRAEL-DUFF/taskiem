@@ -200,6 +200,51 @@ func (s *Server) billRouteOf(ctx context.Context, tenant uuid.UUID, b links.Bill
 	return out
 }
 
+// noWayFromWallet says a bill cannot be paid from Taskiem however it goes:
+// its supplier has no wallet that yours can pay and gave no bank account.
+func noWayFromWallet(b links.Bill, route billRoute) bool {
+	return route.Route != "wallet" && (b.PayAccountNumber == "" || b.PayBankName == "")
+}
+
+// errNoWayFromWallet says so to who would pay it.
+func errNoWayFromWallet(b links.Bill) error {
+	ways := "Ask them for one, or pay them another way and say so on the bill."
+	if b.PayLink != "" {
+		ways = "Pay on their own page instead."
+	}
+	return refusePay(http.StatusConflict, "no_account", b.SupplierName+" has no Taskiem wallet and has not given your business an account number, so this bill can't be paid from your wallet. "+ways)
+}
+
+// dropNoWay takes paying from Taskiem off the ways of bills it cannot pay
+// (noWayFromWallet), so nobody is asked to confirm one that would be
+// refused. Read outside the bills' transaction: the supplier's wallet is
+// in the supplier's own scope.
+func (s *Server) dropNoWay(ctx context.Context, tenant uuid.UUID, bills ...*billWithWays) error {
+	var st *billPaySettings
+	for _, b := range bills {
+		if !slices.Contains(b.WaysToPay, "taskiem") || b.PayAccountNumber != "" && b.PayBankName != "" {
+			continue
+		}
+		if st == nil {
+			if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+				x, err := billPaySettingsTx(ctx, tx)
+				if err != nil {
+					return err
+				}
+				x, err = s.billPayAsUsed(ctx, tx, tenant, x)
+				st = &x
+				return err
+			}); err != nil {
+				return err
+			}
+		}
+		if noWayFromWallet(b.Bill, s.billRouteOf(ctx, tenant, b.Bill, *st, false)) {
+			b.WaysToPay = slices.DeleteFunc(b.WaysToPay, func(w string) bool { return w == "taskiem" || w == "wallet_now" || w == "wallet_approval" })
+		}
+	}
+	return nil
+}
+
 // billWalletWhy says why b is not paid wallet to wallet ("" when it is,
 // with the supplier's wallet): the supplier is found through the bill's
 // link, active, and its own Taskiem wallet read on its side, by the

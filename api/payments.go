@@ -953,7 +953,7 @@ func (s *Server) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	revote := false
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		x, _, err = confirmCheckTx(ctx, tx, p, owner, id, in.Again, false)
+		x, _, err = s.confirmCheckTx(ctx, tx, p, owner, id, in.Again, false)
 		var pr payRefused
 		if errors.As(err, &pr) && pr.code == "not_prepared" {
 			if revote, err = awaitsPayerTx(ctx, tx, x, p); err != nil {
@@ -1016,7 +1016,7 @@ func (s *Server) confirmPayment(w http.ResponseWriter, r *http.Request) {
 		var needs string
 		if err := s.tx(r, func(tx pgx.Tx) error {
 			var err error
-			if x, needs, err = confirmCheckTx(ctx, tx, p, owner, id, in.Again, true); err != nil {
+			if x, needs, err = s.confirmCheckTx(ctx, tx, p, owner, id, in.Again, true); err != nil {
 				return err
 			}
 			return setTellTx(ctx, tx, id, in)
@@ -1239,12 +1239,17 @@ func (s *Server) dropChanged(r *http.Request, id uuid.UUID, err error) error {
 	return err
 }
 
+// paysDeliveries is whether a payment pays a rider for their deliveries.
+func (x payment) paysDeliveries() bool {
+	return x.RiderID != nil && x.Purpose == "delivery" && !x.Personal
+}
+
 // confirmCheckTx checks a payment can be confirmed by p, and why the
 // owner's OK is asked (over p's limit, a changed account), if it is. With
 // claim it is claimed for p as it will be sent (sending, or waiting_ok),
 // under a lock on p's payments, so a payment is confirmed once and two at
 // once cannot both fit a day's limit meant for one.
-func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id uuid.UUID, again, claim bool) (payment, string, error) {
+func (s *Server) confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id uuid.UUID, again, claim bool) (payment, string, error) {
 	if claim {
 		// One business's confirms one at a time: a payer's day total, and
 		// the same payment again by two people at once, both hold.
@@ -1281,6 +1286,15 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 	}
 	if x.Again && !again {
 		return x, "", refusePay(http.StatusConflict, "pay_again", fmt.Sprintf("You paid %s %s in the last day. Pay again?", x.Payee, invoicing.Naira(x.AmountKobo)))
+	}
+	if x.paysDeliveries() && s.Dispatch != nil && s.Dispatch.Ready() && !again {
+		since, err := s.Dispatch.PaidSincePaymentTx(ctx, tx, p.TenantID, *x.RiderID, x.ID)
+		if err != nil {
+			return x, "", err
+		}
+		if since {
+			return x, "", refusePay(http.StatusConflict, "pay_again", fmt.Sprintf("%s was paid for deliveries after this was prepared. Pay again?", x.Payee))
+		}
 	}
 	var needs []string
 	// An owner's own passkey is the owner's OK: a changed account they pay
@@ -1329,6 +1343,13 @@ func confirmCheckTx(ctx context.Context, tx pgx.Tx, p *Principal, owner bool, id
 			// The one payment of an order, invoice or share card from a
 			// wallet on its way or paid already: refused (you_pays.go).
 			return x, "", youPaysUnique(err)
+		}
+		if x.paysDeliveries() && s.Dispatch != nil && s.Dispatch.Ready() {
+			// The deliveries it pays for are its own from now, never due
+			// again in Pay riders (dispatch/paid_directly.go).
+			if err := s.Dispatch.TakeForPaymentTx(ctx, tx, p.TenantID, *x.RiderID, x.ID, x.AmountKobo); err != nil {
+				return x, "", err
+			}
 		}
 	}
 	return x, need, nil
@@ -1919,6 +1940,7 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		return nil, fmt.Errorf("%w: a payment ends paid, failed, unknown or rejected", payconn.ErrRefused)
 	}
 	var out map[string]any
+	reason = strings.TrimSpace(reason)
 	var refunded string
 	var refundKobo int64
 	err := db.InTenantTx(ctx, o.s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
@@ -1927,11 +1949,21 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		if route != "" && route != "bank" && route != "wallet" {
 			return fmt.Errorf("%w: a payment goes by bank or wallet", payconn.ErrRefused)
 		}
+		why := reason
+		if status == "rejected" && why == "" {
+			// What the owner wrote as they refused it, for who prepared it.
+			err := tx.QueryRow(ctx, `SELECT comment FROM approval_decisions WHERE run_id = $1 AND decision = 'rejected' AND comment IS NOT NULL
+				ORDER BY decided_at DESC LIMIT 1`, run).Scan(&why)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			why = strings.TrimRight(why, ". ")
+		}
 		// The route it went by: a wallet transfer that failed falls back to
 		// the bank, and says so (route bank).
 		err := tx.QueryRow(ctx, `UPDATE payments SET status = $2, account_name = COALESCE(NULLIF($3, ''), account_name), payout_ref = COALESCE(NULLIF($4, ''), payout_ref),
 			reason = NULLIF($5, ''), fee_kobo = COALESCE($6, fee_kobo), finished_at = now(), route = COALESCE(NULLIF($8, ''), route)
-			WHERE id = $1 AND run_id = $7 AND (status IN ('sending', 'waiting_ok') OR status = 'unknown' AND $2 IN ('paid', 'failed')) RETURNING status`, id, status, accountName, payoutID, reason, feeKobo, run, route).Scan(&now)
+			WHERE id = $1 AND run_id = $7 AND (status IN ('sending', 'waiting_ok') OR status = 'unknown' AND $2 IN ('paid', 'failed')) RETURNING status`, id, status, accountName, payoutID, why, feeKobo, run, route).Scan(&now)
 		if errors.Is(err, pgx.ErrNoRows) {
 			// Ended already: the same outcome again changes nothing (one
 			// not known yet is settled by the bank's answer, above).
@@ -1945,7 +1977,7 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 			return err
 		}
 		out = map[string]any{"payment_id": id.String(), "status": now}
-		// On You, why one failed in the person's words (the wallet's limit
+		// Why one failed in the person's words (the wallet's limit
 		// for today, its balance), from how its run's payment failed.
 		if now == "failed" && reason == "" {
 			if err := youPayFailedWordsTx(ctx, tx, tenant, id, run); err != nil {
@@ -1956,6 +1988,12 @@ func (o *payOps) Finish(ctx context.Context, tenant, run, id uuid.UUID, status, 
 		// person paid told in their chat (Settled 4, 6).
 		if err := o.s.afterPaymentTx(ctx, tx, tenant, id); err != nil {
 			return err
+		}
+		// A rider's deliveries it paid for: paid, or due again.
+		if o.s.Dispatch != nil && o.s.Dispatch.Ready() {
+			if err := o.s.Dispatch.SyncPaymentsTx(ctx, tx, tenant); err != nil {
+				return err
+			}
 		}
 		// Paid back an order's refund: the order is refunded.
 		var order *string

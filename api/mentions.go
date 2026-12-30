@@ -247,6 +247,10 @@ func (s *Server) waMentionOrder(ctx context.Context, c *chat, text string) (bool
 	if len(mo.Parts) == 0 && len(mo.Unknown) == 0 {
 		return false, nil
 	}
+	if payLead.MatchString(text) {
+		// "pay @Dangote Stores 50k": never an order.
+		return false, nil
+	}
 	if len(mo.Parts) == 0 && s.saysOtherThanBuying(ctx, c, text) {
 		// "@" naming no linked business, in words of another action ("an
 		// invoice of 1500 naira to @iSpend"): not an order; the words go on

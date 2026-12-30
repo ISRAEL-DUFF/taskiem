@@ -8,7 +8,7 @@ who_can_see: [owner]
 who_can_change: [owner]
 needs: [a Taskiem wallet that is open, a passkey]
 on: [web, phone, chat]
-sources: [web/src/pages/PayBatch.tsx, web/src/pages/Payments.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Dispatch.tsx, web/src/lib/batches.ts, web/src/lib/payments.ts, web/src/lib/team.ts, web/src/App.tsx, mobile/lib/chat/pay_many.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/riders_page.dart, mobile/lib/chat/photo_text.dart, api/payment_batches.go, api/payments.go, api/payments_after.go, api/payments_chat_list.go, api/payments_chat_result.go, api/chat_tools.go, api/chat_actions.go, api/areas.go, engine/dispatch/payouts.go, engine/access/access.go, engine/lang/messages/en.json]
+sources: [engine/dispatch/paid_directly.go, engine/alerts/payments.go, web/src/pages/PayBatch.tsx, web/src/pages/Payments.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Dispatch.tsx, web/src/lib/batches.ts, web/src/lib/payments.ts, web/src/lib/team.ts, web/src/App.tsx, mobile/lib/chat/pay_many.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/riders_page.dart, mobile/lib/chat/photo_text.dart, api/payment_batches.go, api/payments.go, api/payments_after.go, api/payments_chat_list.go, api/payments_chat_result.go, api/chat_tools.go, api/chat_actions.go, api/areas.go, engine/dispatch/payouts.go, engine/access/access.go, engine/lang/messages/en.json]
 verified: 2f3ed8539
 ---
 
@@ -102,7 +102,7 @@ Nothing is paid in these steps.
 3. Write each person as name, account number, bank and amount: `Chidi 0123456789 GTBank 45k`. For somebody you saved, write `@chidi 45k`, or `@chidi 45k for rice`.
 4. Send it.
 
-If you have Chat tools on, a line with `@` can be taken as a message to a linked business whose name it starts, for example `@bayo` when you are linked with Bayo Rice Mills. Your whole list then goes to that business, account numbers included, and nobody is paid. A message sent to a business cannot be taken back, but you can change its words for 30 minutes in your chat with them. To stop this, begin the message with `@Taskiem pay these`.
+A line can have an `@` name of something you saved, such as `@bayo 45k for rice`. Your list stays with Taskiem, even when a linked business's name starts the same way.
 
 **What happens next:** Taskiem checks every account with its bank and opens the list. The phone calls it **Check before you pay**. In chat it answers "2 people, ₦17,000. Nothing is sent yet: open to check and pay with your passkey", with a link, and names anybody held out and any line it could not read.
 
@@ -178,7 +178,7 @@ Open **Riders** and tap **Pay all riders**. Or choose **Riders** under **Several
 
 You cannot do this by typing.
 
-**What happens next:** the riders are paid. **Pay riders still shows the same amount as due.** Paying from a list does not clear it, so do not pay it again. Write down who you paid, or look under **Lists paid before**.
+**What happens next:** the riders are paid. Their deliveries stop showing as due in **Pay riders**, so nobody pays them twice. If a payment fails or comes back, those deliveries are due again.
 
 **To undo it:** a payment that went cannot be called back.
 
@@ -243,7 +243,7 @@ Open the list and tap **Pay the failed ones again**.
 
 You cannot do this by typing.
 
-**What happens next:** a new list opens with only the people whose payment failed. Check it and confirm with your passkey. People already paid are not on it. People marked **Refused** are not on it either.
+**What happens next:** a new list opens with the people whose payment failed, and those who were **Refused** because you paid them the same in the last day. Check it and confirm with your passkey. People already paid are not on it. People an owner refused are not on it either.
 
 **To undo it:** cancel the new list before you pay it.
 
@@ -266,7 +266,7 @@ You cannot do this by typing.
 
 **To undo it:** cancel the new list before you pay it.
 
-If you paid somebody the same amount in the last day, they are refused on the new list. Pay them alone with **Pay someone**.
+If you paid somebody the same amount in the last day, the new list says so on their line. They are left out unless you choose **Pay again** beside them.
 
 ## Every setting
 
@@ -303,6 +303,7 @@ If you paid somebody the same amount in the last day, they are refused on the ne
 - **To a staff member**, in their chat with Taskiem and the chat app they linked: the same kind of message.
 - **Nothing** is sent to a rider or a staff member for wages or a refund.
 - **To anybody else you pay:** Taskiem sends nothing. Their bank may tell them.
+- **To you**, in the bell: one notice when everybody on the list is done, such as "Your list Friday pay: 2 of 3 paid, ₦12,500", with who was not paid and why.
 - **To you**, when you started the list from chat and you linked WhatsApp, Telegram or Slack: one message when the last person is done, such as "Paid all 3 people, ₦17,500." or "Paid 2 of 3 people, ₦12,500." with who was not paid and why.
 
 You cannot turn off the message to a rider from the list.
@@ -318,13 +319,15 @@ You cannot turn off the message to a rider from the list.
 
 ### Somebody shows Refused
 
-"You paid Chidi Okeke ₦4,000 in the last day. Pay again?" means they got the same amount less than a day ago. They were not paid now.
+"You paid Chidi Okeke ₦4,000 in the last day. Pay again?" means they got the same amount less than a day ago. They were not paid now. If you really mean to pay them again, press **Pay the failed ones again**, then choose **Pay again** beside them on the new list.
 
-The list has no button to say yes. **Pay the failed ones again** answers "Nothing in this batch failed." If you really mean to pay them again, use **Pay someone**. It asks you, and then you can pay.
+Before you confirm, such a person shows **Paid the same in the last day**. So does somebody who is on the list twice. They are left out until you choose **Pay again** beside them.
+
+If an owner refused the payment, the line gives their reason if they wrote one.
 
 ### Somebody shows Not paid
 
-Open the person's line. If no reason is given, check your wallet's balance and the account number. Then press **Pay the failed ones again**.
+The person's line says why, such as not enough money in the wallet. Put that right first. Then press **Pay the failed ones again**.
 
 ### It was refused, or somebody is held out
 
@@ -362,7 +365,6 @@ Open the person's line. If no reason is given, check your wallet's balance and t
 - It does not pay by itself on a day you choose. Somebody must confirm each time.
 - It does not work out salaries, tax or payslips. That is Payrolla.
 - It does not read a file such as Excel. Copy the lines and paste them.
-- It does not clear what **Pay riders** says you owe.
 
 ## Questions people ask
 

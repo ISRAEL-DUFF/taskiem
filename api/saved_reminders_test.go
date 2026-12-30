@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -103,7 +104,7 @@ func TestSavedReminders(t *testing.T) {
 	// A sensitive date can be reminded; its date is never said.
 	sec := owner.must(201, "POST", "/v1/saved-kinds", map[string]any{"name": "Licence", "fields": []map[string]any{{"label": "Expires", "type": "date", "sensitive": true}}})["kind"].(map[string]any)
 	lic := owner.must(201, "POST", "/v1/saved", map[string]any{"name": "licence", "title": "Driving licence", "kind": "custom", "kind_id": sec["id"], "values": map[string]any{"expires": "2027-06-01"}})["saved"].(map[string]any)
-	if r := w.say(t, on, "remind me when @licence expires"); !strings.Contains(r, "I'll remind you on 1 Jun 2027") {
+	if r := w.say(t, on, "remind me when @licence expires"); !strings.Contains(r, "I'll remind you about @licence's Expires, on the day") || strings.Contains(r, "Jun") {
 		t.Fatalf("a sensitive date: %q", r)
 	}
 	if got := tick(time.Date(2027, 6, 1, 9, 0, 0, 0, lagos)); len(got) != 1 || !strings.Contains(got[0], "Driving licence: Expires is due.") || strings.Contains(got[0], "2027") {
@@ -184,5 +185,119 @@ func TestSavedReminderPick(t *testing.T) {
 	}
 	if r := w.say(t, on, "2"); !strings.Contains(r, "on 9 May 2027 that @tolu's Birthday") {
 		t.Fatalf("the business's: %q", r)
+	}
+}
+
+// "7 days before": told that many days before the date, and each year
+// after, beside the one for the day itself; how long it cannot read is
+// asked, never set for the day in silence. A sensitive date is not said.
+func TestSavedRemindersBefore(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Ada Foods", "ada@before.test")
+	const on = "+2348010000523"
+	w.bind(t, owner, on)
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	clock := time.Date(2027, 2, 1, 10, 0, 0, 0, lagos)
+	w.srv.BriefingClock = func() time.Time { return clock }
+	car := owner.must(201, "POST", "/v1/saved-kinds", map[string]any{"name": "Car", "fields": []map[string]any{
+		{"label": "Insurance due", "type": "date"}, {"label": "Permit ends", "type": "date", "sensitive": true}}})["kind"].(map[string]any)
+	van := owner.must(201, "POST", "/v1/saved", map[string]any{"name": "car", "title": "Van", "kind": "custom", "kind_id": car["id"],
+		"values": map[string]any{"insurance_due": "2027-03-03", "permit_ends": "2027-06-10"}})["saved"].(map[string]any)
+	said := func(words, want string) {
+		t.Helper()
+		if r := w.say(t, on, words); !strings.Contains(r, want) {
+			t.Fatalf("%q: %q, want %q", words, r, want)
+		}
+	}
+	said("remind me 7 days before @car insurance is due", "on 24 Feb 2027, 7 days before @car's Insurance due (3 Mar 2027)")
+	said("remind me a week before @car insurance is due", "on 24 Feb 2027")
+	said("remind me 2 weeks to @car insurance due", "on 17 Feb 2027")
+	said("remind me the day before @car insurance is due", "on 2 Mar 2027")
+	said("remind me when @car insurance is due", "I'll remind you on 3 Mar 2027")
+	said("remind me a few days before @car insurance is due", "How many days before?")
+	said("remind me 400 days before @car insurance is due", "How many days before?")
+	if r := w.say(t, on, "remind me 3 days before @car permit ends"); strings.Contains(r, "Jun") || !strings.Contains(r, "Its date is private") {
+		t.Fatalf("a sensitive date: %q", r)
+	}
+	r := w.say(t, on, "my reminders")
+	if n := strings.Count(r, "• @car"); n != 5 || !strings.Contains(r, "24 Feb 2027 (7 days before), each year") || !strings.Contains(r, "date private (3 days before)") || strings.Contains(r, "Jun") {
+		t.Fatalf("list: %q", r)
+	}
+	tick := func(year int, month time.Month, day int) string {
+		t.Helper()
+		clock = time.Date(year, month, day, 9, 0, 0, 0, lagos)
+		n := len(w.graph.Sent(on))
+		if err := w.srv.SavedRemindersTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range w.graph.Sent(on)[n:] {
+			out = append(out, m.Text)
+		}
+		return strings.Join(out, "|")
+	}
+	for _, x := range []struct {
+		y    int
+		m    time.Month
+		d    int
+		want string
+	}{{2027, 2, 16, ""}, {2027, 2, 17, "in 14 days"}, {2027, 2, 24, "is 3 Mar 2027, in 7 days"}, {2027, 2, 24, ""}, {2027, 3, 2, "is tomorrow (3 Mar 2027)"},
+		{2027, 3, 3, "is today (3 Mar 2027)"}, {2027, 3, 4, ""}, {2027, 6, 7, "Permit ends is coming soon."}, {2028, 2, 18, "in 14 days"}, {2028, 2, 25, "is 3 Mar 2028, in 7 days"}} {
+		if got := tick(x.y, x.m, x.d); x.want == "" && got != "" || !strings.Contains(got, x.want) {
+			t.Fatalf("%d-%d-%d: %q, want %q", x.y, x.m, x.d, got, x.want)
+		}
+	}
+	// Moved to within the time asked: told at once, not next year.
+	clock = time.Date(2029, 1, 10, 7, 0, 0, 0, lagos)
+	owner.must(200, "PUT", "/v1/saved/"+van["id"].(string), map[string]any{"values": map[string]any{"insurance_due": "2029-01-13", "permit_ends": "2027-06-10"}})
+	if got := tick(2029, 1, 10); !strings.Contains(got, "is 13 Jan 2029, in 3 days") {
+		t.Fatalf("moved close: %q", got)
+	}
+	said("stop reminding me about @car", "No more reminders")
+	said("my reminders", "You have no reminders")
+}
+
+// Asked twice, then its date moved earlier: told on the new day, not a
+// year on (nor never, for one asked once only).
+func TestSavedRemindersMovedEarlier(t *testing.T) {
+	ctx := context.Background()
+	w := newWAWorld(t)
+	owner := w.tenant(t, "Ada Foods", "ada@earlier.test")
+	const on = "+2348010000524"
+	w.bind(t, owner, on)
+	lagos, _ := time.LoadLocation("Africa/Lagos")
+	clock := time.Date(2027, 1, 1, 10, 0, 0, 0, lagos)
+	w.srv.BriefingClock = func() time.Time { return clock }
+	car := owner.must(201, "POST", "/v1/saved-kinds", map[string]any{"name": "Car", "fields": []map[string]any{{"label": "Service due", "type": "date"}}})["kind"].(map[string]any)
+	van := owner.must(201, "POST", "/v1/saved", map[string]any{"name": "car", "title": "Van", "kind": "custom", "kind_id": car["id"], "values": map[string]any{"service_due": "2027-03-03"}})["saved"].(map[string]any)
+	tick := func(at time.Time) []string {
+		t.Helper()
+		clock = at
+		before := len(w.graph.Sent(on))
+		if err := w.srv.SavedRemindersTick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range w.lastTo(t, on, before) {
+			out = append(out, m.Text)
+		}
+		return out
+	}
+	// Asked twice, then its date moved earlier: told on the new day, not a
+	// year on; as it is when asked for once only.
+	for i, words := range []string{"remind me when @car service is due", "remind me when @car service is due just once"} {
+		year := 2028 + 2*i
+		clock = time.Date(year, 1, 5, 10, 0, 0, 0, lagos)
+		owner.must(200, "PUT", "/v1/saved/"+van["id"].(string), map[string]any{"values": map[string]any{"service_due": fmt.Sprintf("%d-03-03", year)}})
+		w.say(t, on, words)
+		w.say(t, on, words)
+		owner.must(200, "PUT", "/v1/saved/"+van["id"].(string), map[string]any{"values": map[string]any{"service_due": fmt.Sprintf("%d-02-10", year)}})
+		if r := w.say(t, on, "my reminders"); !strings.Contains(r, fmt.Sprintf("@car: Service due, 10 Feb %d", year)) {
+			t.Fatalf("asked twice, moved earlier: %q", r)
+		}
+		if got := tick(time.Date(year, 2, 10, 9, 0, 0, 0, lagos)); !strings.Contains(strings.Join(got, "|"), "Service due is today") {
+			t.Fatalf("asked twice, moved earlier, told: %v", got)
+		}
 	}
 }

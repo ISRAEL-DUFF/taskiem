@@ -54,6 +54,7 @@ import {
   MAX_ROWS,
   addRows,
   againIds,
+  unpaidAgain,
   batchCounts,
   batchName,
   batchTag,
@@ -878,7 +879,18 @@ export function BatchPage() {
   const held = (passed.held ?? []).filter((h) => !dismissed.has(h.row));
   const problems = useMemo(() => resultsBy(results), [results]);
   // Asked "pay again?" (the same payment in the last day): a yes per row.
-  const asked = useMemo(() => againIds(results), [results]);
+  // Said before confirming too: the server marks those rows.
+  const asked = useMemo(
+    () => [
+      ...new Set([
+        ...againIds(results),
+        ...(b?.payments ?? [])
+          .filter((x) => x.status === "prepared" && x.again)
+          .map((x) => x.id),
+      ]),
+    ],
+    [results, b],
+  );
   const [yes, setYes] = useState<Set<string>>(new Set());
   useEffect(() => setYes(new Set()), [results]);
   const tick = (pid: string) => (v: boolean) =>
@@ -901,6 +913,12 @@ export function BatchPage() {
   const tag = batchTag(b);
   const c = batchCounts(b);
   const preparing = b.status === "preparing";
+  // Those who go now: not one paid the same in the last day, unless Pay
+  // again is ticked.
+  const going = b.payments.filter(
+    (x) =>
+      x.status === "prepared" && (!asked.includes(x.id) || yes.has(x.id)),
+  );
   const prepared = (b.status === "prepared" && c.prepared > 0) || preparing;
   const shown = b.payments.filter(
     (x) => x.status !== "cancelled" || b.status === "cancelled",
@@ -992,7 +1010,7 @@ export function BatchPage() {
           <button
             type="button"
             className="primary"
-            disabled={preparing || pay.busy || act.busy}
+            disabled={preparing || pay.busy || act.busy || going.length === 0}
             onClick={() =>
               void pay.go({ payments: preparedIds(b), again: [...yes] })
             }
@@ -1002,7 +1020,9 @@ export function BatchPage() {
               ? "Checking each person with the bank…"
               : pay.busy
                 ? "Confirming…"
-                : `${confirmWords(b)} with your passkey`}
+                : going.length === 0
+                  ? "Nobody to pay yet"
+                  : `${confirmWords({ payments: going })} with your passkey`}
           </button>
           {(passed.rows || passed.collected) && (
             <button
@@ -1044,8 +1064,8 @@ export function BatchPage() {
           {asked.length === 1
             ? "1 person was paid the same amount in the last day"
             : `${asked.length} people were paid the same amount in the last day`}
-          : they are not paid yet. Tick "Pay again" on each you mean to pay
-          again, then confirm.
+          , or is on this list twice. Tick "Pay again" on each you mean to
+          pay again, then confirm. The others are left out.
         </div>
       )}
       {!prepared && b.status !== "cancelled" && (
@@ -1061,7 +1081,7 @@ export function BatchPage() {
               {ok.busy ? "Giving the OK…" : "Give the OK for all"}
             </button>
           )}
-          {c.failed > 0 && (
+          {unpaidAgain(b).length > 0 && (
             <button
               type="button"
               disabled={make.busy}

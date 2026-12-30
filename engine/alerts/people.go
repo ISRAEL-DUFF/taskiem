@@ -229,10 +229,22 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 			al = Alert{Kind: "run_completed", Dedup: "outcome:" + o.run.String(), Title: "Your run of " + wf + " finished in " + env, Link: a.link(link), Detail: detail}
 			// A run that ends well may have paid nothing.
 			title, body, paid, err := paidNothing(ctx, tx, o.run, template)
+			if errors.Is(err, errToldLater) {
+				_, err = tx.Exec(ctx, `DELETE FROM run_outcomes WHERE run_id = $1 AND status = $2`, o.run, o.status)
+				return err
+			}
 			if err != nil {
 				return err
 			}
 			if title != "" {
+				if page, group, err := paymentPage(ctx, tx, o.run, template); err != nil {
+					return err
+				} else if page != "" {
+					n.Link, al.Link = page, a.link(page)
+					if group != "" {
+						n.Group, n.Many = group, title
+					}
+				}
 				n.Title, n.Body, al.Title, al.Body = title, body, title, body
 				if !paid {
 					n.Level = notices.Problem
@@ -291,11 +303,17 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 	return nil
 }
 
-// paidNothing says how a withdrawal went, whose run finishes whether the
-// bank paid it or not: title is "" for any other run, or one it cannot
-// tell.
+// paidNothing says how a withdrawal, a payment to a person or a payment of
+// a linked supplier's bill went, whose run finishes whether the bank paid
+// it or not: title is "" for any other run, or one it cannot tell.
 func paidNothing(ctx context.Context, tx pgx.Tx, run uuid.UUID, template string) (title, body string, paid bool, err error) {
-	if template != "withdraw-to-bank" {
+	switch template {
+	case "pay-person":
+		return paymentEnded(ctx, tx, run)
+	case "pay-linked-bill":
+		return billPaymentEnded(ctx, tx, run)
+	case "withdraw-to-bank":
+	default:
 		return "", "", false, nil
 	}
 	var approval, last, status string

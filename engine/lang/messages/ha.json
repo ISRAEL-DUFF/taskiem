@@ -3778,6 +3778,46 @@
       "text": "Zan tuna maka a {date} cewa {label} na @{name} ya yi. Faɗi *my reminders* don ganin su.",
       "reviewed": false
     },
+    "wa.remind.set_before": {
+      "text": "Zan tuna muku ranar {date}, {before} {label} na @{name} ({due}), da kowace shekara bayan haka. Ku ce *my reminders* don ganin su.",
+      "reviewed": false
+    },
+    "wa.remind.set_before_once": {
+      "text": "Zan tuna muku ranar {date}, {before} {label} na @{name} ({due}). Ku ce *my reminders* don ganin su.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden": {
+      "text": "Zan tuna muku game da {label} na @{name}, {before}, da kowace shekara bayan haka. Ranar sirri ce, don haka ba zan faɗa a nan ba. Ku ce *my reminders* don ganin su.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden_once": {
+      "text": "Zan tuna muku game da {label} na @{name}, {before}. Ranar sirri ce, don haka ba zan faɗa a nan ba. Ku ce *my reminders* don ganin su.",
+      "reviewed": false
+    },
+    "wa.remind.days_before": {
+      "text": "kwana {days} kafin",
+      "reviewed": false
+    },
+    "wa.remind.day_before": {
+      "text": "kwana ɗaya kafin",
+      "reviewed": false
+    },
+    "wa.remind.on_day": {
+      "text": "a ranar",
+      "reviewed": false
+    },
+    "wa.remind.hidden": {
+      "text": "ranar sirri ce",
+      "reviewed": false
+    },
+    "wa.remind.how_long": {
+      "text": "Kwana nawa kafin? Ku faɗa da lamba, har kwana {most}, kamar: remind me 7 days before @{name} is due",
+      "reviewed": false
+    },
+    "wa.remind.no_way": {
+      "text": "Ba ni da hanyar isa gare ku tukuna. Ku kunna sanarwar Taskiem a wannan wayar ko burauza, ko ku haɗa WhatsApp ko Telegram, in ba haka ba tunatarwar ba za ta iso ba.",
+      "reviewed": false
+    },
     "wa.remind.no_dates": {
       "text": "@{name} ba shi da wata rana da za a tuna maka. Ba nau'insa filin rana a shafin Saved.",
       "reviewed": false
@@ -9084,6 +9124,10 @@
       "text": "Don aika shi ga *{name}* a matsayin saƙo, fara da *...*",
       "reviewed": false
     },
+    "chat.direct.saved_name": {
+      "text": "@{name} abu ne da kuka ajiye, kuma shi ne farkon sunan *{business}*. Ban aika komai ba. Don rubuta musu, ku yi amfani da cikakken sunansu, kamar @{business}, ko ku fara da *...*",
+      "reviewed": false
+    },
     "chat.direct.sent": {
       "text": "✓ An aika zuwa {names}.",
       "reviewed": false
@@ -10178,6 +10222,10 @@
       "text": "Ba a biya ba: an ƙi biyan {amount} ga {to}.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was declined at its approval"
+    },
+    "wa.pay.result.rejected_why": {
+      "text": "Mai kasuwancin ya ce: {reason}",
+      "reviewed": false
     },
     "wa.pay.result.no_reason": {
       "text": "Banki bai faɗi dalili ba.",

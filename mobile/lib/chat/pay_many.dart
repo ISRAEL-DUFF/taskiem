@@ -326,7 +326,7 @@ class _PayManySheetState extends State<PayManySheet> {
       _list.took(c);
       if (!mounted) return;
       if (_list.inBatch != null) {
-        showTkToast(context, 'Your list waits in a batch: send it or cancel it first.');
+        showTkToast(context, 'Your list waits on a list not sent yet: pay it or cancel it first.');
         return;
       }
       if (c.rows.isEmpty) {
@@ -360,7 +360,7 @@ class _PayManySheetState extends State<PayManySheet> {
       _rows.addAll(adding);
       _error = null;
     });
-    if (adding.length < rows.length && mounted) showTkToast(context, 'Up to $payManyMost people a batch.');
+    if (adding.length < rows.length && mounted) showTkToast(context, 'Up to $payManyMost people a list.');
   }
 
   void _remove(PayRow r) {
@@ -984,6 +984,10 @@ String? batchShort(PaymentBatch b) {
       '${fit == 0 ? 'None fit: add money first.' : 'The first ${fit == 1 ? 'one fits' : '$fit fit'}: take some out, or add money first.'}';
 }
 
+/// How many can be paid again: failed, or refused as the list was confirmed
+/// (paid the same in the last day), never sent.
+int batchToRetry(PaymentBatch b) => b.payments.where((p) => p.status == 'failed' || (p.status == 'rejected' && p.runId == null)).length;
+
 /// How many of a batch were refused (as it was sent, or by an owner): its
 /// count and total leave them out.
 int batchRefused(PaymentBatch b) => b.rejected ?? b.payments.where((p) => p.status == 'rejected').length;
@@ -1348,6 +1352,10 @@ class _BatchSheetState extends State<BatchSheet> with TkSending {
     }
   }
 
+  /// Paid the same in the last day, or on this list twice: said before Pay
+  /// (the server marks it) and left out unless Pay again is chosen.
+  bool _askedAgain(Payment p) => (_results[p.id]?.code == 'pay_again' || p.again == true) && p.status == 'prepared';
+
   Widget _row(Payment p) {
     final look = TkLook.of(context);
     final res = _results[p.id];
@@ -1355,14 +1363,14 @@ class _BatchSheetState extends State<BatchSheet> with TkSending {
     final s = problem.isNotEmpty ? (words: 'Not sent', tone: CardTone.warn) : paymentStatus(p.status);
     final reason = _dropped(p) ? res!.problem! : (p.status == 'failed' || p.status == 'rejected') && p.reason is String ? p.reason as String : '';
     final sub = [purposeWords(p), if (p.bankName.isNotEmpty) p.bankName, p.account].join(' · ');
-    final again = res?.code == 'pay_again' && p.status == 'prepared';
+    final again = _askedAgain(p);
     final on = _again.contains(p.id);
     // How it stands, under the words: nothing where the sheet says it (Check
     // before you pay: none has gone).
     final (String state, String why, Color ink) = p.awaitsYourOk == true
         ? ('Not paid yet', 'Your OK did not reach it.', look.orangeInk)
         : again
-        ? (on ? 'Paying again' : 'Paid the same in the last day', on ? 'It goes with the rest.' : problem, look.orangeInk)
+        ? (on ? 'Paying again' : 'Paid the same in the last day', on ? 'It goes with the rest.' : (problem.isNotEmpty ? problem : 'Or on this list twice. Left out unless you pay again.'), look.orangeInk)
         : problem.isNotEmpty
         ? (s.words, problem, look.orangeInk)
         : p.status == 'prepared'
@@ -1416,6 +1424,9 @@ class _BatchSheetState extends State<BatchSheet> with TkSending {
     final b = _b;
     final rows = _rows;
     final prepared = _prepared;
+    // Those who go now: not one paid the same in the last day, unless Pay
+    // again was said.
+    final going = prepared.where((p) => _again.contains(p.id) || !_askedAgain(p)).length;
     final open = b.status == 'prepared';
     final preparing = b.status == 'preparing';
     final status = batchStatus(b);
@@ -1529,21 +1540,24 @@ class _BatchSheetState extends State<BatchSheet> with TkSending {
         crumb: b.title.isEmpty ? 'Pay several people' : b.title,
         overlay: overlay,
         wrong: _error,
-        action: _busy ? 'Paying…' : 'Pay ${peopleWords(prepared.length)}',
+        action: _busy ? 'Paying…' : (going == 0 && prepared.isNotEmpty ? 'Nobody to pay yet' : 'Pay ${peopleWords(going)}'),
         actionIcon: 'fingerprint',
-        onAction: _busy || preparing || prepared.isEmpty || !_passkeyHere ? null : _pay,
+        onAction: _busy || preparing || going == 0 || !_passkeyHere ? null : _pay,
         second: _back != null && !_tried ? 'Back' : (partly ? 'Let the rest go' : 'Cancel it'),
         secondDanger: _back == null || _tried,
         onSecond: _busy ? null : (_back != null && !_tried ? _back : _cancel),
         children: children,
       );
     }
-    final failed = b.failed > 0;
+    // Those that failed, and those refused before they were sent (not one the
+    // owner refused).
+    final toRetry = batchToRetry(b);
+    final failed = toRetry > 0;
     final (String action, VoidCallback? onAction) = ok
         ? (_busy ? 'Giving the OK…' : 'Give the OK for all', _busy ? null : _approve)
         : failed
         ? (
-            _busy ? 'Preparing…' : (b.failed == 1 ? 'Pay the failed one again' : 'Pay the failed ones again'),
+            _busy ? 'Preparing…' : (toRetry == 1 ? 'Pay the failed one again' : 'Pay the failed ones again'),
             _busy ? null : () => unawaited(_anew(() async => (await _auth.api.payBatchAgain(id: _b.id)).batch)),
           )
         : (

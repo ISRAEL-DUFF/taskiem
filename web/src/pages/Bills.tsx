@@ -292,6 +292,11 @@ function BillPay({ bill, onDone }: { bill: Bill; onDone: () => void }) {
           {wallet.button("primary")}
         </p>
       )}
+      {bill.due_kobo > 0 && !due && !live && !underWay(bill) && bill.ways_to_pay?.length === 0 && (
+        <p className="hint" data-testid="bill-no-way">
+          There is no way to pay {bill.supplier_name} from Taskiem yet: they have given no account number or payment page. Pay them another way, then say so here.
+        </p>
+      )}
       {pay.card}
       {pay.step && (
         <Modal title={pay.step === "transfer" ? "Pay by transfer" : `Pay ${naira(bill.due_kobo)}`} onClose={pay.step === "transfer" ? done : pay.close}>

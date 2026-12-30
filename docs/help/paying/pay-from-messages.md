@@ -311,7 +311,7 @@ If the bar says **Waiting to be sent**, you already checked the list. Open it, t
 | "Ask an owner to save this account: then you can pay it." | An owner saves the account. Then you pay it by name. |
 | "Staff pay the business's saved accounts only: ask an owner to save this one first." | The same, in chat. |
 | "Say how much for 1 person first." | Fill **How much** for the person marked. |
-| "Some of your list waits in a batch: send it or cancel it first." | Open the list that waits, and pay or cancel it. |
+| "Some of your list waits on a list not sent yet: pay it or cancel it first." | Open the list that waits, and pay or cancel it. |
 | "The list has 100 people already: pay it first." | Pay the list, then add more people. |
 | "Your list is empty: add someone to pay." | Add people from messages first. |
 | "That message is on your list already." | Nothing to do. |

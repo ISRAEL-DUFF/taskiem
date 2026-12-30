@@ -8,7 +8,7 @@ who_can_see: [owner, admin, shift_manager, operator, cashier, auditor, viewer]
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [money]
 on: [web, phone, chat]
-sources: [api/bills.go, api/bill_pay_now.go, api/bill_pay_on.go, api/bill_transfer.go, api/bill_wallet.go, api/link_credit.go, api/invoice_changes.go, api/chat_shop_find.go, api/chat_shop_said.go, api/chat_actions.go, api/payments_pin.go, api/payments_fingerprint.go, engine/links/bills.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json, engine/invoicing/accounts.go, templates/library/pay-linked-bill.json, web/src/pages/Bills.tsx, web/src/pages/BillPayNow.tsx, web/src/pages/PayByTransfer.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/Conversation.tsx, web/src/lib/bills.ts, web/src/lib/billPayNow.ts, web/src/lib/paybytransfer.ts, web/src/App.tsx, mobile/lib/chat/bills_page.dart, mobile/lib/chat/bill_pay_now.dart, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart]
+sources: [engine/alerts/payments.go, api/bills.go, api/bill_pay_now.go, api/bill_pay_on.go, api/bill_transfer.go, api/bill_wallet.go, api/link_credit.go, api/invoice_changes.go, api/chat_shop_find.go, api/chat_shop_said.go, api/chat_actions.go, api/payments_pin.go, api/payments_fingerprint.go, engine/links/bills.go, engine/access/access.go, engine/areas/areas.go, engine/lang/messages/en.json, engine/invoicing/accounts.go, templates/library/pay-linked-bill.json, web/src/pages/Bills.tsx, web/src/pages/BillPayNow.tsx, web/src/pages/PayByTransfer.tsx, web/src/pages/ChatBuyer.tsx, web/src/pages/Conversation.tsx, web/src/lib/bills.ts, web/src/lib/billPayNow.ts, web/src/lib/paybytransfer.ts, web/src/App.tsx, mobile/lib/chat/bills_page.dart, mobile/lib/chat/bill_pay_now.dart, mobile/lib/chat/pay_transfer.dart, mobile/lib/chat/money_sheets.dart, mobile/lib/chat/money_page.dart]
 verified: 2f3ed8539
 ---
 
@@ -250,7 +250,7 @@ Read the supplier and the amount first. Once you approve, the money leaves and y
 
 On the web, open your chat with Taskiem. The request is a card there with **Decline** and **Approve**. If you linked WhatsApp or Telegram, type `approvals` there.
 
-**What happens next:** approved, the money goes from the wallet to the supplier. Rejected, nothing is paid and the bill can be paid again. If the wallet did not hold enough when you approved, nothing leaves and the bill goes back to **To pay**. So look at the bill afterwards. The person who asked gets a message that it "finished", which does not say if it was approved or not. They should open the bill too.
+**What happens next:** approved, the money goes from the wallet to the supplier. Rejected, nothing is paid and the bill can be paid again. If the wallet did not hold enough when you approved, nothing leaves and the bill goes back to **To pay**. The person who asked is told in the bell how it ended: "Paid", "Refused, not paid" with your comment, or "Not paid" with what to do.
 
 **To undo it:** a rejected payment can be asked for again. An approved one cannot be called back.
 
@@ -398,6 +398,7 @@ These are under **Paying bills**, on the **Bills** page. They are one set for th
 | "Bayo Rice Mills: a reminder about INV-0042" | Owners, admins, shift managers and operators | The supplier's reminder about a late bill. |
 | "Bayo Rice Mills settled your query on INV-0042" | Owners and admins | They let it stand or take money off. |
 | "Approval waiting: Pay bills from linked suppliers" | People who may approve | Somebody asks to pay from the wallet. |
+| "Paid Bayo Rice Mills ₦5,000 (INV-0042)", or "Not paid" or "Refused, not paid" | The person who asked to pay it | The payment from the wallet ended. It says why when it was not paid. |
 | "Payment of INV-0042: look at it" | Owners and admins | A payment went out but Taskiem does not know how it ended. |
 | "INV-0042: the money reached Bayo Rice Mills, no bill paired" | Owners and admins | Three days after, the supplier has not counted it on this bill. |
 
@@ -411,6 +412,8 @@ They come in the bell. They also come on WhatsApp, Telegram or Slack to people w
 | --- | --- |
 | "Your wallet does not hold enough for this: add money, or pay by transfer instead. Nothing left your wallet." | Add money to the wallet, or use another way. |
 | "Your wallet can't send this much at once; pay by transfer instead. Nothing left your wallet." | Use **Pay by transfer** or the supplier's page. |
+| **Pay from wallet** does not show on a bill | The supplier has no Taskiem wallet and has given you no account number, so the wallet has nowhere to send the money. Pay on the supplier's page if the bill offers it. |
+| "There is no way to pay Bayo Rice Mills from Taskiem yet: they have given no account number or payment page." | Pay them another way, then say so on the bill. |
 | "Bayo Rice Mills has not given your business an account number to pay into; pay on the invoice's page instead" | The supplier has no Taskiem wallet and has given you no number. Nothing was paid. Pay on their page. |
 | "That PIN is not right. 4 tries left." | Type it again. After five wrong tries it locks for 15 minutes. |
 | "Too many wrong PINs: your PIN is locked for 15 minutes. Use your passkey instead." | Wait 15 minutes, or use your passkey. |

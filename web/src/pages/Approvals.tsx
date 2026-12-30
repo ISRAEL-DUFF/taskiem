@@ -239,7 +239,7 @@ export function Decide({ a, decision, onClose, onDone, showSubject }: { a: Appro
           <strong>First payment to this account.</strong> Your business has not paid it before. Check the account number and name with the person you are paying, by phone or in person, before you approve.
         </div>
       )}
-      <Field label="Comment (optional, audited)">
+      <Field label="Comment (optional)" hint="Kept in the audit log. For a payment, the person who asked sees it.">
         <VoiceTextarea rows={2} maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>
       {needsCode && passkeysSupported() && (

@@ -64,7 +64,7 @@ func (d *Dispatch) StatementTx(ctx context.Context, tx pgx.Tx, tenant, rider uui
 			count(*) FILTER (WHERE x.status = 'failed' AND x.failed_at >= $3 AND x.failed_at < $4),
 			COALESCE(sum(COALESCE(m.amount_kobo, 0) + x.fee_kept_kobo) FILTER (WHERE x.paid_how = 'cash' AND x.status = 'delivered' AND x.delivered_at >= $3 AND x.delivered_at < $4), 0),
 			COALESCE(sum(x.fee_kept_kobo) FILTER (WHERE x.status = 'delivered' AND x.delivered_at >= $3 AND x.delivered_at < $4), 0),
-			COALESCE(sum(x.fee_kobo - x.fee_kept_kobo) FILTER (WHERE x.status = 'delivered' AND x.payout_id IS NULL AND x.delivered_at >= $3 AND x.delivered_at < $4), 0)
+			COALESCE(sum(x.fee_kobo - x.fee_kept_kobo - x.fee_part_kobo) FILTER (WHERE x.status = 'delivered' AND x.payout_id IS NULL AND x.delivered_at >= $3 AND x.delivered_at < $4), 0)
 		FROM deliveries x LEFT JOIN rider_remittances m ON m.delivery_id = x.id
 		WHERE x.tenant_id = $1 AND x.rider_id = $2`, tenant, rider, from, to).Scan(&s.Delivered, &s.Failed, &s.CollectedKobo, &s.KeptKobo, &s.FeesDueKobo); err != nil {
 		return Statement{}, err

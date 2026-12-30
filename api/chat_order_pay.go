@@ -40,6 +40,7 @@ func (s *Server) tellToPay(ctx context.Context, t links.Told, x *payTold, link s
 	var payers, others []uuid.UUID
 	var names []string
 	var ways []string
+	var view *billWithWays
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.Tenant}, func(tx pgx.Tx) error {
 		o, err := stock.PurchaseTx(ctx, tx, t.Tenant, t.Purchase, false)
 		if err != nil {
@@ -96,10 +97,15 @@ func (s *Server) tellToPay(ctx context.Context, t links.Told, x *payTold, link s
 			if err != nil {
 				return err
 			}
-			ways = v.WaysToPay
+			view = &v
 		}
 		return nil
 	})
+	if err == nil && view != nil {
+		if err = s.dropNoWay(ctx, t.Tenant, view); err == nil {
+			ways = view.WaysToPay
+		}
+	}
 	if err != nil {
 		s.Logger.Warn("links: telling who pays for an order", "tenant", t.Tenant, "err", err)
 		return

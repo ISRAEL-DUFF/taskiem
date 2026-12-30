@@ -138,7 +138,7 @@ func TestPayListFromWhatsApp(t *testing.T) {
 	if n := count(`SELECT count(*) FROM payments WHERE batch_id = $1 AND started_from = 'chat' AND purpose = 'wages'`, mine); n != 1 {
 		t.Fatalf("the list's payment: %d", n)
 	}
-	if said := w.say(t, on, "pay the list"); !strings.Contains(said, "waits in a batch") {
+	if said := w.say(t, on, "pay the list"); !strings.Contains(said, "waits on a list not sent yet") {
 		t.Fatalf("again: %q", said)
 	}
 

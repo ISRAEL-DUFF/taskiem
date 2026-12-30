@@ -260,6 +260,13 @@ export function batchCounts(b: Pick<PaymentBatch, "payments">) {
   return c;
 }
 
+/** The rows that can be paid again: those that failed, and those refused as
+ * the list was confirmed (paid the same in the last day), never sent; not
+ * one the owner refused. */
+export function unpaidAgain(b: Pick<PaymentBatch, "payments">): Payment[] {
+  return b.payments.filter((x) => x.status === "failed" || (x.status === "rejected" && !x.run_id));
+}
+
 /** How the rows stand in words: "3 paid · 1 sending · 1 not paid". */
 export function progressWords(b: Pick<PaymentBatch, "payments">): string {
   const c = batchCounts(b);

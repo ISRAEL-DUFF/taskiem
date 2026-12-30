@@ -3778,6 +3778,46 @@
       "text": "Màá rán yín létí ní {date} pé {label} @{name} ti tó. Ẹ sọ *my reminders* láti rí wọn.",
       "reviewed": false
     },
+    "wa.remind.set_before": {
+      "text": "Èmi yóò rán yín létí ní {date}, {before} {label} ti @{name} ({due}), àti lọ́dọọdún lẹ́yìn náà. Ẹ sọ *my reminders* láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.remind.set_before_once": {
+      "text": "Èmi yóò rán yín létí ní {date}, {before} {label} ti @{name} ({due}). Ẹ sọ *my reminders* láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden": {
+      "text": "Èmi yóò rán yín létí nípa {label} ti @{name}, {before}, àti lọ́dọọdún lẹ́yìn náà. Àṣírí ni ọjọ́ náà, nítorí náà n kò ní sọ ọ́ níbí. Ẹ sọ *my reminders* láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden_once": {
+      "text": "Èmi yóò rán yín létí nípa {label} ti @{name}, {before}. Àṣírí ni ọjọ́ náà, nítorí náà n kò ní sọ ọ́ níbí. Ẹ sọ *my reminders* láti rí wọn.",
+      "reviewed": false
+    },
+    "wa.remind.days_before": {
+      "text": "ọjọ́ {days} ṣáájú",
+      "reviewed": false
+    },
+    "wa.remind.day_before": {
+      "text": "ọjọ́ kan ṣáájú",
+      "reviewed": false
+    },
+    "wa.remind.on_day": {
+      "text": "ní ọjọ́ náà gan-an",
+      "reviewed": false
+    },
+    "wa.remind.hidden": {
+      "text": "àṣírí ni ọjọ́ náà",
+      "reviewed": false
+    },
+    "wa.remind.how_long": {
+      "text": "Ọjọ́ mélòó ṣáájú? Ẹ fi nọ́ńbà sọ ọ́, títí dé ọjọ́ {most}, bíi: remind me 7 days before @{name} is due",
+      "reviewed": false
+    },
+    "wa.remind.no_way": {
+      "text": "N kò tíì ní ọ̀nà láti kàn sí yín. Ẹ tan ìfitónilétí Taskiem lórí fóònù tàbí aṣàwákiri yìí, tàbí kí ẹ so WhatsApp tàbí Telegram pọ̀, bí bẹ́ẹ̀ kọ́ ìránnilétí náà kò ní dé.",
+      "reviewed": false
+    },
     "wa.remind.no_dates": {
       "text": "@{name} kò ní ọjọ́ kankan tí a lè fi rán yín létí. Ẹ fún irú rẹ̀ ní ààyè ọjọ́ ní ojú-ìwé Saved.",
       "reviewed": false
@@ -9085,6 +9125,10 @@
       "text": "Lati fi ranṣẹ si *{name}* gẹgẹbi ifiranṣẹ, bẹrẹ pẹlu *...*",
       "reviewed": false
     },
+    "chat.direct.saved_name": {
+      "text": "@{name} jẹ́ ohun tí ẹ ti fi pamọ́, ó sì tún jẹ́ ìbẹ̀rẹ̀ orúkọ *{business}*. N kò fi ohunkóhun ránṣẹ́. Láti kọ̀wé sí wọn, ẹ lo orúkọ wọn ní kíkún, bíi @{business}, tàbí kí ẹ bẹ̀rẹ̀ pẹ̀lú *...*",
+      "reviewed": false
+    },
     "chat.direct.sent": {
       "text": "✓ A ti fi ranṣẹ si {names}.",
       "reviewed": false
@@ -10179,6 +10223,10 @@
       "text": "A kò san án: wọ́n kọ ìsanwó {amount} sí {to}.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was declined at its approval"
+    },
+    "wa.pay.result.rejected_why": {
+      "text": "Ẹni tó ni iṣẹ́ náà sọ pé: {reason}",
+      "reviewed": false
     },
     "wa.pay.result.no_reason": {
       "text": "Báǹkì kò sọ ìdí.",

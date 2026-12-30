@@ -3,6 +3,7 @@ import {
   MAX_ROWS,
   addRows,
   againIds,
+  unpaidAgain,
   batchCounts,
   batchName,
   batchTag,
@@ -175,5 +176,10 @@ describe("a batch's words", () => {
     expect(againIds(results)).toEqual(["2"]);
     expect(resultsBy(results).get("2")?.problem).toBe("Paid in the last day.");
     expect(resultsBy(results).has("1")).toBe(false);
+  });
+
+  it("pays again those that failed or were refused before they went, not those the owner refused", () => {
+    const b = batch([pay("1", "failed"), pay("2", "paid"), pay("3", "rejected"), { ...pay("4", "rejected"), run_id: "r4" }]);
+    expect(unpaidAgain(b).map((x) => x.id)).toEqual(["1", "3"]);
   });
 });

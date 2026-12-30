@@ -84,9 +84,9 @@ You cannot do this by typing.
 
 **What happens next:** the file is ready to be checked. Some other words for columns are understood too, such as Account No., Phone number and Company. A column Taskiem does not know is left out.
 
-Each line becomes one thing. If a line has an account number and a phone, it is saved as a bank account and the phone is left out. If you want both, put the person on another line with another name.
+Each line becomes one thing. If a line has an account number and a phone, an email or an address, it is saved as a bank account and the rest is not kept. The check says so beside the line. If you want both, put the person on another line with another name.
 
-Do not write "supplier" or "customer" in the `kind` column for a line with a bank account. Those words mean a person, and the account number would be left out without a warning. Write `bank_account`, or leave the kind empty. If you already imported them as people, remove those people from **Saved**, correct the file and import it again.
+In the `kind` column, "supplier", "vendor", "customer" and "staff" mean a person. But a line of one of these with a bank and an account number is saved as a bank account, so the number is kept.
 
 **To undo it:** there is nothing to undo.
 

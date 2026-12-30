@@ -8,7 +8,7 @@ who_can_see: [owner]
 who_can_change: [owner]
 needs: [a Taskiem wallet that is open, or another payments account you connected]
 on: [web, phone, chat]
-sources: [api/payments.go, api/payments_pin.go, api/payments_fingerprint.go, api/payments_after.go, api/payments_receipt.go, api/payments_chat.go, api/payments_chat_result.go, api/payments_who.go, api/payments_banks.go, api/payments_smart.go, api/payments_add_to.go, api/payments_read.go, api/voice_pay.go, api/pay_ask.go, api/chat_actions.go, api/areas.go, engine/access/access.go, engine/lang/messages/en.json, web/src/App.tsx, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/SmartPay.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Account.tsx, web/src/lib/payments.ts, web/src/lib/smartPay.ts, web/src/lib/pin.ts, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/pin_pad.dart, mobile/lib/chat/pay_save.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/saved_smart.dart, mobile/lib/chat/step_up.dart]
+sources: [engine/alerts/payments.go, api/payments.go, api/payments_pin.go, api/payments_fingerprint.go, api/payments_after.go, api/payments_receipt.go, api/payments_chat.go, api/payments_chat_result.go, api/payments_who.go, api/payments_banks.go, api/payments_smart.go, api/payments_add_to.go, api/payments_read.go, api/voice_pay.go, api/pay_ask.go, api/chat_actions.go, api/areas.go, engine/access/access.go, engine/lang/messages/en.json, web/src/App.tsx, web/src/stepup.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/SmartPay.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Account.tsx, web/src/lib/payments.ts, web/src/lib/smartPay.ts, web/src/lib/pin.ts, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/pin_pad.dart, mobile/lib/chat/pay_save.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/saved_smart.dart, mobile/lib/chat/step_up.dart]
 verified: 2f3ed8539
 ---
 
@@ -458,10 +458,10 @@ These are choices on each payment. They are not kept for the next one, except th
 
 ### Send them a receipt
 
-- **What it does:** when you started the payment by typing in chat, the message with the result carries a receipt link for you to pass on. It does not send anything to the person by itself.
+- **What it does:** when the payment is paid, Taskiem reminds you to send the receipt. It does not send anything to the person by itself.
 - **Choices:** on or off.
 - **Starts as:** off.
-- **When you change it:** the result on your WhatsApp, Telegram or Slack has the link. For a payment started on the web or phone page, it adds nothing. Use **Send them the receipt** or **Share receipt** after paying.
+- **When you change it:** when the bank has confirmed the payment, your bell says "Paid" and asks you to send the receipt. Open the payment from there and press **Send them the receipt** or **Share receipt**. If you started the payment by typing on WhatsApp, Telegram or Slack, the result there has the receipt's link.
 - **Who can change it:** whoever makes the payment.
 - **Where:** **After paying**, on **Check and pay** on the web and **Confirm** on the phone. It does not show for a person who can be told in the chat.
 
@@ -486,6 +486,7 @@ These are choices on each payment. They are not kept for the next one, except th
 ## Messages it sends
 
 - **To you, in your chat with Taskiem:** a line for each payment you confirm. It changes to say **Received**, **Failed: refunded to your balance**, **Came back: refunded to your balance**, **Waiting for the owner's OK** or **Refused: nothing was paid**.
+- **To you, in the bell:** when the payment ends: "Paid", "Not paid" with the reason, or "Refused, not paid" with who refused it and what they wrote. A list is told once, when everybody on it is done.
 - **To you, on WhatsApp, Telegram or Slack:** the result, only for a payment you started by typing in chat. It goes to one app you linked: WhatsApp first, then Telegram, then Slack. It says "Paid" with the name and amount, or "Not paid" with the reason.
 - **To a staff member or a rider, when you paid them from their own page:** "Ada's Kitchen paid you ₦8,000 for a delivery on 30 Dec 2026, to your account ending 6789." If it comes back later, they are told that too. A staff member sees it in their own chat with Taskiem and on the chat app they linked. A rider gets it on their chat app. It is not sent for wages or a refund. To stop it, turn off **Tell them in the chat** before you pay.
 - **To anybody else you pay:** nothing. Their bank tells them. Send them the receipt if they ask.

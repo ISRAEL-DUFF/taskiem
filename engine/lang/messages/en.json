@@ -4304,6 +4304,56 @@
       "reviewed": true,
       "context": "A reminder was set on a saved thing's date field, once"
     },
+    "wa.remind.set_before": {
+      "text": "I'll remind you on {date}, {before} @{name}'s {label} ({due}), and each year after. Say *my reminders* to see them.",
+      "reviewed": true,
+      "context": "A reminder was set some days before a saved thing's date, yearly; {before} is wa.remind.days_before or day_before, {due} the date itself"
+    },
+    "wa.remind.set_before_once": {
+      "text": "I'll remind you on {date}, {before} @{name}'s {label} ({due}). Say *my reminders* to see them.",
+      "reviewed": true,
+      "context": "As wa.remind.set_before, once only"
+    },
+    "wa.remind.set_hidden": {
+      "text": "I'll remind you about @{name}'s {label}, {before}, and each year after. Its date is private, so I won't say it here. Say *my reminders* to see them.",
+      "reviewed": true,
+      "context": "A reminder was set on a sensitive date, which is never said; {before} is wa.remind.on_day, day_before or days_before"
+    },
+    "wa.remind.set_hidden_once": {
+      "text": "I'll remind you about @{name}'s {label}, {before}. Its date is private, so I won't say it here. Say *my reminders* to see them.",
+      "reviewed": true,
+      "context": "As wa.remind.set_hidden, once only"
+    },
+    "wa.remind.days_before": {
+      "text": "{days} days before",
+      "reviewed": true,
+      "context": "How long before a date its reminder is told; also in brackets in the list of reminders"
+    },
+    "wa.remind.day_before": {
+      "text": "the day before",
+      "reviewed": true,
+      "context": "As wa.remind.days_before, one day"
+    },
+    "wa.remind.on_day": {
+      "text": "on the day",
+      "reviewed": true,
+      "context": "A reminder told on its date"
+    },
+    "wa.remind.hidden": {
+      "text": "date private",
+      "reviewed": true,
+      "context": "In the list of reminders, in place of a sensitive date"
+    },
+    "wa.remind.how_long": {
+      "text": "How many days before? Say it with a number, up to {most} days, like: remind me 7 days before @{name} is due",
+      "reviewed": true,
+      "context": "A reminder was asked some time before a date, and how long could not be read; nothing was set"
+    },
+    "wa.remind.no_way": {
+      "text": "I have no way to reach you yet. Turn on notifications for Taskiem on this phone or browser, or link WhatsApp or Telegram, or the reminder will not arrive.",
+      "reviewed": true,
+      "context": "Added after a reminder on the person's own saved thing is set, when they have no device with notifications and no chat app linked"
+    },
     "wa.remind.no_dates": {
       "text": "@{name} holds no date to remind you of. Give its kind a date field on the Saved page.",
       "reviewed": true,
@@ -10719,6 +10769,11 @@
       "reviewed": true,
       "context": "After a reply to a mention asking for no quantity: how to send it as a message"
     },
+    "chat.direct.saved_name": {
+      "text": "@{name} is something you saved, and also the start of *{business}*. I sent nothing. To write to them, use their full name, like @{business}, or start with *...*",
+      "reviewed": true,
+      "context": "A message named, by \"@\", a saved thing whose name also starts a linked business's name; it was not sent to the business"
+    },
     "chat.direct.sent": {
       "text": "✓ Sent to {names}.",
       "reviewed": true,
@@ -12033,6 +12088,11 @@
       "text": "Not paid: the payment of {amount} to {to} was declined.",
       "reviewed": true,
       "context": "A payment prepared from the chat was declined at its approval"
+    },
+    "wa.pay.result.rejected_why": {
+      "text": "The owner said: {reason}",
+      "reviewed": true,
+      "context": "Follows wa.pay.result.rejected: what the owner wrote as they declined the payment"
     },
     "wa.pay.result.no_reason": {
       "text": "The bank did not say why.",

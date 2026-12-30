@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"unicode"
 
@@ -48,7 +49,7 @@ type ImportRow struct {
 	Hint string `json:"hint"`
 	// Warning is what the owner should know before saving it, which does
 	// not keep it from being saved (a bank Taskiem does not know by that
-	// name); the caller's to set.
+	// name, which the caller adds; a cell its kind has no place for).
 	Warning string `json:"warning,omitempty"`
 	// Skip is a thing saved already as this kind (from an earlier send of
 	// the file): not saved again. The caller's to set.
@@ -302,6 +303,7 @@ func importRow(line int, v map[string]string) (ImportRow, error) {
 		}
 		// As the Saved list shows it: the bank's short name.
 		x.Hint = x.Account.Hint()
+		x.Warning = notKept(x.Kind, v)
 		return x, nil
 	}
 	in := map[string]any{}
@@ -335,12 +337,63 @@ func importRow(line int, v map[string]string) (ImportRow, error) {
 		return x, err
 	}
 	x.Details, x.Hint = c.Details, c.MaskedHint(x.Kind)
+	x.Warning = notKept(x.Kind, v)
 	return x, nil
 }
 
+// importCells are the fields a line may hold with their words, in the
+// order a warning names them.
+var importCells = []struct{ field, words string }{
+	{"bank_name", "bank"}, {"account_number", "account number"}, {"phone", "phone"}, {"email", "email"}, {"address", "address"},
+	{"line", "street"}, {"area", "area"}, {"landmark", "landmark"}, {"birthday", "birthday"}, {"provider", "provider"},
+	{"number", "number"}, {"name_on_it", "name on the account"}, {"body", "text"},
+}
+
+// importKeeps are the fields each kind keeps.
+var importKeeps = map[string][]string{
+	KindBankAccount:     {"bank_name", "account_number"},
+	KindPerson:          {"phone", "email", "address", "birthday"},
+	KindPlace:           {"line", "area", "landmark", "phone"},
+	KindText:            {"body"},
+	KindProviderAccount: {"provider", "number", "name_on_it"},
+}
+
+// notKept says which of a line's cells its kind has no place for ("" when
+// all are kept): said before the file is saved, never dropped unsaid.
+func notKept(kind string, v map[string]string) string {
+	keeps := importKeeps[kind]
+	var lost []string
+	for _, c := range importCells {
+		if v[c.field] == "" || slices.Contains(keeps, c.field) {
+			continue
+		}
+		switch {
+		case c.field == "number" && (kind == KindPerson || kind == KindPlace) && v["phone"] == "" && isPhone(v["number"]),
+			c.field == "address" && kind == KindPlace && v["line"] == "",
+			(c.field == "line" || c.field == "area") && kind == KindPerson && v["address"] == "":
+			continue // kept as its phone, its street or its address (importRow)
+		}
+		lost = append(lost, c.words)
+	}
+	if len(lost) == 0 {
+		return ""
+	}
+	last := lost[len(lost)-1]
+	if len(lost) > 1 {
+		last = strings.Join(lost[:len(lost)-1], ", ") + " and " + last
+	}
+	words := map[string]string{KindBankAccount: "a bank account", KindPerson: "a person", KindPlace: "a place", KindText: "a text", KindProviderAccount: "a provider account"}[kind]
+	return fmt.Sprintf("Saved as %s, which does not keep the %s on this line.", words, last)
+}
+
+// payeeKinds are the people a business pays or is paid by: with a bank
+// account on their line, it is the account that is saved.
+var payeeKinds = []string{"supplier", "vendor", "customer", "staff"}
+
 // importKind is the line's kind: its kind column (or a type column that
 // holds a kind word and no provider beside it, as "supplier" or
-// "branch"), else what it holds. An account number makes a bank account,
+// "branch"), else what it holds. A supplier, vendor, customer or staff
+// with a bank and an account number is that bank account. An account number makes a bank account,
 // a provider a provider's account (a "number" alone does not: it is a
 // person's or a place's phone when it is one), a body a text, a phone, an
 // email or a birthday a person, and an address, a street or an area with
@@ -351,6 +404,9 @@ func importKind(v map[string]string) string {
 		k = v["type"]
 	}
 	if k != "" {
+		if slices.Contains(payeeKinds, columnKey(k)) && v["bank_name"] != "" && v["account_number"] != "" {
+			return KindBankAccount
+		}
 		return importKinds[columnKey(k)]
 	}
 	switch {

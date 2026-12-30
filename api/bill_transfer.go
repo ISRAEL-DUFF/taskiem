@@ -248,6 +248,10 @@ func (s *Server) askBillTransfer(w http.ResponseWriter, r *http.Request) {
 		s.payFail(w, r, billErr(err))
 		return
 	}
+	if err := s.dropNoWay(r.Context(), principalFrom(r.Context()).TenantID, &out); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	status := http.StatusOK
 	if asked {
 		status = http.StatusAccepted
@@ -348,6 +352,10 @@ func (s *Server) getBillTransfer(w http.ResponseWriter, r *http.Request) {
 		return err
 	}); err != nil {
 		s.fail(w, r, billErr(err))
+		return
+	}
+	if err := s.dropNoWay(r.Context(), principalFrom(r.Context()).TenantID, &out); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)

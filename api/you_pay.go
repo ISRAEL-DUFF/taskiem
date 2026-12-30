@@ -415,12 +415,12 @@ func (s *Server) createYouBill(w http.ResponseWriter, r *http.Request) {
 	}, map[string]any{"kind": "bill", "category": in.Category, "via": "you"})
 }
 
-// youPayFailedWordsTx, in a person's money space, writes why payment id
-// failed in their words when its run's payment step said (iswallet's
-// LIMIT_EXCEEDED: the wallet's limit for today; INSUFFICIENT_FUNDS); a
-// business's payments are left as they were.
+// youPayFailedWordsTx writes why payment id failed, in the payer's words,
+// when its run's payment step said (iswallet's LIMIT_EXCEEDED: the
+// wallet's limit for today; INSUFFICIENT_FUNDS).
 func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UUID) error {
-	if space, err := isMoneySpaceTx(ctx, tx, tenant); err != nil || !space {
+	space, err := isMoneySpaceTx(ctx, tx, tenant)
+	if err != nil {
 		return err
 	}
 	rows, err := tx.Query(ctx, `SELECT payload FROM run_events WHERE run_id = $1 AND type = 'StepFailed'
@@ -441,7 +441,7 @@ func youPayFailedWordsTx(ctx context.Context, tx pgx.Tx, tenant, id, run uuid.UU
 		return err
 	}
 	words := ""
-	if slices.Contains(steps, "pay_wallet") && !slices.Contains(steps, "pay_bank_after") {
+	if space && slices.Contains(steps, "pay_wallet") && !slices.Contains(steps, "pay_bank_after") {
 		// Wallet to wallet that failed: no bank after it on You (youNoBankAfter).
 		words = tr(lang.EN, "you.pay.wallet_not_paid")
 	}

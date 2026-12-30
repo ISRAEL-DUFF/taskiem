@@ -3777,6 +3777,46 @@
       "text": "M ga-echetara gị na {date} na oge {label} nke @{name} eruola. Kwuo *my reminders* ka ị hụ ha.",
       "reviewed": false
     },
+    "wa.remind.set_before": {
+      "text": "M ga-echetara gị na {date}, {before} {label} nke @{name} ({due}), na kwa afọ ọ bụla mgbe nke ahụ gasịrị. Kwuo *my reminders* ka ị hụ ha.",
+      "reviewed": false
+    },
+    "wa.remind.set_before_once": {
+      "text": "M ga-echetara gị na {date}, {before} {label} nke @{name} ({due}). Kwuo *my reminders* ka ị hụ ha.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden": {
+      "text": "M ga-echetara gị maka {label} nke @{name}, {before}, na kwa afọ ọ bụla mgbe nke ahụ gasịrị. Ụbọchị ya bụ nzuzo, ya mere agaghị m ekwu ya ebe a. Kwuo *my reminders* ka ị hụ ha.",
+      "reviewed": false
+    },
+    "wa.remind.set_hidden_once": {
+      "text": "M ga-echetara gị maka {label} nke @{name}, {before}. Ụbọchị ya bụ nzuzo, ya mere agaghị m ekwu ya ebe a. Kwuo *my reminders* ka ị hụ ha.",
+      "reviewed": false
+    },
+    "wa.remind.days_before": {
+      "text": "ụbọchị {days} tupu",
+      "reviewed": false
+    },
+    "wa.remind.day_before": {
+      "text": "otu ụbọchị tupu",
+      "reviewed": false
+    },
+    "wa.remind.on_day": {
+      "text": "n'ụbọchị ahụ",
+      "reviewed": false
+    },
+    "wa.remind.hidden": {
+      "text": "ụbọchị ya bụ nzuzo",
+      "reviewed": false
+    },
+    "wa.remind.how_long": {
+      "text": "Ụbọchị ole tupu? Jiri nọmba kwuo ya, ruo ụbọchị {most}, dịka: remind me 7 days before @{name} is due",
+      "reviewed": false
+    },
+    "wa.remind.no_way": {
+      "text": "Enwebeghị m ụzọ m ga-esi eru gị. Gbanye ọkwa Taskiem na ekwentị ma ọ bụ ihe nchọgharị a, ma ọ bụ jikọọ WhatsApp ma ọ bụ Telegram, ma ọ bụghị ya, ncheta ahụ agaghị eru gị.",
+      "reviewed": false
+    },
     "wa.remind.no_dates": {
       "text": "@{name} enweghị ụbọchị m ga-echetara gị. Tinye ebe ụbọchị n'ụdị ya na peeji Saved.",
       "reviewed": false
@@ -9083,6 +9123,10 @@
       "text": "Iji zipu ya *{name}* dịka ozi, bido ya na *...*",
       "reviewed": false
     },
+    "chat.direct.saved_name": {
+      "text": "@{name} bụ ihe ị chekwara, bụrụkwa mmalite aha *{business}*. Ezighị m ihe ọ bụla. Iji degara ha, jiri aha ha zuru ezu, dịka @{business}, ma ọ bụ jiri *...* malite",
+      "reviewed": false
+    },
     "chat.direct.sent": {
       "text": "✓ Ezigara ya {names}.",
       "reviewed": false
@@ -10177,6 +10221,10 @@
       "text": "Akwụghị: a jụrụ ịkwụ {amount} nye {to}.",
       "reviewed": false,
       "context": "Draft, not reviewed: A payment prepared from the chat was declined at its approval"
+    },
+    "wa.pay.result.rejected_why": {
+      "text": "Onye nwe ya kwuru: {reason}",
+      "reviewed": false
     },
     "wa.pay.result.no_reason": {
       "text": "Bank ekwughị ihe kpatara ya.",

@@ -93,7 +93,7 @@ You cannot take back airtime, data, a token or TV once it is bought. Check the n
 
 **To undo it:** before you confirm, close it. After it is bought, you cannot.
 
-If the message has an `@` name, begin it with `@Taskiem`, such as `@Taskiem recharge @ade 500 airtime`. When Chat tools is on, an `@` name that starts the name of a linked business sends your message to that business instead.
+An `@` name of somebody you saved can be in the message, such as `recharge @ade 500 airtime`. Taskiem does it itself, even when a linked business's name starts the same way.
 
 ### Buy data
 

@@ -1273,7 +1273,7 @@ export function PaySheet({
                 <input type="checkbox" checked={receipt} onChange={(e) => setReceipt(e.target.checked)} data-testid="pay-send-receipt" />
                 <span>
                   Send them a receipt
-                  <span className="tk-field-hint">For someone not on Taskiem: a receipt to send them once it is paid.</span>
+                  <span className="tk-field-hint">For someone not on Taskiem. Once it is paid, your bell tells you and you send it from there.</span>
                 </span>
               </label>
             )}

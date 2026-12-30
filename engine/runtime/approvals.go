@@ -74,6 +74,8 @@ type Vote struct {
 	// StepUp is the second factor the approver just passed ("totp" or
 	// "passkey"), if any.
 	StepUp string
+	// Comment is what the approver wrote with it, for whoever asked.
+	Comment string
 	// Audit, when set, records the vote in the tenant's audit chain inside
 	// the vote's transaction, so a decision that continues the run is never
 	// left without its audit entry.
@@ -312,9 +314,9 @@ func (s *Store) vote(ctx context.Context, tx pgx.Tx, ref RunRef, step string, v 
 	if a.stepUp != nil && !StepUpSatisfies(*a.stepUp, v.StepUp) {
 		return &StepUpError{Method: *a.stepUp}
 	}
-	tag, err := tx.Exec(ctx, `INSERT INTO approval_decisions (tenant_id, run_id, step_id, level, user_id, decision, channel, ip, shown, step_up, on_behalf_of, self_approved)
-		SELECT tenant_id, run_id, step_id, $3, $4, $5, $6, NULLIF($7, ''), subject, NULLIF($8, ''), $9, $10 FROM approvals WHERE run_id = $1 AND step_id = $2
-		ON CONFLICT DO NOTHING`, ref.ID, step, a.level, v.UserID, v.Decision, v.Channel, v.IP, v.StepUp, onBehalfOf, res.SelfApproved)
+	tag, err := tx.Exec(ctx, `INSERT INTO approval_decisions (tenant_id, run_id, step_id, level, user_id, decision, channel, ip, shown, step_up, on_behalf_of, self_approved, comment)
+		SELECT tenant_id, run_id, step_id, $3, $4, $5, $6, NULLIF($7, ''), subject, NULLIF($8, ''), $9, $10, NULLIF(left($11, 500), '') FROM approvals WHERE run_id = $1 AND step_id = $2
+		ON CONFLICT DO NOTHING`, ref.ID, step, a.level, v.UserID, v.Decision, v.Channel, v.IP, v.StepUp, onBehalfOf, res.SelfApproved, strings.TrimSpace(v.Comment))
 	if err != nil {
 		return err
 	}

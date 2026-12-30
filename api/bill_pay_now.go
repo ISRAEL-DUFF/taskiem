@@ -220,6 +220,11 @@ func (s *Server) payBillNow(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "How this bill is paid changed: " + route.Note, "code": "route_changed", "pay_now": route})
 		return
 	}
+	if noWayFromWallet(b, route) {
+		// Before anything is confirmed or sent for approval.
+		s.payFail(w, r, errNoWayFromWallet(b))
+		return
+	}
 	method := ""
 	if now {
 		var ok bool

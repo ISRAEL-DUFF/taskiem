@@ -99,7 +99,7 @@ func fingerprintPaidTodayTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) (int
 func (s *Server) fingerprintCheck(ctx context.Context, p *Principal, x payment, again bool) (int64, error) {
 	var left int64
 	err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error {
-		_, needs, err := confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), x.ID, again, false)
+		_, needs, err := s.confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), x.ID, again, false)
 		if err != nil {
 			return err
 		}
@@ -130,7 +130,7 @@ func (s *Server) fingerprintPrepared(r *http.Request, p *Principal, id uuid.UUID
 	revote := false
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		x, _, err = confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), id, again, false)
+		x, _, err = s.confirmCheckTx(ctx, tx, p, slices.Contains(p.Roles, "owner"), id, again, false)
 		var pr payRefused
 		if errors.As(err, &pr) && pr.code == "not_prepared" {
 			var with *string
@@ -328,7 +328,7 @@ func (s *Server) payByFingerprint(r *http.Request, id uuid.UUID, in fingerprintI
 				return err
 			}
 			var needs string
-			if x, needs, err = confirmCheckTx(ctx, tx, p, owner, id, in.Again, true); err != nil {
+			if x, needs, err = s.confirmCheckTx(ctx, tx, p, owner, id, in.Again, true); err != nil {
 				return err
 			}
 			if _, err := fingerprintFits(x, needs, today); err != nil {

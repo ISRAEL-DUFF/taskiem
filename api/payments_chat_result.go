@@ -149,7 +149,11 @@ func payEndWords(l lang.Tag, x payment) string {
 	case "paid":
 		return tr(l, "wa.pay.result.paid", "to", to, "amount", amount)
 	case "rejected":
-		return tr(l, "wa.pay.result.rejected", "to", to, "amount", amount)
+		words := tr(l, "wa.pay.result.rejected", "to", to, "amount", amount)
+		if x.Reason != nil && strings.TrimSpace(*x.Reason) != "" {
+			words += " " + tr(l, "wa.pay.result.rejected_why", "reason", reason)
+		}
+		return words
 	case "reversed":
 		return tr(l, "wa.pay.result.reversed", "to", to, "amount", amount)
 	}
