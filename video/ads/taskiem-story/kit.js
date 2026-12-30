@@ -52,7 +52,7 @@ export function face(w, h, r) { // a rounded flat piece, its picture edge to edg
   for (let i = 0; i < p.count; i++) u.setXY(i, p.getX(i) / w + 0.5, p.getY(i) / h + 0.5);
   return g;
 }
-const slab = (w, h, r, d, b) => { const g = new THREE.ExtrudeGeometry(rrect(w - 2 * b, h - 2 * b, r - b), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 18 }); g.translate(0, 0, -d / 2 + b); return g; };
+export const slab = (w, h, r, d, b) => { const g = new THREE.ExtrudeGeometry(rrect(w - 2 * b, h - 2 * b, r - b), { depth: d - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 5, curveSegments: 18 }); g.translate(0, 0, -d / 2 + b); return g; };
 /** Pictures: lit by themselves, never tone-mapped; read a touch sharper. */
 export function pic(map, o = {}) {
   const m = new THREE.MeshBasicMaterial({ map, toneMapped: false, transparent: true, ...o });

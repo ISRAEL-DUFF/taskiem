@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Joins the pictures and the sound: python3 finish.py <frames folder> <mix.wav> <out.mp4>
 
-TIMELINE=timeline-short.json: the cut under three minutes. With a finished film in place of the frames folder, its pictures are kept as they are and only the sound is new."""
+FILM=../taskiem-money: another film made of the same parts. TIMELINE=timeline-short.json: the cut under three minutes. With a finished film in place of the frames folder, its pictures are kept as they are and only the sound is new."""
 import json
 import os
 import re
@@ -10,7 +10,8 @@ import sys
 from pathlib import Path
 
 F, WAV, OUT = Path(sys.argv[1]).resolve(), *sys.argv[2:4]
-T = json.loads((Path(__file__).parent / os.environ.get("TIMELINE", "timeline.json")).read_text())
+HERE = Path(os.environ.get("FILM") or Path(__file__).parent)
+T = json.loads((HERE / os.environ.get("TIMELINE", "timeline.json")).read_text())
 # the loudness: one gain for the whole film, and a limiter for the few peaks over it (loudnorm by itself moves the level about)
 said = subprocess.run(["ffmpeg", "-i", WAV, "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True).stderr
 SOUND = ["-af", f"volume={-15.3 - float(re.findall(r'I: +(-[0-9.]+) LUFS', said)[-1]):.2f}dB,alimiter=limit=0.8:attack=5:release=120:level=0:latency=1,aresample=48000",

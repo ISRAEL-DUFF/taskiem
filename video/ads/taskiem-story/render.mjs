@@ -1,4 +1,5 @@
 // Films the scenes, one picture at a time: node render.mjs <screens folder> <work folder> [scene…]
+//   (FILM=<folder> in front: another film made of the same parts, such as ../taskiem-money)
 //   (TALL=1 in front: the upright film, 1080 × 1920, in a work folder of its own)
 //   → <work>/<scene>/f00000.jpg …; the full film and its parts are joined from the same scenes (finish.py).
 // To look first: --stills money:3.2,make:10,cover:full… → <work>/stills
@@ -9,7 +10,7 @@ import path from "node:path";
 import { build } from "esbuild";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const [screens, work, ...rest] = process.argv.slice(2);
-const here = path.dirname(fileURLToPath(import.meta.url)), brand = path.join(here, "../../../mobile/assets/brand/wordmark-reversed.svg");
+const here = process.env.FILM ? path.resolve(process.env.FILM) : path.dirname(fileURLToPath(import.meta.url)), brand = path.join(here, "../../../mobile/assets/brand/wordmark-reversed.svg");
 await build({ entryPoints: [path.join(here, "film.js")], bundle: true, outfile: path.join(here, "film.bundle.js"), logLevel: "warning" });
 const TL = JSON.parse(readFileSync(path.join(here, "timeline.json"), "utf8")), wm = readFileSync(brand, "utf8"), jobs = [];
 if (rest[0] === "--stills") {
