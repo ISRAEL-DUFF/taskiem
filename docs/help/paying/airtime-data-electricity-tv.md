@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [the Money and invoices part, a Taskiem wallet that is open, a passkey or a PIN]
 on: [web, phone, chat]
 sources: [web/src/pages/BillBuy.tsx, web/src/pages/BillCard.tsx, web/src/pages/Payments.tsx, web/src/pages/PaySheet.tsx, web/src/pages/Wallet.tsx, web/src/lib/billbuy.ts, mobile/lib/chat/bills.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/taskiem.dart, mobile/lib/chat/menu_card.dart, api/bills_buy.go, api/bills_chat.go, api/airtime_chat.go, api/payments.go, api/payments_pin.go, api/payments_fingerprint.go, api/payments_chat_result.go, api/chat_tools.go, api/areas.go, api/you_pay.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 2f3ed8539
+verified: 8b3defe77
 ---
 
 # Airtime, data, electricity and TV

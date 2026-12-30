@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, builder, operator, approver, audit
 needs: []
 on: [web, phone, chat]
 sources: [api/saved_reminders.go, api/saved_reminders_test.go, api/saved_pick.go, api/chat_actions.go, api/chat_office_do.go, api/chat_office_find.go, api/you_chat.go, api/push.go, api/storefront_orders.go, api/saved.go, engine/saved/saved.go, engine/lang/messages/en.json, web/src/pages/Saved.tsx, web/src/pages/SavedKinds.tsx, mobile/lib/chat/saved_one.dart, mobile/lib/chat/saved_accounts.dart]
-verified: 2f3ed8539
+verified: 8b3defe77
 ---
 
 # Reminders for saved dates

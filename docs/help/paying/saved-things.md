@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone, chat]
 sources: [api/chat_tools_private.go, api/saved.go, api/saved_check.go, api/saved_files.go, api/saved_file_links.go, api/saved_share.go, api/saved_chat.go, api/saved_words.go, api/saved_chat_share.go, api/saved_question.go, api/saved_offer.go, api/saved_uses.go, api/mentions.go, api/chat_account_card.go, api/chat_actions.go, api/customer_app.go, engine/saved/saved.go, engine/saved/kinds.go, engine/access/access.go, engine/media/chatfile.go, web/src/App.tsx, web/src/pages/Settings.tsx, web/src/pages/You.tsx, web/src/pages/Saved.tsx, web/src/pages/SavedKinds.tsx, web/src/pages/SavedCard.tsx, web/src/pages/SavedFill.tsx, web/src/pages/SavedRuns.tsx, web/src/pages/SaveAs.tsx, web/src/pages/SaveAfter.tsx, web/src/pages/ChatAccountCard.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/Conversation.tsx, web/src/lib/saved.ts, mobile/lib/screens/signed_in.dart, mobile/lib/screens/you.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/saved_one.dart, mobile/lib/chat/saved_files.dart, mobile/lib/chat/saved_fill.dart, mobile/lib/chat/saved_card.dart, mobile/lib/chat/saved_picks.dart, mobile/lib/chat/save_after.dart, mobile/lib/chat/account_card.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/my_chat.dart]
-verified: 2f3ed8539
+verified: 8b3defe77
 ---
 
 # Saved things

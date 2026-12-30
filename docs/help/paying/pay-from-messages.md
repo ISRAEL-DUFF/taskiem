@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open, a passkey or a PIN]
 on: [web, phone, chat]
 sources: [web/src/pages/PayChip.tsx, web/src/pages/PayCollect.tsx, web/src/pages/PaySheet.tsx, web/src/pages/SaveAsSheet.tsx, web/src/pages/ChatAccountCard.tsx, web/src/pages/Conversation.tsx, web/src/pages/CustomerChat.tsx, web/src/pages/GroupChat.tsx, web/src/pages/PersonChats.tsx, web/src/lib/paycollect.ts, web/src/lib/paymessage.ts, web/src/lib/chataccount.ts, mobile/lib/chat/pay_chip.dart, mobile/lib/chat/pay_collect.dart, mobile/lib/chat/pay_many.dart, mobile/lib/chat/pay_save.dart, mobile/lib/chat/account_card.dart, mobile/lib/chat/save_as.dart, mobile/lib/chat/photo_text.dart, mobile/lib/chat/customer.dart, mobile/lib/chat/conversation.dart, api/pay_collect.go, api/payments_read.go, api/payments_forward.go, api/payments_pasted.go, api/pay_ask.go, api/chat_account_card.go, api/payments_chat_list.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 2f3ed8539
+verified: 8b3defe77
 ---
 
 # Pay from messages

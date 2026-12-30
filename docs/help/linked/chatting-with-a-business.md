@@ -8,8 +8,8 @@ who_can_see: [owner, admin, shift_manager, cashier, builder, operator, approver,
 who_can_change: [owner, admin, shift_manager, operator]
 needs: [links]
 on: [web, phone, chat]
-sources: [web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
-verified: 498722b4b
+sources: [api/chat_tools_private.go, web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
+verified: 8b3defe77
 ---
 
 # Chatting with a linked business
@@ -80,7 +80,7 @@ The **Linked businesses** part must be on. An owner turns it on in **Settings**,
 1. Type `ask`, their name and your message, for example `ask Rivers what time should we come?`
 2. Taskiem answers "Sent to Rivers Foods Ltd. Their replies come here, and to Chat on the web."
 
-You can also write `... @Rivers` and your message. With Chat tools on, `@Rivers` and your message is enough. The first part of the name will do. If two linked businesses fit it, Taskiem asks you which.
+You can also write `... @Rivers` and your message. With Chat tools on, `@Rivers` and your message is enough. The first part of the name will do. If two linked businesses fit it, Taskiem asks you which. If you saved something under that name too, such as `@rivers`, Taskiem sends nothing and says so: use the business's full name. Words that ask Taskiem to pay, remind or save, such as `pay @rivers 5k`, are never sent to a business this way.
 
 **What happens next:** the message goes at once. The other business is told.
 
