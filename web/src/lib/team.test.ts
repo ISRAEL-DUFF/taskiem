@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable } from "./team";
+import { fromBox, toBox, whoWords, type StaffInvite, type StaffPerson, figureRows, lengthWords, shiftWords, staffTile, emptyStaff, inviteSub, payAccountRequest, payAccountWords, payWords, personSub, profileForm, profileProblem, profileRequest, roleWords, rotaWords, staffPayFill, staffProblem, staffUnpayable } from "./team";
 
 describe("staff", () => {
   it("says roles as people do", () => {
@@ -133,5 +133,21 @@ describe("where a staff member is paid", () => {
     expect(staffUnpayable({ pay_account: acct }, false)).toBeNull();
     expect(staffUnpayable({ pay_account: null }, true)).toBe("No account linked: link one on their page");
     expect(staffUnpayable({}, false)).toBe("No account linked: an owner links one on their page");
+  });
+});
+
+describe("staff words", () => {
+  it("a shift's time goes into the box in Lagos time and back", () => {
+    expect(toBox("2026-12-30T07:02:00Z")).toBe("2026-12-30T08:02");
+    expect(fromBox("2026-12-31T00:30")).toBe("2026-12-30T23:30:00.000Z");
+  });
+  it("an invitation says how it went, and when it ran out", () => {
+    const x = { id: "1", name: "Tola", phone: "", roles: ["sales"], inviter: "Ada", created_at: "2026-12-20T10:00:00Z", expires_at: "2026-12-27T10:00:00Z" } as unknown as StaffInvite;
+    expect(inviteSub(x)).toContain("not sent yet");
+    expect(inviteSub({ ...x, channel: "telegram" })).toContain("Telegram link made");
+    expect(inviteSub({ ...x, expired: true })).toContain("no answer");
+  });
+  it("someone with no name is still called something", () => {
+    expect(whoWords({ name: "", email: "", phone: "" } as StaffPerson)).toBe("this person");
   });
 });
