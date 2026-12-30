@@ -259,6 +259,10 @@ func (s *Server) waYouCommand(ctx context.Context, c *chat) (err error) {
 	if done, err := s.waSmarto(ctx, c, text); done || err != nil {
 		return err
 	}
+	// "/gorro", a company's app (person_apps_chat.go).
+	if done, err := s.waApps(ctx, c, text); done || err != nil {
+		return err
+	}
 	if done, err := s.waMenuWords(ctx, c, text, cmd); done || err != nil {
 		return err
 	}

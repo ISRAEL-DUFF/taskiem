@@ -137,6 +137,16 @@ func (c *Company) serve(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(out)
 }
 
+// Do does a request as if it had been answered, for a line that is cut
+// before the answer goes back.
+func (c *Company) Do(id string, q bizapps.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, ok := c.done[id]; !ok {
+		c.done[id] = c.answer(q)
+	}
+}
+
 func naira(n int64) string {
 	s := fmt.Sprint(n)
 	for i := len(s) - 3; i > 0; i -= 3 {

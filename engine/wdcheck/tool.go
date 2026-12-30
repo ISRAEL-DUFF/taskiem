@@ -1,7 +1,9 @@
 package wdcheck
 
 import (
+	"cmp"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/connector"
@@ -262,4 +264,76 @@ func expandedDef(doc []byte, find expansion.Templates) (*wd.Definition, error) {
 		return nil, err
 	}
 	return wd.Load(expanded)
+}
+
+// AppFit is what a customers' tool is as a command of the business's app
+// (docs/spec/business-apps.md §8.3, §10.2): whether every step of it only
+// reads, so it answers without a yes once the app was added, and the steps
+// that look somebody up by what was typed. Its template steps are expanded
+// with find.
+func AppFit(doc []byte, reg connector.Lookup, find expansion.Templates) (reads bool, typed []TypedLookup, err error) {
+	def, err := expandedDef(doc, find)
+	if err != nil {
+		return false, nil, err
+	}
+	reads = true
+	def.Walk(func(st *wd.Step) { reads = reads && stepCare(st, reg) == CareAnswers })
+	return reads, TypedLookups(def, reg), nil
+}
+
+// typedPerson are inputs that say who somebody is: a phone number, an
+// email, an account or a name.
+var typedPerson = regexp.MustCompile(`(?i)(phone|mobile|msisdn|whatsapp|email|account|customer|member|bvn|nin|\bname\b|full_?name|user)`)
+
+// bodyRef finds what a step reads from what was typed: trigger.body.phone,
+// trigger.body["phone"].
+var bodyRef = regexp.MustCompile(`trigger\.body(?:\.([A-Za-z_][A-Za-z0-9_]*)|\[\s*\\?["']([^"'\\]+)\\?["']\s*\])`)
+
+// TypedLookup is a step that looks somebody up by what was typed.
+type TypedLookup struct {
+	Step  string // its name, or its id
+	Field string // the input
+}
+
+// TypedLookups are the steps that read something kept by a phone number, an
+// email, an account or a name that was typed, and not by who is asking
+// (trigger.customer): in an app anyone in the world can start them, so
+// anyone could type someone else's (docs/spec/business-apps.md §10.2). A
+// reference (an order's number) is not one. def is the definition with its
+// templates expanded. It reads what a step names itself, not what an
+// earlier step worked out from it.
+func TypedLookups(def *wd.Definition, reg connector.Lookup) []TypedLookup {
+	personal := map[string]bool{}
+	if schema, _ := def.InputsSchema(); schema != nil {
+		m, _ := schema.(map[string]any)
+		props, _ := m["properties"].(map[string]any)
+		for name, v := range props {
+			p, _ := v.(map[string]any)
+			category, _ := p["x-pii"].(string)
+			personal[name] = category != "" && category != "other" && category != "address"
+		}
+	}
+	var out []TypedLookup
+	def.Walk(func(st *wd.Step) {
+		switch st.Type {
+		case "connector", "capability", "http", "container", "subflow":
+		default:
+			return
+		}
+		if stepCare(st, reg) != CareAnswers {
+			return
+		}
+		raw := string(st.RawInput) + string(st.RawConfig)
+		if strings.Contains(raw, "trigger.customer") {
+			return
+		}
+		for _, m := range bodyRef.FindAllStringSubmatch(raw, -1) {
+			f := cmp.Or(m[1], m[2])
+			if personal[f] || typedPerson.MatchString(f) {
+				out = append(out, TypedLookup{Step: cmp.Or(st.Name, st.ID), Field: f})
+				return
+			}
+		}
+	})
+	return out
 }

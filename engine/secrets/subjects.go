@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -264,4 +266,19 @@ func (v *Vault) Erase(ctx context.Context, tenant uuid.UUID, subject, by string)
 		}
 		return audit(ctx, tx, tenant, by, "pii.erase", subject, map[string]any{})
 	})
+}
+
+// CustomerID is a person as one business's own system knows them
+// (business apps; docs/spec/business-apps.md §10.1): cus_ and 20 letters
+// and digits, worked out from the person with the tenant's
+// pseudonymisation key. It never changes, and the same person is another
+// id at every other business, so two of them learn nothing by comparing.
+func (v *Vault) CustomerID(ctx context.Context, tx pgx.Tx, tenant, person uuid.UUID) (string, error) {
+	key, err := v.pseudonymKey(ctx, tx, tenant)
+	if err != nil {
+		return "", err
+	}
+	m := hmac.New(sha256.New, append([]byte("taskiem/customer/v1\x00"), key...))
+	m.Write(person[:])
+	return "cus_" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(m.Sum(nil)))[:20], nil
 }

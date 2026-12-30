@@ -48,6 +48,7 @@ var windowCards = map[string]string{
 	"reorder": "what to reorder", "payroll_run": "a payroll", "payslip": "a payslip", "payroll_add": "someone to add to payroll",
 	"paid_you": "a payment to you", "leak": "money that went missing", "account_read": "account details read",
 	"smarto": "their Smartos",
+	"app":    "an answer from one of their apps",
 }
 
 // businessPrefix is the business's name a chat app puts before Taskiem's

@@ -127,7 +127,9 @@ func (s *Server) opsRoutes(r chi.Router) {
 		s.opsFeaturedRoutes(r)                                     // Explore's Featured row (explore_ops.go)
 		r.Post("/discover/{tenant}/{action}", s.opsDiscoverAction) // Discover's listings (discover.go)
 		s.opsPeopleRoutes(r)                                       // people chats' safety and lawful requests (ops_people.go, lawful.go)
-		r.Get("/voice", s.opsVoice)                                // how voice commands do, in numbers (voice_measure.go)
+		r.Get("/apps", s.opsApps)                                  // business apps: the checks (ops_apps.go)
+		r.Post("/apps/{tenant}/{action}", s.opsAppAction)
+		r.Get("/voice", s.opsVoice) // how voice commands do, in numbers (voice_measure.go)
 		r.Get("/audit", s.opsAudit)
 		r.Get("/audit/verify", s.opsAuditVerify)
 		r.Get("/audit/export", s.opsAuditExport)
@@ -580,6 +582,7 @@ var opsStepUpOps = map[string]bool{
 	"ops.report.dismiss": true, "ops.report.action": true, "ops.report.contact": true,
 	"ops.agent.add": true, "ops.agent.suspend": true, "ops.agent.reactivate": true, "ops.agent.retire": true,
 	"ops.explore.feature": true, "ops.explore.unfeature": true,
+	"ops.app.approve": true, "ops.app.refuse": true, "ops.app.stop": true, "ops.app.resume": true,
 	"ops.tenant.suspend": true, "ops.tenant.resume": true,
 	"ops.discover.remove": true, "ops.discover.restore": true,
 }

@@ -217,6 +217,7 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 	var def []byte
 	var business uuid.UUID
 	var ran *uuid.UUID
+	var customer map[string]any
 	err = s.doorOnce(ctx, person, chi.URLParam(r, "id"), "customer.tool", map[string]any{"tool": command, "step": "confirm"}, func(tx pgx.Tx, c personChat) error {
 		business = c.Business
 		var err error
@@ -244,7 +245,10 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 		case !bytes.Equal(digest, confirmDigest(req.Confirm, req.Input)):
 			return fmt.Errorf("%w: those are not the values you were shown; start the tool again", errConflict)
 		}
-		def, _, err = s.customerDefinition(ctx, tx, c.Business, t)
+		if def, _, err = s.customerDefinition(ctx, tx, c.Business, t); err != nil {
+			return err
+		}
+		customer, err = s.doorCustomerTx(ctx, tx, c.Business, person)
 		return err
 	})
 	if err != nil {
@@ -260,7 +264,7 @@ func (s *Server) doorToolConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	run, created, err := s.startForCustomer(ctx, business, customerStart{tool: t, def: def, input: req.Input, actor: customerAppActor(person),
-		shown: person.String(), kind: "person", channel: customerToolChannel, dedup: "customer-tool-confirm:" + req.Confirm.String()})
+		shown: person.String(), kind: "person", channel: customerToolChannel, dedup: "customer-tool-confirm:" + req.Confirm.String(), customer: customer})
 	if err != nil {
 		s.doorToolFail(w, r, err)
 		return
@@ -339,4 +343,28 @@ func (s *Server) doorToolButton(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// doorCustomerTx is who is asking, for a customers' tool started in the
+// person's chat with the business: their id there, and the name and phone
+// number a business sees of whoever chats with it (trigger.customer;
+// docs/spec/business-apps.md §10).
+func (s *Server) doorCustomerTx(ctx context.Context, tx pgx.Tx, tenant, person uuid.UUID) (map[string]any, error) {
+	id, err := s.Vault.CustomerID(ctx, tx, tenant, person)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]any{"id": id}
+	var name string
+	var phone *string
+	if err := tx.QueryRow(ctx, `SELECT name, taskiem_auth_phone_of(id) FROM users WHERE id = $1`, person).Scan(&name, &phone); err != nil {
+		return nil, err
+	}
+	if name != "" {
+		out["name"] = name
+	}
+	if phone != nil {
+		out["phone"] = *phone
+	}
+	return out, nil
 }

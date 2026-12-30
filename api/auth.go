@@ -86,6 +86,10 @@ const (
 	// PermPageEdit and PermPagePublish are the business's pages (pages.go).
 	PermPageEdit    = access.PageEdit
 	PermPagePublish = access.PagePublish
+	// PermAppEdit and PermAppPublish are the business's app in people's own
+	// Taskiem chat (business_app.go).
+	PermAppEdit    = access.AppEdit
+	PermAppPublish = access.AppPublish
 )
 
 // allPermissions are every permission, in the role editor's order.

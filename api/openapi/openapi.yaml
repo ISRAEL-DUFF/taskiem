@@ -60041,6 +60041,875 @@ paths:
                 $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
+  /v1/app:
+    get:
+      operationId: getBusinessApp
+      tags:
+      - Tools
+      summary: 'Your app'
+      description: 'The business''s own /name in people''s Taskiem chat (docs/spec/business-apps.md, docs/contracts/app-v1.md): its draft and what is wrong with it, the version that is live or waits for Taskiem, the key''s hint and how its system is doing. status `none` before there is one.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      operationId: putBusinessApp
+      tags:
+      - Tools
+      summary: 'Keep the draft of your app'
+      description: 'The document as far as it is written; `rev` is the one it was read at (0 for the first), 409 when someone changed it since. A key the document does not have is refused with `app_document`.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                document:
+                  $ref: '#/components/schemas/AppDocument'
+                rev:
+                  type: integer
+              additionalProperties: false
+              required:
+              - document
+              - rev
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/check:
+    post:
+      operationId: checkBusinessApp
+      tags:
+      - Tools
+      summary: 'Check your app'
+      description: 'What stops the draft from being published; with nothing wrong, every try on the business''s own system: a signed request, a wrong signature it must refuse, someone it does not know, the same request twice.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'What was found'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppChecked'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/try:
+    post:
+      operationId: tryBusinessApp
+      tags:
+      - Tools
+      summary: 'Try a request'
+      description: 'One request to the business''s test address (its own when it has none), in the mode `test`, for a made-up person: what was sent, what came back, and the card a person would see or why there is none.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                command:
+                  type: string
+                input:
+                  type: object
+                  additionalProperties: true
+                preview:
+                  type: boolean
+                name:
+                  type: string
+                phone:
+                  type: string
+              additionalProperties: false
+              required:
+              - command
+      responses:
+        '200':
+          description: 'What went and what came back'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppTry'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/requests:
+    get:
+      operationId: listBusinessAppRequests
+      tags:
+      - Tools
+      summary: 'What people asked your app'
+      description: 'The newest first, 50 at a time; a person only by the id the business''s system is told; `day` is the last 24 hours in numbers.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: before
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: troubles
+        in: query
+        schema:
+          type: string
+          enum:
+          - '1'
+      responses:
+        '200':
+          description: 'The requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AppRequest'
+                  more:
+                    type: boolean
+                  day:
+                    type: object
+                    properties:
+                      asked:
+                        type: integer
+                      troubles:
+                        type: integer
+                      p95_ms:
+                        type: integer
+                    additionalProperties: false
+                    required:
+                    - asked
+                    - troubles
+                    - p95_ms
+                additionalProperties: false
+                required:
+                - requests
+                - more
+                - day
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/requests/{id}:
+    get:
+      operationId: getBusinessAppRequest
+      tags:
+      - Tools
+      summary: 'One request'
+      description: 'With what was sent and what came back while they are kept, 7 days; opening one is in the audit log.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: 'The request'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppRequest'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/people:
+    get:
+      operationId: getBusinessAppPeople
+      tags:
+      - Tools
+      summary: 'Who added your app'
+      description: 'How many have it and how many removed it, how many used it by month, and the last 200 by the id the business''s system is told.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.edit
+      x-taskiem-all-environments: true
+      responses:
+        '200':
+          description: 'The people'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  added:
+                    type: integer
+                  removed:
+                    type: integer
+                  months:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        month:
+                          type: string
+                        used:
+                          type: integer
+                      additionalProperties: false
+                      required:
+                      - month
+                      - used
+                  people:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        customer:
+                          type: string
+                        added_at:
+                          type: string
+                          format: date-time
+                        last_used_at:
+                          type: string
+                          format: date-time
+                        removed_at:
+                          type: string
+                          format: date-time
+                      additionalProperties: false
+                      required:
+                      - customer
+                      - added_at
+                additionalProperties: false
+                required:
+                - added
+                - removed
+                - months
+                - people
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/connection:
+    put:
+      operationId: putBusinessAppConnection
+      tags:
+      - Tools
+      summary: 'The key requests are signed with'
+      description: '`new` makes the first key, or the next one while the first goes on working; `finish` lets the old one go; `cancel` lets the next one go. `key` is told this once. Asks for a passkey or an authenticator code (operation `app.key`); the owners are told.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum:
+                  - new
+                  - finish
+                  - cancel
+                totp:
+                  type: string
+                passkey:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+              required:
+              - action
+      responses:
+        '200':
+          description: 'The app, and the new key'
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/BusinessApp'
+                - type: object
+                  properties:
+                    key:
+                      type: string
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/publish:
+    post:
+      operationId: publishBusinessApp
+      tags:
+      - Tools
+      summary: 'Publish your app'
+      description: 'Everything checked and tried again, then the draft made the app: at once, or once Taskiem has looked (`waiting`, with why: `first`, `name`, `handle`, `host`, `sees`, `protected`). 422 `app_not_ready` with what is wrong. Needs a paid plan.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/pause:
+    post:
+      operationId: pauseBusinessApp
+      tags:
+      - Tools
+      summary: 'Pause your app, or let it go on'
+      description: 'People who open it are told it is paused.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                paused:
+                  type: boolean
+              additionalProperties: false
+              required:
+              - paused
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/app/close:
+    post:
+      operationId: closeBusinessApp
+      tags:
+      - Tools
+      summary: 'Close your app for good'
+      description: '`handle` is its word, typed to be sure. The word is kept for 12 months.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      x-taskiem-permission: app.publish
+      x-taskiem-all-environments: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                handle:
+                  type: string
+              additionalProperties: false
+              required:
+              - handle
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessApp'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps:
+    get:
+      operationId: listMyApps
+      tags:
+      - Account
+      summary: 'Your apps'
+      description: 'The companies'' apps this person added to their own Taskiem chat, the last used first.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      responses:
+        '200':
+          description: 'The apps'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  apps:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - apps
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: addMyApp
+      tags:
+      - Account
+      summary: 'Add an app'
+      description: '`sees` is what the person agreed the company sees, of what the app asks for. Its home card comes back, kept in the chat.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                handle:
+                  type: string
+                sees:
+                  type: array
+                  items:
+                    type: string
+                reminders:
+                  type: boolean
+              additionalProperties: false
+              required:
+              - handle
+              - sees
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/find:
+    get:
+      operationId: findApp
+      tags:
+      - Account
+      summary: 'Find an app'
+      description: 'By its whole word only; never look-alikes, never a list.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}:
+    get:
+      operationId: getMyApp
+      tags:
+      - Account
+      summary: 'One of your apps'
+      description: '409 when it is not added.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+    patch:
+      operationId: patchMyApp
+      tags:
+      - Account
+      summary: 'What an app may see, and its reminders'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sees:
+                  type: array
+                  items:
+                    type: string
+                reminders:
+                  type: boolean
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The app'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  app:
+                    $ref: '#/components/schemas/PersonApp'
+                additionalProperties: false
+                required:
+                - app
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: removeMyApp
+      tags:
+      - Account
+      summary: 'Remove an app'
+      description: 'Nothing more is sent to it. What the person has at the company stays the company''s.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: 'Removed'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/home:
+    get:
+      operationId: homeOfMyApp
+      tags:
+      - Account
+      summary: 'An app''s home card'
+      description: 'Read from the company now; not kept in the chat.'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'The card'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  card:
+                    $ref: '#/components/schemas/AppCard'
+                additionalProperties: false
+                required:
+                - card
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/sent:
+    get:
+      operationId: sentToMyApp
+      tags:
+      - Account
+      summary: 'What was sent to an app'
+      description: 'Who the company is told is asking, and the last 50 things asked, with what was filled in while it is kept (7 days).'
+      security:
+      - sessionCookie: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'What was sent'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  customer:
+                    type: object
+                    additionalProperties: true
+                  sent:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                          format: uuid
+                        command:
+                          type: string
+                        title:
+                          type: string
+                        state:
+                          type: string
+                        at:
+                          type: string
+                          format: date-time
+                        values:
+                          type: array
+                          items:
+                            $ref: '#/components/schemas/AppPair'
+                      additionalProperties: false
+                      required:
+                      - id
+                      - command
+                      - title
+                      - state
+                      - at
+                additionalProperties: false
+                required:
+                - customer
+                - sent
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/apps/{handle}/commands/{command}:
+    post:
+      operationId: askMyApp
+      tags:
+      - Account
+      summary: 'Ask an app'
+      description: 'The answer as a card kept in the Taskiem chat: at once when the command only reads, else what will happen, to say yes to; its form when something is missing.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: handle
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: command
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                input:
+                  type: object
+                  additionalProperties: true
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/confirm:
+    post:
+      operationId: confirmAppRequest
+      tags:
+      - Account
+      summary: 'Yes to an app'
+      description: 'Done once, however often it is sent; for a request nobody knows the end of (`unknown`), asks about that same request again.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-requests/{id}/cancel:
+    post:
+      operationId: cancelAppRequest
+      tags:
+      - Account
+      summary: 'No to an app'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '204':
+          description: 'Let go'
+        default:
+          $ref: '#/components/responses/Error'
+  /v1/me/app-buttons/{token}:
+    post:
+      operationId: pressAppButton
+      tags:
+      - Account
+      summary: 'Press a button of an app''s answer'
+      description: '`token` is the button''s; what the company put on it is read here. 404 once the answer is gone (7 days), or for another person''s.'
+      security:
+      - sessionCookie: []
+        csrfHeader: []
+      - sessionToken: []
+      - apiKey: []
+      parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'The messages'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskiemChat'
+        default:
+          $ref: '#/components/responses/Error'
   /v1/pages:
     get:
       operationId: listPages
@@ -62415,6 +63284,563 @@ components:
               request:
                 $ref: '#/components/schemas/SchoolPosting'
   schemas:
+    AppState:
+      type: object
+      properties:
+        text:
+          type: string
+        tone:
+          type: string
+      additionalProperties: false
+      required:
+      - text
+    AppPair:
+      type: object
+      properties:
+        label:
+          type: string
+        value:
+          type: string
+        sub:
+          type: string
+      additionalProperties: false
+      required:
+      - label
+      - value
+    AppButton:
+      type: object
+      properties:
+        label:
+          type: string
+        command:
+          type: string
+        token:
+          type: string
+        link:
+          type: string
+        call:
+          type: string
+        input:
+          type: object
+          additionalProperties: true
+      required:
+      - label
+    AppAnswer:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - text
+          - card
+          - list
+          - steps
+          - home
+        title:
+          type: string
+        sub:
+          type: string
+        text:
+          type: string
+        state:
+          $ref: '#/components/schemas/AppState'
+        pairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppPair'
+        tiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppPair'
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              sub:
+                type: string
+              value:
+                type: string
+              state:
+                $ref: '#/components/schemas/AppState'
+              button:
+                $ref: '#/components/schemas/AppButton'
+            required:
+            - title
+        empty:
+          type: string
+        steps:
+          type: array
+          items:
+            type: object
+            properties:
+              title:
+                type: string
+              sub:
+                type: string
+              state:
+                type: string
+            required:
+            - title
+        buttons:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppButton'
+      required:
+      - type
+    AppProblem:
+      type: object
+      properties:
+        path:
+          type: string
+        message:
+          type: string
+      required:
+      - path
+      - message
+    AppTried:
+      type: object
+      properties:
+        what:
+          type: string
+        ok:
+          type: boolean
+        problem:
+          type: string
+        took_ms:
+          type: integer
+      additionalProperties: false
+      required:
+      - what
+      - ok
+    AppDocument:
+      type: object
+      additionalProperties: true
+      description: The app document, app/v1 (schemas/app-v1.schema.json)
+    AppVersion:
+      type: object
+      properties:
+        version:
+          type: integer
+        state:
+          type: string
+        why:
+          type: array
+          items:
+            type: string
+        published_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+      additionalProperties: false
+      required:
+      - version
+      - state
+      - published_at
+    BusinessApp:
+      type: object
+      properties:
+        status:
+          type: string
+        rev:
+          type: integer
+        document:
+          oneOf:
+          - type: object
+            additionalProperties: true
+          - type: 'null'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppProblem'
+        changed:
+          type: boolean
+        live:
+          $ref: '#/components/schemas/AppVersion'
+        waiting:
+          $ref: '#/components/schemas/AppVersion'
+        refused:
+          $ref: '#/components/schemas/AppVersion'
+        connection:
+          type: object
+          properties:
+            key_hint:
+              type: string
+            key_at:
+              type: string
+              format: date-time
+            next_hint:
+              type: string
+            next_at:
+              type: string
+              format: date-time
+            fails:
+              type: integer
+            failing_since:
+              type: string
+              format: date-time
+            last_ok_at:
+              type: string
+              format: date-time
+            trouble:
+              type: string
+          additionalProperties: false
+          required:
+          - key_hint
+          - key_at
+          - fails
+        checked_as:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        stopped_at:
+          type: string
+          format: date-time
+        stopped_note:
+          type: string
+        hosts:
+          type: array
+          items:
+            type: string
+        tools:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              name:
+                type: string
+              command:
+                type: string
+              about:
+                type: string
+              reads:
+                type: boolean
+              problem:
+                type: string
+            additionalProperties: false
+            required:
+            - id
+            - name
+            - command
+            - reads
+        people:
+          type: integer
+        plan_ok:
+          type: boolean
+        colours:
+          type: array
+          items:
+            type: string
+        sees:
+          type: array
+          items:
+            type: string
+        can_publish:
+          type: boolean
+      required:
+      - status
+      - rev
+      - problems
+      - changed
+      - hosts
+      - tools
+      - people
+      - plan_ok
+      - colours
+      - sees
+      - can_publish
+    AppChecked:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppProblem'
+        tried:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppTried'
+      additionalProperties: false
+      required:
+      - ok
+      - problems
+      - tried
+    AppTry:
+      type: object
+      properties:
+        request:
+          type: string
+        address:
+          type: string
+        sent:
+          type: object
+          additionalProperties: true
+        status:
+          type: integer
+        took_ms:
+          type: integer
+        got:
+          type: string
+        trouble:
+          type: string
+        why:
+          type: string
+        sorry:
+          type: object
+          properties:
+            text:
+              type: string
+            buttons:
+              type: array
+              items:
+                $ref: '#/components/schemas/AppButton'
+          required:
+          - text
+        answer:
+          $ref: '#/components/schemas/AppAnswer'
+      additionalProperties: false
+      required:
+      - request
+      - address
+      - status
+      - took_ms
+      - got
+    AppRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        request:
+          type: string
+        kind:
+          type: string
+        command:
+          type: string
+        customer:
+          type: string
+        state:
+          type: string
+        trouble:
+          type: string
+        why:
+          type: string
+        took_ms:
+          type: integer
+        run_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        input:
+          type: object
+          additionalProperties: true
+        answer:
+          type: object
+          additionalProperties: true
+        kept:
+          type: boolean
+      additionalProperties: false
+      required:
+      - id
+      - request
+      - kind
+      - command
+      - state
+      - created_at
+    PersonApp:
+      type: object
+      properties:
+        handle:
+          type: string
+        name:
+          type: string
+        about:
+          type: string
+        colour:
+          type: string
+        company:
+          type: string
+        checked_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        note:
+          type: string
+        commands:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              title:
+                type: string
+              about:
+                type: string
+              says:
+                type: array
+                items:
+                  type: string
+            additionalProperties: false
+            required:
+            - name
+            - title
+            - about
+        asks:
+          type: array
+          items:
+            type: string
+        sees:
+          type: array
+          items:
+            type: string
+        added:
+          type: boolean
+        reminders:
+          type: boolean
+        added_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+        help:
+          type: object
+          properties:
+            phone:
+              type: string
+            email:
+              type: string
+            hours:
+              type: string
+          additionalProperties: false
+      additionalProperties: false
+      required:
+      - handle
+      - name
+      - about
+      - company
+      - status
+      - commands
+      - asks
+      - sees
+      - added
+      - reminders
+      - help
+    AppOption:
+      type: object
+      properties:
+        handle:
+          type: string
+        name:
+          type: string
+        colour:
+          type: string
+        command:
+          type: string
+        title:
+          type: string
+        about:
+          type: string
+        values:
+          type: object
+          additionalProperties: true
+      additionalProperties: false
+      required:
+      - handle
+      - name
+      - command
+      - title
+    AppCard:
+      type: object
+      properties:
+        v:
+          type: integer
+        view:
+          type: string
+        handle:
+          type: string
+        name:
+          type: string
+        colour:
+          type: string
+        at:
+          type: string
+          format: date-time
+        command:
+          type: string
+        title:
+          type: string
+        request:
+          type: string
+          format: uuid
+        answer:
+          $ref: '#/components/schemas/AppAnswer'
+        sorry:
+          type: string
+        buttons:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppButton'
+        form:
+          type: object
+          additionalProperties: true
+        values:
+          type: object
+          additionalProperties: true
+        pairs:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppPair'
+        state:
+          type: string
+        trouble:
+          type: string
+        note:
+          type: string
+        last:
+          $ref: '#/components/schemas/AppAnswer'
+        last_at:
+          type: string
+          format: date-time
+        help:
+          type: object
+          properties:
+            phone:
+              type: string
+            email:
+              type: string
+            hours:
+              type: string
+          additionalProperties: false
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/AppOption'
+        app:
+          $ref: '#/components/schemas/PersonApp'
+        words:
+          type: string
+      additionalProperties: false
+      required:
+      - v
+      - view
+      - handle
+      - name
+      - at
+      - words
     DeskProfitFigures:
       type: object
       required: [orders, confirmed, delivered, sales_kobo, goods_kobo, delivery_kobo, adverts_kobo, commission_kobo, made_kobo, came, rates]
@@ -73746,8 +75172,8 @@ components:
           description: The person said it (else Taskiem did)
         kind:
           type: string
-          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid, smarto]
-          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Debtors card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe), `credit_kobo` (what of this payment was kept as their credit) and `undone` (true once the payment was taken back, as it stands when the chat is read); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add.'
+          enum: [text, button, voice, photo, form, location, diary, chart, menu, receipt, paid_you, pay_ready, payroll_run, payslip, payroll_add, sale, low_stock, reorder, expense, spending, money_week, leak, money_in, matched, account_read, page_order, order_day, debtors, debt_paid, smarto, app]
+          description: 'A diary line may name a payment or a batch it is about (shown as it stands: paid, failed with Try again); receipt is a paid payment''s receipt sent into the chat; paid_you a payment to this person; pay_ready a payment prepared from the chat''s words, to check and pay on its own Confirm (with Check and pay on the card); payroll_add the Add someone card ("add musa to payroll"), its text JSON with `staff` (the staff member''s user id, or `new`), `name`, and `employee` (Payrolla''s id) once added from it (POST /v1/payroll/team with `card`); sale the Sale card of a sale recorded from the chat''s Sell sheet (POST /v1/stock/sales with `in_chat`), its text JSON with `sale_id`, `reference`, `amount_kobo`, `paid_how`, `lines` (`name`, `quantity`, `unit`, `price_kobo`, `line_kobo`) and `left` (`name`, `unit`, `left`, `reorder_level`); low_stock the grouped low-stock card under the answer to "stock", its text JSON `{items}`, each a ChatAlert of kind low_stock (with `on_order`, the open order''s reference, for an item already ordered); reorder Reorder under the answer to how many of a low item are left, its text JSON `{name, reorder}` (reorder as a ChatAlert''s); expense a spend said in words, to check and save (its text the ExpenseCard JSON; POST /v1/taskiem-chat/expenses/{id}/save); spending the answer to "what did I spend this month?", its text JSON with `title`, `period`, `from`, `to` (days), `total_kobo`, `bought_to_sell_kobo`, `bought_to_keep_kobo`, `running_costs_kobo` and `labels` (the five biggest, then Other: `name`, `kobo`, the same three parts, `other`); money_week Monday''s card of last week''s money, its text JSON with `from` and `to` (the Monday and the Sunday), `in_kobo`, `out_kobo`, `invoices_paid`, `invoices_paid_kobo`, `fees_kobo`, `not_explained`, `not_explained_kobo`, `leaks` and `leaks_kobo` (Get the statement: GET /v1/money/exports/log?format=pdf; Send to my accountant: POST /v1/money/accountant/send).; leak a leak Taskiem found, sent to those who see leaks, its text JSON with `leak_id`, `kind` (as MoneyLeak''s), `title`, `amount_kobo`, `detail` and, as the leak stands when the chat is read, `status`, `recovered_kobo`, `assigned_to`, `assigned_name`, `closed_at`, `closed_by` and `closed_by_name`; closed with POST /v1/money/leaks/{id}/close, undone within 24 hours with /reopen. A leak card with `more` (and `amount_kobo`, their total) stands for the leaks one look found past the first three, to see on Money.; money_in money that came in (its text the MoneyInCard JSON; POST /v1/taskiem-chat/money-match and /v1/taskiem-chat/money-in/{id}/answer); matched a match made from a card, with Undo (its text the MatchedCard JSON; POST /v1/taskiem-chat/matched/{id}/undo); account_read account details sent alone, the name checked with the bank (its text the AccountReadCard JSON, never the full number; Pay: GET /v1/taskiem-chat/accounts/{id}, Save as: POST /v1/taskiem-chat/accounts/{id}/save).; page_order an order from the business''s page, sent to those who work the orders, its text the PageOrderCard JSON, the order as it stands when the chat is read (GET /v1/taskiem-chat/page-orders/{id} reads it again); order_day the day''s orders (one card a day, written with its first order to those who work the orders), its text the OrderDayCard JSON, the day''s counts when the chat is read and, once the day has ended, closed; debtors the Debtors card under the answer to "who owes me", its text JSON `{total_kobo, count}` as it was asked, the list read live with GET /v1/debtors; debt_paid a payment recorded in the chat, its text JSON with `entry_id`, `customer_id`, `name`, `amount_kobo`, `how` (cash or transfer), `parts` (`invoice_id`, `number`, `amount_kobo`, `paid`), `owed_kobo` (what they still owe), `credit_kobo` (what of this payment was kept as their credit) and `undone` (true once the payment was taken back, as it stands when the chat is read); smarto what `/smarto` shows, its text JSON as it stands when the chat is read: `view` list (`count`, and `smartos`, each `id`, `owner` mine or business, `name`, `title`, `hint`, `count`), one (`id`, `owner`, `name`, `title`, `to_change`, `parts`, each `id`, `name`, `kind`, `group` account, phone, email, address or other, `label`, `hint` masked and `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in words; `gone` once removed), new (make one, its `name` and `title` when said) or add (a saved thing by `id` and `name`, a Smarto once something is added to it); `open` is the sheet the answer opens, new, edit or add; app what a business''s app answered on You, its text the AppCard JSON (`words`, the same in words), its `state` as it stands when the chat is read.'
         text:
           type: string
         payment:

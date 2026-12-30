@@ -250,6 +250,9 @@ type chat struct {
 	// done, tapped (chat_said.go).
 	said, tapped, actedNow bool
 	tapFirst               string
+	// onlyApp is the business app named after "/" while the rest is read:
+	// the model is told of its commands alone (person_apps_chat.go).
+	onlyApp *personApp
 	// saidAt is when a voice command was said: a day or an hour in it is
 	// told from then, however late it is tapped (chatNow). Zero for typed.
 	saidAt time.Time

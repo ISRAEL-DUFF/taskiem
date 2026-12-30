@@ -16,6 +16,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/connector"
 	phonenum "github.com/israel-duff/taskiem/engine/phone"
+	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdcheck"
@@ -205,6 +206,18 @@ type customerStart struct {
 	kind    string // the audit's actor type: system (a number), person
 	channel string // whatsapp_public, customer_app
 	dedup   string
+	// customer is who is asking, as the business may know them, filled in by
+	// the server from who is signed in or wrote (trigger.customer): never
+	// from the form (docs/spec/business-apps.md §10).
+	customer map[string]any
+}
+
+// customerPII are the parts of trigger.customer kept sealed with the run.
+var customerPII = []pii.Path{
+	{Segments: []string{"customer", "name"}, Category: "name"},
+	{Segments: []string{"customer", "phone"}, Category: "phone"},
+	{Segments: []string{"customer", "email"}, Category: "email"},
+	{Segments: []string{"customer", "wallet_account", "number"}, Category: "account_number"},
 }
 
 // startForCustomer starts a customers' tool's run, once (dedup), checked
@@ -219,9 +232,12 @@ func (s *Server) startForCustomer(ctx context.Context, tenant uuid.UUID, c custo
 		return uuid.Nil, false, toolInputError(probs)
 	}
 	trigger := map[string]any{"type": "manual", "channel": c.channel, "body": c.input, "tool": c.tool.Command}
+	if c.customer != nil {
+		trigger["customer"] = c.customer
+	}
 	ref, created, err := s.Store.StartRun(ctx, runtime.StartRequest{
 		TenantID: tenant, WorkflowID: c.tool.Workflow, Version: c.tool.Version, Environment: "prod",
-		Trigger: trigger, StartedBy: c.actor, TriggerID: "customer_tool/" + c.tool.Workflow.String(), DedupKey: c.dedup,
+		Trigger: trigger, StartedBy: c.actor, TriggerID: "customer_tool/" + c.tool.Workflow.String(), DedupKey: c.dedup, TriggerPII: customerPII,
 	})
 	if err != nil {
 		return uuid.Nil, false, err

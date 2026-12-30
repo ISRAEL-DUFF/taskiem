@@ -428,7 +428,7 @@ func (s *Server) waPublicStart(ctx context.Context, wa *whatsapp.Platform, numbe
 		return err
 	}
 	in, _ := input.(map[string]any)
-	run, created, err := s.startForCustomer(ctx, tenant, customerStart{tool: t, def: def, input: in, actor: customerWAActor(number),
+	run, created, err := s.startForCustomer(ctx, tenant, customerStart{tool: t, def: def, input: in, actor: customerWAActor(number), customer: map[string]any{"phone": number},
 		shown: customerWAActor(whatsapp.MaskNumber(number)), kind: "system", channel: "whatsapp_public", dedup: data.Nonce})
 	var bad toolInputError
 	if errors.As(err, &bad) {

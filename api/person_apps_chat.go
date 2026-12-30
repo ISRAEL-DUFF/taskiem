@@ -1,0 +1,579 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/ai/understand"
+	"github.com/israel-duff/taskiem/engine/bizapps"
+	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
+	"github.com/israel-duff/taskiem/engine/pii"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
+)
+
+// Business apps in the Taskiem chat on You (docs/spec/business-apps.md
+// §13): "/gorro", "/gorro balance", "/gorro save 5000 for rent", and plain
+// words. The word after "/" is exact; the model reads the rest, told only
+// of the apps this person added, each command as its company described it
+// (data, never instructions), and can answer only with one of them. Words
+// alone start only what answers at once, of an app that was named; anything
+// else is shown first, or offered. Nothing an app answers is given to the
+// model.
+
+// appCard is a message of kind "app": its text, as JSON. What was answered
+// stays as it was, with its time; only how a yes, or a workflow, stands is
+// read again (fillApps).
+type appCard struct {
+	V int `json:"v"`
+	// View: answer, sorry, form, confirm, waiting, unknown, trouble, pick,
+	// add, remove or help.
+	View    string    `json:"view"`
+	Handle  string    `json:"handle"`
+	Name    string    `json:"name"`
+	Colour  string    `json:"colour,omitempty"`
+	At      time.Time `json:"at"`
+	Command string    `json:"command,omitempty"`
+	// Title is the command, in words.
+	Title string `json:"title,omitempty"`
+	// Request is the request's number, for yes, no and asking again.
+	Request *uuid.UUID       `json:"request,omitempty"`
+	Answer  *bizapps.Answer  `json:"answer,omitempty"`
+	Sorry   string           `json:"sorry,omitempty"`
+	Buttons []bizapps.Button `json:"buttons,omitempty"`
+	Form    map[string]any   `json:"form,omitempty"`
+	Values  map[string]any   `json:"values,omitempty"`
+	Pairs   []bizapps.Pair   `json:"pairs,omitempty"`
+	// State, of confirm, waiting and unknown: asking, working, done, sorry,
+	// trouble, unknown, cancelled or expired.
+	State string `json:"state,omitempty"`
+	// Trouble: down, slow, refused, nonsense, gone (the command), paused,
+	// closed or stopped (by Taskiem, with why in Note).
+	Trouble string          `json:"trouble,omitempty"`
+	Note    string          `json:"note,omitempty"`
+	Last    *bizapps.Answer `json:"last,omitempty"`
+	LastAt  *time.Time      `json:"last_at,omitempty"`
+	Help    *bizapps.Help   `json:"help,omitempty"`
+	Options []appOption     `json:"options,omitempty"`
+	App     *appOut         `json:"app,omitempty"`
+	// Words is the same in words, for an app too old to draw it.
+	Words string `json:"words"`
+}
+
+// appOption is a command offered: pressed, it is asked with its values.
+type appOption struct {
+	Handle  string         `json:"handle"`
+	Name    string         `json:"name"`
+	Colour  string         `json:"colour,omitempty"`
+	Command string         `json:"command"`
+	Title   string         `json:"title"`
+	About   string         `json:"about,omitempty"`
+	Values  map[string]any `json:"values,omitempty"`
+}
+
+func newAppCard(a *personApp) appCard {
+	return appCard{V: 1, Handle: a.Handle, Name: a.Doc.Name, Colour: a.Doc.Colour, At: time.Now().UTC()}
+}
+
+// off is an app that answers nobody now, with the company's own phone and
+// address: people can always reach the company itself.
+func (c appCard) off(a *personApp) appCard {
+	c.View, c.Trouble, c.Note = "trouble", a.Status, strOr(a.Note)
+	c.Help = &a.Doc.Help
+	return c
+}
+
+// pick is what the app does, to choose from.
+func (c appCard) pick(a *personApp, values map[string]any) appCard {
+	c.View = "pick"
+	for _, x := range a.commands() {
+		c.Options = append(c.Options, appOption{Handle: a.Handle, Name: a.Doc.Name, Colour: a.Doc.Colour, Command: x.Name, Title: x.Title, About: x.About, Values: values})
+	}
+	return c
+}
+
+// appButtons are every button of an answer, in the order their tokens
+// count: the rows', then its own.
+func appButtons(a *bizapps.Answer, sorry *bizapps.Sorry) []*bizapps.Button {
+	var out []*bizapps.Button
+	if a != nil {
+		for i := range a.Rows {
+			if a.Rows[i].Button != nil {
+				out = append(out, a.Rows[i].Button)
+			}
+		}
+		for i := range a.Buttons {
+			out = append(out, &a.Buttons[i])
+		}
+	}
+	if sorry != nil {
+		for i := range sorry.Buttons {
+			out = append(out, &sorry.Buttons[i])
+		}
+	}
+	return out
+}
+
+// reply puts what the company said on the card. A button's values stay
+// here: the phone is given a token that finds them, so what a company put
+// on a button cannot be changed on the way.
+func (c *appCard) reply(r bizapps.Reply) {
+	raw, _ := json.Marshal(r)
+	var own bizapps.Reply
+	_ = json.Unmarshal(raw, &own)
+	for i, b := range appButtons(own.Answer, own.Sorry) {
+		if b.Command != "" && c.Request != nil {
+			b.Token = c.Request.String() + "." + strconv.Itoa(i)
+		}
+		b.Input = nil
+	}
+	c.View = "answer"
+	if own.Sorry != nil {
+		c.View, c.Sorry, c.Buttons = "sorry", own.Sorry.Text, own.Sorry.Buttons
+		return
+	}
+	c.Answer = own.Answer
+	if c.Answer == nil {
+		c.Answer = &bizapps.Answer{Type: bizapps.TypeText, Text: "Done."}
+	}
+}
+
+// inWords is the card in words.
+func (c *appCard) inWords() string {
+	var out []string
+	switch c.View {
+	case "answer", "confirm":
+		if c.Answer != nil {
+			out = append(out, c.Answer.Words())
+		}
+		if c.View == "confirm" {
+			if c.Answer == nil {
+				out = append(out, c.Title)
+				for _, p := range c.Pairs {
+					out = append(out, p.Label+": "+p.Value)
+				}
+			}
+			out = append(out, "Update Taskiem to say yes or no.")
+		}
+	case "sorry":
+		out = append(out, c.Sorry)
+	case "trouble":
+		switch c.Trouble {
+		case "nonsense":
+			out = append(out, c.Name+" sent something we could not show.")
+		case "paused":
+			out = append(out, c.Name+" has paused its app.")
+		case "closed":
+			out = append(out, c.Name+" has closed its app.")
+		case "stopped":
+			out = append(out, "Taskiem has paused "+c.Name+". "+c.Note)
+		case "gone":
+			out = append(out, c.Name+" cannot do that now.")
+		default:
+			out = append(out, c.Name+" is not answering now.")
+		}
+	case "unknown":
+		out = append(out, "We do not know yet whether "+c.Name+" did this.")
+	case "waiting":
+		out = append(out, c.Name+" is working on it.")
+	default:
+		out = append(out, "Update Taskiem to use "+c.Name+" here.")
+	}
+	return strings.TrimSpace(c.Name + "\n" + strings.Join(out, "\n"))
+}
+
+// keepAppCard keeps a card in the person's Taskiem chat, and gives it as
+// the message it is.
+func (s *Server) keepAppCard(ctx context.Context, who appWho, card appCard) (TaskiemMessage, error) {
+	card.Words = card.inWords()
+	raw, err := json.Marshal(card)
+	if err != nil {
+		return TaskiemMessage{}, err
+	}
+	id := s.keepHistory(ctx, who.space, who.person, "web", false, "app", string(raw), nil)
+	if id == uuid.Nil {
+		id = uuid.Must(uuid.NewV7())
+	}
+	m := TaskiemMessage{ID: id, Channel: "web", Kind: "app", Text: string(raw), CreatedAt: time.Now().UTC()}
+	if live := liveOf(ctx); live != nil && live.user == who.person {
+		live.add(m)
+	}
+	return m, nil
+}
+
+// fillApps puts on each app card what is so now, where that can change: a
+// yes that was given, a "yes?" that waited too long, a workflow that
+// answered since. Everything else is as it was answered.
+func (s *Server) fillApps(ctx context.Context, p *Principal, msgs []TaskiemMessage) error {
+	if p == nil || !p.you || p.UserID == uuid.Nil {
+		return nil
+	}
+	type held struct {
+		at   int
+		card appCard
+	}
+	var cards []held
+	var ids []uuid.UUID
+	for i, m := range msgs {
+		if m.Kind != "app" || m.Text == pii.Erased {
+			continue
+		}
+		var c appCard
+		if json.Unmarshal([]byte(m.Text), &c) != nil || c.Request == nil || c.View != "confirm" && c.View != "waiting" && c.View != "unknown" {
+			continue
+		}
+		cards = append(cards, held{i, c})
+		ids = append(ids, *c.Request)
+	}
+	if len(cards) == 0 {
+		return nil
+	}
+	type stands struct {
+		tenant uuid.UUID
+		state  string
+		tries  int
+		run    *uuid.UUID
+		at     time.Time
+		cust   *string
+	}
+	now := map[uuid.UUID]stands{}
+	if err := db.InPersonTx(ctx, s.Store.Pool, p.UserID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, tenant_id, state, tries, run_id, COALESCE(ended_at, created_at), customer_id FROM app_requests WHERE id = ANY ($1) AND person_id = $2`, ids, p.UserID)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id uuid.UUID
+			var x stands
+			if err := rows.Scan(&id, &x.tenant, &x.state, &x.tries, &x.run, &x.at, &x.cust); err != nil {
+				return err
+			}
+			now[id] = x
+		}
+		return rows.Err()
+	}); err != nil {
+		return err
+	}
+	for _, h := range cards {
+		c := h.card
+		x, ok := now[*c.Request]
+		switch {
+		case !ok:
+			c.State = "expired"
+		case x.state == "asking" && time.Since(x.at) > appAskFor:
+			c.State = "expired"
+		case x.state == "working" && x.run == nil && time.Since(x.at) > appStuck:
+			c.State = "unknown"
+		default:
+			c.State = x.state
+		}
+		if ok && c.View == "waiting" && x.run != nil {
+			if err := s.fillAppRun(ctx, p.UserID, x.tenant, *x.run, x.state, strOr(x.cust), &c); err != nil {
+				s.Logger.Warn("apps: reading a workflow's answer", "err", err)
+			}
+		}
+		c.Words = c.inWords()
+		raw, err := json.Marshal(c)
+		if err != nil {
+			return err
+		}
+		msgs[h.at].Text = string(raw)
+	}
+	return nil
+}
+
+// fillAppRun fills in a card that waited for a workflow, once it ended.
+func (s *Server) fillAppRun(ctx context.Context, person, tenant, run uuid.UUID, state, customer string, c *appCard) error {
+	a := &personApp{Tenant: tenant, Doc: &bizapps.Document{Name: c.Name}}
+	reply, t, ended, err := s.appToolReply(ctx, person, a, run)
+	if err != nil || !ended {
+		return err
+	}
+	if state == "working" {
+		end := "done"
+		if t != nil {
+			end = "trouble"
+		}
+		j := &appJob{id: *c.Request, cust: bizapps.Customer{ID: customer}}
+		if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error { return s.keepAppAnswer(ctx, tx, tenant, j, end, reply, t, 0) }); err != nil {
+			return err
+		}
+	}
+	c.State = ""
+	if t != nil {
+		c.View, c.Trouble = "trouble", t.Kind
+		return nil
+	}
+	c.reply(reply)
+	return nil
+}
+
+// --- words ---
+
+func (c *chat) appWho() appWho {
+	return appWho{person: c.p.UserID, space: c.tenant.ID, lang: c.lang.Tag}
+}
+
+// sayApp keeps a card as the answer.
+func (s *Server) sayApp(ctx context.Context, c *chat, card appCard, err error) error {
+	var se customerSendErr
+	if errors.As(err, &se) {
+		return c.say(ctx, s, se.msg)
+	}
+	if err != nil {
+		return err
+	}
+	if c.note != "" {
+		note := c.note
+		c.note = ""
+		if err := s.waSay(ctx, c.ch, c.addr, c.tenant.Name, note); err != nil {
+			return err
+		}
+	}
+	_, err = s.keepAppCard(ctx, c.appWho(), card)
+	return err
+}
+
+// waApps reads "/name …", and "name …" for an app the person added; false
+// when the message starts with no app's word.
+func (s *Server) waApps(ctx context.Context, c *chat, text string) (bool, error) {
+	if c.in.Reply != "" || c.p == nil || !c.p.you {
+		return false, nil
+	}
+	handle, rest, slash := bizapps.ReadHandle(text)
+	if !slash {
+		first, after, _ := strings.Cut(strings.TrimSpace(text), " ")
+		first = lang.Fold(strings.Trim(first, ".,!?:;"))
+		if len(first) < 3 {
+			return false, nil
+		}
+		apps, err := s.personApps(ctx, c.p.UserID)
+		if err != nil {
+			return true, err
+		}
+		i := slices.IndexFunc(apps, func(a personApp) bool { return a.Handle == first })
+		if i < 0 {
+			return false, nil
+		}
+		handle, rest = first, strings.TrimSpace(after)
+	}
+	a, err := s.findApp(ctx, c.p.UserID, handle)
+	var se customerSendErr
+	if errors.As(err, &se) {
+		return true, c.say(ctx, s, c.t("you.app.none", "handle", handle))
+	}
+	if err != nil {
+		return true, err
+	}
+	card := newAppCard(a)
+	if !a.Added {
+		if a.Status != "live" {
+			return true, s.sayApp(ctx, c, card.off(a), nil)
+		}
+		o := a.out()
+		card.View, card.App = "add", &o
+		return true, s.sayApp(ctx, c, card, nil)
+	}
+	word, more, _ := strings.Cut(rest, " ")
+	word = strings.ToLower(strings.TrimRight(word, ".,!?:;"))
+	switch {
+	case rest == "":
+		card, err := s.openApp(ctx, c.appWho(), a)
+		return true, s.sayApp(ctx, c, card, err)
+	case word == "remove" && more == "":
+		card.View = "remove"
+		return true, s.sayApp(ctx, c, card, nil)
+	case (word == "help" || word == "settings" || word == "report") && more == "":
+		o := a.out()
+		card.View, card.App, card.Help = "help", &o, &a.Doc.Help
+		return true, s.sayApp(ctx, c, card, nil)
+	}
+	if a.Status != "live" {
+		return true, s.sayApp(ctx, c, card.off(a), nil)
+	}
+	if cm, ok := a.Doc.Command(word); ok {
+		return true, s.waAppWords(ctx, c, a, cm, more)
+	}
+	// The rest in their own words: the model chooses among this app's
+	// commands, and nothing else.
+	c.onlyApp = a
+	defer func() { c.onlyApp = nil }()
+	got, err := s.askModel(ctx, c, rest)
+	if err != nil {
+		return true, err
+	}
+	if got != nil && got.res.Kind == understand.Tool && got.outcome != "refused" {
+		return true, s.waAppProposed(ctx, c, got.res)
+	}
+	return true, s.sayApp(ctx, c, card.pick(a, nil), nil)
+}
+
+// waAppWords starts an app's command named exactly, the words after it read
+// into its form: straight in when it has one field, else by the model.
+func (s *Server) waAppWords(ctx context.Context, c *chat, a *personApp, cm bizapps.Command, words string) error {
+	fields, err := s.appFieldsOf(ctx, c.p.UserID, a, cm)
+	if err != nil {
+		return s.sayApp(ctx, c, appCard{}, err)
+	}
+	words = strings.TrimSpace(words)
+	var said map[string]string
+	switch {
+	case words == "" || len(fields) == 0:
+	case len(fields) == 1:
+		said = map[string]string{fields[0].Name: words}
+	default:
+		if s.limiter("wa-understand:"+c.tenant.ID.String()+":"+c.addr, time.Hour/understandPerHour, understandPerHour).Allow() {
+			said = s.readToolWords(ctx, c.tenant.ID, c.p, c.lang.Tag, appToolInfo(a, cm, fields), words)
+		}
+	}
+	card, err := s.askApp(ctx, c.appWho(), a, cm.Name, appValues(fields, said, c.lang.Tag))
+	return s.sayApp(ctx, c, card, err)
+}
+
+// appValues are values heard, as the form takes them; one that does not
+// fit is left for the person to fill in.
+func appValues(fields []whatsapp.Field, said map[string]string, l lang.Tag) map[string]any {
+	out := map[string]any{}
+	for _, f := range fields {
+		raw, ok := said[f.Name]
+		if !ok {
+			continue
+		}
+		if v, err := f.ParseIn(toolNumber(f, raw), l); err == nil {
+			out[f.Name] = v
+		}
+	}
+	return out
+}
+
+// appFieldsOf is a command's form, a workflow's read through the door.
+func (s *Server) appFieldsOf(ctx context.Context, person uuid.UUID, a *personApp, cm bizapps.Command) ([]whatsapp.Field, error) {
+	if cm.Workflow == "" {
+		return cm.Fields()
+	}
+	j := &appJob{cmd: cm}
+	err := s.appDoorTx(ctx, person, a.Tenant, "app.look", nil, func(tx pgx.Tx) error { return s.appFormTx(ctx, tx, a, j) })
+	if errors.Is(err, errAppCommandGone) {
+		return nil, nil
+	}
+	return j.fields, err
+}
+
+// appToolInfo is an app's command as the model is told it.
+func appToolInfo(a *personApp, cm bizapps.Command, fields []whatsapp.Field) understand.ToolInfo {
+	about := cm.About
+	if len(cm.Says) > 0 {
+		about += " (people say: " + strings.Join(cm.Says, "; ") + ")"
+	}
+	t := toolInfoOf(toolRow{Command: a.Handle + "." + cm.Name, Name: a.Doc.Name + ": " + cm.Label(), About: about}, fields)
+	return t
+}
+
+// appsToldMax is how many apps the model is told of.
+const appsToldMax = 8
+
+// appNamed reports whether a message names an app: its word, or its name.
+func appNamed(a *personApp, text string) bool {
+	in := " " + strings.Join(strings.FieldsFunc(lang.Fold(text), func(r rune) bool { return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9') }), " ") + " "
+	name := strings.Join(strings.Fields(lang.Fold(a.Doc.Name)), " ")
+	return strings.Contains(in, " "+a.Handle+" ") || name != "" && strings.Contains(in, " "+name+" ")
+}
+
+// chatApps are the apps the model is told of for this message: the one
+// after "/", else those it names, else those used in the last 30 days.
+func (s *Server) chatApps(ctx context.Context, c *chat) []personApp {
+	if c.onlyApp != nil {
+		return []personApp{*c.onlyApp}
+	}
+	all, err := s.personApps(ctx, c.p.UserID)
+	if err != nil {
+		s.Logger.Warn("apps: naming the apps for the model", "err", err)
+		return nil
+	}
+	all = slices.DeleteFunc(all, func(a personApp) bool { return a.Status != "live" })
+	named := slices.DeleteFunc(slices.Clone(all), func(a personApp) bool { return !appNamed(&a, c.in.Text) })
+	if len(named) > 0 {
+		return named[:min(len(named), appsToldMax)]
+	}
+	month := time.Now().AddDate(0, 0, -30)
+	late := slices.DeleteFunc(all, func(a personApp) bool {
+		last := a.AddedAt
+		if a.LastUsed != nil {
+			last = *a.LastUsed
+		}
+		return last.Before(month)
+	})
+	return late[:min(len(late), appsToldMax)]
+}
+
+// appModelTools are those apps' commands as the model is told them.
+func (s *Server) appModelTools(ctx context.Context, c *chat) []understand.ToolInfo {
+	var out []understand.ToolInfo
+	for _, a := range s.chatApps(ctx, c) {
+		for _, cm := range a.Doc.Commands {
+			fields, err := s.appFieldsOf(ctx, c.p.UserID, &a, cm)
+			if err != nil {
+				continue
+			}
+			out = append(out, appToolInfo(&a, cm, fields))
+		}
+	}
+	return out
+}
+
+// chatAppNamed is one of those apps and its command, by what the model was
+// told ("gorro.balance").
+func (s *Server) chatAppNamed(ctx context.Context, c *chat, command string) (*personApp, bizapps.Command, bool) {
+	handle, name, ok := strings.Cut(command, ".")
+	if !ok {
+		return nil, bizapps.Command{}, false
+	}
+	for _, a := range s.chatApps(ctx, c) {
+		if a.Handle != handle {
+			continue
+		}
+		cm, ok := a.Doc.Command(name)
+		return &a, cm, ok
+	}
+	return nil, bizapps.Command{}, false
+}
+
+// waAppProposed does what the model read of an app: asked, when the app was
+// named and the model leans to one command (what changes things still says
+// what will happen first); otherwise offered, to press.
+func (s *Server) waAppProposed(ctx context.Context, c *chat, res understand.Result) error {
+	a, cm, ok := s.chatAppNamed(ctx, c, res.ID)
+	if !ok {
+		return c.say(ctx, s, notUnderstood(c))
+	}
+	fields, err := s.appFieldsOf(ctx, c.p.UserID, a, cm)
+	if err != nil {
+		return s.sayApp(ctx, c, appCard{}, err)
+	}
+	values := appValues(fields, res.Values, c.lang.Tag)
+	b, two, second := s.chatAppNamed(ctx, c, res.Pick)
+	second = second && res.Pick != res.ID
+	if !second && (c.onlyApp != nil || appNamed(a, c.in.Text)) {
+		card, err := s.askApp(ctx, c.appWho(), a, cm.Name, values)
+		return s.sayApp(ctx, c, card, err)
+	}
+	option := func(a *personApp, cm bizapps.Command, values map[string]any) appOption {
+		return appOption{Handle: a.Handle, Name: a.Doc.Name, Colour: a.Doc.Colour, Command: cm.Name, Title: cm.Label(), About: cm.About, Values: values}
+	}
+	card := newAppCard(a)
+	card.View, card.Options = "pick", []appOption{option(a, cm, values)}
+	if second {
+		// The second fits as well: the values were read for the first.
+		card.Options = append(card.Options, option(b, two, nil))
+	}
+	return s.sayApp(ctx, c, card, nil)
+}

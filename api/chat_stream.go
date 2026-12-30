@@ -343,6 +343,9 @@ func (s *Server) chatStream(w http.ResponseWriter, r *http.Request) {
 						if err := s.fillSmartos(ctx, p, fresh); err != nil {
 							return err
 						}
+						if err := s.fillApps(ctx, p, fresh); err != nil {
+							return err
+						}
 						return sent("taskiem", write("id: %d\nevent: taskiem\ndata: %s\n\n", id, mustJSON(map[string]any{"messages": fresh})))
 					})
 				}

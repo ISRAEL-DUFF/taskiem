@@ -8044,7 +8044,9 @@ class TaskiemMessage {
   /// `main`; `can`, of pay, airtime, deliver and invoice; `words`, the same in
   /// words; `gone` once removed), new (make one, its `name` and `title` when
   /// said) or add (a saved thing by `id` and `name`, a Smarto once something is
-  /// added to it); `open` is the sheet the answer opens, new, edit or add.
+  /// added to it); `open` is the sheet the answer opens, new, edit or add; app
+  /// what a business's app answered on You, its text the AppCard JSON (`words`,
+  /// the same in words), its `state` as it stands when the chat is read.
   final String kind;
   /// On a diary line about an order's step, the order's reference, so one
   /// order's lines fold into one line that opens to show each step

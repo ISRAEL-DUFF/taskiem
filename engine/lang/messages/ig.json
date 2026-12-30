@@ -4814,6 +4814,10 @@
       "reviewed": false,
       "context": "Draft, not reviewed: Typed \"undo that\": where to undo. Stock, Money, Customers and Undo are page and button names"
     },
+    "you.app.none": {
+      "text": "Ọ nweghị app na Taskiem na-aza /{handle}. Lelee otú e si dee ya, ma ọ bụ jụọ ụlọ ọrụ ahụ okwu ya.",
+      "reviewed": false
+    },
     "wa.not_understood": {
       "text": "Ndo, aghọtaghị m nke ahụ.",
       "reviewed": false

@@ -199,9 +199,9 @@ GRANT SELECT (tenant_id, status, live_version, checked_at, checked_as, stopped_a
       UPDATE (checked_at, checked_by, checked_as, stopped_at, stopped_by, stopped_note) ON business_apps TO taskiem_dispatch;
 GRANT SELECT (tenant_id, version, document, links, state, why, tried, published_by, published_at) ON business_app_versions TO taskiem_dispatch;
 GRANT SELECT, INSERT, UPDATE, DELETE ON app_handles TO taskiem_dispatch;
-GRANT SELECT (person_id, tenant_id, sees, reminders, added_at, last_used_at) ON person_apps TO taskiem_dispatch;
-GRANT SELECT (home_at, home), UPDATE (home) ON app_customers TO taskiem_dispatch;
-GRANT SELECT (created_at, input, answer), UPDATE (input, answer) ON app_requests TO taskiem_dispatch;
+GRANT SELECT (person_id, tenant_id, sees, reminders, added_at, last_used_at), DELETE ON person_apps TO taskiem_dispatch;
+GRANT SELECT (person_id, home_at, home, removed_at), UPDATE (home, removed_at) ON app_customers TO taskiem_dispatch;
+GRANT SELECT (person_id, state, created_at, input, answer), UPDATE (person_id, state, input, answer) ON app_requests TO taskiem_dispatch;
 
 -- A business takes the word for its app: 'ok', 'taken', or 'soon' when it
 -- changed its word less than a year ago. Its old word, once live, is kept
@@ -352,6 +352,36 @@ END
 $$;
 -- +goose StatementEnd
 
+-- When the person in scope proved the phone number they have, for the
+-- companies they agreed may see it.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_person_phone_since(p_person uuid) RETURNS timestamptz
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT p.verified_at FROM user_phones p WHERE p.user_id = p_person AND p_person = taskiem_person_scope()
+$$;
+-- +goose StatementEnd
+
+-- A person who deletes their account: the apps they added go, no company is
+-- asked anything for them again, and what was kept of theirs goes now, not
+-- in 7 days. The company still sees that it was asked, by cus_ id, and that
+-- they left. How many apps they had.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_person_apps_forget(p_person uuid) RETURNS bigint
+LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE n bigint;
+BEGIN
+  IF p_person IS NULL OR p_person IS DISTINCT FROM taskiem_person_scope() THEN
+    RAISE EXCEPTION 'a person forgets their own apps only' USING ERRCODE = '42501';
+  END IF;
+  UPDATE app_requests r SET input = NULL, answer = NULL, person_id = NULL, state = CASE WHEN r.state = 'asking' THEN 'cancelled' ELSE r.state END WHERE r.person_id = p_person;
+  UPDATE app_customers c SET home = NULL, removed_at = COALESCE(c.removed_at, now()) WHERE c.person_id = p_person;
+  DELETE FROM person_apps p WHERE p.person_id = p_person;
+  GET DIAGNOSTICS n = ROW_COUNT;
+  RETURN n;
+END
+$$;
+-- +goose StatementEnd
+
 -- Taskiem's people: the apps that wait for them, or all.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_ops_apps(p_waiting boolean)
@@ -418,7 +448,7 @@ DO $$
 DECLARE f text;
 BEGIN
   FOREACH f IN ARRAY ARRAY['taskiem_app_handle_claim(uuid, text, text)', 'taskiem_app_handle_mark(uuid, boolean)', 'taskiem_app_find(text)',
-    'taskiem_person_app_list(uuid)', 'taskiem_app_enter(uuid, uuid, text, jsonb)', 'taskiem_ops_apps(boolean)',
+    'taskiem_person_app_list(uuid)', 'taskiem_app_enter(uuid, uuid, text, jsonb)', 'taskiem_person_phone_since(uuid)', 'taskiem_person_apps_forget(uuid)', 'taskiem_ops_apps(boolean)',
     'taskiem_app_moderate(uuid, text, text, text)', 'taskiem_app_sealed_purge()'] LOOP
     EXECUTE format('ALTER FUNCTION %s OWNER TO taskiem_dispatch', f);
     EXECUTE format('REVOKE EXECUTE ON FUNCTION %s FROM PUBLIC', f);
@@ -432,6 +462,8 @@ $$;
 DROP FUNCTION taskiem_app_sealed_purge();
 DROP FUNCTION taskiem_app_moderate(uuid, text, text, text);
 DROP FUNCTION taskiem_ops_apps(boolean);
+DROP FUNCTION taskiem_person_apps_forget(uuid);
+DROP FUNCTION taskiem_person_phone_since(uuid);
 DROP FUNCTION taskiem_app_enter(uuid, uuid, text, jsonb);
 DROP FUNCTION taskiem_person_app_list(uuid);
 DROP FUNCTION taskiem_app_find(text);
