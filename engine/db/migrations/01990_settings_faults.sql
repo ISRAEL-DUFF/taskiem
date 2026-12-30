@@ -96,7 +96,7 @@ CREATE POLICY tenant_isolation ON alert_emails TO taskiem_app
 GRANT SELECT, INSERT, DELETE ON alert_emails TO taskiem_app;
 CREATE POLICY dispatch ON alert_emails TO taskiem_dispatch USING (true) WITH CHECK (true);
 GRANT SELECT, UPDATE, DELETE ON alert_emails TO taskiem_dispatch;
-GRANT SELECT ON alerts TO taskiem_dispatch;
+GRANT SELECT (id, title, body, link) ON alerts TO taskiem_dispatch;
 CREATE POLICY dispatch_read ON alerts FOR SELECT TO taskiem_dispatch USING (true);
 
 -- +goose StatementBegin
@@ -157,7 +157,7 @@ DROP FUNCTION taskiem_auth_email_confirmed(uuid);
 DROP FUNCTION taskiem_auth_person_phones(uuid);
 DROP FUNCTION taskiem_alert_emails_claim(int);
 DROP POLICY dispatch_read ON alerts;
-REVOKE SELECT ON alerts FROM taskiem_dispatch;
+REVOKE SELECT (id, title, body, link) ON alerts FROM taskiem_dispatch;
 DROP TABLE alert_emails;
 DROP FUNCTION taskiem_auth_device_known(uuid, bytea);
 DROP FUNCTION taskiem_wa_follow_phone(uuid, text, text);

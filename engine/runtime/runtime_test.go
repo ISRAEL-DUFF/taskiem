@@ -367,7 +367,8 @@ func TestRunWaitingStatus(t *testing.T) {
 		t.Fatalf("at the end: %s %s", st, types(events(t, e, ref)))
 	}
 
-	// A waiting run still counts against the tenant's running-runs limit.
+	// A waiting run holds no place in the tenant's running-runs limit: an
+	// order not yet delivered would keep the next one from starting.
 	slow := e.Publish(t, wfDoc(`{"id":"w","type":"wait","config":{"duration":"1h"}}`, ""))
 	w := e.Start(t, slow, map[string]any{})
 	if st := e.Status(t, w); st != "waiting" {
@@ -377,8 +378,8 @@ func TestRunWaitingStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.Usage.RunningRuns != 1 {
-		t.Errorf("running runs counted: %d, want 1", l.Usage.RunningRuns)
+	if l.Usage.RunningRuns != 0 {
+		t.Errorf("running runs counted: %d, want 0", l.Usage.RunningRuns)
 	}
 }
 

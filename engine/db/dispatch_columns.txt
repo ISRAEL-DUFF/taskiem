@@ -2159,3 +2159,13 @@ link_refunds.amount_kobo
 link_refunds.status
 storefront_orders.fulfilment
 storefront_orders.ready_told_at
+alerts.id
+alerts.title
+alerts.body
+alerts.link
+alert_emails.alert_id
+alert_emails.user_id
+alert_emails.tenant_id
+alert_emails.attempts
+alert_emails.claimed_until
+alert_emails.created_at
