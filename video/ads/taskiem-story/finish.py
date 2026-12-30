@@ -24,7 +24,7 @@ for sid in SCENES:
 lost = [f for f in files if not f.exists()]
 if lost:
     sys.exit(f"{len(lost)} pictures missing, from {lost[0]}")
-FADE = f"fade=out:st={T['dur'] - .8:.3f}:d=.75:color=0x040d0a," if "TIMELINE" in os.environ else ""    # the end cut short has no fade of its own
+FADE = f"fade=out:st={T['dur'] - .8:.3f}:d=0.75:color=0x040d0a," if "TIMELINE" in os.environ else ""    # the end cut short has no fade of its own
 lst = Path(OUT).with_suffix(".txt")
 lst.write_text("".join(f"file '{f}'\nduration {1 / T['fps']:.8f}\n" for f in files))
 subprocess.run(["ffmpeg", "-v", "error", "-y", "-r", str(T["fps"]), "-f", "concat", "-safe", "0", "-i", str(lst), "-i", WAV, "-map", "0:v", "-map", "1:a",
