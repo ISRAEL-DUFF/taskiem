@@ -52,7 +52,7 @@ function touch() {
   g.add(mesh(slab(0.98, 2.0, 0.15, 0.24, 0.035), body), box(0.9, 0.5, 0.36, 0.1, body, 0, 0.72, -0.2), box(0.7, 0.035, 0.1, 0.015, dark, 0, 0.985, -0.12));
   const glass = mesh(face(0.88, 1.5, 0.07), dark, 0, 0.14, 0.121); g.add(glass);
   g.screen = new Card(0.8, 1.36, (c, w, h, u) => {
-    D.round(c, 0, 0, w, h, 26, "#0c1512"); D.text(c, "Counter 1", 34, 62, 32, "#8fa79b"); D.text(c, "14:10", w - 34, 62, 32, "#8fa79b", { a: "right" });
+    D.round(c, 0, 0, w, h, 26, "#0c1512"); D.text(c, "Counter 1", 34, 62, 32, "#8fa79b"); D.text(c, u < 0.5 ? "18:58" : "14:10", w - 34, 62, 32, "#8fa79b", { a: "right" });
     if (u < 0.5) { D.text(c, "Sales today", w / 2, 250, 36, "#a9bfb4", { a: "center" }); D.text(c, "₦186,500", w / 2, 342, 82, "#fff", { a: "center", f: "geo", w: 500 }); D.text(c, "14 sales", w / 2, 404, 34, "#a9bfb4", { a: "center" }); D.round(c, 34, h - 150, w - 68, 96, 24, "#1d2b26"); D.text(c, "New sale", w / 2, h - 90, 36, "#dfe9e4", { a: "center", w: 500 }); }
     else { c.fillStyle = "#1f8f5a"; c.beginPath(); c.arc(w / 2, 216, 66, 0, 7); c.fill(); c.strokeStyle = "#fff"; c.lineWidth = 12; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(w / 2 - 28, 218); c.lineTo(w / 2 - 8, 240); c.lineTo(w / 2 + 30, 194); c.stroke(); D.text(c, "Approved", w / 2, 348, 44, "#8fe0b4", { a: "center", w: 600 }); D.text(c, "₦10,000", w / 2, 436, 84, "#fff", { a: "center", f: "geo", w: 500 }); D.text(c, "Card · 14:10", w / 2, 500, 32, "#a9bfb4", { a: "center" }); }
   }, { r: 0.05, px: 520 }); g.screen.position.set(0, 0.14, 0.126); g.add(g.screen);
@@ -271,7 +271,7 @@ scene.what = async (s, t) => {
   k.g.position.set(fit(-0.83, 0), Y, fit(-0.3, 0.3)); k.g.scale.setScalar(fit(4.2, 2.6)); k.g.material.opacity = 0.5 * Math.sin(Math.PI * span(t, m, 1.3)) + 0.14 * Math.max(c0, c1);
   bg({ pine: 1 }); R.render(k.w, cam); 
   words("w0", 130, 230, ["Then, the", "harder question."], t, v.then[0], v.for[0] - 0.3, fit(96, 96), { y: 212 }); words("w1", 130, 230, ["What was each", "payment <b>for?</b>"], t, v.for[0], v.own[0] - 0.45, fit(96, 96), { y: 212 }); words("w2", 130, 200, ["Its own", "account number."], t, v.own[0] + 1.3, v.matched[0] - 0.25, fit(92, 92), { y: 212 }); words("w3", 130, 200, ["<b>Matched.</b>"], t, v.matched[0], v.unsure[0] - 0.5, fit(120, 120), { y: 212 });
-  words("w4", 130, 200, ["Not sure?", "<b>It asks.</b>"], t, [v.unsure[0], v.asks[0]], v.is[0] - 0.35, fit(100, 100), { y: 212 }); words("w5", 130, 200, ["“Is it for this?”"], t, v.is[0], v.yes[0] - 0.25, fit(92, 92), { y: 212 }); words("w6", 130, 200, ["“Yes.”"], t, v.yes[0], v.paid[0] - 0.12, fit(120, 120), { y: 212 }); words("w7", 130, 200, ["And the invoice", "<b>is paid.</b>"], t, v.paid[0] + 0.1, 1e9, fit(96, 96), { y: 212 });
+  words("w4", 130, 200, ["Not sure", "about this one?"], t, v.unsure[0], v.asks[0] - 0.3, fit(96, 96), { y: 212 }); words("w4b", 130, 200, ["<b>It asks.</b>"], t, v.asks[0], v.is[0] - 0.3, fit(120, 120), { y: 212 }); words("w5", 130, 200, ["“Is it for this?”"], t, v.is[0], v.yes[0] - 0.25, fit(92, 92), { y: 212 }); words("w6", 130, 200, ["“Yes.”"], t, v.yes[0], v.paid[0] - 0.12, fit(120, 120), { y: 212 }); words("w7", 130, 200, ["And the invoice", "<b>is paid.</b>"], t, v.paid[0] + 0.1, 1e9, fit(96, 96), { y: 212 });
   if (t > v.unsure[0] - 0.1 && t < m1 + 0.2) { const [x, y] = at((x0 + x1) / 2, Y, 0.3), e = el("q", "h", "?", x, y - 62, up(t, v.unsure[0] + 0.7, 0.6) * (1 - glide(t, m1 - 0.35, 0.5)), "translateX(-50%)"); e.style.cssText += "width:112px;height:112px;line-height:112px;text-align:center;border-radius:50%;background:#0f4a39;color:#c8f169;font-size:72px;box-shadow:0 14px 40px #0007"; }
 };
 
@@ -357,7 +357,7 @@ window.seek = async (id, t) => {
 window.cover = async () => {
   const v = SC.one.v, k = shop(); await window.seek("one", v.c3[1] + 0.9); for (const k in pool) pool[k].style.display = "none"; dip.style.opacity = 0;
   await k.P.show("day", 0); const c = fit([V3(-1.7, 5.4, 17.4), V3(-1.7, 3.1, 0)], [V3(0, 17.9, 19.5), V3(0, 6.7, 0)]); show(k.online, TALL); show(k.beams[2], TALL); show(k.beads[2], false); show(k.beads[6], false); look(...c[0], ...c[1]); R.render(k.w, cam); small.clearRect(0, 0, W, H); small.drawImage(R.domElement, 0, 0, W, H);
-  TALL ? top(1) : under(0.7); head("cv", fit(112, 88), fit(230, 300), fit(132, 132), fit(["Did the", "money", "<b>enter?</b>"], ["Did the money", "<b>enter?</b>"]), 9, 0);
+  TALL ? top(1) : under(1); head("cv", fit(112, 88), fit(230, 300), fit(132, 132), fit(["Did the", "money", "<b>enter?</b>"], ["Did the money", "<b>enter?</b>"]), 9, 0);
   const e = el("brand", "", window.WORDMARK, fit(118, 94), fit(912, 200), 1); e.firstElementChild.style.cssText = "height:64px;width:auto;display:block";
 };
 Object.assign(document.getElementById("gl"), { width: W, height: H });
