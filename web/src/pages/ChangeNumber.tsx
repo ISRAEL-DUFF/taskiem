@@ -153,8 +153,9 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
               if (done || sending.current) return;
               sending.current = true;
               void act.run(async () => {
+                let whatsapp: string | undefined;
                 try {
-                  await post("/v1/me/phone/verify", { code, ...(needsOld ? { old_code: oldCode } : {}) });
+                  ({ whatsapp } = await post<{ whatsapp?: string }>("/v1/me/phone/verify", { code, ...(needsOld ? { old_code: oldCode } : {}) }));
                 } catch (err) {
                   sending.current = false;
                   // Run out: a new code, from the number.
@@ -167,7 +168,10 @@ export function ChangeNumber({ onClose }: { onClose: () => void }) {
                 }
                 setDone(true);
                 await refresh();
-                toast(`Your number is now ${showPhone(phone)}`);
+                toast(
+                  `Your number is now ${showPhone(phone)}` +
+                    (whatsapp === "moved" ? ". Taskiem on WhatsApp moved to it too" : whatsapp === "unlinked" ? ". The old number's WhatsApp is unlinked: link the new one in Settings" : ""),
+                );
                 onClose();
               }, false);
             }}

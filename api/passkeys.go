@@ -49,6 +49,9 @@ var enrolOnly = map[string]bool{
 	"GET /v1/me": true, "GET /v1/me/passkeys": true, "POST /v1/me/passkeys/options": true, "POST /v1/me/passkeys": true, "POST /v1/me/step-up/options": true, "POST /v1/auth/logout": true,
 	// An unconfirmed email holds enrolment back (proveFactor).
 	"POST /v1/me/email/verify": true, "POST /v1/me/email/verify/resend": true,
+	// This business asks for a passkey; the person's others, and their own
+	// side, do not close with it (switchBusiness holds each to its rules).
+	"GET /v1/me/businesses": true, "POST /v1/me/switch": true,
 }
 
 const challengeTTL = 5 * time.Minute

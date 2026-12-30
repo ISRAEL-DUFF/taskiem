@@ -376,7 +376,28 @@ func signupNumber(sc *signupChat) string {
 	return ""
 }
 
+// numberKnown reports whether a stranger's number is already the phone of an
+// account (user_phones: made on the web or in the app) or its chat. They
+// link this chat to that account, from it: a second account on the number
+// would never be found by signing in with it. The number alone does not
+// link them, as it does not sign them in to a business on a new device.
+func (s *Server) numberKnown(ctx context.Context, sc *signupChat, number string) (bool, error) {
+	if number == "" || sc.user != uuid.Nil || sc.ch.Name() == "app" {
+		return false, nil
+	}
+	var known bool
+	err := s.Store.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM taskiem_auth_phone_user($1))`, number).Scan(&known)
+	return known, err
+}
+
 func (s *Server) signupBegin(ctx context.Context, sc *signupChat) error {
+	if known, err := s.numberKnown(ctx, sc, signupNumber(sc)); err != nil || known {
+		if err != nil {
+			return err
+		}
+		signupCount(sc.ch.Name(), "exists")
+		return s.suSay(ctx, sc, sc.t("signup.number_taken", "where", s.accountWhere()))
+	}
 	if msg, err := s.signupOpen(ctx, sc, signupNumber(sc)); err != nil || msg != "" {
 		if err != nil {
 			return err
@@ -660,6 +681,16 @@ func (e errSignupBind) Error() string { return "chat sign-up: binding: " + e.out
 // signupMake makes the business (and the person, and their binding) once
 // every answer is in.
 func (s *Server) signupMake(ctx context.Context, sc *signupChat, st *signupState, number string) error {
+	if known, err := s.numberKnown(ctx, sc, number); err != nil || known {
+		if err != nil {
+			return err
+		}
+		if err := s.signupDrop(ctx, sc.addr); err != nil {
+			return err
+		}
+		signupCount(sc.ch.Name(), "exists")
+		return s.suSay(ctx, sc, sc.t("signup.number_taken", "where", s.accountWhere()))
+	}
 	if msg, err := s.signupOpen(ctx, sc, number); err != nil || msg != "" {
 		if err != nil {
 			return err

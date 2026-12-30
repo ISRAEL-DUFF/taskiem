@@ -548,6 +548,10 @@ func TestLifecycle(t *testing.T) {
 	if le, ok := runtime.IsLimit(err); !ok || le.Code != "billing_degraded" {
 		t.Fatalf("degraded start: %v", err)
 	}
+	// Their own wallet to their own bank still goes out (receive_money.go).
+	if _, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod", OwnMoney: true}); err != nil {
+		t.Fatalf("their own money while unpaid: %v", err)
+	}
 	// Running work continues: the approval is decided and the run ends.
 	if err := w.e.Store.DecideApproval(ctx, waiting, "ok", "approved", "officer-1", "web"); err != nil {
 		t.Fatalf("approval while degraded: %v", err)
@@ -940,6 +944,14 @@ func TestPlanChanges(t *testing.T) {
 				return err
 			}
 		}
+		// A company sign-in turned off, and provisioning set up once with no
+		// token left, stay as rows and hold nobody to the bigger plan.
+		if _, err := tx.Exec(ctx, `INSERT INTO sso_connections (id, tenant_id, protocol, name, config, created_by, disabled_at) VALUES ($1, $2, 'oidc', 'Old', '{}', 'u', now())`, uuid.Must(uuid.NewV7()), tenant); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO scim_config (tenant_id, updated_by) VALUES ($1, 'u')`, tenant); err != nil {
+			return err
+		}
 		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'clerk', '{run.read}', 'u')`, tenant)
 		return err
 	})
@@ -960,6 +972,9 @@ func TestPlanChanges(t *testing.T) {
 	}
 	if _, ok := got["feature:sso"]; ok {
 		t.Fatalf("no SSO in use: %+v", de.Blockers)
+	}
+	if _, ok := got["feature:scim"]; ok {
+		t.Fatalf("no SCIM in use: %+v", de.Blockers)
 	}
 	if b := got["feature:custom_roles"]; b.Used != 1 {
 		t.Fatalf("custom roles blocker: %+v", de.Blockers)

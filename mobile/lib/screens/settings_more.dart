@@ -535,6 +535,8 @@ class _WhatsAppPageState extends _Section<WhatsAppPage> {
       title: 'Unlink this number?',
       body: placeholder
           ? 'Your account was made in a chat: its sign-in name comes from this number and is released with it. Add your email first, so you can still sign in.'
+          : _b?.pin.set == true
+          ? 'Your PIN goes with it: you set a new one before you next pay with a PIN.'
           : null,
       ok: 'Unlink',
       danger: true,

@@ -18,6 +18,7 @@ import { savedTheme, setTheme, type Theme } from "../theme";
 import { pinProblem } from "../lib/pin";
 import { sentToWords, testModeVia } from "../lib/phone";
 import { TestCode } from "./WayIn";
+import { SignInAgain } from "./SignInAgain";
 import { SignInWayCallout } from "./SignInWay";
 
 interface Passkey {
@@ -75,6 +76,8 @@ export function ConfirmEmailFirst({ error }: { error: unknown }) {
   const [sent, setSent] = useState("");
   const act = useAction();
   const reauth = error instanceof ApiError ? error.body.reauth : undefined;
+  if (Array.isArray(reauth) && reauth.includes("sign_in"))
+    return <SignInAgain error={error} />;
   if (!Array.isArray(reauth) || !reauth.includes("verify_email")) return null;
   return (
     <div className="notice" role="status" data-testid="confirm-email-first">
@@ -709,7 +712,7 @@ export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
                   me?.user?.email ?? "",
                 )
                   ? "Unlink this number? Your account was made in a chat: its sign-in name comes from this number and is released with it. Add your email first, so you can still sign in."
-                  : "Unlink this number?",
+                  : `Unlink this number?${b.data?.pin?.set ? " Your PIN goes with it: you set a new one before you next pay with a PIN." : ""}`,
               ) &&
               void act.run(
                 async () => (await del("/v1/me/whatsapp"), b.reload()),
@@ -828,7 +831,44 @@ export function AddEmail() {
   const { me } = useAuth();
   const [email, setEmail] = useState("");
   const act = useAction();
-  if (!me?.user?.email_placeholder) return null;
+  const wrong = !!me?.user && !me.user.email_placeholder && !me.user.email_verified;
+  if (!me?.user?.email_placeholder && !wrong) return null;
+  if (wrong)
+    return (
+      <section className="card" data-testid="correct-email">
+        <h2 style={{ marginTop: 0 }}>Your email is not confirmed</h2>
+        <p className="hint">
+          We sent a link to <strong>{me?.user?.email}</strong>. Not yours, or
+          spelt wrong? Give the right one: it takes its place once you open
+          its link.
+        </p>
+        <ErrorBox error={act.error} />
+        <form
+          className="row"
+          style={{ alignItems: "flex-end" }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act.run(
+              async () => (await post("/v1/me/email", { email }), setEmail("")),
+              "A link is on its way: open it to confirm",
+            );
+          }}
+        >
+          <Field label="The right email">
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              autoComplete="email"
+            />
+          </Field>
+          <button type="submit" disabled={act.busy}>
+            Send the link
+          </button>
+        </form>
+      </section>
+    );
   return (
     <section className="card" data-testid="add-email">
       <h2 style={{ marginTop: 0 }}>Add your email</h2>

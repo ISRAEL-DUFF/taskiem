@@ -416,7 +416,13 @@ func TestPasswordResetUnderSSOEnforcement(t *testing.T) {
 	}
 	ada.must(403, "POST", "/v1/me/password", map[string]any{"new_password": newPassword})
 	if sent := w.forgot(t, mail, "ada@bank.test"); len(sent) != 0 {
-		t.Errorf("an SSO-only member got a reset link")
+		t.Errorf("mail about an account to an address nobody confirmed: %v", sent)
+	}
+	if _, err := w.env.DB.Admin.Exec(context.Background(), `UPDATE users SET email_verified_at = now() WHERE email = 'ada@bank.test'`); err != nil {
+		t.Fatal(err)
+	}
+	if sent := w.forgot(t, mail, "ada@bank.test"); len(sent) != 1 || strings.Contains(sent[0], "reset-password") || !strings.Contains(sent[0], "does not sign in with a password") {
+		t.Errorf("an SSO-only member got a reset link, or no word of how they sign in: %v", sent)
 	}
 	// The owner's break-glass password can still be recovered.
 	tok := w.tokenFor(t, mail, "owner@bank.test")

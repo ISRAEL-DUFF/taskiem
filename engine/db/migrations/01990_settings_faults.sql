@@ -126,7 +126,35 @@ ALTER FUNCTION taskiem_alert_emails_claim(int) OWNER TO taskiem_dispatch;
 REVOKE ALL ON FUNCTION taskiem_alert_emails_claim(int) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION taskiem_alert_emails_claim(int) TO taskiem_app;
 
+-- A person's signed-in phones wherever they are: in any business, or on
+-- their own side (You), which no business's scope reads (devices.go).
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_auth_person_phones(p_user uuid)
+RETURNS TABLE (device_id uuid, name text, platform text, signed_in_at timestamptz, last_used_at timestamptz, live boolean, token_hash bytea)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT s.device_id, COALESCE(s.device_name, ''), COALESCE(s.device_platform, ''), s.created_at, COALESCE(s.last_used_at, s.created_at),
+         s.revoked_at IS NULL AND s.expires_at > now(), s.token_hash
+    FROM sessions s WHERE s.user_id = p_user AND s.device_id IS NOT NULL
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION taskiem_auth_person_phones(uuid) OWNER TO taskiem_dispatch;
+REVOKE ALL ON FUNCTION taskiem_auth_person_phones(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_auth_person_phones(uuid) TO taskiem_app;
+
+-- Whether a person's email is confirmed, for a mail about their sign-in.
+-- +goose StatementBegin
+CREATE FUNCTION taskiem_auth_email_confirmed(p_user uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (SELECT 1 FROM users u WHERE u.id = p_user AND u.email_verified_at IS NOT NULL)
+$$;
+-- +goose StatementEnd
+ALTER FUNCTION taskiem_auth_email_confirmed(uuid) OWNER TO taskiem_dispatch;
+REVOKE ALL ON FUNCTION taskiem_auth_email_confirmed(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION taskiem_auth_email_confirmed(uuid) TO taskiem_app;
+
 -- +goose Down
+DROP FUNCTION taskiem_auth_email_confirmed(uuid);
+DROP FUNCTION taskiem_auth_person_phones(uuid);
 DROP FUNCTION taskiem_alert_emails_claim(int);
 DROP POLICY dispatch_read ON alerts;
 REVOKE SELECT ON alerts FROM taskiem_dispatch;

@@ -138,7 +138,11 @@ class _SignInWayScreenState extends State<SignInWayScreen> with WidgetsBindingOb
     } on PasskeyCancelled {
       // Closed the phone's passkey sheet.
     } on ApiError catch (e) {
-      _error = e.message;
+      // Signed in a while ago, with nothing else to prove it is them.
+      final again = e.body['reauth'];
+      _error = again is List && again.contains('sign_in')
+          ? 'It has been more than 10 minutes since you signed in. Sign out${widget.step ? ' below' : ''}, sign in again, then add it.'
+          : e.message;
     } on Offline {
       _error = 'You’re offline. Try again when you’re back online.';
     } on Object {

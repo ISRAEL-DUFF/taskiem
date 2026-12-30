@@ -5,6 +5,7 @@ import { del, get, post, put, type GitConnection, type GitSync } from "../api";
 import { useAdvanced, useAuth } from "../auth";
 import { EnvSelect, useEnvironments } from "../environments";
 import { ErrorBox, Field, JsonInput, PageHeader, fmtTime, useAction, useLoad, PasswordInput } from "../ui";
+import { ErasePerson } from "./ErasePerson";
 import { WhatsAppNumber } from "./WhatsAppNumber";
 import { PeopleYouMessage } from "./PeopleYouMessage";
 import { USSDChannels } from "./USSDChannels";
@@ -220,6 +221,7 @@ export function Settings() {
       {can("secret.manage") && <WhatsAppNumber />}
       {can("secret.manage") && <USSDChannels />}
       <Governance />
+      {can("pii.erase") && <ErasePerson />}
       <PlanLimits />
     </>
   );

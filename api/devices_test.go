@@ -107,6 +107,12 @@ func TestDeviceSessions(t *testing.T) {
 		t.Fatalf("from the web: %v", got)
 	}
 
+	// Open on the person's own side (You), it is still one of their phones.
+	other.token = other.must(200, "POST", "/v1/me/switch", map[string]any{"personal": true})["token"].(string)
+	if got := again.must(200, "GET", "/v1/me/devices", nil)["devices"].([]any); len(got) != 2 {
+		t.Fatalf("one of them on You: %v", got)
+	}
+
 	// Signed out from anywhere: the iPhone, from the Tecno.
 	again.must(404, "DELETE", "/v1/me/devices/"+iphone["id"].(string), nil) // its own id names nothing
 	again.must(204, "DELETE", "/v1/me/devices/"+listedIPhone, nil)

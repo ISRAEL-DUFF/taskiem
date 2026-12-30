@@ -53,7 +53,7 @@ import { CustomerChatSettings } from "./pages/CustomerChatSettings";
 import { DiscoverSettings } from "./pages/DiscoverSettings";
 import { signedInTo } from "./pages/WayIn";
 import { StartSomething } from "./pages/StartSomething";
-import { Switcher } from "./pages/Switch";
+import { SwitchList, SwitchStep, Switcher, useSwitch } from "./pages/Switch";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "./icons";
 import {
@@ -266,6 +266,7 @@ function EnrolPasskey() {
   const { me, logout, loginWithPasskey } = useAuth();
   const [added, setAdded] = useState(false);
   const act = useAction();
+  const sw = useSwitch();
   return (
     <div className="login card" style={{ maxWidth: 640 }}>
       <h1>Add a passkey</h1>
@@ -291,6 +292,15 @@ function EnrolPasskey() {
         </>
       ) : (
         <Passkeys onAdded={() => setAdded(true)} />
+      )}
+      {me && (
+        <section aria-labelledby="enrol-others" data-testid="enrol-others">
+          <h2 id="enrol-others">Or open something else</h2>
+          <p className="hint">Only this business asks for it. The rest of your Taskiem is still open to you.</p>
+          <SwitchList me={me} onPick={sw.go} busy={sw.busy} />
+          <ErrorBox error={sw.error} />
+          {sw.asked && <SwitchStep asked={sw.asked} onClose={sw.close} />}
+        </section>
       )}
       <p>
         <button onClick={() => void logout()}>Sign out</button>

@@ -357,6 +357,20 @@ func TestAccessChatPasswordFollowsChatSignin(t *testing.T) {
 	in := own.must(200, "POST", "/v1/me/switch", map[string]any{"tenant_id": tenants[0]})
 	web := &client{t: t, base: w.base, token: in["token"].(string)}
 	w.srv.WaitBackground()
+	// Their phone is another number now: the WhatsApp still linked to the
+	// old one, which may be somebody else's, opens no door.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO user_phones (user_id, number) SELECT user_id, '+2348031230773' FROM whatsapp_bindings WHERE number = $1
+		ON CONFLICT (user_id) DO UPDATE SET number = EXCLUDED.number`, bisi); err != nil {
+		t.Fatal(err)
+	}
+	for _, word := range []string{"sign in", "password"} {
+		if r := w.say(t, bisi, word); signinLinkRe.MatchString(r) || passwordLinkRe.MatchString(r) || !strings.Contains(r, "/login") {
+			t.Fatalf("%s from a number that is not theirs any more: %q", word, r)
+		}
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE user_phones SET number = $1 WHERE number = '+2348031230773'`, bisi); err != nil {
+		t.Fatal(err)
+	}
 	web.must(200, "PUT", "/v1/me/chat-signin", map[string]any{"on": false})
 
 	if r := w.say(t, bisi, "sign in"); signinLinkRe.MatchString(r) || !strings.Contains(r, "is off for you") || strings.Contains(r, "*password*") {

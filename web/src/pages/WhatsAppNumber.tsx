@@ -59,6 +59,12 @@ export function WhatsAppNumber() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (
+              !confirm(
+                "Connect this number? From now on Taskiem's messages to your team and your customers go from it, not from the shared number. Until Meta has accepted the message templates, and for anyone who has not written to this number in the last day, those messages wait and are not delivered. You can disconnect it at any time.",
+              )
+            )
+              return;
             void act.run(async () => {
               const out = await put<NumberView>("/v1/whatsapp/number", form);
               setNotice(out.flows_key_error ?? "");

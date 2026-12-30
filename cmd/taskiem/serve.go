@@ -1966,7 +1966,8 @@ func (e *engine) reachTargets(ctx context.Context) error {
 		bot = e.tg.Config.BotUsername
 	}
 	if e.wa != nil {
-		if number = e.wa.Config.DisplayNumber; number == "" {
+		// Written "+234 800 …" by people; a link takes it without spaces.
+		if number = strings.ReplaceAll(e.wa.Config.DisplayNumber, " ", ""); number == "" {
 			e.log.Warn("WhatsApp update links are off: set TASKIEM_WHATSAPP_DISPLAY_NUMBER to the platform number (+234…)")
 		}
 	}

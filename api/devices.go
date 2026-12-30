@@ -128,7 +128,8 @@ type phone struct {
 }
 
 // listDevices is GET /v1/me/devices: the person's signed-in phones, in
-// every business they belong to, the most recently used first.
+// every business they belong to and on their own side, the most recently
+// used first.
 func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
 	p := principalFrom(r.Context())
 	if p.UserID == uuid.Nil {
@@ -139,15 +140,13 @@ func (s *Server) listDevices(w http.ResponseWriter, r *http.Request) {
 	this := uuid.Nil
 	if tok := sessionToken(r); tok != "" {
 		_ = s.inPersonsTenants(ctx, p.UserID, func(tx pgx.Tx) error {
-			return tx.QueryRow(ctx, `SELECT device_id FROM sessions WHERE token_hash = $1 AND device_id IS NOT NULL`, hashToken(tok)).Scan(&this)
+			return tx.QueryRow(ctx, `SELECT device_id FROM taskiem_auth_person_phones($2) WHERE token_hash = $1`, hashToken(tok), p.UserID).Scan(&this)
 		})
 	}
 	out := []phone{}
 	err := s.inPersonsTenants(ctx, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT ON (device_id) device_id, device_name, device_platform, created_at, coalesce(last_used_at, created_at)
-			  FROM sessions
-			 WHERE user_id = $1 AND device_id IS NOT NULL AND revoked_at IS NULL AND expires_at > now()
-			 ORDER BY device_id, coalesce(last_used_at, created_at) DESC`, p.UserID)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT ON (device_id) device_id, name, platform, signed_in_at, last_used_at
+			  FROM taskiem_auth_person_phones($1) WHERE live ORDER BY device_id, last_used_at DESC`, p.UserID)
 		if err != nil {
 			return err
 		}
@@ -191,7 +190,7 @@ func (s *Server) removeDevice(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	id := uuid.Nil
 	if err := s.inPersonsTenants(ctx, p.UserID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT DISTINCT device_id FROM sessions WHERE user_id = $1 AND device_id IS NOT NULL`, p.UserID)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT device_id FROM taskiem_auth_person_phones($1)`, p.UserID)
 		if err != nil {
 			return err
 		}

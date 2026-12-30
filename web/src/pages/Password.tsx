@@ -4,6 +4,7 @@ import { post } from "../api";
 import { useAuth } from "../auth";
 import { proof } from "../passkeys";
 import { ErrorBox, Field, useAction, PasswordInput } from "../ui";
+import { SignInAgain } from "./SignInAgain";
 
 const minLength = 12;
 
@@ -146,6 +147,7 @@ export function ChangePassword() {
       </p>
       {done && <p role="status">Password saved. Your other sessions are signed out.</p>}
       <ErrorBox error={act.error} />
+      <SignInAgain error={act.error} />
       <form
         onSubmit={(e) => {
           e.preventDefault();

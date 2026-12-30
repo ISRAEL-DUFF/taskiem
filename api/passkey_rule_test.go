@@ -97,6 +97,17 @@ func TestBusinessRequiresPasskeys(t *testing.T) {
 	if st, out := ade.do("GET", "/v1/workflows", nil); st != 403 || out["enrol_passkey"] != true {
 		t.Fatalf("ade reached workflows: %d %v", st, out)
 	}
+	// Only this business is shut to them: from it they open their own side,
+	// and come back to the same page.
+	home := addMember(t, w, pk, "ada", "admin")
+	if me := home.must(200, "GET", "/v1/me", nil); me["enrol_passkey"] != true {
+		t.Fatalf("held: %v", me)
+	}
+	home.must(200, "GET", "/v1/me/businesses", nil)
+	home.token = home.must(200, "POST", "/v1/me/switch", map[string]any{"personal": true})["token"].(string)
+	if me := home.must(200, "GET", "/v1/me", nil); me["personal"] != true || me["enrol_passkey"] == true {
+		t.Fatalf("on their own side: %v", me)
+	}
 	// The owner, who has one, signs in with it, not the password.
 	if st, out := owner.do("GET", "/v1/workflows", nil); st != 401 || out["passkey_required"] != true {
 		t.Fatalf("the owner's password session: %d %v", st, out)
@@ -104,7 +115,7 @@ func TestBusinessRequiresPasskeys(t *testing.T) {
 	// A viewer is not an administrator: not held.
 	viewer := addMember(t, w, pk, "vic", "viewer")
 	viewer.must(200, "GET", "/v1/workflows", nil)
-	if got := pk.must(200, "GET", "/v1/settings/security", nil); got["admins_without_passkey"] != float64(1) {
+	if got := pk.must(200, "GET", "/v1/settings/security", nil); got["admins_without_passkey"] != float64(2) {
 		t.Fatalf("one left without: %v", got)
 	}
 

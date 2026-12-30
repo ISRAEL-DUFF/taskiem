@@ -172,6 +172,7 @@ function Onboard({ providers, request, onDone }: { providers: Provider[]; reques
   const [provider, setProvider] = useState<Provider>(providers[0] ?? "vault_transit");
   const [auth, setAuth] = useState<"token" | "approle">("token");
   const [values, setValues] = useState<Record<string, string>>({});
+  const [agreed, setAgreed] = useState(false);
   const act = useAction();
   const f = providerFields(provider, auth);
   const missing = missingFields(provider, values, auth);
@@ -211,7 +212,15 @@ function Onboard({ providers, request, onDone }: { providers: Provider[]; reques
         </Field>
       )}
       <Inputs fields={[...f.config, ...f.credentials]} values={values} set={set} />
-      <button className="primary" type="submit" disabled={act.busy || missing.length > 0} title={missing.length ? `Missing: ${missing.join(", ")}` : undefined}>
+      <div className="warning" role="note">
+        <strong>If this key is lost, your data is lost.</strong> If it is deleted, or your key service is closed, the secrets and personal data it protects
+        cannot be read again by anyone, Taskiem included. Keep the key safe and backed up for as long as you use Taskiem.
+      </div>
+      <label className="row">
+        <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} data-testid="byok-agree" /> I understand: a lost key means
+        lost data, for good
+      </label>
+      <button className="primary" type="submit" disabled={act.busy || missing.length > 0 || !agreed} title={missing.length ? `Missing: ${missing.join(", ")}` : undefined}>
         {act.busy ? "Checking the key…" : "Verify and use this key"}
       </button>
     </form>

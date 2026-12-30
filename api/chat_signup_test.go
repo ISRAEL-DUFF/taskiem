@@ -67,6 +67,17 @@ func TestChatSignupOnWhatsApp(t *testing.T) {
 		t.Fatalf("off: %q", got)
 	}
 	chatSignupOn(w.world, "whatsapp")
+	// A number that is already an account's phone (made on the web) makes no
+	// second account: they are told to link this chat from it.
+	const known = "+2348031230009"
+	web := w.tenant(t, "Chinedu Phones", "chinedu@phones.test")
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO user_phones (user_id, number) SELECT id, $1 FROM users WHERE email = 'chinedu@phones.test'`, known); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.press(t, known, "su:start"); len(got) != 1 || !strings.Contains(got[0].Text, "already uses Taskiem") {
+		t.Fatalf("a number with an account: %+v", got)
+	}
+	w.bind(t, web, known)
 	const other = "+2348031230002"
 	offer := w.send(t, other, whatsapptest.Text("hello"))
 	if len(offer) != 1 || !strings.Contains(offer[0].Text, "Do you want to start, for free?") ||
@@ -538,7 +549,11 @@ func TestBindingDormant(t *testing.T) {
 	if got := w.say(t, bisi, "help"); !strings.Contains(got, "link it again") {
 		t.Fatalf("no PIN: %q", got)
 	}
-	w.bind(t, owner, bisi)
+	// Link again on the web, and its code sent back from the resting chat.
+	owner.must(202, "POST", "/v1/me/whatsapp", map[string]any{"number": bisi, "password": testPassword})
+	if got := w.say(t, bisi, codeRe.FindString(w.graph.Last(t, bisi).Text)); !strings.Contains(got, "linked") || strings.Contains(got, "quiet for") {
+		t.Fatalf("its code sent back: %q", got)
+	}
 	if got := w.say(t, bisi, "help"); strings.Contains(got, "quiet for") {
 		t.Fatalf("linked again: %q", got)
 	}

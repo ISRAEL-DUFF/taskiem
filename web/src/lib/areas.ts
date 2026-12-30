@@ -48,7 +48,6 @@ const PAGE_AREAS: [string, AreaKey][] = [
   ["/money", "money"],
   ["/bills", "money"],
   ["/settings/links", "links"],
-  ["/link-chat", "links"],
   ["/links", "links"],
   ["/desk", "ecommerce"],
 ];

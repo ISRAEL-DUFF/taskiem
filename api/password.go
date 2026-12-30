@@ -147,12 +147,37 @@ func (s *Server) sendPasswordReset(ctx context.Context, email, ip string) {
 		s.Logger.Error("password reset", "err", err)
 		return
 	}
-	if hash == nil || status != "active" {
-		return // passkeys or SSO only, or disabled: no password to reset
+	if status != "active" {
+		return // disabled
 	}
-	if ok, err := s.passwordUsable(ctx, user); err != nil || !ok {
-		if err != nil {
+	usable, err := s.passwordUsable(ctx, user)
+	if err != nil {
+		s.Logger.Error("password reset", "err", err)
+		return
+	}
+	if hash == nil || !usable {
+		// Nothing a link could change: no password (they sign in with their
+		// number, a passkey or their company), or no business it opens. They
+		// are told so in their own mailbox, if it is known to be theirs; the
+		// page's answer is the same for everyone.
+		var verified bool
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_email_confirmed($1)`, user).Scan(&verified); err != nil {
 			s.Logger.Error("password reset", "err", err)
+			return
+		}
+		if !verified {
+			return
+		}
+		body := fmt.Sprintf(`Someone, hopefully you, asked to reset the password of your Taskiem account (%s).
+
+Your account does not sign in with a password, so there is none to reset. Sign in at %s the way you did before: with your phone number, your passkey, or your company's own sign-in.
+
+Once you are in, you can add a password under Settings, Account.
+
+If you did not ask, ignore this email: nothing has changed.
+`, email, strings.TrimRight(s.PublicURL, "/")+"/login")
+		if err := s.sendMail(ctx, email, "Signing in to Taskiem", body); err != nil {
+			s.Logger.Error("password reset email not sent", "err", err)
 		}
 		return
 	}

@@ -41,6 +41,22 @@ func (s *Server) bindingGate(ctx context.Context, c *chat, user uuid.UUID) (bool
 	if state != "dormant" {
 		return false, nil
 	}
+	// The code of a link just started from their account (Link again): what
+	// the web's page asks them to send. It links the number anew.
+	if channel == "whatsapp" && c.in.Type == "text" {
+		if m := sixDigits.FindStringSubmatch(c.in.Text); m != nil {
+			var linking *uuid.UUID
+			if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_wa_otp_user_for($1, $2)`, c.addr, m[1]).Scan(&linking); err != nil {
+				return true, err
+			}
+			if linking != nil {
+				if _, err := s.waVerifyCode(ctx, *linking, m[1], "whatsapp", ""); err != nil {
+					return true, c.say(ctx, s, c.t("wa.code_failed", "reason", err.Error()))
+				}
+				return true, c.say(ctx, s, c.t("wa.linked"))
+			}
+		}
+	}
 	if !s.limiter("dormant:"+c.addr, 10*time.Minute, 3).Allow() {
 		return true, nil
 	}
