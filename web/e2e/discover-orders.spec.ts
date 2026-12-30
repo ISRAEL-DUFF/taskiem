@@ -395,7 +395,7 @@ test("You's settings on the real server: a photo, notifications, privacy, and de
   await page.getByTestId("you-privacy-open").click();
   await expect(page.getByRole("heading", { name: "Privacy", level: 1 })).toBeVisible();
   await expect(page.getByTestId("privacy-name")).toContainText("Tolu Bello");
-  await expect(page.getByTestId("privacy-photo")).toContainText("Not your photo: only you see it.");
+  await expect(page.getByTestId("privacy-photo")).toContainText("Not your photo.");
   const held = page.getByTestId("privacy-business").filter({ hasText: name });
   await expect(held).toContainText("You chat with them");
   await expect(held.getByRole("link", { name: `Ask in the chat with ${name}` })).toHaveAttribute("href", `/you/chats/${chat.id}`);
