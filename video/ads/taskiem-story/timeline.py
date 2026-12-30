@@ -67,6 +67,15 @@ for sid, ps, tail in S:
 used = [p for _, ps, _ in S for p, _ in ps]
 assert sorted(used) == sorted(P), set(P) ^ set(used)
 Path(__file__).with_name("timeline.json").write_text(json.dumps({"fps": FPS, "dur": round(total, 4), "voice": voice, "words": {k: v[2] for k, v in P.items()}, "scenes": scenes}, ensure_ascii=False, indent=1))
+# The cut under three minutes, for Reels and Shorts (which stop at 180 s): without the wholesaler, and a shorter end.
+short, t = [], 0.0
+for s in scenes:
+    if s["id"] != "bulk":
+        d = round((s["dur"] - (2.8 if s["id"] == "end" else 0)) * FPS) / FPS
+        short.append({**s, "at": round(t, 4), "dur": round(d, 4)})
+        t += d
+assert t < 179.8
+Path(__file__).with_name("timeline-short.json").write_text(json.dumps({"fps": FPS, "dur": round(t, 4), "voice": voice, "scenes": short}, ensure_ascii=False, indent=1))
 for s in scenes:
     print(f"{s['id']:8} {s['at']:6.1f} {s['dur']:5.1f}")
-print(f"{total:.1f} s")
+print(f"{total:.1f} s, and {t:.1f} s cut short")

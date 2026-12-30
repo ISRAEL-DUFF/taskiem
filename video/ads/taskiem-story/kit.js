@@ -2,7 +2,9 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 export { THREE, RoundedBoxGeometry };
-export const W = 1920, H = 1080, LIME = 0xc8f169, D2R = Math.PI / 180;
+/** The film is wide, or tall for phones (TALL=1 node render.mjs …): fit(what is wide, what is tall). */
+export const TALL = !!window.TALL, fit = (wide, tall) => (TALL ? tall : wide);
+export const W = fit(1920, 1080), H = fit(1080, 1920), LIME = 0xc8f169, D2R = Math.PI / 180;
 export const cl = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), lerp = (a, b, u) => a + (b - a) * u;
 export const soft = (u) => u * u * (3 - 2 * u), io = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2), out = (u) => 1 - Math.pow(1 - u, 4);
 export const span = (t, a, d) => cl((t - a) / d);

@@ -1,4 +1,5 @@
 // Films the scenes, one picture at a time: node render.mjs <screens folder> <work folder> [scene…]
+//   (TALL=1 in front: the upright film, 1080 × 1920, in a work folder of its own)
 //   → <work>/<scene>/f00000.jpg …; the full film and its parts are joined from the same scenes (finish.py).
 // To look first: --stills money:3.2,make:10,cover:full… → <work>/stills
 import { createRequire } from "node:module";
@@ -18,14 +19,14 @@ if (rest[0] === "--stills") {
   mkdirSync(path.join(work, s.id), { recursive: true });
   for (let n = 0; n < Math.round(s.dur * TL.fps); n++) { const f = `${s.id}/f${String(n).padStart(5, "0")}.jpg`; if (!existsSync(path.join(work, f))) jobs.push({ id: s.id, t: n / TL.fps, f }); }
 }
-const total = jobs.length, t0 = Date.now();
+const TALL = !!process.env.TALL, total = jobs.length, t0 = Date.now();
 let done = 0;
 await Promise.all(Array.from({ length: +(process.env.PAGES || 2) }, async () => {
   const browser = await chromium.launch({ args: ["--allow-file-access-from-files", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: TALL ? { width: 1080, height: 1920 } : { width: 1920, height: 1080 }, deviceScaleFactor: 1 });
   page.on("pageerror", (e) => { console.error(e.stack || String(e)); process.exit(1); });
   page.on("console", (m) => { if (m.type() === "error") console.error(m.text().slice(0, 600)); });
-  await page.addInitScript(([tl, s, w]) => { window.TL = tl; window.SCREENS = s; window.WORDMARK = w; }, [TL, "file://" + path.resolve(screens), wm]);
+  await page.addInitScript(([tl, s, w, tall]) => { window.TALL = tall; window.TL = tl; window.SCREENS = s; window.WORDMARK = w; }, [TL, "file://" + path.resolve(screens), wm, TALL]);
   await page.goto("file://" + path.join(here, "film.html"));
   await page.evaluate(() => window.ready);
   for (let j; (j = jobs.shift()); ) {

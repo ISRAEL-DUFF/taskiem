@@ -1,7 +1,7 @@
 # Film: the story of Taskiem
 
-Three minutes and a quarter, wide (1920 x 1080, 30 frames a second), 29
-December 2026. It tells what Taskiem is from the owner's side: the small jobs
+Three minutes and a quarter, wide (1920 x 1080, 30 frames a second) and
+upright (1080 x 1920), 29-30 December 2026. It tells what Taskiem is from the owner's side: the small jobs
 round one sale, done by hand; the same sale on Taskiem; and why it can do
 that: underneath, it is a workflow. In the look of the website and the help
 page: deep pine, one line of light, phones in real 3D (three.js).
@@ -49,6 +49,26 @@ node render.mjs $W/screens $W/frames --stills sale:12,under:18,cover:a    # look
 PAGES=3 node render.mjs $W/screens $W/frames      # every scene, or the ones named; frames already there are kept
 python3 mix.py $W/mix.wav && python3 finish.py $W/frames $W/mix.wav $W/film.mp4
 ```
+
+### Upright
+
+The same scenes, set again for a phone held upright (1080 x 1920): the words
+over the phone, the seven jobs in a grid seen from above, the workflow in two
+columns. What differs is written in place, as `fit(wide, tall)`. The words stay
+between 200 px from the top and 1,600 px, clear of what the apps draw there.
+
+```
+TALL=1 PAGES=4 node render.mjs $W/screens $W/tall                             # a folder of its own
+python3 finish.py $W/tall $W/mix.wav $W/story-upright.mp4                     # all of it: 3:15
+export TIMELINE=timeline-short.json                                           # 2:59, for Reels and Shorts, which stop at three minutes:
+python3 mix.py $W/short.wav && python3 finish.py $W/tall $W/short.wav $W/story-short.mp4    # without the wholesaler (bulk), and a shorter end
+unset TIMELINE
+python3 parts.py $W/story-upright.mp4 $W                                      # three parts for WhatsApp Status (90 s each at most)
+```
+
+`mix.py` cuts the voice only where the take is silent; the times in
+`timeline.py` come from a transcript and are only a guide. Transcribe the
+finished film to check that no word is lost or said twice.
 
 `kit.js` holds the 3D parts (phones, papers, cards, the line of light, the
 mark), `film.js` the scenes, `film.html` the grounds and the words over them.

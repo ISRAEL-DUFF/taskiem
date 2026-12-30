@@ -3,8 +3,10 @@
 under it (a ticking one while the work is done by hand, then the main one), the sounds of the picture.
 
     python3 mix.py <out.wav> [-v]      -v lists the cuts and writes the voice alone beside it
+    TIMELINE=timeline-short.json python3 mix.py …      the cut under three minutes
 """
 import json
+import os
 import subprocess
 import sys
 import wave
@@ -13,7 +15,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).parent
-T = json.loads((HERE / "timeline.json").read_text())
+T = json.loads((HERE / os.environ.get("TIMELINE", "timeline.json")).read_text())
 SC = {s["id"]: s for s in T["scenes"]}
 SR, N = 48000, int(round(T["dur"] * 48000))
 rng = np.random.default_rng(3)
@@ -99,7 +101,9 @@ add(music, h, 0, .9)
 start = T["dur"] - len(main) / SR + .4
 m = main.copy()
 i = int(max(.6, turn - start) * SR)                                  # what of it falls before the turn is brought in softly
-m[:i] *= np.linspace(0, 1, i)[:, None] ** 2
+j = max(0, i - int(1.6 * SR))
+m[:j] = 0
+m[j:i] *= np.linspace(0, 1, i - j)[:, None] ** 2
 add(music, m, start)
 talk = np.roll(smooth((np.sqrt(smooth(v * v, .05)) > .012).astype(float), .5), -int(.2 * SR))
 music *= (.50 - .29 * np.clip(talk * 1.3, 0, 1))[:, None]
@@ -180,7 +184,7 @@ v0 = V["phones"]
 at("phones", v0["sent"][0] + .3, "recv")
 at("phones", v0["match"][0] + .55, "chime")
 at("phones", v0["then"][0] + 1.0, "recv", .8)
-for n in range(3):
+for n in range(3 if "bulk" in V else 0):
     at("bulk", V["bulk"]["late"][0] + 2.0 + n * .42, "pop")
 at("kitchen", V["kitchen"]["yes"][0] + .55, "tap")
 at("kitchen", V["kitchen"]["yes"][0] + 1.3, "recv")
