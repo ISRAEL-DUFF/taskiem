@@ -1,0 +1,654 @@
+{
+ "fps": 30,
+ "dur": 170.7,
+ "parts": [
+  "asks",
+  "card"
+ ],
+ "voice": {
+  "eleven": {
+   "take": "narration",
+   "in": 0.12,
+   "out": 1.54
+  },
+  "forty": {
+   "take": "narration",
+   "in": 2.09,
+   "out": 3.27
+  },
+  "pen": {
+   "take": "narration",
+   "in": 3.84,
+   "out": 4.75
+  },
+  "marked": {
+   "take": "narration",
+   "in": 6.09,
+   "out": 8.63
+  },
+  "now": {
+   "take": "narration",
+   "in": 9.09,
+   "out": 11.75
+  },
+  "t1": {
+   "take": "narration",
+   "in": 12.71,
+   "out": 13.63
+  },
+  "t2": {
+   "take": "narration",
+   "in": 14.15,
+   "out": 15.09
+  },
+  "t3": {
+   "take": "narration",
+   "in": 15.41,
+   "out": 16.34
+  },
+  "t4": {
+   "take": "narration",
+   "in": 16.69,
+   "out": 17.3
+  },
+  "add": {
+   "take": "narration",
+   "in": 18.05,
+   "out": 18.75
+  },
+  "write": {
+   "take": "narration",
+   "in": 19.2,
+   "out": 19.99
+  },
+  "next": {
+   "take": "narration",
+   "in": 20.41,
+   "out": 21.68
+  },
+  "more": {
+   "take": "narration",
+   "in": 22.01,
+   "out": 22.83
+  },
+  "times": {
+   "take": "narration",
+   "in": 23.05,
+   "out": 24.19
+  },
+  "first": {
+   "take": "narration",
+   "in": 24.71,
+   "out": 26.65
+  },
+  "second": {
+   "take": "narration",
+   "in": 26.99,
+   "out": 27.81
+  },
+  "wrong": {
+   "take": "narration",
+   "in": 28.29,
+   "out": 29.85
+  },
+  "again": {
+   "take": "narration",
+   "in": 30.18,
+   "out": 31.15
+  },
+  "term": {
+   "take": "narration",
+   "in": 31.84,
+   "out": 33.7
+  },
+  "reads": {
+   "take": "narration",
+   "in": 34.03,
+   "out": 34.91
+  },
+  "names": {
+   "take": "narration",
+   "in": 35.27,
+   "out": 37.31
+  },
+  "goes": {
+   "take": "narration",
+   "in": 37.56,
+   "out": 38.95
+  },
+  "but": {
+   "take": "narration",
+   "in": 39.43,
+   "out": 41.16
+  },
+  "over": {
+   "take": "narration",
+   "in": 41.46,
+   "out": 43.1
+  },
+  "asks": {
+   "take": "narration",
+   "in": 43.35,
+   "out": 44.59
+  },
+  "script": {
+   "take": "narration",
+   "in": 45.05,
+   "out": 46.16
+  },
+  "fortyseven": {
+   "take": "narration",
+   "in": 46.41,
+   "out": 47.31
+  },
+  "until": {
+   "take": "narration",
+   "in": 47.72,
+   "out": 50.0
+  },
+  "only": {
+   "take": "narration",
+   "in": 50.34,
+   "out": 51.58
+  },
+  "english": {
+   "take": "narration",
+   "in": 51.92,
+   "out": 53.15
+  },
+  "science": {
+   "take": "narration",
+   "in": 53.31,
+   "out": 54.65
+  },
+  "each": {
+   "take": "narration",
+   "in": 54.87,
+   "out": 58.58
+  },
+  "totals": {
+   "take": "narration",
+   "in": 58.95,
+   "out": 59.64
+  },
+  "grades": {
+   "take": "narration",
+   "in": 59.86,
+   "out": 60.51
+  },
+  "averages": {
+   "take": "narration",
+   "in": 60.73,
+   "out": 61.45
+  },
+  "who": {
+   "take": "narration",
+   "in": 61.7,
+   "out": 62.73
+  },
+  "nobody": {
+   "take": "narration",
+   "in": 63.07,
+   "out": 64.73
+  },
+  "head": {
+   "take": "narration",
+   "in": 65.04,
+   "out": 66.34
+  },
+  "stands": {
+   "take": "narration",
+   "in": 66.57,
+   "out": 67.53
+  },
+  "missed": {
+   "take": "narration",
+   "in": 67.76,
+   "out": 68.85
+  },
+  "word": {
+   "take": "narration",
+   "in": 69.12,
+   "out": 70.79
+  },
+  "approves": {
+   "take": "narration",
+   "in": 71.11,
+   "out": 72.33
+  },
+  "publishes": {
+   "take": "narration",
+   "in": 72.55,
+   "out": 73.65
+  },
+  "card": {
+   "take": "narration",
+   "in": 74.01,
+   "out": 76.85
+  },
+  "code": {
+   "take": "narration",
+   "in": 77.07,
+   "out": 79.98
+  },
+  "town": {
+   "take": "narration",
+   "in": 80.35,
+   "out": 82.71
+  },
+  "queue": {
+   "take": "narration",
+   "in": 83.34,
+   "out": 84.59
+  },
+  "here": {
+   "take": "narration",
+   "in": 84.87,
+   "out": 86.19
+  },
+  "father": {
+   "take": "narration",
+   "in": 86.48,
+   "out": 87.67
+  },
+  "twice": {
+   "take": "narration",
+   "in": 87.9,
+   "out": 89.31
+  },
+  "calls": {
+   "take": "narration",
+   "in": 89.54,
+   "out": 90.96
+  },
+  "ife": {
+   "take": "narration",
+   "in": 91.33,
+   "out": 92.19
+  },
+  "lamp": {
+   "take": "narration",
+   "in": 92.61,
+   "out": 93.54
+  },
+  "asleep": {
+   "take": "narration",
+   "in": 93.81,
+   "out": 94.6
+  },
+  "start": {
+   "take": "narration",
+   "in": 95.11,
+   "out": 96.24
+  },
+  "read1": {
+   "take": "miss-ife",
+   "in": 0.21,
+   "out": 18.47
+  },
+  "read2": {
+   "take": "miss-ife",
+   "in": 22.06,
+   "out": 28.4
+  }
+ },
+ "words": {
+  "eleven": "Eleven at night.",
+  "forty": "Forty scripts.",
+  "pen": "One red pen.",
+  "marked": "Miss Ife has marked every one of them.",
+  "now": "And now… the part nobody sees.",
+  "t1": "First test.",
+  "t2": "Second test.",
+  "t3": "Third test.",
+  "t4": "Exam.",
+  "add": "Add them up.",
+  "write": "Write it down.",
+  "next": "Then the next child.",
+  "more": "And the next.",
+  "times": "Forty times.",
+  "first": "Then… who came first?",
+  "second": "Who came second?",
+  "wrong": "And if one number is wrong…",
+  "again": "she starts again.",
+  "term": "This term, she picks up her phone.",
+  "reads": "And she reads.",
+  "names": "Each name she says, it finds.",
+  "goes": "Each score goes in.",
+  "but": "But this one is seventy-four.",
+  "over": "And the exam is over seventy.",
+  "asks": "So, it asks her.",
+  "script": "She checks the script.",
+  "fortyseven": "Forty-seven.",
+  "until": "Nothing goes in, until she says so.",
+  "only": "And she's not the only one.",
+  "english": "English sends a sheet.",
+  "science": "Science sends a sheet.",
+  "each": "Each teacher brings their own subject… and it all comes together.",
+  "totals": "Totals.",
+  "grades": "Grades.",
+  "averages": "Averages.",
+  "who": "Who came first.",
+  "nobody": "Nobody touched a calculator.",
+  "head": "The head still checks.",
+  "stands": "What stands out?",
+  "missed": "Who missed the exam?",
+  "word": "And a word for each child.",
+  "approves": "Then she approves.",
+  "publishes": "And she publishes.",
+  "card": "Every child gets a report card, in the school's name.",
+  "code": "With a code on it… so anybody can check that it's real.",
+  "town": "And across town… a phone lights up.",
+  "queue": "No queue at the school.",
+  "here": "Tobi's result is here.",
+  "father": "His father reads it.",
+  "twice": "Then he reads it again.",
+  "calls": "Then he calls his name.",
+  "ife": "And Miss Ife?",
+  "lamp": "The lamp is off.",
+  "asleep": "She's asleep.",
+  "start": "Start with Taskiem.",
+  "read1": "Aisha Bello, sixty-one. Amaka Nwosu, fifty-five. Bala Musa, forty-nine. Bisi Alade, sixty-three. Chidi Okafor, seventy-four. Daniel Etim, thirty-eight.",
+  "read2": "Tobi Adeyemi, fifty-eight. Zainab Yusuf, sixty. Done."
+ },
+ "scenes": [
+  {
+   "id": "table",
+   "at": 0.0,
+   "dur": 14.5,
+   "v": {
+    "eleven": [
+     1.6,
+     3.02
+    ],
+    "forty": [
+     3.72,
+     4.9
+    ],
+    "pen": [
+     5.6,
+     6.51
+    ],
+    "marked": [
+     7.71,
+     10.25
+    ],
+    "now": [
+     10.85,
+     13.51
+    ]
+   }
+  },
+  {
+   "id": "sums",
+   "at": 14.5,
+   "dur": 22.5,
+   "v": {
+    "t1": [
+     0.5,
+     1.42
+    ],
+    "t2": [
+     1.87,
+     2.81
+    ],
+    "t3": [
+     3.26,
+     4.19
+    ],
+    "t4": [
+     4.64,
+     5.25
+    ],
+    "add": [
+     6.0,
+     6.7
+    ],
+    "write": [
+     7.2,
+     7.99
+    ],
+    "next": [
+     8.59,
+     9.86
+    ],
+    "more": [
+     10.21,
+     11.03
+    ],
+    "times": [
+     11.43,
+     12.57
+    ],
+    "first": [
+     13.57,
+     15.51
+    ],
+    "second": [
+     15.96,
+     16.78
+    ],
+    "wrong": [
+     17.78,
+     19.34
+    ],
+    "again": [
+     20.14,
+     21.11
+    ]
+   }
+  },
+  {
+   "id": "reads",
+   "at": 37.0,
+   "dur": 38.4333,
+   "v": {
+    "term": [
+     0.6,
+     2.46
+    ],
+    "reads": [
+     2.96,
+     3.84
+    ],
+    "read1": [
+     6.34,
+     24.6
+    ],
+    "names": [
+     26.0,
+     28.04
+    ],
+    "goes": [
+     28.39,
+     29.78
+    ],
+    "read2": [
+     30.48,
+     36.82
+    ]
+   }
+  },
+  {
+   "id": "asks",
+   "at": 75.4333,
+   "dur": 15.9,
+   "v": {
+    "but": [
+     0.4,
+     2.13
+    ],
+    "over": [
+     2.53,
+     4.17
+    ],
+    "asks": [
+     4.57,
+     5.81
+    ],
+    "script": [
+     6.71,
+     7.82
+    ],
+    "fortyseven": [
+     8.72,
+     9.62
+    ],
+    "until": [
+     11.32,
+     13.6
+    ]
+   }
+  },
+  {
+   "id": "others",
+   "at": 91.3333,
+   "dur": 10.6333,
+   "v": {
+    "only": [
+     0.4,
+     1.64
+    ],
+    "english": [
+     2.24,
+     3.47
+    ],
+    "science": [
+     3.97,
+     5.31
+    ],
+    "each": [
+     5.91,
+     9.62
+    ]
+   }
+  },
+  {
+   "id": "done",
+   "at": 101.9667,
+   "dur": 9.2,
+   "v": {
+    "totals": [
+     0.5,
+     1.19
+    ],
+    "grades": [
+     1.64,
+     2.29
+    ],
+    "averages": [
+     2.74,
+     3.46
+    ],
+    "who": [
+     4.01,
+     5.04
+    ],
+    "nobody": [
+     6.14,
+     7.8
+    ]
+   }
+  },
+  {
+   "id": "head",
+   "at": 111.1667,
+   "dur": 17.6333,
+   "v": {
+    "head": [
+     0.5,
+     1.8
+    ],
+    "stands": [
+     2.5,
+     3.46
+    ],
+    "missed": [
+     4.06,
+     5.15
+    ],
+    "word": [
+     5.95,
+     7.62
+    ],
+    "approves": [
+     11.22,
+     12.44
+    ],
+    "publishes": [
+     14.14,
+     15.24
+    ]
+   }
+  },
+  {
+   "id": "card",
+   "at": 128.8,
+   "dur": 9.6667,
+   "v": {
+    "card": [
+     0.7,
+     3.54
+    ],
+    "code": [
+     4.44,
+     7.35
+    ]
+   }
+  },
+  {
+   "id": "home",
+   "at": 138.4667,
+   "dur": 19.9333,
+   "v": {
+    "town": [
+     1.5,
+     3.86
+    ],
+    "queue": [
+     5.56,
+     6.81
+    ],
+    "here": [
+     7.41,
+     8.73
+    ],
+    "father": [
+     10.33,
+     11.52
+    ],
+    "twice": [
+     13.12,
+     14.53
+    ],
+    "calls": [
+     16.33,
+     17.75
+    ]
+   }
+  },
+  {
+   "id": "end",
+   "at": 158.4,
+   "dur": 12.3,
+   "v": {
+    "ife": [
+     0.9,
+     1.76
+    ],
+    "lamp": [
+     2.36,
+     3.29
+    ],
+    "asleep": [
+     4.09,
+     4.88
+    ],
+    "start": [
+     6.78,
+     7.91
+    ]
+   }
+  }
+ ]
+}
