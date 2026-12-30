@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone]
 sources: [api/saved_kinds.go, api/saved.go, api/saved_chat.go, api/saved_share.go, engine/saved/custom.go, engine/access/access.go, web/src/pages/Saved.tsx, web/src/pages/SavedKinds.tsx, web/src/pages/SavedCard.tsx, web/src/pages/SavedFill.tsx, web/src/lib/saved.ts, mobile/lib/chat/saved_kinds.dart, mobile/lib/chat/saved_one.dart, mobile/lib/chat/saved_accounts.dart, mobile/lib/chat/saved_files.dart]
-verified: 8b3defe77
+verified: 7c1926a2e
 ---
 
 # Your own kinds

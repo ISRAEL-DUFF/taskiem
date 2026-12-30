@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [a Taskiem wallet that is open, a passkey]
 on: [web, phone, chat]
 sources: [engine/dispatch/paid_directly.go, engine/alerts/payments.go, web/src/pages/PayBatch.tsx, web/src/pages/Payments.tsx, web/src/pages/PhotoRead.tsx, web/src/pages/Dispatch.tsx, web/src/lib/batches.ts, web/src/lib/payments.ts, web/src/lib/team.ts, web/src/App.tsx, mobile/lib/chat/pay_many.dart, mobile/lib/chat/pay_sheet.dart, mobile/lib/chat/pay_confirm.dart, mobile/lib/chat/payments_page.dart, mobile/lib/chat/wallet_page.dart, mobile/lib/chat/riders_page.dart, mobile/lib/chat/photo_text.dart, api/payment_batches.go, api/payments.go, api/payments_after.go, api/payments_chat_list.go, api/payments_chat_result.go, api/chat_tools.go, api/chat_actions.go, api/areas.go, engine/dispatch/payouts.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 8b3defe77
+verified: 7c1926a2e
 ---
 
 # Pay several people

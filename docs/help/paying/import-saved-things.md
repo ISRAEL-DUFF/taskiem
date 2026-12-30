@@ -9,7 +9,7 @@ who_can_change: [owner, admin]
 needs: []
 on: [web, phone]
 sources: [api/saved_import.go, api/saved.go, api/chat_menus.go, engine/saved/importer.go, engine/saved/saved.go, engine/access/access.go, web/src/pages/Saved.tsx, web/src/pages/SavedImport.tsx, web/src/lib/savedImport.ts, mobile/lib/chat/saved_import.dart, mobile/lib/chat/saved_accounts.dart]
-verified: 8b3defe77
+verified: 7c1926a2e
 ---
 
 # Import saved things from a file

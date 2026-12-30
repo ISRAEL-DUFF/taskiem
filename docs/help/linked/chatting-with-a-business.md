@@ -9,7 +9,7 @@ who_can_change: [owner, admin, shift_manager, operator]
 needs: [links]
 on: [web, phone, chat]
 sources: [api/chat_tools_private.go, web/src/pages/Conversation.tsx, web/src/pages/ChatComposer.tsx, web/src/pages/ChatTools.tsx, web/src/pages/ChatBook.tsx, web/src/pages/ChatLinks.tsx, web/src/pages/ChatMoney.tsx, web/src/pages/AttachMenu.tsx, web/src/pages/ContactInfo.tsx, web/src/pages/Links.tsx, web/src/pages/Sales.tsx, web/src/pages/Settings.tsx, web/src/pages/VoiceNote.tsx, web/src/lib/chatfiles.ts, web/src/lib/saved.ts, web/src/lib/useChatTools.ts, mobile/lib/chat/conversation.dart, mobile/lib/chat/composer.dart, mobile/lib/chat/attach_tray.dart, mobile/lib/chat/contact.dart, mobile/lib/chat/chats.dart, mobile/lib/chat/book_sheet.dart, mobile/lib/chat/doc_thread.dart, mobile/lib/chat/link_preview.dart, mobile/lib/chat/unsent.dart, mobile/lib/chat/search.dart, mobile/lib/chat/sales.dart, mobile/lib/screens/settings_more.dart, api/link_chat.go, api/link_bookings.go, api/link_reactions.go, api/message_edits.go, api/chat_tools.go, api/chat_direct.go, api/push.go, api/sales.go, api/areas.go, engine/links/messages.go, engine/links/edits.go, engine/links/reactions.go, engine/media/chatfile.go, engine/media/media.go, engine/access/access.go, engine/lang/messages/en.json, engine/db/migrations/00402_chat_tools.sql]
-verified: 8b3defe77
+verified: 7c1926a2e
 ---
 
 # Chatting with a linked business
