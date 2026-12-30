@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Locking someone's account (docs/operator-console.md#lock-an-account), on
 // the real server: Support locks it at once, the person is signed out and
@@ -61,6 +61,7 @@ test("it is listed, and an Owner agrees to unlock it", async () => {
   await expect(support.getByTestId("ops-safety")).toContainText("waits for a second person");
 
   await owner.goto(`${base}/ops`);
+  await allNeeds(owner);
   await expect(owner.getByRole("link", { name: /accounts? (is|are) locked/ })).toBeVisible();
   await owner.goto(`${base}/ops/accounts`);
   await expect(owner.getByTestId("ops-locked")).toContainText("Case 12: their phone was stolen today");

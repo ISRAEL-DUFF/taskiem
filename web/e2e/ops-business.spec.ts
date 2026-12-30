@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { allNeeds } from "./ops-kit";
 
 // Staff find a business and read its page, on the real server
 // (docs/operator-console.md#one-business). WebAuthn needs a host name,
@@ -239,6 +240,7 @@ test("Home says what waits for each role, and how the platform is doing", async 
   await expect(tile(support, "New people")).toContainText("Up");
   await expect(support.getByText("against the 30 days before")).toBeVisible();
   await check(support, "home", 390);
+  await allNeeds(support);
   await support.getByRole("link", { name: /trials? ends? within a week/ }).click();
   await expect(support.getByRole("link", { name })).toBeVisible();
 
@@ -247,15 +249,20 @@ test("Home says what waits for each role, and how the platform is doing", async 
   await finance.getByRole("button", { name: "7 days" }).click();
   await expect(tile(finance, "Runs that failed")).toContainText("84");
   await finance.getByRole("button", { name: "30 days" }).click();
+  // A figure pressed is the one on the large chart.
+  await tile(finance, "Workflow runs").click();
+  await expect(tile(finance, "Workflow runs")).toHaveAttribute("aria-pressed", "true");
+  await expect(finance.getByLabel("What to show")).toHaveValue("runs");
   await finance.getByLabel("What to show").selectOption("Orders");
-  await finance.locator(".ops-bar").nth(10).hover();
-  await expect(finance.locator(".money-bars-picked")).toContainText(/\d{3}/);
+  await finance.locator(".trend-plot").hover();
+  await expect(finance.locator(".trend-tip")).toContainText(/\d{3}/);
   await check(finance, "home", 1280);
   await finance.getByText("See the figures").click();
   await expect(finance.getByRole("table", { name: "Orders, day by day" }).getByRole("row")).toHaveCount(31);
 
   const content = await enrol(browser, invite(`ada-${stamp}@taskiem.test`, "content"), 390);
   await expect(content.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
+  await allNeeds(content);
   await expect(content.getByText(/trials? ends? within a week/)).toBeVisible();
   await expect(content.getByRole("link", { name: /within a week/ })).toHaveCount(0);
 });

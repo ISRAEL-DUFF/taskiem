@@ -6,17 +6,45 @@ import { Link, matchPath, useSearchParams } from "react-router-dom";
 import { EmptyState, ErrorBox, fmtTime, useLoad } from "../ui";
 import { useCan } from "./can";
 import { opsGet } from "./client";
-import { change, DAILY, dayWords, full, LEVELS, MEASURES, needWords, short, split, type HomeTotals, type Need } from "./home";
+import { Icon } from "../icons";
+import { DAILY, dayWords, delta, full, LEVELS, MEASURES, needWords, short, split, triage, urgent, type HomeTotals, type Measure, type Need } from "./home";
 import { PAGES } from "./menu";
+import { Spark, Trend } from "./Trend";
 
 export function Home() {
+  const [params, setParams] = useSearchParams();
+  const days = params.get("days") === "7" ? 7 : 30;
+  const totals = useLoad(() => opsGet<HomeTotals>(`/home/totals?days=${days}`), [days]);
+  useAgain(totals.reload);
+  const [key, setKey] = useState("sales_kobo");
+  const t = totals.data?.counted_at ? totals.data : null;
   return (
-    <>
-      <h1>Home</h1>
-      <Needs />
-      <Totals />
-    </>
+    <div className="ops-home">
+      <header className="ops-top">
+        <div>
+          <p className="ops-date">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Africa/Lagos" })}</p>
+          <h1>Home</h1>
+        </div>
+        <div className="ops-seg" role="group" aria-label="Period">
+          {[7, 30].map((d) => (
+            <button key={d} type="button" aria-pressed={d === days} onClick={() => setParams(d === 30 ? {} : { days: String(d) }, { replace: true })}>
+              {d} days
+            </button>
+          ))}
+        </div>
+      </header>
+      <ErrorBox error={totals.error} />
+      <div className="ops-first">
+        {t ? <Hero key={t.days} t={t} which={key} setWhich={setKey} /> : !totals.error && <NoHero counted={!!totals.data} />}
+        <Needs />
+      </div>
+      {t?.counted_at && <Counted t={t} countedAt={t.counted_at} which={key} setWhich={setKey} />}
+    </div>
   );
+}
+
+function NoHero({ counted }: { counted: boolean }) {
+  return <div className="ops-hero wait">{counted ? <p>Nothing is counted yet. The first figures come within an hour of the server starting.</p> : <p>Loading…</p>}</div>;
 }
 
 /** Reads again when someone comes back to the page after five minutes. Not
@@ -34,76 +62,125 @@ function useAgain(reload: () => void) {
   }, [reload]);
 }
 
+/** How many of what waits are shown before the rest are asked for. */
+const FEW = 5;
+
 function Needs() {
   const { data, error, reload } = useLoad(() => opsGet<{ needs: Need[] }>("/home/needs"), []);
   useAgain(reload);
+  const [all, setAll] = useState(false);
   const can = useCan();
   // A count may be for someone whose role does not open its list.
-  const link = (to: string | undefined) => (to && PAGES.some((p) => matchPath(p.path, to.split("?")[0] ?? "") && p.needs.some(can)) ? to : undefined);
+  const page = (to: string | undefined) => (to ? PAGES.find((p) => matchPath(p.path, to.split("?")[0] ?? "") && p.needs.some(can)) : undefined);
+  const { list: needs, show } = triage(data?.needs ?? [], FEW);
+  const shown = all ? needs : needs.slice(0, show);
   return (
-    <section aria-labelledby="needs">
-      <h2 id="needs">Needs you</h2>
+    <section className="ops-needs" aria-labelledby="needs">
+      <h2 id="needs">
+        Needs you {needs.length > 0 && <span className="ops-count">{needs.length}</span>}
+      </h2>
       <ErrorBox error={error} />
-      {!data && !error && <div className="empty">Loading…</div>}
-      {data?.needs.length === 0 && <EmptyState icon="check">Nothing waits for you.</EmptyState>}
-      {data && data.needs.length > 0 && (
-        <ul className="ops-needs card">
-          {data.needs.map((n) => {
+      {!data && !error && <p className="hint">Loading…</p>}
+      {data && needs.length === 0 && <EmptyState icon="check">Nothing waits for you.</EmptyState>}
+      {needs.length > 0 && (
+        <ul>
+          {shown.map((n) => {
             const w = needWords(n);
-            const to = link(w.to);
+            const at = page(w.to);
             return (
-              <li key={n.key}>
-                {to ? <Link to={to}>{w.text}</Link> : <span>{w.text}</span>}
-                {(n.oldest || w.hint) && (
-                  <span className="hint">
-                    {n.oldest && `The oldest is from ${fmtTime(n.oldest)}. `}
-                    {w.hint}
-                  </span>
-                )}
+              <li key={n.key} className={[at && "opens", urgent(n) && "urgent"].filter(Boolean).join(" ")}>
+                <span className="ops-need-icon" aria-hidden="true">
+                  <Icon name={at?.menu?.icon ?? "info"} />
+                </span>
+                <div>
+                  {at && w.to ? <Link to={w.to}>{w.text}</Link> : <span className="ops-need-text">{w.text}</span>}
+                  {(n.oldest || w.hint) && (
+                    <span className="hint">
+                      {n.oldest && `The oldest is from ${fmtTime(n.oldest)}. `}
+                      {w.hint}
+                    </span>
+                  )}
+                </div>
               </li>
             );
           })}
         </ul>
       )}
+      {shown.length < needs.length && (
+        <button type="button" className="ops-more" onClick={() => setAll(true)}>
+          Show {needs.length - shown.length} more
+        </button>
+      )}
     </section>
   );
 }
 
-function Totals() {
-  const [params, setParams] = useSearchParams();
-  const days = params.get("days") === "7" ? 7 : 30;
-  const { data, error, reload } = useLoad(() => opsGet<HomeTotals>(`/home/totals?days=${days}`), [days]);
-  useAgain(reload);
+export function Delta({ now, before, m }: { now: number | undefined; before: number | undefined; m?: Measure }) {
+  const d = delta(now, before, m);
+  if (!d) return null;
   return (
-    <section aria-labelledby="totals">
-      <div className="ops-head" style={{ marginTop: 28 }}>
-        <h2 id="totals" style={{ margin: 0 }}>
-          How Taskiem is doing
-        </h2>
-        <div className="ops-head" role="group" aria-label="Period">
-          {[7, 30].map((d) => (
-            <button key={d} type="button" aria-pressed={d === days} className={d === days ? "primary" : ""} onClick={() => setParams(d === 30 ? {} : { days: String(d) }, { replace: true })}>
-              {d} days
-            </button>
+    <span className="ops-delta">
+      <span className={`moved ${d.tone}`}>{d.moved}</span> {d.from}
+    </span>
+  );
+}
+
+/** One figure, large, and every day of it. */
+function Hero({ t, which, setWhich }: { t: HomeTotals; which: string; setWhich: (key: string) => void }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const m: Measure = DAILY.find((x) => x.key === which) ?? { key: which, name: which };
+  // A day it was not counted has no point, which is not a day of none.
+  const days = t.series.map((d) => ({ day: d.day, v: d.figures[which] }));
+  const say = (v: number | undefined) => (v === undefined ? "not counted" : full(v, m.money));
+  // Active on two days is one business: its days do not add up.
+  const daily = which === "businesses_active";
+  const last = days[days.length - 1];
+  const sum = daily ? last?.v : t.sums[which];
+  return (
+    <section className="ops-hero" aria-label="Day by day">
+      <div>
+        <select aria-label="What to show" value={which} onChange={(e) => setWhich(e.target.value)}>
+          {DAILY.map((x) => (
+            <option key={x.key} value={x.key}>
+              {x.name}
+            </option>
           ))}
-        </div>
+        </select>
+        <p className="ops-hero-figure">{sum === undefined ? "—" : short(sum, m.money)}</p>
+        <p className="ops-hero-change">
+          {daily ? last && `On ${dayWords(last.day)}` : sum === undefined ? "Not counted on all of these days" : <Delta now={sum} before={t.before[which]} m={m} />}
+        </p>
       </div>
-      <ErrorBox error={error} />
-      {!data && !error && <div className="empty">Loading…</div>}
-      {data && !data.counted_at && <EmptyState icon="activity">Nothing is counted yet. The first figures come within an hour of the server starting.</EmptyState>}
-      {data?.counted_at && <Counted t={data} countedAt={data.counted_at} />}
+      <Trend days={days} picked={picked} onPick={setPicked} say={(v) => (v === undefined ? "Not counted" : short(v, m.money))} dayWords={dayWords} />
+      <details className="ops-figures">
+        <summary>See the figures</summary>
+        <table>
+          <caption className="sr-only">{m.name}, day by day</caption>
+          <thead>
+            <tr>
+              <th scope="col">Day</th>
+              <th scope="col">{m.name}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...days].reverse().map((d) => (
+              <tr key={d.day}>
+                <th scope="row">{dayWords(d.day)}</th>
+                <td className="num">{say(d.v)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
     </section>
   );
 }
 
-function Counted({ t, countedAt }: { t: HomeTotals; countedAt: string }) {
+function Counted({ t, countedAt, which, setWhich }: { t: HomeTotals; countedAt: string; which: string; setWhich: (key: string) => void }) {
   const now = t.levels;
   const suspended = now?.businesses_suspended ?? 0;
   return (
     <>
-      <p className="hint">
-        {dayWords(t.from)} to {dayWords(t.to)}, against the {t.days} days before. Counted {fmtTime(countedAt)}.
-      </p>
       {t.late && <p className="notice">These figures are old: they are counted every hour, and have not been since {fmtTime(countedAt)}.</p>}
       {t.missed > 0 && (
         <p className="notice">
@@ -111,33 +188,56 @@ function Counted({ t, countedAt }: { t: HomeTotals; countedAt: string }) {
         </p>
       )}
       {now && (
-        <div className="stats">
+        <section className="ops-levels" aria-label="Taskiem now">
           {LEVELS.map((l) => (
-            <div key={l.key} className="stat">
+            <div key={l.key}>
               <span className="stat-label">{l.name}</span>
               <span className="stat-value">{short(now[l.key] ?? 0)}</span>
-              <span className="stat-hint">{change(now[l.key] ?? 0, t.levels_then ? (t.levels_then[l.key] ?? 0) : undefined)}</span>
+              <Delta now={now[l.key] ?? 0} before={t.levels_then ? (t.levels_then[l.key] ?? 0) : undefined} />
               {l.key === "businesses" && suspended > 0 && <span className="stat-hint">{full(suspended)} suspended</span>}
             </div>
           ))}
-        </div>
+        </section>
       )}
-      <h3>In these {t.days} days</h3>
-      <div className="stats">
+      <div className="ops-title">
+        <h2>In these {t.days} days</h2>
+        <p className="hint">
+          {dayWords(t.from)} to {dayWords(t.to)}, against the {t.days} days before. Counted {fmtTime(countedAt)}.
+        </p>
+      </div>
+      <div className="ops-tiles">
         {MEASURES.map((m) => {
           const sum = t.sums[m.key];
           const today = t.today?.[m.key];
           return (
-            <div key={m.key} className="stat">
+            <button
+              key={m.key}
+              type="button"
+              className="stat"
+              aria-pressed={m.key === which}
+              title="Show it by day"
+              onClick={() => {
+                setWhich(m.key);
+                const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                document.querySelector(".ops-hero")?.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+              }}
+            >
               <span className="stat-label">{m.name}</span>
               <span className="stat-value">{sum === undefined ? "—" : short(sum, m.money)}</span>
-              <span className="stat-hint">{sum === undefined ? "Not counted on all of these days" : change(sum, t.before[m.key], m.money)}</span>
+              {sum === undefined ? <span className="stat-hint">Not counted on all of these days</span> : <Delta now={sum} before={t.before[m.key]} m={m} />}
+              <Spark values={t.series.map((d) => d.figures[m.key])} />
               {today !== undefined && <span className="stat-hint">{short(today, m.money)} today so far</span>}
-            </div>
+            </button>
           );
         })}
       </div>
-      <ByDay t={t} />
+      {now && (
+        <div className="ops-splits">
+          <Split title="By plan" rows={split(now, "plan.")} of={now.businesses ?? 0} />
+          <Split title="By payment" rows={split(now, "subscription.")} of={now.businesses ?? 0} />
+          <Split title="By part of Taskiem they have on" rows={split(now, "area.")} of={now.businesses ?? 0} />
+        </div>
+      )}
       {!!now?.personal_spaces && (
         <p className="hint">
           People’s own money spaces are counted apart: {full(now.personal_spaces)} of them,{" "}
@@ -146,89 +246,7 @@ function Counted({ t, countedAt }: { t: HomeTotals; countedAt: string }) {
             : `with ${short(t.sums.personal_in_kobo, true)} in and ${short(t.sums.personal_out_kobo, true)} out in these days.`}
         </p>
       )}
-      {now && (
-        <div className="ops-cards">
-          <Split title="By plan" rows={split(now, "plan.")} of={now.businesses ?? 0} />
-          <Split title="By payment" rows={split(now, "subscription.")} of={now.businesses ?? 0} />
-          <Split title="By part of Taskiem they have on" rows={split(now, "area.")} of={now.businesses ?? 0} />
-        </div>
-      )}
     </>
-  );
-}
-
-/** One figure, a bar for each day; the days are read by pointing, pressing
- * or from the table. */
-function ByDay({ t }: { t: HomeTotals }) {
-  const [key, setKey] = useState("businesses_active");
-  const [picked, setPicked] = useState<string | null>(null);
-  useEffect(() => setPicked(null), [t.days]);
-  const m = DAILY.find((x) => x.key === key) ?? { key, name: key };
-  // A day it was not counted has no bar, which is not a day of none.
-  const days = t.series.map((d) => ({ day: d.day, v: d.figures[key] }));
-  const max = Math.max(1, ...days.map((d) => d.v ?? 0));
-  const at = days.find((d) => d.day === picked) ?? days[days.length - 1];
-  const say = (v: number | undefined) => (v === undefined ? "not counted" : full(v, m.money));
-  const every = Math.ceil(days.length / 7);
-  const columns = { gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` };
-  if (!at) return null;
-  return (
-    <section className="card" aria-label="Day by day">
-      <div className="ops-head" style={{ marginBottom: 12 }}>
-        <h3 style={{ margin: 0 }}>Day by day</h3>
-        <select aria-label="What to show" value={key} onChange={(e) => setKey(e.target.value)} style={{ width: "auto" }}>
-          {DAILY.map((x) => (
-            <option key={x.key} value={x.key}>
-              {x.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <figure className="money-bars">
-        <p className="money-bars-picked">
-          <strong>{dayWords(at.day)}</strong>
-          <span>{say(at.v)}</span>
-        </p>
-        <div className="money-bars-plot many" style={columns} aria-hidden="true">
-          {days.map((d) => (
-            <span
-              key={d.day}
-              className={`money-bar ops-bar${d.day === at.day ? " on" : ""}`}
-              title={`${dayWords(d.day)}: ${say(d.v)}`}
-              onPointerEnter={() => setPicked(d.day)}
-              onClick={() => setPicked(d.day)}
-            >
-              <span className="bar in" style={{ height: `${d.v ? Math.max(3, Math.round((112 * d.v) / max)) : 0}px` }} />
-            </span>
-          ))}
-        </div>
-        <div className="money-bars-days" aria-hidden="true" style={columns}>
-          {days.map((d, i) => (
-            <span key={d.day}>{(days.length - 1 - i) % every === 0 ? Number(d.day.slice(8)) : ""}</span>
-          ))}
-        </div>
-        <details className="money-bars-table">
-          <summary>See the figures</summary>
-          <table>
-            <caption className="sr-only">{m.name}, day by day</caption>
-            <thead>
-              <tr>
-                <th scope="col">Day</th>
-                <th scope="col">{m.name}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...days].reverse().map((d) => (
-                <tr key={d.day}>
-                  <th scope="row">{dayWords(d.day)}</th>
-                  <td className="num">{say(d.v)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </details>
-      </figure>
-    </section>
   );
 }
 
@@ -244,7 +262,9 @@ function Split({ title, rows, of }: { title: string; rows: { key: string; name: 
             <li key={r.key}>
               <div className="source-head">
                 <span>{r.name}</span>
-                <span className="num">{full(r.n)}</span>
+                <span className="num">
+                  {full(r.n)} {of > 0 && <small>{Math.round((100 * r.n) / of)}%</small>}
+                </span>
               </div>
               <div className="share" aria-hidden="true">
                 <span style={{ width: `${of > 0 ? Math.min(100, (100 * r.n) / of) : 0}%` }} />

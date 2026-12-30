@@ -27,7 +27,7 @@ export function Partner() {
   const can = !b.parent_id && b.kind !== "personal" && b.status === "active";
   return (
     <>
-      <p className="hint">
+      <p className="crumbs">
         <Link to="/ops/partners">Partners</Link>
       </p>
       <h1>{b.name}</h1>

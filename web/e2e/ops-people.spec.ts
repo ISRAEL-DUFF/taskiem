@@ -58,7 +58,10 @@ async function fromMenu(page: Page, name: string) {
   await expect(page.getByRole("main")).toBeVisible();
   const open = page.getByRole("button", { name: "Open menu" });
   if (await open.isVisible()) await open.click();
-  await page.getByRole("navigation", { name: "Operator console" }).getByRole("link", { name }).click();
+  const menu = page.getByRole("navigation", { name: "Operator console" });
+  const folded = menu.locator(".ops-heading[aria-expanded=false]");
+  while (await folded.count()) await folded.first().click();
+  await menu.getByRole("link", { name }).click();
 }
 
 async function check(page: Page, where: string, width = 390) {

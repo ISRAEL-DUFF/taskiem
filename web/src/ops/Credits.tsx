@@ -184,7 +184,7 @@ export function BillingEmails() {
       <h1>Emails about plans</h1>
       <p className="hint">What Taskiem emailed businesses’ owners about paying for their plans. Taskiem reminds one that has not paid by itself, a few times before its plan is paused.</p>
       {tenant && <Reminder tenant={tenant} onDone={done} />}
-      <div className="toolbar" role="group" aria-label="Show">
+      <div className="ops-chips" role="group" aria-label="Show">
         {EMAIL_KINDS.map((s) => (
           <button key={s.value} type="button" aria-pressed={about === s.value} className={about === s.value ? "primary" : ""} onClick={() => show(s.value)}>
             {s.label}

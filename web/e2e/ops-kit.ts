@@ -39,6 +39,13 @@ export async function enrol(browser: Browser, link: string, width: number): Prom
   return page;
 }
 
+/** Home, with everything that waits shown, not only the first few. */
+export async function allNeeds(page: Page) {
+  await expect(page.locator(".ops-needs").locator("li, .empty-state").first()).toBeVisible();
+  const more = page.getByRole("button", { name: /^Show \d+ more$/ });
+  if (await more.isVisible()) await more.click();
+}
+
 export async function check(page: Page, where: string, width: number) {
   const found: string[] = [];
   await page.evaluate(() => window.scrollTo(0, 0));

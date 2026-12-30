@@ -33,21 +33,29 @@ export interface Need {
 }
 
 /** What happened in the period: each has a tile, and can be drawn by day. */
-export const MEASURES: { key: string; name: string; money?: boolean }[] = [
+export interface Measure {
+  key: string;
+  name: string;
+  money?: boolean;
+  /** Whether more of it is good: yes unless it says otherwise. */
+  more?: "bad" | "neither";
+}
+
+export const MEASURES: Measure[] = [
   { key: "businesses_new", name: "New businesses" },
   { key: "people_new", name: "New people" },
   { key: "sales_kobo", name: "Businesses’ sales", money: true },
   { key: "orders", name: "Orders" },
   { key: "wallet_in_kobo", name: "Into businesses’ wallets", money: true },
-  { key: "wallet_out_kobo", name: "Out of businesses’ wallets", money: true },
+  { key: "wallet_out_kobo", name: "Out of businesses’ wallets", money: true, more: "neither" },
   { key: "revenue_kobo", name: "Paid to Taskiem", money: true },
   { key: "runs", name: "Workflow runs" },
-  { key: "runs_failed", name: "Runs that failed" },
-  { key: "ai_tokens", name: "AI tokens" },
+  { key: "runs_failed", name: "Runs that failed", more: "bad" },
+  { key: "ai_tokens", name: "AI tokens", more: "neither" },
 ];
 
 /** Drawn by day only: a business active on two days is one business. */
-export const DAILY = [{ key: "businesses_active", name: "Active businesses" }, ...MEASURES] as { key: string; name: string; money?: boolean }[];
+export const DAILY = [{ key: "businesses_active", name: "Active businesses" }, ...MEASURES] as Measure[];
 
 /** What there is now. */
 export const LEVELS: { key: string; name: string }[] = [
@@ -77,6 +85,16 @@ export function change(now: number | undefined, before: number | undefined, mone
   const by = Math.round((Math.abs(now - before) / before) * 100);
   if (now > before && now >= 10 * before) return `Up ${from}`;
   return `${now > before ? "Up" : "Down"} ${by < 1 ? "under 1" : by}% ${from}`;
+}
+
+/** The same in two parts, "Up 12%" and "from 1,024", and whether that is
+ * good, bad or neither. */
+export function delta(now: number | undefined, before: number | undefined, m: Pick<Measure, "money" | "more"> = {}): { moved: string; from: string; tone: "good" | "bad" | "same" } | null {
+  const said = change(now, before, m.money);
+  if (!said) return null;
+  const [moved = "", from = ""] = said.split(/ (?=from )/);
+  if (now === before || m.more === "neither") return { moved, from, tone: "same" };
+  return { moved, from, tone: (now ?? 0) > (before ?? 0) === (m.more !== "bad") ? "good" : "bad" };
 }
 
 /** "Mon 4 Jan" for a day as the server has it. */
@@ -163,6 +181,21 @@ const NEEDS: Record<string, Said> = {
   featured_ending: { one: "featured business comes off Explore within a week", more: "featured businesses come off Explore within a week", to: "/ops/featured" },
   featured_hidden: { one: "featured business is not showing in Explore", more: "featured businesses are not showing in Explore", to: "/ops/featured" },
 };
+
+/** What is broken, or stopped for people, now. It comes first on Home and is
+ * never behind "Show more". */
+const URGENT = new Set(["money_alarms", "money_stuck", "switches", "payouts_held", "incidents", "channels", "services", "server_keys", "jobs", "queues", "stuck", "wallets", "billers", "recoveries"]);
+
+export const urgent = (n: Pick<Need, "key">) => URGENT.has(n.key);
+
+/** What waits, the urgent first, and how much of it to show before the rest
+ * is asked for: everything urgent, and at least a few. */
+export function triage<N extends Pick<Need, "key">>(needs: N[], few: number): { list: N[]; show: number } {
+  const first = needs.filter(urgent);
+  const list = [...first, ...needs.filter((n) => !urgent(n))];
+  const show = Math.max(few, first.length);
+  return { list, show: list.length === show + 1 ? show + 1 : show };
+}
 
 /** "3 storefronts to review", where it leads, and what else to say. */
 export function needWords(n: Need): { text: string; to?: string; hint?: string } {

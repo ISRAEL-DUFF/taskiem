@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Who pays Taskiem, and its invoices (docs/operator-console.md#who-pays). The
 // test's server does not charge for plans, so cancelling, which it refuses
@@ -51,6 +51,7 @@ test.afterAll(clean);
 
 test("Finance sees who has not paid, from Home to the invoice", async () => {
   await fin.goto(`${base}/ops/home`);
+  await allNeeds(fin);
   await fin.getByRole("link", { name: /not paid for/ }).click();
   await expect(fin.getByRole("heading", { name: "Who pays Taskiem", level: 1 })).toBeVisible();
   const row = fin.getByTestId("ops-plan-row").filter({ hasText: names.owes });
@@ -219,6 +220,7 @@ test("Finance checks last month, takes it to the accountant, and closes it", asy
   sql(`INSERT INTO billing_payments (id, tenant_id, invoice_id, provider, reference, method, amount_kobo, status, channel, created_by, created_at, verified_at)
     SELECT gen_random_uuid(), tenant_id, id, 'paystack', 'tkm-e2e-m-${stamp}', 'checkout', total_kobo, 'success', 'card', 'e2e', paid_at, paid_at FROM invoices WHERE number = '${later[0]}'`);
   await fin.goto(`${base}/ops/home`);
+  await allNeeds(fin);
   await fin.getByRole("link", { name: /to check and close/ }).click();
   await expect(fin.getByRole("heading", { name: "Month end and VAT", level: 1 })).toBeVisible();
   await expect(fin.getByTestId("ops-month-status")).toContainText("Not closed");

@@ -30,7 +30,7 @@ export function ChangeCard({ side, ...p }: Props) {
   return (
     <section className="card" aria-labelledby="ops-change">
       <h2 id="ops-change">Change its plan or limits</h2>
-      <div className="toolbar" role="group" aria-label="What to change">
+      <div className="ops-chips" role="group" aria-label="What to change">
         {shown.map(([w, label]) => (
           <button key={w} type="button" aria-expanded={open === w} className={open === w ? "primary" : ""} onClick={() => setOpen(open === w ? "" : w)}>
             {label}

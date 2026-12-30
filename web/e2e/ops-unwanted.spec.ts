@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Browser, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Unwanted contact, blocked sign-ups, a field agent's visit and a leaked key
 // (docs/operator-console.md#stop-unwanted-contact), on the real server.
@@ -37,6 +37,7 @@ test.beforeAll(async ({ browser }) => {
 
 test("offers people turned away are stopped, and let go on again", async () => {
   await mod.goto(`${base}/ops/home`);
+  await allNeeds(mod);
   await expect(mod.getByText(/stopped by (itself|themselves) from contacting people/)).toBeVisible();
   await mod.goto(`${base}/ops/contact-stops`);
   await wide.goto(`${base}/ops/contact-stops`);

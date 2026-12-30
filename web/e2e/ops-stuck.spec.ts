@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Stuck work and Connected services (docs/operator-console.md#stuck-work) on
 // the real server, from rows put in: real ones take hours to be late.
@@ -35,6 +35,7 @@ test.afterAll(() => {
 
 test("an Engineer sees what waits, and has it tried again", async () => {
   await eng.goto(`${base}/ops/home`);
+  await allNeeds(eng);
   await eng.getByRole("link", { name: /waited too long/ }).click();
   const bills = eng.getByTestId("ops-stuck-bill_copies").getByTestId("ops-stuck-business").filter({ hasText: shop });
   await expect(bills).toBeVisible();

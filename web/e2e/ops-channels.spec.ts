@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Message channels and templates (docs/operator-console.md#message-channels)
 // on the real server. How each channel is comes from rows put in: the
@@ -48,6 +48,7 @@ const trouble = (p: Page, name: string) => p.getByTestId("ops-channel-trouble").
 test("an Engineer sees that WhatsApp is down, and what it answered", async () => {
   put();
   await eng.goto(`${base}/ops/home`);
+  await allNeeds(eng);
   await eng.getByRole("link", { name: /message channels? to look at/ }).click();
   await expect(trouble(eng, "WhatsApp")).toContainText("It has not answered since");
   await expect(trouble(eng, "WhatsApp")).toContainText("the access token is no longer valid");

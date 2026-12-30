@@ -8,6 +8,8 @@ import { naira } from "../lib/invoices";
 import { Badge, ErrorBox, fmtTime, useLoad } from "../ui";
 import { against, FILTERS, foundBy, limitName, limitValue, nextWords, many, pausedWords, planWords, toLookAt, waiting } from "./business";
 import { useCan } from "./can";
+import { Delta } from "./Home";
+import { short, type Measure } from "./home";
 import { CasesAbout, Notes } from "./Cases";
 import { opsGet, type BusinessCards, type BusinessView, type FoundRow } from "./client";
 import { ChangeCard, Raises } from "./Plans";
@@ -53,9 +55,8 @@ function Found({ query, filter, go }: { query: string; filter: string; go: (q: s
   return (
     <>
       <h1>Businesses</h1>
-      <p className="hint">Part of its name, or the whole of its page’s address, website, WhatsApp number, the account it is paid into, or its id.</p>
       <form
-        className="toolbar"
+        className="toolbar ops-find"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
@@ -64,10 +65,11 @@ function Found({ query, filter, go }: { query: string; filter: string; go: (q: s
       >
         <input aria-label="Find a business" type="search" placeholder="Name, address or number" value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="submit">Search</button>
+        <p className="hint">Part of its name, or the whole of its page’s address, website, WhatsApp number, the account it is paid into, or its id.</p>
       </form>
-      <div className="toolbar" role="group" aria-label="Show">
+      <div className="ops-chips" role="group" aria-label="Show">
         {FILTERS.map((f) => (
-          <button key={f.value} type="button" aria-pressed={filter === f.value} className={filter === f.value ? "primary" : ""} onClick={() => go(query, f.value)}>
+          <button key={f.value} type="button" aria-pressed={filter === f.value} onClick={() => go(query, f.value)}>
             {f.label}
           </button>
         ))}
@@ -89,8 +91,13 @@ function Found({ query, filter, go }: { query: string; filter: string; go: (q: s
             {rows.map((t) => (
               <tr key={t.id}>
                 <td className="primary">
-                  <Link to={`/ops/tenants/${t.id}`}>{t.name}</Link>
-                  {foundBy(t.found) && <div className="hint">{foundBy(t.found)}</div>}
+                  <div className="ops-named">
+                    <Letter name={t.name} />
+                    <div>
+                      <Link to={`/ops/tenants/${t.id}`}>{t.name}</Link>
+                      {foundBy(t.found) && <div className="hint">{foundBy(t.found)}</div>}
+                    </div>
+                  </div>
                 </td>
                 <td data-label="Status">
                   <Badge value={t.status} />
@@ -113,6 +120,15 @@ function Found({ query, filter, go }: { query: string; filter: string; go: (q: s
         </p>
       )}
     </>
+  );
+}
+
+/** A business's first letter, on a tint that stays its own. */
+function Letter({ name, big = false }: { name: string; big?: boolean }) {
+  return (
+    <span className={`ops-letter tint-${[...name].reduce((n, c) => (n * 31 + (c.codePointAt(0) ?? 0)) % 5, 0)}${big ? " big" : ""}`} aria-hidden="true">
+      {[...name.trim()][0]?.toUpperCase() ?? "?"}
+    </span>
   );
 }
 
@@ -144,11 +160,16 @@ function OneBusiness({ id }: { id: string }) {
   const look = toLookAt(data);
   return (
     <>
-      <p className="hint">
-        <Link to="/ops/tenants">Businesses</Link>
+      <p className="crumbs">
+        <Link to="/ops/tenants" aria-label="Back to Businesses">
+          Businesses
+        </Link>
       </p>
-      <h1>{t.name}</h1>
-      <p>
+      <header className="ops-who">
+        <Letter name={t.name} big />
+        <div>
+          <h1>{t.name}</h1>
+          <p>
         <span data-testid="ops-tenant-status">
           <Badge value={t.status} />
         </span>{" "}
@@ -158,7 +179,26 @@ function OneBusiness({ id }: { id: string }) {
             , under <Link to={`/ops/tenants/${t.parent_id}`}>its partner</Link>
           </>
         )}
-      </p>
+          </p>
+        </div>
+        <div className="ops-who-links">
+          {data.cards?.selling.page?.url && (
+            <a className="button" href={data.cards.selling.page.url} target="_blank" rel="noreferrer">
+              Open its page
+            </a>
+          )}
+          {!personal && t.status !== "deleted" && can("business.inside") && (
+            <Link className="button" to={`/ops/tenants/${t.id}/inside`}>
+              Look inside, if the owner says yes
+            </Link>
+          )}
+          {!personal && !t.parent_id && t.status !== "deleted" && can("partners") && (
+            <Link className="button" to={`/ops/partners/${t.id}`}>
+              As a partner: what it may do in its own app
+            </Link>
+          )}
+        </div>
+      </header>
       {personal && (
         <p className="hint">
           A person’s own wallet on You, not a business: nothing in it is shown here. Suspending it holds their money (no withdrawals, no deposits told, their
@@ -166,7 +206,7 @@ function OneBusiness({ id }: { id: string }) {
         </p>
       )}
       {look.length > 0 && (
-        <section className="card" aria-labelledby="ops-look" data-testid="ops-look">
+        <section className="card ops-look-card" aria-labelledby="ops-look" data-testid="ops-look">
           <h2 id="ops-look">To look at</h2>
           <ul className="ops-look">
             {look.map((l) => (
@@ -176,16 +216,6 @@ function OneBusiness({ id }: { id: string }) {
             ))}
           </ul>
         </section>
-      )}
-      {!personal && t.status !== "deleted" && can("business.inside") && (
-        <p>
-          <Link to={`/ops/tenants/${t.id}/inside`}>Look inside, if the owner says yes</Link>
-        </p>
-      )}
-      {!personal && !t.parent_id && t.status !== "deleted" && can("partners") && (
-        <p>
-          <Link to={`/ops/partners/${t.id}`}>As a partner: what it may do in its own app</Link>
-        </p>
       )}
       {data.cards && <Cards view={data} cards={data.cards} />}
       {data.limits && <Limits view={data} onDone={reload} />}
@@ -218,6 +248,16 @@ function OneBusiness({ id }: { id: string }) {
         )}
       </p>
     </>
+  );
+}
+
+function Figure({ name, now = 0, before = 0, money = false, more }: { name: string; now?: number; before?: number; money?: boolean; more?: Measure["more"] }) {
+  return (
+    <div>
+      <span className="stat-label">{name}</span>
+      <span className="stat-value">{short(now, money)}</span>
+      <Delta now={now} before={before} m={{ key: name, name, money, more }} />
+    </div>
   );
 }
 
@@ -266,8 +306,14 @@ function Cards({ view, cards: c }: { view: BusinessView; cards: BusinessCards })
   const linked = a.connections.filter((x) => x.status === "active");
   return (
     <>
+      <section className="ops-levels" aria-label="The last 30 days, against the 30 before">
+        <Figure name="Sales" now={now.sales_kobo} before={before.sales_kobo} money />
+        <Figure name="Orders" now={now.orders} before={before.orders} />
+        {money.wallet && <Figure name="Into its wallet" now={now.wallet_in_kobo} before={before.wallet_in_kobo} money />}
+        <Figure name="Workflow runs" now={now.runs} before={before.runs} more="neither" />
+      </section>
       <p className="hint">Figures are for the last 30 days, against the 30 before.</p>
-      <div className="ops-cards">
+      <div className="ops-flow">
         <Card title="Plan">
           <Rows
             rows={[

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // AI and message cost (docs/operator-console.md#costs) on the real server,
 // from use put in: the models and providers of a test cost nothing.
@@ -37,6 +37,7 @@ test.afterAll(clean);
 
 test("Finance says what things cost, and sees what the month came to", async () => {
   await fin.goto(`${base}/ops/home`);
+  await allNeeds(fin);
   await fin.getByRole("link", { name: /no full price/ }).click();
   await expect(fin.getByRole("heading", { name: "AI and message cost", level: 1 })).toBeVisible();
   await expect(fin.getByTestId("ops-costs-summary")).toContainText("₦0 so far this month, without");

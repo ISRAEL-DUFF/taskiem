@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Background jobs (docs/operator-console.md#background-jobs) on the real
 // server, whose own jobs run: the ones that stopped are put in beside them.
@@ -29,6 +29,7 @@ test.afterAll(() => {
 
 test("an Engineer sees which job stopped and why, and says one was switched off", async () => {
   await eng.goto(`${base}/ops/home`);
+  await allNeeds(eng);
   await eng.getByRole("link", { name: /background jobs? ha(s|ve) stopped/ }).click();
   const trouble = (p: Page) => p.getByTestId("ops-job-trouble");
   const replica = trouble(eng).filter({ hasText: "Asking the second database" });

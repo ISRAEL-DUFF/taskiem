@@ -28,7 +28,7 @@ export function Invoices() {
       <Find key={q.number} value={q.number} onFind={(number) => (number ? setParams({ number }) : go({ number: "" }))} />
       {!q.number && (
         <>
-          <div className="toolbar" role="group" aria-label="Show">
+          <div className="ops-chips" role="group" aria-label="Show">
             {INVOICE_STATES.map((s) => (
               <button key={s.value} type="button" aria-pressed={q.state === s.value} className={q.state === s.value ? "primary" : ""} onClick={() => go({ state: s.value })}>
                 {s.label}

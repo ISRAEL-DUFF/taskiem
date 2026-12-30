@@ -36,6 +36,7 @@ test("an operator signs in with a passkey and approves a catalogue submission", 
   await expect(page.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await expect(page.getByText("ops@taskiem.test")).toBeVisible();
 
+  await page.getByRole("button", { name: "Trust and safety" }).click();
   await page.getByRole("link", { name: "Connector reviews" }).click();
   await page.getByRole("link", { name: "p_e2e_ledger 1.1.0" }).click();
   await expect(page.getByRole("heading", { name: "p_e2e_ledger 1.1.0" })).toBeVisible();
@@ -53,6 +54,7 @@ test("an operator signs in with a passkey and approves a catalogue submission", 
   await expect(page.getByText("Reviewed by ops@taskiem.test")).toBeVisible();
 
   // The approval is in the platform audit chain.
+  await page.getByRole("button", { name: "Staff and audit" }).click();
   await page.getByRole("link", { name: "Platform audit" }).click();
   await expect(page.getByRole("cell", { name: "catalogue.approve" })).toBeVisible();
   await expect(page.getByText("Chain intact")).toBeVisible();

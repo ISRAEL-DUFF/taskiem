@@ -29,7 +29,7 @@ export function Payments() {
       <Find key={q.reference} value={q.reference} onFind={(reference) => (reference ? setParams({ reference }) : go({ reference: "" }))} />
       {!q.reference && (
         <>
-          <div className="toolbar" role="group" aria-label="Show">
+          <div className="ops-chips" role="group" aria-label="Show">
             {PAYMENT_STATES.map((s) => (
               <button key={s.value} type="button" aria-pressed={q.state === s.value} className={q.state === s.value ? "primary" : ""} onClick={() => go({ state: s.value })}>
                 {s.label}

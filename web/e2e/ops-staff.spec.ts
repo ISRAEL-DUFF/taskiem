@@ -3,6 +3,7 @@ import { createServer, type Server } from "node:net";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import { axe, describe } from "./a11y";
+import { allNeeds } from "./ops-kit";
 
 // Taskiem's own staff in the console, on the real server
 // (docs/operator-console.md): a Support person sees what their role gives
@@ -229,9 +230,17 @@ test("the record says who did what, by person and by business", async () => {
 
 test("the menu shows what a role may use, in groups, and nothing else opens", async ({ browser }) => {
   const menu = (page: Page) => page.getByRole("navigation", { name: "Operator console" });
+  const unfold = async (page: Page) => {
+    const folded = menu(page).locator(".ops-heading[aria-expanded=false]");
+    while (await folded.count()) await folded.first().click();
+  };
   await support.goto(`${base}/ops`);
   await expect(support.getByRole("heading", { name: "Home", level: 1 })).toBeVisible();
   await support.getByRole("button", { name: "Open menu" }).click();
+  // Folded, but for the group of the page on screen.
+  await expect(menu(support).getByRole("link")).toHaveText(["Home", "Your account"]);
+  await check(support, "menu-folded", 390);
+  await unfold(support);
   await expect(menu(support).getByRole("link")).toHaveText(["Home", "Cases", "Find an order", "Find a run", "Find a form", "Refunds owed", "All businesses", "Find a person", "Sign-ups", "Data requests", "Who pays Taskiem", "Taskiem’s invoices", "Emails about plans", "Payments to Taskiem", "Wallets", "Airtime and bills", "Rider pay", "Message channels", "Message templates", "Stuck work", "Connected services", "Background jobs", "Emergency switches", "Status page", "Voice", "Growth", "Requests", "Your account"]);
   await check(support, "menu-support", 390);
   await support.keyboard.press("Escape");
@@ -243,8 +252,25 @@ test("the menu shows what a role may use, in groups, and nothing else opens", as
 
   await owner.goto(`${base}/ops`);
   await expect(menu(owner).getByRole("group")).toHaveCount(8);
+  await check(owner, "menu-owner-folded", 1280);
+  await menu(owner).getByRole("button", { name: "Staff and audit" }).click();
   await expect(menu(owner).getByRole("group", { name: "Staff and audit" }).getByRole("link")).toHaveText(["Requests", "Staff", "Platform audit"]);
+  await unfold(owner);
   await check(owner, "menu-owner", 1280);
+
+  // Jump to a page by its name, or to a business.
+  await owner.keyboard.press("Control+k");
+  const jump = owner.getByRole("dialog", { name: "Jump to a page" });
+  await jump.getByRole("combobox").fill("platform au");
+  await expect(jump.getByRole("option").first()).toContainText("Platform audit");
+  await check(owner, "jump", 1280);
+  await owner.keyboard.press("Enter");
+  await expect(owner).toHaveURL(/\/ops\/audit$/);
+  await expect(jump).toHaveCount(0);
+  await owner.getByRole("button", { name: /^Jump to/ }).click();
+  await jump.getByRole("combobox").fill("No Such Shop");
+  await jump.getByRole("option", { name: /No Such Shop/ }).click();
+  await expect(owner).toHaveURL(/\/ops\/tenants\?q=No%20Such%20Shop$/);
 
   // Read-only has Home and nothing else; given another role, its next click shows it.
   const email = `gozie-${stamp}@taskiem.test`;
@@ -535,6 +561,7 @@ test("Finance closes a money alarm, and two people settle a stuck withdrawal", a
     r.fulfill({ json: { verdict: "on_its_way", says: "iswallet took it (po_81) and does not know how it ended yet", provider: "iswallet", settles: false, needs_told: true } }),
   );
   await finance.goto(`${base}/ops/home`);
+  await allNeeds(finance);
   await finance.getByRole("link", { name: /money alarms? open/ }).click();
   const alarm = finance.getByTestId("ops-money-alarm").filter({ hasText: `ps_${stamp}` });
   await expect(alarm.getByText("₦15,000")).toBeVisible();

@@ -3,7 +3,7 @@
 // their own. Its own minimal layout over the same design tokens.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError } from "../api";
 import { Icon } from "../icons";
 import { passkeysSupported } from "../passkeys";
@@ -15,6 +15,10 @@ import { landing, menuFor, opens, PAGES } from "./menu";
 import { roleNames } from "./roles";
 import { Toaster } from "../toast";
 import { brandFile } from "../brand";
+import { Jump } from "./Jump";
+import { OpsMenu } from "./OpsMenu";
+import "@fontsource-variable/inter-tight";
+import "./ops.css";
 
 /** The page to open once single sign-on, which leaves the console, is back. */
 const AFTER_SSO = "taskiem-ops-after-sso";
@@ -22,7 +26,9 @@ const AFTER_SSO = "taskiem-ops-after-sso";
 export function OpsApp() {
   return (
     <BrowserRouter>
-      <OpsShell />
+      <div className="ops-ui">
+        <OpsShell />
+      </div>
       <Toaster />
     </BrowserRouter>
   );
@@ -249,6 +255,18 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
     wide.addEventListener("change", close);
     return () => wide.removeEventListener("change", close);
   }, []);
+  const [jump, setJump] = useState(false);
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (document.querySelector('.modal, [role="dialog"]')) return; // something else asks for an answer first
+      e.preventDefault();
+      setDrawer(false);
+      setJump(true);
+    };
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, []);
   const signOut = async () => {
     try {
       await opsPost("/auth/logout");
@@ -275,6 +293,9 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
             <img className="brand-mark" src={brandFile("mark.svg")} alt="" width={26} height={26} />
             <span>Operator console</span>
           </span>
+          <button type="button" className="icon-button" aria-label="Jump to a page" onClick={() => setJump(true)}>
+            <Icon name="search" />
+          </button>
         </header>
         {drawer && <div className="nav-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
         <nav id="ops-nav" ref={navRef} className={`nav drawer${drawer ? " open" : ""}`} aria-label="Operator console" tabIndex={-1}>
@@ -285,22 +306,14 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
               <Icon name="close" />
             </button>
           </div>
-          {menu.map((g) => (
-            <div key={g.group} role="group" aria-label={g.group} style={{ display: "contents" }}>
-              {g.group !== "Home" && (
-                <div className="section" aria-hidden="true">
-                  {g.group}
-                </div>
-              )}
-              {g.pages.map((p) => (
-                <NavLink key={p.path} to={p.path}>
-                  <Icon name={p.menu?.icon ?? ""} />
-                  {p.menu?.label}
-                </NavLink>
-              ))}
-            </div>
-          ))}
-          <div className="spacer" />
+          <button type="button" className="jump-open" onClick={() => (setDrawer(false), setJump(true))}>
+            <Icon name="search" />
+            <span>Jump to…</span>
+            <kbd aria-hidden="true">{/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K"}</kbd>
+          </button>
+          <div className="ops-groups">
+            <OpsMenu menu={menu} pathname={pathname} />
+          </div>
           <div className="who">
             <span className="avatar" aria-hidden="true">
               {who.slice(0, 2)}
@@ -318,6 +331,7 @@ function SignedIn({ me, onSignOut }: { me: OpsMe; onSignOut: () => void }) {
             Sign out
           </button>
         </nav>
+        {jump && <Jump can={me.can} onClose={() => setJump(false)} />}
         <main id="main" className="main" ref={mainRef} tabIndex={-1} inert={drawer || undefined}>
           <Routes>
             {PAGES.map((p) => (

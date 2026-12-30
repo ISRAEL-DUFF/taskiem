@@ -95,7 +95,7 @@ export function Submission({ me }: { me: OpsMe }) {
   const conformance = s.checks.conformance;
   return (
     <>
-      <p className="hint">
+      <p className="crumbs">
         <Link to="/ops/catalogue">Connector reviews</Link>
       </p>
       <h1>

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { base, check, enrol, invite, sql } from "./ops-kit";
+import { allNeeds, base, check, enrol, invite, sql } from "./ops-kit";
 
 // Businesses' payments to Taskiem, and sending one back
 // (docs/operator-console.md#payments-to-taskiem). The test's server has no
@@ -44,6 +44,7 @@ test.afterAll(clean);
 
 test("Support finds a payment taken twice and asks for it to go back", async () => {
   await sup.goto(`${base}/ops/home`);
+  await allNeeds(sup);
   await sup.getByRole("link", { name: /payments? to Taskiem (is|are) to be sent back/ }).click();
   await expect(sup.getByRole("heading", { name: "Payments to Taskiem", level: 1 })).toBeVisible();
   const rows = sup.getByTestId("ops-payment-row").filter({ hasText: name });

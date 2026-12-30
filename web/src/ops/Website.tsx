@@ -57,7 +57,7 @@ export function WebsiteList({ list }: { list: List }) {
       <h1>{l.title}</h1>
       <p className="hint">{l.about}</p>
       {!got?.missing && (
-        <div className="toolbar" role="group" aria-label="Show">
+        <div className="ops-chips" role="group" aria-label="Show">
           {STATES.map((s) => (
             <button key={s.value} type="button" aria-pressed={state === s.value} className={state === s.value ? "primary" : ""} onClick={() => setParams(s.value === "open" ? {} : { state: s.value }, { replace: true })}>
               {s.label}

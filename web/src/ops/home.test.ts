@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { change, dayWords, needWords, short, split, type Need } from "./home";
+import { delta, change, dayWords, needWords, short, split, type Need, triage } from "./home";
 import { opens, PAGES } from "./menu";
 
 const need = (key: string, over: Partial<Need> = {}): Need => ({ key, count: 2, more: false, oldest: null, late: 0, ...over });
@@ -54,4 +54,22 @@ test("Home is the first page of every role", () => {
   const first = PAGES[0];
   expect(first?.path).toBe("/ops/home");
   expect(first && opens(["signed", "home"], first)).toBe(true);
+});
+
+test("a figure's change is good or bad by what is counted, and neither for costs and money leaving", () => {
+  expect(delta(120, 100)).toEqual({ moved: "Up 20%", from: "from 100", tone: "good" });
+  expect(delta(80, 100)?.tone).toBe("bad");
+  expect(delta(120, 100, { more: "bad" })?.tone).toBe("bad");
+  expect(delta(80, 100, { more: "bad" })?.tone).toBe("good");
+  expect(delta(120, 100, { more: "neither" })?.tone).toBe("same");
+  expect(delta(100, 100)?.tone).toBe("same");
+  expect(delta(5, undefined)).toBeNull();
+});
+
+test("what is broken comes first on Home, and is never folded away", () => {
+  const needs = (...keys: string[]) => keys.map((key) => ({ key }));
+  expect(triage(needs("cases", "unpaid", "switches", "jobs"), 2)).toEqual({ list: needs("switches", "jobs", "cases", "unpaid"), show: 2 });
+  expect(triage(needs("cases", "switches", "jobs", "channels", "unpaid"), 1).show).toBe(3);
+  // One more is shown, not hidden behind a button of the same size.
+  expect(triage(needs("cases", "unpaid", "photos"), 2).show).toBe(3);
 });

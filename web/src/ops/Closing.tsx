@@ -31,7 +31,7 @@ export function StopCards({ tenant, name, status, personal, onDone }: { tenant: 
     onDone();
   };
   return (
-    <>
+    <div className="ops-stop">
       {!now && <SuspendCard tenant={tenant} name={name} status={status} onDone={onDone} />}
       {!personal && (
         <section className="card" style={{ marginTop: 20 }} aria-labelledby="ops-closing" data-testid="ops-closing">
@@ -56,7 +56,7 @@ export function StopCards({ tenant, name, status, personal, onDone }: { tenant: 
           {last && <p className="hint">Closed before, {fmtTime(last.closed_at)}. {closingWords(last)}</p>}
         </section>
       )}
-    </>
+    </div>
   );
 }
 

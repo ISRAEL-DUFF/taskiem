@@ -51,6 +51,6 @@ test("looking again asks for the passkey and says how it stands", async () => {
 
 test("Support has no Records check", async () => {
   await support.goto(`${base}/ops`);
-  await expect(support.getByRole("link", { name: "Wallets", exact: true })).toBeVisible();
-  await expect(support.getByRole("link", { name: "Records check" })).toHaveCount(0);
+  await expect(support.getByRole("link", { name: "Wallets", exact: true, includeHidden: true })).toBeAttached();
+  await expect(support.getByRole("link", { name: "Records check", includeHidden: true })).toHaveCount(0);
 });

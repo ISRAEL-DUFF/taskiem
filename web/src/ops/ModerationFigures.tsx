@@ -18,7 +18,7 @@ export function ModerationFigures() {
     <>
       <h1>Moderation figures</h1>
       <p className="hint">How much comes to be reviewed, and how long it takes. The aim is a decision within 4 working hours: Monday to Saturday, 8am to 6pm, except on public holidays.</p>
-      <div className="toolbar" role="group" aria-label="Over how long">
+      <div className="ops-chips" role="group" aria-label="Over how long">
         {[7, 30, 90].map((d) => (
           <button key={d} type="button" aria-pressed={d === days} className={d === days ? "primary" : ""} onClick={() => setParams(d === 30 ? {} : { days: String(d) }, { replace: true })}>
             {d} days

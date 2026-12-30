@@ -183,7 +183,7 @@ export function StorefrontReview() {
   const s = reviewStatus(r.status);
   return (
     <>
-      <p className="hint">
+      <p className="crumbs">
         <Link to="/ops/storefront-reviews">Storefront reviews</Link>
       </p>
       <h1>

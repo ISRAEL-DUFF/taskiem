@@ -285,7 +285,11 @@ An operator signed in with single sign-on who has no passkey can read but not ch
 
 ## What the console does
 
-The menu groups the pages (Support, Businesses and people, Trust and safety, Money, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. On a phone the menu is a drawer.
+The menu groups the pages (Support, Businesses and people, Trust and safety, Money, Platform health, Growth and content, Staff and audit) and shows only what the person's roles may use; a page opened by its address says it is not in their role. Every page is in [`web/src/ops/menu.tsx`](../web/src/ops/menu.tsx) with the permission it needs. The groups fold: the one of the page on screen is open, and what you open or fold yourself stays so in your browser. A role with 14 pages or fewer sees them all. On a phone the menu is a drawer.
+
+**Jump to…** (at the top of the menu, or Ctrl+K, ⌘K on a Mac) finds a page by its name or its group, among those your roles may open, and looks for a business by what you typed. The arrow keys and Enter work.
+
+How the console looks is in [building screens](brand/screens.md#the-operator-console) ([decision 0100](decisions/0100-the-consoles-own-look.md)).
 
 | Page | What | Same as |
 | --- | --- | --- |
@@ -369,7 +373,7 @@ The first page for everyone who works here: what waits for them, then how the pl
 | Owner, Engineer | [Background jobs](#background-jobs) that stopped, queues behind, old runs not deleted in time, and open incidents or maintenance on the status page |
 | Owner, Content | Featured businesses that come off within a week, or are not showing |
 
-**How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. Above it is what there is now, against as many days ago, and below it one figure day by day, and businesses by plan, payment and part of Taskiem. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
+**How Taskiem is doing** sets the last 7 or 30 full days against as many before them: new businesses and people, sales, orders, money in and out of businesses' wallets, what businesses paid Taskiem, workflow runs, failed runs and AI tokens, with today so far. At the top is one figure, large, with its line day by day (sales, until you choose another or press a figure below); point at a day, or open **See the figures**, to read it. Under it is what there is now, against as many days ago, and below the figures are businesses by plan, payment and part of Taskiem. A change is green when it is good and red when it is not (more failed runs is not); money leaving wallets and AI tokens are neither. **Needs you** starts with what is broken or stopped for people, in red and always shown, then the rest, up to five until you ask for more. People's own money is said apart. Everything comes from the [daily totals](#totals), so opening Home reads no business. A figure that was not counted on every one of its days shows as "—" rather than part of a sum, and a day last counted before it was over is not counted yet: for an hour or two after midnight the days end the day before yesterday. Home reads again when you come back to it after five minutes, and the page says when the count is more than 3 hours old or left a business out.
 
 In code: [`api/ops_home.go`](../api/ops_home.go), [`engine/totals/report.go`](../engine/totals/report.go), `web/src/ops/Home.tsx`.
 

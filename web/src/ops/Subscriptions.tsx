@@ -22,7 +22,7 @@ export function Subscriptions() {
           <strong>{payingWords(first.counts)}</strong>
         </p>
       )}
-      <div className="toolbar" role="group" aria-label="Show">
+      <div className="ops-chips" role="group" aria-label="Show">
         {PLAN_STATES.map((s) => (
           <button key={s.value} type="button" aria-pressed={state === s.value} className={state === s.value ? "primary" : ""} onClick={() => setParams(s.value ? { state: s.value } : {})}>
             {s.label}
