@@ -281,7 +281,7 @@ Taskiem says "Not sent" and why. Send it again.
 **On the web**
 
 1. In the chat, type `@` and the start of its name, for example `@warehouse`, and choose it.
-2. Send. For a phone number, an address or an account, Taskiem asks first, for example "Share Warehouse's phone number and details with Rivers Foods Ltd?" Press **Share**.
+2. Send. For an account number, a phone number or an email, Taskiem asks first, for example "Share Warehouse's phone number and details with Rivers Foods Ltd?" Press **Share**.
 
 **On the phone**
 

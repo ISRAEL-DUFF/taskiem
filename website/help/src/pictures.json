@@ -79,5 +79,16 @@
 "linked/agreeing-a-price": ["order-from-offer", {"Accept the price": "trade-order"}],
 "linked/buying-without-connecting": ["meet-buyer", {"Order from a business": "market-order", "first order": "meet-seller", "Connect after": "meet-connect-sheet", "Block": "meet-block-sheet"}],
 "shop/events-classes-hire-and-spaces": ["fronts", {}],
-"shop/form-payments": ["pay-invoice-transfer", {}]
+"shop/form-payments": ["pay-invoice-transfer", {}],
+"paying/pay-someone": ["payments", {"Pay someone you saved": "pay-check", "Pay an account number": "pay-likely-banks", "Check a payment": "pay-check", "Confirm with your PIN": "pay-pin-sheet", "Confirm with your fingerprint": "fingerprint-turn-on", "typing their name": "pay-ready-smart", "Choose which of a person": "pay-which-account", "Add an account you just paid": "pay-add-to-saved"}],
+"paying/what-staff-may-pay": ["payments-together", {"Set or change a role": "pay-limit", "Link a staff member": "pay-many-staff"}],
+"paying/pay-several-people": ["payments-together", {"Put people on a list": "pay-many", "Paste a list": "pay-many-paste", "Pay the list": "pay-many-check", "Pay all your riders": "riders-pay", "Give the OK": "pay-batch"}],
+"paying/pay-from-messages": ["pay-list-bar", {"Pay the people on your list": "pay-list", "Send Taskiem only": "account-card", "Save the account": "account-card-saved"}],
+"paying/airtime-data-electricity-tv": ["bills-airtime", {"Buy airtime": "bills-airtime", "Buy data": "bills-data", "Pay for electricity": "bills-electricity", "Pay for TV": "bills-tv", "I lost the token": "bill-token"}],
+"paying/supplier-bills": ["bills", {"Pay by transfer": "pay-transfer-sheet", "Get more time": "pay-transfer-sheet", "Pay part of a bill": "bill", "Pay from your Taskiem wallet": "pay-pin-sheet", "Pay into the account": "bill", "Say you paid outside": "bill-outside", "Query a bill": "bill-query"}],
+"paying/saved-things": ["saved-smarto", {"Save a bank account": "saved-what", "Save an account number you sent": "account-card", "Save a person": "saved-what", "Find a saved thing": "saved-person-sheet", "Change a saved thing": "saved-person-sheet", "Keep something that was shared": "saved-card"}],
+"paying/smartos": ["smarto-one", {"Make a new Smarto": "smarto-new", "under a name that is taken": "saved-group-offer", "Answer a grouping": "saved-suggestions", "Make one part": "smarto-edit", "Take a part out": "smarto-edit"}],
+"paying/your-own-kinds": ["saved-kinds", {"Make a kind": "saved-kind-sheet", "Add, move or remove a field": "saved-kind-field", "Read or change a thing": "saved-van-sheet"}],
+"paying/import-saved-things": ["saved-import", {"Prepare your file": "saved-import-problems", "Check the file and save": "saved-import-plan"}],
+"paying/reminders": ["saved-van-sheet", {"Put a date": "saved-kinds"}]
 }

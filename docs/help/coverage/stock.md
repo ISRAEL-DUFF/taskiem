@@ -302,5 +302,5 @@ Buying airtime, data, electricity and TV from Taskiem.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Buy airtime, data, electricity or TV for the business | Action | Pay people, "Airtime, data and bills" | Wallet, "Airtime, data and bills" | From the chat's Pay a bill | `paying/airtime-data-electricity-tv.md` | To do | `api:POST /v1/bills/purchases` `web:pages/BillBuy#BillSheet` `web:pages/BillBuy#BillForm` `phone:chat/bills#BuyBillPage` |
-| Buy airtime, data, electricity or TV for yourself | Action | You, Wallet, "Airtime, data and bills" | You, wallet, "Airtime, data and bills" | From the chat's Pay a bill, on your own side | `paying/airtime-data-electricity-tv.md` | To do | `api:POST /v1/me/bills/purchases` `web:pages/BillBuy#BillForm` `phone:chat/bills#BuyBillPage` |
+| Buy airtime, data, electricity or TV for the business | Action | Pay people, Airtime, data and bills; or Wallet, Airtime and bills | Wallet, Bills | Type what you want to buy | `paying/airtime-data-electricity-tv.md` | Written | `api:POST /v1/bills/purchases` `web:pages/BillBuy#BillSheet` `web:pages/BillBuy#BillForm` `phone:chat/bills#BuyBillPage` |
+| Buy airtime, data, electricity or TV for yourself | Action | You, Wallet, Airtime and bills | You, Wallet, Bills | Type it on your own side | `paying/airtime-data-electricity-tv.md` | Written | `api:POST /v1/me/bills/purchases` `web:pages/BillBuy#BillForm` `phone:chat/bills#BuyBillPage` |

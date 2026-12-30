@@ -426,7 +426,7 @@ Buying from a supplier on Taskiem in your chat with them. Its page is the one ab
 | Make an offer on the price, or ask for a quote | Action | Tools, "Make an offer"; the review, "Make an offer" or "Ask for a quote" | "+", "Make an offer"; the review, "Make an offer" or "Ask for a quote" | No | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/ChatBuyer#OrderSheet` `phone:chat/order_sheet#OrderSheet` |
 | Say where the order goes: the delivery area and address, and keep it as your delivery address | Action | The order form, the address, "Save as our delivery address" | The order form, the address, "Save as our delivery address" | No | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/ChatBuyer#OrderSheet` `phone:chat/order_sheet#DeliverToSheet` `phone:chat/checkout_look#AddressSheet` `phone:chat/checkout_look#CheckoutAreaField` |
 | An offer lapses in 48 hours | Limit | The order form | The order form | No | `stock/orders-to-a-linked-supplier.md` | Written | `web:pages/ChatBuyer#OrderSheet` `phone:chat/order_sheet#OrderSheet` |
-| A bill from a linked business, in the chat: pay it, question it, or say you paid outside Taskiem | Screen | The chat with the business, the bill | The chat with the business, the bill | No | `paying/supplier-bills.md` | To do | `web:pages/ChatBuyer#BillView` |
+| A bill from a linked business, in the chat: pay it, question it, or say you paid outside Taskiem | Screen | The chat with the business, the bill | The chat with the business, the bill | No | `paying/supplier-bills.md` | Written | `web:pages/ChatBuyer#BillView` |
 
 ## Parts of other pages found among orders
 

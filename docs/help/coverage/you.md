@@ -405,8 +405,8 @@ Grouping your own saved accounts, phones and people under one name, on You.
 
 | Thing | Kind | Web | Phone | Chat | Page | Status | Found at |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Group things you saved into one Smarto, on You | Action | Settings, Saved things, Make a Smarto | Settings, Saved things, "Group under" the name | Type "group @adeyemi-gtb and @adeyemi-mtn as @adeyemi" in your Taskiem chat on You | `paying/smartos.md` | To do | `web:pages/Saved#SavedCard` `phone:chat/saved_smart#GroupOfferSheet` `api:POST /v1/saved/group` `api:POST /v1/me/saved/group` |
-| Take up a grouping Taskiem suggests on You, or say Not now | Action | Settings, Saved things, Group or Not now | Settings, Saved things, Group or Not now | No | `paying/smartos.md` | To do | `web/src/pages/SavedSuggest.tsx` `mobile/lib/chat/saved_suggest.dart` `api:POST /v1/saved/suggestions/group` `api:POST /v1/me/saved/suggestions/group` |
+| Group things you saved into one Smarto, on You | Action | Settings, Your saved things, Save something, A Smarto | No form for things saved already; "Group under" the name when saving | Type "group @adeyemi-gtb and @adeyemi-mtn as @adeyemi" in your Taskiem chat on You | `paying/smartos.md` | Written | `web:pages/Saved#SavedCard` `phone:chat/saved_smart#GroupOfferSheet` `api:POST /v1/saved/group` `api:POST /v1/me/saved/group` |
+| Take up a grouping Taskiem suggests on You, or say Not now | Action | Settings, Saved things, Group or Not now | Settings, Saved things, Group or Not now | No | `paying/smartos.md` | Written | `web/src/pages/SavedSuggest.tsx` `mobile/lib/chat/saved_suggest.dart` `api:POST /v1/saved/suggestions/group` `api:POST /v1/me/saved/suggestions/group` |
 
 ## People you message
 

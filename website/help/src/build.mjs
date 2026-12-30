@@ -22,6 +22,7 @@ const AREAS = [
   ['shop', 'Shop', 'Your page, your products and your bookings'],
   ['invoices', 'Invoices', 'Send them, get paid, and follow up'],
   ['money', 'Money', 'What came in, what went out, what is missing'],
+  ['paying', 'Paying', 'People, suppliers, airtime and light, checked before the money goes'],
   ['stock', 'Stock', 'What you have, what is low, what to buy'],
   ['linked', 'Linked businesses', 'Suppliers and traders you deal with on Taskiem'],
 ];
@@ -133,7 +134,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'stock', 'linked', 'wallet'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'stock', 'linked', 'wallet'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));
