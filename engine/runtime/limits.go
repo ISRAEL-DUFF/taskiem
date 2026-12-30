@@ -30,7 +30,7 @@ type Limits struct {
 	IngestCeiling      float64 `json:"ingest_ceiling"`
 	IngestCeilingBurst int     `json:"ingest_ceiling_burst"`
 	// MaxRunningRuns: runs in status running at once (runs waiting on a
-	// signal, approval or timer count: they hold their place). More queue.
+	// signal, approval or timer do not count). More queue.
 	MaxRunningRuns int `json:"max_running_runs"`
 	// MaxQueuedRuns: the backlog; a start that would queue beyond it is
 	// refused with 429.
@@ -188,7 +188,7 @@ var LimitKeys = []struct{ Key, Help string }{
 	{"ingest_burst", "deliveries the soft limit lets through at once"},
 	{"ingest_ceiling", "deliveries/s above which deliveries are refused with 429 (hard limit; 0: no limit)"},
 	{"ingest_ceiling_burst", "deliveries the hard limit lets through at once"},
-	{"max_running_runs", "runs running at once, waiting ones included; more queue (0: no limit)"},
+	{"max_running_runs", "runs at work at once, not those waiting on a person or a time; more queue (0: no limit)"},
 	{"max_queued_runs", "queued runs; a start beyond it is refused with 429 (0: no limit)"},
 	{"runs_per_day", "runs started per UTC day; more are refused (0: no limit)"},
 	{"runs_per_month", "runs started per UTC month; more are refused (0: no limit)"},
@@ -615,7 +615,7 @@ func (s *Store) ViewLimits(ctx context.Context, tenant uuid.UUID) (LimitsView, e
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT
-			(SELECT count(*) FROM runs WHERE tenant_id = $1 AND status IN ('running', 'waiting')),
+			(SELECT count(*) FROM runs WHERE tenant_id = $1 AND status = 'running'),
 			(SELECT count(*) FROM runs WHERE tenant_id = $1 AND status = 'queued'),
 			(SELECT count(*) FROM workflows WHERE tenant_id = $1),
 			(SELECT count(*) FROM secrets WHERE tenant_id = $1 AND name IS NOT NULL),

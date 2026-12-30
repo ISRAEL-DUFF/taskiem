@@ -31,9 +31,10 @@ The console lists the agents with what they have done: businesses signed up, pag
 
 ## What an agent may do in a business
 
-In a session, an agent may use the storefront's and the data tables' API: the page, its catalogue and photos, its actions and booking settings, and the tables behind it. They may not:
+In a session, an agent may use the storefront's and the data tables' API: the page, its catalogue and photos, its actions and booking settings, and the tables behind it: the page's own lists (products, services, a front's list) and any the agent makes. They may not:
 
 - see customers' orders or bookings, or refund anything;
+- open, or put on the page, any other table: not the ones Taskiem keeps (the money log, stock and its costs, a school's students), nor the business's own;
 - export a table, or reach the storage project;
 - manage members, connections, secrets, roles or anything else in the organisation;
 - reveal personal data.

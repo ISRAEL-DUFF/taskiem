@@ -56,6 +56,9 @@ func (s *Server) putStorefrontBookings(w http.ResponseWriter, r *http.Request) {
 	var sf storefront.Storefront
 	err := s.tx(r, func(tx pgx.Tx) error {
 		if req.ServicesTable != nil {
+			if err := agentTable(r.Context(), tx, p, *req.ServicesTable); err != nil {
+				return fmt.Errorf("%w: the services table: %w", errBadRequest, err)
+			}
 			t, err := datatables.GetTable(r.Context(), tx, *req.ServicesTable)
 			if err != nil {
 				return fmt.Errorf("%w: the services table: %w", errBadRequest, err)

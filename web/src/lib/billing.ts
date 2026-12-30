@@ -129,9 +129,9 @@ export interface Meter {
 }
 
 const meterDefs: [key: string, label: string, used: (u: BillingOverview["usage"]) => number][] = [
-  ["max_running_runs", "Runs running now", (u) => u.running_runs],
+  ["max_running_runs", "Automatic jobs at work now", (u) => u.running_runs],
   ["max_workflows", "Workflows", (u) => u.workflows],
-  ["max_queued_runs", "Runs queued", (u) => u.queued_runs],
+  ["max_queued_runs", "Automatic jobs waiting their turn", (u) => u.queued_runs],
   ["runs_per_month", "Runs this month", (u) => u.runs_this_month],
   ["ai_monthly_tokens", "AI tokens this month", (u) => u.ai_tokens_this_month],
   ["whatsapp_templates_monthly", "WhatsApp templates this month", (u) => u.whatsapp_templates_this_month?.sent ?? 0],
@@ -174,11 +174,24 @@ export const featureNames: Record<string, string> = {
   embedded: "Embedding and partner API",
 };
 
+export type PaymentStatus = "pending" | "success" | "failed" | "abandoned" | "mismatch";
+
+/** What the page says of the payment a person comes back from; "late" is one
+ * the bank has not answered for a while. */
+export const paidWords: Record<PaymentStatus | "late", string> = {
+  pending: "We are asking the bank about your payment. This can take a minute. Do not pay again.",
+  late: "The bank has not told us about your payment yet. If money left your account, do not pay again: this page changes when the bank answers, and a transfer can take some minutes. If you did not pay, open Billing again and press Pay now.",
+  success: "Paid. Thank you.",
+  failed: "The payment did not go through, so nothing changed. You can try again.",
+  abandoned: "The payment was not finished, so nothing was taken. You can try again.",
+  mismatch: "The amount paid is not the amount on the bill, so your plan has not changed. Taskiem has a record of what you paid.",
+};
+
 export const statusText: Record<Subscription["status"], string> = {
   trial: "Trial",
   active: "Active",
   past_due: "Past due",
-  degraded: "Unpaid: new runs paused",
+  degraded: "Unpaid: some work has stopped",
   cancelled: "Cancelled",
   comped: "Granted by your operator",
 };

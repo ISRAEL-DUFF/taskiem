@@ -105,11 +105,11 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 			sub.Status = StatusCancelled
 			sub.CancelAtPeriodEnd = false
 			note = &notice{kind: "cancelled", ref: sub.PeriodEnd.Format("2006-01-02"), subject: "Your Taskiem subscription has ended",
-				body: "Your subscription ended at the end of its period, as you asked. Your workflows and history are kept; new runs are refused until you choose a plan on the Billing page."}
+				body: "Your subscription ended at the end of its period, as you asked. Everything you have is kept. Paying people and automatic work wait until you choose a plan on the Billing page."}
 		case ActDegrade:
 			sub.Status = StatusDegraded
-			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Taskiem: new runs paused for an unpaid invoice",
-				body: "Your invoice is still unpaid after the grace period, so new runs are now refused. Runs already running, approvals and reconciliation continue: no payment in flight is stranded. Pay the open invoice on the Billing page to resume at once."}
+			note = &notice{kind: "degraded", ref: fmt.Sprint(sub.PastDueSince.Unix()), subject: "Your Taskiem bill is unpaid: some work has stopped",
+				body: "Your bill is still unpaid, so paying people and automatic work have stopped. Orders still come in and you can still withdraw your money, and what was already started goes on. Pay the bill on the Billing page and everything works again at once."}
 		case ActDun:
 			ref, err := s.openInvoiceNumber(ctx, tx, tenant)
 			if err != nil {
@@ -126,10 +126,12 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 				// twice. The reminder still goes; reconciliation settles
 				// the pending charge (and a second success is recorded for
 				// a refund, never applied twice).
+				// Nor is a card refused in the last hours asked again: the first
+				// reminder comes right after the renewal's own charge.
 				var inFlight bool
 				if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM billing_payments WHERE tenant_id = $1 AND invoice_id = $2
-					AND method = 'authorization' AND status = 'pending')`,
-					tenant, in.ID).Scan(&inFlight); err != nil {
+					AND method = 'authorization' AND (status = 'pending' OR created_at > $3))`,
+					tenant, in.ID, now.Add(-12*time.Hour)).Scan(&inFlight); err != nil {
 					return err
 				}
 				if !inFlight {
@@ -140,8 +142,8 @@ func (s *Service) Advance(ctx context.Context, tenant uuid.UUID) (bool, error) {
 					chargeRef = pay.Reference
 				}
 			}
-			note = &notice{kind: "past_due", ref: fmt.Sprintf("%s/%d", ref, sub.DunningAttempts), subject: "Taskiem: payment due for invoice " + ref,
-				body: fmt.Sprintf("We could not collect payment for invoice %s. Pay it on the Billing page by %s to keep starting new runs; after that, new runs are paused until it is paid (running work always continues).",
+			note = &notice{kind: "past_due", ref: fmt.Sprintf("%s/%d", ref, sub.DunningAttempts), subject: "Please pay your Taskiem bill " + ref,
+				body: fmt.Sprintf("Your Taskiem bill %s is not paid. Pay it on the Billing page by %s. After that, paying people and automatic work stop until it is paid.",
 					ref, sub.graceEnd(s.Config).Format("2 Jan 2006"))}
 			sub.DunningAttempts++
 		case ActRenew:
@@ -207,7 +209,7 @@ func (s *Service) renew(ctx context.Context, tx pgx.Tx, sub *Subscription, now t
 	if sub.CreditKobo > 0 {
 		lines = append(lines, Line{Kind: "credit", Description: "Credit from earlier changes", Quantity: 1, UnitKobo: -sub.CreditKobo, AmountKobo: -sub.CreditKobo})
 	}
-	in, left, err := s.issue(ctx, tx, sub, kind, p, interval, start, end, lines, nil)
+	in, left, err := s.issue(ctx, tx, sub, kind, p, interval, start, end, lines, map[string]any{"credit_left_kobo": Compute(lines, s.Config.VATBasisPoints()).CreditLeft})
 	if err != nil {
 		return "", err
 	}
@@ -319,10 +321,36 @@ func (s *Service) reconcileOne(ctx context.Context, tenant uuid.UUID, ref string
 		})
 	}
 	if err == nil && recovered {
-		s.notify(ctx, tenant, "recovered", ref, "Payment received: service restored",
-			"We received your payment and your Taskiem subscription is in good standing again. New runs are accepted as usual.")
+		s.notify(ctx, tenant, "recovered", ref, "Payment received: everything works again",
+			"We received your payment. Everything in Taskiem works again.")
 	}
 	return err
+}
+
+// CheckPayment asks the provider about one of a tenant's own payments, for
+// the page a person comes back to from paying: webhooks may take minutes.
+func (s *Service) CheckPayment(ctx context.Context, tenant uuid.UUID, ref string) (Payment, error) {
+	if !s.On() {
+		return Payment{}, fmt.Errorf("%w: billing is off on this deployment", ErrConflict)
+	}
+	var pay Payment
+	read := func(tx pgx.Tx) error {
+		var err error
+		pay, err = scanPayment(tx.QueryRow(ctx, `SELECT `+payCols+` FROM billing_payments WHERE tenant_id = $1 AND reference = $2`, tenant, ref))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("payment: %w", ErrNotFound)
+		}
+		return err
+	}
+	if err := s.tx(ctx, tenant, read); err != nil || pay.Status != "pending" {
+		return pay, err
+	}
+	if err := s.reconcileOne(ctx, tenant, ref); err != nil {
+		// The provider cannot say now; the job asks again.
+		s.log().Warn("billing: checking a payment", "tenant", tenant, "reference", ref, "err", err)
+		return pay, nil
+	}
+	return pay, s.tx(ctx, tenant, read)
 }
 
 type notice struct{ kind, ref, subject, body string }

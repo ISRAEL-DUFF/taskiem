@@ -57,6 +57,9 @@ func (s *Server) frontListOf(r *http.Request) (storefront.ListConfig, datatables
 		if !found {
 			return fmt.Errorf("%w: this front has no list of items", errBadRequest)
 		}
+		if err = agentTable(r.Context(), tx, principalFrom(r.Context()), *lc.Table); err != nil {
+			return err
+		}
 		t, err = datatables.GetTable(r.Context(), tx, *lc.Table)
 		return err
 	})

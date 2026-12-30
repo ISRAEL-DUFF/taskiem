@@ -515,7 +515,7 @@ func TestLifecycle(t *testing.T) {
 	if inv[0].SubtotalKobo != 4_500_000 || inv[0].VATKobo != 337_500 || inv[0].TotalKobo != 4_837_500 {
 		t.Fatalf("growth invoice with VAT: %+v", inv[0])
 	}
-	if w.mail.count("payment due for invoice "+inv[0].Number) != 1 {
+	if w.mail.count("Please pay your Taskiem bill "+inv[0].Number) != 1 {
 		t.Fatalf("dunning email: %v", w.mail.sent)
 	}
 	// Past due still runs: grace period.
@@ -526,7 +526,7 @@ func TestLifecycle(t *testing.T) {
 	if err := w.svc.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if w.mail.count("payment due") != 1 {
+	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") != 1 {
 		t.Fatal("reminder repeated")
 	}
 	// Reminders on days 3 and 5, then degraded when the grace is over.
@@ -540,8 +540,8 @@ func TestLifecycle(t *testing.T) {
 	if s.Status != billing.StatusDegraded || s.DunningAttempts != 3 {
 		t.Fatalf("degraded: %+v", s)
 	}
-	if w.mail.count("payment due") != 3 || w.mail.count("new runs paused") != 1 {
-		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("payment due"), w.mail.count("new runs paused"))
+	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") != 3 || w.mail.count("bill is unpaid: some work has stopped") != 1 {
+		t.Fatalf("emails: %d reminders, %d degraded", w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill"), w.mail.count("bill is unpaid: some work has stopped"))
 	}
 	w.e.Store.ForgetLimits(tenant)
 	_, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod"})
@@ -586,7 +586,7 @@ func TestLifecycle(t *testing.T) {
 	if _, err := w.e.Store.Start(ctx, runtime.StartRequest{TenantID: tenant, WorkflowID: wf, Version: 1, Environment: "prod"}); err != nil {
 		t.Fatalf("recovered start: %v", err)
 	}
-	if w.mail.count("service restored") != 1 {
+	if w.mail.count("everything works again\r\n") != 1 {
 		t.Fatal("recovery email")
 	}
 
@@ -621,6 +621,156 @@ func TestLifecycle(t *testing.T) {
 	}
 	if s = w.sub(t, tenant); s.Status != billing.StatusPastDue {
 		t.Fatalf("declined renewal: %+v", s)
+	}
+	// The first reminder, right after, does not ask the card a second time.
+	if n := w.pay.calls["charge"]; n != 2 {
+		t.Fatalf("%d charges after a declined renewal (want 2: one a period)", n)
+	}
+	w.clock.add(3 * 24 * time.Hour)
+	if err := w.svc.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := w.pay.calls["charge"]; n != 3 {
+		t.Fatalf("%d charges on day 3 (want 3)", n)
+	}
+}
+
+// A business that opened the payment page twice and paid the first one has
+// the plan it paid for: the money was kept and no plan given.
+func TestPaidAfterAnotherWasAsked(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	pay := func(res billing.CheckoutResult) {
+		t.Helper()
+		w.pay.pay(res.Reference, res.Invoice.TotalKobo)
+		body := chargeSuccess(res.Reference, res.Invoice.TotalKobo)
+		if err := w.svc.HandleWebhook(ctx, "paystack", signed(body), body); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{Plan: "starter", Email: "finance@acme.test"}, "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{Plan: "growth"}, "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pay(first)
+	if s := w.sub(t, tenant); s.Status != billing.StatusActive || s.PlanID != "starter" {
+		t.Fatalf("paid for starter: %+v", s)
+	}
+	inv := w.invoices(t, tenant)
+	if len(inv) != 2 || inv[0].Status != "void" || inv[1].Status != "paid" {
+		t.Fatalf("invoices: %+v", inv)
+	}
+	// The other page, paid as well: recorded for a refund, the plan stays.
+	pay(second)
+	if s := w.sub(t, tenant); s.PlanID != "starter" {
+		t.Fatalf("after a second payment: %+v", s)
+	}
+
+	// Two upgrades asked for, the first one paid.
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET authorization_code = NULL WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.add(24 * time.Hour)
+	a, err := w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.svc.ChangePlan(ctx, tenant, "enterprise", "monthly", "user:u1"); err != nil {
+		t.Fatal(err)
+	}
+	pay(billing.CheckoutResult{Reference: a.Reference, Invoice: *a.Invoice})
+	if s := w.sub(t, tenant); s.PlanID != "growth" || s.Status != billing.StatusActive {
+		t.Fatalf("paid for growth: %+v", s)
+	}
+}
+
+// A trial that ended is billed for the plan tried: a smaller plan, or none,
+// can still be chosen, and nothing already owed for is lost.
+func TestAnotherPlanWhileUnpaid(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	if err := w.svc.Ensure(ctx, tenant, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET billing_email = 'finance@acme.test', credit_kobo = 100000 WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.add(15 * 24 * time.Hour)
+	if err := w.svc.Tick(ctx); err != nil {
+		t.Fatal(err)
+	}
+	owed := w.invoices(t, tenant)[0]
+	if owed.PlanID != "growth" || owed.SubtotalKobo != 4_400_000 {
+		t.Fatalf("the bill after the trial: %+v", owed)
+	}
+	res, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{Plan: "starter"}, "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Invoice.PlanID != "starter" || res.Invoice.SubtotalKobo != 1_400_000 || !res.Invoice.PeriodStart.Equal(owed.PeriodStart) || w.sub(t, tenant).Status != billing.StatusPastDue {
+		t.Fatalf("starter instead: %+v", res.Invoice)
+	}
+	// Asked again with no plan named (pay in chat): the same bill.
+	if again, err := w.svc.Checkout(ctx, tenant, billing.CheckoutRequest{}, "user:u1"); err != nil || again.Invoice.ID != res.Invoice.ID {
+		t.Fatalf("the open bill: %+v %v", again, err)
+	}
+	w.pay.pay(res.Reference, res.Invoice.TotalKobo)
+	// Back from paying, the page asks how it stands: settled then and there.
+	if p, err := w.svc.CheckPayment(ctx, tenant, res.Reference); err != nil || p.Status != "success" {
+		t.Fatalf("checked: %+v %v", p, err)
+	}
+	if s := w.sub(t, tenant); s.PlanID != "starter" || s.Status != billing.StatusActive || s.CreditKobo != 0 {
+		t.Fatalf("on starter: %+v", s)
+	}
+	if _, err := w.svc.CheckPayment(ctx, w.e.AddTenant(t), res.Reference); !errors.Is(err, billing.ErrNotFound) {
+		t.Fatalf("another business's payment: %v", err)
+	}
+
+	// Stopping while the bill is overdue, even past the grace period, gives
+	// back the credit the bill used.
+	if _, err := w.e.DB.Admin.Exec(ctx, `UPDATE subscriptions SET authorization_code = NULL, credit_kobo = 50000 WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.add(32 * 24 * time.Hour)
+	for range 2 {
+		if err := w.svc.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+		w.clock.add(8 * 24 * time.Hour)
+	}
+	if s := w.sub(t, tenant); s.Status != billing.StatusDegraded || s.CreditKobo != 0 {
+		t.Fatalf("unpaid: %+v", s)
+	}
+	if s, err := w.svc.Cancel(ctx, tenant, false, "user:u1"); err != nil || s.Status != billing.StatusCancelled || s.CreditKobo != 50_000 {
+		t.Fatalf("stopped: %+v %v", s, err)
+	}
+}
+
+// A saved card that is refused leaves the plan as it was and says so, with a
+// page to pay another way.
+func TestUpgradeCardRefused(t *testing.T) {
+	w := newWorld(t)
+	tenant := w.e.Tenant
+	w.checkoutAndPay(t, tenant, "starter")
+	w.clock.add(24 * time.Hour)
+	w.pay.charge = "failed"
+	res, err := w.svc.ChangePlan(ctx, tenant, "growth", "monthly", "user:u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.CardRefused || res.Effective != "on_payment" || !strings.HasPrefix(res.CheckoutURL, "https://checkout.paystack.test/") || w.sub(t, tenant).PlanID != "starter" {
+		t.Fatalf("a refused card: %+v", res)
+	}
+	w.pay.pay(res.Reference, res.Invoice.TotalKobo)
+	if _, err := w.svc.CheckPayment(ctx, tenant, res.Reference); err != nil {
+		t.Fatal(err)
+	}
+	if s := w.sub(t, tenant); s.PlanID != "growth" {
+		t.Fatalf("paid another way: %+v", s)
 	}
 }
 
@@ -1192,7 +1342,7 @@ func TestDunningWaitsForPendingCharge(t *testing.T) {
 	if n := w.pay.calls["charge"]; n != 1 {
 		t.Fatalf("the card was charged %d times while the first charge was pending", n)
 	}
-	if w.mail.count("payment due") == 0 {
+	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") == 0 {
 		t.Fatal("no reminder while the charge was pending")
 	}
 }

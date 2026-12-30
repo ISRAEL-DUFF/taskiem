@@ -5,8 +5,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-
-	"github.com/israel-duff/taskiem/engine/notices"
 )
 
 // DomainUnverified is the kind of the alert a business gets when its own
@@ -31,10 +29,6 @@ func TellOwners(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, al Alert) (boo
 	if err != nil {
 		return true, err
 	}
-	chat, _, err := notices.Wants(ctx, tx, owners, notices.GroupSetup)
-	if err != nil {
-		return true, err
-	}
-	_, err = queueChat(ctx, tx, tenant, id, chat)
+	_, err = tellBeyond(ctx, tx, tenant, id, owners)
 	return true, err
 }

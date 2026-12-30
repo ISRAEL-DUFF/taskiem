@@ -40,6 +40,7 @@ func TestChatSigninNeedsSecondProof(t *testing.T) {
 	}
 
 	// The chat door, same number, a new device: the person's own side.
+	w.srv.WaitBackground() // told of the sign-in above first
 	anon.must(202, "POST", "/v1/auth/chat/start", map[string]any{"phone": ada})
 	w.srv.WaitBackground()
 	out = anon.must(200, "POST", "/v1/auth/chat/verify", map[string]any{"phone": ada, "code": codeRe.FindString(w.graph.Last(t, ada).Text), "bearer": true,

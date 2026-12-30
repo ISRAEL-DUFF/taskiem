@@ -33,6 +33,7 @@ func (s *Server) billingRoutes(r chi.Router) {
 	r.With(manage).Get("/", s.getBilling)
 	r.With(manage).Get("/invoices/{id}", s.getInvoice)
 	r.With(manage, s.tenantWide).Post("/checkout", s.billingCheckout)
+	r.With(manage, s.tenantWide).Post("/payments/{reference}/check", s.checkBillingPayment)
 	r.With(manage, s.tenantWide).Post("/plan", s.changePlan)
 	r.With(manage, s.tenantWide).Post("/cancel", s.cancelSubscription)
 }
@@ -172,6 +173,17 @@ func (s *Server) billingCheckout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// checkBillingPayment says how one payment stands, asking the provider: the
+// page a person comes back to from paying shows it, so nobody pays twice.
+func (s *Server) checkBillingPayment(w http.ResponseWriter, r *http.Request) {
+	pay, err := s.Billing.CheckPayment(r.Context(), principalFrom(r.Context()).TenantID, chi.URLParam(r, "reference"))
+	if err != nil {
+		s.billingFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": pay.Status, "amount_kobo": pay.AmountKobo})
 }
 
 type changePlanReq struct {

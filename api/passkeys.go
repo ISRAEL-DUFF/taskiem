@@ -21,6 +21,7 @@ import (
 
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/webauthn"
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Passkeys (spec 13.2): sign-in and step-up with WebAuthn. Who is held to
@@ -387,6 +388,7 @@ func (s *Server) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.proveFirstWay(r.Context(), r, p.UserID, first, "passkey")
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.passkey_added", "name", whatsapp.SafeText(name))
 	writeJSON(w, http.StatusCreated, map[string]any{"id": b64.EncodeToString(cred.ID), "name": name, "synced": cred.BackupEligible})
 }
 
@@ -459,6 +461,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.passkey_removed")
 	w.WriteHeader(http.StatusNoContent)
 }
 

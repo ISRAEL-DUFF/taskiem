@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -275,7 +276,7 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 						continue
 					}
 					var addr string
-					if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, u).Scan(&addr); err == nil && addr != "" {
+					if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1 AND email_verified_at IS NOT NULL`, u).Scan(&addr); err == nil && addr != "" {
 						to = append(to, addr)
 					}
 				}
@@ -302,6 +303,51 @@ func (a *Alerter) outcome(ctx context.Context, o outcome) error {
 	}
 	return nil
 }
+
+// Emails sends the emails of setup alerts queued to people (tellBeyond): each
+// is claimed for five minutes, tried again when the mail server refuses, and
+// let go after maxEmailTries or a day.
+func (a *Alerter) Emails(ctx context.Context) error {
+	if a.Mailer == nil || a.From == "" {
+		return nil
+	}
+	rows, err := a.Pool.Query(ctx, `SELECT alert_id, user_id, tenant_id, email, title, body, link, attempts FROM taskiem_alert_emails_claim(100)`)
+	if err != nil {
+		return err
+	}
+	type row struct {
+		alert, user, tenant      uuid.UUID
+		email, title, body, link string
+		attempts                 int
+	}
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (row, error) {
+		var x row
+		return x, r.Scan(&x.alert, &x.user, &x.tenant, &x.email, &x.title, &x.body, &x.link, &x.attempts)
+	})
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, x := range list {
+		link := x.link
+		if strings.HasPrefix(link, "/") {
+			link = a.link(link)
+		}
+		if err := a.Mailer.Send(ctx, a.From, []string{x.email}, BuildEmail(a.From, []string{x.email}, x.title, strings.TrimSpace(x.body+"\n\n"+link), x.alert.String()+"-"+x.user.String())); err != nil {
+			a.log().Warn("alerts: emailing a person", "alert", x.alert, "err", err)
+			if x.attempts < maxEmailTries {
+				continue
+			}
+		}
+		errs = append(errs, db.InTenantTx(ctx, a.Pool, []uuid.UUID{x.tenant}, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, `DELETE FROM alert_emails WHERE alert_id = $1 AND user_id = $2`, x.alert, x.user)
+			return err
+		}))
+	}
+	return errors.Join(errs...)
+}
+
+const maxEmailTries = 5
 
 // paidNothing says how a withdrawal, a payment to a person or a payment of
 // a linked supplier's bill went, whose run finishes whether the bank paid

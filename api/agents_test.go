@@ -208,6 +208,34 @@ func TestFieldAgents(t *testing.T) {
 	if st, _ := agentDo(t, agent, vid, "GET", "/v1/storefront", nil); st != 404 {
 		t.Fatalf("visiting: %d", st)
 	}
+	// The business's own tables are not the agent's to open, by the list or
+	// by their id; one the page shows, or the agent made, is.
+	table := func(name, by, kept string) string {
+		t.Helper()
+		id := uuid.Must(uuid.NewV7())
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO data_tables (id, tenant_id, name, title, created_by, kept_by) VALUES ($1, (SELECT tenant_id FROM memberships m JOIN users u ON u.id = m.user_id WHERE u.email = 'owner@acme.test'), $2, $2, $3, NULLIF($4, ''))`, id, name, by, kept); err != nil {
+			t.Fatal(err)
+		}
+		return id.String()
+	}
+	money, debts, menu := table("money_log", "taskiem", "money"), table("debts", "owner", ""), table("menu", "agent:"+code, "")
+	if st, out := agentDo(t, agent, vid, "GET", "/v1/tables?counts=no", nil); st != 200 || len(out["tables"].([]any)) != 1 || !strings.Contains(toJSON(out), menu) {
+		t.Fatalf("the agent's tables: %d %v", st, out)
+	}
+	for _, id := range []string{money, debts} {
+		if st, _ := agentDo(t, agent, vid, "GET", "/v1/tables/"+id, nil); st != 404 {
+			t.Fatalf("a table that is not the page's: %d", st)
+		}
+		if st, _ := agentDo(t, agent, vid, "GET", "/v1/tables/"+id+"/rows", nil); st != 404 {
+			t.Fatalf("its rows: %d", st)
+		}
+		if st, _ := agentDo(t, agent, vid, "PUT", "/v1/storefront", map[string]any{"slug": "acme-shop", "draft": map[string]any{"name": "Acme"}, "catalogue_table": id}); st != 400 {
+			t.Fatalf("made the page's list: %d", st)
+		}
+	}
+	if n := len(acme.must(200, "GET", "/v1/tables?counts=no", nil)["tables"].([]any)); n != 3 {
+		t.Fatalf("the owner sees %d tables", n)
+	}
 	// An approver of Acme cannot invite agents.
 	approver := w.member(t, acme, "approver@acme.test", "approver")
 	approver.must(403, "POST", "/v1/agent-visits", map[string]any{"agent_code": code})

@@ -269,6 +269,7 @@ func TestPasswordResetKeepsAdministratorsOnPasskeys(t *testing.T) {
 	mail := mailWorld(t, w)
 	owner := w.tenant(t, "Acme", "owner@acme.test")
 	key := addPasskey(t, owner, "Laptop")
+	w.srv.WaitBackground() // the email that says a passkey was added goes first
 
 	tok := w.tokenFor(t, mail, "owner@acme.test")
 	if st, out := reset(t, w, tok, newPassword); st != 200 {

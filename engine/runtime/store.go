@@ -110,9 +110,12 @@ const insertReceipt = `INSERT INTO trigger_receipts (tenant_id, trigger_id, dedu
 const settleStatus = `, status = CASE WHEN runs.status NOT IN ('running', 'waiting') THEN runs.status
 	WHEN EXISTS (SELECT 1 FROM tasks t WHERE t.run_id = runs.id) THEN 'running' ELSE 'waiting' END`
 
-// liveStatuses are the statuses of a run that has started and not ended
-// or parked: what counts against a tenant's running-runs limit.
-const liveStatuses = `status IN ('running', 'waiting')`
+// runningStatus is a run at work now: what counts against a tenant's
+// running-runs limit. A run waiting on a person, a signal or a timer holds
+// no place: an order not yet delivered and a payment waiting for an OK would
+// otherwise keep the next order from starting (settleStatus tells the two
+// apart). One that wakes goes on at once, so a few may run beyond the limit.
+const runningStatus = `status = 'running'`
 
 // maxInlineRounds bounds decide -> effects -> decide loops in one transaction
 // (a buffered signal consumed by a new wait triggers another round). A
@@ -159,6 +162,9 @@ type StartRequest struct {
 	// with it (api: a tool's start, the Run). Otherwise any such input is
 	// kept unavailable: nothing but those readers may say a device answered.
 	DevicesRead bool
+	// OwnMoney is a business withdrawing its own wallet to its own bank: not
+	// refused while Taskiem is unpaid.
+	OwnMoney bool
 }
 
 // ParentRun is the subflow step a child run was started by.
@@ -286,11 +292,12 @@ func (s *Store) startIn(ctx context.Context, tx pgx.Tx, req StartRequest, ref *R
 		if err != nil {
 			return err
 		}
-		if req.Fork == nil && lim.BillingRefusesRuns() {
+		if req.Fork == nil && !req.OwnMoney && lim.BillingRefusesRuns() {
 			// Unpaid past the grace period, or cancelled: no new runs. Forks
-			// finish work already started, and running runs continue.
+			// finish work already started, and running runs continue; a
+			// business always takes out its own money.
 			return &LimitError{Limit: "billing", Code: "billing_degraded",
-				Message: "this tenant's subscription is unpaid or cancelled, so new runs are refused; running runs, approvals and reconciliation continue. Pay the open invoice on the Billing page to resume"}
+				Message: "Taskiem has not been paid for this business, so this was not done and no money moved. An owner can pay on the Billing page, or by typing pay in chat; then do it again. What was already started goes on"}
 		}
 		if err := checkQuota(ctx, tx, req.TenantID, lim); err != nil {
 			return err
@@ -444,7 +451,7 @@ func tenantHold(ctx context.Context, tx pgx.Tx, req StartRequest, l Limits) (str
 	if waiting {
 		return "backlog", nil
 	}
-	n, err := countUpTo(ctx, tx, `runs WHERE tenant_id = $1 AND `+liveStatuses, l.MaxRunningRuns, req.TenantID)
+	n, err := countUpTo(ctx, tx, `runs WHERE tenant_id = $1 AND `+runningStatus, l.MaxRunningRuns, req.TenantID)
 	if err != nil {
 		return "", err
 	}

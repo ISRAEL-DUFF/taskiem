@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -242,6 +243,15 @@ func (s *Server) waVerifyCode(ctx context.Context, user uuid.UUID, code, channel
 	if err := s.auditEverywhere(ctx, user, "whatsapp.bind", map[string]any{"number": whatsapp.MaskNumber(*number), "channel": channel, "ip": ip}); err != nil {
 		return *number, err
 	}
+	person, what := user, chatLinkWhat("whatsapp", *number, "")
+	s.background(ctx, "chat linked told", func(ctx context.Context) {
+		tenants, err := s.userTenants(ctx, person)
+		if err != nil || len(tenants) == 0 {
+			return
+		}
+		body := fmt.Sprintf("A chat was just linked to your Taskiem account: %s. It can now act as you in chat.\n\nIf you did not link it, unlink it at once in Account, under WhatsApp.", what)
+		s.tellPersonBut(ctx, person, tenants[0], "whatsapp", func(l lang.Tag) string { return tr(l, "door.linked_told", "chat", what) }, "A chat was linked to your Taskiem account", body)
+	})
 	if removed {
 		return *number, s.auditEverywhere(ctx, user, "whatsapp.pin.remove", map[string]any{"reason": "number_changed", "channel": channel, "ip": ip})
 	}

@@ -65,7 +65,7 @@ func TestDigests(t *testing.T) {
 		id := uuid.Must(uuid.NewV7())
 		email := id.String() + "@adafoods.test"
 		in(func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'm')`, id, email); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name, email_verified_at) VALUES ($1, $2, 'm', now())`, id, email); err != nil {
 				return err
 			}
 			_, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)`, e.Tenant, id, role)
@@ -115,6 +115,12 @@ func TestDigests(t *testing.T) {
 			return tx.QueryRow(ctx, `SELECT count(*) FROM whatsapp_outbox WHERE kind = 'money_daily' AND user_id = $1`, user).Scan(&c)
 		})
 		return c
+	}
+
+	// An owner whose address nobody confirmed: it may be somebody else's.
+	mistyped, mistypedEmail := person("owner", "")
+	if _, err := e.DB.Admin.Exec(ctx, `UPDATE users SET email_verified_at = NULL WHERE id = $1`, mistyped); err != nil {
+		t.Fatal(err)
 	}
 
 	// Today: ₦250,000 in on Paystack with a ₦3,750 fee, ₦50,000 on a POS,
@@ -263,6 +269,9 @@ func TestDigests(t *testing.T) {
 	got := m.to(ownerEmail)
 	if len(got) != 1 || len(m.to(quietOwnerEmail)) != 1 || len(m.to(viewerEmail)) != 0 {
 		t.Fatalf("emails: owner %d, second owner %d, viewer %d", len(got), len(m.to(quietOwnerEmail)), len(m.to(viewerEmail)))
+	}
+	if n := len(m.to(mistypedEmail)); n != 0 {
+		t.Fatalf("%d emails of the business's money to an address nobody confirmed", n)
 	}
 	// The email follows its own setting, not the daily summary's.
 	if len(m.to(offOwnerEmail)) != 1 || len(m.to(keenEmail)) != 0 || len(m.to(builderEmail)) != 0 || len(m.to(bookkeeperEmail)) != 1 {

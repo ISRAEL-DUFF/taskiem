@@ -546,9 +546,17 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 	if err != nil {
 		return false, err
 	}
-	if in.Status == "void" || sub == nil {
-		// Paid after it was voided (comped, superseded): record it for a
-		// refund by the operator; nothing else changes.
+	late := false
+	if in.Status == "void" && sub != nil {
+		if late, err = s.paidLate(ctx, tx, sub, in); err != nil {
+			return false, err
+		}
+	}
+	if (in.Status == "void" && !late) || sub == nil {
+		// Paid after it was voided and something else took its place
+		// (comped, another plan paid): record it for a refund by the
+		// operator; nothing else changes.
+		s.log().Error("billing: payment of a closed invoice", "tenant", tenant, "invoice", in.Number, "reference", ref, "amount_kobo", t.AmountKobo)
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref, map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo})
 	}
 	if in.Status == "paid" && in.PaidReference != ref {
@@ -561,8 +569,18 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, audit(ctx, tx, tenant, "system", by, "billing.payment.unapplied", ref,
 			map[string]any{"invoice": in.Number, "amount_kobo": t.AmountKobo, "reason": "already_paid", "paid_reference": in.PaidReference})
 	}
-	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible')`, in.ID, now, ref); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible', 'void')`, in.ID, now, ref); err != nil {
 		return false, err
+	}
+	if late {
+		// It is what they paid for: the bills issued in its place close.
+		if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'superseded by a payment' WHERE tenant_id = $1 AND status = 'open' AND id <> $2`,
+			tenant, in.ID); err != nil {
+			return false, err
+		}
+		if in.Kind == "renewal" {
+			sub.PlanID, sub.CreditKobo = in.PlanID, Compute(in.Lines, in.VATRateBP).CreditLeft
+		}
 	}
 	if a := t.Authorization; a != nil && a.Reusable {
 		sub.Provider, sub.AuthorizationCode, sub.CardBrand, sub.CardLast4, sub.CardExp = pay.Provider, a.Code, a.Brand, a.Last4, a.Exp
@@ -580,6 +598,34 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 		return false, err
 	}
 	return was == StatusPastDue || was == StatusDegraded, nil
+}
+
+// paidLate reports whether a payment that arrives for a closed invoice still
+// buys its plan: the invoice was closed because another was asked for (the
+// person opened a second payment page and paid the first) or because the
+// subscription was cancelled meanwhile, and nothing was paid since it was
+// issued.
+func (s *Service) paidLate(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice) (bool, error) {
+	if !strings.HasPrefix(in.ClosedReason, "superseded by ") && in.ClosedReason != "subscription cancelled" {
+		return false, nil
+	}
+	if (in.Kind == "upgrade") != (sub.Status == StatusActive) || sub.Status == StatusComped {
+		return false, nil
+	}
+	var since bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM invoices WHERE tenant_id = $1 AND status = 'paid' AND paid_at >= $2)`, sub.TenantID, in.IssuedAt).Scan(&since)
+	return !since, err
+}
+
+// creditUsed is the credit an invoice was issued with.
+func creditUsed(in Invoice) int64 {
+	var n int64
+	for _, l := range in.Lines {
+		if l.Kind == "credit" {
+			n -= l.AmountKobo
+		}
+	}
+	return n
 }
 
 // apply puts a paid invoice into effect on its subscription.
@@ -648,8 +694,8 @@ func (s *Service) chargeSaved(ctx context.Context, tenant uuid.UUID, ref string)
 		return err
 	})
 	if err == nil && recovered {
-		s.notify(ctx, tenant, "recovered", ref, "Payment received: service restored",
-			"We received your payment and your Taskiem subscription is in good standing again. New runs are accepted as usual.")
+		s.notify(ctx, tenant, "recovered", ref, "Payment received: everything works again",
+			"We received your payment. Everything in Taskiem works again.")
 	}
 	return err
 }

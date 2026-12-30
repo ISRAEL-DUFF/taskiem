@@ -2999,6 +2999,11 @@
       "reviewed": true,
       "context": "\"sign in\" or \"password\" from a chat linked from an emailed link in the last 24 hours"
     },
+    "door.number_changed": {
+      "text": "This WhatsApp number is not the phone number of your account, so it cannot send a sign-in or password link. Sign in on the web the way you usually do: {link}",
+      "reviewed": true,
+      "context": "\"sign in\" or \"password\" from a WhatsApp number that is not the account's phone number"
+    },
     "wa.not_understood_help": {
       "text": "Send *help* to see what I can do.",
       "reviewed": true,
@@ -7643,6 +7648,46 @@
       "text": "You signed in to Taskiem on the web with your chat ({device}). Not you? Send *sign out everywhere*.",
       "reviewed": true,
       "context": "Told to the chat after a chat sign-in on the web"
+    },
+    "account.told.number": {
+      "text": "The phone number of your Taskiem account is now {number}. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told to the chats after the account's phone number changed; {number} is masked"
+    },
+    "account.told.code_signin": {
+      "text": "Your Taskiem account was signed in to with a code to your phone number, on {device}. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after a sign-in with a code to the phone number, on a phone or browser new to the account; {device} names it"
+    },
+    "account.told.passkey_added": {
+      "text": "A passkey was added to your Taskiem account: {name}. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after a passkey was added; {name} is its name"
+    },
+    "account.told.passkey_removed": {
+      "text": "A passkey was removed from your Taskiem account. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after a passkey was removed"
+    },
+    "account.told.pin_set": {
+      "text": "The PIN of your Taskiem account was set. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after the PIN that pays and approves was set or changed"
+    },
+    "account.told.totp_added": {
+      "text": "An authenticator app was added to your Taskiem account. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after an authenticator app was set up"
+    },
+    "account.told.totp_removed": {
+      "text": "The authenticator app was removed from your Taskiem account. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after an authenticator app was removed"
+    },
+    "account.told.fingerprint": {
+      "text": "Paying by fingerprint was turned on for your Taskiem account, on {name}. Not you? Send *sign out everywhere*.",
+      "reviewed": true,
+      "context": "Told after paying by fingerprint was turned on, on a phone; {name} is the phone"
     },
     "account.passkey_only.on": {
       "text": "Signing in to Taskiem only with your passkey is now on: your password and chat no longer sign you in on the web. Not you? Send *sign out everywhere*.",

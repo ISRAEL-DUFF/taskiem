@@ -41,10 +41,30 @@ func TellPeople(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, users []uuid.U
 	if err := notices.AddTx(ctx, tx, tenant, members, setupNotice(al, id)); err != nil {
 		return nil, false, err
 	}
-	chat, _, err := notices.Wants(ctx, tx, members, notices.GroupSetup)
-	if err != nil {
-		return nil, false, err
-	}
-	told, err := queueChat(ctx, tx, tenant, id, chat)
+	told, err := tellBeyond(ctx, tx, tenant, id, members)
 	return told, true, err
+}
+
+// tellBeyond queues a setup alert to users beyond the app, as each chose
+// (Settings > Notifications): on the chats they linked, else by email to an
+// address they confirmed. It answers who it reached on a chat.
+func tellBeyond(ctx context.Context, tx pgx.Tx, tenant, alert uuid.UUID, users []uuid.UUID) (map[uuid.UUID]bool, error) {
+	chat, email, err := notices.Wants(ctx, tx, users, notices.GroupSetup)
+	if err != nil {
+		return nil, err
+	}
+	told, err := queueChat(ctx, tx, tenant, alert, chat)
+	if err != nil {
+		return told, err
+	}
+	for _, u := range email {
+		if told[u] {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO alert_emails (alert_id, user_id, tenant_id)
+			SELECT $1, u.id, $3 FROM users u WHERE u.id = $2 AND u.email_verified_at IS NOT NULL ON CONFLICT DO NOTHING`, alert, u, tenant); err != nil {
+			return told, err
+		}
+	}
+	return told, nil
 }

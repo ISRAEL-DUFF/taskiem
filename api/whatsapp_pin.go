@@ -153,6 +153,7 @@ func (s *Server) setWhatsAppPin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.pin_set")
 	info, err := s.waPinInfo(r.Context(), p.UserID)
 	if err != nil {
 		s.fail(w, r, err)

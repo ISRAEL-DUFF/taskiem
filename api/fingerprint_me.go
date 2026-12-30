@@ -15,6 +15,8 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // The fingerprint as its own way to confirm a payment (docs/spec/
@@ -312,6 +314,7 @@ func (s *Server) putMeFingerprint(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.fingerprint", "name", whatsapp.SafeText(d.Name))
 	devices, err := s.fingerprintDevices(r, p.UserID)
 	if err != nil {
 		s.fail(w, r, err)

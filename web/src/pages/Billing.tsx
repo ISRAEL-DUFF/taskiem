@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { ErrorBox, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
 import {
@@ -6,11 +7,13 @@ import {
   featureNames,
   isUpgrade,
   meters,
+  paidWords,
   naira,
   statusText,
   tiers,
   type Banner,
   type BillingOverview,
+  type PaymentStatus,
   type Plan,
 } from "../lib/billing";
 
@@ -22,6 +25,38 @@ interface Checkout {
 interface Change {
   effective: "now" | "on_payment" | "period_end";
   checkout_url?: string;
+  card_refused?: boolean;
+}
+
+/** How the payment named in the address stands (the payment page sends a
+ * person back with it), asked until the bank has answered. */
+function usePayment(settled: () => void): PaymentStatus | "late" | null {
+  const [params] = useSearchParams();
+  const ref = params.get("reference") ?? "";
+  const [status, setStatus] = useState<PaymentStatus | "late" | null>(ref ? "pending" : null);
+  useEffect(() => {
+    if (!ref) return;
+    let gone = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = async (n: number) => {
+      const got = await post<{ status: PaymentStatus }>(`/v1/billing/payments/${encodeURIComponent(ref)}/check`, {}).catch((e) => (e instanceof ApiError && e.status === 404 ? { status: null } : { status: "pending" as const }));
+      if (gone) return;
+      if (got.status !== "pending") {
+        setStatus(got.status);
+        settled();
+        return;
+      }
+      if (n === 10) setStatus("late");
+      if (n < 60) timer = setTimeout(() => void ask(n + 1), n < 10 ? 3000 : 20000);
+    };
+    void ask(1);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+    // Once for each payment: settled reads the page again.
+  }, [ref]);
+  return status;
 }
 
 const day = (s?: string) => (s ? new Date(s).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—");
@@ -32,7 +67,9 @@ export function Billing() {
   const [interval, setInterval] = useState<"monthly" | "annual">("monthly");
   const [blockers, setBlockers] = useState<string[]>([]);
   const [note, setNote] = useState("");
+  const [another, setAnother] = useState(""); // where to pay when the saved card was refused
   const act = useAction();
+  const paid = usePayment(reload);
   if (!data) return error ? <ErrorBox error={error} /> : <Skeleton />;
   const sub = data.subscription;
 
@@ -43,16 +80,35 @@ export function Billing() {
     act.run(async () => {
       setBlockers([]);
       setNote("");
+      setAnother("");
       try {
-        if (sub && (sub.status === "trial" || sub.status === "cancelled")) {
-          // From a trial or after cancelling, choosing a plan is paying for it.
+        if (sub && sub.status !== "active") {
+          // From a trial, after cancelling, or with a bill unpaid, choosing a
+          // plan is paying for it.
           const r = await post<Checkout>("/v1/billing/checkout", { plan: p.id, interval });
           if (r.paid) reload();
           else go(r.checkout_url);
           return;
         }
+        const card = data.payment_method;
+        if (sub && card && isUpgrade(tiers, data.plan, sub.interval, p, interval)) {
+          const price = naira(Math.round((interval === "annual" ? p.annual_kobo : p.monthly_kobo) * (1 + data.vat_percent / 100)));
+          if (
+            !window.confirm(
+              `Move to ${p.name} now? It is ${price} a ${interval === "annual" ? "year" : "month"} with VAT, less what is left of your present plan. It is taken now from your ${card.brand} card ending ${card.last4}.`,
+            )
+          )
+            return;
+        }
         const r = await post<Change>("/v1/billing/plan", { plan: p.id, interval });
-        if (r.effective === "on_payment") go(r.checkout_url);
+        if (r.card_refused) {
+          setNote("Your card was refused, so nothing was taken and your plan has not changed.");
+          setAnother(r.checkout_url ?? "");
+          reload();
+        } else if (r.effective === "on_payment" && !r.checkout_url) {
+          setNote("Your bank has not answered yet. Your plan changes when it does. Do not press again: look here in a few minutes.");
+          reload();
+        } else if (r.effective === "on_payment") go(r.checkout_url);
         else {
           setNote(r.effective === "period_end" ? `The ${p.name} plan starts at the end of this period (${day(sub?.period_end)}).` : `You are now on ${p.name}.`);
           reload();
@@ -72,12 +128,30 @@ export function Billing() {
       else go(r.checkout_url);
     }, false);
 
+  const owing = sub?.status === "past_due" || sub?.status === "degraded";
+  const waiting = paid === "pending" || paid === "late";
+  const stay = () => act.run(async () => (await post<Change>("/v1/billing/plan", { plan: sub?.plan, interval: sub?.interval }), reload()), `You stay on ${data.plan.name}`);
+
   return (
     <>
       <PageHeader title="Billing" description="Your plan, what you have used this period, and your invoices." />
-      {data.banner && <BillingBannerView banner={data.banner} />}
+      {paid && (
+        <div className={paid === "success" ? "notice" : "warning"} role="status" data-testid="payment-status">
+          {paidWords[paid]}
+        </div>
+      )}
+      {data.banner && !waiting && <BillingBannerView banner={data.banner} />}
       <ErrorBox error={act.error} />
-      {note && <p className="hint">{note}</p>}
+      {note && (
+        <p className="hint" role="status">
+          {note}{" "}
+          {another && (
+            <button className="primary" onClick={() => go(another)}>
+              Pay another way
+            </button>
+          )}
+        </p>
+      )}
       {blockers.length > 0 && (
         <div className="error" role="alert" data-testid="blockers">
           This plan is smaller than what you use. First:
@@ -123,8 +197,8 @@ export function Billing() {
               <>
                 <dt>Ends</dt>
                 <dd>
-                  {day(sub.period_end)}{" "}
-                  <button disabled={act.busy} onClick={() => void act.run(async () => (await post("/v1/billing/cancel", { resume: true }), reload()), "Subscription resumed")}>
+                  {day(sub.status === "trial" ? sub.trial_end : sub.period_end)}{" "}
+                  <button disabled={act.busy} onClick={() => void act.run(async () => (await post("/v1/billing/cancel", { resume: true }), reload()), "Your plan goes on")}>
                     Keep my subscription
                   </button>
                 </dd>
@@ -140,7 +214,7 @@ export function Billing() {
             <dd>{data.payment_method ? `${data.payment_method.brand} ending ${data.payment_method.last4} (expires ${data.payment_method.exp})` : "none saved: you pay each invoice"}</dd>
           </dl>
         ) : null}
-        {data.open_invoice && (
+        {data.open_invoice && !waiting && (
           <p>
             Invoice {data.open_invoice.number} for {naira(data.open_invoice.total_kobo)} is due {day(data.open_invoice.due_at)}.{" "}
             <button className="primary" disabled={act.busy} onClick={() => void pay()}>
@@ -193,17 +267,18 @@ export function Billing() {
           {data.placeholder_prices && <p className="hint">Prices shown are placeholders while pricing is finalised.</p>}
           <div className="plan-cards">
             {data.plans.map((p) => {
-              const current = p.id === sub.plan && interval === sub.interval;
+              const current = sub.status === "active" && p.id === sub.plan && interval === sub.interval;
+              const billed = owing && p.id === data.open_invoice?.plan && interval === data.open_invoice.interval;
               const up = isUpgrade(tiers, data.plan, sub.interval, p, interval);
               return (
-                <div key={p.id} className={`card plan-card${current ? " current" : ""}`} data-testid={`plan-${p.id}`}>
+                <div key={p.id} className={`card plan-card${current || billed ? " current" : ""}`} data-testid={`plan-${p.id}`}>
                   <h3 style={{ marginTop: 0 }}>{p.name}</h3>
                   <p className="price">
                     {naira(interval === "annual" ? p.annual_kobo : p.monthly_kobo)}
                     <span className="hint"> / {interval === "annual" ? "year" : "month"} + VAT {data.vat_percent}%</span>
                   </p>
                   <ul className="hint">
-                    {p.limits.max_running_runs !== undefined && <li>{p.limits.max_running_runs || "Unlimited"} runs at once</li>}
+                    {p.limits.max_running_runs !== undefined && <li>{p.limits.max_running_runs ? `${p.limits.max_running_runs} automatic jobs at the same moment` : "Any number of automatic jobs at once"}</li>}
                     {p.limits.max_workflows !== undefined && <li>{p.limits.max_workflows || "Unlimited"} workflows</li>}
                     {p.limits.max_retention_days !== undefined && <li>{p.limits.max_retention_days} days of history</li>}
                     {p.limits.whatsapp_templates_monthly !== undefined && <li>{p.limits.whatsapp_templates_monthly.toLocaleString()} WhatsApp templates a month</li>}
@@ -214,23 +289,39 @@ export function Billing() {
                       ))}
                   </ul>
                   {current ? (
-                    <strong>Current plan</strong>
+                    <>
+                      <strong>Current plan</strong>
+                      {data.pending_plan && (
+                        <button disabled={act.busy} onClick={() => void stay()}>
+                          Stay on {p.name}
+                        </button>
+                      )}
+                    </>
+                  ) : billed ? (
+                    <strong>Your bill is for this plan</strong>
                   ) : (
-                    <button className={up ? "primary" : ""} disabled={act.busy} onClick={() => void choose(p)}>
-                      {sub.status === "trial" || sub.status === "cancelled" ? `Choose ${p.name}` : up ? `Upgrade to ${p.name}` : `Move to ${p.name} at period end`}
+                    <button className={up && !owing ? "primary" : ""} disabled={act.busy || waiting} onClick={() => void choose(p)}>
+                      {owing ? `Pay for ${p.name} instead` : sub.status !== "active" ? `Choose ${p.name}` : up ? `Upgrade to ${p.name}` : `Move to ${p.name} at period end`}
                     </button>
                   )}
                 </div>
               );
             })}
           </div>
-          {(sub.status === "active" || sub.status === "trial") && !sub.cancel_at_period_end && (
+          {sub.status !== "cancelled" && !sub.cancel_at_period_end && !waiting && (
             <p>
               <button
                 disabled={act.busy}
                 onClick={() => {
-                  if (window.confirm(`Cancel at the end of the period (${day(sub.status === "trial" ? sub.trial_end : sub.period_end)})? New runs stop then; your workflows and history are kept.`))
-                    void act.run(async () => (await post("/v1/billing/cancel", {}), reload()), "Subscription cancelled");
+                  const last = day(sub.status === "trial" ? sub.trial_end : sub.period_end);
+                  if (
+                    window.confirm(
+                      owing
+                        ? "Stop your plan now? The unpaid bill is closed and you owe nothing for it. Paying people and automatic work stop until you choose a plan again. Everything you have is kept."
+                        : `Stop your plan on ${last}? Everything works until then. After that, paying people and automatic work stop. Everything you have is kept.`,
+                    )
+                  )
+                    void act.run(async () => (await post("/v1/billing/cancel", {}), reload()), owing ? "Your plan has stopped" : `Your plan stops on ${last}`);
                 }}
               >
                 Cancel subscription

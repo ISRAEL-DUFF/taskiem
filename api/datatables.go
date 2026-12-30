@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -310,7 +311,13 @@ func (s *Server) listTables(w http.ResponseWriter, r *http.Request) {
 	var tables []datatables.Table
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		tables, err = datatables.ListTables(r.Context(), tx)
+		if tables, err = datatables.ListTables(r.Context(), tx); err != nil {
+			return err
+		}
+		may, err := agentTables(r.Context(), tx, principalFrom(r.Context()))
+		if may != nil {
+			tables = slices.DeleteFunc(tables, func(t datatables.Table) bool { return !may[t.ID] })
+		}
 		return err
 	}); err != nil {
 		s.fail(w, r, err)
@@ -515,6 +522,9 @@ func (s *Server) loadTable(r *http.Request) (datatables.Table, error) {
 	}
 	var t datatables.Table
 	err = s.tx(r, func(tx pgx.Tx) error {
+		if err := agentTable(r.Context(), tx, principalFrom(r.Context()), id); err != nil {
+			return err
+		}
 		var err error
 		t, err = datatables.GetTable(r.Context(), tx, id)
 		return err

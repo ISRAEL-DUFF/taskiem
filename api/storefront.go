@@ -103,6 +103,9 @@ func (s *Server) putStorefront(w http.ResponseWriter, r *http.Request) {
 	var sf storefront.Storefront
 	err := s.tx(r, func(tx pgx.Tx) error {
 		if req.CatalogueTable != nil {
+			if err := agentTable(r.Context(), tx, p, *req.CatalogueTable); err != nil {
+				return fmt.Errorf("%w: the catalogue table: %w", errBadRequest, err)
+			}
 			t, err := datatables.GetTable(r.Context(), tx, *req.CatalogueTable)
 			if err != nil {
 				return fmt.Errorf("%w: the catalogue table: %w", errBadRequest, err)

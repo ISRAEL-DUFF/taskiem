@@ -101,17 +101,24 @@ func (s *Service) Checkout(ctx context.Context, tenant uuid.UUID, req CheckoutRe
 				return fmt.Errorf("%w: invoice %s is %s", ErrConflict, in.Number, in.Status)
 			}
 		case sub.Status == StatusPastDue || sub.Status == StatusDegraded:
-			// Pay what is owed first.
-			rows, err := tx.Query(ctx, `SELECT `+invCols+` FROM invoices WHERE tenant_id = $1 AND status IN ('open', 'uncollectible') AND kind <> 'upgrade'
-				ORDER BY issued_at DESC LIMIT 1`, tenant)
-			if err != nil {
+			// What is owed, or the same time on another plan: a trial that
+			// ended was billed for the plan tried, which may not be the one
+			// wanted.
+			if in, err = s.openInvoice(ctx, tx, tenant); errors.Is(err, pgx.ErrNoRows) {
+				return fmt.Errorf("%w: nothing is owed", ErrConflict)
+			} else if err != nil {
 				return err
 			}
-			if in, err = pgx.CollectExactlyOneRow(rows, scanInvoice); err != nil {
-				if errors.Is(err, pgx.ErrNoRows) {
-					return fmt.Errorf("%w: nothing is owed", ErrConflict)
+			if req.Plan != "" {
+				interval, err := validInterval(req.Interval)
+				if err != nil {
+					return err
 				}
-				return err
+				if req.Plan != in.PlanID || interval != in.Interval {
+					if in, err = s.swapDue(ctx, tx, sub, in, req.Plan, interval, now); err != nil {
+						return err
+					}
+				}
 			}
 		case sub.Status == StatusTrial || sub.Status == StatusCancelled:
 			interval, err := validInterval(req.Interval)
@@ -192,6 +199,46 @@ func (s *Service) Checkout(ctx context.Context, tenant uuid.UUID, req CheckoutRe
 	})
 	out.Reference, out.CheckoutURL = pay.Reference, sess.URL
 	return out, err
+}
+
+// swapDue replaces the unpaid invoice of a period with one for another plan
+// or interval over the same period: use already owed for (overage) and
+// credit go along. The plan changes when it is paid.
+func (s *Service) swapDue(ctx context.Context, tx pgx.Tx, sub *Subscription, old Invoice, planID, interval string, now time.Time) (Invoice, error) {
+	p, err := offered(ctx, tx, planID)
+	if err != nil {
+		return Invoice{}, err
+	}
+	if blockers, err := s.blockers(ctx, tx, sub.TenantID, p); err != nil {
+		return Invoice{}, err
+	} else if len(blockers) > 0 {
+		return Invoice{}, &DowngradeError{Plan: p.Name, Blockers: blockers}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'superseded by a new checkout'
+		WHERE tenant_id = $1 AND status = 'open' AND kind <> 'upgrade'`, sub.TenantID); err != nil {
+		return Invoice{}, err
+	}
+	start := old.PeriodStart
+	end := PeriodEnd(start, interval)
+	if !end.After(now) {
+		start, end = now, PeriodEnd(now, interval)
+	}
+	lines := []Line{planLine(p, interval, start, end)}
+	for _, l := range old.Lines {
+		if l.Kind != "plan" { // overage, and the credit the old one used
+			lines = append(lines, l)
+		}
+	}
+	t := Compute(lines, s.Config.VATBasisPoints())
+	in, left, err := s.issue(ctx, tx, sub, "subscription", p, interval, start, end, lines, map[string]any{"from_plan": old.PlanID, "credit_left_kobo": t.CreditLeft})
+	if err != nil {
+		return in, err
+	}
+	sub.CreditKobo = left
+	if in.Status == "paid" {
+		return in, s.apply(ctx, tx, sub, in, now)
+	}
+	return in, nil
 }
 
 // Blocker is something a tenant uses that a smaller plan does not allow:
@@ -307,6 +354,9 @@ type ChangeResult struct {
 	Invoice      *Invoice      `json:"invoice,omitempty"`
 	Reference    string        `json:"reference,omitempty"`
 	CheckoutURL  string        `json:"checkout_url,omitempty"`
+	// CardRefused: the saved card was asked and refused, so nothing changed;
+	// CheckoutURL is where to pay another way.
+	CardRefused bool `json:"card_refused,omitempty"`
 }
 
 // isUpgrade compares plans: a higher tier, or a dearer plan of the same
@@ -459,6 +509,7 @@ func (s *Service) ChangePlan(ctx context.Context, tenant uuid.UUID, planID, inte
 		if err := s.chargeSaved(ctx, tenant, pay.Reference); err != nil {
 			return out, err
 		}
+		var tried Payment
 		err = s.tx(ctx, tenant, func(tx pgx.Tx) error {
 			var err error
 			if out.Subscription, err = loadSub(ctx, tx, tenant, false); err != nil {
@@ -468,8 +519,24 @@ func (s *Service) ChangePlan(ctx context.Context, tenant uuid.UUID, planID, inte
 			if err == nil && in.Status == "paid" {
 				out.Effective, out.Invoice = "now", &in
 			}
+			if err != nil {
+				return err
+			}
+			tried, err = scanPayment(tx.QueryRow(ctx, `SELECT `+payCols+` FROM billing_payments WHERE tenant_id = $1 AND reference = $2`, tenant, pay.Reference))
 			return err
 		})
+		if err != nil || out.Effective == "now" || tried.Status == TxPending {
+			return out, err
+		}
+		// The saved card was refused: the same invoice can be paid another
+		// way, on the payment page.
+		out.CardRefused = true
+		again, err := s.Checkout(ctx, tenant, CheckoutRequest{Invoice: &out.Invoice.ID}, by)
+		if err != nil {
+			return out, err
+		}
+		out.Reference, out.CheckoutURL = again.Reference, again.CheckoutURL
+		return out, nil
 	case checkout:
 		email, err := s.payerEmail(ctx, tenant, sub)
 		if err != nil {
@@ -514,13 +581,25 @@ func (s *Service) Cancel(ctx context.Context, tenant uuid.UUID, resume bool, by 
 		}
 		switch sub.Status {
 		case StatusActive, StatusTrial, StatusPastDue:
+		case StatusDegraded:
+			if resume {
+				return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
+			}
 		case StatusComped:
 			return fmt.Errorf("%w: this plan was granted by the operator; ask them to end it", ErrConflict)
 		default:
 			return fmt.Errorf("%w: the subscription is %s", ErrConflict, sub.Status)
 		}
-		if sub.Status == StatusPastDue && !resume {
-			// Unpaid: cancelling now ends it (the open invoice is voided).
+		if (sub.Status == StatusPastDue || sub.Status == StatusDegraded) && !resume {
+			// Unpaid: cancelling now ends it (the open invoice is voided, and
+			// the credit it used is the subscription's again).
+			if in, err := s.openInvoice(ctx, tx, tenant); err == nil {
+				if used := creditUsed(in); used > 0 {
+					sub.CreditKobo = used
+				}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 			sub.Status = StatusCancelled
 			if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'void', closed_reason = 'subscription cancelled' WHERE tenant_id = $1 AND status = 'open'`, tenant); err != nil {
 				return err
@@ -595,8 +674,8 @@ func (s *Service) HandleWebhook(ctx context.Context, provider string, h http.Hea
 		return s.recordMismatch(ctx, tenant, provider, ev, t)
 	}
 	if err == nil && recovered {
-		s.notify(ctx, tenant, "recovered", ev.Reference, "Payment received: service restored",
-			"We received your payment and your Taskiem subscription is in good standing again. New runs are accepted as usual.")
+		s.notify(ctx, tenant, "recovered", ev.Reference, "Payment received: everything works again",
+			"We received your payment. Everything in Taskiem works again.")
 	}
 	return err
 }
@@ -720,13 +799,13 @@ func (s *Service) Banner(sub *Subscription) *Banner {
 	case StatusPastDue:
 		msg := "Your payment is overdue."
 		if sub.PastDueSince != nil {
-			msg += " Pay by " + day(sub.graceEnd(s.Config)) + " to keep starting new runs."
+			msg += " Pay by " + day(sub.graceEnd(s.Config)) + ", or paying people and automatic work stop."
 		}
 		return &Banner{Level: "warning", Message: msg}
 	case StatusDegraded:
-		return &Banner{Level: "error", Message: "Your subscription is unpaid: new runs are refused. Running runs, approvals and reconciliation continue. Pay the open invoice to restore service."}
+		return &Banner{Level: "error", Message: "Taskiem has not been paid, so paying people and automatic work have stopped. What was already started goes on. Pay the bill and everything works again at once."}
 	case StatusCancelled:
-		return &Banner{Level: "error", Message: "Your subscription is cancelled: new runs are refused. Choose a plan to resume."}
+		return &Banner{Level: "error", Message: "Your plan has ended, so paying people and automatic work have stopped. Choose a plan and everything works again."}
 	case StatusTrial:
 		if sub.TrialEnd != nil && sub.TrialEnd.Sub(s.now()) < 3*24*time.Hour {
 			return &Banner{Level: "warning", Message: "Your trial ends on " + day(*sub.TrialEnd) + ". Choose a plan to keep going."}

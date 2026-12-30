@@ -32,8 +32,8 @@ export function AgentVisits() {
         <button onClick={() => setInviting(true)}>Invite an agent back</button>
       </div>
       <p className="hint">
-        Taskiem's field agents work on your storefront and its tables only, and only in a session you agreed to. Everything they do is in the audit log as
-        agent:&lt;code&gt;. On WhatsApp, send STOP AGENT to end every session at once.
+        Taskiem's field agents work on your page only (its words, photos, products and services), and only in a visit you agreed to. They cannot open your
+        money, stock costs, invoices, orders or other tables. Everything they do is in the audit log as agent:&lt;code&gt;. On WhatsApp, send STOP AGENT to end every session at once.
       </p>
       <ErrorBox error={visits.error ?? act.error} />
       {!visits.data && !visits.error && <Skeleton rows={2} />}

@@ -607,6 +607,7 @@ func (s *Server) confirmTOTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.totp_added")
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -714,6 +715,7 @@ func (s *Server) removeTOTP(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.totp_removed")
 	w.WriteHeader(http.StatusNoContent)
 }
 

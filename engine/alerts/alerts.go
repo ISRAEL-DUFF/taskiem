@@ -211,6 +211,9 @@ func (a *Alerter) Tick(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("run outcomes: %w", err))
 	}
 	a.expireNotices(ctx)
+	if err := a.Emails(ctx); err != nil {
+		errs = append(errs, fmt.Errorf("setup emails: %w", err))
+	}
 	rows, err := a.Pool.Query(ctx, `SELECT tenant_id FROM taskiem_alert_tenants()`)
 	if err != nil {
 		return errors.Join(append(errs, err)...)

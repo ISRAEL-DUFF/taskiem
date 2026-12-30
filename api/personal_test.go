@@ -461,7 +461,27 @@ func TestSecondProofs(t *testing.T) {
 	if st, _ := two.do("POST", "/v1/me/phone/verify", map[string]any{"code": newCode, "old_code": "000000"}); st != 401 {
 		t.Fatalf("a wrong old code: %d", st)
 	}
-	two.must(200, "POST", "/v1/me/phone/verify", map[string]any{"code": newCode, "old_code": oldCode})
+	mails := len(mail.all())
+	// The WhatsApp linked to her goes where her number goes, and whoever
+	// holds the old one acts for no one here.
+	if out := two.must(200, "POST", "/v1/me/phone/verify", map[string]any{"code": newCode, "old_code": oldCode}); out["whatsapp"] != "moved" {
+		t.Fatalf("the WhatsApp link: %v", out)
+	}
+	var linked string
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT number FROM whatsapp_bindings WHERE user_id = $1`, adaID).Scan(&linked); err != nil || linked != newer {
+		t.Fatalf("linked after the change: %q %v", linked, err)
+	}
+	w.srv.WaitBackground()
+	// Told on the new number, by email, and to the old number.
+	if got := w.graph.Last(t, newer).Text; !strings.Contains(got, "phone number of your Taskiem account is now") {
+		t.Errorf("the new number is told %q", got)
+	}
+	if got := fmt.Sprint(w.graph.Last(t, ada)); !strings.Contains(got, "no longer the phone of your Taskiem account") || strings.Contains(got, newer) {
+		t.Errorf("the old number is told %q", got)
+	}
+	if got := strings.Join(mail.all()[mails:], "\n"); !strings.Contains(got, "Your Taskiem account changed") {
+		t.Errorf("no email of the change: %q", got)
+	}
 	if me := two.must(200, "GET", "/v1/me", nil); me["user"].(map[string]any)["phone"] != newer {
 		t.Fatalf("the phone: %v", me["user"])
 	}
@@ -486,8 +506,8 @@ func TestSecondProofs(t *testing.T) {
 		"old_code": codeRe.FindString(w.graph.Last(t, newer).Text)}); st != 409 {
 		t.Fatalf("another account's number: %d %v", st, out)
 	}
-	// The old number signs in no one now: the WhatsApp binding stays, but
-	// the account's phone is the new one.
+	// The old number signs in no one now: the account's phone is the new
+	// one, and the WhatsApp linked to it went along.
 	anon.must(202, "POST", "/v1/auth/phone/start", map[string]any{"phone": ada})
 	if out := anon.must(200, "POST", "/v1/auth/phone/verify", map[string]any{"phone": ada, "code": codeRe.FindString(w.graph.Last(t, ada).Text)}); out["status"] != "new" {
 		t.Fatalf("the old number: %v", out)

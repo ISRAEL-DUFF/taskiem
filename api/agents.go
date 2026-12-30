@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/israel-duff/taskiem/engine/datatables"
 	"io"
 	"math"
 	"math/big"
@@ -93,7 +94,7 @@ func (s *Server) agentPrincipal(ctx context.Context, p *Principal, header string
 }
 
 // agentAllowed are the requests an agent may make in a business: the
-// storefront and its tables, but not customers' orders and bookings (nor
+// storefront and its tables (agentTables), but not customers' orders and bookings (nor
 // refunds), a table's export, or the storage project.
 func agentAllowed(method, path string) bool {
 	switch {
@@ -109,6 +110,44 @@ func agentAllowed(method, path string) bool {
 		return true
 	}
 	return false
+}
+
+// agentTables are the tables an agent may open in a business: the lists its
+// page shows (products, services, a front's own list) and those the agent
+// made. Not what Taskiem keeps (the money log, stock and its costs, a
+// school's students), nor the business's other tables. nil for anyone else:
+// every table their permissions allow.
+func agentTables(ctx context.Context, tx pgx.Tx, p *Principal) (map[uuid.UUID]bool, error) {
+	if p.Agent == nil {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, `SELECT t.id FROM data_tables t WHERE t.kept_by IS NULL AND (t.created_by = $1
+		OR EXISTS (SELECT 1 FROM storefronts s WHERE t.id IN (s.catalogue_table, s.services_table))
+		OR EXISTS (SELECT 1 FROM storefront_blocks b WHERE b.kind = 'list' AND b.config->>'table' = t.id::text))`, p.Actor())
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[uuid.UUID]bool, len(ids))
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// agentTable refuses a table an agent may not open, as one that is not there.
+func agentTable(ctx context.Context, tx pgx.Tx, p *Principal, id uuid.UUID) error {
+	may, err := agentTables(ctx, tx, p)
+	if err != nil {
+		return err
+	}
+	if may != nil && !may[id] {
+		return fmt.Errorf("table: %w", datatables.ErrNotFound)
+	}
+	return nil
 }
 
 // --- the agent's own routes ---

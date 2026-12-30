@@ -2720,6 +2720,10 @@
       "text": "A so ìjíròrò yìí mọ́ àkọọ́lẹ̀ rẹ láìtó wákàtí 24 sẹ́yìn, nítorí náà kò tíì lè fi ìjápọ̀ ìwọlé tàbí ti password ránṣẹ́. Èyí ń dáàbò bo àkọọ́lẹ̀ rẹ bí ẹlòmíì bá so ó. Wọlé lórí wẹ́ẹ̀bù bí o ṣe máa ń ṣe: {link}",
       "reviewed": false
     },
+    "door.number_changed": {
+      "text": "Nọ́ńbà WhatsApp yìí kì í ṣe nọ́ńbà fóònù àkọọ́lẹ̀ rẹ, nítorí náà kò lè fi ìjápọ̀ ìwọlé tàbí ti password ránṣẹ́. Wọlé lórí wẹ́ẹ̀bù bí o ṣe máa ń ṣe: {link}",
+      "reviewed": false
+    },
     "wa.not_understood_help": {
       "text": "Fi *help* ránṣẹ́ láti rí ohun tí mo lè ṣe.",
       "reviewed": false
@@ -6558,6 +6562,38 @@
     },
     "chat.signin.told": {
       "text": "O wọle si Taskiem lori wẹẹbu pẹlu iwiregbe rẹ ({device}). Kii ṣe iwọ? Fi *sign out everywhere* ranṣẹ.",
+      "reviewed": false
+    },
+    "account.told.number": {
+      "text": "Nọ́ńbà fóònù àkọọ́lẹ̀ Taskiem rẹ ti di {number}. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.code_signin": {
+      "text": "A ti wọlé sí àkọọ́lẹ̀ Taskiem rẹ pẹ̀lú kóòdù sí nọ́ńbà fóònù rẹ, lórí {device}. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.passkey_added": {
+      "text": "A ti fi passkey kan kún àkọọ́lẹ̀ Taskiem rẹ: {name}. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.passkey_removed": {
+      "text": "A ti yọ passkey kan kúrò nínú àkọọ́lẹ̀ Taskiem rẹ. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.pin_set": {
+      "text": "A ti ṣètò PIN àkọọ́lẹ̀ Taskiem rẹ. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.totp_added": {
+      "text": "A ti fi áàpù authenticator kún àkọọ́lẹ̀ Taskiem rẹ. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.totp_removed": {
+      "text": "A ti yọ áàpù authenticator kúrò nínú àkọọ́lẹ̀ Taskiem rẹ. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
+      "reviewed": false
+    },
+    "account.told.fingerprint": {
+      "text": "A ti tan sísanwó pẹ̀lú ìka ọwọ́ fún àkọọ́lẹ̀ Taskiem rẹ, lórí {name}. Kì í ṣe ìwọ? Fi *sign out everywhere* ránṣẹ́.",
       "reviewed": false
     },
     "account.passkey_only.on": {

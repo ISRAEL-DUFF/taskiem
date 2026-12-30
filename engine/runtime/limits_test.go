@@ -268,11 +268,20 @@ func TestUsageShardsCountEveryStart(t *testing.T) {
 	}
 }
 
-// Runs beyond max_running_runs wait and start as running ones end.
+// Runs beyond max_running_runs wait and start as running ones end. One that
+// waits for a person or a time holds no place: ten open orders never keep
+// the next from starting.
 func TestMaxRunningRunsQueues(t *testing.T) {
 	e := rt.New(t)
 	setLimits(t, e, e.Tenant, map[string]any{"max_running_runs": 1})
-	wf := e.Publish(t, wfDoc(waitHour, ""))
+	waits := e.Publish(t, wfDoc(waitHour, ""))
+	for i := range 3 {
+		if st := startIn(t, e, e.Tenant, waits, false, ""); st.Queued || e.Status(t, st.Ref) != "waiting" {
+			t.Fatalf("waiting run %d: %+v %s", i, st, e.Status(t, st.Ref))
+		}
+	}
+	// No worker takes the step here: at work until cancelled.
+	wf := e.Publish(t, wfDoc(`{"id":"get","type":"http","config":{"method":"GET","url":"https://example.com/"}}`, ""))
 	a := startIn(t, e, e.Tenant, wf, false, "")
 	b := startIn(t, e, e.Tenant, wf, false, "")
 	if a.Queued || !b.Queued || b.HeldBy != "max_running_runs" {
@@ -287,7 +296,7 @@ func TestMaxRunningRunsQueues(t *testing.T) {
 	if n, err := e.Store.AdmitQueued(ctx); n != 1 || err != nil {
 		t.Fatalf("after a ended: %d %v", n, err)
 	}
-	if e.Status(t, b.Ref) != "waiting" { // admitted, on its wait step
+	if e.Status(t, b.Ref) != "running" { // admitted
 		t.Errorf("b %s", e.Status(t, b.Ref))
 	}
 }

@@ -2719,6 +2719,10 @@
       "text": "Ejikọrọ mkparịta ụka a na akaụntụ gị n'ime awa 24 gara aga, ya mere ọ nweghị ike iziga njikọ ịbanye ma ọ bụ okwuntughe ka. Nke ahụ na-echekwa akaụntụ gị ma ọ bụrụ na onye ọzọ jikọrọ ya. Banye na weebụ otu i si eme mgbe niile: {link}",
       "reviewed": false
     },
+    "door.number_changed": {
+      "text": "Nọmba WhatsApp a abụghị nọmba ekwentị nke akaụntụ gị, ya mere ọ nweghị ike iziga njikọ ịbanye ma ọ bụ okwuntughe. Banye na weebụ otu i si eme mgbe niile: {link}",
+      "reviewed": false
+    },
     "wa.not_understood_help": {
       "text": "Zipu *help* ka ị hụ ihe m nwere ike ime.",
       "reviewed": false
@@ -6556,6 +6560,38 @@
     },
     "chat.signin.told": {
       "text": "Ị banyere na Taskiem na weebụ site na nkata gị ({device}). Ọ bụghị gị? Zipu *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.number": {
+      "text": "Nọmba ekwentị nke akaụntụ Taskiem gị bụzi {number}. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.code_signin": {
+      "text": "Ejirila koodu e zigara na nọmba ekwentị gị banye n'akaụntụ Taskiem gị, na {device}. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_added": {
+      "text": "Agbakwunyela passkey n'akaụntụ Taskiem gị: {name}. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_removed": {
+      "text": "Ewepụla passkey n'akaụntụ Taskiem gị. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.pin_set": {
+      "text": "Edobela PIN nke akaụntụ Taskiem gị. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_added": {
+      "text": "Agbakwunyela ngwa authenticator n'akaụntụ Taskiem gị. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_removed": {
+      "text": "Ewepụla ngwa authenticator n'akaụntụ Taskiem gị. Ọ bụghị gị? Ziga *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.fingerprint": {
+      "text": "Agbanyela ịkwụ ụgwọ site na mbipụta mkpịsị aka maka akaụntụ Taskiem gị, na {name}. Ọ bụghị gị? Ziga *sign out everywhere*.",
       "reviewed": false
     },
     "account.passkey_only.on": {

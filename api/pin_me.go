@@ -256,6 +256,7 @@ func (s *Server) putMePin(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
+	s.tellAccount(r.Context(), p.UserID, subjectAccount, "account.told.pin_set")
 	out, err := s.mePinOf(r, p)
 	if err != nil {
 		s.fail(w, r, err)

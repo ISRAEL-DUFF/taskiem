@@ -572,6 +572,9 @@ func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
 		s.chatSigninRefused(ctx, c.p.UserID, c.ch.Name(), "link", "newly_linked", "", "")
 		return c.say(ctx, s, c.t("door.cooling", "link", login))
 	}
+	if ok, err := s.chatNumberCurrent(ctx, c, "link"); err != nil || !ok {
+		return err
+	}
 	if _, err := s.passwordSigninTenant(ctx, c.p.UserID, uuid.Nil); errors.Is(err, errPasskeyRequired) {
 		return c.say(ctx, s, c.t("wa.signin.passkey", "link", strings.TrimRight(s.PublicURL, "/")+"/login"))
 	} else if err != nil {
@@ -595,6 +598,18 @@ func (s *Server) waSignInLink(ctx context.Context, c *chat) error {
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.signin.chat_link", "link", strings.TrimRight(s.PublicURL, "/")+"/signin#token="+token))
+}
+
+// chatNumberCurrent refuses, in the chat, a sign-in or password link to a
+// WhatsApp number that is not the phone of the account: it may be somebody
+// else's now (docs/spec/taskiem-for-everyone.md §5.5).
+func (s *Server) chatNumberCurrent(ctx context.Context, c *chat, how string) (bool, error) {
+	var current bool
+	if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_auth_chat_number_current($1, $2)`, c.p.UserID, c.ch.Name()).Scan(&current); err != nil || current {
+		return current, err
+	}
+	s.chatSigninRefused(ctx, c.p.UserID, c.ch.Name(), how, "number_changed", "", "")
+	return false, c.say(ctx, s, c.t("door.number_changed", "link", strings.TrimRight(s.PublicURL, "/")+"/login"))
 }
 
 // waPasswordLink answers "password" in chat: a one-time link, good for an
@@ -632,6 +647,9 @@ func (s *Server) waPasswordLink(ctx context.Context, c *chat) error {
 	} else if cooling {
 		s.chatSigninRefused(ctx, c.p.UserID, c.ch.Name(), "password", "newly_linked", "", "")
 		return c.say(ctx, s, c.t("door.cooling", "link", login))
+	}
+	if ok, err := s.chatNumberCurrent(ctx, c, "password"); err != nil || !ok {
+		return err
 	}
 	var email string
 	var verified bool

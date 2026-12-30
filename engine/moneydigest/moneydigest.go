@@ -500,7 +500,7 @@ func (d *Digester) monthly(ctx context.Context, tenant uuid.UUID, month time.Tim
 		if err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `SELECT DISTINCT email FROM users WHERE id = ANY ($1) AND COALESCE(email, '') <> '' ORDER BY email`, us)
+		rows, err := tx.Query(ctx, `SELECT DISTINCT email FROM users WHERE id = ANY ($1) AND COALESCE(email, '') <> '' AND email_verified_at IS NOT NULL ORDER BY email`, us)
 		if err != nil {
 			return err
 		}

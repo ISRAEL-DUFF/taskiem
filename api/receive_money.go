@@ -1175,7 +1175,7 @@ func (s *Server) withdrawToBank(w http.ResponseWriter, r *http.Request) {
 	ref, created, err := s.Store.StartRun(r.Context(), runtime.StartRequest{
 		TenantID: p.TenantID, WorkflowID: *m.WithdrawWorkflow, Version: version, Environment: "prod",
 		Trigger:   map[string]any{"type": "manual", "body": input},
-		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", DedupKey: "withdraw:" + key,
+		StartedBy: p.Actor(), TriggerID: "receive-money/withdraw", DedupKey: "withdraw:" + key, OwnMoney: true,
 	})
 	if err != nil {
 		s.fail(w, r, err)

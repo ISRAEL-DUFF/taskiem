@@ -341,7 +341,7 @@ func (s *Server) linkChat(w http.ResponseWriter, r *http.Request) {
 	// did not mean is seen while the new chat can still open nothing.
 	user, home := p.UserID, p.TenantID
 	s.background(ctx, "chat linked told", func(ctx context.Context) {
-		body := fmt.Sprintf("A chat was just linked to your Taskiem account: %s. It can now act as you in chat. For the first 24 hours it cannot send links to sign in on the web or to choose a password.\n\nIf you did not link it, unlink it at once under Account, Linked chats.", what)
+		body := fmt.Sprintf("A chat was just linked to your Taskiem account: %s. It can now act as you in chat. For the first 24 hours it cannot send links to sign in on the web or to choose a password.\n\nIf you did not link it, unlink it at once in Account, under %s.", what, map[string]string{"whatsapp": "WhatsApp", "telegram": "Telegram", "slack": "Slack"}[channel])
 		s.tellPersonBut(ctx, user, home, channel, func(l lang.Tag) string { return tr(l, "door.linked_told", "chat", what) }, "A chat was linked to your Taskiem account", body)
 	})
 	writeJSON(w, http.StatusOK, map[string]any{"channel": channel, "linked": true})

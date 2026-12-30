@@ -2720,6 +2720,10 @@
       "text": "An haɗa wannan hira da asusunka ƙasa da awa 24 da suka wuce, don haka ba za ta iya aika mahaɗar shiga ko ta kalmar sirri ba tukuna. Wannan yana kare asusunka idan wani ne ya haɗa ta. Shiga a yanar gizo kamar yadda ka saba: {link}",
       "reviewed": false
     },
+    "door.number_changed": {
+      "text": "Wannan lambar WhatsApp ba ita ce lambar wayar asusunka ba, don haka ba za ta iya aika mahaɗar shiga ko ta kalmar sirri ba. Shiga a yanar gizo kamar yadda ka saba: {link}",
+      "reviewed": false
+    },
     "wa.not_understood_help": {
       "text": "Aika *help* don ganin abin da zan iya yi.",
       "reviewed": false
@@ -6557,6 +6561,38 @@
     },
     "chat.signin.told": {
       "text": "Ka shiga Taskiem a yanar gizo da hira ɗinka ({device}). Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.number": {
+      "text": "Lambar wayar asusunka na Taskiem yanzu ita ce {number}. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.code_signin": {
+      "text": "An shiga asusunka na Taskiem da lambar sirri da aka aika wayarka, a {device}. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_added": {
+      "text": "An ƙara passkey a asusunka na Taskiem: {name}. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_removed": {
+      "text": "An cire passkey daga asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.pin_set": {
+      "text": "An saita PIN na asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_added": {
+      "text": "An ƙara manhajar authenticator a asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_removed": {
+      "text": "An cire manhajar authenticator daga asusunka na Taskiem. Ba kai ba ne? Aika *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.fingerprint": {
+      "text": "An kunna biya da zanen yatsa a asusunka na Taskiem, a {name}. Ba kai ba ne? Aika *sign out everywhere*.",
       "reviewed": false
     },
     "account.passkey_only.on": {

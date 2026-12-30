@@ -2816,6 +2816,10 @@
       "text": "Dem link this chat to your account under 24 hours ago, so e no fit send sign-in or password link yet. Na so we dey keep your account safe if na another person link am. Sign in for web the way you dey usually do: {link}",
       "reviewed": false
     },
+    "door.number_changed": {
+      "text": "This WhatsApp number no be the phone number for your account, so e no fit send sign-in or password link. Sign in for web the way you dey usually do: {link}",
+      "reviewed": false
+    },
     "wa.not_understood_help": {
       "text": "Send *help* make you see wetin I fit do.",
       "reviewed": false
@@ -6748,6 +6752,38 @@
     },
     "chat.signin.told": {
       "text": "You don enter Taskiem for web with your chat ({device}). No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.number": {
+      "text": "The phone number for your Taskiem account don change to {number}. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.code_signin": {
+      "text": "Person don enter your Taskiem account with code wey go your phone number, for {device}. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_added": {
+      "text": "Dem don add one passkey to your Taskiem account: {name}. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.passkey_removed": {
+      "text": "Dem don remove one passkey from your Taskiem account. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.pin_set": {
+      "text": "Dem don set the PIN for your Taskiem account. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_added": {
+      "text": "Dem don add authenticator app to your Taskiem account. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.totp_removed": {
+      "text": "Dem don remove the authenticator app from your Taskiem account. No be you? Send *sign out everywhere*.",
+      "reviewed": false
+    },
+    "account.told.fingerprint": {
+      "text": "Dem don turn on pay by fingerprint for your Taskiem account, for {name}. No be you? Send *sign out everywhere*.",
       "reviewed": false
     },
     "account.passkey_only.on": {

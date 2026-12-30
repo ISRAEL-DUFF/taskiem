@@ -322,6 +322,13 @@ func (s *Server) phoneVerify(w http.ResponseWriter, r *http.Request) {
 // phoneSignedIn remembers the device and starts the personal session.
 func (s *Server) phoneSignedIn(w http.ResponseWriter, r *http.Request, user uuid.UUID, bearer bool, out map[string]any) {
 	key := s.signinDeviceKey(w, r, bearer)
+	known := out["status"] != "signed_in" // an account made just now is told nothing
+	if !known && key != nil {
+		if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_device_known($1, $2)`, user, key).Scan(&known); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	var proved bool
 	if err := s.Store.Pool.QueryRow(r.Context(), `SELECT taskiem_auth_device_signin($1, $2, true)`, user, key).Scan(&proved); err != nil {
 		s.fail(w, r, err)
@@ -336,6 +343,13 @@ func (s *Server) phoneSignedIn(w http.ResponseWriter, r *http.Request, user uuid
 	} else if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if !known {
+		device := uaSummary(r.UserAgent())
+		if d := deviceOf(r.Context()); d != nil {
+			device = d.Name
+		}
+		s.tellAccount(r.Context(), user, "New sign-in to Taskiem", "account.told.code_signin", "device", whatsapp.SafeText(device))
 	}
 	code := http.StatusOK
 	if out["status"] == "created" {
@@ -619,13 +633,33 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	detail := map[string]any{"number": whatsapp.MaskNumber(number), "ip": clientIP(r), "sessions_ended": ended}
+	link := "none"
 	if old != "" {
 		detail["old"] = whatsapp.MaskNumber(old)
+		// The WhatsApp linked to them goes where their number goes: whoever
+		// holds the old one acts for no one here any more.
+		if err := s.Store.Pool.QueryRow(ctx, `SELECT taskiem_wa_follow_phone($1, $2, $3)`, p.UserID, old, number).Scan(&link); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if link != "none" {
+			detail["whatsapp"] = link
+		}
 	}
 	_ = s.auditEverywhere(ctx, p.UserID, "auth.phone_change", detail)
 	// Businesses' threads on their own WhatsApp numbers stay under the old
 	// number; the app line follows the new one (§5.5 item 4).
 	s.phoneChangedLines(ctx, p.UserID, number)
-	writeJSON(w, http.StatusOK, map[string]any{"phone": number})
+	if old != "" {
+		// Telling it here keeps the chat of the new number the first to hear.
+		person := p.UserID
+		s.background(ctx, "phone change told", func(ctx context.Context) {
+			s.tellAccountNow(ctx, person, subjectAccount, "account.told.number", "number", whatsapp.MaskNumber(number))
+			s.tellOldNumber(ctx, old, number)
+		})
+	}
+	// whatsapp is what became of the link to the old number: moved to the
+	// new one, unlinked, or none.
+	writeJSON(w, http.StatusOK, map[string]any{"phone": number, "whatsapp": link})
 
 }
