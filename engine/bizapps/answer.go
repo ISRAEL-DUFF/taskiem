@@ -1,0 +1,472 @@
+package bizapps
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/israel-duff/taskiem/engine/people"
+	"github.com/israel-duff/taskiem/engine/phone"
+)
+
+// What a company's system may answer (docs/contracts/app-v1.md, "The
+// answer"), read and cut to what Taskiem draws. A company sends facts and
+// Taskiem draws them, so no company can draw a screen of its own; and
+// nothing it says is read as an instruction, by Taskiem or by the model.
+
+// Answer types.
+const (
+	TypeText  = "text"
+	TypeCard  = "card"
+	TypeList  = "list"
+	TypeSteps = "steps"
+	TypeHome  = "home"
+)
+
+// Limits of an answer.
+const (
+	MaxResponse = 64 << 10
+	maxText     = 600
+	maxLine     = 80
+	maxValue    = 40
+	maxPairs    = 8
+	maxRows     = 20
+	maxSteps    = 10
+	maxTiles    = 4
+	maxButtons  = 4
+	maxLabel    = 24
+)
+
+// Answer is what a person is shown.
+type Answer struct {
+	Type    string   `json:"type"`
+	Title   string   `json:"title,omitempty"`
+	Sub     string   `json:"sub,omitempty"`
+	Text    string   `json:"text,omitempty"`
+	State   *State   `json:"state,omitempty"`
+	Pairs   []Pair   `json:"pairs,omitempty"`
+	Rows    []Row    `json:"rows,omitempty"`
+	Empty   string   `json:"empty,omitempty"`
+	Steps   []Step   `json:"steps,omitempty"`
+	Tiles   []Tile   `json:"tiles,omitempty"`
+	Buttons []Button `json:"buttons,omitempty"`
+}
+
+// State is a word about the whole, with its tone: good, warn, bad or none.
+type State struct {
+	Text string `json:"text"`
+	Tone string `json:"tone,omitempty"`
+}
+
+// Pair is a line of a card.
+type Pair struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// Row is a line of a list.
+type Row struct {
+	Title  string  `json:"title"`
+	Sub    string  `json:"sub,omitempty"`
+	Value  string  `json:"value,omitempty"`
+	State  *State  `json:"state,omitempty"`
+	Button *Button `json:"button,omitempty"`
+}
+
+// Step is one step of a journey: done, now or next.
+type Step struct {
+	Title string `json:"title"`
+	Sub   string `json:"sub,omitempty"`
+	State string `json:"state"`
+}
+
+// Tile is one figure of a home card.
+type Tile struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+	Sub   string `json:"sub,omitempty"`
+}
+
+// Button starts one of the app's own commands with values, calls a number,
+// or opens a page of the company's own website.
+type Button struct {
+	Label   string         `json:"label"`
+	Command string         `json:"command,omitempty"`
+	Input   map[string]any `json:"input,omitempty"`
+	Call    string         `json:"call,omitempty"`
+	Link    string         `json:"link,omitempty"`
+	// Token presses it: set by Taskiem as the answer is kept, in place of
+	// Input, which is not told to the phone.
+	Token string `json:"token,omitempty"`
+}
+
+// Reply is what came back: an answer, a no with a reason, or nothing to
+// say (204).
+type Reply struct {
+	Answer *Answer
+	Sorry  *Sorry
+}
+
+// Sorry is a no, with a reason and what else the person can do.
+type Sorry struct {
+	Text    string   `json:"text"`
+	Buttons []Button `json:"buttons,omitempty"`
+}
+
+// ErrAnswer is an answer Taskiem cannot show; its message says what was
+// wrong, for the company to put right.
+var ErrAnswer = errors.New("bizapps: an answer Taskiem cannot show")
+
+// later are answers of the contract that come in a later phase.
+var later = []string{"ask", "pay", "pin", "wait", "link"}
+
+// ReadReply reads a 200's body. links are the web hosts the company has
+// proved are its own; doc has the commands a button may start.
+func ReadReply(raw []byte, doc *Document, links []string) (Reply, error) {
+	wrong := func(format string, args ...any) (Reply, error) {
+		return Reply{}, fmt.Errorf("%w: %s", ErrAnswer, fmt.Sprintf(format, args...))
+	}
+	if len(raw) > MaxResponse {
+		return wrong("it is over %d KB", MaxResponse>>10)
+	}
+	if !utf8.Valid(raw) {
+		return wrong("it is not UTF-8")
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil || top == nil {
+		return wrong("it is not a JSON object")
+	}
+	r := reader{doc: doc, links: links}
+	if a, ok := top["answer"]; ok {
+		var out Answer
+		if err := json.Unmarshal(a, &out); err != nil {
+			return wrong("the answer is not of the contract's shape: %s", plainJSON(err))
+		}
+		r.answer(&out)
+		if r.wrong != "" {
+			return wrong("%s", r.wrong)
+		}
+		return Reply{Answer: &out}, nil
+	}
+	if a, ok := top["sorry"]; ok {
+		var out Sorry
+		if err := json.Unmarshal(a, &out); err != nil {
+			return wrong("sorry is not of the contract's shape: %s", plainJSON(err))
+		}
+		out.Text = r.text("sorry.text", out.Text, maxText, true)
+		out.Buttons = r.buttons("sorry.buttons", out.Buttons)
+		if r.wrong != "" {
+			return wrong("%s", r.wrong)
+		}
+		return Reply{Sorry: &out}, nil
+	}
+	for _, k := range later {
+		if _, ok := top[k]; ok {
+			return wrong("%q is not here yet; answer with answer or sorry", k)
+		}
+	}
+	return wrong("it has neither answer nor sorry")
+}
+
+// reader reads one reply, keeping the first thing wrong with it.
+type reader struct {
+	doc   *Document
+	links []string
+	wrong string
+}
+
+func (r *reader) fail(format string, args ...any) {
+	if r.wrong == "" {
+		r.wrong = fmt.Sprintf(format, args...)
+	}
+}
+
+// text is words of a company's as they are shown: plain, one line unless
+// long, cut with "…" when over, and refused when they ask for a secret or
+// an account to pay into is held back.
+func (r *reader) text(at, s string, longest int, need bool) string {
+	s = cleanLine(s)
+	if s == "" {
+		if need {
+			r.fail("%s is empty", at)
+		}
+		return ""
+	}
+	if asksForCode(s) {
+		r.fail("%s asks the person for a PIN, a code, a password, a BVN or a card", at)
+		return ""
+	}
+	s = holdAccount(s)
+	if utf8.RuneCountInString(s) > longest {
+		s = strings.TrimSpace(string([]rune(s)[:longest-1])) + "…"
+	}
+	return s
+}
+
+// figure is a value: never cut, since half a figure is another figure.
+func (r *reader) figure(at, label, s string) string {
+	s = cleanLine(s)
+	if s == "" {
+		r.fail("%s is empty; say it in words when there is none", at)
+		return ""
+	}
+	if n := utf8.RuneCountInString(s); n > maxValue {
+		r.fail("%s has %d letters, and a value has %d at most, so that no figure is cut", at, n, maxValue)
+		return ""
+	}
+	if held := holdAccount(label + " " + s); held != label+" "+s {
+		return strings.TrimPrefix(held, label+" ")
+	}
+	return s
+}
+
+func (r *reader) state(at string, s *State) *State {
+	if s == nil || s.Text == "" {
+		return nil
+	}
+	out := &State{Text: r.text(at, s.Text, maxLabel, false), Tone: s.Tone}
+	if !slices.Contains([]string{"good", "warn", "bad"}, out.Tone) {
+		out.Tone = ""
+	}
+	return out
+}
+
+func (r *reader) answer(a *Answer) {
+	a.Title = r.text("answer.title", a.Title, maxTitle, a.Type != TypeText)
+	a.Sub = r.text("answer.sub", a.Sub, maxLine, false)
+	a.State = r.state("answer.state.text", a.State)
+	a.Buttons = r.buttons("answer.buttons", a.Buttons)
+	most := func(what string, n, at int) {
+		if n > at {
+			r.fail("answer.%s has %d, and %d is the most", what, n, at)
+		}
+	}
+	// Only its own type's parts are read; the rest is let go.
+	pairs, rows, steps, tiles, text, empty := a.Pairs, a.Rows, a.Steps, a.Tiles, a.Text, a.Empty
+	a.Pairs, a.Rows, a.Steps, a.Tiles, a.Text, a.Empty = nil, nil, nil, nil, "", ""
+	switch a.Type {
+	case TypeText:
+		a.Text = r.text("answer.text", text, maxText, true)
+	case TypeCard:
+		a.Text = r.text("answer.text", text, maxText, false)
+		most("pairs", len(pairs), maxPairs)
+		for i, p := range pairs {
+			at := fmt.Sprintf("answer.pairs[%d]", i)
+			l := r.text(at+".label", p.Label, maxTitle, true)
+			a.Pairs = append(a.Pairs, Pair{Label: l, Value: r.figure(at+".value", l, p.Value)})
+		}
+	case TypeList:
+		a.Empty = r.text("answer.empty", empty, maxLine, len(rows) == 0)
+		most("rows", len(rows), maxRows)
+		for i, w := range rows {
+			at := fmt.Sprintf("answer.rows[%d]", i)
+			o := Row{Title: r.text(at+".title", w.Title, maxLine, true), Sub: r.text(at+".sub", w.Sub, maxLine, false), State: r.state(at+".state.text", w.State)}
+			if w.Value != "" {
+				o.Value = r.figure(at+".value", o.Title, w.Value)
+			}
+			if w.Button != nil {
+				if bs := r.buttons(at+".button", []Button{*w.Button}); len(bs) == 1 {
+					o.Button = &bs[0]
+				}
+			}
+			a.Rows = append(a.Rows, o)
+		}
+	case TypeSteps:
+		most("steps", len(steps), maxSteps)
+		if len(steps) == 0 {
+			r.fail("answer.steps is empty")
+		}
+		for i, s := range steps {
+			at := fmt.Sprintf("answer.steps[%d]", i)
+			if !slices.Contains([]string{"done", "now", "next"}, s.State) {
+				r.fail("%s.state is %q, and it is done, now or next", at, s.State)
+			}
+			a.Steps = append(a.Steps, Step{Title: r.text(at+".title", s.Title, maxLine, true), Sub: r.text(at+".sub", s.Sub, maxLine, false), State: s.State})
+		}
+	case TypeHome:
+		most("tiles", len(tiles), maxTiles)
+		a.Text = r.text("answer.text", text, maxText, len(tiles) == 0)
+		for i, t := range tiles {
+			at := fmt.Sprintf("answer.tiles[%d]", i)
+			l := r.text(at+".label", t.Label, maxLabel, true)
+			a.Tiles = append(a.Tiles, Tile{Label: l, Value: r.figure(at+".value", l, t.Value), Sub: r.text(at+".sub", t.Sub, maxTitle, false)})
+		}
+	default:
+		r.fail("answer.type is %q, and it is text, card, list, steps or home", a.Type)
+	}
+}
+
+func (r *reader) buttons(at string, bs []Button) []Button {
+	if len(bs) > maxButtons {
+		r.fail("%s has %d, and %d is the most", at, len(bs), maxButtons)
+		return nil
+	}
+	var out []Button
+	for i, b := range bs {
+		here := fmt.Sprintf("%s[%d]", at, i)
+		o := Button{Label: r.text(here+".label", b.Label, maxLabel, true)}
+		switch {
+		case b.Command != "" && b.Call == "" && b.Link == "":
+			c, ok := r.doc.Command(b.Command)
+			if !ok {
+				r.fail("%s starts %q, which is not one of the app's commands", here, b.Command)
+				continue
+			}
+			o.Command = b.Command
+			if len(b.Input) > 0 && c.Workflow == "" {
+				fs, _ := c.Fields()
+				for k := range b.Input {
+					if !slices.ContainsFunc(fs, func(f field) bool { return f.Name == k }) {
+						r.fail("%s fills %q, which the form of %s does not have", here, k, c.Name)
+					}
+				}
+			}
+			o.Input = b.Input
+		case b.Call != "" && b.Command == "" && b.Link == "":
+			n, err := phone.Normalise(b.Call)
+			if err != nil {
+				r.fail("%s calls %q, which is not a phone number", here, b.Call)
+				continue
+			}
+			o.Call = n
+		case b.Link != "" && b.Command == "" && b.Call == "":
+			if !ownLink(b.Link, r.links) {
+				r.fail("%s opens a page that is not on a website you have proved is yours", here)
+				continue
+			}
+			o.Link = b.Link
+		default:
+			r.fail("%s does one thing: a command, a call or a link", here)
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// ownLink reports whether link is a whole https page on one of hosts, or on
+// a name under one.
+func ownLink(link string, hosts []string) bool {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" || u.User != nil || u.Port() != "" && u.Port() != "443" || len(link) > 500 {
+		return false
+	}
+	return OnHosts(u.Hostname(), hosts)
+}
+
+// OnHosts reports whether host is one of hosts, or a name under one.
+func OnHosts(host string, hosts []string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return host != "" && slices.ContainsFunc(hosts, func(h string) bool {
+		h = strings.ToLower(h)
+		return h != "" && (host == h || strings.HasSuffix(host, "."+h))
+	})
+}
+
+var (
+	webScheme = regexp.MustCompile(`(?i)\bhttps?://`)
+	digitsRe  = regexp.MustCompile(`[0-9](?:[ \-.]?[0-9]){9}`)
+	// asksRe are words that ask a person for a secret. A sentence that
+	// warns ("We never ask for your PIN") is let be.
+	asksRe  = regexp.MustCompile(`(?i)\b(enter|type|send|give|tell|share|reply with|input|provide|confirm|what is|what's)\b[^.!?\n]{0,40}\b(otp|pin|passcode|password|one[- ]time (pass)?code|verification code|cvv|bvn|nin|card (number|details))\b`)
+	warnsRe = regexp.MustCompile(`(?i)\b(never|do not|don't|dont|no one|nobody)\b`)
+)
+
+func asksForCode(s string) bool {
+	for _, part := range regexp.MustCompile(`[.!?\n]+`).Split(s, -1) {
+		if asksRe.MatchString(part) && !warnsRe.MatchString(part) {
+			return true
+		}
+	}
+	return false
+}
+
+// holdAccount hides a bank account number written beside banking words:
+// "pay to this account instead" is how people are robbed. A company's own
+// customer number, with no such words, is left.
+func holdAccount(s string) string {
+	if !people.AsksForTransfer(s) {
+		return s
+	}
+	return digitsRe.ReplaceAllStringFunc(s, func(d string) string { return "••••••" + d[len(d)-4:] })
+}
+
+// cleanLine is words as one plain line: no control or direction characters,
+// no web scheme for a screen to make a link of, spaces as one.
+func cleanLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n' || r == '\t' || r == '\r':
+			return ' '
+		case unicode.IsControl(r), unicode.Is(unicode.Cf, r) && r != '\u200d', r == utf8.RuneError:
+			return -1
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(webScheme.ReplaceAllString(s, "")), " ")
+}
+
+func plainJSON(err error) string {
+	var t *json.UnmarshalTypeError
+	if errors.As(err, &t) {
+		return fmt.Sprintf("%s is a %s", t.Field, t.Value)
+	}
+	return "it could not be read"
+}
+
+// Canonical is an answer as JSON with its keys in order, to compare two.
+func (r Reply) Canonical() []byte {
+	var b bytes.Buffer
+	_ = json.NewEncoder(&b).Encode(r)
+	return b.Bytes()
+}
+
+// Words is an answer in words, for a client that does not draw it, a chat
+// app and a screen reader.
+func (a *Answer) Words() string {
+	var out []string
+	add := func(parts ...string) {
+		var kept []string
+		for _, p := range parts {
+			if p != "" {
+				kept = append(kept, p)
+			}
+		}
+		if len(kept) > 0 {
+			out = append(out, strings.Join(kept, " · "))
+		}
+	}
+	word := func(s *State) string {
+		if s == nil {
+			return ""
+		}
+		return s.Text
+	}
+	add(a.Title, word(a.State))
+	add(a.Sub)
+	add(a.Text)
+	for _, t := range a.Tiles {
+		add(t.Label+": "+t.Value, t.Sub)
+	}
+	for _, p := range a.Pairs {
+		add(p.Label + ": " + p.Value)
+	}
+	for _, r := range a.Rows {
+		add(r.Title, r.Sub, r.Value, word(r.State))
+	}
+	if len(a.Rows) == 0 {
+		add(a.Empty)
+	}
+	marks := map[string]string{"done": "✓", "now": "●", "next": "○"}
+	for _, s := range a.Steps {
+		add(marks[s.State]+" "+s.Title, s.Sub)
+	}
+	return strings.Join(out, "\n")
+}
