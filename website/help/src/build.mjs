@@ -6,7 +6,7 @@
 // and kept in ../p (see ../README.md for how they are taken).
 import { build } from 'esbuild';
 import { marked } from 'marked';
-import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync, existsSync, cpSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -149,4 +149,17 @@ writeFileSync(join(out, 'search.js'), 'window.HELP=' + JSON.stringify({ pages: p
 await build({ entryPoints: [join(here, '../../help-sample/src/stage.js')], bundle: true, minify: true, format: 'iife', globalName: 'TK', outfile: join(out, 'stage.js'), nodePaths: [join(here, 'node_modules')], logLevel: 'error' });
 for (const f of new Set([...used, ...homePics.map(x => 'home-' + x)])) if (have(f)) copyFileSync(join(here, '../p', f + '.webp'), join(out, 'p', f + '.webp')); else console.log('no picture', f);
 console.log(`${pages.length} guides, ${index.length} things to find, ${used.size} pictures`);
+// --packed: the private site takes 512 files at most, so there each guide carries its own pictures (dist-packed/).
+if (process.argv.includes('--packed')) {
+  const to = join(out, '../dist-packed'); rmSync(to, { recursive: true, force: true }); cpSync(out, to, { recursive: true });
+  for (const p of pages) {
+    const f = join(to, p.file), h = readFileSync(f, 'utf8'), own = [...new Set([...h.matchAll(/(?:src="p\/|data-pic=")([\w-]+)(?:\.webp)?"/g)].map(m => m[1]))];
+    if (!own.length) continue;
+    const data = Object.fromEntries(own.map(k => [k, 'data:image/webp;base64,' + readFileSync(join(out, 'p', k + '.webp'), 'base64')]));
+    const tag = '<script src="app.js"'; if (!h.includes(tag)) throw new Error(p.file + ': no app.js');
+    writeFileSync(f, h.replace(/ src="p\/([\w-]+)\.webp"/g, ' data-p="$1"').replace(tag, () => `<script>PIC=${JSON.stringify(data)};for(const i of document.querySelectorAll('[data-p]'))i.src=PIC[i.dataset.p]</script>\n${tag}`));
+  }
+  for (const f of readdirSync(join(to, 'p'))) if (!f.startsWith('home-')) rmSync(join(to, 'p', f));
+  console.log(`packed: ${readdirSync(to, { recursive: true, withFileTypes: true }).filter(d => d.isFile()).length} files`);
+}
 const lost = Object.entries(pics).flatMap(([id, [h, m = {}]]) => [h, ...Object.values(m)].filter(f => !have(f)).map(f => `${id}: ${f}`)); if (lost.length) console.log('pictures not taken yet:', lost.length);
