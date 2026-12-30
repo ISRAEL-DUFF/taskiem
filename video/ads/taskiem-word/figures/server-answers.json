@@ -1,0 +1,178 @@
+{
+ "tools": {
+  "tools": [
+   {
+    "workflow_id": "01a2c8a1-6033-7396-8bf3-b2582aa69bd9",
+    "environment": "prod",
+    "version": 3,
+    "command": "my-expense",
+    "name": "My expense",
+    "about": "Ask for money, and what it is for",
+    "says": [],
+    "icon": "receipt",
+    "care": {
+     "level": "yes",
+     "because": [
+      "ask"
+     ]
+    },
+    "answer": "card",
+    "always_ask": false,
+    "inputs": {
+     "properties": {
+      "amount": {
+       "minimum": 1,
+       "title": "Amount",
+       "type": "number",
+       "x-form": {
+        "unit": "naira"
+       }
+      },
+      "what": {
+       "maxLength": 200,
+       "minLength": 1,
+       "title": "What for",
+       "type": "string"
+      }
+     },
+     "required": [
+      "what",
+      "amount"
+     ],
+     "type": "object"
+    }
+   }
+  ]
+ },
+ "small": {
+  "start": {
+   "care": "yes",
+   "confirm": "01a2c8a4-eb8d-7c4b-9b58-9e43b329eb77",
+   "expires_at": "2026-12-30T20:39:41.133806267Z",
+   "values": [
+    {
+     "name": "amount",
+     "label": "Amount",
+     "value": "₦4,500"
+    },
+    {
+     "name": "what",
+     "label": "What for",
+     "value": "Diesel"
+    }
+   ]
+  },
+  "confirm": {
+   "created": true,
+   "run_id": "01a2c8a4-eb9d-7991-a4c1-9ac57d5f3936"
+  },
+  "answer": {
+   "status": "completed",
+   "type": "card",
+   "tool": "my-expense",
+   "title": "Diesel",
+   "state": {
+    "text": "Saved",
+    "tone": "good"
+   },
+   "lines": [
+    {
+     "label": "Approval",
+     "value": "Not needed"
+    }
+   ],
+   "amount_kobo": 450000
+  }
+ },
+ "big": {
+  "start": {
+   "care": "yes",
+   "confirm": "01a2c8a4-ff57-7048-a305-79390b774659",
+   "expires_at": "2026-12-30T20:39:46.19901928Z",
+   "values": [
+    {
+     "name": "amount",
+     "label": "Amount",
+     "value": "₦85,000"
+    },
+    {
+     "name": "what",
+     "label": "What for",
+     "value": "Generator repair"
+    }
+   ]
+  },
+  "confirm": {
+   "created": true,
+   "run_id": "01a2c8a4-ff66-7cd2-8f72-e9c508c73616"
+  },
+  "answer": {
+   "status": "waiting",
+   "type": "outcome",
+   "tool": "my-expense",
+   "waiting_for": [
+    {
+     "kind": "approval",
+     "who": "Kemi Bello"
+    }
+   ]
+  },
+  "after": {
+   "status": "completed",
+   "type": "card",
+   "tool": "my-expense",
+   "title": "Generator repair",
+   "state": {
+    "text": "Saved",
+    "tone": "good"
+   },
+   "lines": [
+    {
+     "label": "Approval",
+     "value": "Approved by the owner"
+    }
+   ],
+   "amount_kobo": 8500000
+  }
+ },
+ "alert": [
+  {
+   "key": "approval:01a2c8a4-ff66-7cd2-8f72-e9c508c73616/ask",
+   "kind": "approval",
+   "at": "2027-01-13T09:05:00Z",
+   "title": "Ask the owner",
+   "line": "Asked by Dayo (operator) · My expense",
+   "id": "01a2c8a4-ff66-7cd2-8f72-e9c508c73616",
+   "approval": {
+    "run_id": "01a2c8a4-ff66-7cd2-8f72-e9c508c73616",
+    "step_id": "ask",
+    "step_name": "Ask the owner",
+    "workflow": "My expense",
+    "environment": "prod",
+    "role": "owner",
+    "required": 1,
+    "approvals": 0,
+    "level": 1,
+    "levels": 1,
+    "step_up": null,
+    "policy": null,
+    "sole_approver": true,
+    "requested_at": "2027-01-13T09:05:00Z",
+    "timeout_at": "2027-01-16T09:05:00Z",
+    "subject": {
+     "amount_kobo": 8500000,
+     "for": "Generator repair"
+    }
+   },
+   "who": "Dayo (operator)"
+  }
+ ],
+ "approve": {
+  "level": 1,
+  "levels": 1,
+  "run_id": "01a2c8a4-ff66-7cd2-8f72-e9c508c73616",
+  "self_approved": true,
+  "status": "approved",
+  "step_id": "ask"
+ }
+}

@@ -1,0 +1,704 @@
+{
+ "fps": 30,
+ "dur": 172.2333,
+ "parts": [
+  "test",
+  "kemi"
+ ],
+ "voice": {
+  "needs": {
+   "take": "narration",
+   "in": 0.08,
+   "out": 3.1
+  },
+  "diesel": {
+   "take": "narration",
+   "in": 3.82,
+   "out": 5.14
+  },
+  "gen": {
+   "take": "narration",
+   "in": 5.87,
+   "out": 7.49
+  },
+  "driving": {
+   "take": "narration",
+   "in": 9.32,
+   "out": 10.96
+  },
+  "yes": {
+   "take": "narration",
+   "in": 11.88,
+   "out": 15.36
+  },
+  "every": {
+   "take": "narration",
+   "in": 16.63,
+   "out": 18.7
+  },
+  "small": {
+   "take": "narration",
+   "in": 19.3,
+   "out": 21.67
+  },
+  "under": {
+   "take": "narration",
+   "in": 22.47,
+   "out": 24.61
+  },
+  "over": {
+   "take": "narration",
+   "in": 25.17,
+   "out": 27.55
+  },
+  "button": {
+   "take": "narration",
+   "in": 28.51,
+   "out": 30.5
+  },
+  "builds": {
+   "take": "narration",
+   "in": 30.91,
+   "out": 32.32
+  },
+  "builder": {
+   "take": "narration",
+   "in": 33.05,
+   "out": 35.51
+  },
+  "starts": {
+   "take": "narration",
+   "in": 36.4,
+   "out": 39.32
+  },
+  "question": {
+   "take": "narration",
+   "in": 39.86,
+   "out": 40.98
+  },
+  "isit": {
+   "take": "narration",
+   "in": 41.47,
+   "out": 43.16
+  },
+  "ask": {
+   "take": "narration",
+   "in": 43.7,
+   "out": 45.35
+  },
+  "save": {
+   "take": "narration",
+   "in": 45.83,
+   "out": 47.01
+  },
+  "tell": {
+   "take": "narration",
+   "in": 47.43,
+   "out": 49.03
+  },
+  "picks": {
+   "take": "narration",
+   "in": 49.67,
+   "out": 51.91
+  },
+  "nocode": {
+   "take": "narration",
+   "in": 52.35,
+   "out": 53.07
+  },
+  "code": {
+   "take": "narration",
+   "in": 53.47,
+   "out": 56.15
+  },
+  "tests": {
+   "take": "narration",
+   "in": 56.67,
+   "out": 59.18
+  },
+  "tick": {
+   "take": "narration",
+   "in": 59.62,
+   "out": 61.73
+  },
+  "sent": {
+   "take": "narration",
+   "in": 62.15,
+   "out": 63.15
+  },
+  "money": {
+   "take": "narration",
+   "in": 63.43,
+   "out": 64.56
+  },
+  "best": {
+   "take": "narration",
+   "in": 65.07,
+   "out": 66.73
+  },
+  "switch": {
+   "take": "narration",
+   "in": 67.11,
+   "out": 69.41
+  },
+  "word": {
+   "take": "narration",
+   "in": 69.7,
+   "out": 70.8
+  },
+  "mine": {
+   "take": "narration",
+   "in": 71.14,
+   "out": 72.12
+  },
+  "publish": {
+   "take": "narration",
+   "in": 72.5,
+   "out": 73.15
+  },
+  "tool": {
+   "take": "narration",
+   "in": 73.74,
+   "out": 75.89
+  },
+  "slash1": {
+   "take": "narration",
+   "in": 76.22,
+   "out": 77.85
+  },
+  "small1": {
+   "take": "narration",
+   "in": 78.23,
+   "out": 80.42
+  },
+  "taps": {
+   "take": "narration",
+   "in": 80.83,
+   "out": 82.65
+  },
+  "straight": {
+   "take": "narration",
+   "in": 83.16,
+   "out": 86.11
+  },
+  "saved": {
+   "take": "narration",
+   "in": 86.47,
+   "out": 87.04
+  },
+  "knows": {
+   "take": "narration",
+   "in": 87.37,
+   "out": 88.69
+  },
+  "week": {
+   "take": "narration",
+   "in": 89.31,
+   "out": 91.42
+  },
+  "slash2": {
+   "take": "narration",
+   "in": 91.82,
+   "out": 93.45
+  },
+  "big": {
+   "take": "narration",
+   "in": 93.77,
+   "out": 96.18
+  },
+  "same": {
+   "take": "narration",
+   "in": 96.57,
+   "out": 97.38
+  },
+  "road": {
+   "take": "narration",
+   "in": 97.67,
+   "out": 98.46
+  },
+  "stops": {
+   "take": "narration",
+   "in": 98.9,
+   "out": 100.5
+  },
+  "waits": {
+   "take": "narration",
+   "in": 100.95,
+   "out": 101.77
+  },
+  "sees": {
+   "take": "narration",
+   "in": 102.49,
+   "out": 104.8
+  },
+  "approves": {
+   "take": "narration",
+   "in": 105.11,
+   "out": 105.96
+  },
+  "carries": {
+   "take": "narration",
+   "in": 106.27,
+   "out": 108.95
+  },
+  "one": {
+   "take": "narration",
+   "in": 109.47,
+   "out": 110.87
+  },
+  "many": {
+   "take": "narration",
+   "in": 111.18,
+   "out": 112.5
+  },
+  "w1": {
+   "take": "narration",
+   "in": 112.89,
+   "out": 113.55
+  },
+  "w2": {
+   "take": "narration",
+   "in": 113.91,
+   "out": 114.48
+  },
+  "w3": {
+   "take": "narration",
+   "in": 114.76,
+   "out": 115.34
+  },
+  "some": {
+   "take": "narration",
+   "in": 115.87,
+   "out": 118.11
+  },
+  "pay": {
+   "take": "narration",
+   "in": 118.46,
+   "out": 120.24
+  },
+  "order": {
+   "take": "narration",
+   "in": 120.6,
+   "out": 121.82
+  },
+  "form": {
+   "take": "narration",
+   "in": 122.1,
+   "out": 123.61
+  },
+  "monday": {
+   "take": "narration",
+   "in": 123.94,
+   "out": 125.91
+  },
+  "know": {
+   "take": "narration",
+   "in": 126.51,
+   "out": 128.35
+  },
+  "once": {
+   "take": "narration",
+   "in": 128.7,
+   "out": 129.52
+  },
+  "give": {
+   "take": "narration",
+   "in": 129.77,
+   "out": 130.58
+  },
+  "hands": {
+   "take": "narration",
+   "in": 130.8,
+   "out": 132.98
+  },
+  "start": {
+   "take": "narration",
+   "in": 133.34,
+   "out": 134.7
+  }
+ },
+ "words": {
+  "needs": "When Dayo needs money for the workshop, he calls Kemi.",
+  "diesel": "Madam, diesel.",
+  "gen": "Madam, the generator.",
+  "driving": "Sometimes she's driving.",
+  "yes": "Sometimes she says yes… and nobody writes it down.",
+  "every": "Every business has something like this.",
+  "small": "A small process, with its own rules.",
+  "under": "Under fifty thousand, just buy it.",
+  "over": "Over fifty thousand, ask me first.",
+  "button": "No app comes with a button for that.",
+  "builds": "So Kemi builds one.",
+  "builder": "This is Taskiem's workflow builder.",
+  "starts": "First, what starts it, and what it asks for.",
+  "question": "Then, a question.",
+  "isit": "Is it over fifty thousand naira?",
+  "ask": "If yes, ask the owner.",
+  "save": "Then, save it.",
+  "tell": "Then, tell the accountant.",
+  "picks": "She picks each step, and joins them up.",
+  "nocode": "No code.",
+  "code": "And if you do write code, there's a step for that too.",
+  "tests": "Before anyone uses it, she tests it.",
+  "tick": "Every step that runs gets a tick.",
+  "sent": "Nothing is sent.",
+  "money": "No money moves.",
+  "best": "Now, the best part.",
+  "switch": "She switches on: use it from chat.",
+  "word": "And she gives it a word.",
+  "mine": "My expense.",
+  "publish": "Publish.",
+  "tool": "On Dayo's phone, there's a new tool.",
+  "slash1": "Slash, my expense.",
+  "small1": "Diesel. Four thousand, five hundred.",
+  "taps": "He checks it, and taps yes.",
+  "straight": "It's not over fifty thousand… so it goes straight through.",
+  "saved": "Saved.",
+  "knows": "And the accountant knows.",
+  "week": "Next week, the generator breaks down.",
+  "slash2": "Slash, my expense.",
+  "big": "Generator repair. Eighty-five thousand.",
+  "same": "Same word.",
+  "road": "Different road.",
+  "stops": "This time, it stops.",
+  "waits": "And it waits.",
+  "sees": "Kemi sees what it's for, and how much.",
+  "approves": "She approves.",
+  "carries": "And it carries on, from exactly where it stopped.",
+  "one": "That was one word.",
+  "many": "Your business has many.",
+  "w1": "Restock.",
+  "w2": "Damage.",
+  "w3": "Visit.",
+  "some": "And some workflows don't need a word at all.",
+  "pay": "They start when a payment comes in.",
+  "order": "When an order arrives.",
+  "form": "When someone fills in a form.",
+  "monday": "Or every Monday, at nine.",
+  "know": "You know how your business works.",
+  "once": "Build it once.",
+  "give": "Give it a word.",
+  "hands": "And put it in your whole team's hands.",
+  "start": "Start with Taskiem."
+ },
+ "scenes": [
+  {
+   "id": "calls",
+   "at": 0.0,
+   "dur": 17.7667,
+   "v": {
+    "needs": [
+     1.7,
+     4.72
+    ],
+    "diesel": [
+     5.42,
+     6.74
+    ],
+    "gen": [
+     7.54,
+     9.16
+    ],
+    "driving": [
+     10.16,
+     11.8
+    ],
+    "yes": [
+     12.8,
+     16.28
+    ]
+   }
+  },
+  {
+   "id": "missing",
+   "at": 17.7667,
+   "dur": 17.6667,
+   "v": {
+    "every": [
+     0.5,
+     2.57
+    ],
+    "small": [
+     3.07,
+     5.44
+    ],
+    "under": [
+     6.24,
+     8.38
+    ],
+    "over": [
+     9.08,
+     11.46
+    ],
+    "button": [
+     12.56,
+     14.55
+    ],
+    "builds": [
+     15.25,
+     16.66
+    ]
+   }
+  },
+  {
+   "id": "canvas",
+   "at": 35.4333,
+   "dur": 28.8667,
+   "v": {
+    "builder": [
+     1.2,
+     3.66
+    ],
+    "starts": [
+     4.96,
+     7.88
+    ],
+    "question": [
+     8.78,
+     9.9
+    ],
+    "isit": [
+     10.3,
+     11.99
+    ],
+    "ask": [
+     12.79,
+     14.44
+    ],
+    "save": [
+     15.24,
+     16.42
+    ],
+    "tell": [
+     17.22,
+     18.82
+    ],
+    "picks": [
+     20.12,
+     22.36
+    ],
+    "nocode": [
+     22.86,
+     23.58
+    ],
+    "code": [
+     24.48,
+     27.16
+    ]
+   }
+  },
+  {
+   "id": "test",
+   "at": 64.3,
+   "dur": 10.6667,
+   "v": {
+    "tests": [
+     0.5,
+     3.01
+    ],
+    "tick": [
+     4.01,
+     6.12
+    ],
+    "sent": [
+     7.02,
+     8.02
+    ],
+    "money": [
+     8.42,
+     9.55
+    ]
+   }
+  },
+  {
+   "id": "word",
+   "at": 74.9667,
+   "dur": 13.3,
+   "v": {
+    "best": [
+     0.5,
+     2.16
+    ],
+    "switch": [
+     2.66,
+     4.96
+    ],
+    "word": [
+     5.86,
+     6.96
+    ],
+    "mine": [
+     7.66,
+     8.64
+    ],
+    "publish": [
+     9.64,
+     10.29
+    ]
+   }
+  },
+  {
+   "id": "small",
+   "at": 88.2667,
+   "dur": 19.7333,
+   "v": {
+    "tool": [
+     0.6,
+     2.75
+    ],
+    "slash1": [
+     3.65,
+     5.28
+    ],
+    "small1": [
+     5.78,
+     7.97
+    ],
+    "taps": [
+     9.07,
+     10.89
+    ],
+    "straight": [
+     11.99,
+     14.94
+    ],
+    "saved": [
+     15.64,
+     16.21
+    ],
+    "knows": [
+     16.71,
+     18.03
+    ]
+   }
+  },
+  {
+   "id": "big",
+   "at": 108.0,
+   "dur": 18.1667,
+   "v": {
+    "week": [
+     0.5,
+     2.61
+    ],
+    "slash2": [
+     3.31,
+     4.94
+    ],
+    "big": [
+     5.44,
+     7.85
+    ],
+    "same": [
+     8.85,
+     9.66
+    ],
+    "road": [
+     10.06,
+     10.85
+    ],
+    "stops": [
+     11.75,
+     13.35
+    ],
+    "waits": [
+     14.35,
+     15.17
+    ]
+   }
+  },
+  {
+   "id": "kemi",
+   "at": 126.1667,
+   "dur": 11.3333,
+   "v": {
+    "sees": [
+     0.7,
+     3.01
+    ],
+    "approves": [
+     4.31,
+     5.16
+    ],
+    "carries": [
+     6.06,
+     8.74
+    ]
+   }
+  },
+  {
+   "id": "many",
+   "at": 137.5,
+   "dur": 19.9333,
+   "v": {
+    "one": [
+     0.5,
+     1.9
+    ],
+    "many": [
+     2.4,
+     3.72
+    ],
+    "w1": [
+     4.22,
+     4.88
+    ],
+    "w2": [
+     5.38,
+     5.95
+    ],
+    "w3": [
+     6.45,
+     7.03
+    ],
+    "some": [
+     7.93,
+     10.17
+    ],
+    "pay": [
+     10.67,
+     12.45
+    ],
+    "order": [
+     12.95,
+     14.17
+    ],
+    "form": [
+     14.67,
+     16.18
+    ],
+    "monday": [
+     16.68,
+     18.65
+    ]
+   }
+  },
+  {
+   "id": "end",
+   "at": 157.4333,
+   "dur": 14.8,
+   "v": {
+    "know": [
+     0.6,
+     2.44
+    ],
+    "once": [
+     3.04,
+     3.86
+    ],
+    "give": [
+     4.36,
+     5.17
+    ],
+    "hands": [
+     5.67,
+     7.85
+    ],
+    "start": [
+     9.05,
+     10.41
+    ]
+   }
+  }
+ ]
+}
