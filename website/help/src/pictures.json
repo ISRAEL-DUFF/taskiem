@@ -90,5 +90,19 @@
 "paying/smartos": ["smarto-one", {"Make a new Smarto": "smarto-new", "under a name that is taken": "saved-group-offer", "Answer a grouping": "saved-suggestions", "Make one part": "smarto-edit", "Take a part out": "smarto-edit"}],
 "paying/your-own-kinds": ["saved-kinds", {"Make a kind": "saved-kind-sheet", "Add, move or remove a field": "saved-kind-field", "Read or change a thing": "saved-van-sheet"}],
 "paying/import-saved-things": ["saved-import", {"Prepare your file": "saved-import-problems", "Check the file and save": "saved-import-plan"}],
-"paying/reminders": ["saved-van-sheet", {"Put a date": "saved-kinds"}]
+"paying/reminders": ["saved-van-sheet", {"Put a date": "saved-kinds"}],
+"chat/home-and-today": ["today", {"Do something from": "today-topic", "Approve a request": "taskiem-approval-card", "Move between the tabs": "chats-waiting"}],
+"chat/your-chats": ["chats-waiting", {"bring it back": "archived-chats"}],
+"chat/search": ["search-everywhere", {"Find anything": "search-everywhere", "Search only one kind": "search-everywhere-saved", "Do something from search": "search-everywhere-start", "Find a chat, or words": "chats-search-found", "Search messages in one chat": "chat-search", "Go to a day": "chat-go-to-a-day"}],
+"chat/scan-a-code": ["scan-sheet", {"from Taskiem's icon": "scan-offers", "Scan a code into": "scan-sheet", "Type the code": "scan-typed"}],
+"chat/talking-to-taskiem": ["taskiem-order-day", {"Say Yes or No": "expense-card", "Add a product with a photo": "taskiem-attach-sheet"}],
+"chat/words-that-work": ["taskiem-menu-topics", {"See what needs you": "taskiem-approval-card", "Open a tool": "tools-tray"}],
+"chat/taskiem-on-you": ["you-taskiem", {"Send money": "pay-check", "Send a voice note": "taskiem-voice-note"}],
+"chat/menus": ["taskiem-menu-topics", {"Go straight to one topic": "taskiem-menu-riders", "Do something from the menu": "taskiem-menu-form", "Leave a menu": "taskiem-menu-closed", "while you chat with another": "tools-panel-menu"}],
+"chat/tools": ["tools-tray", {"Search inside a tool": "tools-find", "with a business": "tools-tray-ask", "See today's numbers": "chat-briefing-money-in"}],
+"chat/your-own-tools": ["made-tool-answers", {"Add a ready-made tool": "tools-tray-yours", "Use a tool": "made-tool-sheet", "Send a photo, a signature": "made-tool-devices", "Press a button on an answer": "made-tool-list", "Open a tool's own page": "made-tool-sheet"}],
+"chat/writing-and-sending": ["customer-chat", {"Send a photo": "chat-attach-sheet", "Send a document": "chat-attach-sheet", "Tag a business": "tag-picker-search"}],
+"chat/files": ["chat-attach-sheet", {"Look at a photo": "chat-photos"}],
+"chat/cards-that-need-you": ["taskiem-low-stock", {"Deal with a card": "taskiem-low-stock", "Read the morning briefing": "chat-briefing-money-in", "Put a card off": "taskiem-approval-card"}],
+"chat/people-you-message": ["customer-chat", {}]
 }

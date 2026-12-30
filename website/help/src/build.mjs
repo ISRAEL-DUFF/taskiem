@@ -19,6 +19,7 @@ const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, 
 // The areas, in the order they are read: only those whose pages are all written.
 const AREAS = [
   ['orders', 'Orders', 'From the first message to the door'],
+  ['chat', 'Chat', 'Ask Taskiem, find anything, and do the work without leaving the chat'],
   ['shop', 'Shop', 'Your page, your products and your bookings'],
   ['invoices', 'Invoices', 'Send them, get paid, and follow up'],
   ['money', 'Money', 'What came in, what went out, what is missing'],
@@ -43,7 +44,9 @@ const refs = md => md.replace(/(\*\*|["“]?)([^`\n]*?)(["”]?)(\*\*)? ?\(`([a-
   for (const t of [`"${p.title}"`, `“${p.title}”`, `**${p.title}**`, p.title]) if (before.endsWith(t)) return before.slice(0, -t.length) + `[${p.title}](${p.file})`;
   return `${before} (see [${p.title}](${p.file}))`;
 }).replace(/`([a-z]+\/[a-z-]+)`/g, (m, id) => byId.has(id) ? `[${byId.get(id).title}](${byId.get(id).file})` : m);
-const md = t => marked.parse(refs(t)), inline = t => marked.parseInline(refs(t));
+// A table of three columns or more: on a phone each row stands alone, each cell under its column's name.
+const stack = h => h.replace(/<table>([\s\S]*?)<\/table>/g, (all, t) => { const cols = [...t.matchAll(/<th[^>]*>([\s\S]*?)<\/th>/g)].map(m => m[1].replace(/<[^>]+>/g, '')); if (cols.length < 3) return all; return `<table class="wide">${t.replace(/<tr>([\s\S]*?)<\/tr>/g, (row, c) => { let i = 0; return `<tr>${c.replace(/<td>/g, () => `<td data-l="${cols[i++].replaceAll('"', '&quot;')}">`)}</tr>` })}</table>` });
+const md = t => stack(marked.parse(refs(t))), inline = t => marked.parseInline(refs(t));
 const plus = '<svg viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" aria-hidden="true"><path d="M9 2v14M2 9h14"/></svg>';
 const row = (id, head, body, more = '') => `<details id="${id}"${more}><summary><span>${head}</span>${plus}</summary><div class="in">${body}</div></details>`;
 const plain = t => t.replace(/\(`[^`]*`\)/g, '').replace(/[*`]/g, '').trim();
@@ -134,7 +137,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'stock', 'linked', 'wallet'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'stock', 'linked', 'wallet'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));
