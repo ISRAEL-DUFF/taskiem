@@ -11,6 +11,7 @@ import multiprocessing as mp
 import sys
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 
 FILMS, OUT, CAP = (Path(p).resolve() for p in sys.argv[1:4])
@@ -24,7 +25,9 @@ def web():
         if f.name[:2] == "m-" or f.name.split("-")[0] in ("restock", "damage", "visit", "pay", "order", "form", "monday", "label"):
             Image.open(f).convert("RGBA").save(out / f.name)
     for n in ("shell", "live"):
-        Image.open(CAP / f"{n}.png").convert("RGB").save(out / f"{n}.jpg", quality=95, subsampling=0)
+        x = np.asarray(Image.open(CAP / f"{n}.png").convert("RGB"), np.float32) / 255
+        u = np.clip((x.max(2, keepdims=True) - .12) / .4, 0, 1)                # the dark ground and its dots a little lighter, what is bright as it is
+        Image.fromarray((np.clip(x * (1 + .9 * (1 - u * u * (3 - 2 * u))), 0, 1) * 255).round().astype(np.uint8)).save(out / f"{n}.jpg", quality=95, subsampling=0)
     ground = (22, 22, 20)
     k = 2428 / 1816 * 2                                                     # (measured on a picture half as wide)
     for f in sorted(CAP.glob("use-*.png")):                                  # the panel: its switch, its name, its word
