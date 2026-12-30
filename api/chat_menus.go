@@ -433,9 +433,13 @@ func (s *Server) stepsStart(ctx context.Context, c *chat, a chatAction, given ma
 func (s *Server) stepsNext(ctx context.Context, c *chat, a chatAction, st *chatSteps, before string) error {
 	var next *chatField
 	for i := range a.Fields {
-		if a.ID == "pay.account" && a.Fields[i].Key == "note" {
-			// Its note is taken when said ("22k for Taskiem survey") and
-			// written on its form; never one more question.
+		if k := a.Fields[i].Key; (a.ID == "pay.account" || a.ID == "pay.person") && (k == "for" || k == "note") {
+			// What it is for and its note are taken when said ("22k for
+			// Taskiem survey") and written on its form; never one more
+			// question.
+			continue
+		}
+		if a.Fields[i].Said {
 			continue
 		}
 		if _, ok := st.Values[a.Fields[i].Key]; !ok {
@@ -549,7 +553,7 @@ func (s *Server) stepsAnswer(ctx context.Context, c *chat, text string) error {
 	}
 	var fl chatField
 	for _, x := range a.Fields {
-		if _, done := st.Values[x.Key]; !done {
+		if _, done := st.Values[x.Key]; !done && !x.Said {
 			fl = x
 			break
 		}
@@ -956,6 +960,10 @@ func (s *Server) settleMenus(ctx context.Context, p *Principal, msg whatsapp.Inb
 	}
 }
 
+// appBillsAction is the phone app's own row in a menu (Airtime, data and
+// bills), which opens its page and has no action here.
+const appBillsAction = "app.bills"
+
 // closeMenu is POST /v1/taskiem-chat/menus/{id}/close: the menu's ✕, it
 // folds to "closed, nothing done"; or, with {"chose": id}, a row that
 // opened a tool or a page in the app (nothing sent to Taskiem). A menu that
@@ -980,7 +988,7 @@ func (s *Server) closeMenu(w http.ResponseWriter, r *http.Request) {
 	}
 	done := "closed"
 	if in.Chose != "" {
-		if _, ok := chatActionByID(in.Chose); !ok || !menuDoneRe.MatchString("chose:"+in.Chose) {
+		if _, ok := chatActionByID(in.Chose); (!ok && in.Chose != appBillsAction) || !menuDoneRe.MatchString("chose:"+in.Chose) {
 			s.fail(w, r, fmt.Errorf("%w: no such action", errBadRequest))
 			return
 		}

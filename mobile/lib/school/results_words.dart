@@ -101,20 +101,9 @@ const stateWords = {'not_started': 'Not started', 'collecting': 'Collecting', 'r
   return (words: kobo(c['subjects']) == 0 ? 'No subjects' : 'No sheet yet', todo: false);
 }
 
-/// A class row's line: "Mathematics and Civic waiting", "Mrs Adeyemi
-/// approved, 3 Dec"; its count of students goes at the row's end.
-String classLine(Map<String, dynamic> c) {
-  final a = mapOf(c['approval']);
-  final s = str(c['state']);
-  if (s == 'approved') {
-    return '${str(a?['approved_by'])} approved${str(a?['approved_at']).isEmpty ? '' : ', ${dayShort(str(a?['approved_at']))}'}';
-  } else if (s == 'published') {
-    return 'Published by ${str(a?['published_by'])}';
-  } else if (s == 'ready') {
-    return 'All ${count(kobo(c['subjects']), 'subject')} in';
-  } else if (kobo(c['subjects']) == 0) {
-    return 'No subjects yet';
-  }
+/// What a class still collecting waits for: "Mathematics and Civic
+/// waiting".
+String classWaits(Map<String, dynamic> c) {
   final w = strs(c['waiting']);
   return w.isEmpty ? '' : '${namesLine(w)} waiting';
 }
@@ -294,6 +283,22 @@ String cardLine(Map<String, dynamic> k) => [
   if (k['average'] is num) '${avg(k['average'])} average',
 ].join(' · ');
 
+/// A student's family in one short line for their row (21 December 2026):
+/// "₦45,000 left · told 2 Dec", "Sent 3 Dec by WhatsApp"; the whole story
+/// is on the families page.
+String studentFamilyLine(Map<String, dynamic> n, String Function(int) naira) {
+  // A held one says what is owed first, reached or not.
+  if (str(n['state']) == 'held') {
+    final b = n['balance_kobo'];
+    final owed = b is num && b > 0 ? '${naira(b.toInt())} left to pay' : (str(n['reason']) == 'no_invoice' ? 'Not invoiced yet' : 'Not cleared');
+    return '$owed · ${n['nobody'] == true ? 'no guardian reached' : 'told ${dayShort(str(n['told_at']))}'}';
+  }
+  if (n['nobody'] == true) return 'No guardian reached: no phone on file';
+  final how = channelWords(mapOf(n['channels']));
+  if (str(n['state']) == 'released') return 'Sent ${dayShort(str(n['released_at']))} once cleared${how.isEmpty ? '' : ', $how'}';
+  return 'Sent ${dayShort(str(n['told_at']))}${how.isEmpty ? '' : ', $how'}';
+}
+
 /// What a student's family was told (the web's studentFamilyWords): a
 /// title, what happened, and what comes next for a held result.
 ({String title, String sub, String more}) studentFamilyWords(Map<String, dynamic> n, String first, String Function(int) naira) {
@@ -431,7 +436,8 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
     if (!grades.add(grade.toLowerCase())) return 'Two bands are graded $grade.';
     final from = _whole(b['from']);
     final to = _whole(b['to']);
-    if (from == null || to == null || from > to || to > 100) return 'Grade $grade needs marks from a lower to a higher number, 0 to 100.';
+    if (from == null || from > 100) return 'Say where grade $grade starts: a whole number from 0 to 100.';
+    if (to == null || from > to || to > 100) return 'Grade $grade starts where the grade above it does.';
     if (to > top) return 'Grade $grade overlaps the grade above it.';
     if (to < top) return 'Totals ${to + 1} to $top have no grade.';
     top = from - 1;
@@ -440,6 +446,25 @@ String scaleProblem(List<Map<String, String>> rows, String? pass) {
   final p = _whole(pass);
   if (p == null || p > 100) return 'The pass mark is a whole number from 0 to 100.';
   return '';
+}
+
+/// Grades typed by where each starts, as the server keeps them: from the
+/// highest down, each running up to the one above it.
+List<Map<String, String>> scaleWhole(List<Map<String, String>> rows) {
+  final typed = [...rows];
+  // Those not typed yet stay last, for the check to name.
+  int at(Map<String, String> r) => _whole(r['from']) ?? -1;
+  typed.sort((a, b) => at(b).compareTo(at(a)));
+  var top = 100;
+  return [
+    for (final r in typed)
+      () {
+        final to = top;
+        final from = _whole(r['from']);
+        if (from != null) top = from - 1;
+        return {...r, 'to': '$to'};
+      }(),
+  ];
 }
 
 /// What teachers rate: up to 12, each once.

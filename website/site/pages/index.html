@@ -553,12 +553,14 @@
       } catch (e) { if (e !== 'stop') throw e; }
     }
     new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && !inView) { inView = true; cycle(); }
+      if (e.intersectionRatio >= .25 && !inView) { inView = true; cycle(); }
       else if (!e.isIntersecting && inView) { inView = false; run++; pulse.style.opacity = 0; cards.forEach(c => c.classList.add('ran')); edges.forEach(e => e.classList.add('hot')); }
-    }), { threshold: .25 }).observe(frame);
+    }), { threshold: [0, .25] }).observe(frame);
   });
 
-  /* a phone that plays its chat: the first cards are always there, the rest arrive in turn */
+  /* a phone that plays its chat: the first cards are always there, the rest arrive in turn.
+     A scene starts once enough of it shows and stops only when it has left the screen: put back
+     while still in view, it would change under the thumb of whoever is scrolling past. */
   function player(stageSel, msgsSel, keep, presses) {
     const box = $(msgsSel), stage = $(stageSel);
     if (!box || reduce) return;
@@ -584,9 +586,9 @@
       } catch (e) { if (e !== 'stop') throw e; }
     }
     new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && !inView) { inView = true; cycle(); }
+      if (e.intersectionRatio >= .25 && !inView) { inView = true; cycle(); }
       else if (!e.isIntersecting && inView) { inView = false; run++; ms.forEach(m => m.classList.remove('hid')); chips.forEach(c => c.classList.remove('hide')); }
-    }), { threshold: .3 }).observe(stage);
+    }), { threshold: [0, .25] }).observe(stage);
   }
   player('#tstage', '#tmsgs', 2, { 2: 1, 6: 5 });
   player('#vstage', '#vmsgs', 2, { 6: 5 });
@@ -806,9 +808,21 @@
     if (!reduce) setInterval(particle, 260);
     nodes.forEach((n, k) => n.addEventListener('click', () => { auto = false; play(k, reduce || !inView); }));
     new IntersectionObserver(es => es.forEach(e => {
-      if (e.isIntersecting && !inView) { inView = true; if (!reduce) play(cur, false); }
+      if (e.intersectionRatio >= .2 && !inView) { inView = true; if (!reduce) play(cur, false); }
       else if (!e.isIntersecting && inView) { inView = false; play(cur, true); }
-    }), { threshold: .3 }).observe($('#control'));
+    }), { threshold: [0, .2] }).observe($('#control'));
+    /* the caption keeps the height of its longest words, so the phone below it never moves */
+    function level() {
+      const was = [title.textContent, line.textContent];
+      cl.style.minHeight = '';
+      const most = Math.max(...scenes.map(s => { title.textContent = s.dataset.title; line.textContent = s.dataset.line; return cl.offsetHeight; }));
+      [title.textContent, line.textContent] = was;
+      cl.style.minHeight = most + 'px';
+    }
+    level();
+    if (document.fonts) document.fonts.ready.then(level);
+    let lw = innerWidth;
+    addEventListener('resize', () => { if (innerWidth !== lw) { lw = innerWidth; level(); } });
     play(0, true);
   })();
 

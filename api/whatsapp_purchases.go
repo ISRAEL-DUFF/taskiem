@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -339,6 +341,9 @@ type purchaseChat struct {
 	Amount   int64       `json:"amount,omitempty"`
 	How      string      `json:"how,omitempty"`
 	Drafted  []uuid.UUID `json:"drafted,omitempty"`
+	// Choose: of the orders to send, one is paid as the person says, now or
+	// later (chat_order_send.go).
+	Choose bool `json:"choose,omitempty"`
 	// Treat is the question on the lines of orders drafted in chat, asked
 	// before they are shown for Yes (chat_purchase_treat.go).
 	Treat *treatAsk `json:"treat,omitempty"`
@@ -382,7 +387,7 @@ func (s *Server) waPurchaseCommand(ctx context.Context, c *chat, text, cmd strin
 		return true, s.waOrderItem(ctx, c, orderItemRe.FindStringSubmatch(text))
 	case orderFromRe.MatchString(text):
 		return true, s.waOrderFrom(ctx, c, orderFromRe.FindStringSubmatch(text)[1])
-	case receivedRe.MatchString(text):
+	case receivedRe.MatchString(text) && !isMoneyFrom(text):
 		return s.waReceived(ctx, c, receivedRe.FindStringSubmatch(text)[1])
 	case paidRe.MatchString(text):
 		return s.waPaidSupplier(ctx, c, paidRe.FindStringSubmatch(text))
@@ -512,7 +517,11 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 	var drafted []stock.Purchase
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
-		drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), "wa-"+uuid.NewString())
+		drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), c.draftKey())
+		if err == nil && c.byVoice() && slices.ContainsFunc(drafted, func(x stock.Purchase) bool { return x.Status != stock.Drafted }) {
+			// Sent, or let go, since it was said: drafted anew.
+			drafted, _, err = s.Purchases.DraftLowTx(ctx, tx, c.tenant.ID, theirs, c.p.Actor(), "wa-"+uuid.NewString())
+		}
 		return err
 	}); err != nil {
 		return err
@@ -520,16 +529,31 @@ func (s *Server) waOrderFrom(ctx context.Context, c *chat, name string) error {
 	if len(drafted) == 0 {
 		return c.say(ctx, s, c.t("wa.order.none", "name", whatsapp.SafeText(sup.Name)))
 	}
-	return s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID})
+	return s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID}, orderNote{})
 }
 
 // waReceived answers "received 50 cartons of Indomie": against the open
 // order from the item's supplier, else a plain receipt (as add does).
 func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, error) {
+	// "… from Dangote": against their order, whoever the item is usually
+	// bought from.
+	from, other := "", ""
+	if m := receivedFrom.FindStringSubmatch(rest); m != nil && c.p.Can(PermTableEdit) {
+		list, err := s.chatSuppliers(ctx, c)
+		if err != nil {
+			return true, err
+		}
+		if x, _, err := stock.FindSupplier(list, m[2]); err == nil {
+			rest, from = m[1]+m[3], x.Name
+		} else {
+			other = m[1] + m[3]
+		}
+	}
 	a, ok := stock.ParseAdd("add " + rest)
 	if !ok {
 		return false, nil
 	}
+	a.From = from
 	if !c.p.Can(PermTableEdit) {
 		return true, c.say(ctx, s, c.t("wa.stock.denied", "org", c.tenant.Name))
 	}
@@ -538,8 +562,14 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 		return true, err
 	}
 	match := matchStock(items, a.Name)
+	if b, ok := stock.ParseAdd("add " + other); ok && other != "" && len(match) == 0 {
+		// From someone who is no supplier: what came, not "rice from Musa".
+		if of := matchStock(items, b.Name); len(of) > 0 {
+			a, match = b, of
+		}
+	}
 	if len(match) == 1 {
-		if done, err := s.receivedItem(ctx, c, a, match[0]); done || err != nil {
+		if done, err := s.receivedItem(ctx, c, a, match[0], cmp.Or(from, match[0].Supplier)); done || err != nil {
 			return true, err
 		}
 	}
@@ -548,14 +578,18 @@ func (s *Server) waReceived(ctx context.Context, c *chat, rest string) (bool, er
 	return true, s.waStockAddFrom(ctx, c, a, true)
 }
 
+// receivedFrom is what came and from whom, with a cost after the name too
+// ("… from Dangote at 50,000 each").
+var receivedFrom = regexp.MustCompile(`(?i)^\s*(.+)\s+from\s+(.+?)(\s+(?:at|for|@)\s*(?:₦|n)?\d.*?)?\s*[.!]?\s*$`)
+
 // receivedItem receives goods of one item against the open order from its
-// supplier; false when there is none (a plain receipt, as add does).
-func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it stock.Item) (bool, error) {
-	if it.Supplier != "" {
+// supplier, or the one said; false when there is none (a plain receipt, as add does).
+func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it stock.Item, supplier string) (bool, error) {
+	if supplier != "" {
 		var x stock.Purchase
 		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 			var err error
-			x, err = stock.OpenFromTx(ctx, tx, c.tenant.ID, it.Supplier, it.ID)
+			x, err = stock.OpenFromTx(ctx, tx, c.tenant.ID, supplier, it.ID)
 			return err
 		})
 		if err == nil && x.LinkID != nil && x.SellerStatus != nil {
@@ -569,10 +603,44 @@ func (s *Server) receivedItem(ctx context.Context, c *chat, a stock.Added, it st
 				orderButtons(c.lang.Tag, links.Told{Event: "delivered", Purchase: x.ID})...)
 		}
 		if err == nil {
+			cost := a.CostKobo
+			if a.Unit != "" && it.Uses <= 1 && !sameUnit(a.Unit, it.Unit) {
+				// "20 cartons" of a thing counted in bags: as stock in is.
+				qty, did, known, err := s.unitsIn(ctx, c, it, a.Unit, a.Quantity)
+				switch {
+				case err != nil:
+					return true, err
+				case !known:
+					return true, c.say(ctx, s, unitUnknown(c, "wa.unit.unknown", it.Name, a.Unit, it.Unit))
+				case did:
+					if cost != nil && qty > 0 {
+						one := (*cost*a.Quantity + qty/2) / qty
+						cost = &one
+					}
+					a.Quantity = qty
+				}
+			}
+			line, left := stock.PurchaseLine{}, int64(0)
+			if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+				var err error
+				line, left, err = stock.ToComeTx(ctx, tx, c.tenant.ID, x, it.ID)
+				return err
+			}); err != nil {
+				return true, err
+			}
+			if a.Quantity > left {
+				// Said before the Yes, not after it.
+				return true, c.say(ctx, s, c.t("wa.received.more", "left", whatsapp.SafeText(it.Quantity(left)), "item", whatsapp.SafeText(it.Name),
+					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+			}
+			note := ""
+			if cost != nil && *cost != line.CostKobo {
+				note = "\n" + c.t("wa.received.cost_differs", "price", storefront.FormatNaira(line.CostKobo), "said", storefront.FormatNaira(*cost))
+			}
 			return true, s.shopAsk(ctx, c, &chatShop{Action: "stock_receive", Name: it.Name, Row: it.ID,
 				StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Item: it.ID, Quantity: a.Quantity}}},
 				c.t("wa.received.confirm", "count", whatsapp.SafeText(it.Quantity(a.Quantity)), "item", whatsapp.SafeText(it.Name),
-					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+					"reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier))+note)
 		}
 		if !errors.Is(err, stock.ErrNoPurchase) {
 			return true, err
@@ -615,12 +683,23 @@ func (s *Server) waPaidSupplier(ctx context.Context, c *chat, m []string) (bool,
 	if len(orders) == 0 {
 		return true, c.say(ctx, s, c.t("wa.paid.none", "name", whatsapp.SafeText(sup.Name)))
 	}
-	return true, s.askPaySupplier(ctx, c, sup, orders[0], amount, how)
+	x := orders[0]
+	if i := slices.IndexFunc(orders, func(x stock.Purchase) bool { return x.TotalKobo-x.PaidKobo >= amount }); i > 0 {
+		x = orders[i] // one it fits
+	}
+	return true, s.askPaySupplier(ctx, c, sup, x, amount, how)
 }
 
 // askPaySupplier asks Yes to a payment of amount on order x (stock_pay).
 func (s *Server) askPaySupplier(ctx context.Context, c *chat, sup stock.Supplier, x stock.Purchase, amount int64, how string) error {
-	return s.shopAsk(ctx, c, &chatShop{Action: "stock_pay", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Amount: amount, How: how}}},
+	if left := max(0, x.TotalKobo-x.PaidKobo); amount > left {
+		// Said before the Yes, not after it.
+		if left == 0 {
+			return c.say(ctx, s, c.t("wa.paid.all", "supplier", whatsapp.SafeText(sup.Name), "reference", x.Reference))
+		}
+		return c.say(ctx, s, c.t("wa.paid.more", "left", storefront.FormatNaira(left), "supplier", whatsapp.SafeText(sup.Name), "reference", x.Reference))
+	}
+	return s.shopAsk(ctx, c, &chatShop{Action: "stock_pay", StockChat: &stockChat{Purchase: &purchaseChat{Purchase: x.ID, Name: sup.Name, Amount: amount, How: how}}},
 		c.t("wa.paid.confirm", "supplier", whatsapp.SafeText(sup.Name), "amount", storefront.FormatNaira(amount), "how", c.t("sales.how_"+how),
 			"reference", x.Reference))
 }
@@ -655,25 +734,22 @@ func (s *Server) waPurchaseRef(ctx context.Context, c *chat, verb, ref string) e
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
 		}
-		return c.say(ctx, s, c.t("wa.order.sent", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier)))
+		return c.say(ctx, s, c.orderSentWords(x))
 	}
 	return c.say(ctx, s, c.t("wa.order.marked_confirmed", "reference", x.Reference))
 }
 
 // purchaseChatFail says why a purchase step could not be made.
 func (s *Server) purchaseChatFail(ctx context.Context, c *chat, err error) error {
-	msg := err.Error()
-	for _, p := range []string{"stock: that does not fit the order: ", "stock: already a supplier: ", "stock: a second person approves this order: "} {
-		msg = strings.ReplaceAll(msg, p, "")
-	}
+	c.refused = true
 	switch {
 	case errors.Is(err, stock.ErrNoPurchase):
 		return c.say(ctx, s, c.t("wa.order.unknown"))
-	case errors.Is(err, stock.ErrPurchase), errors.Is(err, stock.ErrSupplierExists), errors.Is(err, stock.ErrSecondApproval):
+	case errIsAny(err, stock.ErrPurchase, stock.ErrSupplierExists, stock.ErrSecondApproval, links.ErrInvalid, links.ErrState):
 		if serr := s.saveSession(ctx, c, stateIdle, chatData{}, 0); serr != nil {
 			return serr
 		}
-		return c.say(ctx, s, whatsapp.SafeText(msg)+".")
+		return c.say(ctx, s, whatsapp.SafeText(purchaseReason(err))+".")
 	}
 	return err
 }
@@ -715,20 +791,12 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 		}
 		msg = c.t("wa.supplier.added", "name", whatsapp.SafeText(x.Name))
 	case "stock_order":
-		var x stock.Purchase
-		err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
-			var err error
-			if x, err = s.Purchases.SendTx(ctx, tx, c.tenant.ID, pc.Purchase, c.p.Actor()); err != nil {
-				return err
-			}
-			return waAudit(ctx, tx, c.ch.Name(), c.p, "purchase.send", x.Reference, map[string]any{"purchase_id": x.ID})
-		})
-		if errors.Is(err, stock.ErrSecondApproval) {
+		x, second, err := s.chatSendOrder(ctx, c, pc.Purchase, 0, 1)
+		if err == nil && second {
 			var limit stock.Settings
 			_ = chatTx(ctx, s, c, func(tx pgx.Tx) error {
 				var err error
 				limit, err = stock.SettingsTx(ctx, tx, c.tenant.ID)
-				x, _ = stock.PurchaseTx(ctx, tx, c.tenant.ID, pc.Purchase, false)
 				return err
 			})
 			lim := int64(0)
@@ -744,7 +812,9 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 		if err := s.waDrainOutbox(ctx, c.tenant.ID); err != nil {
 			s.Logger.Warn("stock: sending an order", "err", err)
 		}
-		msg = c.t("wa.order.sent", "reference", x.Reference, "supplier", whatsapp.SafeText(x.Supplier))
+		if c.slip == uuid.Nil {
+			msg = c.orderSentWords(x)
+		}
 	case "stock_orders":
 		var err error
 		if msg, err = s.sendDrafted(ctx, c, pc.Drafted); err != nil {
@@ -778,6 +848,9 @@ func (s *Server) waPurchaseApply(ctx context.Context, c *chat) error {
 	}
 	if err := s.saveSession(ctx, c, stateIdle, chatData{}, 0); err != nil {
 		return err
+	}
+	if msg == "" {
+		return nil // the slip it was answered on says it (chat_order_slip.go)
 	}
 	return c.say(ctx, s, msg)
 }

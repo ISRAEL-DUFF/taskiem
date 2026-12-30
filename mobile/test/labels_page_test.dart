@@ -57,8 +57,11 @@ void main() {
     await looks(t, 'labels');
     await t.tap(find.text('Packaging'));
     await t.pumpAndSettle();
+    expect(find.text('Its spending shows under the other'), findsOneWidget);
+    await looks(t, 'label');
     await t.tap(find.text('Rename'));
     await t.pumpAndSettle();
+    await looks(t, 'label-rename');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Name')), matching: find.byType(EditableText)), 'Bags and packaging');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Rename'));

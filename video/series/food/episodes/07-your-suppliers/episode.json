@@ -1,0 +1,83 @@
+{
+  "number": 7,
+  "slug": "your-suppliers",
+  "title": "Your suppliers",
+  "headline": "Your *suppliers*",
+  "sub": "Find a supplier, and reorder what is running low.",
+  "mood": "sparse",
+  "films": [
+    "food-find-a-supplier",
+    "food-reorder"
+  ],
+  "recap": {
+    "en": "The rice is running low at Ada's Kitchen.",
+    "pcm": "Rice dey finish for Ada's Kitchen."
+  },
+  "bridge": {
+    "en": "The rice is ordered. Now Rivers Foods wants party packs. What price?",
+    "pcm": "Rice don order. Now Rivers Foods want party packs. Wetin be the price?"
+  },
+  "next": {
+    "number": 8,
+    "title": "Sell to businesses",
+    "headline": "Sell to *businesses*"
+  },
+  "flow": [
+    {
+      "id": "E7-C1",
+      "who": "Bayo Adeyemi",
+      "purpose": "the supplier at the mill",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Taps a twenty-five kilo burlap bag twice, strokes his beard and gives a slow single nod",
+      "setting": "Bayo Rice Mills warehouse: stacked burlap rice sacks, a hanging scale, dust in a shaft of sunlight",
+      "camera": "medium shot, locked-off"
+    },
+    {
+      "id": "E7-C2",
+      "who": "Bayo Adeyemi",
+      "purpose": "he accepts the order",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Holds his phone at arm's length, reads it, raises one brow, then gives a slow warm smile",
+      "setting": "Bayo Rice Mills warehouse: stacked burlap rice sacks, a hanging scale, dust in a shaft of sunlight",
+      "camera": "medium close-up, locked-off"
+    }
+  ],
+  "narration": {
+    "food-find-a-supplier": {
+      "en": [
+        "Ada needs rice. She looks at Chats.",
+        "She taps the plus: Find a business to link with.",
+        "She types rice in the search box.",
+        "Bayo Rice Mills, at Mile 12, is listed. She taps Connect.",
+        "The request goes to Bayo. His card says Requested."
+      ],
+      "pcm": [
+        "Ada need rice. She look Chats.",
+        "She tap the plus: Find a business to link with.",
+        "She type rice for the search box.",
+        "Bayo Rice Mills, for Mile 12, dey the list. She tap Connect.",
+        "The request go reach Bayo. His card say Requested."
+      ]
+    },
+    "food-reorder": {
+      "en": [
+        "The rice is low: four left. Taskiem tells Ada.",
+        "She taps Reorder 20 from Bayo.",
+        "Bayo's price list opens, with twenty bags in the order.",
+        "She taps Review order.",
+        "Twenty bags, six hundred fifty thousand naira. Place order.",
+        "The order goes to Bayo."
+      ],
+      "pcm": [
+        "Rice dey low: four left. Taskiem tell Ada.",
+        "She tap Reorder 20 from Bayo.",
+        "Bayo price list open, with twenty bags inside.",
+        "She tap Review order.",
+        "Twenty bags, six hundred fifty thousand naira. Place order.",
+        "The order go reach Bayo."
+      ]
+    }
+  }
+}

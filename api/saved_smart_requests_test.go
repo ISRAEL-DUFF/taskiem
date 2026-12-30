@@ -55,8 +55,13 @@ func TestSmartosInRequests(t *testing.T) {
 		return last4, label
 	}
 
-	// Nothing said: the main account, the card saying which.
-	got := taskiemSays(t, owner, "send 20k to @adeyemi for baby snacks")
+	// Nothing said, two accounts: asked which, never the main one in
+	// silence; named by its label: that one, the card saying which.
+	if got := taskiemSays(t, owner, "send 20k to @adeyemi for baby snacks"); !strings.Contains(got, "Which account for @adeyemi?") {
+		t.Fatalf("two accounts, none said: %q", got)
+	}
+	taskiemSays(t, owner, "cancel")
+	got := taskiemSays(t, owner, "send 20k to @adeyemi gtb for baby snacks")
 	if l4, label := taken(); l4 != "6789" || label != "GTB" || !strings.Contains(got, "••6789") {
 		t.Fatalf("paid the main one: %q (%s %s)", got, l4, label)
 	}
@@ -99,43 +104,31 @@ func TestSmartosInRequests(t *testing.T) {
 	if got := taskiemSays(t, owner, "send 5k to @adeyemi opay"); !strings.Contains(got, "••5485") {
 		t.Fatalf("said: %q", got)
 	}
-	// A label not after the name says nothing: the main one.
-	if got := taskiemSays(t, owner, "send 5k to @adeyemi for opay charges"); !strings.Contains(got, "••6789") {
+	// A label not after the name says nothing: asked which.
+	if got := taskiemSays(t, owner, "send 5k to @adeyemi for opay charges"); !strings.Contains(got, "Which account for @adeyemi?") {
 		t.Fatalf("not said: %q", got)
 	}
+	taskiemSays(t, owner, "cancel")
 
 	// Two said: asked which, answered by number.
 	got = taskiemSays(t, owner, "send 3k to @adeyemi's gtb or his opay")
-	if !strings.Contains(got, "Which account for @adeyemi?") || !strings.Contains(got, "1. GTB") || !strings.Contains(got, "2. Opay") {
+	if !strings.Contains(got, "Which account for @adeyemi?") || !strings.Contains(got, "1. GTB") || !strings.Contains(got, "2. Opay") || strings.Contains(got, "(main)") {
 		t.Fatalf("which: %q", got)
 	}
 	got = taskiemSays(t, owner, "2")
 	if !strings.Contains(got, "••5485") {
 		t.Fatalf("answered 2: %q", got)
 	}
-	// Opay chosen twice (said, then answered): offered as the main one.
-	if !strings.Contains(got, "You chose Opay for @adeyemi twice") {
+	// Chosen twice, never offered as the main one (main decides nothing:
+	// two accounts are always asked about).
+	if strings.Contains(got, "twice") {
 		t.Fatalf("main offered: %q", got)
 	}
-	var yes map[string]any
-	msgs := owner.must(200, "GET", "/v1/taskiem-chat", nil)["messages"].([]any)
-	for _, m := range msgs {
-		for _, b := range asSlice(m.(map[string]any)["buttons"]) {
-			if bb := b.(map[string]any); strings.HasPrefix(stringOf(bb["id"]), "smain:yes:") {
-				yes = bb
-			}
-		}
+	taskiemSays(t, owner, "cancel")
+	if got := taskiemSays(t, owner, "send 1k to @adeyemi"); !strings.Contains(got, "Which account for @adeyemi?") {
+		t.Fatalf("still asked: %q", got)
 	}
-	if yes == nil {
-		t.Fatalf("no Yes on the offer: %v", msgs)
-	}
-	done := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"reply": yes["id"], "text": yes["title"]})["messages"].([]any)
-	if !strings.Contains(stringOf(done), "Opay is @adeyemi's main one now") {
-		t.Fatalf("made main: %v", done)
-	}
-	if got := taskiemSays(t, owner, "send 1k to @adeyemi"); !strings.Contains(got, "••5485") {
-		t.Fatalf("the new main one: %q", got)
-	}
+	taskiemSays(t, owner, "cancel")
 
 	// A question about a part's field: the one said, else each that has it,
 	// masked.

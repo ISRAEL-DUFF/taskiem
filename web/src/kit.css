@@ -33,12 +33,18 @@
   --tone-lavender-bg: #ece6f4; --tone-lavender-ink: #5b3d86;
   --tone-blue-bg: #dce8fb; --tone-blue-ink: #2f5bd3;
   --tone-sand-bg: #f3ead2; --tone-sand-ink: #6f5420;
+  /* What is known of a Smarto, a tile a kind (SmartoCard.tsx; the founder's drawing). */
+  --fact-account-bg: #f3e9da; --fact-account-ink: #453722;
+  --fact-phone-bg: #d3f2e0; --fact-phone-ink: #0e4a33;
+  --fact-email-bg: #dbe8ff; --fact-email-ink: #1b3a72;
+  --fact-address-bg: #ffe6bc; --fact-address-ink: #6a3f06;
 }
 :root[data-theme="dark"] {
   --tk-pine-ink: var(--text);
   --tk-soft: #1f2a26; --tk-tile: #1a2420; --tk-lime-soft: rgba(200, 241, 105, 0.14);
   --tk-warn-bg: rgba(253, 176, 34, 0.16); --tk-warn-ink: #fdc565; --tk-danger-bg: #3a1f1c; --tk-danger-ink: #ffb4ab; --tk-blue-bg: rgba(132, 173, 255, 0.16); --tk-blue-ink: #a8c5ff;
   --tk-lift: 0 30px 60px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border); --tk-veil: rgba(0, 0, 0, 0.55);
+  --fact-account-bg: #3b3225; --fact-account-ink: #ebd8b8; --fact-phone-bg: #123d2c; --fact-phone-ink: #a5e8c6; --fact-email-bg: #1c3050; --fact-email-ink: #b3cefa; --fact-address-bg: #47320f; --fact-address-ink: #ffd48a;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme="system"] {
@@ -46,6 +52,7 @@
     --tk-soft: #1f2a26; --tk-tile: #1a2420; --tk-lime-soft: rgba(200, 241, 105, 0.14);
     --tk-warn-bg: rgba(253, 176, 34, 0.16); --tk-warn-ink: #fdc565; --tk-danger-bg: #3a1f1c; --tk-danger-ink: #ffb4ab; --tk-blue-bg: rgba(132, 173, 255, 0.16); --tk-blue-ink: #a8c5ff;
     --tk-lift: 0 30px 60px -20px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border); --tk-veil: rgba(0, 0, 0, 0.55);
+    --fact-account-bg: #3b3225; --fact-account-ink: #ebd8b8; --fact-phone-bg: #123d2c; --fact-phone-ink: #a5e8c6; --fact-email-bg: #1c3050; --fact-email-ink: #b3cefa; --fact-address-bg: #47320f; --fact-address-ink: #ffd48a;
   }
 }
 
@@ -85,6 +92,7 @@
 .tk-pill { flex: none; display: inline-flex; align-items: center; font-size: 12px; font-weight: 700; padding: 4px 9px; border-radius: 999px; background: var(--tk-soft); color: var(--text); white-space: nowrap; }
 .tk-pill.lime { background: var(--brand-dark); color: var(--brand-dark-text); }
 .tk-pill.warn { background: var(--tk-warn-bg); color: var(--tk-warn-ink); }
+.tk-pill.blue { background: color-mix(in srgb, var(--info) 14%, var(--panel)); color: color-mix(in srgb, var(--info) 85%, var(--text)); }
 .tk-pill.danger { background: var(--tk-danger-bg); color: var(--tk-danger-ink); }
 .tk-kicker { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 
@@ -629,9 +637,40 @@ button.tk-cta.tk-cta-danger, button.tk-cta.tk-cta-danger:hover:not(:disabled), b
    the customer's rating. */
 .tk-chart-row > .tk-page-order { flex: 1; min-width: 0; max-width: 480px; }
 .tk-page-order-total { font-size: 20px; font-variant-numeric: tabular-nums; }
+/* Something a card says over its foot: an icon, the words, and what can be
+   done about it (Directions; Add address). */
+.tk-card-line { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.tk-page-order .tk-card-line { margin-top: 0; }
+.tk-card-line > svg { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.tk-card-line-words { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; }
+.tk-card-line-words b { font-size: 14px; font-weight: 600; color: var(--text); }
+.tk-card-line-words small { font-size: 13px; line-height: 1.4; color: var(--muted); }
+.tk-card-line > .tk-link { flex: none; min-height: 40px; display: inline-flex; align-items: center; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); font-size: 14.5px; font-weight: 650; text-decoration: none; }
+.tk-card-line > .tk-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.tk-alert-close { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; margin: -8px -8px -8px 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
+.tk-alert-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
+.tk-alert-close svg { width: 18px; height: 18px; }
 .tk-page-order-rider { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
-.tk-page-order-rider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
-.tk-page-order-rider-head b { flex: none; font-weight: 700; }
+.tk-page-order-end { display: inline-flex; align-items: center; gap: 4px; }
+.tk-page-order-what { display: grid; gap: 2px; }
+.tk-page-order-more { position: relative; }
+.tk-page-order-more summary { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--muted); cursor: pointer; list-style: none; }
+.tk-page-order-more summary::-webkit-details-marker { display: none; }
+.tk-page-order-more summary:hover { background: var(--tk-soft); }
+.tk-page-order-more summary:focus-visible { outline: none; box-shadow: var(--ring); }
+.tk-page-order-more summary svg { width: 20px; height: 20px; stroke-width: 3; }
+.tk-page-order-menu { position: absolute; right: 0; top: 40px; z-index: 5; display: grid; min-width: 210px; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 8px 24px rgb(0 0 0 / 0.18); }
+.tk-page-order-menu > a, .tk-page-order-menu > button { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; box-shadow: none; color: var(--text); font-size: 15px; font-weight: 500; text-align: left; text-decoration: none; cursor: pointer; }
+.tk-page-order-menu > a:hover, .tk-page-order-menu > button:hover { background: var(--tk-soft); color: var(--text); }
+.tk-page-order-menu > button.danger { color: var(--danger); }
+.tk-page-order-also { align-self: center; justify-self: center; display: inline-flex; align-items: center; min-height: 40px; padding: 0 12px; border: 0; background: none; box-shadow: none; color: var(--brand); font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+.tk-page-order-also:hover:not(:disabled) { background: none; color: var(--brand); text-decoration: underline; }
+.tk-page-order-call { flex: none; padding: 10px 6px; color: var(--brand); font-weight: 600; text-decoration: none; }
+:root[data-theme="dark"] :is(.tk-page-order-also, .tk-page-order-call) { color: var(--brand-dark); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] :is(.tk-page-order-also, .tk-page-order-call) { color: var(--brand-dark); } }
+.tk-page-order-rider-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+.tk-page-order-rider-head > span { display: grid; gap: 2px; }
+.tk-page-order-rider-head b { font-weight: 600; }
 .tk-page-order-rated { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); }
 .tk-page-order-rated svg { width: 16px; height: 16px; color: var(--tk-warn-ink); }
 .tk-page-order .tk-approve-acts .tk-alert-go { flex: 1; }
@@ -770,6 +809,7 @@ fieldset.tk-notice-choices label.row > input[type="radio"] { margin: 3px 0 0; }
 @media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-x-card .carousel-dot[aria-current="true"]::after { background: var(--brand-dark); } }
 .tk-x-card .explore-about { margin: 6px 4px 4px; padding: 0; font-size: 14px; line-height: 1.5; color: color-mix(in srgb, var(--text) 82%, var(--muted)); -webkit-line-clamp: 4; }
 .tk-x-sheet .tk-x-card .explore-about { display: block; -webkit-line-clamp: unset; overflow: visible; white-space: pre-line; }
+.tk-x-answers { display: flex; gap: 12px; }
 .tk-x-card .tk-x-note { margin: 8px 4px 2px; }
 .tk-x-asked .tk-x-connect { min-height: 36px; padding: 0 14px; }
 
@@ -1138,7 +1178,7 @@ button.tk-filter-row, button.tk-filter-row:hover:not(:disabled) { display: flex;
 button.tk-filters-clearall, button.tk-filters-clearall:hover:not(:disabled) { flex: 1; min-height: 56px; margin: 0; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); box-shadow: none; color: var(--text); font-size: 15px; font-weight: 600; }
 button.tk-filters-clearall:disabled { opacity: 0.5; }
 
-/* ---------- Who owes you (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
+/* ---------- Debtors (ChatOwing.tsx; docs/spec/app-finishing-touches.md, items 2 and 3) ---------- */
 
 .tk-owing { gap: 2px; }
 .tk-owing-kicker { font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -1198,6 +1238,8 @@ button.tk-owing-row { cursor: pointer; }
 .tk-way-label { margin: 2px 0 0; padding: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
 .tk-way-group > .tk-way-label + .tk-way-row { margin-top: -6px; }
 .tk-way-row { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tk-way-row.still { cursor: default; border-bottom: 0; padding-bottom: 4px; }
+.tk-pickup-tell { margin: 0; padding: 14px; background: var(--tk-soft); border-radius: 14px; font-size: 15px; line-height: 1.4; color: var(--text); }
 .tk-way-row > svg, .tk-addr > svg { width: 22px; height: 22px; flex: none; color: var(--muted); }
 .tk-addr > svg { color: var(--accent); margin-top: 1px; }
 .tk-way-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -1235,7 +1277,7 @@ button.tk-owing-row { cursor: pointer; }
 .tk-foot-two.stack > * { flex: none; }
 .tk-foot-two.stack .tk-btn.ghost, .tk-foot-two.stack .tk-btn.ghost:hover:not(:disabled) { min-height: 44px; border-color: transparent; background: none; color: var(--accent); }
 
-/* The Who owes you card's ✕, and the card folded into one line (drawn 19 December 2026). */
+/* The Debtors card's ✕, and the card folded into one line (drawn 19 December 2026). */
 .tk-owing { position: relative; }
 button.tk-owing-close, button.tk-owing-close:hover:not(:disabled) { position: absolute; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 40px; height: 40px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: none; color: var(--muted); cursor: pointer; }
 button.tk-owing-close:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
@@ -1246,7 +1288,7 @@ p.tk-owing-folded { margin: 0; max-width: 420px; align-items: center; gap: 12px;
 p.tk-owing-folded:hover { background: var(--panel); }
 .tk-owing-folded .link { flex: none; font-weight: 600; }
 
-/* The Who owes you page (WhoOwes.tsx). */
+/* The Debtors page (WhoOwes.tsx). */
 .owed-actions { margin: 0 0 12px; }
 .owed-card { padding: 14px 16px; }
 .owed-card .tk-search.owed-search { margin: 0 0 12px; }
@@ -1254,3 +1296,43 @@ p.tk-owing-folded:hover { background: var(--panel); }
 .owed-card .tk-owing-rows { margin-top: 4px; }
 .owed-none { margin: 12px 0; }
 button.owed-more { width: 100%; margin-top: 8px; }
+
+/* ---------- Smarto in the chat (SmartoCard.tsx; docs/spec/saved-smart-objects.md §16) ---------- */
+
+.tk-smarto { max-width: 480px; }
+.tk-smarto-title { font-size: 18px; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
+.tk-smarto-line { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.tk-smarto-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-smarto-count { flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
+.tk-smarto-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.tk-smarto-head .chat-avatar { width: 44px; height: 44px; flex: none; }
+.tk-smarto button.link { min-height: 44px; font-weight: 600; text-decoration: none; }
+.tk-smarto button.tk-smarto-all { justify-self: start; }
+button.tk-smarto-new, button.tk-smarto-new:hover:not(:disabled) { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 52px; margin: 4px 0 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); font-size: 15.5px; font-weight: 600; text-align: start; }
+.tk-smarto-new > span { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--tk-soft); }
+.tk-smarto-new svg { width: 20px; height: 20px; }
+.tk-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+button.tk-fact, button.tk-fact:hover:not(:disabled) { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 98px; margin: 0; padding: 11px 12px; border: 0; border-radius: 16px; box-shadow: none; font-weight: 400; text-align: start; white-space: normal; }
+button.tk-fact.account { background: var(--fact-account-bg); color: var(--fact-account-ink); }
+button.tk-fact.phone { background: var(--fact-phone-bg); color: var(--fact-phone-ink); }
+button.tk-fact.email { background: var(--fact-email-bg); color: var(--fact-email-ink); }
+button.tk-fact.address { background: var(--fact-address-bg); color: var(--fact-address-ink); }
+button.tk-fact.add, button.tk-fact.add:hover:not(:disabled) { border: 1.2px dashed color-mix(in srgb, var(--muted) 55%, transparent); background: none; color: var(--muted); }
+button.tk-fact:focus-visible { box-shadow: var(--ring); }
+.tk-fact-top { display: flex; align-items: center; justify-content: space-between; min-height: 22px; margin-bottom: 10px; }
+.tk-fact-top svg { width: 21px; height: 21px; }
+.tk-fact-n { min-width: 24px; padding: 2px 7px; border-radius: 999px; background: var(--panel); color: var(--text); font-size: 12px; font-weight: 700; text-align: center; }
+.tk-fact-title { font-size: 14.5px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* An email is one word: cut at its end, not broken in the middle. */
+.tk-fact-title.one { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.tk-fact-what { font-size: 12.5px; }
+.tk-smarto-acts { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+.tk-smarto-acts > button, .tk-smarto-acts > button:hover:not(:disabled) { display: grid; grid-template-columns: minmax(0, 1fr); justify-content: stretch; gap: 5px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--text); font-size: 12.5px; font-weight: 600; text-align: center; }
+.tk-smarto-acts > button > span[aria-hidden] { display: grid; place-items: center; height: 42px; border-radius: 14px; background: var(--brand); color: var(--brand-dark); }
+.tk-smarto-acts svg { width: 21px; height: 21px; }
+:root[data-theme="dark"] .tk-smarto-acts > button > span[aria-hidden] { background: var(--brand-dark); color: var(--brand-dark-text); }
+@media (prefers-color-scheme: dark) { :root[data-theme="system"] .tk-smarto-acts > button > span[aria-hidden] { background: var(--brand-dark); color: var(--brand-dark-text); } }
+.tk-smarto-known { display: grid; gap: 8px; }
+.tk-smarto-ask { font-size: 13px; font-weight: 600; color: var(--muted); }
+.tk-smarto-known > .tk-smarto-line { font-size: 13px; }
+.tk-smarto-which { display: grid; gap: 12px; padding: 0 16px 16px; }

@@ -42,7 +42,7 @@ type PayLine struct {
 func (d *Dispatch) PayLinesTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]PayLine, error) {
 	rows, err := tx.Query(ctx, `SELECT r.id, COALESCE(r.bank_shown, ''),
 		  (SELECT count(*) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
-		  (SELECT COALESCE(sum(x.fee_kobo), 0) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
+		  (SELECT COALESCE(sum(x.fee_kobo - x.fee_kept_kobo), 0) FROM deliveries x WHERE x.rider_id = r.id AND x.status = 'delivered' AND x.payout_id IS NULL),
 		  (SELECT COALESCE(sum(m.amount_kobo - m.paid_kobo), 0) FROM rider_remittances m WHERE m.rider_id = r.id AND m.settled_at IS NULL)
 		FROM riders r WHERE r.tenant_id = $1`, tenant)
 	if err != nil {
@@ -227,7 +227,7 @@ func (d *Dispatch) PrepareBatch(ctx context.Context, tenant, batch, run uuid.UUI
 				// delivered after this (the line above was added up in an
 				// earlier statement) waits for the next payout, and is
 				// never marked paid by a payout that did not count its fee.
-				drows, err := tx.Query(ctx, `SELECT id, fee_kobo FROM deliveries WHERE tenant_id = $1 AND rider_id = $2 AND status = 'delivered' AND payout_id IS NULL
+				drows, err := tx.Query(ctx, `SELECT id, fee_kobo - fee_kept_kobo FROM deliveries WHERE tenant_id = $1 AND rider_id = $2 AND status = 'delivered' AND payout_id IS NULL
 					ORDER BY id FOR UPDATE`, tenant, l.RiderID)
 				if err != nil {
 					return err

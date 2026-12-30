@@ -16,7 +16,9 @@ import {
   insertMention,
   insertWords,
   mentionParts,
+  alreadyPicked,
   mentionQuery,
+  ranPast,
   stillNamed,
   suggest,
   unlinkedSuggestion,
@@ -37,6 +39,7 @@ import { LinkedWords } from "./ChatLinks";
 import { exploreLogo, type ExploreCard, type ExploreResult } from "../lib/explore";
 import { BusinessCardSheet } from "./BusinessCardSheet";
 import { savedIcon } from "../lib/saved";
+import { smartoGroups, smartoTyped } from "../lib/smarto";
 
 // Mentions in the composer (business links L4, §5.5): typing "@" offers
 // linked businesses, "#" items with their unit and price. Enter or Tab
@@ -76,6 +79,12 @@ export function useMentions(
     /** Save "mum"… when nothing saved has the name typed (saved objects
      * S1, part 4): the name, to save something as. */
     saveNamed?: (name: string) => void;
+    /** Whether "/" and this word, the whole message, finds a tool: it is
+     * the tools' then, not a saved thing's whose name starts so. */
+    toolCalled?: (word: string) => boolean;
+    /** "/smarto" offered (Taskiem's own chat, saved-smart-objects §16): a
+     * row picked, its words to be said. */
+    onSmarto?: (words: string) => void;
     /** Saved things other than texts kept as tags, sent with the message
      * (a business's chat with another business; saved objects S1). */
     savedAsTags?: boolean;
@@ -91,6 +100,12 @@ export function useMentions(
 ) {
   const [q, setQ] = useState<MentionQuery | null>(null);
   const [picked, setPicked] = useState<Suggestion[]>([]);
+  // The names picked into these words: typing on after one is the message
+  // going on, not a search. Forgotten when the box is emptied or sent.
+  const named = useRef(new Set<string>());
+  // The words were last typed in the picker's own search box, not in the
+  // message: the picker stays, whatever it finds.
+  const [bySearch, setBySearch] = useState(false);
   // A Smarto opened to its parts ("@adeyemi ›"), by its id.
   const [opened, setOpened] = useState<string | null>(null);
   const list = useRef<HTMLElement>(null);
@@ -192,8 +207,9 @@ export function useMentions(
       () => setOffline(true),
     );
   };
-  const groups: SuggestionGroup[] =
-    chips.length > 0 && chip !== "all"
+  const groups: SuggestionGroup[] = q?.smarto
+    ? smartoGroups(q.query, sources.saved ?? [])
+    : chips.length > 0 && chip !== "all"
       ? [
           {
             // Headed as "/invoice" heads it ("Invoices and bills", "Bills").
@@ -224,7 +240,7 @@ export function useMentions(
           ]
         : q?.mark === "/"
           ? // "/" and a name: the saved things by that name, if any (§15 1).
-            sources.saved
+            sources.saved && !(/^\/\S*$/.test(text) && sources.toolCalled?.(q.query))
             ? [{ label: "Saved", items: suggest(sources.saved, q.query).slice(0, 4) }].filter((g) => g.items.length > 0)
             : []
           : q
@@ -249,6 +265,10 @@ export function useMentions(
     if (saved) saved.items = [...saved.items, row];
     else groups.push({ label: "Saved", items: [row] });
   }
+  // The message ran on past a name typed by hand, and nothing has those
+  // words: the picker is not drawn (it comes back should Explore find a
+  // business by them).
+  const hidden = !!q && !!grouped && !bySearch && (chosen?.tag !== tagKey || chip === "saved") && ranPast(q, groups);
   const shown = groups.flatMap((g) => g.items);
   // What Enter takes: the first match. The Taskiem row, always offered,
   // only when "Taskiem" is what is being typed ("@4500" stays as typed).
@@ -258,8 +278,12 @@ export function useMentions(
       (s.kind !== "taskiem" && s.kind !== "category" && s.kind !== "save-new") ||
       (q && q.query.length > 0 && "taskiem".startsWith(q.query.toLowerCase())),
   );
-  const update = (value: string, caret: number | null) => {
-    const next = mentionQuery(value, caret ?? value.length);
+  const update = (value: string, caret: number | null, searched = false) => {
+    if (value === "") named.current.clear();
+    const said = sources.onSmarto ? smartoTyped(value.slice(0, caret ?? value.length)) : null;
+    let next: MentionQuery | null = said === null ? mentionQuery(value, caret ?? value.length) : { mark: "/", query: said, start: 0, smarto: true };
+    if (next && !searched && alreadyPicked(next, named.current)) next = null;
+    setBySearch(searched);
     if (next?.mark === "@" || (next?.mark === "/" && !next.kind)) sources.wantSaved?.();
     setQ(next);
   };
@@ -270,6 +294,12 @@ export function useMentions(
       // Not linked: its card, with Connect; the words stay as typed.
       setCard({ card: s.explore, from });
       setQ(null);
+      return;
+    }
+    if (q.smarto) {
+      setText("");
+      setQ(null);
+      sources.onSmarto?.(s.body ?? "/smarto");
       return;
     }
     const caret = el?.selectionStart ?? text.length;
@@ -309,6 +339,7 @@ export function useMentions(
         : insertMention(text, q, end, s.said ?? s.name, s.kind);
     // The words and the caret move together, at once: a caret put back a
     // frame later would land the next key typed at the end of the box.
+    if (s.kind !== "saved" || s.body === undefined) named.current.add(s.said ?? s.name);
     flushSync(() => {
       setText(next.text);
       if (s.kind !== "taskiem" && (s.kind !== "saved" || (sources.savedAsTags && s.body === undefined)))
@@ -320,7 +351,7 @@ export function useMentions(
   };
   /** Keys in the text box: true when a suggestion took them. */
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): boolean => {
-    if (shown.length === 0) return false;
+    if (hidden || shown.length === 0) return false;
     const first = enterPick;
     if ((e.key === "Enter" || e.key === "Tab") && !e.shiftKey && first) {
       e.preventDefault();
@@ -363,7 +394,19 @@ export function useMentions(
   const pickedPeople = () => picked.filter((p) => p.kind === "customer").map((p) => ({ id: p.id, name: p.name }));
   const reset = () => {
     setPicked([]);
+    named.current.clear();
     setQ(null);
+  };
+  /** A sentence started in the box by a card's button ("Send ₦| to
+   * @ade"), the caret between: `name` is one it names, not a search. */
+  const start = (before: string, after: string, name: string) => {
+    named.current.add(name);
+    flushSync(() => {
+      setText(before + after);
+      setQ(null);
+    });
+    box.current?.focus();
+    box.current?.setSelectionRange(before.length, before.length);
   };
   /** The search box typed in: its words in the text box, after the mark
    * (and "/invoice "), so both say the same. */
@@ -374,7 +417,7 @@ export function useMentions(
     const end = Math.min(from + q.query.length, text.length);
     const next = text.slice(0, from) + words + text.slice(end);
     setText(next);
-    update(next, from + words.length);
+    update(next, from + words.length, true);
     const el = box.current;
     requestAnimationFrame(() => el?.setSelectionRange(from + words.length, from + words.length));
   };
@@ -386,6 +429,7 @@ export function useMentions(
     // Only saved things to offer (a chat with no one else to name).
     atLabel: sources.atLabel ?? (sources["@"].length === 0 && sources.saved ? "Saved things" : undefined),
     q,
+    hidden,
     shown,
     enterPick,
     groups,
@@ -397,6 +441,7 @@ export function useMentions(
     refs,
     pickedPeople,
     reset,
+    start,
     close: () => setQ(null),
     /** Which Smarto shows its parts; opened or shut. */
     opened,
@@ -444,6 +489,7 @@ export function MentionList({ m }: { m: Mentions }) {
 export function GroupedPicker({ m }: { m: Mentions }) {
   const open =
     !!m.grouped &&
+    !m.hidden &&
     (m.q?.mark === "@" || m.q?.mark === "/") &&
     (m.shown.length > 0 || m.chips.length > 1);
   const p = usePresence(open, 150);
@@ -451,6 +497,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
     query: string;
     groups: SuggestionGroup[];
     kind?: RefKind;
+    smarto?: boolean;
   }>({
     query: "",
     groups: [],
@@ -460,6 +507,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
       query: m.q?.query ?? "",
       groups: m.groups,
       kind: m.q?.kind,
+      smarto: m.q?.smarto,
     };
   return (
     <>
@@ -469,6 +517,7 @@ export function GroupedPicker({ m }: { m: Mentions }) {
           query={last.current.query}
           groups={last.current.groups}
           kind={last.current.kind}
+          smarto={last.current.smarto}
           leaving={p.leaving}
         />
       )}
@@ -535,6 +584,18 @@ function PickIcon({ s }: { s: Suggestion }) {
         <TaskiemMark />
       </span>
     );
+  if (s.kind === "smarto")
+    return (
+      <span className="pick-icon round soft" aria-hidden="true">
+        {initialsOf(s.name)}
+      </span>
+    );
+  if (s.kind === "smarto-list" || s.kind === "smarto-new")
+    return (
+      <span className="pick-icon soft" aria-hidden="true">
+        <Icon name={s.kind === "smarto-new" ? "plus" : "members"} />
+      </span>
+    );
   if (s.kind === "category")
     return (
       <span className="pick-icon soft" aria-hidden="true">
@@ -591,6 +652,7 @@ function Picker({
   query,
   groups,
   kind,
+  smarto = false,
   leaving,
 }: {
   m: Mentions;
@@ -598,6 +660,8 @@ function Picker({
   groups: SuggestionGroup[];
   /** "/invoice" and the like: what is being picked. */
   kind?: RefKind;
+  /** "/smarto": the rows alone, searched by what is typed after it. */
+  smarto?: boolean;
   leaving: boolean;
 }) {
   let n = 0;
@@ -607,11 +671,11 @@ function Picker({
       ref={leaving ? undefined : m.list}
       className={`tk-picker${leaving ? " leaving" : ""}`}
       aria-hidden={leaving || undefined}
-      aria-label={kind ? what : "Tag something"}
+      aria-label={smarto ? "Smarto" : kind ? what : "Tag something"}
       data-testid="mention-list"
     >
       {/* The search box and the kinds (menus-everywhere.md §7). */}
-      <div className="tk-picker-search">
+      {!smarto && <div className="tk-picker-search">
         <Icon name="search" />
         <input
           type="search"
@@ -639,7 +703,7 @@ function Picker({
             }
           }}
         />
-      </div>
+      </div>}
       {m.chips.length > 1 && (
         <div className="tk-chips tk-picker-chips" role="group" aria-label="Kinds">
           {m.chips.map((k) => (
@@ -751,7 +815,7 @@ function Picker({
           <kbd>↑</kbd> <kbd>↓</kbd> to move
         </span>
         <span>
-          <kbd>Enter</kbd> to tag
+          <kbd>Enter</kbd> to {smarto ? "open" : "tag"}
         </span>
         <span>
           <kbd>/</kbd> for tools
@@ -775,7 +839,7 @@ function PlainList({ m }: { m: Mentions }) {
         mark === "@"
           ? (m.atLabel ?? "Businesses to mention")
           : mark === "/"
-            ? m.q?.kind ? "Things to tag" : "Saved things"
+            ? m.q?.smarto ? "Smarto" : m.q?.kind ? "Things to tag" : "Saved things"
             : "Items to mention"
       }
       data-testid="mention-list"
@@ -793,7 +857,7 @@ function PlainList({ m }: { m: Mentions }) {
                 `Save "@${s.name}"…`
               ) : (
                 <>
-                  {mark === "/" ? (s.kind === "saved" ? "@" : "#") : mark}
+                  {m.q?.smarto ? "" : mark === "/" ? (s.kind === "saved" ? "@" : "#") : mark}
                   {s.name}
                 </>
               )}

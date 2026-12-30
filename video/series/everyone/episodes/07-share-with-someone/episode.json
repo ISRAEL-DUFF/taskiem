@@ -1,0 +1,82 @@
+{
+  "number": 7,
+  "slug": "share-with-someone",
+  "title": "Share with someone",
+  "headline": "Share *with someone*",
+  "sub": "Send a business or an order to a person; a stranger's message waits as a request.",
+  "mood": "sparse",
+  "films": [
+    "you-share"
+  ],
+  "recap": {
+    "en": "You booked Kola.",
+    "pcm": "You don book Kola."
+  },
+  "bridge": {
+    "en": "Sharing is one person at a time. Next, a group.",
+    "pcm": "Sharing na one person at a time. Next, group."
+  },
+  "next": {
+    "number": 8,
+    "title": "Groups for a purpose",
+    "headline": "Groups *for a purpose*"
+  },
+  "flow": [
+    {
+      "id": "E7-C1",
+      "who": "Tobi Adewale",
+      "purpose": "he shows his mother",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Sits beside his mother on her sofa, turns his phone gently towards her and points at the screen with a smile",
+      "setting": "Mama Tobi's front room in Surulere, Lagos: a floral sofa, a framed family photo, a ceiling fan, warm afternoon light",
+      "camera": "medium two-shot, over the shoulder (screen not readable)"
+    },
+    {
+      "id": "E7-C2",
+      "who": "Mama Tobi",
+      "purpose": "her phone buzzes",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Reads her phone with her glasses on, lips moving, then looks up and says something delighted to Tobi",
+      "setting": "Mama Tobi's front room in Surulere, Lagos: a floral sofa, a framed family photo, a ceiling fan, warm afternoon light",
+      "camera": "medium close-up, eye-level"
+    }
+  ],
+  "narration": {
+    "you-share": {
+      "en": [
+        "You like Ada's Kitchen. Show Mama Tobi.",
+        "Tap Discover, then Ada's Kitchen.",
+        "Tap the round Share button.",
+        "Tick Mama Tobi, then tap Send.",
+        "Shared. Mama Tobi gets a business card.",
+        "An order shares the same way. Open Orders.",
+        "Open the order. Tap Share with someone.",
+        "Pick Mama Tobi again and tap Send.",
+        "On her phone, a new sender waits.",
+        "She taps Message requests, then opens it.",
+        "Both cards show. You are not told she read them.",
+        "Accept, and you see when she reads.",
+        "She taps See the business.",
+        "The page is live. Chat starts her own chat."
+      ],
+      "pcm": [
+        "You like Ada's Kitchen. Show Mama Tobi.",
+        "Tap Discover, then Ada's Kitchen.",
+        "Tap the round Share button.",
+        "Tick Mama Tobi, then tap Send.",
+        "Shared. Mama Tobi get business card.",
+        "Order share the same way. Open Orders.",
+        "Open the order. Tap Share with someone.",
+        "Pick Mama Tobi again and tap Send.",
+        "For her phone, new sender dey wait.",
+        "She tap Message requests, then open am.",
+        "Both cards show. You no know if she read.",
+        "Accept, and you go see when she read.",
+        "She tap See the business.",
+        "The page dey live. Chat start her own chat."
+      ]
+    }
+  }
+}

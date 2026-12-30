@@ -41,18 +41,22 @@ const maxPlacesShown = 10
 // maxPlaceButtons is the most reply buttons WhatsApp shows under words.
 const maxPlaceButtons = 3
 
-// pickupPlacesOfTx are the business's live pickup places, in its order
-// (the main place first).
+// pickupPlacesOfTx is where the business's orders are collected: its live
+// pickup places in its order (the main place first), or, with none, its
+// main place, where that has an address to tell the customer.
 func pickupPlacesOfTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) ([]draftPlace, error) {
-	rows, err := tx.Query(ctx, `SELECT id, name, COALESCE(address, '') FROM business_places WHERE tenant_id = $1 AND pickup AND retired_at IS NULL
-		ORDER BY main DESC, position, created_at`, tenant)
+	rows, err := tx.Query(ctx, `SELECT id, name, address FROM taskiem_my_places_shown($1) WHERE collect AND id <> $2`, tenant, uuid.Nil)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (draftPlace, error) {
+	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (draftPlace, error) {
 		var p draftPlace
 		return p, r.Scan(&p.ID, &p.Name, &p.Address)
 	})
+	if err != nil || len(list) == 1 && list[0].Address == "" {
+		return nil, err
+	}
+	return list, nil
 }
 
 // errChoosePlace is a pickup order of a business with several pickup
@@ -74,7 +78,7 @@ func placeByID(id uuid.UUID, places []draftPlace) (draftPlace, bool) {
 
 // pickupPlaceFor is where a draft is collected: for a pickup, the place
 // chosen on it (still a live pickup place), else the business's only
-// one; nil for a delivery, or a business with no pickup place (the main
+// one; nil for a delivery, or a business that said no address (the main
 // place takes it). errChoosePlace when the business has several and none
 // of them is chosen.
 func pickupPlaceFor(b draftBody, places []draftPlace) (*draftPlace, error) {

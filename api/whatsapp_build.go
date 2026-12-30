@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/wd"
 	"github.com/israel-duff/taskiem/engine/wdtext"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -71,8 +72,26 @@ const (
 // who owe me", "when a customer pays send them a thank you").
 var waBuildPhrase = regexp.MustCompile(`^(every|each|whenever|when|daily|weekly|monthly|once a|on the|at the end of|remind (me|my)|automate|automatically|text my|sms my|whatsapp my|message my|email my|send my|notify me|alert me|let me know|tell me when)\b`)
 
+// createAgain is what makes "create … invoice …" something to build, not
+// one invoice: a schedule, an event, or the word for what is built.
+var createAgain = regexp.MustCompile(`(?i)\b(every|each|when|whenever|once|automatic(ally)?|automate|automation|workflow|remind(er|ers)?)\b|\b(daily|weekly|monthly|yearly|recurring)\b.*\binvoice`)
+
+// createsInvoice reports whether a "create …" is one invoice to a saved
+// "@name" ("create a 50k invoice for @ade for cleaning"), which the
+// understanding engine reads as it does "send a 50k invoice to @ade".
+func createsInvoice(text, cmd string) bool {
+	if !strings.HasPrefix(cmd, "create ") || !strings.Contains(cmd, "invoice") || !strings.Contains(text, "@") || createAgain.MatchString(text) {
+		return false
+	}
+	er := engineRead(text, chatActions, understanding.Options{})
+	return er.Action == "money.invoice" && strings.HasPrefix(er.Values["who"], "@")
+}
+
 // waBuildGoal reports whether a message asks to build, and the goal.
 func waBuildGoal(text, cmd string) (string, bool) {
+	if createsInvoice(text, cmd) {
+		return "", false
+	}
 	verb, _, _ := strings.Cut(cmd, " ")
 	if verb == "build" || verb == "create" || verb == "automate" && cmd != "automate" {
 		_, goal, _ := strings.Cut(strings.TrimSpace(text), " ")

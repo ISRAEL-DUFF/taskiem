@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
+	"net"
 	"net/url"
 	"os"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgproto3"
 )
 
 // emptyDatabase creates a database with nothing in it, dropped when the
@@ -246,5 +248,50 @@ func TestConcurrentIndexMigrationsAreRecognised(t *testing.T) {
 	}
 	if _, _, ok := concurrentMigration("-- +goose NO TRANSACTION\n-- +goose Up\nCREATE INDEX CONCURRENTLY a ON b (c);\nALTER TABLE b ADD COLUMN d int;\n"); ok {
 		t.Error("a migration with an ALTER TABLE counted as a concurrent index migration")
+	}
+}
+
+// TestMigrateThroughPgBouncer: PgBouncer refuses a connection whose startup
+// message has a parameter it does not track, so migrating through one (a
+// Xenibase project's session pooler) may send only those it does.
+func TestMigrateThroughPgBouncer(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ln.Close() }()
+	sent := make(chan map[string]string, 1)
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = c.Close() }()
+		be := pgproto3.NewBackend(c, c)
+		m, err := be.ReceiveStartupMessage()
+		if err != nil {
+			return
+		}
+		if s, ok := m.(*pgproto3.StartupMessage); ok {
+			sent <- s.Parameters
+		}
+		be.Send(&pgproto3.ErrorResponse{Severity: "FATAL", Code: "08P01", Message: "that is all this test needs"})
+		_ = be.Flush()
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := migrate(ctx, "postgres://owner:pw@"+ln.Addr().String()+"/x?sslmode=disable", DefaultLockTimeout, testMigrations); err == nil {
+		t.Fatal("migrated through a server that refuses everyone")
+	}
+	tracked := map[string]bool{"user": true, "database": true, "application_name": true, "client_encoding": true, "datestyle": true, "timezone": true, "standard_conforming_strings": true}
+	select {
+	case params := <-sent:
+		for k := range params {
+			if !tracked[strings.ToLower(k)] {
+				t.Errorf("startup parameter %s: PgBouncer refuses the connection", k)
+			}
+		}
+	default:
+		t.Fatal("no startup message")
 	}
 }

@@ -70,7 +70,6 @@ h3, .price { font-weight: 700; }
 .sf-foot-meta, .sf-foot .safety { font-size: .8125rem; opacity: .75; }
 @media (min-width: 900px) {
   .kx-hero { grid-template-columns: 1.1fr .9fr; align-items: center; gap: 3rem; padding-top: 1.5rem; }
-  .kx-grid { grid-template-columns: repeat(6, 1fr); }
 }
 .sf-foot { max-width: none; margin-left: 0; margin-right: 0; text-align: left; } .sf-foot > * { text-align: left; }
 
@@ -92,7 +91,6 @@ h3, .price { font-weight: 700; }
 .hero-initials { font-family: var(--head); font-weight: 900; font-size: 5rem; color: var(--brand-text); }
 .hero-logo { width: 55%; height: auto; object-fit: contain; border-radius: 50%; }
 .kx-pill::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .45rem; border-radius: 50%; background: currentColor; }
-.sf-foot { padding-left: max(1.25rem, calc((100% - 70rem) / 2 + 1.25rem)); padding-right: max(1.25rem, calc((100% - 70rem) / 2 + 1.25rem)); } .sf-foot > * { max-width: none; margin-left: 0; margin-right: 0; }
 
 /* Colour on the headline, the dark bag button and the floating total. */
 .kx-hero h1 em { font-style: italic; color: var(--brand); }

@@ -21,11 +21,11 @@
         "body": {
           "billers": [
             {
-              "biller_code": "BIL121",
-              "name": "DStv",
-              "category": "cable_tv",
-              "requires_validation": true,
-              "customer_ref_label": "Smartcard number",
+              "Code": "BIL121",
+              "Name": "DStv",
+              "Category": "cable_tv",
+              "RequiresValidation": true,
+              "CustomerRefLabel": "Smartcard number",
               "fee_kobo": 10000
             }
           ]

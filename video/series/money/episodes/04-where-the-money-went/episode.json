@@ -1,0 +1,130 @@
+{
+  "number": 4,
+  "slug": "where-the-money-went",
+  "title": "Where the money went",
+  "headline": "Where the money *went*",
+  "sub": "Monday's money card and a leak closed, one expense in her own words, and finding a payment.",
+  "mood": "sparse",
+  "films": [
+    "money-week-and-a-leak",
+    "money-spend-and-check",
+    "money-find-a-payment"
+  ],
+  "recap": {
+    "en": "Monday evening. Ada wants to know what came in, what went out, and what slipped away.",
+    "pcm": "Monday evening. Ada wan know wetin enter, wetin comot, and wetin waste."
+  },
+  "bridge": {
+    "en": "Money is clear. Now the shelf: what is low, and what is really there?",
+    "pcm": "Money don clear. Now the shelf: wetin low, and wetin really dey?"
+  },
+  "next": {
+    "number": 5,
+    "title": "Count your stock",
+    "headline": "Count your *stock*"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: Monday evening",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Switches off the pots at the end of the day, sets down her bag and opens her phone with a cup of tea in the other hand",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, slow push-in, warm evening light"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Ada Obi",
+      "purpose": "bridge: looking at the shelves",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Stands in the store room and looks along a shelf of rice bags and oil tins, counting under her breath",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, a gentle pan along the shelf"
+    }
+  ],
+  "narration": {
+    "money-week-and-a-leak": {
+      "en": [
+        "On Monday, Taskiem shows where the week's money went.",
+        "Money in, money out, leaks found: one card.",
+        "The week's PDF is also there.",
+        "Send to my accountant opens the files to email.",
+        "The week goes to Bola, her accountant.",
+        "Above it, Taskiem found a leak in fees.",
+        "She taps Recovered: money came back.",
+        "She taps Close the leak.",
+        "Closed. Undo stays for 24 hours."
+      ],
+      "pcm": [
+        "For Monday, Taskiem show where the week money go.",
+        "Money wey enter, wey comot, leaks: one card.",
+        "The week PDF dey there too.",
+        "Send to my accountant show the files to email.",
+        "The week go to Bola, her accountant.",
+        "Above am, Taskiem find leak for fees.",
+        "She tap Recovered: money don return.",
+        "She tap Close the leak.",
+        "E close. Undo dey for 24 hours."
+      ]
+    },
+    "money-spend-and-check": {
+      "en": [
+        "She types what she spent in her words.",
+        "She types: spent 12,000 on diesel.",
+        "Taskiem makes an expense card.",
+        "It shows the label, paid from and when.",
+        "She taps Change.",
+        "She chooses Fuel, then Done.",
+        "She taps Save. It records once, no retyping.",
+        "Then she asks: what did I spend this month?",
+        "Bars by label show where the month went.",
+        "She taps See it on Money.",
+        "Profit and every label, on one page."
+      ],
+      "pcm": [
+        "She type wetin she spend, in her words.",
+        "She type: spent 12,000 on diesel.",
+        "Taskiem make expense card from am.",
+        "E show the label, paid from and when.",
+        "She tap Change.",
+        "She choose Fuel, then Done.",
+        "She tap Save. E record once, no retyping.",
+        "Then she ask: wetin I spend this month?",
+        "Bars by label show where the month go.",
+        "She tap See it on Money.",
+        "Profit and every label dey one page."
+      ]
+    },
+    "money-find-a-payment": {
+      "en": [
+        "Ada finds one payment among many, starting on Wallet.",
+        "Under Recent transactions, she taps See all.",
+        "Every wallet payment is listed, newest first.",
+        "She taps Filters.",
+        "She chooses Money in, then Matched.",
+        "Apply leaves only matched money in.",
+        "Export makes a PDF or CSV of exactly this list.",
+        "She taps Chidi's payment for INV-0014.",
+        "Amount, status, and what it paid for.",
+        "Scrolling down shows what happened to it.",
+        "Copy reference is there, beside Share receipt."
+      ],
+      "pcm": [
+        "Ada find one payment among plenty, start from Wallet.",
+        "Under Recent transactions, she tap See all.",
+        "Every wallet payment dey listed, newest first.",
+        "She tap Filters.",
+        "She choose Money in, then Matched.",
+        "Apply leave only matched money wey enter.",
+        "Export make PDF or CSV of exactly this list.",
+        "She tap Chidi payment for INV-0014.",
+        "Amount, status, and wetin e pay for.",
+        "Scroll down to see wetin happen to am.",
+        "Copy reference dey there, beside Share receipt."
+      ]
+    }
+  }
+}

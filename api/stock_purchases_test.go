@@ -242,6 +242,23 @@ func TestPurchaseOrdersByChat(t *testing.T) {
 	if out := owner.must(200, "POST", "/v1/stock/purchases/"+draft["id"].(string)+"/cancel", nil)["purchase"].(map[string]any); out["status"] != "cancelled" {
 		t.Fatalf("cancel: %v", out)
 	}
+	// More orders than a page: the next one starts where it says, and the
+	// totals are of them all.
+	had := owner.must(200, "GET", "/v1/stock/purchases", nil)
+	if had["next_offset"] != nil || had["totals"].(map[string]any)["open"] != float64(0) {
+		t.Fatalf("one page: %v", had["totals"])
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO purchase_orders SELECT (jsonb_populate_record(o, jsonb_build_object('id', gen_random_uuid(), 'reference', 'P-PAG' || lpad(n::text, 3, '0'), 'status', 'drafted', 'cancelled_at', NULL, 'key', 'page-' || n))).*
+		FROM purchase_orders o, generate_series(1, 100) n WHERE o.id = $1`, draft["id"]); err != nil {
+		t.Fatal(err)
+	}
+	one := owner.must(200, "GET", "/v1/stock/purchases", nil)
+	if tot := one["totals"].(map[string]any); one["next_offset"] != float64(100) || len(one["purchases"].([]any)) != 100 || tot["open"] != float64(100) || tot["draft"] != float64(100) || tot["on_order_kobo"] != float64(800000000) {
+		t.Fatalf("the first of more: next %v, %v", one["next_offset"], tot)
+	}
+	if two := owner.must(200, "GET", "/v1/stock/purchases?offset=100", nil); two["next_offset"] != nil || len(two["purchases"].([]any)) != len(had["purchases"].([]any)) {
+		t.Fatalf("the rest: %v", two["next_offset"])
+	}
 	// The draft from the low list: nothing is low now.
 	if out := owner.must(200, "POST", "/v1/stock/purchases/low", nil, "Idempotency-Key", "low-1"); len(out["purchases"].([]any)) != 0 {
 		t.Fatalf("low: %v", out)

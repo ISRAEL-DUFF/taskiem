@@ -1,0 +1,911 @@
+{
+  "language": "ig",
+  "reviewed": false,
+  "reviewers": [],
+  "status": "DRAFT, NOT REVIEWED. Written without a native speaker, and checked only against public pages; do not treat as accurate until reviewed (docs/languages.md).",
+  "numbers": {
+    "tens_by": true,
+    "words": {
+      "ziro": 0,
+      "otu": 1,
+      "ofu": 1,
+      "abụọ": 2,
+      "abụa": 2,
+      "atọ": 3,
+      "anọ": 4,
+      "ise": 5,
+      "isii": 6,
+      "isi": 6,
+      "asaa": 7,
+      "asa": 7,
+      "asatọ": 8,
+      "itoolu": 9,
+      "itolu": 9,
+      "iteghete": 9,
+      "eteghete": 9,
+      "iri": 10
+    },
+    "parts": {
+      "and": [
+        "na"
+      ],
+      "hundred": [
+        "narị",
+        "nnarị"
+      ],
+      "thousand": [
+        "puku"
+      ],
+      "million": [
+        "nde",
+        "miliọn"
+      ],
+      "half": [
+        "ọkara"
+      ],
+      "naira": [
+        "naira"
+      ]
+    }
+  },
+  "units": {
+    "paint": [
+      "paint"
+    ],
+    "bucket": [
+      "bọketị"
+    ],
+    "crate": [
+      "kret"
+    ],
+    "bag": [
+      "akpa"
+    ],
+    "carton": [
+      "katọn"
+    ],
+    "cup": [
+      "iko"
+    ],
+    "bottle": [
+      "karama"
+    ],
+    "tin": [
+      "komkom"
+    ]
+  },
+  "things": {
+    "sugar": [
+      "shuga"
+    ],
+    "beer": [
+      "biya"
+    ],
+    "drinks": [
+      "mmanya"
+    ],
+    "market security": [
+      "ndị nche ahịa",
+      "ndị nche"
+    ],
+    "market levy": [
+      "ụtụ ahịa"
+    ],
+    "carpenter": [
+      "kapịnta"
+    ],
+    "tyre": [
+      "taya",
+      "taya ụgbọala"
+    ],
+    "water tanker": [
+      "tanker wetara mmiri"
+    ],
+    "light token": [
+      "ọkụ prepaid"
+    ],
+    "cement": [
+      "simentị"
+    ],
+    "yam": [
+      "ji ede"
+    ],
+    "rice": [
+      "osikapa"
+    ],
+    "garri": [
+      "garị"
+    ],
+    "beans": [
+      "agwa"
+    ],
+    "onions": [
+      "yabasị"
+    ],
+    "salt": [
+      "nnu"
+    ],
+    "bread": [
+      "achịcha"
+    ],
+    "meat": [
+      "anụ"
+    ],
+    "clothes": [
+      "uwe",
+      "akwa ankara"
+    ],
+    "shoes": [
+      "akpụkpọ ụkwụ"
+    ],
+    "water": [
+      "mmiri"
+    ],
+    "oil": [
+      "mmanụ",
+      "mmanụ ahụekere"
+    ],
+    "palm oil": [
+      "mmanụ nri",
+      "mmanụ akwụ"
+    ],
+    "fish": [
+      "azụ"
+    ],
+    "eggs": [
+      "akwa",
+      "àkwá ọkụkọ",
+      "akwa ọkụkọ"
+    ],
+    "milk": [
+      "mmiri ara"
+    ],
+    "soap": [
+      "ncha"
+    ],
+    "pepper": [
+      "ose"
+    ],
+    "maize": [
+      "ọka"
+    ],
+    "tomatoes": [
+      "tomato"
+    ],
+    "medicine": [
+      "ọgwụ"
+    ],
+    "books": [
+      "akwụkwọ"
+    ],
+    "salary": [
+      "ụgwọ ọrụ",
+      "ụgwọ ọnwa"
+    ],
+    "tax": [
+      "ụtụ isi",
+      "ụtụ"
+    ],
+    "fuel": [
+      "mmanụ ụgbọala",
+      "fụel"
+    ],
+    "light bill": [
+      "ụgwọ ọkụ",
+      "ụgwọ ọkụ latrik",
+      "ọkụ latrik",
+      "ego ọkụ",
+      "ego nepa",
+      "ụgwọ nepa"
+    ],
+    "transport": [
+      "ego ụgbọala",
+      "ego njem",
+      "ụgbọala"
+    ],
+    "rent": [
+      "ụgwọ ụlọ",
+      "ego ụlọ"
+    ],
+    "shop rent": [
+      "ụgwọ ụlọ ahịa",
+      "ego ụlọ ahịa",
+      "ụgwọ ụlọ ahịa anyị"
+    ],
+    "food": [
+      "nri"
+    ],
+    "lunch": [
+      "nri ehihie"
+    ],
+    "staff": [
+      "ndị ọrụ"
+    ],
+    "repair": [
+      "n'idozi",
+      "idozi",
+      "na-arụzi",
+      "ịrụzi",
+      "n'ịrụzi",
+      "onye na-arụzi",
+      "nrụzi"
+    ],
+    "goods": [
+      "ngwa ahịa",
+      "ngwaahịa",
+      "ahịa",
+      "ihe ahịa"
+    ],
+    "landlord": [
+      "onye nwe ụlọ"
+    ]
+  },
+  "words": {
+    "sold": [
+      "erego m",
+      "ere go m",
+      "anyị erego",
+      "apụọla",
+      "apụla",
+      "a pụọla",
+      "e resiri m ndị ahịa",
+      "nwa boy m rere",
+      "e rere m",
+      "anyị ereela",
+      "e rechara m",
+      "erechara m",
+      "e resiela m",
+      "eresiela m",
+      "erere m ndị ahịa",
+      "ka m resiri",
+      "ka anyị resiri",
+      "erere m",
+      "m rere",
+      "anyị rere",
+      "ereela m",
+      "erela m",
+      "e reela m",
+      "anyị erela",
+      "e ree m",
+      "eree m",
+      "ka m rere",
+      "ka anyị rere",
+      "e resiri m",
+      "eresiri m",
+      "eresịrị m",
+      "anyị resiri",
+      "m resiri"
+    ],
+    "bought": [
+      "gotara",
+      "zụrụ ya",
+      "bịara zụta m",
+      "zụrụ",
+      "bịara zụrụ",
+      "bịara zụta",
+      "bịara zụọ",
+      "zụtara",
+      "zụọla",
+      "azụọla",
+      "azụtala",
+      "zụtala"
+    ],
+    "i_bought": [
+      "agotara m",
+      "a gotara m",
+      "gote",
+      "azụrụ m",
+      "agara m zụta",
+      "agara m zụọ",
+      "azụtara m",
+      "a zụrụ m",
+      "a zụtara m",
+      "anyị zụrụ",
+      "anyị zụtara",
+      "azụọla m",
+      "azụtala m",
+      "anyị azụọla",
+      "m zụrụ",
+      "m zụtara",
+      "zụọ",
+      "zụta"
+    ],
+    "spent": [
+      "natara anyị",
+      "o nara m",
+      "ọ nara m",
+      "nara m",
+      "tinyere",
+      "m tinyere",
+      "etinyere m",
+      "akwụ go m",
+      "mefuru",
+      "emefuola m",
+      "ka anyị jiri",
+      "ka m jiri",
+      "riri",
+      "tara m",
+      "tụfuru m",
+      "emefuru m",
+      "e mefuru m",
+      "anyị mefuru",
+      "m mefuru",
+      "ka m mefuru",
+      "ka anyị mefuru",
+      "anyị emefuola",
+      "ejiri m",
+      "e jiri m",
+      "anyị jiri",
+      "riri m",
+      "riri anyị"
+    ],
+    "i_paid": [
+      "anyị atụọla",
+      "atụọla m",
+      "anyị akwụgo",
+      "akwụgo m",
+      "akwụrụ m ya",
+      "akwụrụ m",
+      "a kwụrụ m",
+      "anyị kwụrụ",
+      "akwụọla m",
+      "anyị akwụọla",
+      "m kwụrụ",
+      "akwụchara m",
+      "enyere m",
+      "e nyere m",
+      "m nyere",
+      "anyị nyere"
+    ],
+    "paid": [
+      "akwụgo",
+      "kwụgo",
+      "abịala kwụọ",
+      "bịara kwụọ",
+      "wetala",
+      "wetara ego",
+      "nyechara m",
+      "nyechaala m",
+      "kwụọ m",
+      "bịara kwụọ m",
+      "kwụchala",
+      "kwụrụ",
+      "kwụtụrụ",
+      "akwụtụla",
+      "kwụrụ ụfọdụ",
+      "kwụziri",
+      "kwụrụ m",
+      "kwụrụ anyị",
+      "kwụrụ ya",
+      "akwụọla",
+      "kwụọla",
+      "kwụchara",
+      "akwụchaala",
+      "akwụchara",
+      "kwụghachiri",
+      "kwụghachiri m",
+      "kwụghachiri anyị",
+      "akwụghachila"
+    ],
+    "sent_me": [
+      "nyela m",
+      "nyela m ya",
+      "ka o nyere",
+      "ha zigara",
+      "zitere",
+      "zitere m",
+      "zitere anyị",
+      "ziteere m",
+      "zigara",
+      "zigaara m",
+      "zigara m",
+      "nyere m",
+      "nyere anyị",
+      "o nyere m"
+    ],
+    "i_got": [
+      "anatara m",
+      "anatala m",
+      "a natara m",
+      "anyị natara",
+      "anyị anatala",
+      "enwetara m",
+      "e nwetara m",
+      "anyị nwetara",
+      "m natara",
+      "m nwetara",
+      "anara m"
+    ],
+    "got": [
+      "wetara anyị",
+      "ha butere anyị",
+      "e butere anyị",
+      "batara",
+      "e wetara",
+      "ewetara",
+      "e bubatara",
+      "ebubatara",
+      "bịarutere",
+      "abịala",
+      "wetaara m",
+      "wetaara anyị",
+      "e butere",
+      "ebutere",
+      "abatala",
+      "bubatara",
+      "wetara",
+      "butere",
+      "rutere",
+      "erutela",
+      "ebutela"
+    ],
+    "restocked": [
+      "tinye"
+    ],
+    "took": [
+      "bịara buru",
+      "o buuru",
+      "buuru",
+      "bute",
+      "buru",
+      "chịịrị",
+      "chiri",
+      "chịrị",
+      "burula",
+      "weere",
+      "were",
+      "ewerela",
+      "natara",
+      "bịtara"
+    ],
+    "owes_me": [
+      "ego m dị n'aka",
+      "ego anyị dị n'aka",
+      "gbaziri m",
+      "egbazinyere m",
+      "e gbazinyere m",
+      "egbazinyere",
+      "ihe o ji m",
+      "eruola",
+      "ji m eruola",
+      "ji m",
+      "ji anyị",
+      "ji m ụgwọ",
+      "ji anyị ụgwọ",
+      "ka ji m",
+      "ka ji m ụgwọ",
+      "ka ji anyị",
+      "ka ji anyị ụgwọ",
+      "o ji m",
+      "o ji m ụgwọ",
+      "o ji anyị",
+      "ụgwọ o ji m",
+      "ụgwọ o ji anyị",
+      "ụgwọ o ji",
+      "o ji"
+    ],
+    "i_owe": [
+      "eji m",
+      "e ji m",
+      "m ji",
+      "anyị ji",
+      "ụgwọ m ji",
+      "ụgwọ anyị ji",
+      "m ji ụgwọ",
+      "anyị ji ụgwọ",
+      "agbaziri m",
+      "a gbaziri m",
+      "anyị gbaziri"
+    ],
+    "spoilt": [
+      "agafeela expiry",
+      "agafeela expiry date",
+      "atụfuola m ha",
+      "mebiri",
+      "mebiela",
+      "mebisịrị",
+      "ezuru",
+      "e zuru n'ohi",
+      "zuru n'ohi",
+      "rere ere",
+      "reela",
+      "oke riri",
+      "oke tara",
+      "oke riri ya",
+      "emebiela",
+      "mmiri mebiri",
+      "rere ure",
+      "ereela ure",
+      "reela ure",
+      "furu efu",
+      "efuola",
+      "tụfuru",
+      "n'ohi",
+      "gbawara",
+      "kụwara"
+    ],
+    "left": [
+      "ọ gwụla",
+      "fọrọ naanị",
+      "naanị ya fọrọ",
+      "fọrọ",
+      "fọrọ anyị",
+      "ọ fọrọ m",
+      "fọrọ m",
+      "nke fọrọ",
+      "ihe fọrọ",
+      "ọ fọrọ",
+      "ka ọ fọrọ",
+      "fọdụrụ",
+      "ọ fọdụrụ",
+      "ihe fọdụrụ"
+    ],
+    "counted": [
+      "anyị agụọla",
+      "agụla m",
+      "agụrụ m",
+      "a gụrụ m",
+      "anyị gụrụ",
+      "m gụrụ",
+      "agụọla m"
+    ],
+    "not": [
+      "enweghị m",
+      "enweghịzi m",
+      "enweghị",
+      "adịghị",
+      "mba",
+      "agaghị"
+    ],
+    "not_paid": [
+      "ga-akwụ m izu ọzọ",
+      "ọ kwụọ ma emechaa",
+      "ka ọ kwụọ ma emechaa",
+      "o nyeghachibeghị m ya",
+      "o nyebeghị m ego",
+      "enyebeghị m ego",
+      "ọ kwụbeghị",
+      "kwụbeghị",
+      "akwụbeghị",
+      "ọ kwụbeghị ụgwọ ya",
+      "kwụbeghị ụgwọ ya",
+      "ọ kwụbeghị ego ya",
+      "kwụbeghị ego ya",
+      "akwụbeghị ụgwọ ya",
+      "ọ kwụghị",
+      "ọ kwụghị ụgwọ ya"
+    ],
+    "will": [
+      "anyị na-eme atụmatụ",
+      "na-eme atụmatụ",
+      "ịzụta",
+      "a gaara m",
+      "agaara m",
+      "ga",
+      "chọrọ",
+      "achọrọ",
+      "aga m",
+      "m ga",
+      "echi",
+      "a ga m"
+    ],
+    "if": [
+      "a sị na",
+      "ọ bụrụ na",
+      "bụrụ na",
+      "ma ọ bụrụ na"
+    ],
+    "nearly": [
+      "ọ fọrọ obere ka",
+      "fọrọ obere ka",
+      "ọ fọrọ ntakịrị ka",
+      "ọ fọrọ nke nta ka",
+      "fọrọ nke nta ka",
+      "ọ fọrọ obere"
+    ],
+    "does": [
+      "ere",
+      "ree",
+      "rere",
+      "ịkwụ",
+      "akwụ",
+      "akwụọ",
+      "kwụọ",
+      "azụ",
+      "ịzụ",
+      "ire"
+    ],
+    "asks": [
+      "gosi m",
+      "gwa m",
+      "ì rere",
+      "i rere",
+      "unu rere"
+    ],
+    "how_much": [
+      "ọ ruru ego ole",
+      "ruru ego ole",
+      "ego ole",
+      "ego ole ka",
+      "bụ ego ole",
+      "gịnị",
+      "gịnị ka",
+      "ọ bụ ole",
+      "bụ ole"
+    ],
+    "how_many": [
+      "ole",
+      "ole ka"
+    ],
+    "who": [
+      "kedu onye",
+      "kedu ndị",
+      "ndị ole"
+    ],
+    "who_owes_me": [
+      "onye ji m",
+      "onye ji m ụgwọ",
+      "ndị ji m ụgwọ",
+      "ndị ji m",
+      "onye ji anyị ụgwọ",
+      "ndị ji anyị ụgwọ",
+      "ndị ji anyị",
+      "kedu ndị ji anyị ụgwọ",
+      "kedu onye ji m ụgwọ",
+      "kedu ndị ji m ụgwọ"
+    ],
+    "whom_i_owe": [
+      "onye ka m ji ụgwọ",
+      "ndị m ji ụgwọ",
+      "onye m ji ụgwọ",
+      "ndị anyị ji ụgwọ"
+    ],
+    "price": [
+      "ọnụ ahịa",
+      "ọnụahịa",
+      "ọnụ ego",
+      "a na-ere",
+      "ka a na-ere",
+      "na-ere"
+    ],
+    "money_in": [
+      "ego batara",
+      "ego batara anyị"
+    ],
+    "each": [
+      "otu bụ",
+      "otu paint",
+      "nke ọ bụla bụ",
+      "nke ọ bụla",
+      "ọ bụla",
+      "n'otu n'otu",
+      "na otu na otu"
+    ],
+    "in_all": [
+      "mkpokọta ya",
+      "ego ya dum",
+      "ya dum",
+      "dum",
+      "ha niile",
+      "ha abụọ",
+      "ego ha niile",
+      "ego niile",
+      "mkpokọta",
+      "ego ya niile",
+      "niile"
+    ],
+    "cash": [
+      "cash down",
+      "ego aka",
+      "ego nkịtị"
+    ],
+    "transfer": [
+      "n'account",
+      "n'account m",
+      "n'akaụntụ",
+      "mere transfer"
+    ],
+    "credit": [
+      "n'ụgwọ",
+      "na credit"
+    ],
+    "money": [
+      "ego",
+      "ego ya",
+      "ego ha"
+    ],
+    "debt": [
+      "ụgwọ",
+      "ụgwọ ya",
+      "n'ụgwọ ya",
+      "n'ime ụgwọ",
+      "ụgwọ ya niile",
+      "maka ụgwọ ya",
+      "n'ụgwọ o ji m",
+      "n'ụgwọ o ji anyị"
+    ],
+    "sales": [
+      "ihe niile anyị rere",
+      "ihe anyị rere",
+      "ihe m rere",
+      "ire ahịa"
+    ],
+    "spending": [
+      "mmefu"
+    ],
+    "fees": [
+      "ụgwọ akwụkwọ",
+      "ụgwọ ụlọ akwụkwọ",
+      "ụgwọ akwụkwọ ya",
+      "ụgwọ ụlọ akwụkwọ ya",
+      "ego akwụkwọ",
+      "school fees ya"
+    ],
+    "to": [
+      "nye"
+    ],
+    "for": [
+      "maka",
+      "gaa"
+    ],
+    "from": [
+      "n'aka",
+      "site n'aka",
+      "site na"
+    ],
+    "and": [
+      "na"
+    ],
+    "someone": [
+      "nwoke ahụ na-arụ ụlọ",
+      "nwaanyị na-ere nri",
+      "ndị bakery",
+      "hotel ahụ",
+      "onye ahịa",
+      "ndị ahịa",
+      "nwaanyị ahụ",
+      "nwoke ahụ",
+      "otu nwaanyị",
+      "otu nwoke",
+      "onye ahịa ahụ",
+      "otu onye ahịa"
+    ],
+    "parent": [
+      "nne",
+      "nna"
+    ],
+    "today": [
+      "n'ụtụtụ",
+      "taa",
+      "tata",
+      "n'ụtụtụ a",
+      "ụtụtụ a"
+    ],
+    "yesterday": [
+      "ụnyaahụ",
+      "ụnyahụ"
+    ],
+    "this_week": [
+      "izu a",
+      "n'izu a",
+      "izu ụka a",
+      "n'izu ụka a"
+    ],
+    "this_month": [
+      "ọnwa a",
+      "n'ọnwa a"
+    ],
+    "undo": [
+      "kagbuo ya",
+      "kagbuo",
+      "wepụ ya",
+      "hichapụ ya",
+      "kagbuo ihe ahụ"
+    ],
+    "hello": [
+      "ụtụtụ ọma",
+      "ehihie ọma",
+      "mgbede ọma",
+      "kedu ka ị mere",
+      "kedu ka i mere",
+      "daalụ",
+      "dalụ",
+      "imela",
+      "ndewo",
+      "ka ọ dị",
+      "ka chi fo"
+    ],
+    "filler": [
+      "ozugbo",
+      "ọ sị",
+      "si na o bu",
+      "ugbu a",
+      "naanị",
+      "ahịa dị mma",
+      "na shelf",
+      "ha zuru ezu",
+      "n'ihe dị iche iche",
+      "kedu",
+      "mana",
+      "kama",
+      "ma",
+      "ahụ",
+      "ugbua",
+      "ebe a",
+      "n'ahịa",
+      "n'ụlọ ahịa",
+      "n'ụlọ ahịa anyị",
+      "ụlọ ahịa",
+      "n'ime",
+      "anyị",
+      "gị",
+      "onwe",
+      "ọhụrụ",
+      "e",
+      "o",
+      "ọ",
+      "ha",
+      "ya",
+      "m",
+      "ka",
+      "bụ",
+      "dị",
+      "ọ dị",
+      "dee",
+      "dee na",
+      "ọzọ",
+      "nke",
+      "a",
+      "biko",
+      "ọnụ",
+      "n'aka m",
+      "n'aka anyị",
+      "rie",
+      "iji",
+      "n'ihe dị na store",
+      "na store",
+      "nke afọ a",
+      "wepụ ya n'ụgwọ ya",
+      "mkpụrụ",
+      "onye"
+    ],
+    "other": [
+      "ezigara m",
+      "ezigaara m",
+      "e zigara m",
+      "e zigaara m",
+      "izu gara aga"
+    ],
+    "day": [
+      "mọnde",
+      "tuzdee",
+      "tuzde",
+      "wenezdee",
+      "wenezde",
+      "tọzdee",
+      "tọzde",
+      "fraịdee",
+      "fraịde",
+      "satọdee",
+      "satọde",
+      "sọnde",
+      "sọndee"
+    ],
+    "back": [
+      "weghachi",
+      "weghachiri",
+      "weghachitere",
+      "wetaghachi",
+      "wetaghachiri",
+      "nyeghachi",
+      "nyeghachiri"
+    ],
+    "said": [
+      "sị na",
+      "sịrị",
+      "sịrị na",
+      "kwuru",
+      "kwuru na"
+    ]
+  }
+}

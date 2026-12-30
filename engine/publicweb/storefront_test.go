@@ -21,7 +21,7 @@ func kobo(n int64) *int64 { return &n }
 
 func samplePage(template string, items int) StorefrontPage {
 	card := storefront.Card{Name: "Ada's <Kitchen>", Tagline: "Jollof & small chops", About: "Cooked fresh every day.", Area: "Yaba, Lagos",
-		Address: "12 Herbert Macaulay Way", Phone: "+2348031234567", WhatsApp: "+2348031234567", Template: template, Accent: "orange", Language: "en"}
+		Address: "12 Herbert Macaulay Way", Phone: "+2348091112222", WhatsApp: "+2348091112222", Template: template, Accent: "orange", Language: "en"}
 	card.Hours.Days[0] = []storefront.Span{{Open: "08:00", Close: "18:00"}}
 	p := StorefrontPage{Status: "published", Model: storefront.Model{Version: 3, Slug: "ada-kitchen", Card: card, MapLink: card.MapLink(), WhatsLink: card.WhatsAppLink(),
 		Logo: storefront.Image{"320": "https://ref.xb.test/storage/v1/public/taskiem-public/images/l/320.jpg", "800": "https://ref.xb.test/l/800.jpg"}, HasCatalog: true}}
@@ -65,7 +65,7 @@ func TestStorefrontPage(t *testing.T) {
 			"<title>Ada&#39;s &lt;Kitchen&gt;</title>", // escaped
 			`/_static/theme-` + tmpl + `.`, `href="/_brand/1/c2410c.css"`,
 			"₦1,500", "Dish number 2", ">Soups</h", "Unavailable",
-			`href="https://wa.me/2348031234567"`, `href="tel:&#43;2348031234567"`, "irections</a>",
+			`href="https://wa.me/2348091112222"`, `href="tel:&#43;2348091112222"`, "irections</a>",
 			`property="og:image" content="https://ref.xb.test/l/800.jpg"`,
 			`srcset="https://ref.xb.test/storage/v1/public/taskiem-public/images/h001/320.jpg 320w`,
 			`loading="lazy"`, "Opening hours", "12 Herbert Macaulay Way",

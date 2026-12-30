@@ -166,8 +166,9 @@ func (l *webLive) setVoice(id uuid.UUID, v *TaskiemVoice) {
 }
 
 // keepChatVoice keeps a voice note's recording, sent in the Taskiem chat
-// on the web or in the app, on its row of the history: checked as a voice
-// command's is, stored in the business's own private storage, until the
+// on the web or in the app, on its row of the history: measured and held
+// to the allowance (waVoice, before it is kept), stored
+// in the business's own private storage, until the
 // business's keeping time for voice recordings. Anything that goes wrong is
 // logged: the note is still read.
 func (s *Server) keepChatVoice(ctx context.Context, c *chat, data []byte, dur time.Duration) {

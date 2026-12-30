@@ -447,7 +447,7 @@ test.describe("customers' conversations", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const tag = String(Date.now()).replace(/\d/g, (d) =>
-      "abcdefghij".charAt(Number(d)),
+      "kmpqrtvwxz".charAt(Number(d)),
     );
     const signup = await page.request.post("/v1/signup", {
       headers: H,
@@ -607,7 +607,7 @@ test.describe("customers' conversations", () => {
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const tag = String(Date.now()).replace(/\d/g, (d) =>
-      "abcdefghij".charAt(Number(d)),
+      "kmpqrtvwxz".charAt(Number(d)),
     );
     const signup = await page.request.post("/v1/signup", {
       headers: H,
@@ -648,7 +648,13 @@ test.describe("customers' conversations", () => {
     // start an order, say where it goes and the fee, see why it waits,
     // and drop it.
     await pane.getByRole("button", { name: "Start an order" }).click();
-    await expect(card).toContainText("The order has no items.");
+    // Nothing to pick from: it says where to add one, with no Add items.
+    await expect(card).toContainText(
+      "You have no products yet. Add one in Products first",
+    );
+    await expect(card.getByRole("button", { name: "Add items" })).toHaveCount(
+      0,
+    );
     await card.getByLabel("Delivered").check();
     await card.getByLabel("Deliver to").fill("4 Bode Thomas, Surulere");
     await card.getByLabel("Delivery fee, ₦").fill("2000");
@@ -668,7 +674,23 @@ test.describe("customers' conversations", () => {
     const items = [
       { id: "jp", name: "Jollof rice plate", price_kobo: 450000 },
       { id: "ch", name: "Chapman", price_kobo: 150000 },
+      // A dish with choices (PR 307): its size, priced in.
+      {
+        id: "pj",
+        name: "Party jollof",
+        price_kobo: 450000,
+        options: [{ name: "Size", choices: [{ name: "Regular", price_kobo: 0 }, { name: "Large", price_kobo: 100000 }] }],
+      },
     ];
+    // A line's choices as the server keeps them: picked, else the first.
+    const chosen = (id: string | undefined, picks?: number[][]) => {
+      const it = items.find((x) => x.id === id);
+      const g = it && "options" in it ? it.options?.[0] : undefined;
+      if (!g) return {};
+      const at = picks?.[0]?.[0] ?? 0;
+      const c = g.choices[at] ?? g.choices[0];
+      return { picks: [[at]], options: [{ name: g.name, choice: c?.name ?? "", price_kobo: c?.price_kobo ?? 0 }], price_kobo: (it?.price_kobo ?? 0) + (c?.price_kobo ?? 0) };
+    };
     type Line = {
       id?: string;
       item_id?: string;
@@ -677,6 +699,8 @@ test.describe("customers' conversations", () => {
       price_kobo?: number;
       said?: string;
       ask?: unknown;
+      picks?: number[][];
+      options?: unknown[];
     };
     let order:
       | (Record<string, unknown> & { lines: Line[]; version: number })
@@ -769,7 +793,13 @@ test.describe("customers' conversations", () => {
           reference: "BO-7QX4KD",
           version: order.version + 1,
         };
-        return r.fulfill({ json: { order, told: true } });
+        // It does not reach them at first.
+        return r.fulfill({
+          json: { order, told: false, told_error: "Outside the 24 hours" },
+        });
+      }
+      if (url.endsWith("/tell")) {
+        return r.fulfill({ json: { told: true } });
       }
       const line = Number(body.line ?? 0);
       switch (body.op) {
@@ -780,9 +810,16 @@ test.describe("customers' conversations", () => {
             name: it?.name,
             quantity: 1,
             price_kobo: it?.price_kobo,
+            ...chosen(it?.id),
           });
           break;
         }
+        case "options":
+          order.lines[line] = { ...order.lines[line], ...chosen(order.lines[line]?.item_id, body.options as number[][]) };
+          break;
+        case "remove":
+          order.lines.splice(line, 1);
+          break;
         case "quantity":
           order.lines[line] = {
             ...order.lines[line],
@@ -828,10 +865,24 @@ test.describe("customers' conversations", () => {
     await expect(card.getByTestId("customer-order-not-sold")).toContainText(
       "3 crates of malt",
     );
-    await expect(card).toContainText("The order has no items.");
+    // Nothing on it: what to do, no warning, and Add items does it, folded
+    // or not.
+    await expect(card).toContainText("Add items to the order");
+    await expect(card).not.toContainText("The order has no items");
+    await expect(card.locator(".tk-pill")).toHaveText("New");
+    await expect(card.getByRole("button", { name: "Confirm" })).toBeDisabled();
+    await bothThemes(page, "an order just started");
+    await card.getByRole("button", { name: "Fold the order" }).click();
+    await expect(card.getByLabel("Add an item")).toHaveCount(0);
+    await card.getByRole("button", { name: "Add items" }).click();
+    await expect(card.getByLabel("Add an item")).toBeFocused();
+    await page.keyboard.press("Escape");
     await card.getByLabel("Add an item").selectOption({
       label: "Jollof rice plate · ₦4,500.00",
     });
+    await expect(card.getByRole("button", { name: "Add items" })).toHaveCount(
+      0,
+    );
     await expect(card.getByTestId("customer-order-line")).toContainText(
       "1 × Jollof rice plate",
     );
@@ -841,6 +892,17 @@ test.describe("customers' conversations", () => {
     await expect(card.getByTestId("customer-order-line")).toContainText(
       "2 × Jollof rice plate",
     );
+    // A dish with choices: its first size, changed on the line.
+    await card.getByLabel("Add an item").selectOption({ label: "Party jollof · ₦4,500.00" });
+    const dish = card.getByTestId("customer-order-line").filter({ hasText: "Party jollof" });
+    await expect(dish).toContainText("1 × Party jollof (Regular)");
+    await expect(dish.getByRole("button", { name: "Regular" })).toHaveAttribute("aria-pressed", "true");
+    await dish.getByRole("button", { name: "Large · +₦1,000.00" }).click();
+    await expect(dish).toContainText("1 × Party jollof (Large)");
+    await expect(dish).toContainText("₦5,500.00");
+    await bothThemes(page, "a dish's choices on a customer's order");
+    await dish.getByRole("button", { name: "Remove Party jollof" }).click();
+    await expect(dish).toHaveCount(0);
     await card.getByLabel("Delivered").check();
     await card.getByLabel("Deliver to").fill("12 Herbert Macaulay, Yaba");
     await card.getByLabel("Delivery fee, ₦").fill("1500");
@@ -890,9 +952,22 @@ test.describe("customers' conversations", () => {
     );
 
     await card.getByRole("button", { name: "Confirm" }).click();
-    await expect(card).toContainText("Waiting for payment");
+    // Confirmed: over the reply box only while it has not reached them.
     await expect(card).toContainText("Order BO-7QX4KD");
-    await bothThemes(page, "a confirmed order");
+    await expect(card).toContainText("Not sent to them: Outside the 24 hours");
+    await fits(page);
+    await bothThemes(page, "a confirmed order that did not reach them");
+    await card.getByRole("button", { name: "Send it again" }).click();
+    await expect(card).toHaveCount(0);
+    await expect(
+      pane.getByRole("button", { name: "Start an order" }),
+    ).toBeVisible();
+    // It stays away when the page is opened again.
+    await page.reload();
+    await expect(
+      pane.getByRole("button", { name: "Start an order" }),
+    ).toBeVisible();
+    await expect(card).toHaveCount(0);
 
     const off = await page.request.delete("/v1/whatsapp/number", {
       headers: H,

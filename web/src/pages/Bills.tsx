@@ -1,7 +1,9 @@
+import { atClock, duePast } from "../lib/due";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
-import { approverLine, billHero, billPath, billsDue, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
+import { approverLine, billHero, billPath, billsDue, ordersDue, payByWords, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
+import { atWords } from "../lib/orderpay";
 import { dateLabel, naira, toKobo } from "../lib/invoices";
 import { useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
@@ -10,7 +12,7 @@ import { WAY_WORDS } from "../lib/paybytransfer";
 import { sayPayNow, useBillWallet } from "./BillPayNow";
 import { pendingLine, payingNow, underWay } from "../lib/billPayNow";
 import { useBillMarks } from "./TreatLine";
-import { EmptyState, ErrorBox, Field, fmtTime, Item, Items, Modal, PageHeader, Skeleton, useAction, useLoad } from "../ui";
+import { EmptyState, ErrorBox, Field, fmtTime, Item, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { VoiceTextarea } from "../voiceType";
 
 // Bills (business links L1; docs/spec/business-links.md §6): linked
@@ -20,6 +22,18 @@ import { VoiceTextarea } from "../voiceType";
 function StatusPill({ status }: { status: Bill["status"] | "sent" }) {
   const s = billStatus(status);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
+}
+
+/** Money off a bill, or back of it, for what did not come. */
+function NotCome({ id, title, kobo, at, words }: { id: string; title: string; kobo: number; at?: string; words: string }) {
+  return (
+    <section className="card" aria-labelledby={id} data-testid={id}>
+      <h2 id={id}>{title}</h2>
+      <Items label={title}>
+        <Row icon="refund" tone="ok" title="For what did not come" side={<strong>{naira(kobo)}</strong>} sub={<span className="sub">{[words, at ? atWords(at) : ""].filter(Boolean).join(" · ")}</span>} />
+      </Items>
+    </section>
+  );
 }
 
 /** The bills from linked suppliers: those still to pay, by due date. */
@@ -44,7 +58,9 @@ export function BillsPage() {
               </span>
             </div>
             <div className="hero-amount">{naira(billsDue(list))}</div>
-            <p className="hero-sub">To linked suppliers on Taskiem</p>
+            <p className="hero-sub">
+              To linked suppliers on Taskiem{ordersDue(list) > 0 ? ` · ${naira(ordersDue(list))} more for orders to pay now` : ""}
+            </p>
           </section>
           {can("invoice.manage") && <PayingBills />}
           {list.length === 0 ? (
@@ -72,8 +88,11 @@ export function BillsPage() {
   );
 }
 
+/** Still owed past its due day, or the time of it. */
+const wasDue = (b: Bill) => b.due_kobo > 0 && b.status !== "void" && duePast(b.due_on, b.due_time);
+
 function BillRow({ b }: { b: Bill }) {
-  const due = b.due_on ? `due ${dateLabel(b.due_on)}` : "no due date";
+  const due = payByWords(b) ? payByWords(b) : b.due_on ? `${wasDue(b) ? "was due" : "due"} ${dateLabel(b.due_on)}${atClock(b.due_time)}` : "no due date";
   return (
     <Item
       to={`/bills/${encodeURIComponent(b.id)}`}
@@ -141,7 +160,7 @@ export function BillPage() {
               </div>
               <div>
                 <dt>Due</dt>
-                <dd>{dateLabel(b.due_on) || "No date set"}</dd>
+                <dd>{payByWords(b) ? `${payByWords(b).replace(/^p/, "P")}, or the order cancels itself` : b.due_on ? `${wasDue(b) ? "Was due " : ""}${dateLabel(b.due_on)}${atClock(b.due_time)}` : "No date set"}</dd>
               </div>
             </dl>
           </section>
@@ -175,6 +194,12 @@ export function BillPage() {
                 </p>
               )}
             </section>
+          )}
+          {(b.off_kobo ?? 0) > 0 && (
+            <NotCome id="bill-off" title="Taken off" kobo={b.off_kobo ?? 0} at={b.off_at} words={b.status === "paid" || b.status === "void" ? "Off what you owed" : "Off what you still owe"} />
+          )}
+          {(b.back_kobo ?? 0) > 0 && (
+            <NotCome id="bill-back" title="Money back" kobo={b.back_kobo ?? 0} at={b.back_at} words={b.back_by_hand ? `Sent back to you by ${b.supplier_name}` : "Back in your wallet"} />
           )}
           <section className="card" aria-labelledby="bill-lines">
             <h2 id="bill-lines">What it is for</h2>

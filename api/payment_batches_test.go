@@ -3,6 +3,7 @@ package api_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -220,5 +221,45 @@ func TestPaySeveral(t *testing.T) {
 	}
 	if !limited {
 		t.Fatalf("no row held for checking too many: %v", mb["held"])
+	}
+
+	// The same payment again, not said to pay again: refused, and counted as
+	// refused where the batch is read, not only left out of its count.
+	rb := owner.must(201, "POST", "/v1/payment-batches", map[string]any{"rows": []map[string]any{{"payee": "bayo", "amount_kobo": 210000, "purpose": "stock"}}})["batch"].(map[string]any)
+	rid := rb["id"].(string)
+	rs := owner.must(202, "POST", "/v1/payment-batches/"+rid+"/confirm", map[string]any{"payments": idsOf(rb, "prepared"),
+		"passkey": stepUp(t, owner, key, "money.pay.batch", "batch:"+rid)})["batch"].(map[string]any)
+	if rs["count"] != float64(0) || rs["rejected"] != float64(1) || rs["results"].([]any)[0].(map[string]any)["code"] != "pay_again" {
+		t.Fatalf("refused: %v", rs)
+	}
+	for _, x := range owner.must(200, "GET", "/v1/payment-batches", nil)["batches"].([]any) {
+		if b := x.(map[string]any); b["id"] == rid && b["rejected"] != float64(1) {
+			t.Fatalf("refused, listed: %v", b)
+		}
+	}
+
+	// The payments, a page at a time: none left out past the first 100.
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO payments SELECT (jsonb_populate_record(p, jsonb_build_object('id', gen_random_uuid(), 'batch_id', NULL, 'run_id', NULL))).*
+		FROM payments p, generate_series(1, 100) WHERE p.id = $1`, first); err != nil {
+		t.Fatal(err)
+	}
+	seen, offset := map[string]bool{}, 0
+	for {
+		page := owner.must(200, "GET", fmt.Sprintf("/v1/payments?offset=%d", offset), nil)
+		for _, x := range page["payments"].([]any) {
+			seen[x.(map[string]any)["id"].(string)] = true
+		}
+		next, ok := page["next_offset"].(float64)
+		if !ok {
+			break
+		}
+		offset = int(next)
+	}
+	var all int
+	if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM payments WHERE tenant_id = $1`, biz).Scan(&all); err != nil {
+		t.Fatal(err)
+	}
+	if offset == 0 || len(seen) != all {
+		t.Fatalf("pages gave %d of %d", len(seen), all)
 	}
 }

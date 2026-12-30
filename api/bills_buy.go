@@ -105,7 +105,8 @@ type paymentBill struct {
 // billCol is a payment's bill, as paymentCols reads it (no sealed field).
 const billCol = `(SELECT jsonb_build_object('category', b.category, 'biller_id', b.biller_id, 'biller', b.biller_name, 'customer_field', b.customer_field,
 	'product_code', b.product_code, 'product', b.product_name, 'meter_type', b.meter_type, 'network_guess', b.network_guess, 'units', b.units,
-	'has_token', b.token_sealed IS NOT NULL, 'fee_on_top', b.category IN ('electricity', 'tv'), 'requires_validation', b.requires_validation)
+	'has_token', b.token_sealed IS NOT NULL, 'fee_on_top', b.category IN ('electricity', 'tv') AND payments.fee_quote_kobo IS NOT NULL,
+	'requires_validation', b.requires_validation)
 	FROM payment_bills b WHERE b.payment_id = payments.id)`
 
 // billRail is the payments account bills are bought from: the first that
@@ -326,7 +327,10 @@ func (s *Server) billBillers(ctx context.Context, tenant uuid.UUID, rl invoicing
 		if !b.FixedPrice && b.MinKobo < billMinKobo {
 			b.MinKobo = billMinKobo
 		}
-		b.FeeOnTop = category == "electricity" || category == "tv"
+		// A fee on top only once the provider says it: iswallet charges
+		// none today (21 December 2026), so none is spoken of until it
+		// gives one.
+		b.FeeOnTop = (category == "electricity" || category == "tv") && b.FeeKobo != nil
 		if b.ShortName == "" {
 			b.ShortName = shortBiller(b.Name)
 		}
@@ -569,6 +573,9 @@ func (s *Server) validateBillCustomer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, c)
 }
 
+// wholePhone is a Nigerian mobile number as billNumber writes it.
+var wholePhone = regexp.MustCompile(`^0[789][01]\d{8}$`)
+
 var billDigits = regexp.MustCompile(`\d`)
 
 // billNumber is a phone, meter or smartcard number as typed, digits only
@@ -607,6 +614,8 @@ type billIn struct {
 	// Set by the chat, which found the number itself.
 	title string
 	smart *paymentSmart
+	// asked: it answers a question already asked (pay_ask.go).
+	asked bool
 }
 
 // billPayee is whose number a purchase is for.
@@ -879,6 +888,10 @@ func (s *Server) prepareBill(ctx context.Context, tenant, person uuid.UUID, in b
 	who, err := s.billPayeeOf(ctx, tenant, person, in)
 	if err != nil {
 		return payment{}, err
+	}
+	if (in.Category == "airtime" || in.Category == "data") && !wholePhone.MatchString(who.number) {
+		// Never bought for a number no phone has.
+		return payment{}, refusePay(http.StatusBadRequest, "phone_number", "That is not a phone number: one has 11 digits, like 0803 123 4567.")
 	}
 	billers, err := s.billBillers(ctx, tenant, *rl, in.Category)
 	if err != nil {

@@ -32,8 +32,13 @@ func TestAirtimeInWords(t *testing.T) {
 	if strings.Contains(got, "MTN") {
 		t.Fatalf("Glo took MTN: %q", got)
 	}
-	// Data, nothing said of the network: his main phone.
-	if got = taskiemSays(t, owner, "buy 1GB data for @adeyemi"); !strings.Contains(got, "1GB data to @adeyemi: MTN") {
+	// Data, nothing said of the network, two phones: asked which, never
+	// the main one taken in silence; the network said takes its phone.
+	if got = taskiemSays(t, owner, "buy 1GB data for @adeyemi"); !strings.Contains(got, "Which phone for @adeyemi?") || strings.Contains(got, "(main)") {
+		t.Fatalf("data, asked: %q", got)
+	}
+	taskiemSays(t, owner, "cancel")
+	if got = taskiemSays(t, owner, "buy 1GB MTN data for @adeyemi"); !strings.Contains(got, "1GB data to @adeyemi: MTN") {
 		t.Fatalf("data: %q", got)
 	}
 	// A number typed: its network from its prefix.

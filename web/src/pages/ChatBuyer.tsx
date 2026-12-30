@@ -1,3 +1,4 @@
+import { atClock, duePast } from "../lib/due";
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, post, postOnce, put } from "../api";
@@ -9,6 +10,7 @@ import {
   billState,
   billStatus,
   canPay,
+  payByWords,
   sentLine,
   type Bill,
   type BillPaySettings,
@@ -27,7 +29,6 @@ import {
   type OrderItem,
 } from "../lib/buyer";
 import { label } from "../lib/variants";
-import { ORDER_STEPS } from "../lib/cardframe";
 import { categoryChips, categoryTag } from "../lib/tools";
 import { breakWords, dealKobo, offWords } from "../lib/deals";
 import { answersDelivery } from "../lib/purchases";
@@ -37,9 +38,10 @@ import { ownLinked } from "../lib/pricelists";
 import type { Purchase } from "../lib/purchases";
 import type { StockView } from "../lib/stock";
 import type { Supplier } from "../lib/purchases";
+import { NOT_TAKING } from "../lib/meet";
 import { formatPrice } from "../lib/storefront";
 import { nairaKobo } from "../lib/toolforms";
-import { ErrorBox, useAction, useLoad } from "../ui";
+import { ErrorBox, fmtTime, Items, Row, useAction, useLoad } from "../ui";
 import { initialsOf } from "./ChatAvatar";
 import { useConfirm } from "./ConfirmSheet";
 import { useBillPay } from "./PayByTransfer";
@@ -70,6 +72,8 @@ import {
   type CheckoutChoice,
   type SellerCheckout,
 } from "../lib/sellercheckout";
+import { askCancelPaid, billGone, paidHowWords, payByLine, refundLine, refundOf, orderToBePaid, payBody, type PayHow } from "../lib/orderpay";
+import { ConfirmPays, OrderPaySheet, PayHowPick, confirmedOrder, confirmedWords, paysOnConfirm, type OrderToPay } from "./OrderPay";
 import { CheckoutWays, OrderSum } from "./CheckoutWays";
 
 // The buyer's tools in a conversation with a supplier (docs/spec/chat-tools.md
@@ -149,7 +153,8 @@ export function OrderSheet({
   business,
   start,
   from,
-  browse = false,
+  browse: looks = false,
+  opensChat = false,
   onClose,
   onPlaced,
   onQty,
@@ -161,6 +166,8 @@ export function OrderSheet({
   /** Someone who may not order looks around their shop: no bag, no
    * steppers (docs/spec/business-chat-tools.md §3). */
   browse?: boolean;
+  /** There is no chat with them yet: the order opens it. */
+  opensChat?: boolean;
   onClose: () => void;
   onPlaced?: (words: string) => void;
   /** The bag changed (opened from the shop, whose bag it is too). */
@@ -169,11 +176,19 @@ export function OrderSheet({
   const { can } = useAuth();
   const prices = useLoad(
     () =>
-      get<{ suppliers: SupplierPrices[] }>(
-        `/v1/supplier-prices?link=${encodeURIComponent(link)}`,
-      ),
+      get<{
+        suppliers: SupplierPrices[];
+        connected?: boolean;
+        closed?: boolean;
+      }>(`/v1/supplier-prices?link=${encodeURIComponent(link)}`),
     [link],
   );
+  // Not connected with them: the shop's prices, paid once accepted, with no
+  // offer and no quote (business-links.md §16.12); a shop that takes no
+  // orders of ours now is only looked at.
+  const connected = prices.data?.connected !== false;
+  const closed = prices.data?.closed === true;
+  const browse = looks || closed;
   const links = useLoad(
     () =>
       get<{ item_links: ItemLink[] }>(
@@ -247,7 +262,8 @@ export function OrderSheet({
   );
   const [note, setNote] = useState("");
   // Make an offer (phase 7): our own price for the whole order.
-  const [offering, setOffering] = useState(!!start?.offer);
+  const [wantsOffer, setOffering] = useState(!!start?.offer);
+  const offering = wantsOffer && connected;
   const [offerText, setOfferText] = useState("");
   const [mine, setMine] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -269,6 +285,9 @@ export function OrderSheet({
   const [chosen, setChosen] = useState<CheckoutChoice>();
   const way = chosen ?? firstChoice(checkout.data);
   const asksWay = offersWay(checkout.data);
+  // How it is paid: right after they accept, or later where they give it.
+  const [payHow, setPayHow] = useState<PayHow>("now");
+  const pay = checkout.data?.pay?.now ? { pay: checkout.data.pay.later ? payHow : ("now" as PayHow) } : {};
   const fee = deliveryFee(checkout.data, way);
   const wayMissing = checkoutMissing(checkout.data, way);
   // A product's sizes under its minimum, together.
@@ -326,6 +345,16 @@ export function OrderSheet({
       memory: memoryOf(l.item.item_id),
     })),
   );
+  // Only what is added to stock needs stock kept first: a line said so, or
+  // a product in sizes, whose sizes are counted.
+  const needsStock =
+    stockOff &&
+    bag.lines.some(
+      (l) =>
+        sizedLine(l.item) ||
+        (treat.choices[l.item.item_id] ?? memoryOf(l.item.item_id))
+          ?.treatment === "stock",
+    );
   // Which product's sizes are open to choose (the one Order was tapped on).
   const [grid, setGrid] = useState<string | undefined>(start?.itemId);
   // Their categories as chips; the list under their headings.
@@ -410,7 +439,7 @@ export function OrderSheet({
       // The same bag, note and offer is the same order: drafted once.
       const deal = offering ? { offer: true, total_kobo: offerKobo } : {};
       const how = checkoutBody(checkout.data, way);
-      const what = JSON.stringify([lines, note.trim(), deal, how]);
+      const what = JSON.stringify([lines, note.trim(), deal, how, pay]);
       let order = m.orders[what];
       if (!order) {
         let out: { purchase: Purchase };
@@ -418,7 +447,7 @@ export function OrderSheet({
           out = await postOnce<{ purchase: Purchase }>(
             `/v1/supplier-prices/${encodeURIComponent(link)}/order`,
             keyOf(`order-${what}`),
-            { lines, note: note.trim(), ...deal, ...how },
+            { lines, note: note.trim(), ...deal, ...how, ...pay },
           );
         } catch (e) {
           // Many to keep track of: asked first (TrackAskBox).
@@ -446,7 +475,8 @@ export function OrderSheet({
         await post(`/v1/stock/purchases/${encodeURIComponent(order.id)}/send`);
       } catch (e) {
         // Above the business's limit: drafted, for someone else to approve.
-        if (e instanceof ApiError && e.status === 409) {
+        // Any other refusal (they take no orders now) is said as it is.
+        if (e instanceof ApiError && e.status === 409 && e.body.code === "second_approval") {
           finish(
             `${order.reference} is drafted: it is above your limit, so someone else sends it`,
           );
@@ -492,8 +522,8 @@ export function OrderSheet({
     checkout.data !== undefined;
   const stops = !loaded
     ? undefined
-    : stockOff
-      ? "Start keeping your stock on Taskiem to place the order."
+    : needsStock
+      ? "Start keeping your stock on Taskiem to add to it."
       : wayMissing || undefined;
   return (
     <Sheet
@@ -527,7 +557,11 @@ export function OrderSheet({
       }
       sub={
         step === "pick"
-          ? storefront
+          ? !connected
+            ? closed
+              ? NOT_TAKING
+              : `Shop prices · ${updated}`
+            : storefront
             ? `Their storefront prices · ${updated}`
             : `Your prices · ${updated}`
           : undefined
@@ -574,7 +608,7 @@ export function OrderSheet({
             <div
               className={`tk-foot-two${asksWay && !offering ? " stack" : ""}`}
             >
-              {can("chat.trade") && (
+              {can("chat.trade") && connected && (
                 <button
                   type="button"
                   className="tk-btn ghost"
@@ -590,7 +624,7 @@ export function OrderSheet({
                 disabled={
                   busy ||
                   !loaded ||
-                  stockOff ||
+                  needsStock ||
                   !!offerProblem ||
                   !answered ||
                   !!wayMissing
@@ -611,7 +645,7 @@ export function OrderSheet({
       }
     >
       {done && <SavedTick words={done} />}
-      {stockOff && list && (
+      {needsStock && step === "review" && list && (
         <section
           className="tk-order-stock"
           aria-labelledby="order-stock-off"
@@ -619,9 +653,8 @@ export function OrderSheet({
         >
           <h3 id="order-stock-off">First, keep your stock on Taskiem</h3>
           <p>
-            What you order from {business} is added to your stock when it
-            comes, and they become one of your suppliers. Taskiem keeps your
-            stock in your products table.
+            What you add to stock from {business} is counted in when it
+            comes. Taskiem keeps your stock in your products table.
           </p>
           <button
             type="button"
@@ -955,36 +988,38 @@ export function OrderSheet({
               ))}
             </>
           )}
-          <div className="tk-offer" data-testid="make-offer">
-            <button
-              type="button"
-              className="tk-chip-btn"
-              aria-pressed={offering}
-              onClick={() => setOffering(!offering)}
-            >
-              {offering ? "Pay their price instead" : "Make an offer"}
-            </button>
-            {offering && (
-              <KitField
-                label="Your price for the whole order"
-                hint={`Their price is ${formatPrice(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.`}
-                error={offerText.trim() ? offerProblem : undefined}
+          {connected && (
+            <div className="tk-offer" data-testid="make-offer">
+              <button
+                type="button"
+                className="tk-chip-btn"
+                aria-pressed={offering}
+                onClick={() => setOffering(!offering)}
               >
-                <input
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={offerText}
-                  onChange={(e) => setOfferText(e.target.value)}
-                  placeholder="740,000"
-                />
-              </KitField>
-            )}
-            {offering && offerKobo > 0 && !offerProblem && (
-              <p className="tk-form-now" aria-live="polite">
-                {offWords(offerKobo, bag.total)} their price
-              </p>
-            )}
-          </div>
+                {offering ? "Pay their price instead" : "Make an offer"}
+              </button>
+              {offering && (
+                <KitField
+                  label="Your price for the whole order"
+                  hint={`Their price is ${formatPrice(bag.total)}. They can accept, counter or decline; it lapses in 48 hours.`}
+                  error={offerText.trim() ? offerProblem : undefined}
+                >
+                  <input
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={offerText}
+                    onChange={(e) => setOfferText(e.target.value)}
+                    placeholder="740,000"
+                  />
+                </KitField>
+              )}
+              {offering && offerKobo > 0 && !offerProblem && (
+                <p className="tk-form-now" aria-live="polite">
+                  {offWords(offerKobo, bag.total)} their price
+                </p>
+              )}
+            </div>
+          )}
           <KitField label="A note for them (optional)">
             <input
               value={note}
@@ -992,11 +1027,28 @@ export function OrderSheet({
               placeholder="Deliver before Friday"
             />
           </KitField>
-          <p className="tk-form-now">
-            {asksWay
-              ? "Payment as you agree in the chat. The invoice arrives here."
-              : "Delivery and payment as you agree in the chat. The invoice arrives here."}
-          </p>
+          {checkout.data?.pay?.now ? (
+            <PayHowPick
+              later={checkout.data.pay.later}
+              how={payHow}
+              onHow={setPayHow}
+              total={offering && offerKobo > 0 ? offerKobo + fee : bag.total + fee}
+              seller={business}
+              delivery={!asksWay}
+            />
+          ) : (
+            <p className="tk-form-now">
+              {asksWay
+                ? "Payment as you agree in the chat. The invoice arrives here."
+                : "Delivery and payment as you agree in the chat. The invoice arrives here."}
+            </p>
+          )}
+          {!connected && opensChat && (
+            <p className="tk-form-now" data-testid="order-shares">
+              {business} sees your business’s name and this order. A chat with
+              them opens.
+            </p>
+          )}
           <ErrorBox error={error} />
         </div>
       )}
@@ -1028,6 +1080,12 @@ export function PurchaseView({
   useSheetStep(mode !== "", () => setMode(""));
   const st = purchaseState(purchase);
   const steps = buyerSteps(purchase);
+  // Accepted, and to be paid now: Pay is what is left to do.
+  const unpaid = orderToBePaid(purchase);
+  const [paying, setPaying] = useState(false);
+  // Paid, or on its way: the order closes with the pay sheet.
+  const landed = useRef(false);
+  const paid = !!purchase.pay?.paid_at;
   // Delivered and not yet said what came (a received order is done).
   const delivery = answersDelivery(purchase) && purchase.status !== "received";
   // Confirming their quote asks how each line is treated (what a
@@ -1035,16 +1093,22 @@ export function PurchaseView({
   const treat = useSheetTreat(mode === "confirm");
   const labels = useLabels();
   const answered = treat.ready(orderLineKeys(purchase));
+  // How it is paid: as it is when nobody says, until chosen.
+  const [picked, setPicked] = useState<PayHow>();
+  const how = picked ?? purchase.pay_ways?.default ?? "now";
+  // Confirmed, and to be paid now: the ways to come up over it.
+  const [confirmed, setConfirmed] = useState<OrderToPay>();
   const confirmQuote = async (cs?: Choices) => {
     setBusy(true);
     setError(undefined);
     try {
       const lines = await orderBodies(purchase, treat, cs);
-      await post(
+      const { purchase: now } = await post<{ purchase: Purchase }>(
         `/v1/stock/purchases/${encodeURIComponent(purchase.id)}/confirm-proposed`,
-        { lines },
+        { lines, ...payBody(purchase.pay_ways, how) },
       );
-      onSaved(`Confirmed ${purchase.reference}`);
+      if (orderToBePaid(now) && can("invoice.manage")) setConfirmed(confirmedOrder(now));
+      else onSaved(orderToBePaid(now) ? confirmedWords(now, false) : `Confirmed ${purchase.reference}`);
     } catch (e) {
       if (!treat.refused(e, orderLineKeys(purchase).map((x) => x.key)))
         setError(e);
@@ -1098,14 +1162,14 @@ export function PurchaseView({
             <span
               className="tk-progress-bar"
               role="img"
-              aria-label={`${ORDER_STEPS[st.step]}: step ${st.step + 1} of ${ORDER_STEPS.length}`}
+              aria-label={`${st.steps[st.step]}: step ${st.step + 1} of ${st.steps.length}`}
             >
-              {ORDER_STEPS.map((w, i) => (
+              {st.steps.map((w, i) => (
                 <span key={w} className={i <= (st.step ?? -1) ? "done" : ""} />
               ))}
             </span>
             <span className="tk-progress-words" aria-hidden="true">
-              {ORDER_STEPS.map((w, i) => (
+              {st.steps.map((w, i) => (
                 <span key={w} className={i === st.step ? "now" : ""}>
                   {w}
                 </span>
@@ -1143,6 +1207,10 @@ export function PurchaseView({
             </li>
           </ul>
         )}
+        {mode === "" && <OrderPayRows p={purchase} />}
+        {mode === "" && unpaid && (
+          <p className="tk-form-now">{payByLine(purchase.pay?.by)}</p>
+        )}
         {mode === "confirm" &&
           (!treat.data.ready ? (
             <KitLoading rows={2} label="Loading your labels and stock…" />
@@ -1158,6 +1226,7 @@ export function PurchaseView({
                 rememberable={false}
                 onAsked={confirmQuote}
               />
+              <ConfirmPays ways={purchase.pay_ways} how={how} onHow={setPicked} total={purchase.total_kobo} seller={purchase.supplier} pays={can("invoice.manage")} />
             </div>
           ))}
         {mode === "short" && (
@@ -1206,7 +1275,7 @@ export function PurchaseView({
               disabled={busy || !answered}
               onClick={() => void confirmQuote()}
             >
-              Confirm the order
+              {paysOnConfirm(purchase.pay_ways, how, can("invoice.manage")) ? `Confirm and pay ${formatPrice(purchase.total_kobo)}` : "Confirm the order"}
             </button>
           </>
         ) : mode === "short" ? (
@@ -1284,18 +1353,42 @@ export function PurchaseView({
                 className="tk-btn ghost"
                 disabled={busy}
                 onClick={async () =>
-                  (await confirm({
-                    title: `Cancel ${purchase.reference}?`,
-                    body: `${purchase.supplier} is told.`,
-                    ok: "Cancel the order",
-                    danger: true,
-                  })) && void act("cancel", `Cancelled ${purchase.reference}`)
+                  (await confirm(
+                    paid
+                      ? askCancelPaid(
+                          purchase.reference,
+                          purchase.supplier,
+                          purchase.total_kobo,
+                        )
+                      : {
+                          title: `Cancel ${purchase.reference}?`,
+                          body: `${purchase.supplier} is told.`,
+                          ok: "Cancel the order",
+                          danger: true,
+                        },
+                  )) &&
+                  void act(
+                    "cancel",
+                    paid
+                      ? `Asked ${purchase.supplier} to cancel ${purchase.reference}`
+                      : `Cancelled ${purchase.reference}`,
+                  )
                 }
               >
                 {steps.confirmProposed ? "Decline" : "Cancel"}
               </button>
             )}
-            {onReorder && !delivery && (
+            {unpaid && can("invoice.manage") && (
+              <button
+                type="button"
+                className="tk-cta"
+                disabled={busy}
+                onClick={() => setPaying(true)}
+              >
+                Pay {formatPrice(purchase.total_kobo)}
+              </button>
+            )}
+            {onReorder && !delivery && !unpaid && (
               <button
                 type="button"
                 className={
@@ -1312,7 +1405,77 @@ export function PurchaseView({
         )}
       </div>
       {node}
+      {confirmed && <OrderPaySheet order={confirmed} onClose={() => onSaved(null)} />}
+      {paying && (
+        <OrderPaySheet
+          order={{
+            id: purchase.id,
+            reference: purchase.reference,
+            seller: purchase.supplier,
+            amount_kobo: purchase.total_kobo,
+            by: purchase.pay?.by,
+            bill: purchase.pay?.bill,
+          }}
+          onClose={() => {
+            setPaying(false);
+            if (landed.current) onSaved(null);
+          }}
+          onPaid={() => (landed.current = true)}
+        />
+      )}
     </>
+  );
+}
+
+/** An order paid now: how it was paid, the money going back, and its bill,
+ * kept in Bills. */
+export function OrderPayRows({ p }: { p: Purchase }) {
+  const pay = p.pay;
+  const back = refundOf(p);
+  if (!pay?.paid_at && !back && !pay?.bill) return null;
+  const how = pay ? paidHowWords(pay) : "";
+  return (
+    <Items label="Payment">
+      {pay?.paid_at && (
+        <Row
+          icon="check"
+          tone="ok"
+          title={how ? `Paid ${how}` : "Paid"}
+          sub={<span className="sub">{fmtTime(pay.paid_at)}</span>}
+        />
+      )}
+      {back && (
+        <Row
+          icon="undo"
+          tone={back.status === "sent" ? "ok" : undefined}
+          title={back.status === "sent" ? "Refunded" : "Refund"}
+          sub={
+            <span className="sub" data-testid="order-refund">
+              {refundLine(back, false, p.supplier)}
+            </span>
+          }
+        />
+      )}
+      {pay?.bill && (
+        <Row
+          icon="invoices"
+          title={
+            <Link to={`/bills/${encodeURIComponent(pay.bill)}`}>
+              Bill {pay.bill_number}
+            </Link>
+          }
+          sub={
+            <span className="sub">
+              {billGone(p)
+                ? "Cancelled · kept in Bills"
+                : pay.paid_at
+                  ? "Paid · kept in Bills"
+                  : "To pay · kept in Bills"}
+            </span>
+          }
+        />
+      )}
+    </Items>
   );
 }
 
@@ -1351,7 +1514,8 @@ export function BillView({
         weekday: "long",
         day: "numeric",
         month: "short",
-      })
+        timeZone: "UTC",
+      }) + atClock(bill.due_time)
     : "";
   const run = async (path: string, body: unknown, words: string) => {
     setBusy(true);
@@ -1400,7 +1564,7 @@ export function BillView({
         <div className="tk-bill-hero" data-testid="bill-hero">
           <span className="tk-kicker">
             {hero.label}
-            {due && bill.due_kobo > 0 ? ` · due ${due}` : ""}
+            {payByWords(bill) ? ` · ${payByWords(bill)}` : due && bill.due_kobo > 0 ? ` · ${duePast(bill.due_on, bill.due_time) ? "was due" : "due"} ${due}` : ""}
           </span>
           <b>{formatPrice(hero.kobo)}</b>
           <span className="tk-row-sub">{hero.sub}</span>

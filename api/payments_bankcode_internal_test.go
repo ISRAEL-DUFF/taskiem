@@ -10,6 +10,9 @@ func TestListedCode(t *testing.T) {
 	iswallet := []bankItem{{Code: "035", Name: "Wema Bank"}, {Code: "999992", Name: "OPay"}, {Code: "999991", Name: "PalmPay"}, {Code: "50515", Name: "Moniepoint MFB"}}
 	paystack := []bankItem{{Code: "058", Name: "Guaranty Trust Bank"}, {Code: "999992", Name: "OPay Digital Services Limited (OPay)"}}
 	twice := []bankItem{{Code: "100004", Name: "Paycom"}, {Code: "999992", Name: "OPay"}}
+	// Twice under the bank's own codes, neither the providers' 999992: its
+	// first code, never refused.
+	nip := []bankItem{{Code: "305", Name: "Paycom"}, {Code: "100004", Name: "OPay"}}
 	for _, c := range []struct {
 		name  string
 		items []bankItem
@@ -23,6 +26,7 @@ func TestListedCode(t *testing.T) {
 		{"iswallet's Moniepoint", iswallet, "Moniepoint Microfinance Bank", "50515", true},
 		{"Paystack's OPay", paystack, "OPay Digital Services Limited", "999992", true},
 		{"listed twice: the providers' code", twice, "OPay Digital Services Limited", "999992", true},
+		{"listed twice by its own codes", nip, "OPay Digital Services Limited", "100004", true},
 		{"not in the list", paystack, "PalmPay Limited", "", false},
 		{"not a bank", iswallet, "Mama Bisi", "", false},
 	} {

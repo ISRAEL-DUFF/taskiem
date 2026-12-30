@@ -1,0 +1,22 @@
+{
+  "name": "a customer withdrew cash at the terminal",
+  "trigger": "transaction",
+  "body": {
+    "eventId": "9f8e7d6d-5b4a-4392-8170-ffeeddccbbaa",
+    "eventType": "V1_POS_WITHDRAWAL_TRANSACTION",
+    "data": {
+      "terminalSerial": "P260TEST01", "amount": 500050,
+      "transactionReference": "MPOS-0009", "merchantReference": null,
+      "transactionTime": "2026-08-05T08:00:00.120+01:00", "transactionType": "WITHDRAWAL", "transactionStatus": "COMPLETED",
+      "responseCode": "00", "responseMessage": "APPROVED", "metaData": "{}", "narration": ""
+    }
+  },
+  "event": "pos.withdrawal",
+  "expect": {
+    "reference": "MPOS-0009",
+    "amount_kobo": 500050,
+    "status": "approved",
+    "occurred_at": "2026-08-05T08:00:00.120+01:00",
+    "method": "card"
+  }
+}

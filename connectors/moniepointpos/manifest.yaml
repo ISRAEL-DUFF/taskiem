@@ -126,11 +126,12 @@ triggers:
       =has(body.data.merchantReference) && body.data.merchantReference != null
       ? string(body.data.merchantReference) : ""
 # What a transaction is in Taskiem's words (rule 16,
-# schemas/capabilities-v1.json): a pos.sale, which Taskiem's money log
-# records, declined ones included. Card purchases, withdrawals and
-# transfers to the terminal bring money into the business's account; bill
-# payments, airtime, pay codes and collections are services sold from it,
-# so they are not sales and stay the trigger's own. amount is kobo already;
+# schemas/capabilities-v1.json): a pos.sale or a pos.withdrawal, which
+# Taskiem's money log records, declined ones included. Card purchases and
+# transfers to the terminal are sales; a withdrawal is not: the shop hands
+# out in cash what the terminal took. Bill payments, airtime, pay codes and
+# collections are services sold from the account, so they are neither and
+# stay the trigger's own. amount is kobo already;
 # transactionTime is Lagos time ("2026/08/04 09:49:25"); the payer's name
 # is in metaData, JSON as text. The sale's reference is Moniepoint's
 # transactionReference, not the merchantReference the trigger correlates
@@ -138,8 +139,8 @@ triggers:
 events:
   pos.sale:
     trigger: transaction
-    when: "=body.eventType in ['V1_POS_PURCHASE_TRANSACTION', 'V1_POS_TRANSFER_TRANSACTION', 'V1_POS_CARD_TRANSFER_TRANSACTION', 'V1_POS_WITHDRAWAL_TRANSACTION', 'V1_TRANSFER_TRANSACTION']"
-    fields:
+    when: "=body.eventType in ['V1_POS_PURCHASE_TRANSACTION', 'V1_POS_TRANSFER_TRANSACTION', 'V1_POS_CARD_TRANSFER_TRANSACTION', 'V1_TRANSFER_TRANSACTION']"
+    fields: &terminal
       reference: >-
         =[body.data.?transactionReference.orValue(null)].map(r, r != null && string(r) != '' ? string(r) : string(body.eventId))[0]
       amount_kobo: =int(body.data.amount)
@@ -157,3 +158,7 @@ events:
       payer_name: >-
         =[body.data.?metaData.orValue(null)].map(m, m != null && type(m) == string && string(m).startsWith('{') ? parseJSON(string(m)) : dyn({}))
         .map(j, type(j) == map && has(j.customerName) && type(j.customerName) == string && j.customerName != '' ? dyn(j.customerName) : dyn(null))[0]
+  pos.withdrawal:
+    trigger: transaction
+    when: "=body.eventType == 'V1_POS_WITHDRAWAL_TRANSACTION'"
+    fields: *terminal

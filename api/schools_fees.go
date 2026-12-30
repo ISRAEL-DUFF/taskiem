@@ -2,7 +2,9 @@ package api
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -431,7 +433,8 @@ func (s *Server) endSchoolDiscount(w http.ResponseWriter, r *http.Request) {
 // business: a recorded change to a sent invoice with a reason. Where the
 // Schools area is on, a discount or a removal at or above the school's
 // discount threshold answers 202 needs_approval with the request recorded
-// for a second person.
+// for a second person. An Idempotency-Key makes it safe to send again: the
+// same key amends the invoice, or asks for the second person, once.
 func (s *Server) amendInvoice(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
@@ -442,9 +445,31 @@ func (s *Server) amendInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := principalFrom(r.Context())
+	in.Key = strings.TrimSpace(r.Header.Get("Idempotency-Key"))
+	if len(in.Key) > 255 {
+		s.fail(w, r, fmt.Errorf("%w: Idempotency-Key is at most 255 characters", errBadRequest))
+		return
+	}
+	if in.Key != "" {
+		release, err := s.holdKey(r.Context(), "invoice-amend:"+p.TenantID.String()+":"+chi.URLParam(r, "id")+":"+in.Key)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		defer release()
+	}
 	var out invoicing.Amended
 	var needs *schools.ApprovalNeeded
 	err := s.tx(r, func(tx pgx.Tx) error {
+		if in.Key != "" {
+			// Made with this key already: that amendment is the answer,
+			// before a school's threshold is looked at a second time.
+			var had bool
+			var err error
+			if out, had, err = s.Invoices.AmendedWith(r.Context(), tx, p.TenantID, chi.URLParam(r, "id"), in.Key); err != nil || had {
+				return invoiceErr(err)
+			}
+		}
 		if s.schoolsOn(r.Context(), tx, p.TenantID) {
 			// A discount or a line taken out at or above the school's
 			// discount threshold (with what the invoice was reduced by

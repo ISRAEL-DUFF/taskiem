@@ -94,8 +94,8 @@ void main() {
     await seeInThread(t, find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true));
     expect(find.textContaining(keepCodesWhole('Sent invoice INV-0003'), findRichText: true), findsOneWidget);
     expect(find.text('Taskiem'), findsWidgets);
-    await seeInThread(t, find.text('SALES, THE LAST 7 DAYS'));
-    expect(find.text('SALES, THE LAST 7 DAYS'), findsOneWidget);
+    await seeInThread(t, find.text('Sales, the last 7 days'));
+    expect(find.text('Sales, the last 7 days'), findsOneWidget);
     expect(find.text('₦2,871,000'), findsOneWidget);
     expect(find.text('Up 17% on the week before'), findsOneWidget);
     await seeInThread(t, find.bySemanticsLabel('Read'));
@@ -254,6 +254,77 @@ void main() {
     expect(find.byType(BriefingCard), findsOneWidget);
     expect(find.text('Got it'), findsNothing, reason: 'put away');
   });
+
+  // The thread drops the cards once they are far out of sight and builds
+  // them afresh: what Got it put away stays so, from whichever place the
+  // chat opened or what came since.
+  for (final (how, fails) in [('a message since', false), ('opened at the unread', false), ('Got it that failed', true)]) {
+    testWidgets('the briefing after scrolling far away and back: $how', (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final f = Fixture('chat-taskiem');
+      final gate = Completer<void>();
+      final chats = ChatsData(
+        f.auth(also: (req) async {
+          if (req.url.path == '/v1/taskiem-chat') {
+            return http.Response(
+              jsonEncode({
+                'messages': req.method == 'POST'
+                    ? [_msg('mine', 'status', inbound: true, at: '2026-11-11T13:30:00Z'), _msg('ans', 'All good.', at: '2026-11-11T13:30:01Z')]
+                    : [for (var i = 0; i < 60; i++) _msg('m$i', 'Message number $i', at: DateTime.utc(2026, 11, 11, 8, i).toIso8601String())],
+              }),
+              200,
+            );
+          }
+          if (req.method == 'POST' && fails) {
+            await gate.future;
+            return http.Response('{"error":"no"}', 500);
+          }
+          return req.method == 'POST' ? http.Response('{}', 200) : null;
+        }),
+        now: () => f.at,
+      )..load();
+      if (how == 'opened at the unread') chats.taskiemSeen = DateTime.utc(2026, 11, 11, 8, 40);
+      await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TaskiemScreen(data: TaskiemData(chats, follow: false))));
+      await settle(t);
+      if (how != 'opened at the unread') {
+        await t.enterText(find.byType(EditableText), 'status');
+        await t.pump();
+        await t.tap(find.bySemanticsLabel('Send'));
+        await settle(t);
+      }
+      final view = find.byType(ThreadView<TaskiemLine>);
+      final gotIt = find.bySemanticsLabel('Got it: put the briefing away for today');
+      Future<void> drag(double dy, int n) async {
+        for (var i = 0; i < n; i++) {
+          await t.drag(view, Offset(0, dy));
+          await settle(t);
+        }
+      }
+
+      for (var i = 0; i < 12 && gotIt.evaluate().isEmpty; i++) {
+        await drag(-350, 1);
+      }
+      await t.ensureVisible(gotIt);
+      await t.pump();
+      await t.tap(gotIt);
+      await settle(t);
+      expect(gotIt, findsNothing);
+      for (var i = 0; i < 12 && find.byType(BriefingCard, skipOffstage: false).evaluate().isNotEmpty; i++) {
+        await drag(350, 1);
+      }
+      expect(find.byType(BriefingCard, skipOffstage: false), findsNothing, reason: 'dropped, far out of sight');
+      if (fails) {
+        gate.complete();
+        await settle(t);
+      }
+      await drag(-350, 12);
+      expect(find.byType(BriefingCard), findsOneWidget, reason: 'built afresh');
+      expect(gotIt, fails ? findsOneWidget : findsNothing);
+      expect(find.textContaining('Try Got it again'), fails ? findsOneWidget : findsNothing);
+    });
+  }
 
   testWidgets('an answer comes in view with the cards still below it', (t) async {
     await open(t, answer: [_msg('a1', 'All *good* today.', at: '2026-11-11T13:22:01Z')]);
@@ -417,6 +488,60 @@ void main() {
     await t.tap(open);
     await t.pump();
     expect(opened, ['c1']);
+  });
+
+  testWidgets('Agree on an offer staff left to the owner accepts the order: asked first', (t) async {
+    final posts = <String>[];
+    await screen(
+      t,
+      also: (req, f) async {
+        final p = req.url.path;
+        if (req.method == 'POST' && p.startsWith('/v1/trade-orders/')) {
+          posts.add(p);
+          return json(<String, Object>{});
+        }
+        if (p == '/v1/trade-orders/o9') {
+          return json({
+            'order': {
+              'id': 'o9',
+              'buyer_name': 'Rivers Foods',
+              'total_kobo': 74000000,
+              'lines': [
+                {'item': 'Indomie', 'unit': 'carton', 'quantity': 46, 'price_kobo': 1608695},
+              ],
+            },
+          });
+        }
+        return p == '/v1/chat-alerts'
+            ? json({
+                'alerts': [
+                  {'key': 'deal:o9', 'kind': 'deal', 'at': '2026-11-11T13:00:00Z', 'title': 'Tunde would agree ₦740,000 with Rivers Foods', 'line': 'O-9 · under your lowest price', 'id': 'o9', 'reference': 'O-9', 'who': 'Tunde', 'amount_kobo': 74000000},
+                ],
+              })
+            : null;
+      },
+    );
+    final agree = find.bySemanticsLabel('Agree ₦740,000: Tunde would agree ₦740,000 with Rivers Foods');
+    await t.ensureVisible(agree);
+    await t.pumpAndSettle();
+    Future<void> press() async {
+      await t.tap(agree);
+      await settle(t);
+      await t.pumpAndSettle();
+    }
+
+    await press();
+    expect(find.text('Accept this order?'), findsOneWidget);
+    expect(find.textContaining('Rivers Foods · Under your lowest price', findRichText: true), findsOneWidget);
+    expect(find.text('46 cartons'), findsOneWidget);
+    await t.tap(find.text('Not now'));
+    await t.pumpAndSettle();
+    expect(posts, isEmpty);
+    await press();
+    await t.tap(find.text('Accept order'));
+    await t.pumpAndSettle();
+    await settle(t);
+    expect(posts, ['/v1/trade-orders/o9/accept']);
   });
 
   testWidgets('G9: a Taskiem message held: Copy puts its words on the clipboard', (t) async {
@@ -669,7 +794,8 @@ void main() {
     final decided = await openApproval(t, 'Approve');
     expect(find.text('Approve it?'), findsOneWidget);
     expect(find.text('Bank code'), findsOneWidget);
-    expect(find.text('First payment to this account'), findsWidgets, reason: 'its pill and its warning');
+    await looks(t, 'approve-sheet');
+    expect(find.text('First payment to this account'), findsWidgets, reason: 'its warning');
     await t.enterText(find.byType(EditableText).last, 'Checked with Bayo');
     await t.tap(find.bySemanticsLabel('Approve'));
     await settle(t);
@@ -705,6 +831,7 @@ void main() {
   testWidgets('declining: the red Decline, and Not now leaves it be', (t) async {
     var decided = await openApproval(t, 'Decline');
     expect(find.text('Decline it?'), findsOneWidget);
+    await looks(t, 'decline-sheet');
     await t.tap(find.bySemanticsLabel('Not now'));
     await t.pumpAndSettle();
     expect(find.text('Decline it?'), findsNothing);

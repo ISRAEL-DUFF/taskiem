@@ -13,6 +13,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/saved"
+	"github.com/israel-duff/taskiem/engine/understanding"
 )
 
 // Choosing the bank for an account number (paying people, phase 2): the
@@ -60,9 +61,19 @@ func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[st
 	}); err != nil {
 		return nil, err
 	}
+	wallet := map[string]int{}
 	if number, err := saved.AccountNumber(number); err == nil {
+		wallets := understanding.WalletBanks(number)
 		for i := range items {
 			fits, _ := saved.NUBANFits(saved.CBNCode(items[i].Code, items[i].Name), number)
+			if len(wallets) > 0 {
+				// A phone without its 0: OPay's or PalmPay's, most often.
+				if b, ok := understanding.DirectoryBank(items[i].Name); ok {
+					if at := slices.Index(wallets, b.Name); at >= 0 {
+						fits, wallet[items[i].Code] = true, len(wallets)-at
+					}
+				}
+			}
 			items[i].Likely = fits
 		}
 	} else {
@@ -77,7 +88,10 @@ func (s *Server) rankBanks(ctx context.Context, tenant uuid.UUID, banks []map[st
 			}
 			return 1
 		}
-		return most[b.Code] - most[a.Code]
+		if d := most[b.Code] - most[a.Code]; d != 0 {
+			return d
+		}
+		return wallet[b.Code] - wallet[a.Code]
 	})
 	return items, nil
 }

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ type Submission struct {
 	DeliveryKobo int64  `json:"delivery_kobo,omitempty"`
 	Payment      string `json:"payment"` // after_accept, at_order or none
 	Channel      string `json:"channel"` // direct or embed
+	// Source is the word on the link the buyer came by (?src=): kept on
+	// the order when it is a plain short word, dropped otherwise.
+	Source string `json:"source,omitempty"`
 	// StatusKey is the secret of the customer's status link, so a payment
 	// provider can send the customer back to it; it is not stored.
 	StatusKey string    `json:"status_key"`
@@ -76,6 +80,11 @@ type Submission struct {
 	// (ShareLink), never by a full-price page of its own, and waiting
 	// ShareTTL for them.
 	InShares bool `json:"in_shares,omitempty"`
+	// DiscountCode is the code the buyer gave and DiscountKobo what the
+	// public page took off TotalKobo for it (ecommerce §9.2). The core
+	// asks the code again when it takes the order in.
+	DiscountCode string `json:"discount_code,omitempty"`
+	DiscountKobo int64  `json:"discount_kobo,omitempty"`
 }
 
 // Booked is the slot a booking holds: Until is the end plus the service's
@@ -94,6 +103,39 @@ type Hired struct {
 	// Hours is a space booked by the hour: From and Until are on one day,
 	// and Days is 0.
 	Hours int `json:"hours,omitempty"`
+	// Lines are every item of an order of several (shopping plan P6b),
+	// the first being ItemID, Item and Qty, each claimed for the same
+	// times; empty for one item.
+	Lines []HiredLine `json:"lines,omitempty"`
+}
+
+// HiredLine is one item of a hire, ticket or class order and how many.
+type HiredLine struct {
+	ItemID string `json:"item_id"`
+	Item   string `json:"item"`
+	Qty    int    `json:"qty"`
+}
+
+// FrontSep joins a front's slug and an item's id in a line's Key.
+const FrontSep = ":"
+
+// Key is a line's item across the fronts of one order: its id, or
+// "<front>:<id>" for a front's item (shopping plan P6c), as two fronts'
+// lists may share ids.
+func (l Line) Key() string {
+	if l.Front == "" {
+		return l.ID
+	}
+	return l.Front + FrontSep + l.ID
+}
+
+// Claims are the items a hire takes and how many of each: its Lines, or
+// its one item.
+func (h Hired) Claims() []HiredLine {
+	if len(h.Lines) > 0 {
+		return h.Lines
+	}
+	return []HiredLine{{ItemID: h.ItemID, Item: h.Item, Qty: h.Qty}}
 }
 
 type Booked struct {
@@ -103,7 +145,21 @@ type Booked struct {
 	End         time.Time `json:"end"`
 	Until       time.Time `json:"until"`
 	Capacity    int       `json:"capacity"`
+	// Parts are a visit's services, back to back from Start (shopping
+	// plan F17): the booking then holds the whole visit as one, its
+	// ServiceID the parts' ids joined by VisitSep, and its price is
+	// theirs together. Empty for one service.
+	Parts []BookedPart `json:"parts,omitempty"`
 }
+
+// BookedPart is one service of a visit.
+type BookedPart struct {
+	ServiceID   string `json:"service_id"`
+	ServiceName string `json:"service_name"`
+}
+
+// VisitSep joins a visit's services' ids in its key ("1+3").
+const VisitSep = "+"
 
 // Customer is who submitted. Phone is E.164.
 type Customer struct {
@@ -131,6 +187,16 @@ type Line struct {
 	// Unit is what Quantity counts when it is time, a space's "day" or
 	// "hour" (fronts F5); "" for items.
 	Unit string `json:"unit,omitempty"`
+	// Starts is an event's or a class's start, on a ticket or class
+	// order's line (shopping plan P6b).
+	Starts *time.Time `json:"starts,omitempty"`
+	// Note is the buyer's few words on the line ("no pepper"), where the
+	// list asks for one (shopping plan P7).
+	Note string `json:"note,omitempty"`
+	// Front is the front whose list the line is from, on an order of the
+	// shop that takes its Food and Shop fronts' items too (shopping plan
+	// P6c); "" for the order's own list.
+	Front string `json:"front,omitempty"`
 	// Options are the choices a Food dish took (fronts F3); PriceKobo is
 	// the dish's price with them.
 	Options []LineOption `json:"options,omitempty"`
@@ -141,6 +207,9 @@ type Line struct {
 	// package add up to PackageKobo.
 	PackageQty  int   `json:"package_qty,omitempty"`
 	PackageKobo int64 `json:"package_kobo,omitempty"`
+	// Extra marks the form's extra (ecommerce §9.1): priced from the
+	// published form's offer, never from the table.
+	Extra bool `json:"extra,omitempty"`
 	// Kept: PriceKobo is the price the buyer was shown, charged although
 	// the item costs more now, as it was its price within SeenPriceKept
 	// (SeenPrice). The price check keeps it; a lower price there still
@@ -221,4 +290,17 @@ func NewStatusKey() (key string, hash []byte) {
 func StatusHash(key string) []byte {
 	h := sha256.Sum256([]byte("storefront status\x00" + key))
 	return h[:]
+}
+
+var sourceWord = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
+
+// CleanSource is a link's source word as an order keeps it: lower case,
+// letters, digits, - and _, forty at most. Anything else is no source, so
+// a link cannot write what it likes on an order.
+func CleanSource(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if !sourceWord.MatchString(s) {
+		return ""
+	}
+	return s
 }

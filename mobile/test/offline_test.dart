@@ -21,7 +21,9 @@ import 'package:taskiem/app/store.dart';
 import 'package:taskiem/chat/attachments.dart';
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
+import 'package:taskiem/chat/made_tools.dart' show MadeRun, MadeRuns;
 import 'package:taskiem/main.dart';
+import 'package:taskiem/school/score_reading.dart' show ReadingOutbox;
 import 'package:taskiem/theme/theme.dart';
 
 import 'support.dart';
@@ -227,6 +229,33 @@ void main() {
     expect(sent.single['text'], 'Are you open tomorrow?');
     expect(sent.single['client_id'], isNotEmpty);
     store.close();
+  });
+
+  test('a conversation whose first read failed opens as usual once it is read: the unread marked, older ones offered', () async {
+    final f = Fixture('chat-tunde');
+    var online = true;
+    final s = signedIn(f, () => online, also: (req) async {
+      if (req.method != 'GET' || req.url.path != '/v1/link-chats/$_link/messages') return null;
+      final page = f.json(req.url.path);
+      final list = (page['messages'] as List).cast<Map<String, dynamic>>();
+      list.last
+        ..['mine'] = false
+        ..['read_at'] = null;
+      return http.Response(jsonEncode(page), 200, headers: {'content-type': 'application/json'});
+    });
+    final chats = ChatsData(s.auth, now: () => f.at);
+    await chats.load();
+    final d = ConversationData(chats, chats.conversations.firstWhere((c) => c.link == _link), follow: false);
+    online = false;
+    await d.open();
+    expect(d.messages, isNull);
+    expect(d.error, isNotNull);
+    online = true;
+    await d.pull();
+    expect(d.messages, isNotEmpty);
+    expect(d.error, isNull);
+    expect(d.unread, isNotNull);
+    d.dispose();
   });
 
   test('kept offline, an answer that cannot be read is not sent again and again (the "@Taskiem" loop of 21 November 2026)', () async {
@@ -471,5 +500,209 @@ void main() {
     expect(await transport.send('GET', '/v1/money/summary'), {'in': 7});
     a.close();
     b.close();
+  });
+
+  // Moving to another business: the last one's store, name and permissions
+  // never meet the next one's session, however who-am-I answers.
+  group('another business', () {
+    http.Response answer(Object b, [int status = 200]) => http.Response(jsonEncode(b), status, headers: {'content-type': 'application/json'});
+    Map<String, dynamic> meOf(String biz) => {
+      'tenant_id': 't$biz',
+      'tenant_name': 'Shop $biz',
+      'auth_method': 'password',
+      'permissions': ['link.manage'],
+      'roles': ['owner'],
+      'user': {'id': 'u1', 'name': 'Ada'},
+    };
+
+    /// Answers by the token asked with; [me] answers GET /v1/me.
+    ({Auth Function() open, List<String> asked}) server({required Future<http.Response> Function(String biz) me, Future<http.Response?> Function(http.Request req, String biz)? also}) {
+      final asked = <String>[];
+      final client = MockClient((req) async {
+        final biz = (req.headers['Authorization'] ?? '').replaceFirst('Bearer tok-', '');
+        asked.add('$biz ${req.method} ${req.url.path}');
+        if (req.url.path == '/v1/me') return me(biz);
+        if (req.url.path == '/v1/me/switch') {
+          final to = '${(jsonDecode(req.body) as Map)['tenant_id']}'.replaceFirst('t', '');
+          return answer({'token': 'tok-$to', 'tenant_id': 't$to', 'user_id': 'u1'});
+        }
+        return await also?.call(req, biz) ?? answer({'error': 'not here'}, 404);
+      });
+      return (open: () => Auth(transport: Transport(base: 'http://localhost', client: client), store: SessionStore(keys)), asked: asked);
+    }
+
+    test('who-am-I not read on moving: nothing of the last business is opened, then or at the next start; its own once it is', () async {
+      var down = false;
+      final s = server(me: (biz) async => down ? throw http.ClientException('weak') : answer(meOf(biz)));
+      await keys.write('token', 'tok-A');
+      final a = s.open();
+      await a.start();
+      a.local!.write('chats', {'whose': 'A'});
+      a.local!.writePage('/v1/money/summary', '{"whose":"A"}', null);
+      down = true;
+      await a.switchTo('tB');
+      expect(a.state, AuthState.signedIn);
+      expect(a.transport.token, 'tok-B');
+      expect(a.me, isNull);
+      expect(a.can('link.manage'), isFalse, reason: 'the last business’s permissions are not this one’s');
+      expect(a.local, isNull);
+      expect(a.transport.pages, isNull);
+      expect(LocalStore.current, isNull);
+      expect(keys.values['token'], 'tok-B');
+      expect(keys.values['scope'], isNull);
+
+      // Opened again with no connection: not as the last business.
+      final again = s.open();
+      await again.start();
+      expect(again.state, AuthState.signedIn);
+      expect(again.me, isNull);
+      expect(again.local, isNull);
+      // Known once it can be read: this business, on its own store.
+      down = false;
+      await again.refreshMe();
+      expect(again.me!.tenantName, 'Shop B');
+      expect(again.local!.scope, 'tB_u1');
+      expect(again.local!.read('chats'), isNull);
+      expect(keys.values['scope'], 'tB_u1');
+
+      // Back to the first: what was kept of it is still there, offline too.
+      await again.switchTo('tA');
+      expect(again.local!.read('chats'), {'whose': 'A'});
+      again.local!.close();
+      down = true;
+      final offline = s.open();
+      await offline.start();
+      expect(offline.me!.tenantName, 'Shop A', reason: 'opened offline as who was kept');
+      expect(offline.can('link.manage'), isTrue);
+      expect(offline.local!.read('chats'), {'whose': 'A'});
+    });
+
+    test('until the next business is known the last one’s screens keep their own session, its end signs nobody out, and it moves all at once', () async {
+      final held = Completer<void>();
+      final s = server(
+        me: (biz) async {
+          if (biz == 'B') await held.future;
+          return answer(meOf(biz));
+        },
+        also: (req, biz) async => biz == 'A' && req.url.path == '/v1/money/summary' ? answer({'error': 'unauthenticated'}, 401) : null,
+      );
+      await keys.write('token', 'tok-A');
+      final a = s.open();
+      await a.start();
+      final told = <(String?, String?, String?)>[];
+      a.addListener(() => told.add((a.transport.token, a.me?.tenantName, a.local?.scope)));
+      final before = a.session;
+      final moving = a.switchTo('tB');
+      while (!s.asked.contains('B GET /v1/me')) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect((a.transport.token, a.me!.tenantName, a.local!.scope, a.session), ('tok-A', 'Shop A', 'tA_u1', before));
+      expect(keys.values['scope'], isNull, reason: 'closed now, the app does not open the last business with the next one’s session');
+      // A screen of the last business still asks: its session has ended.
+      await expectLater(a.transport.send('GET', '/v1/money/summary'), throwsA(isA<ApiError>()));
+      expect(a.state, AuthState.signedIn);
+      held.complete();
+      await moving;
+      expect(told, [('tok-B', 'Shop B', 'tB_u1')]);
+      expect(a.session, before + 1);
+    });
+
+    test('a message written in one business is never sent, nor its list kept, with the next one’s session', () async {
+      final gone = Completer<void>();
+      final s = server(
+        me: (biz) async => answer(meOf(biz)),
+        also: (req, biz) async {
+          if (req.method != 'POST') return null;
+          await gone.future;
+          return answer({
+            'message': {'id': 'm-1', 'link': 'L1', 'kind': 'text', 'mine': true, 'text': 'one', 'created_at': '2026-11-13T10:00:00Z'},
+          });
+        },
+      );
+      await keys.write('token', 'tok-A');
+      final a = s.open();
+      await a.start();
+      final store = a.local!;
+      final at = DateTime.utc(2026, 11, 13, 10);
+      store.keepOut((id: 'o1', conv: 'L1', at: at, json: {'text': 'one'}, file: null));
+      store.keepOut((id: 'o2', conv: 'L1', at: at.add(const Duration(minutes: 1)), json: {'text': 'two'}, file: null));
+      final chats = ChatsData(a);
+      final flushing = chats.flushOutbox();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await a.switchTo('tB');
+      gone.complete();
+      await flushing;
+      await chats.flushOutbox();
+      expect(s.asked.where((x) => x.startsWith('B POST')), isEmpty);
+      expect(chats.local, isNull);
+      expect(a.local!.scope, 'tB_u1');
+      expect(a.local!.outbox(), isEmpty);
+      await a.switchTo('tA');
+      expect(a.local!.outbox().map((o) => o.id), contains('o2'), reason: 'it waits in its own business');
+      chats.dispose();
+    });
+
+    test('kept from before as another business than the server says: it starts afresh as that one', () async {
+      final held = Completer<void>();
+      final s = server(
+        me: (biz) async {
+          await held.future;
+          return answer(meOf('B'));
+        },
+      );
+      await keys.write('token', 'tok-B');
+      await keys.write('scope', 'tA_u1');
+      final kept = await LocalStore.open('tA_u1', keys);
+      kept
+        ..write('me', meOf('A'))
+        ..write('chats', {'whose': 'A'})
+        ..close();
+      final a = s.open();
+      await a.start();
+      expect(a.me!.tenantName, 'Shop A');
+      final before = a.session;
+      held.complete();
+      for (var i = 0; i < 100 && a.me!.tenantName != 'Shop B'; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(a.me!.tenantName, 'Shop B');
+      expect(a.session, greaterThan(before), reason: 'the home and its chats are built again');
+      expect(a.local!.read('chats'), isNull);
+    });
+
+    test('who-am-I asked before moving and answered after is not taken', () async {
+      final late = Completer<http.Response>();
+      var slow = false;
+      final s = server(me: (biz) async => slow && biz == 'A' ? late.future : answer(meOf(biz)));
+      await keys.write('token', 'tok-A');
+      final a = s.open();
+      await a.start();
+      slow = true;
+      final asking = a.refreshMe();
+      await a.switchTo('tB');
+      late.complete(answer(meOf('A')));
+      await asking;
+      expect(a.me!.tenantName, 'Shop B');
+      expect(a.local!.scope, 'tB_u1');
+      expect(keys.values['scope'], 'tB_u1');
+    });
+
+    test('what a session keeps in memory (what was run, the menu) is not met again in the next', () async {
+      final s = server(me: (biz) async => answer(meOf(biz)));
+      await keys.write('token', 'tok-A');
+      final a = s.open();
+      await a.start();
+      final run = MadeRun(id: 'r1', command: 'restock', name: 'Restock', values: const [], at: DateTime.utc(2026, 11, 13));
+      final runs = MadeRuns(a)..add(run);
+      expect(MadeRuns(a).runs.map((r) => r.id), ['r1']);
+      final outbox = ReadingOutbox.of(a);
+      expect(ReadingOutbox.of(a), same(outbox));
+      await a.switchTo('tB');
+      runs.add(MadeRun(id: 'r2', command: 'restock', name: 'Restock', values: const [], at: DateTime.utc(2026, 11, 13)));
+      expect(MadeRuns(a).runs, isEmpty, reason: 'nor on the phone, by a screen still closing');
+      expect(ReadingOutbox.of(a), isNot(same(outbox)), reason: 'the last one is stopped: it would send nothing more');
+      runs.dispose();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
   });
 }

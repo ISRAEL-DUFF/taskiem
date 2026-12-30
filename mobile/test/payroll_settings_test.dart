@@ -165,16 +165,16 @@ void main() {
     await settle(t);
     expect(find.text('Payroll settings'), findsWidgets);
     expect(find.text('Amara Foods Ltd'), findsOneWidget);
-    expect(find.text('Connected · Test, no real money'), findsOneWidget);
-    expect(find.text('Owner · Approves and pays · Looks like you (same email)'), findsOneWidget);
-    expect(find.text('Approver · Approves · No phone for codes yet · Not linked'), findsOneWidget);
+    expect(find.text('Test, no real money'), findsOneWidget);
+    expect(find.text('Owner · Approves and pays\nLooks like you (same email)'), findsOneWidget);
+    expect(find.text('Approver · Approves\nNo phone for codes yet · Not linked'), findsOneWidget);
     expect(find.text('Link'), findsOneWidget); // Musa has no phone for codes
     await looks(t, 'payroll-settings');
     await snap(t, 'payroll-settings');
 
     await t.tap(find.text('Link'));
     await settle(t);
-    expect(find.text('Link your Payrolla account'), findsOneWidget);
+    expect(find.text('Link my Payrolla account'), findsOneWidget);
     await t.tap(find.text('Send me a code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
@@ -197,8 +197,9 @@ void main() {
     await t.pump();
     await t.tap(find.text('Link my account'));
     await settle(t);
-    expect(find.text('Link your Payrolla account'), findsNothing);
-    expect(find.text('Owner · Approves and pays · Linked to you'), findsOneWidget);
+    expect(find.text('Link my Payrolla account'), findsNothing);
+    expect(find.text('Ngozi Eze (you)'), findsOneWidget);
+    expect(find.text('Owner · Approves and pays'), findsOneWidget);
     final confirms = api.sent('POST', '/v1/payroll/approvers/$_ngozi/link/confirm');
     expect(confirms.length, 3);
     expect(confirms.map((c) => c['key']).toSet().length, 3, reason: 'each try at a code is its own submission');

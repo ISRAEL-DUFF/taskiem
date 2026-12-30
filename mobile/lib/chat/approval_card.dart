@@ -5,8 +5,9 @@
 // from, the order's lines with a bold total, facts in words ("Not paid
 // yet", "Only you can approve", "Expires tomorrow 19:59", in Lagos time),
 // then Reject and Approve (POST /v1/approvals/{run}/{step}); once decided,
-// "You approved this" in their place. An approval of anything else shows
-// what it is about as label and value rows (subjectWords).
+// "You approved this" in their place and its stamp. An approval of
+// anything else shows what it is about as label and value rows
+// (subjectWords). A torn receipt (kit/slip.dart, 26 December 2026).
 
 import 'dart:async';
 
@@ -16,15 +17,14 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/passkey.dart';
-import '../kit/icon.dart';
-import '../kit/kit.dart';
-import '../kit/look.dart' show TkButtonRow, tkTabular;
 import '../kit/notice.dart' show showTkToast;
-import '../theme/look.dart';
+import '../kit/slip.dart';
+import '../theme/look.dart' show TkPaperLook;
 import '../theme/theme.dart';
+import 'buy_slip.dart' show BuyFrom;
 import 'alerts.dart' show subjectWords;
 import 'approve.dart' show decideApprovalAt;
-import 'cards.dart' show cardDecoration, onChatCard;
+import 'order_pay_words.dart' show laterIn;
 import 'words.dart' show clock, naira;
 
 /// Lagos keeps West Africa Time all year: UTC+1, no summer time.
@@ -67,8 +67,40 @@ String orderLineWords(TaskiemApprovalOrderLinesItem l) {
   return '${l.quantity} × ${l.name}';
 }
 
+/// A date as the request has it (2026-12-20), as people write it.
+String _day(String v) {
+  final d = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(v) ? DateTime.tryParse(v) : null;
+  return d == null ? v : '${d.day} ${_months[d.month - 1]} ${d.year}';
+}
+
+/// How a supplier's order among automatic reorders is paid: "Pay later: 14
+/// days, ₦620,000 left", "You pay once they accept".
+String reorderPays(TaskiemApprovalReorderOrdersItem o) {
+  final days = o.termsDays ?? 0;
+  if (o.pay == 'now') return 'You pay once they accept';
+  if (o.pay != 'later') return '';
+  final terms = [if (days > 0) days == 1 ? '1 day' : '$days days', if (o.leftKobo != null) '${naira(o.leftKobo!)} left'].join(', ');
+  return terms.isEmpty ? 'Pay later' : 'Pay later: $terms';
+}
+
+/// What became of one, once decided: "sent, paid in 14 days".
+String reorderStands(TaskiemApprovalReorderOrdersItem o, {required bool approved}) {
+  if (!approved) return 'not sent, ${naira(o.totalKobo)}';
+  final pays = o.pay == 'now' ? ', paid once they accept' : (o.pay == 'later' ? ', paid ${laterIn(o.termsDays).replaceFirst('later, ', '')}' : '');
+  return switch (o.status) {
+    'declined' => 'they declined it',
+    'cancelled' => 'cancelled',
+    null => 'going now$pays',
+    'drafted' => 'waits for a second person to send it',
+    _ => 'sent$pays',
+  };
+}
+
 class ApprovalChatCard extends StatefulWidget {
-  const ApprovalChatCard({super.key, required this.auth, required this.m, required this.now});
+  const ApprovalChatCard({super.key, required this.auth, required this.m, required this.now, this.onDone});
+
+  /// Decided here: read again, for what becomes of it (the orders sent).
+  final Future<void> Function()? onDone;
   final Auth auth;
   final TaskiemMessage m;
   final DateTime now;
@@ -81,6 +113,13 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
   /// Decided here: approved or rejected, until the chat is read again.
   String? _decided;
   String? _busy;
+  Timer? _later;
+
+  @override
+  void dispose() {
+    _later?.cancel();
+    super.dispose();
+  }
 
   TaskiemApproval get _a => widget.m.approval!;
 
@@ -97,6 +136,8 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
       }
       await decideApprovalAt(widget.auth, a.runId, a.stepId, decision, passkey: passkey);
       if (mounted) setState(() => _decided = decision);
+      // Its orders go out in a moment: said once they have.
+      if (a.reorder != null && widget.onDone != null) _later = Timer(const Duration(seconds: 4), () => unawaited(widget.onDone!()));
     } on _NeedsMore {
       if (mounted) showTkToast(context, 'This needs a code from your authenticator app. Decide it in Approvals.', error: true);
     } on PasskeyCancelled {
@@ -110,61 +151,118 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
+  TkSlipAnswers get _answers => TkSlipAnswers([
+    slipAnswer(_busy == 'rejected' ? 'Rejecting…' : 'Reject', _busy == null ? () => unawaited(_decide('rejected')) : null, quiet: true),
+    slipAnswer(_busy == 'approved' ? 'Approving…' : 'Approve', _busy == null ? () => unawaited(_decide('approved')) : null),
+  ]);
+
+  /// Automatic reorders (business-links.md §16.13; drawn 28 December 2026):
+  /// each supplier's order and how it is paid, before it is approved; then
+  /// what became of each, a line each.
+  Widget _reorder(BuildContext context, TaskiemApprovalReorder r) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
+    final paper = TkPaperLook.of(context);
     final a = _a;
-    final o = a.order;
     final state = _decided ?? a.state;
-    final muted = tkText(size: 12.5, lineHeight: 1.35, color: t.muted);
-    final figure = tkText(size: 14, lineHeight: 1.4, color: t.text).copyWith(fontFeatures: tkTabular);
-    final rows = <(String, String)>[];
-    if (o == null) {
-      final w = subjectWords(a.subject);
-      rows.addAll([
-        if (w.amount != null) ('Amount', w.amount!),
-        if (w.to != null) ('To', w.to!),
-        if (w.account != null) ('Account', w.account!),
-        ...w.rest,
-      ]);
-    }
-    final title = o == null ? a.stepName : (o.customer ?? '').isEmpty ? o.reference : '${o.reference} from ${o.customer}';
-    final facts = <Widget>[
-      if (o != null && !o.paid) Text('Not paid yet', style: tkText(size: 13, weight: 600, lineHeight: 1.35, color: t.warn)),
-      if (o != null && o.paid) Text('Paid', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-      if (a.soleApprover == true && state == 'open') Text('Only you can approve', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-      if (a.expiresAt != null && state == 'open') Text('Expires ${expiresWords(a.expiresAt!, widget.now)}', style: tkText(size: 13, lineHeight: 1.35, color: t.muted)),
-    ];
-    Widget line(String label, String value, {bool bold = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: Text(label, style: bold ? figure.copyWith(fontWeight: FontWeight.w700, fontVariations: const [FontVariation('wght', 700)]) : figure)),
-          const SizedBox(width: 10),
-          Text(value, textAlign: TextAlign.right, style: bold ? figure.copyWith(fontWeight: FontWeight.w700, fontVariations: const [FontVariation('wght', 700)]) : figure),
+    final n = r.orders.length;
+    final when = r.when ?? a.workflow;
+    final quiet = tkText(size: 14, lineHeight: 1.4, color: t.muted);
+    final missing = r.notListed ?? '';
+    final time = Text(clock(widget.m.createdAt), style: tkText(size: 11.5, lineHeight: 1.6, color: t.muted));
+    final List<Widget> body;
+    if (state == 'open') {
+      body = [
+        TkSlipLabel(n == 1 ? 'Approve this order?' : 'Approve these orders?', when),
+        TkSlipHead(figure: naira(r.totalKobo), line: 'Reorder from your suppliers · ${r.items} low ${r.items == 1 ? 'item' : 'items'}'),
+        for (final o in r.orders) ...[
+          const TkSlipRule(),
+          BuyFrom(name: o.business, line: [for (final l in o.lines) '${l.quantity} × ${l.name}'].join('\n'), kobo: o.totalKobo),
+          if (reorderPays(o) case final w when w.isNotEmpty) ...[const SizedBox(height: 3), TkSlipSmall(w, size: 14)],
         ],
-      ),
-    );
-    final list = <Widget>[
-      if (o != null) ...[
-        for (final l in o.lines) line(orderLineWords(l), naira(l.lineKobo)),
-        if ((o.deliveryKobo ?? 0) > 0) line('Delivery', naira(o.deliveryKobo!)),
-        line('Total', naira(o.totalKobo), bold: true),
-      ] else
-        for (final r in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        const TkSlipRule(),
+        if (missing.isNotEmpty) TkSlipSmall('No supplier for $missing', size: 14, ink: paper.warn),
+        if (a.soleApprover == true) const TkSlipSmall('Only you can approve', size: 14),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [Expanded(child: a.expiresAt == null ? const SizedBox.shrink() : TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14)), const SizedBox(width: 10), time],
+        ),
+        _answers,
+        const SizedBox(height: 3),
+      ];
+    } else {
+      final approved = state == 'approved';
+      final stands = [
+        for (final o in r.orders) '${o.business}: ${reorderStands(o, approved: approved)}',
+        if (missing.isNotEmpty) 'No supplier for $missing',
+        if (state == 'closed') 'No longer waiting for you',
+      ];
+      body = [
+        TkSlipHead(
+          label: when,
+          figure: '$n ${n == 1 ? 'order' : 'orders'}, ${naira(r.totalKobo)}',
+          title: true,
+          beside: true,
+          end: switch (state) {
+            'approved' => TkStamp('Approved', lands: _decided != null),
+            'rejected' => TkStamp('Rejected', tone: TkStampTone.bad, lands: _decided != null),
+            _ => const TkStamp('Closed', tone: TkStampTone.quiet),
+          },
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 7, bottom: 4),
+          child: Semantics(
+            liveRegion: _decided != null,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SizedBox(width: 96, child: Text(r.$1, style: tkText(size: 13.5, lineHeight: 1.4, color: t.muted))),
-                const SizedBox(width: 8),
-                Expanded(child: Text(r.$2, style: figure.copyWith(fontSize: 13.5))),
+                for (final (i, l) in stands.indexed)
+                  i < stands.length - 1
+                      ? Text(l, style: quiet)
+                      : Row(crossAxisAlignment: CrossAxisAlignment.end, children: [Expanded(child: Text(l, style: quiet)), const SizedBox(width: 10), time]),
               ],
             ),
           ),
+        ),
+      ];
+    }
+    return TkSlipFrame(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: TkSlipGrow(child: TkSlip(torn: true, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_a.reorder case final r? when r.orders.isNotEmpty) return _reorder(context, r);
+    final t = TkTheme.tokens(context);
+    final paper = TkPaperLook.of(context);
+    final a = _a;
+    final o = a.order;
+    final state = _decided ?? a.state;
+    final title = o == null ? a.stepName : (o.customer ?? '').isEmpty ? o.reference : '${o.reference} from ${o.customer}';
+    final on = _onChannel(widget.m.channel).trim();
+    final from = o != null ? 'From your shop${on.isEmpty ? '' : ' $on'}' : (on.isEmpty ? '' : on[0].toUpperCase() + on.substring(1));
+    final kind = o != null ? 'Shop order' : a.workflow;
+    final lines = <Widget>[
+      if (o != null) ...[
+        for (final l in o.lines) TkSlipLine(orderLineWords(l), naira(l.lineKobo)),
+        if ((o.deliveryKobo ?? 0) > 0) TkSlipLine('Delivery', naira(o.deliveryKobo!)),
+        TkSlipLine('Total', naira(o.totalKobo), strong: true),
+      ] else if (subjectWords(a.subject) case final w) ...[
+        if (w.amount != null) TkSlipLine('Amount', w.amount!),
+        if (w.to != null) TkSlipLine('To', w.to!),
+        if (w.account != null) TkSlipLine('Account', w.account!),
+        for (final r in w.rest) TkSlipLine(r.$1, _day(r.$2)),
+      ],
+    ];
+    final facts = <Widget>[
+      if (o != null && !o.paid) TkSlipSmall('Not paid yet', size: 14, ink: paper.warn),
+      if (o != null && o.paid) const TkSlipSmall('Paid', size: 14),
+      if (a.soleApprover == true && state == 'open') const TkSlipSmall('Only you can approve', size: 14),
+      if (a.expiresAt != null && state == 'open') TkSlipSmall('Expires ${expiresWords(a.expiresAt!, widget.now)}', size: 14),
     ];
     final done = switch (state) {
       'approved' => 'You approved this',
@@ -172,83 +270,58 @@ class _ApprovalChatCardState extends State<ApprovalChatCard> {
       'closed' => 'No longer waiting for you',
       _ => null,
     };
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: LayoutBuilder(
-        builder: (context, box) => Container(
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          constraints: BoxConstraints(maxWidth: (box.maxWidth * 0.88).clamp(0, 340)),
-          decoration: cardDecoration(context, mine: false, first: true),
-          child: onChatCard(context, Semantics(
-            container: true,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 7),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // The question small and grey, its kind at the right.
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: Text(o != null ? 'Approve this order?' : 'Approve this?', style: muted)),
-                      const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: box.maxWidth * 0.4),
-                        child: Text(o != null ? 'Shop order' : a.workflow, textAlign: TextAlign.right, style: muted),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(title, style: tkText(size: 15.5, weight: 600, lineHeight: 1.3, color: t.text)),
-                  Text(
-                    o != null ? 'From your shop${_onChannel(widget.m.channel)}' : 'From ${a.workflow}${_onChannel(widget.m.channel)}',
-                    style: tkText(size: 13, lineHeight: 1.4, color: t.muted),
-                  ),
-                  if (list.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      decoration: BoxDecoration(border: Border.symmetric(horizontal: BorderSide(color: look.line))),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: list),
-                    ),
-                  if (facts.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Wrap(spacing: 10, runSpacing: 4, children: facts)),
-                  if (done == null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: TkAppLook(
-                        child: TkButtonRow([
-                          TkSmallButton(label: _busy == 'rejected' ? 'Rejecting…' : 'Reject', onPressed: _busy == null ? () => unawaited(_decide('rejected')) : null),
-                          TkSmallButton(label: _busy == 'approved' ? 'Approving…' : 'Approve', primary: true, onPressed: _busy == null ? () => unawaited(_decide('approved')) : null),
-                        ]),
-                      ),
-                    )
-                  else
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Semantics(
-                        liveRegion: _decided != null,
-                        child: Row(
-                          children: [
-                            if (state == 'approved') ...[TkIcon('tick', size: 16, color: t.ok), const SizedBox(width: 6)],
-                            Flexible(
-                              child: Text(
-                                done,
-                                style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: state == 'approved' ? t.ok : t.muted),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+    final time = Text(clock(widget.m.createdAt), style: tkText(size: 11.5, lineHeight: 1.3, color: t.muted));
+    return TkSlipFrame(
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        child: TkSlipGrow(
+          child: TkSlip(
+            torn: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Decided: what it was, and the stamp of what became of it.
+                if (done == null) TkSlipLabel(o != null ? 'Approve this order?' : 'Approve this?', kind),
+                TkSlipHead(
+                  label: done == null ? '' : kind,
+                  figure: title,
+                  title: true,
+                  beside: true,
+                  line: from,
+                  end: switch (state) {
+                    'approved' => TkStamp('Approved', lands: _decided != null),
+                    'rejected' => TkStamp('Rejected', tone: TkStampTone.bad, lands: _decided != null),
+                    'closed' => const TkStamp('Closed', tone: TkStampTone.quiet),
+                    _ => null,
+                  },
+                ),
+                if (lines.isNotEmpty) ...[const TkSlipRule(), ...lines],
+                if (facts.isNotEmpty) ...[const TkSlipRule(), ...facts],
+                if (done == null) ...[
+                  _answers,
+                  Align(alignment: Alignment.centerRight, child: time),
+                  const SizedBox(height: 3),
+                ] else
                   Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Align(alignment: Alignment.centerRight, child: Text(clock(widget.m.createdAt), style: tkText(size: 11, lineHeight: 1.3, color: t.muted))),
+                    padding: const EdgeInsets.only(top: 5, bottom: 5),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            liveRegion: _decided != null,
+                            child: Text(done, style: tkText(size: 14, weight: 580, lineHeight: 1.35, color: state == 'approved' ? paper.good : t.muted)),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        time,
+                      ],
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
-          )),
+          ),
         ),
       ),
     );

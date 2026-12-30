@@ -32,5 +32,9 @@ deploy/vm/.env
 deploy/vm/*.env
 .DS_Store
 
+# People's voices, kept outside the repository (evals/voice/recording.md).
+/evals/voice/clips/
+
 # Built by "go build ./tools/aieval" in the repository root.
 /aieval
+/voicecompare

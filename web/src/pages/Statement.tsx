@@ -1,3 +1,4 @@
+import { atClock } from "../lib/due";
 import { Link, useParams } from "react-router-dom";
 import { get } from "../api";
 import { dateLabel, naira } from "../lib/invoices";
@@ -146,7 +147,7 @@ function Side({
                 sub={
                   <span className="sub">
                     {d.due_on
-                      ? `${d.overdue ? "Was due" : "Due"} ${dateLabel(d.due_on)}`
+                      ? `${d.overdue ? "Was due" : "Due"} ${dateLabel(d.due_on)}${atClock(d.due_time)}`
                       : "No due date"}
                     {d.paid_kobo > 0
                       ? ` · ${naira(d.paid_kobo)} of ${naira(d.total_kobo)} paid`

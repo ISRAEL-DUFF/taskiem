@@ -50,6 +50,9 @@ type expenseCard struct {
 func (s *Server) sayExpenseCard(ctx context.Context, c *chat, m chatMoney, labelID *uuid.UUID) (bool, error) {
 	card := expenseCard{AmountKobo: m.AmountKobo, What: m.Description, Vendor: m.Vendor, Label: m.Label, LabelID: labelID,
 		Channel: "cash", OccurredAt: time.Now().UTC().Truncate(time.Second), State: "draft"}
+	if !m.Day.IsZero() {
+		card.OccurredAt = m.Day.UTC().Truncate(time.Second)
+	}
 	b, _ := json.Marshal(card)
 	id := s.keepHistory(ctx, c.tenant.ID, c.p.UserID, "web", false, "expense", string(b), nil)
 	if id == uuid.Nil {

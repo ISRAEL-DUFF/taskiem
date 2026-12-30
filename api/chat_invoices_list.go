@@ -36,7 +36,9 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 	// however old; then the few shown: the late first, the longest late
 	// first, then the soonest due.
 	today := time.Now().In(lagosTZ).Format(time.DateOnly)
-	late := func(x invoicing.Invoice) bool { return x.Status == "overdue" || x.DueOn != "" && x.DueOn < today }
+	late := func(x invoicing.Invoice) bool {
+		return x.Status == "overdue" || invoicing.DuePast(x.DueOn, x.DueTime, time.Now())
+	}
 	var open []invoicing.Invoice
 	var count int
 	var due int64
@@ -46,7 +48,7 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND kind = 'invoice' AND status = ANY($2)
-			ORDER BY COALESCE(status = 'overdue' OR due_on < $3::date, false) DESC, due_on ASC NULLS LAST, created_at ASC LIMIT $4`,
+			ORDER BY COALESCE(status = 'overdue' OR due_on < $3::date, false) DESC, due_on ASC NULLS LAST, due_time ASC NULLS LAST, created_at ASC LIMIT $4`,
 			c.tenant.ID, invoicesNotPaid, today, invoicesShown)
 		if err != nil {
 			return err
@@ -76,9 +78,7 @@ func (s *Server) waInvoicesShow(ctx context.Context, c *chat) error {
 		case late(x):
 			state = c.t("wa.invoices.late")
 		case x.DueOn != "":
-			if d, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-				state = c.t("wa.invoices.due_on", "date", d.Format("2 Jan"))
-			}
+			state = c.t("wa.invoices.due_on", "date", invoicing.DueWords(x.DueOn, x.DueTime, "2 Jan"))
 		}
 		amount := invoicing.Naira(x.DueKobo)
 		if x.PaidKobo > 0 {

@@ -614,7 +614,11 @@ jobs:
         run: |
           docker tag taskiem:ci taskiem:ci-next
           printf 'FROM taskiem:ci\nENTRYPOINT ["/taskiem", "no-such-command"]\n' | docker build -t taskiem:broken -
-          PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres taskiem_ci
+          # Owned by a login with CREATEROLE and nothing more, as a Xenibase
+          # project's database is: never a superuser, who may do anything.
+          export PGPASSWORD=postgres
+          psql -h 127.0.0.1 -U postgres -qc "CREATE ROLE taskiem_ci_owner LOGIN CREATEROLE PASSWORD 'owner'"
+          createdb -h 127.0.0.1 -U postgres -O taskiem_ci_owner taskiem_ci
       - name: A sudo that keeps this job's settings
         # The runner's sudo (sudo-rs) refuses -E, so the TASKIEM_VPS_*
         # settings are handed over by name; arguments such as
@@ -630,10 +634,22 @@ jobs:
           SH
           chmod +x "$RUNNER_TEMP/bin/sudo-vps"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: The ports a server serves on are free
+        # Now and then something on GitHub's machine holds 443 (11 of 85
+        # runs in late December 2026), and Caddy could not start: wait for
+        # it, and say what it is.
+        run: |
+          for i in $(seq 60); do
+            held=$(sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )')
+            [ -n "$held" ] || exit 0
+            echo "held ($i): $held"
+            sleep 2
+          done
+          echo "a port the install needs is still held"; exit 1
       - name: Install
         run: |
           # The runner's own address: Taskiem's containers reach Postgres as a server reaches its database host.
-          export TASKIEM_VPS_DATABASE_URL="postgres://postgres:postgres@$(hostname -I | awk '{print $1}'):5432/taskiem_ci?sslmode=disable"
+          export TASKIEM_VPS_DATABASE_URL="postgres://taskiem_ci_owner:owner@$(hostname -I | awk '{print $1}'):5432/taskiem_ci?sslmode=disable"
           sudo-vps bash deploy/vm/install.sh 2>&1 | tee install.log
       - name: Installed, healthy, owner created
         run: |
@@ -706,6 +722,9 @@ jobs:
           sudo-vps taskiem-vps rollback
           test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           curl -fsk https://localhost/readyz
+          # The timer does not undo the rollback.
+          sudo-vps TASKIEM_VPS_IMAGE_OVERRIDE=taskiem:ci-next taskiem-vps update --auto
+          test "$(sudo cat /var/lib/taskiem-vps/current)" = taskiem:ci
           sudo-vps taskiem-vps status
       - name: Disaster and restore from the backup and the recovery sheet
         run: |
@@ -722,6 +741,7 @@ jobs:
           curl -fsk -X PUT -H "Authorization: Bearer $(cat token)" -H 'Content-Type: application/json' -d '{"value":"v"}' https://localhost/v1/secrets/prod/ci_three
       - if: failure()
         run: |
+          sudo ss -Htanp '( sport = :80 or sport = :443 or sport = :25 )' || true
           sudo docker compose --project-directory /opt/taskiem logs --tail 200 || true
           sudo cat /var/lib/taskiem-vps/last-update.log || true
 

@@ -1,5 +1,12 @@
 import { PhoneSetting } from "./ChangeNumber";
 import { useState } from "react";
+
+/** What linking a chat is for, when it is not the owner's: the start of the
+ * sentence, before the bot or number, and what follows it. */
+export interface ChatAbout {
+  lead: string;
+  tail: string;
+}
 import { ApiError, del, get, post, put, type Invitation, type InvitationAccepted } from "../api";
 import { useAuth } from "../auth";
 import { NoVoice } from "../voice";
@@ -452,7 +459,7 @@ interface TelegramLink {
 
 /** Linking Telegram: a one-time t.me link opens the bot, and the Telegram
  * account that opens it is linked (docs/telegram.md). */
-function Telegram() {
+export function Telegram({ about }: { about?: ChatAbout } = {}) {
   const { me } = useAuth();
   const b = useLoad(() => get<TelegramLink>("/v1/me/telegram"), []);
   const [typed, setTyped] = useState("");
@@ -464,16 +471,15 @@ function Telegram() {
     <section className="card" data-testid="telegram">
       <h2 style={{ marginTop: 0 }}>Telegram</h2>
       <p className="hint">
-        Link your Telegram account to approve requests, check what ran and start
-        workflows by chat
+        {about?.lead ?? "Link your Telegram account to approve requests, check what ran and start workflows by chat"}
         {bot && (
           <>
             {" "}
             with <strong>@{bot}</strong>
           </>
         )}
-        . Your roles and approval policies apply exactly as here; some approvals
-        still ask for your passkey or authenticator code.
+        .{" "}
+        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
       {b.data.linked && (
@@ -651,7 +657,7 @@ function Slack() {
   );
 }
 
-function WhatsApp() {
+export function WhatsApp({ about }: { about?: ChatAbout } = {}) {
   const { me } = useAuth();
   const b = useLoad(() => get<WhatsAppBinding>("/v1/me/whatsapp"), []);
   const [number, setNumber] = useState("");
@@ -665,16 +671,15 @@ function WhatsApp() {
     <section className="card" data-testid="whatsapp">
       <h2 style={{ marginTop: 0 }}>WhatsApp</h2>
       <p className="hint">
-        Link your WhatsApp number to approve requests, check what ran and start
-        workflows by chat
+        {about?.lead ?? "Link your WhatsApp number to approve requests, check what ran and start workflows by chat"}
         {b.data.platform_number && (
           <>
             {" "}
             with Taskiem's number <strong>{b.data.platform_number}</strong>
           </>
         )}
-        . Your roles and approval policies apply exactly as here; some approvals
-        still ask for your passkey or authenticator code.
+        .{" "}
+        {about?.tail ?? "Your roles and approval policies apply exactly as here; some approvals still ask for your passkey or authenticator code."}
       </p>
       <ErrorBox error={act.error} />
       {b.data.number && (

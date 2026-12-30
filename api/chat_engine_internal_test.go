@@ -182,7 +182,12 @@ func TestGroundValues(t *testing.T) {
 func TestEngineHint(t *testing.T) {
 	er := engineRead("pls send 45k to 0123456789 gtb", chatActions, understanding.Options{})
 	h := engineHint(&er)
-	if !strings.Contains(h, "pay.account") || !strings.Contains(h, "bank Guaranty Trust Bank") || strings.Contains(h, "0123456789") || !strings.Contains(h, "not read: for") {
+	if !strings.Contains(h, "pay.account") || !strings.Contains(h, "bank Guaranty Trust Bank") || strings.Contains(h, "0123456789") || strings.Contains(h, "not read") {
+		t.Errorf("hint %q", h)
+	}
+	// What it is for may be left out; how much may not.
+	er = engineRead("pls send to 0123456789 gtb", chatActions, understanding.Options{})
+	if h := engineHint(&er); !strings.Contains(h, "not read: amount") {
 		t.Errorf("hint %q", h)
 	}
 	if engineHint(nil) != "" {

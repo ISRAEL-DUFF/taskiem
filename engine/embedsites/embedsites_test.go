@@ -51,6 +51,37 @@ func TestNormaliseOrigin(t *testing.T) {
 	}
 }
 
+// Taskiem's own websites (TASKIEM_OWN_SITES) carry its protected name: only
+// those exact hosts are let through that rule, and nothing else is.
+func TestNormaliseOriginOwnSites(t *testing.T) {
+	platform := []string{"app.taskiem.com", "shops.taskiem.com"}
+	own := []string{"taskiem.ng", " WWW.Taskiem.ng. "}
+	for _, c := range []struct {
+		in, want string
+		ok       bool
+	}{
+		{"taskiem.ng", "https://taskiem.ng", true},
+		{"https://www.taskiem.ng/contact", "https://www.taskiem.ng", true},
+		{"https://WWW.TASKIEM.NG", "https://www.taskiem.ng", true},
+		{"https://taskiem-pay.ng", "", false},     // a look-alike
+		{"https://shop.taskiem.ng", "", false},    // not listed
+		{"https://taskiem.com.ng", "", false},     // not listed
+		{"https://gtbank-support.com", "", false}, // other protected names stay refused
+		{"http://taskiem.ng", "", false},          // still https only
+		{"https://taskiem.ng:8443", "", false},    // still no other port
+		{"https://shops.taskiem.com", "", false},  // the platform's own hosts stay refused
+	} {
+		got, err := NormaliseOrigin(c.in, platform, own...)
+		if (err == nil) != c.ok || got != c.want {
+			t.Errorf("NormaliseOrigin(%q, own) = %q, %v", c.in, got, err)
+		}
+	}
+	// Without the list, Taskiem's own name is refused as before.
+	if _, err := NormaliseOrigin("taskiem.ng", platform); err == nil {
+		t.Error("taskiem.ng was accepted without TASKIEM_OWN_SITES")
+	}
+}
+
 func TestProveDNS(t *testing.T) {
 	site := Site{Origin: "https://adakitchen.ng", Method: DNS, Token: NewToken()}
 	for name, c := range map[string]struct {

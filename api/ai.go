@@ -596,7 +596,7 @@ func aiContext(ctx context.Context, tx pgx.Tx, reg connector.Lookup, env string,
 	}
 	// The businesses linked to this one on Taskiem (business links L6):
 	// names and roles only, for link@1 and the link trigger.
-	rows, err = tx.Query(ctx, `SELECT name, role FROM taskiem_links_of() WHERE state = 'active' ORDER BY name LIMIT 200`)
+	rows, err = tx.Query(ctx, `SELECT name, role FROM taskiem_links_of() WHERE state = 'active' AND begun ORDER BY name LIMIT 200`)
 	if err != nil {
 		return c, err
 	}

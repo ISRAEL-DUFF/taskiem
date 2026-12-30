@@ -28,8 +28,8 @@ func photoForm(t *testing.T, data []byte) (string, []byte) {
 	return mw.FormDataContentType(), b.Bytes()
 }
 
-// Reading a photo with AI (I3): off until an owner turns it on; then the
-// photo goes to the model as an image, its words come back to be read as
+// Reading a photo with AI (I3): on for a new business; off once an owner
+// turns it off, and nothing is read then; on, the photo goes to the model as an image, its words come back to be read as
 // a phone's are, the call counts against the AI budget, and nothing of
 // the photo is kept.
 func TestReadPhotoWithAI(t *testing.T) {
@@ -43,15 +43,20 @@ func TestReadPhotoWithAI(t *testing.T) {
 	member := w.member(t, owner, "musa@photoai.test", "admin")
 	ctype, body := photoForm(t, pngHeader)
 
-	// Off: refused, and nothing reaches the model.
-	if got := owner.must(200, "GET", "/v1/settings/ai-photo-reading", nil); got["ai_photo_reading"] != false || got["available"] != true {
+	// On for a new business.
+	if got := owner.must(200, "GET", "/v1/settings/ai-photo-reading", nil); got["ai_photo_reading"] != true || got["available"] != true {
 		t.Fatalf("setting: %v", got)
 	}
+	// Only an owner turns it off or on.
+	member.must(403, "PUT", "/v1/settings/ai-photo-reading", map[string]any{"ai_photo_reading": false})
+	owner.must(200, "PUT", "/v1/settings/ai-photo-reading", map[string]any{"ai_photo_reading": false})
+	// Off: refused, and nothing reaches the model.
 	if code, e := owner.rawPost(t, "/v1/photo-text", ctype, body); code != 409 || e["code"] != "off" {
 		t.Fatalf("off: %d %v", code, e)
 	}
-	// Only an owner turns it on.
-	member.must(403, "PUT", "/v1/settings/ai-photo-reading", map[string]any{"ai_photo_reading": true})
+	if len(got) != 0 {
+		t.Fatalf("off: to the model: %+v", got)
+	}
 	owner.must(200, "PUT", "/v1/settings/ai-photo-reading", map[string]any{"ai_photo_reading": true})
 
 	// On: anyone in the business may have a photo read.

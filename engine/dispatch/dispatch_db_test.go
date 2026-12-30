@@ -634,3 +634,49 @@ func TestRemittanceUsesItsEntry(t *testing.T) {
 		t.Errorf("the rider's transfer counted towards an order too: %v", err)
 	}
 }
+
+// A rider who took a delivery and can't after all gives it back before the
+// pickup: released, the business told, and offered on by rotation; once
+// picked up, Can't is refused with what to do.
+func TestRiderGivesBackBeforePickup(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	musa := w.rider("Musa", "+2348031110001", "Lekki")
+	tunde := w.rider("Tunde", "+2348031110002", "Lekki")
+	ref := w.order("Lekki", "none")
+	out, err := w.d.Offer(ctx, w.env.Tenant, ref, dispatch.OfferIn{Ask: true})
+	if err != nil || out.Delivery == nil || out.Delivery.RiderID != musa.ID {
+		t.Fatalf("offered %+v %v", out, err)
+	}
+	first := *out.Delivery
+	w.must(first, dispatch.Accept)
+	tap := w.must(first, dispatch.Cant)
+	if !tap.Moved || tap.Delivery.Status != "released" {
+		t.Fatalf("given back %+v", tap)
+	}
+	if got := w.stages(first.ID); got[len(got)-1] != dispatch.StageCant {
+		t.Errorf("Musa was not told: %v", got)
+	}
+	if w.alerts(dispatch.AlertRiderReleased) != 1 {
+		t.Error("the business was not told")
+	}
+	if w.alerts(dispatch.AlertNoRider) != 0 {
+		t.Error("told twice")
+	}
+	second := w.held(ref)
+	if second.RiderID != tunde.ID || second.Status != "offered" {
+		t.Fatalf("not offered on: %+v", second)
+	}
+	if again := w.must(first, dispatch.Cant); again.Moved {
+		t.Error("a second Can't moved it again")
+	}
+	// Tunde takes it and picks it up: Can't is refused now.
+	w.must(second, dispatch.Accept)
+	w.must(second, dispatch.PickedUp)
+	if _, err := w.press(second, dispatch.Cant); !errors.Is(err, dispatch.ErrMove) || !strings.Contains(err.Error(), "call them") {
+		t.Errorf("Can't after the pickup: %v", err)
+	}
+	if o := w.get(ref); o.Status != "on_the_way" {
+		t.Errorf("order %s", o.Status)
+	}
+}

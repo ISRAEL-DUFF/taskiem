@@ -48,7 +48,7 @@ Taskiem chat's history like everything else Taskiem did, so it is never lost.
 **In a business's chat** the answer is also left in that conversation as a
 **note only you see**, the same note "@Taskiem" leaves (kind `taskiem`, built 21
 November 2026). The other business never sees it. This is what makes the menu
-useful there: "Who owes you" while chatting with a customer, and the answer
+useful there: "Debtors" while chatting with a customer, and the answer
 stays under the conversation.
 
 The menu component is moved out of the chat so every place uses one: the web's
@@ -109,6 +109,10 @@ The picker over the message box ("/product", "/invoice", "@"):
 - With nothing typed, the newest first (as now).
 - Offline, it searches what the phone has kept, and says "Searching what is on
   this phone".
+- A name once picked is done: typing on after it ("@ade for groceries") is the
+  message, and the picker stays shut until another mark, or the name itself
+  changed. For a name typed by hand, it shuts once the words after it match
+  nothing. Words typed in the search box keep it open.
 
 ## 8. What changes for the API
 
@@ -159,6 +163,9 @@ The picker over the message box ("/product", "/invoice", "@"):
 - **The picker** (app `tag_box.dart`, `tag_picker.dart`; web `Mentions.tsx`):
   a search box at the top holding the words after the mark (typed in either,
   both change); the kinds as chips, only those with something to offer;
+  (on the phone app since 26 December 2026: no search box of its own, the
+  message box is where the words are typed; the kinds are index tabs:
+  mobile-app-look.md, "The message box");
   "/invoice" opens on Invoices, "/bill" and "/purchase" keep to their own kind
   until another chip is pressed; six, then "Show more", six at a time, the
   server's next page when those run out; "Nothing found" when nothing matched,
@@ -174,8 +181,12 @@ The picker over the message box ("/product", "/invoice", "@"):
   takes values without them is refused (400), as are values it does not have;
   with `link`, what Taskiem said is kept in that conversation as the note
   "@Taskiem" leaves (kind `taskiem`), answered as `note`.
-- **The tools panel's second view** (app `tools_panel.dart`, web
-  `ChatTools.tsx`): two chips under its heading, **Tools** and **What would
+- **In the app's Taskiem chat** (25 December 2026) the topics are the Tools
+  tray's tab **Ask Taskiem** (`tools_tray.dart`), a topic's rows inside it
+  (`MenuCard(tray: true)`). Since the same day a business's conversation has
+  the tray too, its topics on the same tab (mobile-app-look.md, "In a
+  business's chat").
+- **The tools panel's second view** (web `ChatTools.tsx`): two chips under its heading, **Tools** and **What would
   you like to do?**; it opens on the one used last; "/" and a word is always
   the tools. The view is the menu card without its own heading or ✕
   (`MenuCard(id: null, head: false)`).

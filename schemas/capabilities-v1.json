@@ -372,6 +372,158 @@
         }
       }
     },
+    "list_settlements": {
+      "title": "List what the payment company paid to the business's bank",
+      "description": "The sums the rail sent, or is about to send, to the business's own bank account for payments it took, over a window of time. A read-back: ask an overlapping window, since a settlement listed as pending is paid later under the same settlement_id. net_kobo is what should arrive. status is unknown when the rail answered a word its documentation does not explain: never taken as paid. truncated is true when the rail had more than was read.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["since"],
+        "properties": {
+          "since": { "type": "string", "description": "From when, RFC 3339" },
+          "until": { "type": "string", "description": "Until when, RFC 3339; now when left out" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlements"],
+        "properties": {
+          "settlements": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["settlement_id", "status", "net_kobo"],
+              "properties": {
+                "settlement_id": { "type": "string" },
+                "status": { "enum": ["paid", "pending", "failed", "unknown"] },
+                "net_kobo": { "type": "integer", "description": "What reaches the bank" },
+                "gross_kobo": { "type": "integer", "description": "What customers paid" },
+                "fee_kobo": { "type": "integer", "description": "The rail's charges" },
+                "currency": { "type": "string" },
+                "settled_at": { "type": "string", "description": "The day it is paid, RFC 3339" },
+                "destination": { "enum": ["bank", "balance"], "description": "Where it goes: the business's bank account, or its balance with the rail; the bank when left out" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "settlement_payments": {
+      "title": "List the payments in a settlement",
+      "description": "The payments one settlement (list_settlements) is made of, each by the reference its payment event carried. truncated is true when there were more than were read: the settlement cannot then be checked payment by payment.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlement_id"],
+        "properties": { "settlement_id": { "type": "string" } }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["payments"],
+        "properties": {
+          "payments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "amount_kobo"],
+              "properties": {
+                "reference": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+                "fee_kobo": { "type": "integer" },
+                "currency": { "type": "string" },
+                "occurred_at": { "type": "string", "description": "RFC 3339" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "list_sales": {
+      "title": "List a POS terminal's sales",
+      "description": "The sales one terminal took over a window of time, each with the fields of pos.sale and the same reference, so a sale whose event never arrived is found by reading back and recorded once. Ask at most seven days at a time. truncated is true when the rail had more than was read.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["terminal", "since", "until"],
+        "properties": {
+          "terminal": { "type": "string", "description": "The terminal's serial number, as pos.sale carries it" },
+          "since": { "type": "string", "description": "From when, RFC 3339" },
+          "until": { "type": "string", "description": "Until when, RFC 3339" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sales"],
+        "properties": {
+          "sales": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reference", "amount_kobo", "status"],
+              "properties": {
+                "reference": { "type": "string" },
+                "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+                "fee_kobo": { "type": "integer" },
+                "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+                "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+                "terminal": { "type": "string" },
+                "occurred_at": { "type": "string", "description": "RFC 3339" },
+                "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+                "payer_name": { "type": "string", "x-pii": "name" }
+              }
+            }
+          },
+          "truncated": { "type": "boolean" }
+        }
+      }
+    },
+    "get_sale": {
+      "title": "Look up a POS terminal's sale",
+      "description": "One sale on a terminal as it stands now, by the reference pos.sale carries, with the fields of pos.sale. For a rail whose list_sales has only the sales that stand: one that is no longer in it is asked about here, so a sale taken back without an event is found.",
+      "classes": ["read"],
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference"],
+        "properties": {
+          "reference": { "type": "string", "description": "The sale's reference, as pos.sale carries it" }
+        }
+      },
+      "output": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["sale"],
+        "properties": {
+          "sale": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["reference", "amount_kobo", "status"],
+          "properties": {
+            "reference": { "type": "string" },
+            "amount_kobo": { "type": "integer", "description": "What the customer paid" },
+            "fee_kobo": { "type": "integer" },
+            "settled_kobo": { "type": "integer", "description": "What reached the business's account" },
+            "status": { "enum": ["approved", "pending", "declined", "reversed"] },
+            "terminal": { "type": "string" },
+            "occurred_at": { "type": "string", "description": "RFC 3339" },
+            "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"] },
+            "payer_name": { "type": "string", "x-pii": "name" }
+          }
+        }
+        }
+      }
+    },
     "refund": {
       "title": "Refund a payment",
       "classes": ["idempotent_write", "reconcilable_write"],
@@ -888,6 +1040,20 @@
         }
       }
     },
+    "settlement.paid": {
+      "title": "The payment company paid the business's bank",
+      "correlation": "settlement_id",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["settlement_id", "net_kobo"],
+        "properties": {
+          "settlement_id": { "type": "string", "description": "The id settlement_payments takes" },
+          "net_kobo": { "type": "integer", "description": "What reached the bank" },
+          "settled_at": { "type": "string" }
+        }
+      }
+    },
     "payment.received": {
       "title": "A customer paid",
       "correlation": "payment_id",
@@ -984,6 +1150,26 @@
           "fee_kobo": { "type": "integer", "description": "The provider's charge, when it reports one" },
           "settled_kobo": { "type": "integer", "description": "What reaches the business's account, when the provider reports it" },
           "status": { "enum": ["approved", "pending", "declined", "reversed"], "description": "A declined sale is reported too: no money moved" },
+          "terminal": { "type": "string", "description": "The terminal's serial number" },
+          "occurred_at": { "type": "string", "description": "RFC 3339" },
+          "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"], "description": "How the customer paid" },
+          "payer_name": { "type": "string", "x-pii": "name" }
+        }
+      }
+    },
+    "pos.withdrawal": {
+      "title": "A customer withdrew cash at a POS terminal",
+      "correlation": "reference",
+      "fields": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reference", "amount_kobo", "status"],
+        "properties": {
+          "reference": { "type": "string", "description": "The provider's reference for the transaction; a later report of the same transaction carries it again" },
+          "amount_kobo": { "type": "integer", "description": "What was taken from the customer's account, the cash handed out" },
+          "fee_kobo": { "type": "integer", "description": "The provider's charge, when it reports one" },
+          "settled_kobo": { "type": "integer", "description": "What reaches the business's account, when the provider reports it" },
+          "status": { "enum": ["approved", "pending", "declined", "reversed"], "description": "A declined withdrawal is reported too: no money moved" },
           "terminal": { "type": "string", "description": "The terminal's serial number" },
           "occurred_at": { "type": "string", "description": "RFC 3339" },
           "method": { "enum": ["card", "transfer", "wallet", "ussd", "qr", "other"], "description": "How the customer paid" },

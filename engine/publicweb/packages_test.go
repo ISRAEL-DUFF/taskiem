@@ -257,3 +257,164 @@ func TestPackagesEmbedded(t *testing.T) {
 		t.Fatal("told again")
 	}
 }
+
+// E-commerce §9.1: the form's one extra is a tick box under the packages,
+// a line of the order at the price the published form gives it (never the
+// table's, never the browser's), and refused when the item is gone.
+func TestExtraOnForm(t *testing.T) {
+	left := int64(5)
+	p := packagesPage(&left, "")
+	p.Model.Fronts[0].Actions[0].Extra = &storefront.ExtraOffer{Item: "3", PriceKobo: 300000, Label: "Add the carrying case"}
+	e := formServer(t, p)
+	body, tok := e.form(t, "/a/ear-cleaner")
+	for _, want := range []string{`class="pkg pkg-extra"`, `name="extra" value="1" data-price="300000"`, "Add the carrying case", "₦3,000"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q", want)
+		}
+	}
+	order := func(tok string, extra url.Values) url.Values {
+		v := url.Values{"token": {tok}, "website": {""}, "name": {"Bola Ade"}, "phone": {"0803 123 4567"}, "address": {"12 Admiralty Way"},
+			"zone": {"Lekki"}, "pay": {"on_delivery"}, "pkg": {"2"}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		return v
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	w := e.post("/a/ear-cleaner", order(tok, url.Values{"extra": {"1"}}))
+	if w.Code != http.StatusSeeOther {
+		t.Fatalf("order: %d %s", w.Code, w.Body.String())
+	}
+	ref := regexp.MustCompile(`^/o/([A-Z]{2}-[A-Z2-9]{6})\?k=`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sub.Basket) != 2 || sub.TotalKobo != 4500000+300000+150000 {
+		t.Fatalf("the order: %+v", sub)
+	}
+	if x := sub.Basket[1]; x.ID != "3" || !x.Extra || x.Quantity != 1 || x.LineKobo != 300000 || x.PriceKobo != 300000 || x.PackageQty != 0 {
+		t.Fatalf("the extra's line: %+v", x)
+	}
+	// Not ticked: no line.
+	body, tok = e.form(t, "/a/ear-cleaner")
+	*e.now = e.now.Add(20 * time.Second)
+	w = e.post("/a/ear-cleaner", order(tok, nil))
+	ref = regexp.MustCompile(`^/o/([A-Z]{2}-[A-Z2-9]{6})\?k=`).FindStringSubmatch(w.Header().Get("Location"))[1]
+	if sub, _ = storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload); len(sub.Basket) != 1 || sub.TotalKobo != 4650000 {
+		t.Fatalf("without the extra: %+v", sub)
+	}
+	_ = body
+
+	// Sold out: greyed, and refused when sent ticked, the form kept.
+	none := int64(0)
+	p = packagesPage(&left, "")
+	p.Items[2].Stock = &none
+	p.Model.Fronts[0].Actions[0].Extra = &storefront.ExtraOffer{Item: "3", PriceKobo: 300000}
+	e = formServer(t, p)
+	body, tok = e.form(t, "/a/ear-cleaner")
+	if !strings.Contains(body, `class="pkg pkg-extra is-short"`) || !strings.Contains(body, "Not available now") || !strings.Contains(body, "Add Dish number 3") {
+		t.Fatalf("a sold out extra: %s", body)
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	if w := e.post("/a/ear-cleaner", order(tok, url.Values{"extra": {"1"}})); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "is not available right now") {
+		t.Fatalf("a sold out extra, sent: %d", w.Code)
+	}
+	// An extra the list no longer has is not drawn.
+	p = packagesPage(&left, "")
+	p.Model.Fronts[0].Actions[0].Extra = &storefront.ExtraOffer{Item: "99", PriceKobo: 300000}
+	e = formServer(t, p)
+	if body, _ = e.form(t, "/a/ear-cleaner"); strings.Contains(body, "pkg-extra") {
+		t.Fatal("an extra that is not on the list")
+	}
+}
+
+// E-commerce §9.2: a form that takes codes asks for one; the server takes
+// it off the goods it is for, never the delivery fee or the browser's
+// figure; a code that cannot be used refuses the order and keeps the form.
+func TestCodeOnForm(t *testing.T) {
+	p := packagesPage(nil, "")
+	p.Model.Fronts[0].Actions[0].Codes = true
+	p.Model.Fronts[0].Actions[0].Extra = &storefront.ExtraOffer{Item: "3", PriceKobo: 300000}
+	e := formServer(t, p)
+	asked := ""
+	e.s.Discount = func(_ context.Context, sf uuid.UUID, code string) (*storefront.Discount, error) {
+		asked = code
+		switch storefront.CleanCode(code) {
+		case "SAVE10":
+			return &storefront.Discount{Code: "SAVE10", Kind: "percent", Value: 1000}, nil
+		case "CASE500":
+			return &storefront.Discount{Code: "CASE500", Kind: "amount", Value: 50000, Items: []string{"3"}}, nil
+		}
+		return nil, nil
+	}
+	body, tok := e.form(t, "/a/ear-cleaner")
+	if !strings.Contains(body, `name="code"`) || !strings.Contains(body, "Have a code?") {
+		t.Fatal("no code field")
+	}
+	order := func(tok string, extra url.Values) url.Values {
+		v := url.Values{"token": {tok}, "website": {""}, "name": {"Bola Ade"}, "phone": {"0803 123 4567"}, "address": {"12 Admiralty Way"},
+			"zone": {"Lekki"}, "pay": {"on_delivery"}, "pkg": {"2"}, "discount": {"4500000"}}
+		for k, x := range extra {
+			v[k] = x
+		}
+		return v
+	}
+	sent := func(w interface {
+		Header() http.Header
+	}) storefront.Submission {
+		t.Helper()
+		ref := regexp.MustCompile(`^/o/([A-Z]{2}-[A-Z2-9]{6})\?k=`).FindStringSubmatch(w.Header().Get("Location"))[1]
+		sub, err := storefront.OpenSubmission(e.s.InboxKey, e.sf, ref, e.inbox.rows[ref].payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sub
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	// An unknown code: refused, the form and the code kept.
+	w := e.post("/a/ear-cleaner", order(tok, url.Values{"code": {"nope"}}))
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "That code cannot be used.") || !strings.Contains(w.Body.String(), `value="nope"`) {
+		t.Fatalf("an unknown code: %d", w.Code)
+	}
+	// A code for the case alone, with no case on the order.
+	if w := e.post("/a/ear-cleaner", order(tok, url.Values{"code": {"CASE500"}})); w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "not for what you chose") {
+		t.Fatalf("a code for another product: %d", w.Code)
+	}
+	// Ten percent off the goods (₦45,000), not the ₦1,500 delivery.
+	w = e.post("/a/ear-cleaner", order(tok, url.Values{"code": {" save10 "}}))
+	if w.Code != http.StatusSeeOther || asked != "save10" {
+		t.Fatalf("order: %d %q %s", w.Code, asked, w.Body.String())
+	}
+	if sub := sent(w); sub.DiscountCode != "SAVE10" || sub.DiscountKobo != 450000 || sub.TotalKobo != 4500000-450000+150000 {
+		t.Fatalf("ten percent off: %+v", sub)
+	}
+	// ₦500 off the case, when the case is on the order.
+	_, tok = e.form(t, "/a/ear-cleaner")
+	*e.now = e.now.Add(20 * time.Second)
+	w = e.post("/a/ear-cleaner", order(tok, url.Values{"code": {"CASE500"}, "extra": {"1"}}))
+	if sub := sent(w); sub.DiscountKobo != 50000 || sub.TotalKobo != 4500000+300000-50000+150000 {
+		t.Fatalf("off the case: %+v", sub)
+	}
+	// No code typed: nothing asked, nothing off.
+	asked = ""
+	_, tok = e.form(t, "/a/ear-cleaner")
+	*e.now = e.now.Add(20 * time.Second)
+	if sub := sent(e.post("/a/ear-cleaner", order(tok, nil))); asked != "" || sub.DiscountKobo != 0 || sub.TotalKobo != 4650000 {
+		t.Fatalf("no code: %+v", sub)
+	}
+	// A form that takes no codes never asks, whatever is sent.
+	e = formServer(t, packagesPage(nil, ""))
+	e.s.Discount = func(context.Context, uuid.UUID, string) (*storefront.Discount, error) {
+		t.Fatal("asked on a form that takes no codes")
+		return nil, nil
+	}
+	body, tok = e.form(t, "/a/ear-cleaner")
+	if strings.Contains(body, `name="code"`) {
+		t.Fatal("a code field on a form that takes none")
+	}
+	*e.now = e.now.Add(20 * time.Second)
+	if sub := sent(e.post("/a/ear-cleaner", order(tok, url.Values{"code": {"SAVE10"}}))); sub.DiscountKobo != 0 {
+		t.Fatalf("a code on a form that takes none: %+v", sub)
+	}
+}

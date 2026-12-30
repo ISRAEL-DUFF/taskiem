@@ -26,6 +26,8 @@ export function recognisedHead(r: Pick<Recognised, "reason" | "words">): string 
     case "owner_money":
     case "own_transfer":
       return "Looks like your own money";
+    case "settlement":
+      return "Looks like a payout of your sales";
     case "loan":
       return "Looks like a loan";
     case "sale":

@@ -21,16 +21,14 @@
         "body": {
           "plans": [
             {
-              "plan_code": "dstv-compact",
-              "name": "DStv Compact",
-              "amount": 1900000,
-              "validity_days": 30
+              "PlanCode": "dstv-compact",
+              "Name": "DStv Compact",
+              "Amount": 1900000
             },
             {
-              "plan_code": "dstv-padi",
-              "name": "DStv Padi",
-              "amount": 440000,
-              "validity_days": 30
+              "PlanCode": "dstv-padi",
+              "Name": "DStv Padi",
+              "Amount": 440000
             }
           ]
         }
@@ -42,14 +40,12 @@
       {
         "code": "dstv-compact",
         "name": "DStv Compact",
-        "amount_kobo": 1900000,
-        "validity_days": 30
+        "amount_kobo": 1900000
       },
       {
         "code": "dstv-padi",
         "name": "DStv Padi",
-        "amount_kobo": 440000,
-        "validity_days": 30
+        "amount_kobo": 440000
       }
     ]
   }

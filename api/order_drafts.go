@@ -844,6 +844,9 @@ type pickItem struct {
 	// name, so a list shows the product once and opens its sizes.
 	Product     string `json:"product,omitempty"`
 	ProductName string `json:"product_name,omitempty"`
+	// Options are its groups of choices (a dish's size, extras), each
+	// choice's price in kobo: a line takes picks of them (op options).
+	Options []storefront.ItemOption `json:"options,omitempty"`
 }
 
 func pickable(items []storefront.Item) []pickItem {
@@ -853,11 +856,11 @@ func pickable(items []storefront.Item) []pickItem {
 			continue
 		}
 		if len(it.Sizes) == 0 {
-			out = append(out, pickItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Left: it.Stock})
+			out = append(out, pickItem{ID: it.ID, Name: it.Name, PriceKobo: it.PriceKobo, Left: it.Stock, Options: it.Options})
 			continue
 		}
 		for _, z := range storefront.SizeItems(it) {
-			out = append(out, pickItem{ID: z.ID, Name: z.Name, PriceKobo: z.PriceKobo, Left: z.Stock, Product: it.ID, ProductName: it.Name})
+			out = append(out, pickItem{ID: z.ID, Name: z.Name, PriceKobo: z.PriceKobo, Left: z.Stock, Product: it.ID, ProductName: it.Name, Options: it.Options})
 		}
 	}
 	return out
@@ -923,7 +926,7 @@ const priceRange = "a price is more than ₦0 and at most ₦10,000,000"
 // draftChange is one change to a draft, on the version it was made on.
 type draftChange struct {
 	Version int    `json:"version"`
-	Op      string `json:"op"` // choose, quantity, price, remove, add, own, details, not_sold, new_product
+	Op      string `json:"op"` // choose, quantity, price, remove, add, own, details, not_sold, new_product, options
 	Line    int    `json:"line"`
 	ItemID  string `json:"item_id"`
 	// Answer is the customer's or staff's answer to the line's question
@@ -943,6 +946,9 @@ type draftChange struct {
 	// PickupPlaceID (details) is the shop a pickup is collected from, one
 	// of the business's pickup places; "" takes it off.
 	PickupPlaceID *string `json:"pickup_place_id"`
+	// Options (add, options) are a line's choices picked, by group then by
+	// number, as its item lists them (pickItem.Options).
+	Options [][]int `json:"options"`
 }
 
 // changeOrderDraft answers PUT /v1/order-drafts/{id}: one change, made on
@@ -1051,6 +1057,9 @@ func (s *Server) changeOrderDraft(w http.ResponseWriter, r *http.Request) {
 
 func badDraft(msg string) error { return customerSendErr{http.StatusBadRequest, msg} }
 
+// choicesWrong refuses picks an item has not.
+const choicesWrong = "choose from the item's choices: one in each group of one, extras up to their most"
+
 // maxOwnName is the longest a one-off line's name is.
 const maxOwnName = 120
 
@@ -1134,6 +1143,19 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 			b.Lines = b.Lines[:len(b.Lines)-1]
 			return badDraft("that item is not in your catalogue, or not on sale")
 		}
+		if c.Options != nil && !read.Pick(&b.Draft, len(b.Lines)-1, c.Options, items) {
+			b.Lines = b.Lines[:len(b.Lines)-1]
+			return badDraft(choicesWrong)
+		}
+	case "options":
+		// The choices of a line's item (a dish's size, extras), priced in.
+		if err := line(); err != nil {
+			return err
+		}
+		if !read.Pick(&b.Draft, c.Line, c.Options, items) {
+			return badDraft(choicesWrong)
+		}
+		b.unprice(c.Line)
 	case "details":
 		if c.Fulfilment != nil {
 			switch *c.Fulfilment {
@@ -1221,7 +1243,7 @@ func applyDraftChange(b *draftBody, c draftChange, items []storefront.Item) erro
 		}
 		return applyDraftChange(b, draftChange{Op: "remove", Line: c.Line}, items)
 	default:
-		return badDraft("op is choose, quantity, price, remove, add, own, details, not_sold or new_product")
+		return badDraft("op is choose, quantity, price, remove, add, own, details, not_sold, new_product or options")
 	}
 	return nil
 }
@@ -1431,7 +1453,8 @@ func (s *Server) customerToConfirmAt(l lang.Tag, b draftBody, oneLine bool, plac
 	var out strings.Builder
 	out.WriteString(t("customer.order_confirm"))
 	for _, x := range b.Lines {
-		fmt.Fprintf(&out, "\n%d × %s  %s", x.Quantity, x.Name, storefront.FormatNaira(x.PriceKobo*x.Quantity))
+		name := storefront.Line{Name: x.Name, Options: x.Options}.LineName()
+		fmt.Fprintf(&out, "\n%d × %s  %s", x.Quantity, name, storefront.FormatNaira(x.PriceKobo*x.Quantity))
 	}
 	switch b.Fulfilment {
 	case "delivery":
@@ -1638,7 +1661,7 @@ func (s *Server) placeDraftTx(ctx context.Context, tx pgx.Tx, d *draftRow, items
 	// A one-off line (own) has no item: kept on the order by its name.
 	lines := make([]storefront.Line, len(d.body.Lines))
 	for i, l := range d.body.Lines {
-		lines[i] = storefront.Line{ID: l.ItemID, Name: l.Name, Quantity: int(l.Quantity), PriceKobo: l.PriceKobo}
+		lines[i] = storefront.Line{ID: l.ItemID, Name: l.Name, Quantity: int(l.Quantity), PriceKobo: l.PriceKobo, Options: l.Options}
 	}
 	name := chat.Name
 	if name == chat.Phone {

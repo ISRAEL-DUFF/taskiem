@@ -16,12 +16,14 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/matching"
 	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/stock"
 )
@@ -35,12 +37,20 @@ var voiceUndoPerm = map[string]string{"sale": PermTableEdit, "stock": PermTableE
 	"debt_payment": PermInvoiceManage, "invoice": PermInvoiceManage, "school_payment": PermSchoolManage}
 
 // voiceUndoStates are the states a command's record is undone from: made
-// (recorded, sent), or an invoice made and held, or not sent.
-var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send"}
+// (recorded, sent), or an invoice made and held, or not sent, or a reading
+// that made a record and then failed or asked more (unsorted).
+var voiceUndoStates = []string{"recorded", "sent", "held", "dont_send", "unsorted"}
 
 // voiceCanUndoTx reports whether the record a command made can still be
 // undone.
 func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID) (bool, error) {
+	if kind == "sale" || kind == "stock" {
+		// Counted since: the count has it already, and putting it back
+		// would make the count wrong (VT4).
+		if item, err := stock.CountedSinceTx(ctx, tx, tenant, id); err != nil || item != "" {
+			return false, err
+		}
+	}
 	switch kind {
 	case "sale":
 		_, can, err := stock.SaleUndoneTx(ctx, tx, tenant, id)
@@ -64,9 +74,20 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		if invoice == nil {
 			return true, nil
 		}
+		if part, err := salePartPaid(ctx, tx, tenant, *invoice); err != nil {
+			return false, err
+		} else if part != nil {
+			// The part paid with the sale goes with it, when nothing else
+			// was paid since.
+			x, err := s.Invoices.Get(ctx, tx, tenant, invoice.String())
+			if err != nil || x.Status == "void" || x.Status == "paid" || x.PaidKobo != part.kobo {
+				return false, err
+			}
+			return voiceEntryUndoable(ctx, tx, tenant, part.entry, true)
+		}
 		return s.voiceDebtUndoable(ctx, tx, tenant, *invoice)
 	case "money":
-		return voiceEntryUndoable(ctx, tx, tenant, id, false)
+		return voiceMoneyUndoable(ctx, tx, tenant, id)
 	case "debt_payment":
 		return voiceEntryUndoable(ctx, tx, tenant, id, true)
 	case "debt":
@@ -88,6 +109,35 @@ func (s *Server) voiceCanUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	return false, nil
 }
 
+// voiceGoneTx reports whether the record a command made is already gone:
+// undone, voided or corrected where it is kept, or no longer there. A
+// reading again then has nothing to undo first.
+func (s *Server) voiceGoneTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, id uuid.UUID) (bool, error) {
+	switch kind {
+	case "sale":
+		var undone bool
+		err := tx.QueryRow(ctx, `SELECT undone_at IS NOT NULL FROM stock_sales WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&undone)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return true, nil
+		}
+		return undone, err
+	case "money", "debt_payment":
+		var gone bool
+		err := tx.QueryRow(ctx, `SELECT NOT EXISTS (SELECT 1 FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2)
+			OR EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = $2)`, tenant, id).Scan(&gone)
+		return gone, err
+	case "debt", "invoice":
+		x, err := s.Invoices.Get(ctx, tx, tenant, id.String())
+		if errors.Is(err, invoicing.ErrNotFound) {
+			return true, nil
+		}
+		return err == nil && x.Status == "void", err
+	case "stock":
+		return stock.MovementUndoneTx(ctx, tx, tenant, id)
+	}
+	return false, nil
+}
+
 // voiceDebtUndoable: a debt nothing has been paid on yet, not void.
 func (s *Server) voiceDebtUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (bool, error) {
 	x, err := s.Invoices.Get(ctx, tx, tenant, id.String())
@@ -98,6 +148,29 @@ func (s *Server) voiceDebtUndoable(ctx context.Context, tx pgx.Tx, tenant, id uu
 		return false, err
 	}
 	return x.Status != "void" && x.Status != "paid" && x.PaidKobo == 0, nil
+}
+
+// voiceSaidAs is SQL for the reason money e was given as it was recorded
+// (r): "sold 3 bags of rice for 90,000" where no stock is kept is money in
+// for a sale. One given later, made a sale of stock, or sent back since, is
+// not.
+const voiceSaidAs = `r.tenant_id = e.tenant_id AND r.entry_id = e.id AND r.undoes IS NULL
+	AND NOT EXISTS (SELECT 1 FROM money_entry_reasons u WHERE u.undoes = r.id)
+	AND r.sent_back_at IS NULL AND r.created_at < e.recorded_at + interval '1 minute'
+	AND NOT EXISTS (SELECT 1 FROM stock_sales x WHERE x.tenant_id = e.tenant_id AND x.entry_id = e.id)`
+
+// voiceMoneyUndoable: money entered and not changed since, that counts for
+// nothing but what it was said to be as it was recorded.
+func voiceMoneyUndoable(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (bool, error) {
+	if ok, err := voiceEntryUndoable(ctx, tx, tenant, id, false); err != nil || ok {
+		return ok, err
+	}
+	var ok bool
+	err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_entries e WHERE e.tenant_id = $1 AND e.id = $2 AND e.source = 'entered' AND e.corrects IS NULL
+		AND NOT EXISTS (SELECT 1 FROM money_entries c WHERE c.tenant_id = $1 AND c.corrects = e.id)
+		AND NOT EXISTS (SELECT 1 FROM money_entry_customers m WHERE m.entry_id = e.id)
+		AND taskiem_money_entry_counted(e.id) = (SELECT coalesce(sum(r.amount_kobo), 0) FROM money_entry_reasons r WHERE `+voiceSaidAs+`))`, tenant, id).Scan(&ok)
+	return ok, err
 }
 
 // voiceEntryUndoable: money entered and not changed since; unless counted
@@ -132,7 +205,7 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 		return err
 	}
 	if !can {
-		return fmt.Errorf("%w: it was paid, matched, sent or changed since; change it where it is kept", errConflict)
+		return fmt.Errorf("%w: it was paid, matched, sent, counted or changed since; change it where it is kept", errConflict)
 	}
 	const why = "Undone: said by voice by mistake"
 	switch kind {
@@ -142,43 +215,93 @@ func (s *Server) voiceUndoTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k
 			return err
 		}
 		if x.InvoiceID != nil {
+			part, err := salePartPaid(ctx, tx, tenant, *x.InvoiceID)
+			if err != nil {
+				return err
+			}
+			if part != nil {
+				if err := s.debtPaymentUndoTx(ctx, tx, tenant, part.entry, by); err != nil {
+					return err
+				}
+			}
 			_, err = s.Invoices.Void(ctx, tx, tenant, x.InvoiceID.String(), why, by)
+			return err
 		}
 		return err
 	case "money":
-		_, err := s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, false)
+		rows, err := tx.Query(ctx, `SELECT r.id FROM money_entries e JOIN money_entry_reasons r ON `+voiceSaidAs+` WHERE e.tenant_id = $1 AND e.id = $2`, tenant, id)
+		if err != nil {
+			return err
+		}
+		as, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+		if err != nil {
+			return err
+		}
+		for _, r := range as {
+			if _, err := matching.UndoExplanationTx(ctx, tx, tenant, r, by, time.Now()); err != nil {
+				return err
+			}
+		}
+		_, err = s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, false)
 		return err
 	case "debt", "invoice":
 		_, err := s.Invoices.Void(ctx, tx, tenant, id.String(), why, by)
 		return err
 	case "debt_payment":
-		rows, err := tx.Query(ctx, `SELECT p.invoice_id, p.id FROM customer_invoice_payments p
-			WHERE p.tenant_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL
-			  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) ORDER BY p.created_at`, tenant, id)
-		if err != nil {
-			return err
-		}
-		type paid struct{ invoice, payment uuid.UUID }
-		parts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (paid, error) {
-			var p paid
-			return p, r.Scan(&p.invoice, &p.payment)
-		})
-		if err != nil {
-			return err
-		}
-		for _, p := range parts {
-			if _, err := s.Invoices.UndoPayment(ctx, tx, tenant, p.invoice.String(), p.payment, by); err != nil {
-				return err
-			}
-		}
-		_, err = s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, true)
-		return err
+		return s.debtPaymentUndoTx(ctx, tx, tenant, id, by)
 	case "stock":
 		return stock.UndoMovementTx(ctx, tx, tenant, id, by, why)
 	case "school_payment":
 		return schoolPaymentWithdrawTx(ctx, tx, tenant, id, by)
 	}
 	return fmt.Errorf("%w: nothing it made can be undone", errConflict)
+}
+
+// debtPaymentUndoTx takes a payment of debts off them, and out of the money.
+func (s *Server) debtPaymentUndoTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, by string) error {
+	rows, err := tx.Query(ctx, `SELECT p.invoice_id, p.id FROM customer_invoice_payments p
+		WHERE p.tenant_id = $1 AND p.entry_id = $2 AND p.undoes IS NULL
+		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) ORDER BY p.created_at`, tenant, id)
+	if err != nil {
+		return err
+	}
+	type paid struct{ invoice, payment uuid.UUID }
+	parts, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (paid, error) {
+		var p paid
+		return p, r.Scan(&p.invoice, &p.payment)
+	})
+	if err != nil {
+		return err
+	}
+	for _, p := range parts {
+		if _, err := s.Invoices.UndoPayment(ctx, tx, tenant, p.invoice.String(), p.payment, by); err != nil {
+			return err
+		}
+	}
+	_, err = s.moneyLog().UndoEnteredTx(ctx, tx, tenant, id, by, true)
+	return err
+}
+
+// salePartKey starts the reference of what was paid of a sale on credit
+// when it was sold.
+const salePartKey = "salepart:"
+
+type salePart struct {
+	entry uuid.UUID
+	kobo  int64
+}
+
+// salePartPaid is what was paid of a sale's debt with the sale, still
+// counted for it; nil for none.
+func salePartPaid(ctx context.Context, tx pgx.Tx, tenant, invoice uuid.UUID) (*salePart, error) {
+	var p salePart
+	err := tx.QueryRow(ctx, `SELECT p.entry_id, p.amount_kobo FROM customer_invoice_payments p JOIN money_entries e ON e.tenant_id = p.tenant_id AND e.id = p.entry_id
+		WHERE p.tenant_id = $1 AND p.invoice_id = $2 AND p.undoes IS NULL AND e.reference LIKE $3
+		  AND NOT EXISTS (SELECT 1 FROM customer_invoice_payments u WHERE u.undoes = p.id) LIMIT 1`, tenant, invoice, salePartKey+"%").Scan(&p.entry, &p.kobo)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &p, err
 }
 
 // voiceUndoErr says why a record could not be undone, as a refusal (409).
@@ -248,6 +371,9 @@ func (s *Server) voiceUndo(w http.ResponseWriter, r *http.Request) {
 // voiceWithUndo sets can_undo on the commands that made a record still
 // undoable.
 func (s *Server) voiceWithUndo(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, vs []VoiceCommand) error {
+	if err := voiceWithPaymentsTx(ctx, tx, vs); err != nil {
+		return err
+	}
 	for i := range vs {
 		v := &vs[i]
 		if v.MadeID == nil || !voiceUndoKinds[v.MadeKind] || !slices.Contains(voiceUndoStates, v.State) {

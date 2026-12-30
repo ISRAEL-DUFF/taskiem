@@ -1,20 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { get, post } from "../api";
 import { useAuth } from "../auth";
 import { SavedTick, Sheet } from "../kit";
-import { pendingTo, type ExploreCard } from "../lib/explore";
+import { cardOrders, exploreLogo, pendingTo, type ExploreCard } from "../lib/explore";
 import type { Conversation } from "../lib/linkchat";
 import type { BusinessLink } from "../lib/links";
 import { ErrorBox, useAction } from "../ui";
+import { BusinessShop } from "./BusinessShop";
 import { Card } from "./Explore";
+import { useConnect } from "./Meet";
 
 // Chat tools phase 6 (docs/spec/chat-tools.md §8): tagging a business we
 // are not linked with shows its Explore card in a sheet over the chat, its
 // logo, line, photos and words, with Connect. Connect asks it to link, as
 // Explore does (POST /v1/links, both ways); Withdraw takes the ask back; a
 // business that asked us is answered here (Accept, Not now). Each is a
-// diary line on the server.
+// diary line on the server. One whose shop takes our orders has Order, and
+// Connect under it, as in Explore: the shop opens in the sheet's place.
 
 export function BusinessCardSheet({
   card,
@@ -89,6 +93,24 @@ export function BusinessCardSheet({
       onChanged?.(card.business, "requested");
       say(`Asked ${card.name} to link`);
     }, false);
+  const orders = cardOrders(shown, can("table.edit") && can("storefront.manage"));
+  const meet = useConnect(true);
+  const connectToo = () =>
+    void meet.ask(card).then((link) => {
+      if (!link) return;
+      setAsked(link);
+      onChanged?.(card.business, "requested");
+    });
+  const [shop, setShop] = useState<{ link: string; chat: boolean }>();
+  const placed = useRef(false);
+  const order = () =>
+    void act.run(async () => {
+      const [{ link }, r] = await Promise.all([
+        post<{ link: string }>(`/v1/explore/${encodeURIComponent(card.business)}/shop`),
+        get<{ conversations: Conversation[] }>("/v1/link-chats"),
+      ]);
+      setShop({ link, chat: r.conversations.some((x) => x.link === link) });
+    }, false);
   const withdraw = () =>
     void act.run(async () => {
       const l = await pending();
@@ -112,6 +134,30 @@ export function BusinessCardSheet({
       const conv = r.conversations.find((x) => x.business === card.business);
       navigate(conv ? `/chat?with=${conv.link}` : "/chat");
     }, false);
+  if (shop)
+    return createPortal(
+      <BusinessShop
+        link={shop.link}
+        business={card.name}
+        businessId={card.business}
+        logo={card.logo ? exploreLogo(card.business, card.v) : undefined}
+        supplies
+        connect={asked || state === "requested" ? "requested" : state === "asked_us" ? "asked_us" : undefined}
+        opensChat={!shop.chat}
+        onPlaced={() => (placed.current = true)}
+        onAsked={() => {
+          setAsked(true);
+          onChanged?.(card.business, "requested");
+        }}
+        onClose={() => {
+          setShop(undefined);
+          if (!placed.current) return;
+          onClose();
+          navigate(`/chat?with=${shop.link}`);
+        }}
+      />,
+      document.body,
+    );
   return (
     <Sheet
       title="Explore"
@@ -125,22 +171,30 @@ export function BusinessCardSheet({
           as="div"
           card={shown}
           manage={manage}
-          busy={act.busy}
+          busy={act.busy || meet.run.busy}
           asked={!!asked}
           pending={asked && asked !== true ? asked : undefined}
           incoming={incoming}
           onAnswer={answer}
-          onConnect={connect}
+          onConnect={orders ? connectToo : connect}
+          onOrder={orders ? order : undefined}
           onWithdraw={withdraw}
           onMessage={message}
         />
-        {state !== "active" && state !== "asked_us" && (
+        {orders && !asked && state !== "requested" && state !== "asked_us" && (
+          <p className="tk-x-note">
+            You can order now at their shop’s prices. Connect for special
+            prices, offers and paying later.
+          </p>
+        )}
+        {!orders && state !== "active" && state !== "asked_us" && (
           <p className="tk-x-note">
             Nothing is shared until they accept. Then you can message, see
             their price list and order.
           </p>
         )}
-        <ErrorBox error={act.error} />
+        <ErrorBox error={act.error ?? meet.run.error} />
+        {meet.node}
       </div>
     </Sheet>
   );

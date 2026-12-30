@@ -346,7 +346,7 @@ func (s *Server) debtLink(ctx context.Context, c *chat, d *chatDebt) error {
 // waDebtToInvoice turns a debt read back for a linked business into an
 // invoice into its bills, read back in its turn for Yes (whatsapp_invoices.go).
 func (s *Server) waDebtToInvoice(ctx context.Context, c *chat, d *chatDebt) error {
-	inv := &chatInvoice{AmountKobo: d.AmountKobo, For: d.Description, LinkKey: whoLinkPrefix + d.Link, LinkName: d.Name}
+	inv := &chatInvoice{AmountKobo: d.AmountKobo, For: d.Description, DueOn: d.DueOn, DueTime: d.DueTime, LinkKey: whoLinkPrefix + d.Link, LinkName: d.Name}
 	if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
 		var err error
 		inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", d.Name)

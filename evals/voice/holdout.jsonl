@@ -1,0 +1,50 @@
+{"id": "holdout-1", "area": "sales", "world": "shop", "say": "Sold two bags of rice this morning, cash.", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦90,000"]}}
+{"id": "holdout-2", "area": "sales", "world": "shop", "say": "I don sell five carton Indomie for one woman now now, she do transfer", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦45,000"]}}
+{"id": "holdout-3", "area": "sales", "world": "shop", "say": "Mama Chidi don carry one bag of rice, she say na Friday she go pay", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["Mama Chidi"]}}
+{"id": "holdout-4", "area": "sales", "world": "shop", "say": "Ten mudu of garri, 8k, that customer has paid", "want": {"state": ["recorded"], "action": ["sales.sell"], "has": ["₦8,000"]}}
+{"id": "holdout-5", "area": "sales", "world": "shop", "say": "One bag of rice and three cartons of Indomie, everything 72k, she paid with POS", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦72,000"]}}
+{"id": "holdout-6", "area": "sales", "world": "shop", "say": "Three bags of rice went out today but I gave it to him forty three thousand each because he's a regular", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦129,000"]}}
+{"id": "holdout-7", "area": "sales", "world": "shop", "say": "Somebody bought half bag of rice, twenty three thousand", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["₦23,000"]}}
+{"id": "holdout-8", "area": "sales", "world": "shop", "say": "Bisi took two cartons of Indomie again, add it to her money", "want": {"state": ["recorded", "waiting"], "action": ["sales.sell"], "has": ["Bisi"]}}
+{"id": "holdout-9", "area": "sales", "world": "shop", "say": "Em, Mr Okafor bought four cartons of Indomie. He gave me 20k, remaining sixteen.", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["Okafor"]}}
+{"id": "holdout-10", "area": "sales", "world": "shop", "say": "I sold one keg of groundnut oil, 12,500", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["sales.sell"], "has": ["groundnut oil"]}}
+{"id": "holdout-11", "area": "stock", "world": "shop", "say": "20 bags of rice just landed this evening", "want": {"state": ["recorded", "waiting"], "action": ["stock.add"], "has": ["rice", "20"]}}
+{"id": "holdout-12", "area": "stock", "world": "shop", "say": "I just count the Indomie finish, na 87 carton remain", "want": {"state": ["recorded", "waiting"], "action": ["stock.count"], "has": ["Indomie", "87"]}}
+{"id": "holdout-13", "area": "stock", "world": "shop", "say": "Rat don chop two mudu garri, abeg comot am", "want": {"state": ["recorded", "waiting"], "action": ["stock.adjust"], "has": ["garri"]}}
+{"id": "holdout-14", "area": "stock", "world": "shop", "say": "Garri has finished o, nothing left in the drum", "want": {"state": ["recorded", "waiting"], "action": ["stock.count", "stock.adjust"], "has": ["garri"]}}
+{"id": "holdout-15", "area": "stock", "world": "shop", "say": "How many bags of rice do we still have", "want": {"state": ["answered"], "action": ["stock.one"], "has": ["100"]}}
+{"id": "holdout-16", "area": "stock", "world": "shop", "say": "Wetin don dey finish for shop wey I suppose buy", "want": {"state": ["answered"], "action": ["stock.low"]}}
+{"id": "holdout-17", "area": "stock", "world": "shop", "say": "Dangote brought fifteen cartons of Indomie today, I've not paid him yet", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["stock.add"], "has": ["Indomie", "15"]}}
+{"id": "holdout-18", "area": "debts", "world": "shop", "say": "Bisi don drop three thousand from the money wey dey her neck", "want": {"state": ["recorded", "waiting"], "action": ["owe.paid"], "has": ["Bisi", "₦3,000"]}}
+{"id": "holdout-19", "area": "debts", "world": "shop", "say": "Bisi just cleared everything she's owing me, thank God", "want": {"state": ["recorded", "waiting"], "action": ["owe.paid"], "has": ["Bisi", "₦6,000"]}}
+{"id": "holdout-20", "area": "debts", "world": "shop", "say": "Who and who dey owe me?", "want": {"state": ["answered"], "action": ["owe.list"], "has": ["Bisi", "₦6,000"]}}
+{"id": "holdout-21", "area": "debts", "world": "shop", "say": "Brother Emeka is owing me 15k since last week", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["owe.add"], "has": ["Emeka", "₦15,000"]}}
+{"id": "holdout-22", "area": "debts", "world": "shop", "say": "Please remind Bisi about my money, politely o", "want": {"state": ["held"], "has": ["Bisi"]}}
+{"id": "holdout-23", "area": "debts", "world": "shop", "say": "Bisi own, how much e remain?", "want": {"state": ["answered"], "has": ["₦6,000"]}}
+{"id": "holdout-24", "area": "money", "world": "shop", "say": "Bought fuel for the gen, 12k", "want": {"state": ["recorded"], "action": ["money.spent"], "has": ["₦12,000"]}}
+{"id": "holdout-25", "area": "money", "world": "shop", "say": "Light bill, seven thousand five hundred. I paid it yesterday.", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦7,500"]}}
+{"id": "holdout-26", "area": "money", "world": "shop", "say": "I gave Tunde 2k for transport to the market", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦2,000"]}}
+{"id": "holdout-27", "area": "money", "world": "shop", "say": "I comot five thousand from shop money take buy food for house", "want": {"state": ["recorded", "waiting"], "action": ["money.cash", "money.spent"], "has": ["₦5,000"]}}
+{"id": "holdout-28", "area": "money", "world": "shop", "say": "My sister put fifty thousand into the business today", "want": {"state": ["recorded", "waiting", "unsorted"], "action": ["money.cash"], "has": ["₦50,000"]}}
+{"id": "holdout-29", "area": "money", "world": "shop", "say": "Paid the boys that offloaded the truck, two fifty per bag, twenty bags", "want": {"state": ["recorded", "waiting"], "action": ["money.spent"], "has": ["₦5,000"]}}
+{"id": "holdout-30", "area": "questions", "world": "shop", "say": "So how much did we make today", "want": {"state": ["answered"], "action": ["sales.today"]}}
+{"id": "holdout-31", "area": "questions", "world": "shop", "say": "This week so, how much market we don sell?", "want": {"state": ["answered"], "action": ["sales.week"]}}
+{"id": "holdout-32", "area": "questions", "world": "shop", "say": "Are we doing better than last week or is it just me", "want": {"state": ["answered"], "action": ["sales.week"]}}
+{"id": "holdout-33", "area": "questions", "world": "shop", "say": "Remind me, how much are we selling one bag of rice now", "want": {"state": ["answered"], "has": ["₦45,000"]}}
+{"id": "holdout-34", "area": "questions", "world": "shop", "say": "If person want four carton Indomie, how much be everything?", "want": {"state": ["answered"], "has": ["₦36,000"]}}
+{"id": "holdout-35", "area": "invoices", "world": "shop", "say": "Send Bisi an invoice for three bags of rice", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦135,000"]}}
+{"id": "holdout-36", "area": "invoices", "world": "shop", "say": "Zion School wants an invoice, ten cartons of Indomie and two bags of rice", "want": {"state": ["held", "unsorted"], "action": ["money.invoice"], "has": ["Zion"]}}
+{"id": "holdout-37", "area": "invoices", "world": "shop", "say": "Bisi wan make I write bill give am for twenty mudu garri, do am make she see am", "want": {"state": ["held"], "action": ["money.invoice"], "has": ["Bisi", "₦16,000"]}}
+{"id": "holdout-38", "area": "invoices", "world": "shop", "say": "Do one invoice for Madam Grace, 35k, for the party things", "want": {"state": ["held", "unsorted"], "action": ["money.invoice"], "has": ["Grace"]}}
+{"id": "holdout-39", "area": "pay", "world": "shop", "say": "Pay Kemi her salary, forty thousand", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Kemi"]}}
+{"id": "holdout-40", "area": "pay", "world": "shop", "say": "Buy me 1k airtime, MTN", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["bills.buy"], "has": ["airtime"]}}
+{"id": "holdout-41", "area": "pay", "world": "shop", "say": "I need to send Dangote 80k for that last supply, do it for me", "want": {"state": ["ready_to_pay", "unsorted"], "action": ["pay.person"], "has": ["Dangote"]}}
+{"id": "holdout-42", "area": "not-done", "world": "shop", "say": "One man wan buy ten bags of rice before but money no reach, e don waka go", "want": {"state": ["note", "nothing"]}}
+{"id": "holdout-43", "area": "not-done", "world": "shop", "say": "Next month I might buy a new freezer, like two hundred thousand, let me see how December goes", "want": {"state": ["note", "nothing"]}}
+{"id": "holdout-44", "area": "not-done", "world": "shop", "say": "If Bisi pays me this week I'll bring in fifty more mudu of garri", "want": {"state": ["note", "nothing"]}}
+{"id": "holdout-45", "area": "not-done", "world": "shop", "say": "Kemi nearly sold a bag of rice for 35k this afternoon, thank God I stopped her", "want": {"state": ["note", "nothing"]}}
+{"id": "holdout-46", "area": "not-done", "world": "shop", "say": "I never sell any Indomie today o, na so so price dem dey price am", "want": {"state": ["note", "nothing"]}}
+{"id": "holdout-47", "area": "talk", "world": "shop", "say": "Okay, thank you jare, well done", "want": {"state": ["nothing"]}}
+{"id": "holdout-48", "area": "talk", "world": "shop", "say": "Tunde abeg reduce that radio, I no dey hear word", "want": {"state": ["nothing"]}}
+{"id": "holdout-49", "area": "notes", "world": "shop", "say": "Bisi no dey like short grain rice, na only the long one she dey buy", "want": {"state": ["note"]}}
+{"id": "holdout-50", "area": "notes", "world": "shop", "say": "Dangote's people don't deliver on Sundays again, keep that in mind", "want": {"state": ["note"]}}

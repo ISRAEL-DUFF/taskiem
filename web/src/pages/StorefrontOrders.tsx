@@ -23,18 +23,25 @@ import {
 } from "../ui";
 import { formatPrice, type Storefront } from "../lib/storefront";
 import { OrderDelivery } from "./Dispatch";
+import { OrderNext } from "./OrderNext";
+import type { OrderNeeds } from "../lib/pageorder";
 import type { SaidLine } from "../lib/ridervoice";
 import {
   KIND_LABEL,
+  isShopOrder,
+  ridersCarry,
   ORDER_FILTERS,
   ordersPath,
   isMasked,
+  lineExtras,
   orderStatus,
   orderTotal,
   orderWhat,
   paymentSummary,
   priceChangeLine,
   refundLine,
+  refundWaits,
+  tradeRefundLine,
   relativeAge,
   telLink,
   timeLeft,
@@ -287,19 +294,19 @@ export function StorefrontOrders() {
             <Item
               key={o.id}
               testid="order"
-              className={o.status === "refund_due" ? "sf-refund" : undefined}
+              className={refundWaits(o) ? "sf-refund" : undefined}
               to={`/storefront/orders/${encodeURIComponent(o.reference)}`}
               icon={
                 o.status === "refund_due"
                   ? "refund"
                   : o.kind === "booking"
                     ? "clock"
-                    : o.kind === "order" || o.kind === "app" || o.kind === "trade"
+                    : ridersCarry(o.kind)
                       ? "orders"
                       : "inbox"
               }
               tone={
-                o.status === "refund_due"
+                refundWaits(o)
                   ? "danger"
                   : WAITING.has(o.status)
                     ? "warn"
@@ -342,7 +349,7 @@ export function StorefrontOrders() {
                   {o.note && <span className="sub">{o.note}</span>}
                   {o.status === "refund_due" && (
                     <span className="sf-refund-line">
-                      {refundLine(o.total_kobo, o.paid_by)}
+                      {o.trade_pay ? tradeRefundLine(o.total_kobo, o.trade_pay) : refundLine(o.total_kobo, o.paid_by)}
                     </span>
                   )}
                 </>
@@ -411,6 +418,8 @@ export function StorefrontOrder() {
         customer_orders?: number;
         /** The business's saved person the customer is, by name; "". */
         customer_saved?: string;
+        /** What it needs now, as its card in the Taskiem chat asks. */
+        needs?: OrderNeeds;
         /** What its riders said by voice (voice V6). */
         said?: SaidLine[];
       }>(`/v1/storefront/orders/${encodeURIComponent(reference)}`),
@@ -477,7 +486,17 @@ export function StorefrontOrder() {
                 <ErrorBox error={cancel.error} />
               </div>
             )}
-          {o.status === "refund_due" && (
+          {o.status === "refund_due" && o.trade_pay && (
+            <div className="sf-refund-note" role="status" data-testid="trade-refund">
+              {tradeRefundLine(o.total_kobo, o.trade_pay)}
+              <div className="toolbar">
+                <Link className="button" to={`/trade-orders/${encodeURIComponent(o.reference)}`}>
+                  Open the order
+                </Link>
+              </div>
+            </div>
+          )}
+          {o.status === "refund_due" && !o.trade_pay && (
             <div className="sf-refund-note" role="status">
               {refundLine(o.deposit_kobo ?? o.total_kobo, o.paid_by)}
               {o.note && <div className="hint">{o.note}</div>}
@@ -616,6 +635,7 @@ export function StorefrontOrder() {
                       {o.basket.map((l, i) => (
                         <li key={l.id ?? i}>
                           {l.quantity ?? 1} × {l.name}
+                          {lineExtras(l) && <span className="hint"> ({lineExtras(l)})</span>}
                           {l.package_qty ? <span className="hint"> (package of {l.package_qty} for {formatPrice(l.package_kobo ?? 0)})</span> : null}
                           {l.line_kobo !== undefined && (
                             <span className="sf-price">
@@ -646,7 +666,7 @@ export function StorefrontOrder() {
                   <dd className="capitalize">{o.fulfilment}</dd>
                 </>
               )}
-              {(o.kind === "order" || o.kind === "app" || o.kind === "booking") && (
+              {(isShopOrder(o.kind) || o.kind === "booking") && (
                 <>
                   <dt>Payment</dt>
                   <dd>
@@ -718,14 +738,17 @@ export function StorefrontOrder() {
               </Link>
             </section>
           )}
-          {(o.kind === "order" || o.kind === "app" || o.kind === "trade") && (
+          {ridersCarry(o.kind) && (
             <OrderDelivery
               reference={o.reference}
               delivery={o.fulfilment === "delivery"}
               orderSaid={data?.said}
+              self={data?.needs?.self}
+              mayOffer={data?.needs?.next !== "deliver_self"}
               onChanged={reload}
             />
           )}
+          {data?.needs && <OrderNext reference={o.reference} needs={data.needs} onChanged={reload} />}
           <OrderMoney
             payments={data?.payments}
             manage={can("invoice.manage")}
@@ -840,7 +863,7 @@ function MoveToPlace({ reference, current, onMoved }: { reference: string; curre
 /** The top of an order's or a booking's page, on pine: its total, how it is
  * paid, the customer and when. Questions and call-backs carry no money and have none. */
 function OrderHero({ o }: { o: Order }) {
-  if (o.kind !== "order" && o.kind !== "booking" && o.kind !== "trade") return null;
+  if (!ridersCarry(o.kind) && o.kind !== "booking") return null;
   const booking = o.kind === "booking";
   const total = orderTotal(o);
   return (

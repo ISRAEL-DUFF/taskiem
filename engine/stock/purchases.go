@@ -41,6 +41,9 @@ var (
 	ErrNoPurchase = errors.New("stock: no such purchase order")
 	// ErrPurchase: the order cannot do that now (its status, a line).
 	ErrPurchase = errors.New("stock: that does not fit the order")
+	// ErrNotTaken: a business we are not connected to does not take it (an
+	// ErrPurchase too).
+	ErrNotTaken = errors.New("stock: not taken")
 	// ErrKeyUsed: a payment's Idempotency-Key paid another order already.
 	ErrKeyUsed = errors.New("stock: key used already")
 	// ErrSecondApproval: the order is above the business's limit and was
@@ -133,6 +136,9 @@ type Supplier struct {
 	Reached string `json:"reached"`
 	// LinkID is the link with the supplier's business, when it is one.
 	LinkID *uuid.UUID `json:"link_id"`
+	// Unconnected: we buy from that business without being connected to it
+	// (business-links §16.12), so there is no statement between us.
+	Unconnected bool `json:"unconnected,omitempty"`
 	// OwedKobo is what was received from them and not yet paid.
 	OwedKobo int64 `json:"owed_kobo"`
 	// Open is how many of their orders are not yet received or cancelled.
@@ -460,6 +466,55 @@ func activeLinkTx(ctx context.Context, tx pgx.Tx, tenant, supplier uuid.UUID) (*
 	return link, nil
 }
 
+// NotTaken is what a business reads of a shop that takes no orders of its
+// now, closed, paused or blocked alike: which it is, is never said.
+const NotTaken = "They are not taking orders right now."
+
+// notTaken is an ErrNotTaken that says why, as any ErrPurchase does.
+type notTaken string
+
+func (e notTaken) Error() string { return ErrPurchase.Error() + ": " + string(e) }
+
+func (e notTaken) Is(target error) bool { return target == ErrNotTaken || target == ErrPurchase }
+
+// takesOrderTx refuses an order to a business we buy from without being
+// connected to it (docs/spec/business-links.md §16.12) when its shop takes
+// no orders of ours now, when the order offers a price (that needs a
+// connection), or when Money is off, as it could not be paid. Its shop is
+// as good as opened now, so the copy of its prices is kept.
+func takesOrderTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, link *uuid.UUID, by string) error {
+	var business uuid.UUID
+	var active, open, reachable bool
+	err := tx.QueryRow(ctx, `SELECT l.business, l.state = 'active', taskiem_link_takes_orders(l.business), s.phone IS NOT NULL
+		FROM suppliers s JOIN taskiem_links_of() l ON l.id = s.link_id AND NOT l.connected
+		WHERE s.tenant_id = $1 AND s.id = $2`, tenant, x.SupplierID).Scan(&business, &active, &open, &reachable)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // connected, or not linked at all
+	}
+	if err != nil {
+		return err
+	}
+	if link == nil && reachable {
+		return nil // by chat, as to any supplier
+	}
+	if !active || !open {
+		return notTaken(strings.TrimSuffix(NotTaken, "."))
+	}
+	if x.Offer {
+		return notTaken("you are not connected with " + x.Supplier + " yet, so you cannot offer them a price")
+	}
+	// It is paid now, through its bill, which only a business using Money
+	// gets: sent without it, nobody could ever pay it.
+	if on, err := areas.Enabled(ctx, tx, tenant, areas.Money); err != nil {
+		return err
+	} else if !on {
+		return notTaken("turn on Money first: you pay " + x.Supplier + " once they accept")
+	}
+	kind, id, _ := strings.Cut(by, ":")
+	_, err = tx.Exec(ctx, `SELECT link FROM taskiem_link_shop($1, $2, $3)`, business, kind, id)
+	return err
+}
+
 // InviteSupplierTx sends a current supplier the tap-in link again (at most
 // once in InviteEvery).
 func (p *Purchases) InviteSupplierTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, actor string) (Supplier, error) {
@@ -623,6 +678,84 @@ type Purchase struct {
 	Offer       bool            `json:"offer"`
 	DealHistory json.RawMessage `json:"deal_history,omitempty"`
 	DealUntil   *time.Time      `json:"deal_until,omitempty"`
+	// Pay is how the order is paid, when the buyer chose to pay now
+	// (business-links.md, "Paying for an order now"): nil for an order on
+	// the seller's terms.
+	Pay *Pay `json:"pay,omitempty"`
+	// Later is on whose terms it is paid later, when a linked supplier lets
+	// us pay later; nil when it is paid now, or does not.
+	Later *Later `json:"later,omitempty"`
+	// Ways is how an order not sent yet can be paid (WaysTx).
+	Ways *PayWays `json:"pay_ways,omitempty"`
+}
+
+// How an order between linked businesses is paid: right after the seller
+// accepts, or later, on the seller's terms.
+const (
+	PayNow   = "now"
+	PayLater = "later"
+)
+
+// Pay is where the payment of an order to be paid now stands, as either
+// side sees it.
+type Pay struct {
+	How string `json:"how"`
+	// By is until when an accepted order can be paid: not paid by then, it
+	// is cancelled by itself (Unpaid) and nobody owes anything.
+	By     *time.Time `json:"by,omitempty"`
+	PaidAt *time.Time `json:"paid_at,omitempty"`
+	// PaidHow is wallet, transfer or other (recorded by hand).
+	PaidHow string `json:"paid_how,omitempty"`
+	Unpaid  bool   `json:"unpaid,omitempty"`
+	// Bill is the buyer's own bill it is paid through, and its number.
+	Bill       *uuid.UUID `json:"bill,omitempty"`
+	BillNumber string     `json:"bill_number,omitempty"`
+	Refund     *PayRefund `json:"refund,omitempty"`
+}
+
+// Refund statuses, of a cancelled order's money.
+const (
+	RefundDue    = "due"     // on its way
+	RefundShort  = "short"   // the seller's wallet has too little (the seller's side only)
+	RefundByHand = "by_hand" // the seller sends it back itself
+	RefundSent   = "sent"    // back in the buyer's wallet, or sent by hand
+)
+
+// PayRefund is what goes back to the buyer of an order it paid: one then
+// cancelled, or what did not come of it (Missing).
+type PayRefund struct {
+	Status     string `json:"status"`
+	AmountKobo int64  `json:"amount_kobo"`
+	// ShortKobo is what the seller must add to its wallet first; only the
+	// seller sees it.
+	ShortKobo int64      `json:"short_kobo,omitempty"`
+	SentAt    *time.Time `json:"sent_at,omitempty"`
+	// ByHand: the seller sends it, or sent it, itself; else it goes into
+	// the buyer's Taskiem wallet.
+	ByHand bool `json:"by_hand,omitempty"`
+	// Missing: for items that did not come; the order itself stands.
+	Missing bool `json:"missing,omitempty"`
+}
+
+// Later is on whose terms an order is paid later, when the seller lets the
+// buyer (Pay is for one paid now), as either side sees it.
+type Later struct {
+	// TermsDays is how long after its invoice it is to be paid; nil, none said.
+	TermsDays *int `json:"terms_days,omitempty"`
+	// LimitKobo is what the buyer may owe; NeedsLimit: the seller has chosen
+	// neither a limit nor No limit yet, so its orders wait.
+	LimitKobo  *int64 `json:"limit_kobo,omitempty"`
+	NeedsLimit bool   `json:"needs_limit,omitempty"`
+	// LeftKobo is what was left of the limit before a new order that goes
+	// over it, and OverKobo by how much it does.
+	LeftKobo *int64 `json:"left_kobo,omitempty"`
+	OverKobo *int64 `json:"over_kobo,omitempty"`
+	// NotGiven: the seller lets the buyer pay later no more; here only for
+	// Refund.
+	NotGiven bool `json:"not_given,omitempty"`
+	// Refund is what goes back of its bill, paid already, for what did not
+	// come.
+	Refund *PayRefund `json:"refund,omitempty"`
 }
 
 // Proposed reports whether a linked supplier drafted the order for us,
@@ -649,16 +782,22 @@ const purchaseCols = `o.id, o.reference, o.supplier_id, s.name, o.total_kobo, o.
 	o.confirmed_at, o.confirmed_how, o.counter, o.counter_at, o.received_at, o.cancelled_at, o.received_kobo, o.paid_kobo, o.created_at,
 	o.link_id, o.seller_status, o.seller_note, o.change, o.delivered_at, o.cancel_asked_at, o.short_at, o.short, o.invoiced_at,
 	o.offer, o.deal_history, o.deal_until,
-	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place`
+	o.fulfilment, o.zone, o.delivery_kobo, o.pickup_place,
+	o.pay = 'now', o.pay_by, o.pay_paid_at, COALESCE(o.pay_paid_how, ''), o.pay_bill,
+	COALESCE((SELECT b.reference FROM bills b WHERE b.id = o.pay_bill), ''), COALESCE(o.refund_status, ''), COALESCE(o.refund_kobo, 0), o.refunded_at, o.refund_by_hand, o.refund_missing,
+	(SELECT jsonb_build_object('terms_days', t.terms_days) FROM supplier_terms t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id)`
 
 func scanPurchase(r pgx.Row) (Purchase, error) {
 	var x Purchase
-	var change, short []byte
+	var change, short, terms []byte
+	var now *bool
+	pay, back := Pay{How: PayNow}, PayRefund{}
 	err := r.Scan(&x.ID, &x.Reference, &x.SupplierID, &x.Supplier, &x.TotalKobo, &x.Status, &x.Note, &x.DraftedBy, &x.ApprovedBy, &x.SentAt,
 		&x.ConfirmedAt, &x.ConfirmedHow, &x.Counter, &x.CounterAt, &x.ReceivedAt, &x.CancelledAt, &x.ReceivedKobo, &x.PaidKobo, &x.CreatedAt,
 		&x.LinkID, &x.SellerStatus, &x.SellerNote, &change, &x.DeliveredAt, &x.CancelAskedAt, &x.ShortAt, &short, &x.InvoicedAt,
 		&x.Offer, &x.DealHistory, &x.DealUntil,
-		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace)
+		&x.Fulfilment, &x.Zone, &x.DeliveryKobo, &x.PickupPlace,
+		&now, &pay.By, &pay.PaidAt, &pay.PaidHow, &pay.Bill, &pay.BillNumber, &back.Status, &back.AmountKobo, &back.SentAt, &back.ByHand, &back.Missing, &terms)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, ErrNoPurchase
 	}
@@ -666,6 +805,25 @@ func scanPurchase(r pgx.Row) (Purchase, error) {
 		return x, err
 	}
 	x.OwedKobo = max(0, x.ReceivedKobo-x.PaidKobo)
+	if now != nil && *now {
+		x.Pay = &pay
+		x.OwedKobo = 0 // paid before it was prepared, never owed
+		if back.Status != "" {
+			pay.Refund = &back
+		}
+		pay.Unpaid = x.Status == Cancelled && pay.PaidAt == nil && pay.Refund == nil && pay.By != nil && x.CancelledAt != nil && !x.CancelledAt.Before(*pay.By)
+	} else if terms != nil || back.Status != "" {
+		// Paid later, on the terms the supplier gives us.
+		x.Later = &Later{NotGiven: terms == nil}
+		if terms != nil {
+			if err := json.Unmarshal(terms, x.Later); err != nil {
+				return x, err
+			}
+		}
+		if back.Status != "" {
+			x.Later.Refund = &back
+		}
+	}
 	if change != nil {
 		if err := json.Unmarshal(change, &x.Change); err != nil {
 			return x, err
@@ -741,6 +899,36 @@ type PurchaseFilter struct {
 	Limit int
 	// Offset is where the page starts, newest first.
 	Offset int
+}
+
+// PurchaseTotals is where a business's orders to suppliers stand over all
+// of them, however many a page of the list shows: those open and what is
+// on order, what is owed on what came, and how many of the open are at
+// each step.
+type PurchaseTotals struct {
+	Open        int   `json:"open"`
+	OnOrderKobo int64 `json:"on_order_kobo"`
+	OwedKobo    int64 `json:"owed_kobo"`
+	Draft       int   `json:"draft"`
+	Sent        int   `json:"sent"`
+	Confirmed   int   `json:"confirmed"`
+	Coming      int   `json:"coming"`
+}
+
+// PurchaseTotalsTx sums the orders; linkedOnly, those to linked suppliers
+// alone (stock off).
+func PurchaseTotalsTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, linkedOnly bool) (PurchaseTotals, error) {
+	var x PurchaseTotals
+	err := tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE open), COALESCE(sum(total_kobo) FILTER (WHERE open), 0)::bigint,
+		COALESCE(sum(GREATEST(received_kobo - paid_kobo, 0)) FILTER (WHERE status <> 'cancelled' AND pay IS DISTINCT FROM 'now'), 0)::bigint,
+		count(*) FILTER (WHERE open AND NOT coming AND status = 'drafted'), count(*) FILTER (WHERE open AND NOT coming AND status = 'sent'),
+		count(*) FILTER (WHERE open AND NOT coming AND status = 'confirmed'), count(*) FILTER (WHERE open AND coming)
+		FROM (SELECT o.total_kobo, o.received_kobo, o.paid_kobo, o.pay, o.status, o.status IN ('drafted', 'sent', 'confirmed', 'part_received') AS open,
+			(o.status = 'part_received' OR COALESCE(o.seller_status, '') IN ('dispatched', 'delivered')) AS coming
+			FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
+			WHERE o.tenant_id = $1 AND (NOT $2 OR o.link_id IS NOT NULL OR s.link_id IS NOT NULL)) x`, tenant, linkedOnly).
+		Scan(&x.Open, &x.OnOrderKobo, &x.OwedKobo, &x.Draft, &x.Sent, &x.Confirmed, &x.Coming)
+	return x, err
 }
 
 // PurchasesTx lists orders, the newest first.
@@ -1057,6 +1245,9 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 	if err != nil {
 		return x, err
 	}
+	if err := takesOrderTx(ctx, tx, tenant, x, link, approver); err != nil {
+		return x, err
+	}
 	if link == nil {
 		var reachable bool
 		if err := tx.QueryRow(ctx, `SELECT phone IS NOT NULL FROM suppliers WHERE tenant_id = $1 AND id = $2`, tenant, x.SupplierID).Scan(&reachable); err != nil {
@@ -1064,6 +1255,12 @@ func (p *Purchases) SendTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID,
 		}
 		if !reachable {
 			return x, fmt.Errorf("%w: your link with %s has ended and Taskiem has no number for them; add one to send %s", ErrPurchase, x.Supplier, x.Reference)
+		}
+	}
+	if link != nil {
+		// How it is paid, when nobody said (pay_how.go).
+		if _, _, err := SettlePayTx(ctx, tx, tenant, id, *link, x.TotalKobo); err != nil {
+			return x, err
 		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE purchase_orders SET status = 'sent', approved_by = $3, sent_at = now(), link_id = $4, updated_at = now()
@@ -1483,6 +1680,11 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 	if x.Status == Drafted || x.Status == Cancelled {
 		return x, fmt.Errorf("%w: %s is %s", ErrPurchase, x.Reference, StatusWords[x.Status])
 	}
+	if x.Pay != nil {
+		// Its bill is what is paid: recorded here too, the money would go
+		// out twice.
+		return x, fmt.Errorf("%w: %s is paid through its bill", ErrPurchase, x.Reference)
+	}
 	if key == "" || log == nil {
 		return x, fmt.Errorf("%w: an idempotency key", ErrPurchase)
 	}
@@ -1533,7 +1735,7 @@ func PayTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, amount int64, h
 }
 
 // OpenFromTx is a supplier's oldest order still to be received (sent,
-// confirmed or part received) with a line adding to the stock item an
+// confirmed or part received) with some still to come of a line adding to the stock item an
 // item is (a product's, or a material); ErrNoPurchase when none.
 func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, itemID string) (Purchase, error) {
 	c, ok, err := productstock.ItemOfTx(ctx, tx, tenant, itemID)
@@ -1545,8 +1747,21 @@ func OpenFromTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, supplierName, 
 	}
 	return onePurchase(ctx, tx, tx.QueryRow(ctx, `SELECT `+purchaseCols+` FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id
 		WHERE o.tenant_id = $1 AND lower(s.name) = lower($2) AND o.status IN ('sent', 'confirmed', 'part_received')
-		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3)
+		  AND EXISTS (SELECT 1 FROM purchase_lines l WHERE l.tenant_id = o.tenant_id AND l.purchase_order_id = o.id AND l.stock_item_id = $3 AND l.received < l.quantity)
 		ORDER BY o.created_at, o.id LIMIT 1`, tenant, strings.TrimSpace(supplierName), c.StockItemID))
+}
+
+// ToComeTx is an order's line of an item, and how many of it are still to
+// come; ErrNoPurchase when the order has none of it.
+func ToComeTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Purchase, itemID string) (PurchaseLine, int64, error) {
+	i, err := lineFor(ctx, tx, tenant, x.Lines, itemID)
+	if err != nil {
+		return PurchaseLine{}, 0, err
+	}
+	if i < 0 {
+		return PurchaseLine{}, 0, ErrNoPurchase
+	}
+	return x.Lines[i], max(0, x.Lines[i].Quantity-x.Lines[i].Received), nil
 }
 
 // UnpaidOfTx is a supplier's orders with something owed, the oldest

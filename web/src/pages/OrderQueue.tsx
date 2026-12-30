@@ -79,6 +79,8 @@ function Queue() {
   const [params, setParams] = useSearchParams();
   const stage = (params.get("stage") as Stage | null) ?? null;
   const place = params.get("place") ?? "";
+  // "1 needs a rider" on the chat's bar: those orders, of every stage.
+  const needsRider = params.get("needs") === "rider";
   const [filter, setFilter] = useState<QueueFilter>({});
   const [rows, setRows] = useState<QueueRow[] | undefined>();
   const [tabs, setTabs] = useState<QueueTab[]>([]);
@@ -105,6 +107,7 @@ function Queue() {
     (s: Stage, replace = false) => {
       const next = new URLSearchParams(params);
       next.set("stage", s);
+      next.delete("needs");
       setParams(next, { replace });
     },
     [params, setParams],
@@ -116,10 +119,10 @@ function Queue() {
       const n = ++seq.current;
       const limit = fresh ? PAGE : Math.min(200, Math.max(PAGE, Math.ceil(loaded.current / PAGE) * PAGE));
       try {
-        let page = await get<QueuePage>(queuePath({ stage: stage ?? undefined, place, ...filter, limit }));
+        let page = await get<QueuePage>(queuePath({ stage: stage ?? undefined, place, ...filter, limit, needsRider }));
         if (n !== seq.current) return;
         // No stage chosen: land where the work is.
-        if (!stage) {
+        if (!stage && !needsRider) {
           const land = landingStage(page.tabs);
           if (land !== page.stage) {
             page = await get<QueuePage>(queuePath({ stage: land, place, ...filter, limit }));
@@ -141,23 +144,23 @@ function Queue() {
         else setError(e);
       }
     },
-    [stage, place, filter, setStage],
+    [stage, place, filter, needsRider, setStage],
   );
 
   useEffect(() => {
     void load(true);
     // The stage, the place and the chips start the list again.
-  }, [stage, place, filter]);
+  }, [stage, place, filter, needsRider]);
 
   const reread = useCallback(() => void load(false), [load]);
   useLiveRefresh(reread);
 
   const showMore = async () => {
-    if (!cursorAt || !stage) return;
+    if (!cursorAt || (!stage && !needsRider)) return;
     setMore(true);
     const n = seq.current;
     try {
-      const page = await get<QueuePage>(queuePath({ stage, place, ...filter, cursor: cursorAt, limit: PAGE }));
+      const page = await get<QueuePage>(queuePath({ stage: stage ?? undefined, place, ...filter, cursor: cursorAt, limit: PAGE, needsRider }));
       if (n !== seq.current) return;
       setRows((r) => {
         const have = new Set((r ?? []).map((x) => x.reference));
@@ -341,7 +344,7 @@ function Queue() {
 
         <section className="oq-main" aria-labelledby="oq-head" aria-busy={busy} data-testid="queue-main">
           <h2 id="oq-head" className="oq-head" data-testid="queue-head">
-            {tab ? stageHead(tab.name, tab.orders) : "Orders"}
+            {needsRider ? "Needs a rider" : tab ? stageHead(tab.name, tab.orders) : "Orders"}
           </h2>
           {placeOptions.length > 0 && (
             <label className="oq-place" data-testid="queue-place-pick">
@@ -384,7 +387,7 @@ function Queue() {
             </div>
           )}
 
-          {chosen.length > 0 && stage && (
+          {chosen.length > 0 && (stage || needsRider) && (
             <div className="oq-bar" role="region" aria-label="Selected orders" data-testid="queue-bar">
               <span className="grow" data-testid="queue-selected">
                 {selectionWords(chosen)}
@@ -392,7 +395,7 @@ function Queue() {
               <button type="button" className="link" onClick={() => setSelected(new Set())}>
                 Clear
               </button>
-              {stageActions(stage, chosen, tabs).map((a) => (
+              {stageActions(needsRider ? "ready" : (stage ?? "to_accept"), chosen, tabs).map((a) => (
                 <button
                   key={a.label}
                   type="button"
@@ -414,7 +417,7 @@ function Queue() {
           {missing && <EmptyState icon="orders">This Taskiem does not take orders yet.</EmptyState>}
           {!missing && rows === undefined && !error && <Skeleton rows={6} label="Loading the orders…" />}
           {rows && rows.length === 0 && (
-            <EmptyState icon="orders">{emptyStageWords(stage ?? undefined, tab?.name, autoAccept)}</EmptyState>
+            <EmptyState icon="orders">{needsRider ? "No order needs a rider now." : emptyStageWords(stage ?? undefined, tab?.name, autoAccept)}</EmptyState>
           )}
           {rows && rows.length > 0 && (
             <table className="cards oq-table" data-testid="queue">

@@ -136,6 +136,8 @@ func (s *Server) getBill(w http.ResponseWriter, r *http.Request) {
 		route.StepUp = []string{}
 		if mayPayBillNow(p, st) {
 			route.StepUp = billStepUps(b.DueKobo)
+		} else {
+			route.Approvers = s.billApprovers(r.Context(), p.TenantID, st)
 		}
 		b.PayNow = &route
 	}
@@ -420,7 +422,9 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && l.State == links.Active })
+		// (Of two of whom one blocked the other, the invoice of an order that
+		// was between them is still kept in step.)
+		i := slices.IndexFunc(list, func(l links.Link) bool { return l.Business == buyer && links.Reaches(l) })
 		if i < 0 {
 			return clear()
 		}
@@ -434,7 +438,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			return err
 		}
 		bill = links.Mirror{Link: link, Supplier: seller, SupplierName: name, Source: x.ID, Reference: x.Number, Lines: lines,
-			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
+			AmountKobo: x.TotalKobo, PaidKobo: x.PaidKobo, DueOn: x.DueOn, DueTime: x.DueTime, PayBy: x.PayBy, Voided: x.VoidedAt != nil, AllowParts: x.AllowPartPayments}
 		// The buyer's purchase order it was raised for, when it was (sales).
 		var purchase uuid.UUID
 		switch err := tx.QueryRow(ctx, `SELECT source_id FROM link_orders WHERE tenant_id = $1 AND link_id = $2
@@ -442,6 +446,16 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 		case err == nil:
 			bill.Purchase = &purchase
 		case !errors.Is(err, pgx.ErrNoRows):
+			return err
+		case list[i].State != links.Active:
+			return clear()
+		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(r.amount_kobo), 0)::bigint, max(r.sent_at), COALESCE(bool_or(r.payout_ref IS NULL), false) FROM link_refunds r JOIN link_orders o ON o.order_id = r.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND r.reason = 'missing' AND r.status = 'sent'`, seller, x.ID).Scan(&bill.BackKobo, &bill.BackAt, &bill.BackByHand); err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(missing_off_kobo), 0)::bigint, max(missing_off_at) FROM link_orders WHERE tenant_id = $1 AND invoice_id = $2`,
+			seller, x.ID).Scan(&bill.OffKobo, &bill.OffAt); err != nil {
 			return err
 		}
 		// The way to pay: the account number issued to this buyer (the
@@ -531,7 +545,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 			s.billCards(ctx, link, seller, buyer, bill.Reference, transferTold, false, &paid, "")
 		})
 	}
-	if created {
+	if created && bill.PayBy == nil {
 		s.background(ctx, "bill arrived", func(ctx context.Context) {
 			amount := bill.AmountKobo
 			card := s.billCards(ctx, link, seller, buyer, bill.Reference, "bill", true, &amount, "")
@@ -712,9 +726,7 @@ func holdingAll(perms ...string) []string {
 func billWords(l lang.Tag, b links.Mirror) (string, string) {
 	due := ""
 	if b.DueOn != "" {
-		if d, err := time.Parse("2006-01-02", b.DueOn); err == nil {
-			due = tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
-		}
+		due = tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 	}
 	return tr(l, "bill.arrived_title", "supplier", b.SupplierName),
 		strings.TrimSpace(tr(l, "bill.arrived_body", "supplier", whatsapp.SafeText(b.SupplierName), "reference", b.Reference,
@@ -776,11 +788,24 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 	}
 	lines := []string{c.t("bill.list_title")}
 	var total int64
+	var toPay []string
 	for _, b := range list {
-		lines = append(lines, c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo))+billDue(c.lang.Tag, b))
+		line := c.t("bill.list_line", "reference", b.Reference, "supplier", whatsapp.SafeText(b.SupplierName), "amount", invoicing.Naira(b.DueKobo)) + billDue(c.lang.Tag, b)
+		if b.PayBy != nil {
+			toPay = append(toPay, line) // an order to be paid now: not owed
+			continue
+		}
+		lines = append(lines, line)
 		total += b.DueKobo
 	}
-	lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	if total > 0 {
+		lines = append(lines, c.t("bill.list_total", "amount", invoicing.Naira(total)))
+	} else {
+		lines = nil
+	}
+	if len(toPay) > 0 {
+		lines = append(append(lines, c.t("bill.to_pay_title")), toPay...)
+	}
 	return true, c.say(ctx, s, strings.Join(lines, "\n"))
 }
 
@@ -789,14 +814,13 @@ func (s *Server) waBillCommand(ctx context.Context, c *chat, text, cmd string) (
 var billNumberRe = regexp.MustCompile(`^[A-Za-z]{1,6}-?[0-9]{1,12}$`)
 
 func billDue(l lang.Tag, b links.Bill) string {
+	if b.PayBy != nil && b.DueKobo > 0 && b.Status != "void" {
+		return " " + tr(l, "bill.pay_by", "by", soonWords(l, *b.PayBy))
+	}
 	if b.DueOn == "" {
 		return ""
 	}
-	d, err := time.Parse("2006-01-02", b.DueOn)
-	if err != nil {
-		return ""
-	}
-	return " " + tr(l, "bill.due_on", "date", d.Format("2 Jan 2006"))
+	return " " + tr(l, "bill.due_on", "date", invoicing.DueWords(b.DueOn, b.DueTime, "2 Jan 2006"))
 }
 
 // billDetail is one bill in chat: who sent it, its lines, what is paid and

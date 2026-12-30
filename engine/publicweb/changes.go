@@ -106,7 +106,7 @@ func (s *Server) serveChange(w http.ResponseWriter, r *http.Request, site Site, 
 		s.page(w, r, http.StatusMethodNotAllowed, "notfound", pageData{Title: "Page not found"})
 		return
 	}
-	if !s.changesOpen() {
+	if s.guard == nil || (s.Change == nil && s.ChangeHeld == nil) {
 		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
 		return
 	}
@@ -120,8 +120,22 @@ func (s *Server) serveChange(w http.ResponseWriter, r *http.Request, site Site, 
 		prefix = "/embed"
 	}
 	back := statusLink(prefix, ref, key, "")
+	if o.Kind == "hire" || o.Kind == "space" {
+		if page != "prices" {
+			s.serveHeldChange(w, r, site, ref, key, page, o, embed, back)
+			return
+		}
+	}
+	if !s.changesOpen() {
+		s.page(w, r, http.StatusNotFound, "notfound", pageData{Title: "Page not found"})
+		return
+	}
 	if page == "prices" {
 		s.servePrices(w, r, site, ref, key, o, embed, back)
+		return
+	}
+	if o.Kind == "hire" || o.Kind == "space" {
+		s.serveHeldChange(w, r, site, ref, key, page, o, embed, back)
 		return
 	}
 	if o.Kind != "booking" || s.Booking == nil {
@@ -255,7 +269,9 @@ func (s *Server) serveMove(w http.ResponseWriter, r *http.Request, site Site, p 
 		s.page(w, r, http.StatusServiceUnavailable, "unavailable", pageData{Title: "Try again shortly"})
 		return
 	}
-	it, svc, found := findService(sp.Services, b.ServiceID)
+	// A visit's services, held as one (shopping plan F17).
+	vis, found := visitOf(sp.Services, visitIDs([]string{b.ServiceID}))
+	svc := vis.Svc
 	if !found {
 		sd.Headline = "This booking cannot be moved online"
 		sd.Title = sd.Headline
@@ -268,7 +284,7 @@ func (s *Server) serveMove(w http.ResponseWriter, r *http.Request, site Site, p 
 	action := statusLink(prefix, ref, key, "move")
 	d := bookingData{pageData: pageData{Title: "Move your booking", Lang: sd.Lang, Look: sd.Look}, Business: sd.Business, Label: "Move your booking",
 		Action: action, Home: sd.Home, Back: back, Honeypot: formguard.HoneypotField, Move: true, form: changeForm(site.ID, ref, "move"),
-		Service: &serviceView{ID: it.ID, Name: it.Name, Length: length(it.DurationMinutes), Price: servicePrice(it)}, Current: storefront.When(b.Start)}
+		Service: vis.view(), Current: storefront.When(b.Start)}
 	a := sp.Availability.Effective(p.Model.Card.Hours)
 	link := func(day string) string { return action + "&day=" + day }
 	day := r.URL.Query().Get("day")
@@ -312,9 +328,8 @@ func (s *Server) serveMove(w http.ResponseWriter, r *http.Request, site Site, p 
 		s.showBooking(w, r, http.StatusUnprocessableEntity, d, v.Get(tokenField))
 		return
 	}
-	to := storefront.Booked{ServiceID: it.ID, ServiceName: it.Name, Start: start.UTC(), End: start.Add(svc.Duration).UTC(), Until: start.Add(svc.Duration + svc.Buffer).UTC(),
-		Capacity: svc.Capacity}
-	got, err := s.Change(r.Context(), ref, storefront.StatusHash(key), "move", cutoff, &to)
+	to := vis.booked(start)
+	got, err := s.Change(r.Context(), ref, storefront.StatusHash(key), "move", cutoff, to)
 	switch {
 	case err != nil:
 		if !errors.Is(err, context.Canceled) {

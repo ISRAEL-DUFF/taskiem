@@ -18,7 +18,7 @@ import {
   outcomeWords,
   payAmountKobo,
   payeeName,
-  paymentStatus,
+  paymentState,
   paymentSub,
   purposeWords,
   type PayLimit,
@@ -32,9 +32,10 @@ import { BillToken } from "./BillCard";
 import { billOutcome, billWhat, isBill } from "../lib/billbuy";
 import { pageLink, youMoneyOn } from "../lib/youMoney";
 import { AddToSavedRow } from "./SavedSuggest";
+import { HeardRow } from "./VoicePay";
 
-function StatusPill({ status }: { status: string }) {
-  const s = paymentStatus(status);
+function StatusPill({ x }: { x: Payment }) {
+  const s = paymentState(x);
   return <span className={`badge sf-status ${s.tone}`}>{s.label}</span>;
 }
 
@@ -122,11 +123,11 @@ export function PaymentsPage() {
               key={x.id}
               to={pageLink(`/payments/${encodeURIComponent(x.id)}`)}
               icon={isBill(x) ? (x.bill?.category === "electricity" ? "bolt" : x.bill?.category === "tv" ? "tv" : "phone") : "money"}
-              tone={paymentStatus(x.status).tone}
+              tone={paymentState(x).tone}
               title={isBill(x) ? billWhat(x) : payeeName(x)}
               side={naira(x.amount_kobo)}
               sub={`${paymentSub(x)} · ${fmtTime(x.created_at)}`}
-              sideSub={<StatusPill status={x.status} />}
+              sideSub={<StatusPill x={x} />}
               testid="payment"
             />
           ))}
@@ -276,7 +277,12 @@ export function PaymentPage() {
   const cancel = useAction();
   const again = useAction();
   const navigate = useNavigate();
-  const st = x ? paymentStatus(x.status) : undefined;
+  const prepareAgain = () =>
+    void again.run(async () => {
+      const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(id)}/again`);
+      navigate(pageLink(`/payments/${encodeURIComponent(r.payment.id)}`));
+    }, false);
+  const st = x ? paymentState(x) : undefined;
   const bill = isBill(x);
   const you = youMoneyOn();
   return (
@@ -331,12 +337,20 @@ export function PaymentPage() {
                 sent (a new payment, opened in its place). A purchase has
                 no Change. */}
             <PayCheck x={x} part={bill ? undefined : <SmartPart x={x} onChanged={(p) => navigate(pageLink(`/payments/${encodeURIComponent(p.id)}`), { replace: true })} />} />
-            {x.status === "prepared" && pay.view}
+            {/* Said by voice: the words heard, and its hour (voice.md §38). */}
+            {x.status === "prepared" && <HeardRow x={x} />}
+            {x.status === "prepared" && !x.ran_out && pay.view}
             {x.status === "prepared" && (
               <div className="toolbar">
-                <button type="button" className="primary" disabled={pay.busy || cancel.busy} onClick={() => void pay.confirm(pay.again)} data-testid="payment-confirm">
-                  {pay.busy ? "Confirming…" : bill || you ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
-                </button>
+                {x.ran_out ? (
+                  <button type="button" className="primary" disabled={again.busy || cancel.busy} onClick={prepareAgain} data-testid="payment-ran-out-again">
+                    {again.busy ? "Preparing…" : "Prepare it again"}
+                  </button>
+                ) : (
+                  <button type="button" className="primary" disabled={pay.busy || cancel.busy} onClick={() => void pay.confirm(pay.again)} data-testid="payment-confirm">
+                    {pay.busy ? "Confirming…" : bill || you ? payWords(x, pay.again) : `${payWords(x, pay.again)} with your passkey`}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="danger"
@@ -382,12 +396,7 @@ export function PaymentPage() {
                   type="button"
                   className="primary"
                   disabled={again.busy}
-                  onClick={() =>
-                    void again.run(async () => {
-                      const r = await post<{ payment: Payment }>(`/v1/payments/${encodeURIComponent(x.id)}/again`);
-                      navigate(pageLink(`/payments/${encodeURIComponent(r.payment.id)}`));
-                    }, false)
-                  }
+                  onClick={prepareAgain}
                   data-testid="payment-again"
                 >
                   {again.busy ? "Checking with the bank…" : "Try again"}

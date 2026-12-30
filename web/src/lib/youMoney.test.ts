@@ -35,6 +35,9 @@ describe("the person's own money at /v1/me/ (personal-money.md §5)", () => {
       ["/v1/bills/billers/mtn/products", "/v1/me/bills/billers/mtn/products"],
       ["/v1/bills/validate", "/v1/me/bills/validate"],
       ["/v1/bills/purchases", "/v1/me/bills/purchases"],
+      // A voice note in the Taskiem chat on You (23 December 2026).
+      ["/v1/taskiem-chat/files", "/v1/me/taskiem-chat/files"],
+      ["/v1/taskiem-chat/n1/recording", "/v1/me/taskiem-chat/n1/recording"],
       ["/v1/money/entries?movements=true", "/v1/me/transactions?movements=true"],
       ["/v1/money/entries/e1?reveal=true", "/v1/me/transactions/e1?reveal=true"],
       ["/v1/money/exports/log?from=2026-12-01&to=2026-12-05&format=pdf", "/v1/me/statement?from=2026-12-01&to=2026-12-05&format=pdf"],
@@ -57,7 +60,7 @@ describe("the person's own money at /v1/me/ (personal-money.md §5)", () => {
   });
 
   it("refuses a business's own money things, and leaves everything else", () => {
-    for (const p of ["/v1/invoices", "/v1/payment-batches/b1", "/v1/money/leaks", "/v1/receive-money/withdraw", "/v1/settings/receive-money", "/v1/payroll/runs", "/v1/taskiem-chat/files", "/v1/saved/provider", "/v1/link-chats", "/v1/bills"])
+    for (const p of ["/v1/invoices", "/v1/payment-batches/b1", "/v1/money/leaks", "/v1/receive-money/withdraw", "/v1/settings/receive-money", "/v1/payroll/runs", "/v1/saved/provider", "/v1/link-chats", "/v1/bills"])
       expect(youPath(p), p).toBeNull();
     for (const p of ["/v1/me", "/v1/me/wallet", "/v1/me/saved/s1", "/v1/discover/search", "/v1/people/lookup", "/v1/auth/logout"]) expect(youPath(p), p).toBe(p);
   });

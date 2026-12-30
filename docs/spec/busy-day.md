@@ -128,9 +128,10 @@ sent where it is paid after acceptance, stock taken, and the approval's
 cards closed on every channel. The order is marked `accepted_by_itself`
 ("Accepted by itself" in the queue).
 
-A linked business's order is not taken by this switch: its link's own
-auto-accept (Links › trade settings) takes it, with the buyer's credit
-checked. A chat order is accepted when it is placed, as before.
+A linked business's order is taken by this switch at the seller's prices, for
+no more than is left, when it is to be paid now, or paid later by a business
+the seller lets, within its limit; any other waits and says why
+([business-links.md](business-links.md) §16.11). A chat order is accepted when it is placed, as before.
 
 ### Checks at checkout
 
@@ -159,18 +160,20 @@ order it took (`POST /v1/storefront/orders/{reference}/cancel`).
 
 ## Phase 4: the Taskiem chat and notifications (migrations 01515, 01517)
 
-The Taskiem chat stays a conversation. No order has a card or an alert of
-its own in it any more: not the page order card, not "New order" from a
-linked business, not the requests to accept or to finish (mark delivered)
-a shop order, not "needs a rider" (all are worked in the Orders tab; the
-alerts' read leaves the shop's order steps out in its query). Offers from a
+The Taskiem chat stays a conversation. No new order has a card or an alert
+of its own in it: not "New order" from a linked business, not the request
+to accept a shop order, not "needs a rider" (all are worked in the Orders
+tab; the alerts' read leaves the shop's order steps out in its query). An
+order that comes to be finished has one card ("One order card", below). Offers from a
 linked business and deliveries offered to a rider are still answered in
 the chat. Orders reach it as:
 
 - **The pinned bar** under the chat's head, from `GET /v1/orders/today`:
   "214 orders today · 3 need you · 2 need a rider ›" (`need_you`: to
   accept; `need_rider`: paid for delivery with no rider asked yet, where the
-  business has riders), opening the Orders tab, refreshed every 15 seconds
+  business has riders), opening the Orders tab, or, when only a rider is
+  wanted, those orders to give (`GET /v1/orders/queue?needs_rider=true` on
+  the web), refreshed every 15 seconds
   while the chat is in front and after live events (at most one read every
   two seconds); hidden when no order is open and for those who do not work
   the orders. `to_make` says whether To make today has anything to show.
@@ -194,6 +197,37 @@ locked so two replicas never send a record twice. A day closed more than
 three days late (the API was down) closes without being told. A card open
 past its day's end (before the sweep closes it) shows its day's name, not
 "Today's orders".
+
+### One order card, asking only what comes next (24 December 2026)
+
+A customer's order that is accepted (and paid, where it is paid online)
+used to ask "Approve this? Delivered by the rider, or collected" before
+anyone had taken it. It is now one card in the Taskiem chat
+(`page_order`, `api/order_finish.go`), written when its workflow comes to
+its finish step, changing in place, with one thing to press:
+
+| The order | The card asks | Also |
+| --- | --- | --- |
+| For delivery, the business has riders | **Give to a rider** | I'll deliver it myself |
+| For delivery, no active riders (or deliveries not set up) | **I'll deliver it myself** | Add a rider |
+| A rider was asked, or accepted | nothing | Give to someone else |
+| Picked up, at the door | nothing (Call) | in the ⋯: Mark delivered for Musa |
+| Out with the business | **I've delivered it** | Give to a rider instead |
+| Delivered by a rider, the fee not paid | nothing | Pay Musa's fee |
+| To be collected | **It's ready**, then **They've collected it** | |
+
+A pickup never mentions a rider. The rule behind it is the server's, on
+every road (the approval, WhatsApp, Telegram, the Orders tab, the order's
+page, the batch): an order for delivery is **delivered only once a rider
+picked it up or the business took it out** (`engine/storefront/finish.go`,
+`CanFinishTx`); refused, it says which ("Give it to a rider first, or say
+you will deliver it yourself."). Taken out by the business is the stage
+`on_the_way` with no rider (`deliver_self` in `POST /v1/orders/batch`,
+"order REF on the way" in chat): the customer is told. Offered to a rider
+after all, it goes back to `ready`. A linked business's order keeps its own
+steps. Requests kept from before become the card when the chat is read.
+In WhatsApp and Telegram the same step is a message saying what it needs,
+with a button for what can be done there.
 
 ### Notifications
 
@@ -342,7 +376,8 @@ its order as it is now (`order`, api/order_card.go, both sides of the chat):
   asked about again later.
 
 The customer hears of each step by message only where messages cannot
-change (`storefront.StepTold`): never in the app (the card shows it); on
+change (`storefront.StepTold`): in the app the card shows it, and only a
+pickup that is ready is also said, with where to collect it; on
 WhatsApp, SMS and email only the steps that matter, accepted, paid, ready
 (for pickup; an order for delivery hears "on its way" next instead), on its
 way (from a rider's tap, or the business's move when no rider has it), and
@@ -378,7 +413,7 @@ The customer chooses where to collect only when two or more places take
 pickups: in the app (`pickup_places` on their shop, `pickup_place_id` on
 the order) and on the shop's page (Pick up from, `taskiem_public_pickup_places`,
 read live, not from the published copy). With one, it is where they
-collect, as before. The ready message names the place when there are
+collect, said and not chosen (Pick up from, below). The ready message names the place when there are
 several: "Ada Stores: your order AD-K7Q2PM is ready at Lekki shop, 4
 Admiralty Way." (`customer.order_ready_at`). An order made from a chat
 (WhatsApp or the app) asks too: on Send to confirm the customer is asked
@@ -386,6 +421,31 @@ Admiralty Way." (`customer.order_ready_at`). An order made from a chat
 buttons), and their number, the shop's name or its button is their yes;
 staff confirming, or making the order from the customer's words, choose
 the shop (`pickup_place_id`).
+
+**Pick up from** (24 December 2026, the founder's drawing; migration
+01840, `api/pickup_from.go`): a customer who chooses pickup always knows
+where to go. Orders are collected from the pickup places or, with none,
+the main place, which customers read by the business's name while it is
+the only one or still called Main; with no address (or hours) of its own,
+the published shop page's are used (`taskiem_places_shown`). `pickup_places`
+therefore has one row for a business with one place (none only from an
+older server), its `address` left out when none is said.
+
+- Every checkout says the one place, or "<Business> will tell you here in
+  the chat where to collect it." and the order can still be placed.
+- The order's card gives the place (`order.pickup_from`) from accepted
+  until collected, with Directions on the person's side.
+- At ready the customer is told where, in the app too ("Your order
+  GI-8KD2PM is ready at Gina Peanut Plug, 14 Allen Avenue, Ikeja.").
+- A business offering pickup with no address its customers can read is
+  asked once in the Taskiem chat (`pickup_address`, closed for good), and
+  on the card of an accepted order whose customer does not know where
+  (`address_missing`, the place's id, for those who run the shop).
+- `GET`/`PUT /v1/order-pickup-address` starts from the shop page's address,
+  saves one, and tells the customers waiting to know (`where:<reference>`).
+- Turning pickup on in the order form with no address (`pickup_address` in
+  the same request, a place's, or the shop page's) is refused: "Add the
+  address customers collect from." Businesses already offering it keep it.
 
 Staff by place (`member_places`; `GET /v1/order-staff`, `PUT
 /v1/order-staff/{user} {place_ids}`, none: every place). Those who run

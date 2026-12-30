@@ -33,6 +33,8 @@ import {
   sentBackWords,
   share,
   type InByKind,
+  countedTwiceHead,
+  countedTwiceLine,
 } from "./moneyIn";
 import { txFilter, txParams, txPath, txStatus } from "./transactions";
 
@@ -40,6 +42,8 @@ describe("the reasons", () => {
   it("offers the five, Other after the business's own words", () => {
     expect(fixedReasons(null).map((r) => r.reason)).toEqual(["owner_money", "loan", "own_transfer", "sale", "not_ours"]);
     expect(fixedReasons(REASONS).every((r) => r.meaning)).toBe(true);
+    // A payout of our sales only when the server lists it.
+    expect(fixedReasons(REASONS).map((r) => r.reason)).toContain("settlement");
   });
 
   it("orders the quick choices most used first, then the most recent, each once", () => {
@@ -200,6 +204,15 @@ describe("To match's headings and a split's rest", () => {
     expect(restProblem({ ...on, form: r.form }, 100)).toBe("Choose what the money was.");
     expect(restProblem(on, 4_000_000)).toBe("");
     expect(restRequest(on)).toEqual({ rest: { reason: "owner_money" } });
+  });
+});
+
+describe("payouts counted twice", () => {
+  it("asks about them in the business's own words", () => {
+    const x = { count: 2, amount_kobo: 4_000_000, words: ["POS settlement", "Opay payout"] };
+    expect(countedTwiceHead(x)).toBe("₦40,000 marked “POS settlement” and “Opay payout” may be counted twice");
+    expect(countedTwiceLine(x)).toMatch(/^2 payments are counted as other income/);
+    expect(countedTwiceLine({ ...x, count: 1 })).toMatch(/^1 payment is counted/);
   });
 });
 

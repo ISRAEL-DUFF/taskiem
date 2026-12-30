@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/orderqueue"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -185,6 +186,9 @@ func (s *Server) retireOrderPlace(w http.ResponseWriter, r *http.Request) {
 	err = s.tx(r, func(tx pgx.Tx) error {
 		moved, err := orderqueue.RetirePlaceTx(r.Context(), tx, p.TenantID, id)
 		if err != nil {
+			return err
+		}
+		if err := links.AcceptWaitingTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
 		if err := auditTx(r, tx, "orders.place_retire", id.String(), map[string]any{"orders_moved": moved}); err != nil {
@@ -466,14 +470,16 @@ type pickupPlace struct {
 	Hours   json.RawMessage `json:"hours,omitempty"`
 }
 
-// pickupPlacesTx is a published shop's pickup points to choose from: none
-// unless there are two or more (with one, it is where they collect).
+// pickupPlacesTx is where a published shop's orders are collected: two or
+// more to choose from, or the one place (its main place, by the business's
+// name, when no place takes pickups), with no address when the business
+// has said none (its customers are then told in the chat).
 func pickupPlacesTx(ctx context.Context, tx pgx.Tx, storefront uuid.UUID) ([]pickupPlace, error) {
 	rows, err := tx.Query(ctx, `SELECT id, name, address, hours FROM taskiem_public_pickup_places($1)`, storefront)
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (pickupPlace, error) {
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (pickupPlace, error) {
 		var x pickupPlace
 		var hours []byte
 		err := r.Scan(&x.ID, &x.Name, &x.Address, &hours)
@@ -482,10 +488,6 @@ func pickupPlacesTx(ctx context.Context, tx pgx.Tx, storefront uuid.UUID) ([]pic
 		}
 		return x, err
 	})
-	if err != nil || len(list) < 2 {
-		return nil, err
-	}
-	return list, nil
 }
 
 // runInMyPlaces refuses a decision on an order's request (its run) for one
@@ -533,6 +535,10 @@ func (s *Server) orderToPlace(w http.ResponseWriter, r *http.Request) {
 		// hears of them as of any order there.
 		if _, err := tx.Exec(r.Context(), `DELETE FROM whatsapp_notices n USING storefront_orders o
 			WHERE o.tenant_id = $1 AND o.reference = $2 AND n.run_id = o.run_id AND n.error = 'summarised'`, p.TenantID, ref); err != nil {
+			return err
+		}
+		// One to be paid now is accepted there by itself, where all are.
+		if err := links.AcceptWaitingTx(r.Context(), tx, p.TenantID); err != nil {
 			return err
 		}
 		return auditTx(r, tx, "orders.to_place", ref, map[string]any{"from": was, "to": in.PlaceID})

@@ -378,6 +378,16 @@ func (s *Server) staffNow() time.Time {
 	return time.Now()
 }
 
+// chatNow is the time a message is read against: now, or, of a voice
+// command, when it was said ("close the shop till 9pm", tapped after 9).
+func (s *Server) chatNow(c *chat) time.Time {
+	now := s.staffNow()
+	if c.saidAt.IsZero() {
+		return now
+	}
+	return now.Add(-max(0, time.Since(c.saidAt)))
+}
+
 // StaffTick does the staff job once: tells who is late, closes shifts left
 // open. Run every minute.
 func (s *Server) StaffTick(ctx context.Context) error {

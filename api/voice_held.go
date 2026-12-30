@@ -173,6 +173,13 @@ func (s *Server) voiceSendAll(w http.ResponseWriter, r *http.Request) {
 	}{Results: []result{}}
 	for _, id := range in.IDs {
 		res := result{ID: id}
+		if got, gerr := s.voiceGet(r, id); gerr == nil && got.Action == "auto.run" {
+			// A run of an automation waits for its own Run (VC5, VD4),
+			// never sent with the messages.
+			res.Error, res.Now = "A run waits for its own Run tap.", &got
+			out.Results = append(out.Results, res)
+			continue
+		}
 		ok, err := s.voiceSendMade(r, id)
 		if err == nil && !ok {
 			err = s.voiceSendWhole(r, id)

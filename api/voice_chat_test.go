@@ -201,11 +201,68 @@ func TestVoiceOnWhatsApp(t *testing.T) {
 		t.Fatalf("someone else's button: %+v", out)
 	}
 
-	// Voice off in Settings › Voice: the voice note is read as typed, as
-	// before (a beta).
+	// Voice off in Settings › Voice, the one switch for voice notes too:
+	// asked to type, nothing kept or read.
 	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"on": false, "keep_days": 90})
 	n = commands()
-	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "I heard") || commands() != n {
+	if out := w.send(t, num, whatsapptest.Audio(media(8, "status"), "audio/ogg; codecs=opus", true)); len(out) != 1 || !strings.Contains(out[0].Text, "Voice notes are not available here yet") || commands() != n {
 		t.Fatalf("voice off: %+v", out)
+	}
+}
+
+// Review of VC0: Continue in chat on a WhatsApp voice note goes on in that
+// chat while its 24 hours last; after them, in the Taskiem chat, where it
+// arrives.
+func TestVoiceContinueFromWhatsApp(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	owner := w.tenant(t, "Ada's Kitchen", "ada@wacont.test")
+	const num = "+2348010000078"
+	w.bind(t, owner, num)
+	var mu sync.Mutex
+	words := map[string]string{}
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(a voice.Audio) (voice.Transcript, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return voice.Transcript{Text: words[string(a.Data)]}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	owner.must(200, "PUT", "/v1/languages", map[string]any{"voice_notes": true})
+	say := func(n int, said string) string {
+		t.Helper()
+		data := voice.TestOgg(2, 90+n)
+		mu.Lock()
+		words[string(data)] = said
+		mu.Unlock()
+		id := fmt.Sprintf("m-cont-%d", n)
+		w.graph.AddMedia(id, "audio/ogg; codecs=opus", data, 0)
+		w.send(t, num, whatsapptest.Audio(id, "audio/ogg; codecs=opus", true))
+		var cmd string
+		for range 200 {
+			var st string
+			if err := w.env.DB.Admin.QueryRow(ctx, `SELECT id::text, state FROM voice_commands WHERE channel = 'whatsapp' AND chat_addr = $1 ORDER BY said_at DESC LIMIT 1`, num).Scan(&cmd, &st); err == nil && st != "heard" && st != "received" {
+				return cmd
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		t.Fatalf("%q not read", said)
+		return ""
+	}
+	// Within the day: in the WhatsApp chat.
+	id := say(1, "invoice Bisi 5,000 for cake")
+	got := owner.must(200, "POST", "/v1/voice/commands/"+id+"/answer", map[string]any{"value": "continue"})
+	if got["continued"] != "whatsapp" {
+		t.Fatalf("within the day: %v", got)
+	}
+	owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "cancel"})
+	w.send(t, num, whatsapptest.Text("cancel"))
+	// Past WhatsApp's 24 hours: in the Taskiem chat.
+	id = say(2, "invoice Tunde 6,000 for chairs")
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET said_at = now() - interval '30 hours' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	got = owner.must(200, "POST", "/v1/voice/commands/"+id+"/answer", map[string]any{"value": "continue"})
+	if got["continued"] != "web" || got["line"] != "Continued in your Taskiem chat" {
+		t.Fatalf("past the day: %v", got)
 	}
 }

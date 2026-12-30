@@ -1,0 +1,106 @@
+{
+  "capability": "settlement_payments",
+  "credentials": {
+    "secret_key": "FLWSECK_TEST-xyz"
+  },
+  "input": {
+    "settlement_id": "41497"
+  },
+  "exchanges": [
+    {
+      "name": "settlement",
+      "request": {
+        "method": "GET",
+        "path": "/settlements/41497"
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "success",
+          "message": "Settlements fetched",
+          "data": {
+            "id": 41497,
+            "account_id": 73362,
+            "settlement_account": "0031318432",
+            "bank_code": "063",
+            "transaction_date": "2026-10-20T04:00:00.000Z",
+            "due_date": "2026-10-20T04:00:00.000Z",
+            "processed_date": null,
+            "status": "completed",
+            "is_local": true,
+            "currency": "NGN",
+            "gross_amount": 60140,
+            "app_fee": 1090,
+            "merchant_fee": 0,
+            "chargeback": 0,
+            "refund": 0,
+            "stampduty_charge": 0,
+            "net_amount": 59050,
+            "transaction_count": 3,
+            "disburse_ref": null,
+            "channel": "web",
+            "destination": "account",
+            "meta": "[1,2,3]",
+            "transactions": [
+              {
+                "customer_email": "h0vkard@flw.ext",
+                "flw_ref": "FLW-MOCK",
+                "tx_ref": "INV-31-a",
+                "id": 984411,
+                "charged_amount": 10140,
+                "app_fee": 190,
+                "merchant_fee": 0,
+                "stampduty_charge": 0,
+                "settlement_amount": 9950,
+                "status": "successful",
+                "payment_entity": "card",
+                "transaction_date": "2026-10-19",
+                "currency": "NGN",
+                "card_locale": "LOCAL",
+                "rrn": "N/A",
+                "subaccount_settlement": 0
+              },
+              {
+                "customer_email": "h0vkard@flw.ext",
+                "flw_ref": "FLW-MOCK",
+                "tx_ref": "tva_ab12cd34",
+                "id": 984456,
+                "charged_amount": 50000,
+                "app_fee": 900,
+                "merchant_fee": 0,
+                "stampduty_charge": 0,
+                "settlement_amount": 49100,
+                "status": "successful",
+                "payment_entity": "card",
+                "transaction_date": "2026-10-19",
+                "currency": "NGN",
+                "card_locale": "LOCAL",
+                "rrn": "N/A",
+                "subaccount_settlement": 0
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "truncated": true,
+    "payments": [
+      {
+        "reference": "INV-31-a",
+        "amount_kobo": 1014000,
+        "fee_kobo": 19000,
+        "currency": "NGN",
+        "occurred_at": "2026-10-19"
+      },
+      {
+        "reference": "984456",
+        "amount_kobo": 5000000,
+        "fee_kobo": 90000,
+        "currency": "NGN",
+        "occurred_at": "2026-10-19"
+      }
+    ]
+  }
+}

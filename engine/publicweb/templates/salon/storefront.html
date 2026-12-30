@@ -2,17 +2,20 @@
 <html lang="{{.Lang}}">
 <head>
 {{template "meta" .}}{{template "og" .}}</head>
-<body class="sf sl">
-<div class="sl-top">
+<body class="sf sl{{if .Ordering}} has-sticky{{end}}">
+{{template "sfcart" .}}
+<header class="sl-top">
   <a class="sl-name" href="{{if .Home}}{{.Home}}{{else}}#{{end}}">{{.M.Card.Name}}</a>
   {{range .Forms}}{{if eq .Kind "booking"}}<a class="btn btn-primary btn-small" href="{{$.Base}}/a/{{.Ref}}">Book now</a>{{end}}{{end}}
-</div>
-<section class="sl-hero">
+</header>
+<section class="sl-hero" aria-label="{{.M.Card.Name}}">
   <div class="sl-copy">
     {{if .OpenKnown}}<p class="sl-kicker">{{if .OpenNow}}Open now{{else}}Closed now{{end}}{{with .M.Card.Area}} · {{.}}{{end}}</p>{{else}}{{with .M.Card.Area}}<p class="sl-kicker">{{.}}</p>{{end}}{{end}}
-    {{$a := accent (or .M.Card.Tagline .M.Card.Name)}}<h1>{{index $a 0}}{{with index $a 1}} <em>{{.}}</em>{{end}}</h1>
+    {{$title := .M.Card.Name}}{{$line := .M.Card.Tagline}}{{with .Front}}{{$title = .Name}}{{$line = .Tagline}}{{end}}{{$a := accent $title}}<h1>{{index $a 0}}{{with index $a 1}} <em>{{.}}</em>{{end}}</h1>
+    {{with $line}}<p class="sl-tagline">{{.}}</p>{{end}}
     {{with .M.Card.About}}<p class="sl-lead">{{.}}</p>{{end}}
     <p class="sl-cta">
+      {{with .Buy}}<a class="btn btn-primary" href="{{.Href}}">{{.Label}}</a>{{end}}
       {{range .Forms}}{{if eq .Kind "booking"}}<a class="btn btn-primary" href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a>{{end}}{{end}}
       {{if .Services}}<a class="btn" href="#services">See services</a>{{end}}
       {{with .M.ChatLink}}<a class="btn{{if not $.Forms}} btn-primary{{end}}" href="{{.}}" rel="noopener">Chat with us</a>{{end}}
@@ -28,16 +31,17 @@
 {{end}}</ul></section>{{end}}
 {{if .Services}}{{range .Forms}}{{if eq .Kind "booking"}}<section class="sl-time" aria-labelledby="time-h"><div><h2 id="time-h">Choose a time</h2><p>Pick a service, then a day and a time that suits you.{{if $.M.WhatsLink}} We confirm on WhatsApp.{{end}}</p></div><a class="btn sl-time-btn" href="{{$.Base}}/a/{{.Ref}}">{{.Label}}</a></section>{{end}}{{end}}{{end}}
 {{if .HasItems}}{{if gt (len .Sections) 1}}<nav class="chips" aria-label="Sections">{{range $i, $s := .Sections}}{{if .Title}}<a class="chip" href="#s{{$i}}">{{.Title}}</a>{{end}}{{end}}</nav>{{end}}
-{{range $i, $s := .Sections}}<section id="s{{$i}}" aria-label="{{if .Title}}{{.Title}}{{else}}Products{{end}}">
-  <h2>{{if .Title}}{{.Title}}{{else}}Products{{end}}</h2>
+{{range $i, $s := .Sections}}<section id="s{{$i}}" aria-label="{{if .Title}}{{.Title}}{{else}}{{or $.ListTitle "Products"}}{{end}}">
+  <h2>{{if .Title}}{{.Title}}{{else}}{{or $.ListTitle "Products"}}{{end}}</h2>
   <ul class="sl-products">{{range .Items}}<li class="sl-product{{if or (not .Available) .SoldOut}} is-unavailable{{end}}">
     {{if .Small}}<img class="thumb" src="{{.Small}}" srcset="{{.Small}} 320w, {{.Large}} 800w" sizes="64px" alt="" loading="lazy" decoding="async">{{else}}<span class="thumb thumb-icon">{{template "i-photo"}}</span>{{end}}
-    <div class="item-text"><h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3><p class="item-sub">{{.Price}}</p>{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}</div>
-    {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add" href="{{$.Base}}/i/{{.ID}}" aria-label="Choose {{.Name}}">{{template "i-plus"}}</a>{{else}}<a class="add" href="{{$.Base}}/a/order?item={{.ID}}" aria-label="Add {{.Name}}">{{template "i-plus"}}</a>{{end}}{{end}}
+    <div class="item-text"><h3>{{if .ID}}<a class="item-open" href="{{$.Base}}/i/{{.ID}}">{{.Name}}</a>{{else}}{{.Name}}{{end}}</h3><p class="item-sub">{{.Price}}{{with .Unit}}<small class="unit"> {{.}}</small>{{end}}</p>{{with .When}}<span class="when">{{.}}</span>{{end}}{{if .Few}}<span class="badge badge-few">Few left</span>{{end}}</div>
+    {{if not .Available}}<span class="badge">Unavailable</span>{{else if .SoldOut}}<span class="badge">{{if .SoldOutToday}}Sold out today{{else}}Sold out{{end}}</span>{{else if and $.Ordering .Orderable}}{{if or .Options .Sizes}}<a class="add add-choose" href="{{$.Base}}/i/{{.ID}}">Choose<span class="sr"> {{.Name}}</span></a>{{else}}<form class="buy" method="get" action="{{$.OrderHref}}" data-cart data-name="{{.Name}}" data-price="{{.PriceKobo}}" data-max="{{.Max}}" data-img="{{.Small}}"><input type="hidden" name="step" value="bag"><input type="hidden" name="q.{{.Key}}" value="1"><button class="add" type="submit" aria-label="Add {{.Name}}">{{template "i-plus"}}</button></form>{{end}}{{else if and $.Buy .Available}}<a class="add add-choose" href="{{$.Buy.Href}}?item={{.ID}}">{{$.Buy.Card}}<span class="sr"> {{.Name}}</span></a>{{end}}
   </li>{{end}}</ul>
 </section>{{end}}{{end}}
 {{template "sfinfo" .}}
 </main>
+{{if .Ordering}}<nav class="sticky-nav" aria-label="{{.Brand.Words.Your}}" data-bag-show hidden><a class="sticky" href="{{.OrderHref}}" data-bag-link><span class="sticky-sum"><small><b data-bag-n></b> <span data-bag-items>items</span></small> <b data-bag-t></b></span><span class="sticky-go">View {{.Brand.Words.Bag}}&nbsp;{{template "i-next"}}</span></a></nav>{{end}}
 {{template "sffoot" .}}
 </body>
 </html>

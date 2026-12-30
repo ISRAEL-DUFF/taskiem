@@ -21,7 +21,7 @@ export const YOU_ROUTES: [RegExp, string][] = [
   [/^\/v1\/money\/entries$/, "/v1/me/transactions"],
   [/^\/v1\/money\/entries\/([^/]+)$/, "/v1/me/transactions/$1"],
   [/^\/v1\/money\/exports\/log$/, "/v1/me/statement"],
-  [/^\/v1\/taskiem-chat(\/menus\/[^/]+\/close)?$/, "/v1/me/taskiem-chat$1"],
+  [/^\/v1\/taskiem-chat(\/menus\/[^/]+\/close|\/files|\/[^/]+\/recording)?$/, "/v1/me/taskiem-chat$1"],
   // The business's live stream: on You, the Taskiem chat's own.
   [/^\/v1\/chat\/stream$/, "/v1/me/taskiem-chat/stream"],
   [/^\/v1\/chat\/actions(\/[^/]+\/(choices|run))?$/, "/v1/me/chat/actions$1"],

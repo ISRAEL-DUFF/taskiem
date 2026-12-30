@@ -152,12 +152,23 @@ void main() {
     expect(find.text('Left without ordering'), findsWidgets);
     expect(find.text('Order the ear cleaner'), findsOneWidget);
     expect(find.text('2 items to Lekki'), findsOneWidget);
-    expect(find.textContaining('… 1234'), findsOneWidget);
-    expect(find.textContaining('…@example.com'), findsOneWidget);
+    expect(find.textContaining('•••1234'), findsOneWidget, reason: 'masked as the app masks, not "… 1234"');
+    expect(find.textContaining('•••@example.com'), findsOneWidget);
     expect(find.textContaining('They stopped your messages'), findsOneWidget);
     expect(find.text('Came back'), findsWidgets);
     expect(find.text('30 minutes'), findsOneWidget);
     await looks(t, 'left-without-ordering');
+    // How long to wait, as ticks.
+    await t.tap(find.text('Wait before the message'));
+    await settle(t);
+    expect(find.text('As most sellers do'), findsOneWidget);
+    t.view.physicalSize = const Size(390, 860);
+    await settle(t);
+    await looks(t, 'left-wait');
+    await t.tap(find.text('1 hour'));
+    await settle(t);
+    expect(sent.single, contains('"followup_wait":60'));
+    sent.clear();
     await t.tap(find.bySemanticsLabel(RegExp('^Follow up people who leave')).last);
     await settle(t);
     expect(sent.single, contains('"followup_on":false'));

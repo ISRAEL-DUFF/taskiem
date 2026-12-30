@@ -12,6 +12,7 @@ import {
   isFolded,
   lateWords,
   owedSub,
+  isLate,
   owesLine,
   owesTone,
   owingChanged,
@@ -33,7 +34,7 @@ import { ChatAvatar } from "./ChatAvatar";
 import { useConfirm, type Ask } from "./ConfirmSheet";
 import { FormFrame } from "./FormFrame";
 
-// Who owes you in the web chat (docs/spec/app-finishing-touches.md, items 2
+// Debtors in the web chat (docs/spec/app-finishing-touches.md, items 2
 // and 3; the phone app's owing.dart draws the same): the customer picker
 // of the debt forms, Someone paid with what the money pays, the Who owes
 // you card, a customer's sheet, and the Payment recorded card.
@@ -325,7 +326,7 @@ export function SomeonePaidSheet({
                 <li key={x.invoice_id} className="tk-owing-row">
                   <span className="tk-owing-words">
                     <span className="tk-owing-name">{x.description ? `${x.number} · ${x.description}` : x.number}</span>
-                    <span className={`tk-owing-line ${x.days_late > 0 ? "late" : ""}`}>{partLine(x)}</span>
+                    <span className={`tk-owing-line ${isLate(x) ? "late" : ""}`}>{partLine(x)}</span>
                   </span>
                   <span className="tk-owing-kobo">
                     {naira(x.due_kobo)}
@@ -381,7 +382,7 @@ function MergeSheet({ a, b, onClose }: { a: Debtor; b: Debtor; onClose: (merged?
 }
 
 /** Remind everyone who owes, asked first; says how it went. Shared by the
- * Who owes you card and its page. */
+ * Debtors card and its page. */
 export async function remindAllDebtors(count: number, confirm: (a: Ask) => Promise<boolean>, onError: (e: unknown) => void) {
   if (!(await confirm({ title: `Send to ${count} customers?`, body: "Each gets what they owe and a way to pay.", ok: "Send" }))) return;
   try {
@@ -399,7 +400,7 @@ export const WHO_OWES_PATH = "/money/owed";
 /** How many rows the card shows; the rest are on the page. */
 const CARD_ROWS = 4;
 
-/** The Who owes you card: the total, four rows, late first then biggest,
+/** The Debtors card: the total, four rows, late first then biggest,
  * See all on its own page; two who may be one, to merge; Remind all (asked
  * first) and Record payment. Read live. ✕ folds it into one line, kept
  * folded in this browser for the message it is in. */
@@ -421,7 +422,7 @@ export function DebtorsChatCard({ card, may, id }: { card: DebtorsCard; may: boo
   const debtors = list?.debtors ?? [];
   const total = list?.total_kobo ?? card.total_kobo;
   const count = list ? debtors.length : card.count;
-  const late = debtors.filter((d) => d.days_late > 0).length;
+  const late = debtors.filter((d) => isLate(d)).length;
   const merge = list?.can_merge ? list.merges[0] : undefined;
   const shown = debtors.slice(0, CARD_ROWS);
   const setFold = (v: boolean) => {
@@ -429,34 +430,34 @@ export function DebtorsChatCard({ card, may, id }: { card: DebtorsCard; may: boo
     if (id) setFolded(id, v);
   };
   const close = (
-    <button type="button" className="tk-owing-close" aria-label="Close Who owes you" onClick={() => setFold(true)}>
+    <button type="button" className="tk-owing-close" aria-label="Close Debtors" onClick={() => setFold(true)}>
       <Icon name="close" />
     </button>
   );
   if (folded)
     return (
       <p className="tk-diary-pill tk-owing-folded" data-testid="debtors-folded">
-        <span className="tk-diary-words">{list && debtors.length === 0 ? "Who owes you · nobody now" : foldedLine(total, count)}</span>
+        <span className="tk-diary-words">{list && debtors.length === 0 ? "Debtors · nobody now" : foldedLine(total, count)}</span>
         <button type="button" className="link" onClick={() => setFold(false)}>
-          Show<span className="sr-only"> Who owes you</span>
+          Show<span className="sr-only"> Debtors</span>
         </button>
       </p>
     );
   if (list && debtors.length === 0)
     return (
-      <article className="tk-chart tk-owing" aria-label="Who owes you: nobody" data-testid="debtors-card">
+      <article className="tk-chart tk-owing" aria-label="Debtors: nobody" data-testid="debtors-card">
         {close}
-        <span className="tk-owing-kicker">Who owes you</span>
+        <span className="tk-owing-kicker">Debtors</span>
         <p>Nobody owes you anything now.</p>
       </article>
     );
   return (
-    <article className="tk-chart tk-owing" aria-label={`Who owes you: ${naira(total)}`} data-testid="debtors-card">
+    <article className="tk-chart tk-owing" aria-label={`Debtors: ${naira(total)}`} data-testid="debtors-card">
       {close}
-      <span className="tk-owing-kicker">Who owes you</span>
+      <span className="tk-owing-kicker">Debtors</span>
       <b className="tk-chart-total">{naira(total)}</b>
       <span className="tk-owing-sub">{owedSub(count, late)}</span>
-      <ul className="tk-owing-rows" aria-label="Who owes you">
+      <ul className="tk-owing-rows" aria-label="Debtors">
         {shown.map((d) => (
           <DebtorRow key={d.customer_id} d={d} amount onPick={() => setOpen(d)} />
         ))}
@@ -571,7 +572,7 @@ export function CustomerOwingSheet({
                 <li key={x.invoice_id} className="tk-owing-row">
                   <span className="tk-owing-words">
                     <span className="tk-owing-name">{x.description || x.number}</span>
-                    <span className={`tk-owing-line ${x.days_late > 0 ? "late" : ""}`}>{[x.number, partLine(x)].filter(Boolean).join(" · ")}</span>
+                    <span className={`tk-owing-line ${isLate(x) ? "late" : ""}`}>{[x.number, partLine(x)].filter(Boolean).join(" · ")}</span>
                   </span>
                   <span className="tk-owing-kobo">{naira(x.due_kobo)}</span>
                 </li>
@@ -616,7 +617,8 @@ export function CustomerOwingSheet({
 /** Payment recorded: the amount, from whom and how, each invoice it paid,
  * what is kept as credit, what they still owe; Undo and the receipt. */
 export function DebtPaidChatCard({ card, may }: { card: DebtPaidCard; may: boolean }) {
-  const [undone, setUndone] = useState(false);
+  const [undoneHere, setUndone] = useState(false);
+  const undone = undoneHere || card.undone === true;
   const [error, setError] = useState<unknown>();
   const { confirm, node } = useConfirm();
   const undo = async () => {

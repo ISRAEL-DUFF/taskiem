@@ -8,6 +8,7 @@ import type { LinkService, LinkTimes } from "../lib/linkbook";
 import {
   basketTotal,
   changeBasket,
+  lineKey,
   deliveryStep,
   fewLeftWords,
   itemsWords,
@@ -27,9 +28,9 @@ import {
 } from "../lib/personchat";
 import { bagChangedWords, keepTo } from "../lib/shopkept";
 import { formatPrice } from "../lib/storefront";
-import { pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
+import { onlyPickup, pickupChoices, pickupMissing, pickupPart } from "../lib/orderPlaces";
 import { zoneLabel } from "../lib/sellercheckout";
-import { AddressCard, OneWay, OrderSum, OrderTotal, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
+import { AddressCard, OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { addressLine, addressProblem, chosenAddress, keepProblem, MAX_ADDRESSES, SAVED_LINE_MAX, type SavedAddress } from "../lib/youorders";
 import { type PressedButton, type ToolStart } from "../lib/toolanswer";
 import type { KeptTheirRun } from "../lib/theirRuns";
@@ -387,6 +388,7 @@ export function ShopSheet({
   const keeping = keep && canKeep;
   const keepSaid = keeping ? keepProblem(address, addresses.length) : null;
   const pickups = pickupChoices(s?.pickup_places);
+  const only = onlyPickup(s?.pickup_places);
   const ready =
     lines.length > 0 &&
     !keepSaid &&
@@ -517,7 +519,7 @@ export function ShopSheet({
           )}
           <ul className="tk-lines" aria-label="Your order">
             {lines.map((l) => (
-              <li key={l.item_id}>
+              <li key={lineKey(l)}>
                 <span>
                   {l.quantity} × {l.name}
                 </span>
@@ -530,8 +532,10 @@ export function ShopSheet({
               {ways.length > 1 ? (
                 <WaySwitch ways={ways} way={how} onWay={(w) => (setFulfilment(w), (key.current = ""))} name="fulfilment" testid="shop-way" />
               ) : (
-                ways[0] && <OneWay way={ways[0]}>{ways[0] === "pickup" ? `You pick it up from ${business}.` : `${business} delivers it to you.`}</OneWay>
+                ways[0] &&
+                !(ways[0] === "pickup" && only) && <OneWay way={ways[0]}>{ways[0] === "pickup" ? `You pick it up from ${business}.` : `${business} delivers it to you.`}</OneWay>
               )}
+              {how === "pickup" && only && <PickupAt place={only} business={business} testid="shop-pickup-at" />}
               {how === "pickup" && pickups.length > 0 && (
                 <TickRows
                   legend="Pick up from"
@@ -678,7 +682,9 @@ export function ShopRow({
   const price = chosen?.price_kobo ?? it.price_kobo;
   const lineID = plainItem(it) ? it.id : chosen?.id;
   const n = lineID ? qty(lineID) : 0;
-  const can = open && it.available && price !== undefined && (plainItem(it) || (!!chosen && chosen.available));
+  // Its choices are picked on its page in their shop, never in a list.
+  const choices = (it.options ?? []).length > 0;
+  const can = open && it.available && price !== undefined && !choices && (plainItem(it) || (!!chosen && chosen.available));
   const name = chosen ? `${it.name} (${sizeWords(chosen.variant)})` : it.name;
   return (
     <li className="pc-item" data-testid="shop-item">
@@ -690,13 +696,14 @@ export function ShopRow({
           {!it.available && " · Sold out"}
         </span>
         {few && <span className="tk-row-warn">{few}</span>}
+        {choices && it.available && <span className="tk-row-sub">Its choices are picked in their shop</span>}
         {chosen && fewLeftWords(chosen.few_left) && <span className="tk-row-warn">{fewLeftWords(chosen.few_left)}</span>}
         {onShare && (
           <button type="button" className="link pc-item-share" onClick={() => onShare({ id: it.id, name: it.name })} data-testid="shop-item-share">
             Share with someone<span className="sr-only"> {it.name}</span>
           </button>
         )}
-        {sizes.length > 0 && (
+        {sizes.length > 0 && !choices && (
           <select className="pc-size" aria-label={`Size and colour of ${it.name}`} value={size} onChange={(e) => setSize(e.target.value)}>
             <option value="">Choose size and colour</option>
             {sizes.map((z) => (

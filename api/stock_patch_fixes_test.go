@@ -47,6 +47,14 @@ func TestPatchStockItemFixes(t *testing.T) {
 	if x := stockItems()[coke]; x["name"] != "Coke" || x["unit"] != "bottle (35cl)" {
 		t.Fatalf("the shared stock item's unit: %v", x)
 	}
+	// A level emptied is cleared, on its own; one left out is as it was;
+	// what cannot be cleared is refused.
+	owner.must(200, "PATCH", "/v1/stock/items/"+pack, map[string]any{"reorder_level": 12, "target_level": 40, "cost_kobo": 30000})
+	owner.must(200, "PATCH", "/v1/stock/items/"+pack, map[string]any{"clear": []string{"reorder_level", "cost_kobo"}})
+	if x := stockItems()[coke]; x["low_level"] != nil || x["cost_kobo"] != nil || x["target_level"] != float64(40) {
+		t.Fatalf("its low level and cost cleared: %v", x)
+	}
+	owner.must(400, "PATCH", "/v1/stock/items/"+pack, map[string]any{"clear": []string{"price_kobo"}})
 	items := itemsByName(t, owner.must(200, "GET", "/v1/stock", nil))
 	if items["Coke six-pack"] == nil || items["Coke bottle"] == nil {
 		t.Fatalf("the pack renamed, the bottle not: %v", items)

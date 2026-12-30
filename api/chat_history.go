@@ -216,12 +216,16 @@ func (s *Server) keepHistory(ctx context.Context, tenant, user uuid.UUID, channe
 }
 
 // historyAbout is what a kept message is about (migration 01490): the
-// order a diary line's step is of, or the approval a request sent on a
-// chat app asks for.
+// order a diary line's step is of, the approval a request sent on a chat
+// app asks for, or orders to other businesses.
 type historyAbout struct {
 	OrderRef, OrderStep string
 	ApprovalRun         uuid.UUID
 	ApprovalStep        string
+	// The orders to other businesses a slip is of, and what it asks
+	// (migration 01900; chat_order_slip.go).
+	PurchaseIDs  []uuid.UUID
+	PurchaseKind string
 }
 
 func nilIfEmpty(s string) any {
@@ -242,10 +246,11 @@ func (s *Server) keepHistoryAbout(ctx context.Context, tenant, user uuid.UUID, c
 	// matched card (chat_money_in_card.go), whose amounts and times are digits,
 	// an account card (chat_account_card.go), its number sealed inside, and a
 	// page order card (chat_page_order.go), whose reference is, and a Who
-	// owes you card (chat_debtors.go), its amounts.
+	// owes you card (chat_debtors.go), its amounts; a Smarto's card is an
+	// id (saved_smarto_chat.go).
 	if kind != "payroll_run" && kind != "payslip" && kind != "payroll_add" && kind != "sale" && !stockCardKind(kind) &&
 		kind != "expense" && kind != "spending" && kind != "account_read" && kind != "money_week" && kind != "leak" && !moneyCardKind(kind) &&
-		kind != "page_order" && kind != "order_day" && !debtCardKind(kind) {
+		kind != "page_order" && kind != "order_day" && !debtCardKind(kind) && kind != "smarto" {
 		text = historyText(text)
 	}
 	if tenant == uuid.Nil || user == uuid.Nil || text == "" {
@@ -288,10 +293,10 @@ func (s *Server) keepHistoryAbout(ctx context.Context, tenant, user uuid.UUID, c
 		if about.OrderRef == "" {
 			about.OrderStep = ""
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO chat_history (id, tenant_id, user_id, channel, inbound, kind, body, buttons, expires_at, order_ref, order_step, approval_run, approval_step)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + $9::interval, $10, $11, $12, $13)`,
+		_, err = tx.Exec(ctx, `INSERT INTO chat_history (id, tenant_id, user_id, channel, inbound, kind, body, buttons, expires_at, order_ref, order_step, approval_run, approval_step, purchase_ids, purchase_kind)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now() + $9::interval, $10, $11, $12, $13, $14, $15)`,
 			id, tenant, user, channel, inbound, kind, env, buttons, s.chatHistoryTTL().String(),
-			nilIfEmpty(cutRunes(about.OrderRef, 100)), nilIfEmpty(cutRunes(about.OrderStep, 40)), run, nilIfEmpty(cutRunes(about.ApprovalStep, 200)))
+			nilIfEmpty(cutRunes(about.OrderRef, 100)), nilIfEmpty(cutRunes(about.OrderStep, 40)), run, nilIfEmpty(cutRunes(about.ApprovalStep, 200)), about.PurchaseIDs, nilIfEmpty(about.PurchaseKind))
 		kept = err == nil
 		return err
 	})
@@ -367,8 +372,7 @@ func (s *Server) recordSent(ctx context.Context, channel, addr string, m whatsap
 		s.Logger.Warn("chat history: whose address", "channel", channel, "err", err)
 		return
 	}
-	about, _ := ctx.Value(approvalSentKey{}).(historyAbout)
-	s.keepHistoryAbout(ctx, tenant, user, channel, false, "text", m.Text, buttonTitles(m.Buttons), about)
+	s.keepHistoryAbout(ctx, tenant, user, channel, false, "text", m.Text, buttonTitles(m.Buttons), sentAbout(ctx))
 }
 
 // chatUserOf is the member an address on a channel belongs to, uuid.Nil
@@ -436,6 +440,11 @@ func (s *Server) recordHeard(ctx context.Context, c *chat) {
 		if strings.TrimSpace(text) == "" {
 			text = "Pressed a button"
 		}
+	}
+	if c.slip != uuid.Nil {
+		// An answer on a slip shows on the slip (chat_order_slip.go).
+		s.clearLiveButtons(ctx, c.tenant.ID, c.p.UserID)
+		return
 	}
 	id := s.keepHistory(ctx, c.tenant.ID, c.p.UserID, c.ch.Name(), true, kind, text, nil)
 	c.heardID = id
@@ -612,6 +621,11 @@ type TaskiemMessage struct {
 	Approval     *TaskiemApproval `json:"approval,omitempty"`
 	approvalRun  *uuid.UUID
 	approvalStep *string
+	// Purchase: on a message about orders to other businesses, the slip it
+	// is drawn as (chat_order_slip.go).
+	Purchase     *TaskiemPurchase `json:"purchase,omitempty"`
+	purchaseIDs  []uuid.UUID
+	purchaseKind *string
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -727,7 +741,8 @@ func (w *webChannel) Send(ctx context.Context, addr string, m whatsapp.Message) 
 	// The reply to a voice note: what was heard is kept beside its words,
 	// not in them (chat_voice_note.go).
 	heard := w.heard.take(&m)
-	id := w.s.keepHistory(ctx, tenant, user, "web", false, "text", m.Text, buttonTitles(m.Buttons))
+	about := sentAbout(ctx)
+	id := w.s.keepHistoryAbout(ctx, tenant, user, "web", false, "text", m.Text, buttonTitles(m.Buttons), about)
 	if id != uuid.Nil && heard != nil {
 		w.s.keepHeard(ctx, tenant, user, id, *heard)
 	}
@@ -738,6 +753,9 @@ func (w *webChannel) Send(ctx context.Context, addr string, m whatsapp.Message) 
 	}
 	if live := liveOf(ctx); live != nil && live.user == user && tenant == w.tenant {
 		msg := TaskiemMessage{ID: id, Channel: "web", Kind: "text", Text: strings.TrimSpace(m.Text), Heard: heard, CreatedAt: time.Now().UTC()}
+		if about.PurchaseKind != "" {
+			msg.purchaseIDs, msg.purchaseKind = about.PurchaseIDs, &about.PurchaseKind
+		}
 		for _, b := range m.Buttons {
 			msg.Buttons = append(msg.Buttons, TaskiemButton{ID: b.ID, Title: b.Title})
 		}
@@ -800,13 +818,15 @@ func (s *Server) taskiemSay(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Text  string `json:"text"`
 		Reply string `json:"reply"`
+		// On is the slip the reply answers (chat_order_slip.go).
+		On uuid.UUID `json:"on"`
 	}
 	if err := decodeBody(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	in.Text = strings.TrimSpace(in.Text)
-	if (in.Text == "" && in.Reply == "") || utf8.RuneCountInString(in.Text) > maxHistoryText || len(in.Reply) > 2048 {
+	if (in.Text == "" && in.Reply == "") || utf8.RuneCountInString(in.Text) > maxHistoryText || len(in.Reply) > 2048 || in.On != uuid.Nil && in.Reply == "" {
 		s.fail(w, r, errBadRequest)
 		return
 	}
@@ -814,17 +834,17 @@ func (s *Server) taskiemSay(w http.ResponseWriter, r *http.Request) {
 	if in.Reply != "" {
 		msg.Type = "interactive"
 	}
-	s.taskiemAnswer(w, r, p, msg, nil)
+	s.taskiemAnswer(w, r, p, msg, nil, in.On)
 }
 
 // taskiemAnswer reads a message on the web as one typed on WhatsApp, and
 // answers what Taskiem said.
-func (s *Server) taskiemAnswer(w http.ResponseWriter, r *http.Request, p *Principal, msg whatsapp.Inbound, upload []byte) {
+func (s *Server) taskiemAnswer(w http.ResponseWriter, r *http.Request, p *Principal, msg whatsapp.Inbound, upload []byte, on uuid.UUID) {
 	if !s.limiter("web-chat:"+p.UserID.String(), 3*time.Second, 20).Allow() {
 		writeErr(w, http.StatusTooManyRequests, "slow down: a moment between messages")
 		return
 	}
-	out, err := s.taskiemRun(r.Context(), p, msg, upload)
+	out, err := s.taskiemRun(r.Context(), p, msg, upload, on)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -833,13 +853,13 @@ func (s *Server) taskiemAnswer(w http.ResponseWriter, r *http.Request, p *Princi
 }
 
 // taskiemRun reads a message on the web as one typed on WhatsApp, and
-// gives what Taskiem said.
-func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbound, upload []byte) ([]TaskiemMessage, error) {
+// gives what Taskiem said, with the slip it answered (on) as it stands now.
+func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbound, upload []byte, on uuid.UUID) ([]TaskiemMessage, error) {
 	s.chatHooks()
 	live := &webLive{user: p.UserID}
 	ctx = context.WithValue(ctx, webLiveKey{}, live)
 	s.settleMenus(ctx, p, msg)
-	c := &chat{ch: &webChannel{s: s, tenant: p.TenantID}, addr: webAddr(p.UserID), in: msg, upload: upload}
+	c := &chat{ch: &webChannel{s: s, tenant: p.TenantID}, addr: webAddr(p.UserID), in: msg, upload: upload, slip: on}
 	var err error
 	if p.you {
 		// The Taskiem chat on You, in the person's money space (you_chat.go).
@@ -852,14 +872,28 @@ func (s *Server) taskiemRun(ctx context.Context, p *Principal, msg whatsapp.Inbo
 		return nil, err
 	}
 	live.mu.Lock()
-	defer live.mu.Unlock()
-	return slices.Clone(live.msgs), nil
+	out := slices.Clone(live.msgs)
+	live.mu.Unlock()
+	if slices.ContainsFunc(out, func(m TaskiemMessage) bool { return m.purchaseKind != nil }) {
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{p.TenantID}, func(tx pgx.Tx) error { return s.attachPurchaseSlips(ctx, tx, p, out) }); err != nil {
+			return nil, err
+		}
+	}
+	if on != uuid.Nil {
+		slip, err := s.slipAgain(ctx, p, on)
+		if err != nil {
+			return nil, err
+		}
+		out = append(slip, out...)
+	}
+	return out, nil
 }
 
 // taskiemSend is POST /v1/taskiem-chat/files: a voice note or a photo
 // sent to Taskiem on the web, as a multipart form (file; text, a photo's
-// caption). Read as one sent on WhatsApp: a voice note is transcribed
-// (when the business has voice notes on) and read as typed; a photo with
+// caption); on You (/v1/me/taskiem-chat/files) a voice note only. Read as
+// one sent on WhatsApp: a voice note is transcribed (when voice is on,
+// Settings › Voice) and read as typed; a photo with
 // a caption adds a product, or is the logo the set-up asked for. The file
 // is held in memory only.
 func (s *Server) taskiemSend(w http.ResponseWriter, r *http.Request) {
@@ -894,13 +928,17 @@ func (s *Server) taskiemSend(w http.ResponseWriter, r *http.Request) {
 	switch ctype := http.DetectContentType(data); {
 	case media.AudioType(data) != "":
 		msg.Type, msg.Media = "audio", &whatsapp.Media{ID: webMediaID, MimeType: media.AudioType(data), Voice: true}
+	case p.you:
+		// The Taskiem chat on You takes voice notes only.
+		s.fail(w, r, fmt.Errorf("%w: send a voice note", errBadRequest))
+		return
 	case ctype == "image/jpeg" || ctype == "image/png" || ctype == "image/webp":
 		msg.Type, msg.Image, msg.Text = "image", &whatsapp.Media{ID: webMediaID, MimeType: ctype}, caption
 	default:
 		s.fail(w, r, fmt.Errorf("%w: send a voice note or a photo (JPEG, PNG or WebP)", errBadRequest))
 		return
 	}
-	s.taskiemAnswer(w, r, p, msg, data)
+	s.taskiemAnswer(w, r, p, msg, data, uuid.Nil)
 }
 
 // taskiemHistory is GET /v1/taskiem-chat: the person's own conversation
@@ -933,8 +971,7 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		sql := `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
-			voice_path IS NOT NULL, voice_seconds, heard, order_ref, order_step, approval_run, approval_step FROM chat_history
+		sql := `SELECT ` + taskiemCols + ` FROM chat_history
 			WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now()`
 		args := []any{p.TenantID, p.UserID}
 		order := ` ORDER BY created_at DESC, id DESC LIMIT 50`
@@ -951,65 +988,16 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
-		type row struct {
-			m                   TaskiemMessage
-			env                 map[string]any
-			buttons             []string
-			done                *string
-			kept                bool
-			seconds             *int
-			heard               map[string]any
-			orderRef, orderStep *string
-		}
-		got, err := pgx.CollectRows(rows, func(rr pgx.CollectableRow) (row, error) {
-			var x row
-			err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch, &x.kept, &x.seconds, &x.heard, &x.orderRef, &x.orderStep, &x.m.approvalRun, &x.m.approvalStep)
-			return x, err
-		})
-		if err != nil {
-			return err
-		}
-		for _, x := range got {
-			v, err := openText(r.Context(), s.Store.PII, tx, p.TenantID, x.env)
-			switch {
-			case errors.Is(err, pii.ErrErased):
-				x.m.Text = pii.Erased
-			case err != nil:
-				return err
-			default:
-				x.m.Text, _ = v.(string)
-			}
-			x.m.Text = menuWithDone(x.m.Kind, x.m.Text, x.done)
-			x.m.Text = accountCardShown(x.m.Kind, x.m.Text) // chat_account_card.go
-			x.m.Voice = voiceOfRow(x.m.Kind, x.kept, x.seconds)
-			x.m.Heard = s.openHeard(r.Context(), tx, p.TenantID, x.heard)
-			x.m.OrderRef, x.m.OrderStep = deref(x.orderRef), deref(x.orderStep)
-			for _, b := range x.buttons {
-				x.m.Buttons = append(x.m.Buttons, TaskiemButton{Title: b})
-			}
-			out.Messages = append(out.Messages, x.m)
-		}
-		if err := attachPaymentStatus(r.Context(), tx, out.Messages); err != nil {
-			return err
-		}
-		if err := attachLeakState(r.Context(), tx, p, out.Messages); err != nil { // chat_leaks.go
-			return err
-		}
-		if err := attachOrderDayState(r.Context(), tx, p, out.Messages); err != nil { // order_days.go
-			return err
-		}
-		if err := s.attachPageOrderState(r.Context(), tx, p, out.Messages); err != nil { // chat_page_order.go
-			return err
-		}
-		if err := s.attachMoneyInHeld(r.Context(), tx, p, out.Messages); err != nil { // chat_money_in_card.go
-			return err
-		}
-		if err := s.attachApprovalCards(r.Context(), tx, p, out.Messages); err != nil { // chat_approval_card.go
-			return err
-		}
-		return s.attachLiveButtons(r.Context(), tx, p, out.Messages)
+		out.Messages, err = s.taskiemRowsTx(r.Context(), tx, p, rows)
+		return err
 	})
 	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// A Smarto's card holds what it holds now (saved_smarto_chat.go): read
+	// apart, a person's own things being under their own scope.
+	if err := s.fillSmartos(r.Context(), p, out.Messages); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -1019,16 +1007,27 @@ func (s *Server) taskiemHistory(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// taskiemCols are the columns a message of the conversation is read from
+// (taskiemRowsTx).
+const taskiemCols = `id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
+			voice_path IS NOT NULL, voice_seconds, heard, order_ref, order_step, approval_run, approval_step,
+			purchase_ids, purchase_kind`
+
 // taskiemSince is the person's own conversation with Taskiem, every channel,
 // after a time, oldest first (the live stream's look): the same rows and
 // words as GET /v1/taskiem-chat.
 func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, since time.Time, limit int) ([]TaskiemMessage, error) {
-	rows, err := tx.Query(ctx, `SELECT id, channel, inbound, kind, body, buttons, created_at, menu_done, payment_id, batch_id,
-			voice_path IS NOT NULL, voice_seconds, heard, order_ref, order_step, approval_run, approval_step FROM chat_history
+	rows, err := tx.Query(ctx, `SELECT `+taskiemCols+` FROM chat_history
 		WHERE tenant_id = $1 AND user_id = $2 AND expires_at > now() AND created_at > $3 ORDER BY created_at, id LIMIT $4`, p.TenantID, p.UserID, since, limit)
 	if err != nil {
 		return nil, err
 	}
+	return s.taskiemRowsTx(ctx, tx, p, rows)
+}
+
+// taskiemRowsTx reads messages of the person's conversation (taskiemCols),
+// each with what it is about as it stands now.
+func (s *Server) taskiemRowsTx(ctx context.Context, tx pgx.Tx, p *Principal, rows pgx.Rows) ([]TaskiemMessage, error) {
 	type row struct {
 		m                   TaskiemMessage
 		env                 map[string]any
@@ -1041,7 +1040,8 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 	}
 	got, err := pgx.CollectRows(rows, func(rr pgx.CollectableRow) (row, error) {
 		var x row
-		err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch, &x.kept, &x.seconds, &x.heard, &x.orderRef, &x.orderStep, &x.m.approvalRun, &x.m.approvalStep)
+		err := rr.Scan(&x.m.ID, &x.m.Channel, &x.m.Inbound, &x.m.Kind, &x.env, &x.buttons, &x.m.CreatedAt, &x.done, &x.m.Payment, &x.m.Batch, &x.kept, &x.seconds, &x.heard, &x.orderRef, &x.orderStep, &x.m.approvalRun, &x.m.approvalStep,
+			&x.m.purchaseIDs, &x.m.purchaseKind)
 		return x, err
 	})
 	if err != nil {
@@ -1071,10 +1071,16 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 	if err := attachPaymentStatus(ctx, tx, out); err != nil {
 		return nil, err
 	}
+	if err := attachDebtUndone(ctx, tx, p, out); err != nil { // chat_debtors.go
+		return nil, err
+	}
 	if err := attachLeakState(ctx, tx, p, out); err != nil { // chat_leaks.go
 		return nil, err
 	}
 	if err := attachOrderDayState(ctx, tx, p, out); err != nil { // order_days.go
+		return nil, err
+	}
+	if err := s.finishRequestCards(ctx, tx, p, out); err != nil { // order_finish.go
 		return nil, err
 	}
 	if err := s.attachPageOrderState(ctx, tx, p, out); err != nil { // chat_page_order.go
@@ -1086,7 +1092,10 @@ func (s *Server) taskiemSince(ctx context.Context, tx pgx.Tx, p *Principal, sinc
 	if err := s.attachApprovalCards(ctx, tx, p, out); err != nil { // chat_approval_card.go
 		return nil, err
 	}
-	return out, s.attachLiveButtons(ctx, tx, p, out)
+	if err := s.attachLiveButtons(ctx, tx, p, out); err != nil {
+		return nil, err
+	}
+	return out, s.attachPurchaseSlips(ctx, tx, p, out) // chat_order_slip.go
 }
 
 // liveButtonsTTL is how long the buttons of an unanswered answer stay

@@ -171,6 +171,18 @@ void main() {
     expect(find.byType(TkIn), findsNothing, reason: 'there already: just shown');
   });
 
+  testWidgets('what came in is kept as the thread is drawn again: words typed in it stay', (t) async {
+    for (final kind in TkArrival.values) {
+      Widget arrive(bool animate) => host(MessageArrive(key: ValueKey(kind), animate: animate, mine: false, kind: kind, child: StatefulBuilder(key: const Key('typed'), builder: (_, _) => const Text('Hello'))));
+      await t.pumpWidget(arrive(true));
+      await t.pumpAndSettle();
+      final box = t.state(find.byKey(const Key('typed')));
+      await t.pumpWidget(arrive(false));
+      await t.pumpAndSettle();
+      expect(t.state(find.byKey(const Key('typed'))), same(box), reason: '$kind: the same one, not a new one');
+    }
+  });
+
   testWidgets('a live dot pulses, and stops with motion turned down', (t) async {
     tkRepeatingMotion = true;
     addTearDown(() => tkRepeatingMotion = false);

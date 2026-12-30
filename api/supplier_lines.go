@@ -2,12 +2,15 @@ package api
 
 import (
 	"context"
+	"errors"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/links"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/understanding"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -47,7 +50,8 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 			counted++
 		}
 	}
-	if counted == 0 {
+	order := orderWordRe.MatchString(text[:strings.Index(text, m[1])])
+	if counted == 0 && !order {
 		return false, nil
 	}
 	list, err := s.chatSuppliers(ctx, c)
@@ -55,9 +59,12 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 		return true, err
 	}
 	sup, names, err := stock.FindSupplier(list, m[2])
-	if err != nil && len(names) == 0 && !orderWordRe.MatchString(text[:strings.Index(text, m[1])]) {
-		// "get 2 bags of rice from the market": no supplier is named, so
-		// it is no order to one.
+	if counted == 0 && (err == nil || len(names) > 0) {
+		return false, nil
+	}
+	if err != nil && len(names) == 0 && (counted == 0 || !order) && !s.orderNamesShop(ctx, c, text) {
+		// "get 2 bags of rice from the market": no supplier is named, nor
+		// a business on Taskiem, so it is no order to one.
 		return false, nil
 	}
 	if !c.p.Can(PermStorefrontManage) {
@@ -67,10 +74,41 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 		if len(names) > 0 {
 			return true, c.say(ctx, s, c.t("wa.order.which", "name", whatsapp.SafeText(m[2]), "list", whatsapp.SafeText(strings.Join(names, ", "))))
 		}
-		return true, c.say(ctx, s, c.t("wa.order.no_supplier", "name", whatsapp.SafeText(m[2])))
+		if counted == 0 {
+			// "order tissue from Dangote Stores": how many is asked.
+			return true, c.say(ctx, s, c.t("wa.order.how_many", "name", whatsapp.SafeText(m[1]), "supplier", whatsapp.SafeText(m[2])))
+		}
+		// No supplier of ours: a business on Taskiem of that name, its shop.
+		link, said, err := s.shopNamed(ctx, c, m[2], text)
+		if said || err != nil {
+			return true, err
+		}
+		if link == uuid.Nil {
+			return true, c.say(ctx, s, c.t("wa.order.no_supplier", "name", whatsapp.SafeText(m[2])))
+		}
+		if len(lines) == 1 && orderItemRe.MatchString(text) {
+			// One line is ordered from its prices as a linked supplier's
+			// is, a size among them (waOrderItem).
+			c.pickShop(m[2], link)
+			return false, nil
+		}
+		return true, s.shopOrder(ctx, c, link, m[1])
 	}
 	if sup.LinkID != nil && len(lines) == 1 {
 		return false, nil
+	}
+	if sup.LinkID != nil {
+		// Not connected, only what its shop sells is ordered.
+		var l links.Link
+		if err := chatTx(ctx, s, c, func(tx pgx.Tx) error {
+			var err error
+			l, err = links.GetTx(ctx, tx, *sup.LinkID)
+			return err
+		}); err != nil && !errors.Is(err, links.ErrNotFound) {
+			return true, err
+		} else if err == nil && l.State == links.Active && !l.Connected {
+			return true, s.shopOrder(ctx, c, l.ID, m[1])
+		}
 	}
 	items, err := s.Stock.Items(ctx, c.tenant.ID)
 	if err != nil {
@@ -139,7 +177,13 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	if len(asked) == 0 {
 		return true, c.say(ctx, s, c.t("wa.order.lines_unlisted", "names", whatsapp.SafeText(strings.Join(unlisted, ", ")), "first", whatsapp.SafeText(unlisted[0])))
 	}
-	drafted, _, err := s.Purchases.DraftPurchase(ctx, c.tenant.ID, stock.DraftAsk{Supplier: sup.Name, Lines: asked, Actor: c.p.Actor(), Key: "wa-" + uuid.NewString()})
+	ask := stock.DraftAsk{Supplier: sup.Name, Lines: asked, Actor: c.p.Actor(), Key: c.draftKey()}
+	drafted, _, err := s.Purchases.DraftPurchase(ctx, c.tenant.ID, ask)
+	if err == nil && c.byVoice() && slices.ContainsFunc(drafted, func(x stock.Purchase) bool { return x.Status != stock.Drafted }) {
+		// Sent, or let go, since it was said: drafted anew.
+		ask.Key = "wa-" + uuid.NewString()
+		drafted, _, err = s.Purchases.DraftPurchase(ctx, c.tenant.ID, ask)
+	}
 	if err != nil {
 		return true, err
 	}
@@ -150,5 +194,5 @@ func (s *Server) waOrderLines(ctx context.Context, c *chat, text string) (bool, 
 	if len(unlisted) > 0 {
 		note = c.t("wa.order.lines_unlisted", "names", whatsapp.SafeText(strings.Join(unlisted, ", ")), "first", whatsapp.SafeText(unlisted[0]))
 	}
-	return true, s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID}, note)
+	return true, s.orderAsk(ctx, c, []uuid.UUID{drafted[0].ID}, orderNote{Left: note})
 }

@@ -3,6 +3,8 @@ import { postOnce } from "../api";
 import {
   INVOICE_FILTERS,
   creditChoice,
+  creditDueLine,
+  dueLong,
   creditProblem,
   creditRequest,
   creditTermsWords,
@@ -125,14 +127,14 @@ describe("money", () => {
 
 describe("statuses and the list", () => {
   it("words every status for people", () => {
-    expect(Object.values(INVOICE_STATUS).map((s) => s.label)).toEqual(["Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void"]);
+    expect(Object.values(INVOICE_STATUS).map((s) => s.label)).toEqual(["Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void", "Waiting for payment"]);
     expect(invoiceStatus("paid")).toEqual({ label: "Paid", tone: "ok" });
     expect(invoiceStatus("overdue").tone).toBe("danger");
     expect(invoiceStatus("on_hold")).toEqual({ label: "on hold", tone: "muted" });
   });
 
   it("filters by status", () => {
-    expect(INVOICE_FILTERS.map((f) => f.label)).toEqual(["All", "Notebook debts", "Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void"]);
+    expect(INVOICE_FILTERS.map((f) => f.label)).toEqual(["All", "Notebook debts", "Draft", "Recorded", "Sent", "Part-paid", "Paid", "Overdue", "Void", "Waiting for payment"]);
     expect(invoicesPath("credit")).toBe("/v1/invoices?kind=credit");
     expect(invoicesPath("recorded")).toBe("/v1/invoices?status=recorded");
     expect(invoicesPath("")).toBe("/v1/invoices");
@@ -152,6 +154,15 @@ describe("statuses and the list", () => {
     expect(creditChoice(null, false)).toEqual({ choice: "14", other: "" });
     expect(creditProblem("other", "400")).toBe("Type a number of days from 1 to 365.");
     expect(creditProblem("other", "21")).toBeNull();
+    expect(creditTermsWords({ credit_days: 1, credit_time: "17:00", credit_terms_at: "2026-10-30T10:00:00Z" })).toBe("1 day from the day a debt is recorded, by 5:00 pm.");
+    expect(creditTermsWords({ credit_days: 0, credit_terms_at: "2026-10-30T10:00:00Z" })).toBe("The day a debt is recorded.");
+    expect(creditChoice(0, true)).toEqual({ choice: "0", other: "" });
+    expect(creditDueLine("0", "", "")).toBe("Due the day it is recorded, by the end of the day.");
+    expect(creditDueLine("other", "1", "17:00")).toBe("Due the day after it is recorded, at 5:00 pm.");
+    expect(creditDueLine("none", "", "17:00")).toBe("");
+    expect(creditRequest("0", "", false, "17:00")).toEqual({ credit_days: 0, credit_time: "17:00", apply_open: false });
+    expect(creditRequest("none", "", false, "17:00")).toEqual({ credit_days: null, apply_open: false });
+    expect(dueLong("2026-12-24", "17:00")).toBe("Thu 24 December 2026, 5:00 pm");
     expect(creditRequest("none", "", true)).toEqual({ credit_days: null, apply_open: true });
     expect(creditRequest("other", " 21 ", false)).toEqual({ credit_days: 21, apply_open: false });
     expect(invoiceActions("recorded", () => true).send).toBe(true);
@@ -621,4 +632,8 @@ describe("giving a customer an account number", () => {
     );
     expect(accountWords({ id: "a", channel: "paystack/main", account_number: "1234567890", reference: "CUS_ada" })).toBe("1234567890 (paystack/main), reference CUS_ada");
   });
+});
+
+it("leaves an order's invoice waiting for payment to its order", () => {
+  expect(invoiceActions("awaiting_payment", () => true)).toMatchObject({ void: false, amend: false, edit: false });
 });

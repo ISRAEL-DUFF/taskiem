@@ -22,11 +22,13 @@ import '../kit/mobile.dart';
 import '../kit/page.dart' show TkPageScreen;
 import '../theme/look.dart';
 import '../kit/modal.dart';
+import 'groups.dart' show askSure;
 import '../theme/theme.dart';
 import 'attachments.dart' show handOffFile;
 import 'chats.dart';
 import 'pages_page.dart' show PlacedPageTabs;
 import 'profile_screen.dart' show photoPath;
+import 'meet.dart' show blockBusiness;
 import 'words.dart';
 
 /// links.ts groupLinks: asked, linked, waiting, then past.
@@ -318,7 +320,12 @@ class _LinksScreenState extends State<LinksScreen> {
           'block',
           'Block',
           () async {
-            final yes = await showTkConfirm(context, title: 'Block ${l.name}?', body: 'Their requests will not reach you, and they are not told.', ok: 'Block', danger: true);
+            // One we trade with, not connected: with what it does to its orders.
+            if (_d.tradesUnconnected(l)) {
+              if (await blockBusiness(context, _d.auth.transport, link: l.id, name: l.name)) await _d.load();
+              return;
+            }
+            final yes = await askSure(context, title: 'Block ${l.name}?', body: 'Their requests will not reach you, and they are not told.', ok: 'Block', danger: true, face: l.name);
             if (yes) _answer(l, 'block', 'Blocked');
           },
         ),
@@ -327,7 +334,7 @@ class _LinksScreenState extends State<LinksScreen> {
           'end',
           'End link',
           () async {
-            final yes = await showTkConfirm(context, title: 'End the link with ${l.name}?', body: 'What passed between you stays on both sides.', ok: 'End link', danger: true);
+            final yes = await askSure(context, title: 'End the link with ${l.name}?', body: 'What passed between you stays on both sides.', ok: 'End link', danger: true, face: l.name, cancel: 'Keep it');
             if (yes) _answer(l, 'end', 'Link ended');
           },
         ),

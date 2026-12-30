@@ -85,3 +85,76 @@ func TestPriceChangedSMSFits(t *testing.T) {
 		t.Fatalf("a short SMS keeps its naira sign: %q", short)
 	}
 }
+
+// E-commerce §9.1: the extra's line is priced from the published form's
+// offer, never the table; gone when the form no longer offers it.
+func TestRepriceExtra(t *testing.T) {
+	price, casePrice := int64(2500000), int64(900000)
+	live := map[string]Item{"7": {ID: "7", Name: "Ear cleaner", PriceKobo: &price, Available: true}, "8": {ID: "8", Name: "Case", PriceKobo: &casePrice, Available: true}}
+	pf := PackagesField{Item: "7", Packages: []Package{{Qty: 1, PriceKobo: 2500000}}, Extra: &ExtraOffer{Item: "8", PriceKobo: 300000}}
+	sub := Submission{Kind: "order", TotalKobo: 2800000, Basket: []Line{
+		{ID: "7", Name: "Ear cleaner", Quantity: 1, PriceKobo: 2500000, LineKobo: 2500000, PackageQty: 1, PackageKobo: 2500000},
+		{ID: "8", Name: "Case", Quantity: 1, PriceKobo: 300000, LineKobo: 300000, Extra: true}}}
+	// The table says ₦9,000 for the case; the form's ₦3,000 stands.
+	pc, changed := reprice(sub, live, ActionOptions{}, pf)
+	if changed || pc.TotalKobo != 2800000 || len(pc.Basket) != 2 || !pc.Basket[1].Extra || pc.Basket[1].LineKobo != 300000 {
+		t.Fatalf("as published: %v %+v", changed, pc)
+	}
+	// The owner published a new price for it.
+	dearer := pf
+	dearer.Extra = &ExtraOffer{Item: "8", PriceKobo: 350000}
+	if pc, changed := reprice(sub, live, ActionOptions{}, dearer); !changed || pc.TotalKobo != 2850000 {
+		t.Fatalf("a new price: %v %+v", changed, pc)
+	}
+	// No longer offered, another item offered, or the item gone.
+	none := pf
+	none.Extra = nil
+	other := pf
+	other.Extra = &ExtraOffer{Item: "9", PriceKobo: 300000}
+	for name, f := range map[string]PackagesField{"none": none, "another": other} {
+		if pc, changed := reprice(sub, live, ActionOptions{}, f); !changed || len(pc.Gone) != 1 || pc.Gone[0] != "Case" || pc.TotalKobo != 2500000 {
+			t.Fatalf("%s: %v %+v", name, changed, pc)
+		}
+	}
+	if pc, changed := reprice(sub, map[string]Item{"7": live["7"]}, ActionOptions{}, pf); !changed || len(pc.Gone) != 1 || len(pc.Basket) != 1 {
+		t.Fatalf("item gone: %+v", pc)
+	}
+}
+
+// E-commerce §9.2: the order's code is asked again when the order is
+// taken in; what it takes off follows the prices, and a code that can no
+// longer be used takes nothing off and asks the buyer.
+func TestRepriceDiscount(t *testing.T) {
+	price := int64(2500000)
+	live := map[string]Item{"7": {ID: "7", Name: "Ear cleaner", PriceKobo: &price, Available: true}}
+	ten := &Discount{Code: "SAVE10", Kind: "percent", Value: 1000}
+	pf := PackagesField{Item: "7", Packages: []Package{{Qty: 2, PriceKobo: 4500000}}, Discount: ten}
+	sub := Submission{Kind: "order", DeliveryKobo: 150000, TotalKobo: 4500000 - 450000 + 150000, DiscountCode: "SAVE10", DiscountKobo: 450000,
+		Basket: []Line{{ID: "7", Name: "Ear cleaner", Quantity: 2, PriceKobo: 2250000, LineKobo: 4500000, PackageQty: 2, PackageKobo: 4500000}}}
+	pc, changed := reprice(sub, live, ActionOptions{}, pf)
+	if changed || pc.DiscountKobo != 450000 || pc.TotalKobo != 4200000 {
+		t.Fatalf("as sent: %v %+v", changed, pc)
+	}
+	// The package's price moved: ten percent of the new one.
+	cheaper := pf
+	cheaper.Packages = []Package{{Qty: 2, PriceKobo: 4000000}}
+	if pc, changed := reprice(sub, live, ActionOptions{}, cheaper); !changed || pc.DiscountKobo != 400000 || pc.TotalKobo != 4000000-400000+150000 {
+		t.Fatalf("at the new price: %v %+v", changed, pc)
+	}
+	// The code can no longer be used: nothing off, and the buyer is asked.
+	gone := pf
+	gone.Discount = nil
+	if pc, changed := reprice(sub, live, ActionOptions{}, gone); !changed || pc.DiscountKobo != 0 || pc.TotalKobo != 4650000 {
+		t.Fatalf("a code used up: %v %+v", changed, pc)
+	}
+	// An amount never takes off more than the goods cost.
+	if off := (Discount{Kind: "amount", Value: 9900000}).Off(sub.Basket); off != 4500000 {
+		t.Fatalf("more than the goods: %d", off)
+	}
+	if off := (Discount{Kind: "amount", Value: 50000, Items: []string{"8"}}).Off(sub.Basket); off != 0 {
+		t.Fatalf("a code for another product: %d", off)
+	}
+	if CleanCode(" save10 ") != "SAVE10" || CleanCode("a b") != "" || CleanCode("ab") != "" {
+		t.Fatal("CleanCode")
+	}
+}

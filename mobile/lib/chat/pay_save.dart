@@ -15,15 +15,16 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
-import '../kit/look.dart';
+import '../kit/icon.dart' show TkIcon;
 import '../kit/mobile.dart';
 import '../kit/sheet.dart';
-import '../theme/look.dart';
+import '../theme/theme.dart' show TkTheme;
 import 'approve.dart' show TkTextBox;
 import 'my_chat.dart' show sayFailure;
 import 'pay_sheet.dart' show pickPayBank;
 import 'save_after.dart' show savedNameFor, savedNow;
 import 'saved_accounts.dart' show SavedApi, cleanSavedName, savedCheck, savedNameProblem;
+import 'saved_one.dart' show SavedNameBox, savedNameField, savedTitleField;
 import 'saved_smart.dart' show saveOrGroup;
 
 /// Whether this person is offered Save as… on a reading: the account is
@@ -50,7 +51,7 @@ class PaySaveSheet extends StatefulWidget {
 
 class _PaySaveSheetState extends State<PaySaveSheet> {
   late final ReadPaymentResponse _r = widget.reading;
-  late final _name = TextEditingController(text: savedNameFor(_r.name ?? '').isEmpty ? '' : '@${savedNameFor(_r.name!)}');
+  late final _name = SavedNameBox(savedNameFor(_r.name ?? ''))..addListener(() => setState(() => _error = null));
   late final _title = TextEditingController(text: (_r.name ?? '').trim());
   late final _number = TextEditingController(text: maskedAccount(_r.accountNumber ?? ''));
   late final SavedApi _api = SavedApi(widget.auth, false);
@@ -150,27 +151,28 @@ class _PaySaveSheetState extends State<PaySaveSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final look = TkLook.of(context);
     final shown = _bankName.isNotEmpty ? _bankName : (_loading ? 'Loading the banks…' : 'Choose the bank');
+    final called = cleanSavedName(_name.text);
     return TkFormSheet(
       title: 'Save this account',
+      fit: true,
       crumb: 'Pay this account',
       action: _busy ? 'Saving…' : 'Save account',
       onAction: _busy ? null : _save,
+      wrong: _error,
       children: [
         TkFormGroup(
           children: [
-            TkKitField(label: 'Name to call them by', hint: 'Such as @chidi-rider: then Pay @chidi-rider', child: TkTextBox(controller: _name, max: 33, plain: true)),
-            TkKitField(label: 'Title', hint: 'How it is shown, such as Chidi, rider', child: TkTextBox(controller: _title, max: 80)),
+            savedNameField(_name, label: 'Name to call them by', hint: called.isEmpty ? 'Such as @chidi-rider: then Pay @chidi-rider' : 'Then Pay @$called'),
+            savedTitleField(_title, hint: 'Chidi, rider'),
+            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: shown, empty: _bankName.isEmpty, onTap: () => unawaited(_pickBank()))),
+            TkKitField(
+              label: 'Account number',
+              hint: 'As the message gives it',
+              child: TkTextBox(controller: _number, enabled: false, end: ExcludeSemantics(child: TkIcon('b-lock', size: 19, stroke: 1.8, color: TkTheme.tokens(context).muted))),
+            ),
           ],
         ),
-        TkFormGroup(
-          children: [
-            TkKitField(label: 'Bank', field: false, child: TkPickBox(label: 'Bank', shown: shown, onTap: () => unawaited(_pickBank()))),
-            TkKitField(label: 'Account number', hint: 'As the message gives it', child: TkTextBox(controller: _number, enabled: false)),
-          ],
-        ),
-        if (_error != null) TkCallout(leading: TkSquare('b-warn', color: look.red), title: _error!, color: look.red, subLines: 3),
       ],
     );
   }

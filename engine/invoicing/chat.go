@@ -81,7 +81,7 @@ func (s *Invoices) PageLink(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x 
 // paid in full or void.
 func (x Invoice) Payable() bool {
 	switch x.Status {
-	case "sent", "part_paid", "overdue":
+	case "sent", "part_paid", "overdue", "awaiting_payment":
 		return true
 	}
 	return false

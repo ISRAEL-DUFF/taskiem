@@ -18,7 +18,7 @@ import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/passkey.dart' show passkeys;
 import 'package:taskiem/chat/bill_pay_now.dart';
 import 'package:taskiem/chat/bills_page.dart' show BillsPage;
-import 'package:taskiem/chat/cards.dart' show PayButtons;
+import 'package:taskiem/chat/cards.dart' show PayWays;
 import 'package:taskiem/chat/chats.dart';
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/file_card.dart' show PdfViewerScreen, pdfPages;
@@ -29,6 +29,7 @@ import 'package:taskiem/chat/receipts.dart';
 import 'package:taskiem/chat/taskiem.dart';
 import 'package:taskiem/kit/look.dart' show TkCallout;
 import 'package:taskiem/kit/page.dart';
+import 'package:taskiem/kit/slip.dart' show TkSlipAnswers;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -126,7 +127,7 @@ void main() {
     await _linked(t, linkedChat(extra: [billCard(), transferCard()], bill: () => billJson(transfer: transfer), calls: calls));
     expect(find.text('7821 004 963'), findsOneWidget);
     expect(find.text('Good for 29:12'), findsOneWidget);
-    final off = t.getSemantics(_label('Pay by transfer').first);
+    final off = t.getSemantics(_label('Pay by transfer').first).getSemanticsData();
     expect(off.flagsCollection.isEnabled, Tristate.isFalse, reason: 'its card holds the number');
     expect(_label('Pay from wallet'), findsOneWidget);
     await _drain(t);
@@ -208,6 +209,12 @@ void main() {
       await t.pump(const Duration(seconds: 3));
       await _settle(t);
       expect(find.text('Paid'), findsOneWidget);
+      await _drain(t);
+    });
+
+    testWidgets('no answer: not known yet, never "not paid"', (t) async {
+      await pay(t, (_) => throw http.ClientException('connection reset'));
+      expect(find.text(billNotKnown), findsOneWidget);
       await _drain(t);
     });
 
@@ -305,9 +312,9 @@ void main() {
       expect(find.text(waits), findsOneWidget);
       final wallet = _label('Pay from wallet');
       expect(wallet, findsOneWidget);
-      expect(t.getSemantics(wallet).flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
+      expect(t.getSemantics(wallet).getSemanticsData().flagsCollection.isEnabled.toString(), 'Tristate.isFalse');
       final transfer = _label('Pay by transfer');
-      expect(t.getSemantics(transfer).flagsCollection.isEnabled.toString(), 'Tristate.isTrue');
+      expect(t.getSemantics(transfer).getSemanticsData().flagsCollection.isEnabled.toString(), 'Tristate.isTrue');
       await _drain(t);
     });
 
@@ -427,7 +434,7 @@ void main() {
     await t.pumpWidget(const SizedBox());
     await _linked(t, l);
     await _press(t, 'View receipt RCT-2026-0042');
-    expect(find.text('Receipt RCT-2026-0042'), findsOneWidget);
+    expect(find.textContaining(' · Receipt RCT-2026-0042'), findsOneWidget);
     await _press(t, 'Download');
     expect(calls.where((r) => r.url.path == '$base/receipts/r-RCT-2026-0042/pdf'), hasLength(2));
     expect(find.byType(PdfViewerScreen), findsOneWidget);
@@ -447,6 +454,10 @@ void main() {
     expect(find.textContaining('was voided: the payment was undone.', findRichText: true), findsOneWidget);
     expect(find.text('Voided'), findsOneWidget);
     expect(_label('Pay from wallet'), findsOneWidget, reason: 'the bill is due again');
+    // Its page says so too: its own card was written before it was voided.
+    await _press(t, 'View receipt RCT-2026-0042');
+    expect(find.text('Voided: the payment was undone'), findsOneWidget);
+    expect(find.text('Paid in full'), findsNothing);
     await _drain(t);
   });
 
@@ -456,8 +467,9 @@ void main() {
     expect(find.textContaining('also arrived, after invoice INV-0008 was paid'), findsOneWidget);
     expect(find.text('Credit with Mama Tunde\'s Market'), findsOneWidget);
     await _press(t, 'View credit note CRN-2026-0003');
-    expect(find.text('Credit note CRN-2026-0003'), findsOneWidget);
+    expect(find.textContaining(' · Credit note CRN-2026-0003'), findsOneWidget);
     expect(find.text('Check this credit note'), findsOneWidget);
+    await looks(t, 'credit-note-page');
     await _drain(t);
   });
 
@@ -481,7 +493,7 @@ void main() {
       expect(api.sent('POST', '/v1/me/chats/c1/invoices/I31/transfer'), hasLength(1));
       expect(find.text('7821 004 963'), findsOneWidget, reason: 'in the thread, not a sheet');
       expect(find.text('Good for 58:40'), findsOneWidget);
-      expect(t.getSemantics(_label('Pay by transfer').first).flagsCollection.isEnabled, Tristate.isFalse);
+      expect(t.getSemantics(_label('Pay by transfer').first).getSemanticsData().flagsCollection.isEnabled, Tristate.isFalse);
       await _drain(t);
     });
 
@@ -509,7 +521,7 @@ void main() {
       expect(find.text('You paid ₦85,000 from your wallet'), findsOneWidget);
       expect(find.text('Credit with Ada’s Kitchen'), findsOneWidget);
       await _press(t, 'View receipt RCT-2026-0117');
-      expect(find.text('Receipt RCT-2026-0117'), findsOneWidget);
+      expect(find.textContaining(' · Receipt RCT-2026-0117'), findsOneWidget);
       expect(find.text('Paid in full'), findsOneWidget);
       await looks(t, 'receipt-page');
       await _press(t, 'Download');
@@ -563,7 +575,7 @@ void main() {
       await _settle(t);
       expect(find.text('Invoiced as INV-0032'), findsOneWidget);
       expect(find.text('Part-paid'), findsOneWidget, reason: 'the invoice\'s state');
-      expect(find.byType(PayButtons), findsNothing);
+      expect(find.bySemanticsLabel(RegExp('^Pay (by transfer|from wallet),')), findsNothing);
       expect(_label('Pay from my wallet'), findsNothing);
       expect(find.text('Pay'), findsNothing, reason: 'its pay link is not offered: it is paid through the invoice');
       expect(find.text('Closed: this order was invoiced as INV-0032. Pay the invoice instead.'), findsOneWidget);
@@ -625,7 +637,7 @@ void main() {
     await t.tap(line);
     await _settle(t);
     expect(calls.where((r) => r.url.path == '/v1/receipts/RCT-2026-0042'), hasLength(1));
-    expect(find.text('Receipt RCT-2026-0042'), findsOneWidget);
+    expect(find.textContaining(' · Receipt RCT-2026-0042'), findsOneWidget);
     expect(find.text('Vedhub'), findsOneWidget, reason: 'received from');
     await _drain(t);
   });
@@ -641,7 +653,7 @@ void main() {
           children: [
             Padding(
               padding: const EdgeInsets.all(16),
-              child: PayButtons(onTransfer: () {}, onWallet: () {}, walletLabel: 'Ask to pay from wallet', reference: 'INV-0008', amountKobo: 140000),
+              child: TkSlipAnswers(PayWays(onTransfer: () {}, onWallet: () {}, reference: 'INV-0008', amountKobo: 140000).answers, start: true),
             ),
             CreditCardView(credit: CreditNoteCard.fromJson(creditJson()), words: creditWordsBuyer, business: 'Mama Tunde’s Market', onView: () {}),
           ],

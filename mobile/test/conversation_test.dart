@@ -397,7 +397,7 @@ void main() {
     // The message's other name: said on Confirm, under the bank only its own.
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
-    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
+    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
     await t.tap(find.bySemanticsLabel('Back').last);
     await settle(t);
     expect(paidWords(ReadPaymentResponsePaid(amountKobo: 4500000, status: 'sending', at: DateTime.utc(2026, 11, 3, 23, 30))), 'Sent ₦45,000 on 4 Nov');
@@ -547,11 +547,12 @@ void main() {
       expect(find.text('Save this account'), findsOneWidget);
       final sheet = find.byType(PaySaveSheet);
       final boxes = find.descendant(of: sheet, matching: find.byType(EditableText));
-      expect(t.widget<EditableText>(boxes.at(0)).controller.text, '@chidi-okafor');
+      expect(t.widget<EditableText>(boxes.at(0)).controller.text, 'chidi-okafor');
       expect(t.widget<EditableText>(boxes.at(1)).controller.text, 'Chidi Okafor');
       expect(t.widget<EditableText>(boxes.at(2)).controller.text, '••••••6789');
       expect(find.text('Choose the bank'), findsOneWidget);
       await snap(t, 'pay-save-sheet-${mode.name}');
+      if (mode == TkMode.light) await looks(t, 'pay-save-sheet');
       await t.tap(find.text('Save account'));
       await settle(t);
       expect(find.text('Choose the bank.'), findsOneWidget);

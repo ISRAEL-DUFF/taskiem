@@ -2,6 +2,8 @@
 
 Date: 2026-10-30 · Status: **Accepted** (built 31 October to 1 November 2026) · Plan: [fronts](../spec/fronts.md)
 
+Amended 19 December 2026 by [0077](0077-shop-pages-as-a-real-shop.md): the bag carried in the page's address: the cart is now kept on the page, one per business.
+
 ## Context
 
 A storefront ([0036](0036-storefronts.md)) is one page: one catalogue table and four fixed forms (order, enquiry, call-back, booking), each with one workflow. A business that sells more than one kind of thing, or takes more than one kind of request, does not fit: the shop that also cooks, the tailor who hires out chairs, the church with a bookshop and a hall. The founder met it directly: a delivery workflow for the food side was refused because the shop's order form already had a workflow.

@@ -21,6 +21,8 @@ OPay's offline APIs are enabled per business: OPay's own onboarding says a sales
 
 `CheckCredentials` refuses keys that cannot be read before anything is saved; `get_balance` is the connection test. Every field is Developer Tools in the OPay Business dashboard (Integration → Developer Tools), reached by a Super Admin.
 
+For owners, step by step: [Connect your OPay terminals](../guide/opay-terminals.md).
+
 ## The envelope
 
 Every request is `{paramContent, sign}` with the headers `clientAuthKey`, `version: V1.0.1`, `bodyFormat: JSON` and `timestamp` (milliseconds, valid five minutes): `paramContent` is the plaintext JSON (keys sorted, compact) encrypted with OPay's public key in PKCS #1 v1.5 blocks and Base64-encoded; `sign` is SHA256withRSA by the business's private key over `paramContent` followed by the timestamp. Every answer is `{code, message, sign, timestamp, data}`: `sign` is OPay's over the other fields sorted as `name=value` joined with `&` (nulls left out), checked with OPay's public key **before the code is believed**, even a refusal; `data` is decrypted with the business's private key. The algorithms are what the documentation's samples and OPay's own integration use (`crypto.go`).
@@ -30,9 +32,9 @@ Every request is `{paramContent, sign}` with the headers `clientAuthKey`, `versi
 | Action | Endpoint | Class | Notes |
 | --- | --- | --- | --- |
 | `get_balance` | `POST /openApi/merchant/queryMerchantBalance` | read | The connection test; `available_balance` in kobo (OPay gives kobo here) |
-| `get_transaction` | `POST /openApi/order/queryDetail` (`orderType: PAY`) | read | Any transaction by OPay's `orderNo`; the shape of a notification |
+| `get_transaction` | `POST /openApi/order/queryDetail` (`orderType: PAY`) | read | Any transaction by OPay's `orderNo`; the shape of a notification. The `get_sale` capability, asked with the sale's reference |
 | `get_terminal` | `POST /openApi/tn/queryBySn` | read | The dedicated account (TN) bound to a terminal's serial, with status |
-| `list_terminal_transactions` | `POST /openApi/tn/queryTransactionRecords` | read | A terminal's successful inbound transactions between two Nigerian days at most seven apart; pages of 100; `all` fetches up to 1,000; looks the TN up when not given |
+| `list_terminal_transactions` | `POST /openApi/tn/queryTransactionRecords` | read | A terminal's successful inbound transactions between two Nigerian days at most seven apart; pages of 100; `all` fetches up to 1,000; looks the TN up when not given. The `list_sales` capability |
 | `request_payment` | `POST /openApi/order/checkout/createOrder` (`sceneEnum: CASH_API`) | idempotent write | Asks a terminal for `amount` kobo; key is `out_order_no`; needs `sub_scene` |
 | `get_payment_request` | `POST /openApi/order/checkout/qryOrderDetail` | read | A terminal order by `out_order_no` or `order_no`, with `pay_type` and `sn` |
 
@@ -58,7 +60,9 @@ Because the connection's public key is the trigger's "secret", a connection with
 
 [`pos-opay-sales-record`](../templates.md) keeps every notification in the `pos_sales` table (the same table as Moniepoint's, with `fee` and `settled` filled); `pos-opay-nightly-sync` and `pos-opay-backfill` use `list_terminal_transactions` to add a terminal's successful payments the notifications missed, tonight or for past days; `pos-opay-settlement-check` is the evening gross-against-net message with the balance. The evening summary, the alert and the cash-up over `pos_sales` need no change.
 
-**Money log.** Each decrypted notification is also the normalised event `pos.sale` (reference `payNo`, else `orderNo`; `amount_kobo`, `fee_kobo` and `settled_kobo` from the naira text; `status` approved, pending, declined or reversed; `sn`, the time, how the customer paid, `senderName`), so sales reach Taskiem's money log as well as `pos_sales`. The mapping reads the plain notification, so the delivery must be decrypted before it is normalised; the envelope as received is no event.
+**Money log.** OPay's documentation names no type for a cash withdrawal, so one would be recorded as a sale until a real account shows how it is told apart. Each decrypted notification is also the normalised event `pos.sale` (reference `payNo`, else `orderNo`; `amount_kobo`, `fee_kobo` and `settled_kobo` from the naira text; `status` approved, pending, declined or reversed; `sn`, the time, how the customer paid, `senderName`), so sales reach Taskiem's money log as well as `pos_sales`. The mapping reads the plain notification, so the delivery must be decrypted before it is normalised; the envelope as received is no event.
+
+**Days of sales, and sales missed.** Money › Paid to your bank shows each day's sales, charges and what reached the OPay account, and asks OPay every 3 hours for the sales of each terminal the log has heard of ([money log](../money-log.md#terminals-paid-sale-by-sale)). That list has successful sales only ("status currently supports only SUCCESS", *TN Integration API*, read again 24 December 2026), so a sale missing from it is asked about by itself, to find one OPay took back without a notice. A terminal's records give their times as Nigerian text ("Sep 02,2026 14:30:00"), notifications as millisecond epochs; both are read.
 
 ## To confirm with OPay before go-live
 
@@ -72,4 +76,5 @@ Because the connection's public key is the trigger's "secret", a connection with
 8. **Whether `transactionType` and `payType`** are in the general webhook's notification as they are in the POS page's (the general page hides them behind "show more parameters"); the templates do not depend on them.
 9. **Rate limits and the TN history's reach back in time** (the seven-day window per call is documented; how far back it goes is not).
 10. **Whether a payment's notifications differ only in status**: Taskiem keys a notification on its `payNo` and `status`, so a retry, re-signed or not, is dropped. If OPay sent two notifications for one payment in one status that each matter, the second would be dropped too.
-11. **A test business** with a terminal, a client auth key, OPay's public key and the webhook pointed at staging ([needs people, P16](../needs-people.md)).
+11. **How a reversal is told**: no status for one is documented. Taskiem takes any word starting with `REVERS`, and `FAIL`, `CLOSE` or `CANCEL` on a sale that was paid, as taken back. Also whether *Query Order Details* finds a terminal's sale by its `payNo`, which is the reference Taskiem keeps: OPay's own sample asks with that number, while the field is described as the order number. If it does not, a reversal whose notice is lost is still not found.
+12. **A test business** with a terminal, a client auth key, OPay's public key and the webhook pointed at staging ([needs people, P16](../needs-people.md)).

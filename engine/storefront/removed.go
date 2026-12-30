@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -75,9 +76,33 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		case !removableStages[ord.Stage]:
 			return fmt.Errorf("%w: it is already made", ErrDecision)
 		}
-		var keep []Line
+		// A line is named by its key; a front's line by its id too, when
+		// no other line shares it (shopping plan P6c).
+		key := product
 		for _, l := range ord.Basket {
-			if l.ID != product {
+			if l.Key() == product {
+				key = ""
+			}
+		}
+		if key != "" {
+			var keys []string
+			for _, l := range ord.Basket {
+				if l.ID == product && !slices.Contains(keys, l.Key()) {
+					keys = append(keys, l.Key())
+				}
+			}
+			if len(keys) == 1 {
+				product = keys[0]
+			}
+		}
+		var keep []Line
+		stockID := product
+		for _, l := range ord.Basket {
+			if l.Key() == product {
+				// Its stock was taken under the row's own id (OrderLines).
+				stockID = l.ID
+			}
+			if l.Key() != product {
 				keep = append(keep, l)
 				continue
 			}
@@ -133,7 +158,7 @@ func (o *Orders) RemoveItem(ctx context.Context, tenant uuid.UUID, reference, pr
 		}
 		// What it took of the item's stock, when accepted, goes back.
 		if r, ok := o.Moves.(ProductReturner); ok {
-			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, product, ord.Reference); err != nil {
+			if err := r.ReturnProductTx(ctx, tx, tenant, ord.ID, stockID, ord.Reference); err != nil {
 				return err
 			}
 		}

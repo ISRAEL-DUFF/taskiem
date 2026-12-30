@@ -19,6 +19,8 @@ The `frame-ancestors` policy names only proven sites.
    - government and protected names;
    - the platform's own domains (`TASKIEM_PUBLIC_URL`'s host and `TASKIEM_PUBLIC_DOMAINS`).
 
+   Taskiem's own websites carry its protected name, so they are refused too, unless the operator lists them by exact host in `TASKIEM_OWN_SITES` (`taskiem.ng,www.taskiem.ng`): then any organisation may add exactly those hosts, still proven by DNS or file like any other, which only whoever controls the site can do. Look-alikes and other subdomains (`taskiem-pay.ng`, `shop.taskiem.ng`) stay refused. taskiem.ng frames the platform business's contact and waiting-list forms this way (21 December 2026).
+
    An organisation can add up to its plan's `embed_sites`: 10 by default, 1 on Shop and 3 on Shop Plus ([moderation](moderation.md#plans)).
 2. **Publish the proof** the answer gives, one of:
    - **DNS:** a TXT record `_taskiem-verify.adakitchen.ng` with the value `taskiem-site-verify=…`.

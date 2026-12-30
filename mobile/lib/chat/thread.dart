@@ -17,6 +17,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import '../kit/motion.dart';
 import '../kit/icon.dart';
 import '../kit/kit.dart';
+import '../kit/photo_bubble.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -192,9 +193,11 @@ class ChatHeadBar extends StatelessWidget {
                           ),
                         ),
                         if (sub != null)
+                          // Two lines where it needs them, not cut with "…"
+                          // ("Customer on WhatsApp", the review, 22 December 2026).
                           Text(
                             sub,
-                            maxLines: 1,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: typing
                                 ? tkText(size: 12.5, weight: 600, lineHeight: 1.3, color: look.limeInk)
@@ -860,7 +863,7 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
   /// [_ThreadPosition]: where the view must be now, in the layout, given
   /// the ends it is about to take: where it opens, the first time; the
   /// bottom while the reader is held there.
-  double? _wanted(double min, double max, {required double view, required bool dragging, required bool grew}) {
+  double? _wanted(double min, double max, {required double view, required bool dragging, required bool grew, bool less = false}) {
     if (!_placed) {
       if (widget.items == null) return null;
       _placed = true;
@@ -903,6 +906,9 @@ class ThreadViewState<T> extends State<ThreadView<T>> with SingleTickerProviderS
     // a message with Taskiem's cards after it is brought into sight by
     // [_follow] instead, the cards left below it.
     if (grew && !dragging && (_follows || (_keep && _atEnd && !(_arrived && widget.tail != null)))) return max;
+    // The view got shorter under a reader at the end (the message box
+    // growing with a quote, the keyboard): the newest message stays over it.
+    if (less && !dragging && _atEnd) return max;
     return null;
   }
 
@@ -1142,6 +1148,9 @@ class _ThreadPosition extends ScrollPositionWithSingleContext {
   /// The bottom as last laid out.
   double? _lastEnd;
 
+  /// The view's height as last laid out.
+  double? _lastView;
+
   /// A finger on it: not fought.
   bool get _dragging => activity is DragScrollActivity;
 
@@ -1150,7 +1159,9 @@ class _ThreadPosition extends ScrollPositionWithSingleContext {
     final (lo, hi) = _thread._extents(viewportDimension, minScrollExtent, maxScrollExtent);
     final last = _lastEnd;
     _lastEnd = hi;
-    var want = _thread._wanted(lo, hi, view: viewportDimension, dragging: _dragging, grew: last != null && (hi - last).abs() > 0.5);
+    final less = _lastView != null && viewportDimension < _lastView! - 0.5;
+    _lastView = viewportDimension;
+    var want = _thread._wanted(lo, hi, view: viewportDimension, dragging: _dragging, grew: last != null && (hi - last).abs() > 0.5, less: less);
     // Its ends moved past it (a page gone): back within them, at once
     // rather than sprung back.
     if (want == null && !_dragging && (pixels < lo - 0.5 || pixels > hi + 0.5)) want = pixels.clamp(lo, hi);
@@ -1236,7 +1247,11 @@ class _PickRow extends StatelessWidget {
 /// one's own), a card arrives with a bounce (`tkd-bounce`), a diary line
 /// lands itself ([TkLand], told it is fresh). Drawn as it is when it was
 /// already there, or when the phone asks for less motion.
-class MessageArrive extends StatelessWidget {
+///
+/// What it came in with stays round it: taken off at the next draw, the
+/// message would be built anew, and what was open in it lost (a counter half
+/// typed, an answer waiting on its "Are you sure?").
+class MessageArrive extends StatefulWidget {
   const MessageArrive({super.key, required this.child, required this.animate, required this.mine, this.kind = TkArrival.bubble});
   final Widget child;
   final bool animate;
@@ -1244,9 +1259,19 @@ class MessageArrive extends StatelessWidget {
   final TkArrival kind;
 
   @override
+  State<MessageArrive> createState() => _MessageArriveState();
+}
+
+class _MessageArriveState extends State<MessageArrive> {
+  /// How it came in; null: it was there, or lands by itself.
+  late final TkArrival? _kind = widget.animate && widget.kind != TkArrival.diary ? widget.kind : null;
+  late final bool _mine = widget.mine;
+
+  @override
   Widget build(BuildContext context) {
-    final w = TkFresh(fresh: animate, child: child);
-    if (!animate || kind == TkArrival.diary) return w;
+    final w = TkFresh(fresh: widget.animate, child: widget.child);
+    final kind = _kind, mine = _mine;
+    if (kind == null) return w;
     if (kind == TkArrival.card) return TkIn.card(child: w);
     return TkIn(
       duration: Duration(milliseconds: mine ? 450 : 400),
@@ -1368,7 +1393,7 @@ const bubbleLineDrift = 0.31;
 /// thread (560 px at most), the tail's corner on the first of a run, its
 /// time in the corner of the last line ([inline]) or on a row of its own.
 class BubbleFrame extends StatelessWidget {
-  const BubbleFrame({super.key, required this.mine, required this.first, required this.stamp, required this.children, this.inline = true, this.last});
+  const BubbleFrame({super.key, required this.mine, required this.first, required this.stamp, required this.children, this.inline = true, this.last, this.photo, this.under = const []});
 
   final bool mine;
   final bool first;
@@ -1380,6 +1405,14 @@ class BubbleFrame extends StatelessWidget {
   final bool? last;
   final Widget stamp;
   final List<Widget> children;
+
+  /// A photo filling the bubble (kit/photo_bubble.dart), between [children]
+  /// and [under]: drawn at the width and with the corners it is given, the
+  /// stamp too when no words follow.
+  final Widget Function(double width, BorderRadius corners, Widget? stamp)? photo;
+
+  /// What follows [children], and the photo.
+  final List<Widget> under;
   final bool inline;
 
   @override
@@ -1401,7 +1434,13 @@ class BubbleFrame extends StatelessWidget {
           );
     return LayoutBuilder(
       builder: (context, box) {
-        final max = (box.maxWidth * 0.84).clamp(0.0, 560.0);
+        final photo = this.photo;
+        final max = photo != null ? photoBubble(box.maxWidth) : (box.maxWidth * 0.84).clamp(0.0, 560.0);
+        Widget words(List<Widget> list, {double top = 0}) => Padding(
+          padding: photoWords.copyWith(top: top),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: list),
+        );
+        final time = Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp));
         return Align(
           alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
           child: ConstrainedBox(
@@ -1418,13 +1457,22 @@ class BubbleFrame extends StatelessWidget {
                     Padding(
                       // `padding: 8px 12px 6px`; on the right 11.5, as Chrome
                       // fits a line its measure says is a hundredth wider.
-                      padding: const EdgeInsets.fromLTRB(12, 8 - bubbleLineDrift, 11.5, 6 - bubbleLineDrift),
+                      padding: photo != null
+                          ? EdgeInsets.fromLTRB(photoEdge, photoEdge, photoEdge, under.isEmpty ? photoEdge : 6 - bubbleLineDrift)
+                          : const EdgeInsets.fromLTRB(12, 8 - bubbleLineDrift, 11.5, 6 - bubbleLineDrift),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          ...children,
-                          if (!inline) Padding(padding: const EdgeInsets.only(top: 1), child: Align(alignment: Alignment.centerRight, child: stamp)),
+                          if (photo != null) ...[
+                            if (children.isNotEmpty) Padding(padding: const EdgeInsets.only(bottom: 4), child: words(children, top: 4)),
+                            photo(max - 2 * photoEdge, photoCorners(radius, words: under.isNotEmpty), under.isEmpty ? stamp : null),
+                            if (under.isNotEmpty) words([...under, time], top: 5),
+                          ] else ...[
+                            ...children,
+                            ...under,
+                            if (!inline) time,
+                          ],
                         ],
                       ),
                     ),

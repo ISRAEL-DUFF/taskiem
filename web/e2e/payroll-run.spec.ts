@@ -14,7 +14,7 @@ test.use({ bypassCSP: true });
 // for: the e2e server has no Payrolla to reach.
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function signUp(page: Page) {
   const r = await page.request.post("/v1/signup", {

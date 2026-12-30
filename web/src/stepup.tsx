@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ApiError } from "./api";
 import { passkeysSupported, stepUpAssert } from "./passkeys";
 import { ErrorBox, Field, Modal, useAction } from "./ui";
+import { NoVoice } from "./voice";
 
 /** What a step-up is given: a passkey assertion or an authenticator code. */
 export type StepUpProof = { passkey?: Awaited<ReturnType<typeof stepUpAssert>>; totp?: string };
@@ -65,6 +66,8 @@ function Confirm({ p, onClose, onDone }: { p: Pending; onClose: () => void; onDo
   const none = !p.methods.some((m) => m === "passkey" || m === "totp");
   return (
     <Modal title={`Confirm: ${p.title}`} onClose={onClose}>
+      {/* A code is asked: no microphone while it shows (§8, VF4). */}
+      <NoVoice />
       {none ? (
         <p>
           {p.message} <Link to="/account">Go to Account</Link>.

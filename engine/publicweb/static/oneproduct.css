@@ -31,3 +31,15 @@ body:has(.op-bar) .foot { padding-bottom: 6rem; }
   .op-bar { left: 50%; right: auto; bottom: 1rem; width: min(38rem, calc(100% - 2rem)); transform: translateX(-50%); border: 1px solid var(--line, #ddd); border-radius: var(--r, 12px); }
   .op-chips { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+/* A desktop (shopping plan P2): the photos on the left, staying in view,
+   the promise, the chips and the order form beside them; no price bar. */
+@media (min-width: 64rem) {
+  .op { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: clamp(2rem, 4vw, 4rem); align-items: start; }
+  .op > * { grid-column: 2; }
+  .op > .op-photos { grid-column: 1; grid-row: 1 / span 20; position: sticky; top: 1rem; flex-direction: column; overflow: visible; margin: 0; }
+  .op-photos img, .op-photos.is-one img { flex: none; width: 100%; }
+  .op-h { font-size: 2.5rem; }
+  .op-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .op-bar { display: none; }
+  body:has(.op-bar) .foot { padding-bottom: 1.5rem; }
+}

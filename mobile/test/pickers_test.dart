@@ -56,7 +56,7 @@ Map<String, Object?> _order(
   'run_id': null,
   'expires_at': null,
   'paid_kobo': kobo,
-  if (zone.isNotEmpty) 'zone': zone,
+  if (zone.isNotEmpty) ...{'zone': zone, 'fulfilment': 'delivery'},
   'starts_at': ?starts,
   'ends_at': ?ends,
   'service_name': ?service,
@@ -93,7 +93,8 @@ Future<(ChatsData, List<String>)> _app(WidgetTester t, Widget Function(ChatsData
                 _order('OR-9TQ1', 'Tunde Bakare', 650000, status: 'accepted', zone: 'Yaba', basket: [
                   {'id': 'a', 'name': 'Jollof rice', 'quantity': 2, 'price_kobo': 250000, 'line_kobo': 500000},
                 ]),
-                _order('OR-3HF8', 'Amaka Obi', 1450000, status: 'paid', zone: 'Lekki'),
+                // Made in the app by a person: given to a rider as any other.
+                {..._order('OR-3HF8', 'Amaka Obi', 1450000, status: 'paid', zone: 'Lekki'), 'kind': 'app'},
               ],
               _ => <Object>[],
             },
@@ -148,7 +149,7 @@ void main() {
 
   testWidgets('Refund an order: the ones due, then the sheet; by card, through Paystack', (t) async {
     final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.refund, now: () => DateTime.utc(2026, 12, 9, 9)));
-    expect(find.text('Refund due 2'), findsOneWidget);
+    expect(find.text('Refund due · 2'), findsOneWidget);
     expect(find.text('Chidi Okafor'), findsOneWidget);
     expect(find.text('Refunded lately'), findsOneWidget);
     await looks(t, 'pick-refund');
@@ -157,7 +158,7 @@ void main() {
     await _settle(t);
     expect(find.text('₦12,500'), findsWidgets);
     expect(find.text('Jollof rice × 2'), findsOneWidget);
-    expect(find.text('Back to their card through Paystack · Chidi is told'), findsOneWidget);
+    expect(find.text('Back to their card through Paystack. Chidi is told.'), findsOneWidget);
     await looks(t, 'pick-refund-card');
     await t.tap(find.text('Refund ₦12,500 to Chidi'));
     await _settle(t);
@@ -169,6 +170,7 @@ void main() {
   testWidgets('Refund an order paid by transfer: sent from the bank, then marked with how', (t) async {
     final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.refund, ref: 'or-5k2q'));
     expect(find.text('Send it from your bank'), findsOneWidget, reason: 'the reference in the words opens its sheet');
+    await looks(t, 'pick-refund-transfer');
     await t.tap(find.text('Cash'));
     await t.pump();
     await t.tap(find.text('Mark ₦6,500 refunded'));
@@ -205,19 +207,22 @@ void main() {
 
   testWidgets('Give to a rider: the orders ready to go, then the riders with a tick', (t) async {
     final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.give, now: () => DateTime.utc(2026, 12, 9, 9)));
-    expect(find.text('Ready 2'), findsOneWidget);
-    expect(find.text('With a rider 1'), findsOneWidget);
+    expect(find.text('Ready · 2'), findsOneWidget);
+    expect(find.text('With a rider · 1'), findsOneWidget);
+    await looks(t, 'pick-give');
     await t.tap(find.text('Tunde Bakare'));
     await _settle(t);
-    expect(find.text('Free · 3 deliveries today · covers Yaba'), findsOneWidget);
-    expect(find.text('Busy till 11:40 · 1 delivery today · covers Ikeja'), findsOneWidget);
-    expect(find.text('Off now · any area'), findsOneWidget);
+    // The rating by the name, the fee at the end, the rest on the line under.
+    expect(find.text('Free · 3 today · Yaba'), findsOneWidget);
+    expect(find.text('4.8'), findsOneWidget);
+    expect(find.text('₦1,500'), findsOneWidget);
+    expect(find.text('Add a rider'), findsOneWidget);
+    expect(find.text('Busy till 11:40 · 1 today · Ikeja'), findsOneWidget);
+    expect(find.text('Off now · Any area'), findsOneWidget);
     // Bayo covers Yaba and is free: first, with his fee and rating; Emeka
     // (Ikeja only) and Kemi (off) after him.
     final ys = [for (final n in ['Bayo', 'Emeka', 'Kemi']) t.getTopLeft(find.text(n)).dy];
     expect(ys[0] < ys[1] && ys[1] < ys[2], isTrue);
-    expect(find.text('₦1,500'), findsOneWidget);
-    expect(find.text('★ 4.8'), findsOneWidget);
     expect(find.text('Give to the next free rider'), findsOneWidget);
     await t.tap(find.text('Bayo'));
     await t.pump();
@@ -228,8 +233,23 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   });
 
+  testWidgets('Mark ready or delivered: one for delivery nobody took goes out with the business first', (t) async {
+    final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.move, to: 'delivered'));
+    await t.tap(find.text('Tunde Bakare'));
+    await _settle(t);
+    expect(find.text('Delivered'), findsNothing);
+    await looks(t, 'pick-mark');
+    await t.tap(find.text('Going out with me'));
+    await t.pump();
+    await t.tap(find.text('I’ll deliver it myself'));
+    await _settle(t);
+    expect(sent.single, startsWith('POST /v1/orders/batch {"action":"deliver_self","references":["OR-9TQ1"]'));
+    await t.pump(const Duration(seconds: 6));
+  });
+
   testWidgets('Take an order back: the deliveries under way, asked first', (t) async {
     final (_, sent) = await _app(t, (c) => OrdersPickPage(auth: c.auth, does: OrdersDo.back));
+    await looks(t, 'pick-back');
     await t.tap(find.text('OR-5K2Q'));
     await _settle(t);
     await t.tap(find.text('Take it back'));
@@ -241,7 +261,8 @@ void main() {
   testWidgets('Cancel a booking: by day, then who and when, red; Move it instead', (t) async {
     final (_, sent) = await _app(t, (c) => BookingsPickPage(auth: c.auth, does: BookingsDo.cancel, now: () => DateTime.utc(2026, 12, 9, 9)));
     expect(find.text('Halima Bello'), findsOneWidget);
-    expect(find.text('Braids · 10:00 to 11:30'), findsOneWidget);
+    expect(find.text('Braids'), findsWidgets);
+    expect(find.text('10:00'), findsWidgets);
     await looks(t, 'pick-bookings');
     await t.tap(find.text('Halima Bello'));
     await _settle(t);

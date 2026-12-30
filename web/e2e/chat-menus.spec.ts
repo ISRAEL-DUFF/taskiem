@@ -11,7 +11,7 @@ test.use({ bypassCSP: true });
 // 360 px, nothing wider than the screen.
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function signUp(page: Page) {
   const r = await page.request.post("/v1/signup", {
@@ -238,8 +238,8 @@ for (const width of [390, 360])
     await expect(page.getByTestId("action-answer")).toBeVisible();
     // Nothing found, said so.
     await page.getByTestId("action-answer").getByRole("button", { name: "Done" }).click();
-    await box.fill("zzqx");
-    await expect(page.getByText("Nothing found for “zzqx”.")).toBeVisible();
+    await box.fill("jjhf");
+    await expect(page.getByText("Nothing found for “jjhf”.")).toBeVisible();
   });
 
 test("search everywhere from the chats' head", async ({ page }) => {

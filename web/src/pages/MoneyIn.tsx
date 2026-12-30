@@ -59,6 +59,10 @@ import {
   type MoneyReasons,
   type MoneySaleForm,
   type SentBackForm,
+  REVIEW_SETTLEMENTS_PATH,
+  countedTwiceHead,
+  countedTwiceLine,
+  type CountedTwice,
   type ToSendBack,
 } from "../lib/moneyIn";
 import { STOP_ASK, alwaysOffered, isOwner, stopRulePath } from "../lib/moneyRecognise";
@@ -587,6 +591,36 @@ export function ToSendBackList({ list, manage, onDone }: { list: ToSendBack[] | 
           }}
         />
       )}
+    </section>
+  );
+}
+
+/** Money marked as other income that reads as payouts of sales already
+ * counted: asked once, never changed on its own (docs/spec/
+ * reconciliation-plan.md, R0). */
+export function CountedTwiceCard({ twice, manage, onDone }: { twice: CountedTwice | undefined; manage: boolean; onDone: (line: string) => void }) {
+  const act = useAction();
+  if (!twice) return null;
+  const answer = (payouts: boolean) =>
+    void act.run(async () => {
+      await refusedPlainly(post(REVIEW_SETTLEMENTS_PATH, { payouts }));
+      onDone(payouts ? `${naira(twice.amount_kobo)} is no longer counted twice. Undo any of it on its transaction's page.` : `${naira(twice.amount_kobo)} stays as other income.`);
+    }, false);
+  return (
+    <section className="card" aria-labelledby="counted-twice-h" data-testid="counted-twice">
+      <h2 id="counted-twice-h">{countedTwiceHead(twice)}</h2>
+      <p>{countedTwiceLine(twice)}</p>
+      {manage && (
+        <div className="actions">
+          <button type="button" className="primary" disabled={act.busy} onClick={() => answer(true)}>
+            Yes, count it once
+          </button>
+          <button type="button" disabled={act.busy} onClick={() => answer(false)}>
+            No, it is other income
+          </button>
+        </div>
+      )}
+      <ErrorBox error={act.error} />
     </section>
   );
 }

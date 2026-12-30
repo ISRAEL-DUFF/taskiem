@@ -428,9 +428,11 @@ export interface Me {
   /** The business delivers for other businesses (a rider): its chat has the Availability tool. */
   delivers?: boolean;
   /** Which parts of Taskiem the business uses, by area (docs/spec/business-areas.md). */
-  areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools", boolean>>;
+  areas?: Partial<Record<"storefront" | "orders" | "stock" | "money" | "links" | "schools" | "ecommerce", boolean>>;
   /** A gate session: the gate screen only; the server refuses the rest. */
   gate_only?: boolean;
+  /** A sales person's session: the order desk only; the server refuses the rest. */
+  sales_only?: boolean;
   /** Terms the person has not answered yet: asked once (POST /v1/me/terms). */
   terms?: TermsAsked;
 }

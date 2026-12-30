@@ -82,7 +82,7 @@ func TestStartSomething(t *testing.T) {
 	if n := startCount(t, w, `SELECT count(*) FROM workspaces WHERE tenant_id = $1`, wf) + startCount(t, w, `SELECT count(*) FROM environments WHERE tenant_id = $1`, wf); n != 3 {
 		t.Errorf("workspace and environments: %d", n)
 	}
-	if n := startCount(t, w, `SELECT count(*) FROM business_areas WHERE tenant_id = $1 AND NOT enabled`, wf); n != 5 {
+	if n := startCount(t, w, `SELECT count(*) FROM business_areas WHERE tenant_id = $1 AND NOT enabled`, wf); n != 6 {
 		t.Errorf("areas off as rows: %d", n)
 	}
 	// The switcher shows both, with their kinds.

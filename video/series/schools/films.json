@@ -1,0 +1,39 @@
+{
+ "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). No film needs a trim after the re-render.",
+ "school-open": {
+  "time": "13:00"
+ },
+ "school-classes-terms": {
+  "time": "13:00"
+ },
+ "school-students": {
+  "time": "09:30"
+ },
+ "school-fees": {
+  "time": "09:30"
+ },
+ "school-invoice-term": {
+  "time": "13:30"
+ },
+ "school-get-paid": {
+  "time": "13:30"
+ },
+ "school-parent-pays": {
+  "time": "13:30"
+ },
+ "school-match-payment": {
+  "time": "13:30"
+ },
+ "school-debtors": {
+  "time": "14:00"
+ },
+ "school-gate": {
+  "time": "16:00"
+ },
+ "school-overview": {
+  "time": "07:05"
+ },
+ "school-safe-next-term": {
+  "time": "10:30"
+ }
+}

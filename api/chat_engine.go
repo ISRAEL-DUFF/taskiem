@@ -103,6 +103,10 @@ type chatIntent struct {
 	// only among them, never any name written.
 	WhoIs   []string
 	WhoOnly bool
+	// WhoAt: the Who field may be a saved thing named with "@", where the
+	// words send it ("send a 50k invoice to @ade"): kept with its "@", so
+	// the action's command finds the saved thing.
+	WhoAt bool
 	// PriceSaid: the action's words say its money ("now costs 3000"),
 	// so a plain number is its money when it is the only one.
 	PriceSaid bool
@@ -199,12 +203,13 @@ var payWords = []string{"send", "sending", "pay", "paying", "transfer", "transfe
 var chatIntents = map[string]chatIntent{
 	"pay.account": {Words: payWords, Needs: []string{"number"}, Weight: 1, Pays: true},
 	"pay.person":  {Words: payWords, Needs: []string{"who", "amount"}, Pays: true},
-	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers,
+	"money.invoice": {Words: []string{"invoice", "bill him", "bill her", "bill them"}, Weight: 2, Who: "who", WhoIs: customers, WhoAt: true,
 		After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
 	"owe.add": {Words: []string{"owes", "owe", "owing", "dey owe"}, Not: []string{"who owes", "who owe", "how much", "people owing", "customers owing",
 		"who is owing"},
 		Who: "who", WhoIs: customers, After: map[string][]string{"for": {"for"}}, Needs: []string{"who"}},
-	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid"},
+	"owe.paid": {Words: []string{"paid", "don pay", "has paid"}, Not: []string{"i paid", "we paid", "i have paid", "we have paid",
+		"i don pay", "we don pay", "i just paid", "we just paid", "i already paid", "we already paid", "i've paid", "we've paid"},
 		Who: "who", WhoIs: customers, Needs: []string{"who", "amount"}},
 	"owe.send": {Words: []string{"balance", "what she owes", "what he owes", "what they owe"}, Weight: 3, Who: "who", WhoIs: customers,
 		Needs: []string{"who"}},
@@ -383,8 +388,19 @@ func engineSaid(an *understanding.Analysis, actions []chatAction) []chatAction {
 			// "what is @mum's phone?": the saved things' own words read it.
 			continue
 		}
-		if saidNot(an, in.Words) {
-			// "Don't pay Chidi", "Ada hasn't paid": not this.
+		if a.ID == "owe.add" && iOwe(an.Text) {
+			// "We owe Bisi 40,000": the business's debt, never Bisi's.
+			continue
+		}
+		if a.ID == "stock.add" {
+			// "Received 50,000 from Bisi": money, never goods.
+			if _, _, _, ok := moneyFrom(an.Text); ok {
+				continue
+			}
+		}
+		if saidNot(an, in.Words) || in.WhoAt && saidNot(an, []string{"send", "make", "create", "raise"}) {
+			// "Don't pay Chidi", "Ada hasn't paid", "don't send a 50k
+			// invoice to @ade": not this.
 			continue
 		}
 		if in.Pays && paysOwner(an, in.Words) {
@@ -675,6 +691,11 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			unsure = append(unsure, key)
 		}
 	}
+	if in.WhoAt {
+		if at, some := whoAt(an, in); some {
+			preset[in.Who] = at
+		}
+	}
 	for _, fl := range a.Fields {
 		if v, ok := preset[fl.Key]; ok {
 			if v != "" {
@@ -727,6 +748,10 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 			w := an.After(6, in.After[fl.Key]...)
 			if in.AfterAll {
 				w = an.Rest(in.After[fl.Key]...)
+			}
+			if strings.HasPrefix(preset[in.Who], "@") {
+				// "for cleaning to @ade": what it is for ends before the to.
+				w = strings.TrimSpace(strings.TrimSuffix(w, " to"))
 			}
 			if w != "" {
 				values[fl.Key] = w
@@ -793,6 +818,51 @@ func engineValues(an *understanding.Analysis, a chatAction) (map[string]string, 
 		}
 	}
 	return values, miss, unsure, conf
+}
+
+var (
+	// whoAtRe is a saved thing's name where words send something: "to
+	// @ade", "for @ade", "send @ade", "invoice @ade".
+	whoAtRe = regexp.MustCompile(`(?i)\b(to|for|send|give|invoice|bill|make|write|raise|create)\s+(@[a-z0-9][a-z0-9_-]{0,31})\b`)
+	// whoAtMoreRe is a second word of a name right after it, as a linked
+	// business's or a customer's has ("@Dangote Stores"), or what is theirs
+	// ("@ade's trip"): not a saved thing's name by itself.
+	whoAtMoreRe = regexp.MustCompile(`^(?:['’]s\b|[ \t]+\p{Lu}\p{Ll})`)
+)
+
+// whoAt is the saved name ("@ade") the words send something to; false
+// when they name none so, and "" with true when they name two, to be
+// asked. "for @ade" counts only when no "to" or verb names another ("a 50k
+// invoice to Bisi for the trip with @ade" is Bisi's).
+func whoAt(an *understanding.Analysis, in chatIntent) (string, bool) {
+	var sent, meant []string
+	for _, m := range whoAtRe.FindAllStringSubmatchIndex(an.Text, -1) {
+		if whoAtMoreRe.MatchString(an.Text[m[5]:]) {
+			return "", false
+		}
+		name := an.Text[m[4]:m[5]]
+		if strings.EqualFold(an.Text[m[2]:m[3]], "for") {
+			meant = append(meant, name)
+		} else {
+			sent = append(sent, name)
+		}
+	}
+	if len(sent) == 0 && len(meant) > 0 {
+		// Another named in the words is who it is for.
+		if _, _, found := knownOneBefore(an, in.WhoIs, nil); found {
+			return "", false
+		}
+		sent = meant
+	}
+	if len(sent) == 0 {
+		return "", false
+	}
+	for _, n := range sent[1:] {
+		if !strings.EqualFold(n, sent[0]) {
+			return "", true
+		}
+	}
+	return sent[0], true
 }
 
 // moneySaid is how many amounts of money the message says.
@@ -911,6 +981,27 @@ func forEach(an *understanding.Analysis, sp understanding.Span) bool {
 	return false
 }
 
+var (
+	// smallPriceRe is a price too small to be read as money by itself, where
+	// a sale's price goes: "for 45 cash", "45 cash", "for 45 on credit to Bisi".
+	smallPriceRe = regexp.MustCompile(`(?i)\b(for\s+|at\s+)?(\d{1,2})(?:\s+each)?(?:(?:\s+(?:to|for)\s+[^\d]{1,60}?)?[\s,]+(?:in\s+|by\s+|on\s+|with\s+)?(cash|transfer|pos|card|credit(?:\s+(?:to|for)\s+[^\d]{1,60})?))?[\s.!]*$`)
+	smallEach    = regexp.MustCompile(`(?i)\d\s+each\b`)
+)
+
+// smallPrice is a sale's price of under ₦100 as said, in naira; 0 for
+// none. Never dropped: the item's own price would be recorded in its
+// place, and what was said lost ("I sold 1 bag of rice for 45 cash" was
+// ₦45,000). Said with no "for" ("1 iphone 13 cash") it may be the
+// thing's name: not sure, so asked.
+func smallPrice(text string) (n int64, sure bool) {
+	m := smallPriceRe.FindStringSubmatch(strings.TrimSpace(text))
+	if m == nil || m[1] == "" && m[3] == "" {
+		return 0, false
+	}
+	n, _ = strconv.ParseInt(m[2], 10, 64)
+	return n, m[1] != ""
+}
+
 // itemValues are an action's fields its things fill: the things listed,
 // the one corrected and by how many, the money besides them, the words
 // that say why; and those read in doubt. A field of these with nothing
@@ -1007,6 +1098,18 @@ func itemValues(an *understanding.Analysis, in chatIntent) (map[string]string, [
 				}
 				if kobo > 0 {
 					out[in.Money] = nairaWords(kobo)
+				}
+			}
+			if in.Total && out[in.Money] == "" && !slices.Contains(unsure, in.Money) {
+				n, sure := smallPrice(an.Text)
+				switch {
+				case n > 0 && !sure:
+					unsure = append(unsure, in.Money)
+				case n > 0:
+					if len(lines) == 1 && smallEach.MatchString(an.Text) {
+						n *= max(lines[0].Quantity, 1)
+					}
+					out[in.Money] = nairaWords(n * 100)
 				}
 			}
 		}
@@ -1161,6 +1264,7 @@ func (s *Server) waEngine(ctx context.Context, c *chat, text string) (bool, erro
 	er := c.engine
 	if er == nil || c.engineText != text {
 		er = s.engineReadChat(ctx, c, text)
+		c.engineText = text
 	}
 	if er == nil {
 		return false, nil

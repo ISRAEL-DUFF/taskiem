@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/media"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/stock"
+	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -438,7 +439,7 @@ func (s *Server) sendLinkMessage(w http.ResponseWriter, r *http.Request) {
 				writeErr(w, http.StatusTooManyRequests, "slow down: a moment between messages")
 				return
 			}
-			msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil)
+			msgs, err := s.taskiemRun(r.Context(), p, whatsapp.Inbound{Type: "text", Text: text}, nil, uuid.Nil)
 			if err != nil {
 				s.fail(w, r, err)
 				return
@@ -984,10 +985,26 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 	}
 	// What the order comes to now (the buyer's record of it), on both cards.
 	var amount *int64
+	// How it is paid, when the buyer chose to pay now: as each side sees it.
+	var sellerPay, buyerPay *stock.Pay
+	// Or on whose terms it is paid later, where the seller lets the buyer.
+	var sellerLater, buyerLater *stock.Later
+	var waits *links.Waits // why a new one waits for the seller
 	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
 		x, err := stock.PurchaseTx(ctx, tx, buyer, t.Purchase, false)
 		if err != nil {
 			return err // no total: the cards go without it
+		}
+		buyerPay, buyerLater = x.Pay, x.Later
+		if t.Event == "proposed" && t.Link != uuid.Nil {
+			// Not paid yet, nor chosen: whether they can pay as they confirm.
+			w, err := stock.PayWaysTx(ctx, tx, buyer, t.Link)
+			if err != nil {
+				return err
+			}
+			if w.Now {
+				buyerPay = &stock.Pay{How: stock.PayNow}
+			}
 		}
 		total := x.TotalKobo
 		// A change waiting on the buyer: what it would come to.
@@ -1024,9 +1041,56 @@ func (s *Server) orderCards(ctx context.Context, t links.Told) uuid.UUID {
 			return nil
 		})
 	}
+	_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{seller}, func(tx pgx.Tx) error {
+		o, err := links.GetOrderTx(ctx, tx, t.Order.String(), false)
+		if err == nil && t.Event == "ordered" {
+			if err = links.FillLaterTx(ctx, tx, seller, &o); err == nil {
+				waits, err = links.WaitsTx(ctx, tx, seller, o)
+			}
+		}
+		sellerPay, sellerLater = o.Pay, o.Later
+		if t.Event == "proposed" {
+			sellerPay = buyerPay
+		}
+		return err
+	})
+	sellerMine, buyerMine := seller == t.FromTenant, buyer == t.FromTenant
+	if payNowNews(t.Event) {
+		// News of the order's payment, nobody's own words.
+		sellerMine, buyerMine = false, false
+	}
+	if t.Event == "paid" && buyerPay != nil && amount != nil {
+		// The buyer's own line of it, over the card of what comes next.
+		line := "You paid " + storefront.FormatNaira(*amount) + " for " + t.Reference
+		switch buyerPay.PaidHow {
+		case "wallet":
+			line += " from your wallet"
+		case "transfer":
+			line += " by transfer"
+		}
+		if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{buyer}, func(tx pgx.Tx) error {
+			_, err := links.DiaryTx(ctx, tx, buyer, t.Link, line, links.Sender{})
+			return err
+		}); err != nil {
+			s.warn("links: the buyer's line of an order paid", "tenant", buyer, "err", err)
+		}
+	}
+	if t.Event == "refund_by_hand" {
+		seller = uuid.Nil // its own card asks it to send it (tellRefundWaits)
+	}
 	return s.postCards(ctx, t.Link,
-		cardSide{tenant: seller, mine: seller == t.FromTenant, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal}},
-		cardSide{tenant: buyer, mine: buyer == t.FromTenant, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal}})
+		cardSide{tenant: seller, mine: sellerMine, card: links.DocCard{Doc: links.DocOrder, Event: t.Event, Reference: t.Reference, ID: t.Order.String(), AmountKobo: amount, WasKobo: was, Deal: sellerDeal, Pay: sellerPay, Later: sellerLater, Waits: waits}},
+		cardSide{tenant: buyer, mine: buyerMine, card: links.DocCard{Doc: links.DocPurchase, Event: t.Event, Reference: t.Reference, ID: t.Purchase.String(), AmountKobo: amount, WasKobo: was, Deal: buyerDeal, Pay: buyerPay, Later: buyerLater}})
+}
+
+// payNowNews are the events of an order's payment, or of its money going
+// back, that both sides hear of (link_pay_now.go).
+func payNowNews(event string) bool {
+	switch event {
+	case "paid", "unpaid", "refund_due", "refund_by_hand", "refunded":
+		return true
+	}
+	return false
 }
 
 // billCards writes a bill's event into both sides' conversations: the
@@ -1106,6 +1170,10 @@ func (s *Server) waAskLinked(ctx context.Context, c *chat, rest string) (bool, e
 	}
 	if strings.TrimSpace(text) == "" {
 		return true, c.say(ctx, s, c.t("chat.link.ask_what", "name", whatsapp.SafeText(to.Name)))
+	}
+	// Said, not typed: a message to another business waits for a tap.
+	if c.waitsTap("Send to " + whatsapp.SafeText(to.Name) + ": “" + whatsapp.SafeText(text) + "”?") {
+		return true, nil
 	}
 	if _, err := s.sendLink(ctx, c.p, to.ID, text, links.SendOpts{ReplyTo: replyTo}); err != nil {
 		if errors.Is(err, links.ErrInvalid) || errors.Is(err, links.ErrState) {

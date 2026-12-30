@@ -355,16 +355,24 @@ func (s *Server) waRemindersList(ctx context.Context, c *chat) error {
 	if err != nil {
 		return err
 	}
-	if len(list) == 0 {
+	own, err := s.selfReminders(ctx, c)
+	if err != nil {
+		return err
+	}
+	if len(list)+len(own) == 0 {
 		return c.say(ctx, s, c.t("wa.remind.none"))
 	}
-	lines := make([]string, len(list))
+	lines := make([]string, len(list), len(list)+len(own))
 	for i, r := range list {
 		every := ""
 		if r.yearly {
 			every = c.t("wa.remind.every_year")
 		}
 		lines[i] = fmt.Sprintf("• @%s: %s, %s%s", r.name, whatsapp.SafeText(r.label), sayDay(r.on), every)
+	}
+	now := s.staffNow()
+	for _, o := range own {
+		lines = append(lines, "• "+whatsapp.SafeText(o.What)+", "+o.when(now))
 	}
 	return c.say(ctx, s, c.t("wa.remind.list", "list", strings.Join(lines, "\n")))
 }

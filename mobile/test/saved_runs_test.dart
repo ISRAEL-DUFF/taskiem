@@ -50,7 +50,6 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage', 'run.read'], personal: false), mine: false)));
     await settle(t);
     await press(t, find.text('Price list'));
-    if (find.text('Change').evaluate().isNotEmpty) await press(t, find.text('Change'));
     await settle(t);
     expect(find.text('Runs that read it'), findsOneWidget);
     expect(find.text('Weekly prices'), findsNWidgets(2));
@@ -67,7 +66,6 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: SavedAccountsPage(auth: api.auth(permissions: ['saved.manage'], personal: false), mine: false)));
     await settle(t);
     await press(t, find.text('Price list'));
-    if (find.text('Change').evaluate().isNotEmpty) await press(t, find.text('Change'));
     await settle(t);
     expect(find.text('Runs that read it'), findsNothing);
     expect(api.sent('GET', '/v1/saved/w1/runs'), isEmpty);

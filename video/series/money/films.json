@@ -1,0 +1,51 @@
+{
+  "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). All 16 films were filmed on the current app (main 5436991b) with these clocks; no film needs a trim (no dead air).",
+  "money-send-to-bayo": {
+    "time": "14:00"
+  },
+  "money-pay-in-the-chat": {
+    "time": "14:00"
+  },
+  "money-pay-from-a-message": {
+    "time": "14:00"
+  },
+  "money-pay-the-riders": {
+    "time": "14:00"
+  },
+  "money-pay-a-supplier-bill": {
+    "time": "14:00"
+  },
+  "money-airtime-and-power": {
+    "time": "14:00"
+  },
+  "money-match-in-chat": {
+    "time": "12:30"
+  },
+  "money-take-money-out": {
+    "time": "12:30"
+  },
+  "money-pay-it-back": {
+    "time": "12:30"
+  },
+  "money-week-and-a-leak": {
+    "time": "19:00"
+  },
+  "money-spend-and-check": {
+    "time": "20:00"
+  },
+  "money-find-a-payment": {
+    "time": "13:00"
+  },
+  "money-see-what-is-low": {
+    "time": "13:00"
+  },
+  "money-goods-came-in": {
+    "time": "13:00"
+  },
+  "money-count-your-stock": {
+    "time": "13:00"
+  },
+  "money-products-and-prices": {
+    "time": "13:00"
+  }
+}

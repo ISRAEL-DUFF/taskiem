@@ -1,9 +1,11 @@
 // The card frame (docs/spec/chat-tools.md §3): what a document card shows
 // on its top line and its progress, from the event it carries.
 
+import { PAY_STEPS, payStatus, toPay } from "./orderpay";
 import { isDelivery, transferExpired, type DocCard } from "./linkchat";
 
-export type Tone = "lime" | "warn" | "danger" | "plain";
+/** blue: it is moving, with nothing for you to do. */
+export type Tone = "lime" | "warn" | "danger" | "plain" | "blue";
 
 export interface CardStatus {
   /** The pill: "Accepted", "Queried". */
@@ -11,6 +13,8 @@ export interface CardStatus {
   tone: Tone;
   /** An order's place on Placed, Accepted, On the way, Delivered (0 to 3). */
   step?: number;
+  /** The steps it runs on, when they are not the document's usual ones. */
+  steps?: string[];
 }
 
 export const ORDER_STEPS = ["Placed", "Accepted", "On the way", "Delivered"];
@@ -48,7 +52,6 @@ const ORDER: Record<string, CardStatus> = {
   ordered: { word: "New", tone: "lime", step: 0 },
   offered: { word: "Offer", tone: "warn", step: 0 },
   countered: { word: "Counter", tone: "warn", step: 0 },
-  proposed: { word: "Draft", tone: "plain", step: 0 },
   confirmed: { word: "Placed", tone: "plain", step: 0 },
   auto_changed: { word: "Changed", tone: "warn", step: 0 },
   change: { word: "Change asked", tone: "warn", step: 0 },
@@ -101,6 +104,15 @@ export function cardStatus(card: DocCard, now = Date.now()): CardStatus {
     return card.event === "voided" || card.receipt?.voided ? { word: "Voided", tone: "plain" } : { word: "Paid", tone: "lime" };
   if (card.doc === "credit") return { word: "Credit", tone: "plain" };
   const order = card.doc === "order" || card.doc === "purchase";
+  // Paid right after the seller accepts: its own words and steps.
+  const pay = payStatus(card);
+  if (pay) return pay;
+  if (order && card.pay && card.event !== "keep") {
+    const s = cardStatus({ ...card, pay: undefined }, now);
+    return s.step === undefined ? s : { ...s, steps: PAY_STEPS };
+  }
+  // Written by the seller, for the buyer to confirm.
+  if (order && card.event === "proposed") return card.doc === "order" ? { word: "Waiting", tone: "plain", step: 0 } : { word: "To confirm", tone: "warn", step: 0 };
   // A deal no one answered in time (phase 7): nothing more happens to it.
   if (
     order &&
@@ -147,6 +159,10 @@ export function isDiary(card: DocCard, mine: boolean): boolean {
     card.event !== "transfer" &&
     card.event !== "transfer_paid" &&
     card.event !== "transfer_part" &&
-    card.event !== "proposed"
+    card.event !== "proposed" &&
+    card.event !== "refund_short" &&
+    card.event !== "refund_to_send" &&
+    // Their change accepted, or their order confirmed, and now ours to pay.
+    !(card.doc === "purchase" && (card.event === "change_accepted" || card.event === "confirmed") && toPay(card.pay))
   );
 }

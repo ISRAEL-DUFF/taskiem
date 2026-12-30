@@ -20,6 +20,7 @@ import 'package:taskiem/chat/chat_link_page.dart' show shareWords;
 import 'package:taskiem/chat/wallet_page.dart' show WalletPage;
 import 'package:taskiem/chat/transactions_page.dart';
 import 'package:taskiem/chat/words.dart' show CardTone;
+import 'package:taskiem/kit/mobile.dart' show TkMoneyRow;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -30,7 +31,7 @@ import 'support.dart';
 // Wednesday 25 November 2026, 10:00 in Lagos.
 final _now = DateTime.utc(2026, 11, 25, 9);
 
-Map<String, dynamic> _row(String id, {required String kind, required String direction, int? amount, String status = 'settled', String? channel, String? reference, required String when, String? description, String? vendor, String? towards, bool toMatch = false, int? fee, int statuses = 1}) => {
+Map<String, dynamic> _row(String id, {required String kind, required String direction, int? amount, String status = 'settled', String? channel, String? reference, required String when, String? description, String? vendor, String? towards, String? paidTo, String? paidInto, String? paidFor, bool toMatch = false, int? fee, int statuses = 1}) => {
   'id': id,
   'movement': id,
   'kind': kind,
@@ -44,6 +45,9 @@ Map<String, dynamic> _row(String id, {required String kind, required String dire
   'description': ?description,
   'vendor': ?vendor,
   'towards': ?towards,
+  'paid_to': ?paidTo,
+  'paid_into': ?paidInto,
+  'paid_for': ?paidFor,
   'to_match': toMatch,
   'statuses': statuses,
 };
@@ -55,6 +59,18 @@ final _first = [
 ];
 final _second = [
   _row('E4', kind: 'payout', direction: 'out', amount: 4000000, status: 'reversed', channel: 'iswallet/taskiem', reference: 'T-1', when: '2026-11-20T10:00:00Z', statuses: 2),
+];
+
+// Payments out as Taskiem made them, and long words from the bank.
+final _paid = [
+  _row('P0', kind: 'fee', direction: 'out', amount: 1000, channel: 'iswallet/taskiem', when: '2026-11-24T20:26:00Z', description: 'Fee: Paid ISRAEL DUFF SATURDAY ₦3,000 (refund) · Opay ••5485'),
+  _row('P1', kind: 'payout', direction: 'out', amount: 300000, channel: 'iswallet/taskiem', reference: 'PAY-9', when: '2026-11-24T20:26:00Z', description: 'Taskiem: a refund', paidTo: 'Israel Duff Saturday', paidInto: 'Opay ••5485', paidFor: 'Refund'),
+  _row('P2', kind: 'payout', direction: 'out', amount: 300000, status: 'failed', channel: 'iswallet/taskiem', reference: 'PAY-8', when: '2026-11-24T16:04:00Z', paidTo: 'Israel Duff Saturday', paidInto: 'Opay ••5485', paidFor: 'Refund'),
+  _row('P3', kind: 'payout', direction: 'out', amount: 20000, channel: 'iswallet/taskiem', reference: 'PAY-7', when: '2026-11-24T09:42:00Z', paidTo: 'MTN ••4821', paidFor: 'Airtime'),
+  _row('P4', kind: 'account_credit', direction: 'in', amount: 2500000, channel: 'iswallet/taskiem', reference: 'T-7', when: '2026-11-23T11:15:00Z', description: 'From Kemi Stores Nigeria Ltd'),
+  _row('P5', kind: 'payment', direction: 'in', amount: 1234500, channel: 'paystack/main', reference: 'P-7', when: '2026-11-23T10:02:00Z', description: 'TRF FROM CHIDI OKAFOR FOR JOLLOF RICE', toMatch: true),
+  _row('P6', kind: 'payout', direction: 'out', amount: 4500000, status: 'pending', channel: 'iswallet/taskiem', reference: 'PAY-6', when: '2026-11-22T08:10:00Z', paidTo: 'Oluwaseun Adebayo-Williams Global Ventures', paidInto: 'GTBank ••9012', paidFor: 'Stock'),
+  _row('P7', kind: 'payout', direction: 'out', amount: 1500000, channel: 'paystack/main', reference: 'TRF-1', when: '2026-11-21T08:10:00Z'),
 ];
 
 final _totals = {
@@ -110,8 +126,21 @@ void main() {
     expect(signedNaira(-120000), '−₦1,200');
     expect(signedNaira(0), '₦0');
     expect(txSub(e1, _now), 'Today 09:00 · Paystack (main) · P-1 · invoice INV-0104');
+    // The row's one line; found by its reference, the reference shows.
+    expect(txLine(e1, _now), 'Today 09:00 · Paystack');
+    expect(txLine(e1, _now, q: 'p-1'), 'Today 09:00 · P-1 · Paystack');
+    expect(txLine(e1, _now, q: '0104'), 'Today 09:00 · invoice INV-0104 · Paystack');
     expect(txSub(e2, _now), 'Today 08:00 · Cash · To match', reason: 'its words are its title; the kind and the account the same');
     expect(txSub(e3, _now), 'Yesterday 16:00 · Expense · Cash · x');
+    // Who a payout paid and what for; the Taskiem wallet left to its page.
+    ListMoneyEntriesResponseEntriesItem of(Map<String, dynamic> j) => ListMoneyEntriesResponseEntriesItem.fromJson(j);
+    final paid = of(_row('P1', kind: 'payout', direction: 'out', amount: 300000, channel: 'iswallet/taskiem', reference: 'PAY-9', when: '2026-11-25T08:00:00Z', description: 'Taskiem: a refund', paidTo: 'Israel Duff Saturday', paidFor: 'Refund'));
+    expect(txTitle(description: paid.description, vendor: paid.vendor, paidTo: paid.paidTo, kind: paid.kind), 'Israel Duff Saturday');
+    expect(txLine(paid, _now), 'Today 09:00 · Refund');
+    expect(txSub(paid, _now), 'Today 09:00 · Refund · Paid out · Taskiem wallet · PAY-9');
+    expect(txLine(e4, _now), '20 Nov 11:00 · Taskiem wallet', reason: 'nothing else to say of it');
+    expect(txLine(of(_row('A1', kind: 'account_credit', direction: 'in', amount: 1, channel: 'iswallet/taskiem', when: '2026-11-25T08:00:00Z', vendor: 'Kemi Stores')), _now), 'Today 09:00 · Transfer in');
+    expect(txLine(of(_row('A2', kind: 'payment', direction: 'in', amount: 1, channel: 'paystack/main', when: '2026-11-25T08:00:00Z', vendor: 'Kemi Stores')), _now), 'Today 09:00 · Paystack');
     // Taskiem's own references never show; a payments account's do.
     for (final r in ['entered:87a17496', 'sale:k', 'posting:p', 'chat:n', 'tnt:x', 'purchase:y', 'thing-sale:z', 'withdraw:w']) {
       expect(shownReference(r), '', reason: r);
@@ -156,7 +185,7 @@ void main() {
     expect(txPeriodFrom('yesterday', (from: '2026-11-24', to: '2026-11-24')), (period: 'custom', custom: (from: '2026-11-24', to: '2026-11-24')));
   });
 
-  Auth signIn(List<String> sent, {bool empty = false}) {
+  Auth signIn(List<String> sent, {bool empty = false, bool paid = false}) {
     final f = Fixture('chats');
     http.Response ok(Object b) => http.Response(jsonEncode(b), 200, headers: {'content-type': 'application/json'});
     final auth = f.auth(
@@ -166,6 +195,7 @@ void main() {
         sent.add('GET $p ${req.url.query}');
         final q = req.url.queryParameters;
         if (p == '/v1/money/entries' && q['movements'] == 'true') {
+          if (paid) return ok({'entries': _paid, 'totals': {..._totals, 'count': 8, 'in_settled_kobo': 3734500, 'out_settled_kobo': 10037492}, 'channels': ['iswallet/taskiem', 'paystack/main']});
           if (q['cursor'] == 'c1') return ok({'entries': _second});
           if (empty) return ok({'entries': [], 'totals': {..._totals, 'count': 0}, 'channels': ['cash']});
           final rows = [
@@ -174,6 +204,8 @@ void main() {
           ];
           return ok({'entries': rows, if (rows.length == _first.length) 'next': 'c1', 'totals': _totals, 'channels': ['cash', 'iswallet/taskiem', 'paystack/main']});
         }
+        if (p == '/v1/money/entries/P1') return ok({'revealed': false, 'entry': {..._paid[1], 'category': 'refund', 'recorded_at': '2026-11-24T20:26:00Z', 'source': 'event', 'history': [], 'counts': []}});
+        if (p == '/v1/money/entries/E2') return ok({'revealed': false, 'entry': {..._first[1], 'recorded_at': '2026-11-25T07:00:00Z', 'source': 'entered', 'history': [], 'counts': []}});
         if (p.startsWith('/v1/money/entries/')) return ok(q['reveal'] == 'true' ? {..._detail, 'revealed': true, 'payer': 'Bola Ade', 'payer_account': '0123456789'} : _detail);
         if (p == '/v1/money/exports/log') return http.Response(q['format'] == 'pdf' ? '%PDF-1.4' : 'date,amount\n', 200, headers: {'content-type': q['format'] == 'pdf' ? 'application/pdf' : 'text/csv'});
         if (p == '/v1/money/summary') return ok({'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'channels': [], 'invoices_paid': 0, 'invoices_paid_kobo': 0, 'leaks_opened': 0, 'leaks_opened_kobo': 0, 'leaks_open': 0, 'leaks_open_kobo': 0, 'recovered_kobo': 0, 'unit': 'hour', 'buckets': []});
@@ -183,13 +215,13 @@ void main() {
     return auth;
   }
 
-  Future<List<String>> open(WidgetTester t, Widget Function(Auth a) home, {double height = 1600, TkMode mode = TkMode.light, bool empty = false}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(Auth a) home, {double height = 1600, TkMode mode = TkMode.light, bool empty = false, bool paid = false}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final sent = <String>[];
-    final auth = signIn(sent, empty: empty);
+    final auth = signIn(sent, empty: empty, paid: paid);
     await t.pumpWidget(TaskiemApp(mode: mode, home: home(auth)));
     await settle(t);
     return sent;
@@ -224,27 +256,54 @@ void main() {
     await settle(t);
     expect(lists(sent).last, 'movements=true&cursor=c1');
     expect(find.text('Paid out'), findsOneWidget);
-    expect(find.text('Reversed'), findsOneWidget);
+    expect(find.text('Reversed · Taskiem wallet', findRichText: true), findsOneWidget);
     expect(find.text('Show more'), findsNothing);
     expect(find.text('That is everything.'), findsOneWidget);
+  });
+
+  testWidgets('every row two lines: who was paid and what for, the state first, a failed one its amount; one payment has the rest', (t) async {
+    await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now), height: 1100, paid: true);
+    final rows = find.byType(TkMoneyRow);
+    expect(rows, findsNWidgets(8));
+    expect({for (var i = 0; i < 8; i++) t.getSize(rows.at(i)).height}, hasLength(1), reason: 'every row as tall as the next');
+    for (final (line, n) in [('Fee', 1), ('Refund', 1), ('Failed · Refund', 1), ('Airtime', 1), ('Transfer in', 1), ('To match · Paystack', 1), ('Pending · Stock', 1), ('Paystack', 1)]) {
+      expect(find.text(line, findRichText: true), findsNWidgets(n), reason: line);
+    }
+    expect(find.text('Israel Duff Saturday'), findsNWidgets(2));
+    expect(find.text('−₦3,000'), findsNWidgets(2), reason: 'the failed one says what was to be paid');
+    expect(find.text('No amount'), findsNothing);
+    expect(find.textContaining('Taskiem wallet', findRichText: true), findsNothing);
+    // Money in and Money out in one size.
+    expect({for (final f in ['₦37,345', '₦100,374.92']) t.widget<Text>(find.text(f)).style!.fontSize}, hasLength(1));
+    await looks(t, 'transactions-paid');
+
+    await t.tap(find.text('Israel Duff Saturday').first);
+    await settle(t);
+    for (final s in ['What for', 'Refund', 'Israel Duff Saturday · Opay ••5485', 'Taskiem wallet', 'Taskiem: a refund']) {
+      expect(find.text(s), findsOneWidget, reason: s);
+    }
+    expect(find.text('Label'), findsNothing, reason: 'said as What for');
+    await looks(t, 'transaction-paid');
   });
 
   testWidgets('Filters: a date, in or out, a status and an account applied; chips with ✕; a search; Clear', (t) async {
     final sent = await open(t, (a) => MoneyTransactionsPage(auth: a, now: () => _now));
     await t.tap(find.bySemanticsLabel('Filters: all transactions'));
     await t.pumpAndSettle();
-    expect(find.text('All transactions'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+ transactions$')), findsOneWidget);
     Finder inSheet(String label) => find.descendant(of: find.byType(TxFilterSheet), matching: find.bySemanticsLabel(label));
     await t.tap(inSheet('This month'));
     await t.tap(inSheet('Money out'));
     await t.tap(inSheet('Pending'));
     await t.pump();
-    expect(find.text('3 on'), findsOneWidget);
-    await t.ensureVisible(find.text('Taskiem wallet'));
-    await t.tap(find.text('Taskiem wallet'));
-    await t.pump();
-    await snap(t, 'transactions-filters');
-    await t.tap(find.text('Apply'));
+    expect(find.textContaining('3 on'), findsOneWidget);
+    await t.ensureVisible(inSheet('Account'));
+    await t.tap(find.descendant(of: find.byType(TxFilterSheet), matching: find.text('Every account')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Taskiem wallet').last);
+    await settle(t);
+    await looks(t, 'transactions-filters');
+    await t.tap(find.textContaining(RegExp(r'^Show .*transactions?$')));
     await settle(t);
     expect(lists(sent).last, 'movements=true&direction=out&channel=iswallet%2Ftaskiem&from=2026-11-01&to=2026-11-25&status=pending');
     expect(find.bySemanticsLabel('Filters, 4 on'), findsOneWidget);
@@ -283,7 +342,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Only what the filters show'), findsOneWidget);
     expect(find.text('Taskiem wallet'), findsWidgets);
-    await snap(t, 'transactions-export');
+    await looks(t, 'transactions-export');
     await t.tap(find.text('Share the statement'));
     await settle(t);
     expect(sent.last, 'GET /v1/money/exports/log from=2026-11-01&to=2026-11-25&channel=iswallet%2Ftaskiem&format=pdf', reason: 'this month for all time; the filters kept');
@@ -323,17 +382,16 @@ void main() {
     final sent = await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E1', now: () => _now), height: 1500);
     expect(sent.first, 'GET /v1/money/entries/E1 ');
     expect(find.text('+₦25,000'), findsOneWidget);
-    expect(find.text('Successful'), findsWidgets);
-    expect(find.text('25 Nov 2026, 09:00'), findsOneWidget);
+    expect(find.text('Successful · 25 Nov 2026, 09:00', findRichText: true), findsOneWidget, reason: 'its state and when, on one line');
     expect(find.text('P-1'), findsOneWidget);
     expect(find.text('B••• · ••6789'), findsOneWidget);
     expect(find.text('₦375'), findsOneWidget);
-    expect(find.text('Invoice INV-0104'), findsOneWidget);
+    expect(find.text('Invoice INV-0104'), findsNWidgets(2), reason: 'what it is matched to, and what it paid for');
     expect(find.text('What happened'), findsOneWidget);
-    expect(find.textContaining('Told by the payments account'), findsOneWidget);
+    expect(find.textContaining('Told by the payments account'), findsOneWidget, reason: 'how Taskiem heard of it, a step in What happened');
     await looks(t, 'transaction');
     await snap(t, 'transaction');
-    await t.tap(find.text('Copy reference'));
+    await t.tap(find.bySemanticsLabel('Copy reference'));
     await t.pump();
     expect(copied, 'P-1');
     expect(find.text('Reference copied'), findsOneWidget);
@@ -341,12 +399,22 @@ void main() {
     await t.tap(find.text('Share receipt'));
     await t.pump();
     expect(words.single, startsWith('Money in: +₦25,000\nPayment\nSuccessful\n25 Nov 2026, 09:00\nReference: P-1\nPaystack (main)'));
-    await t.ensureVisible(find.text('Show who paid'));
-    await t.tap(find.text('Show who paid'));
+    await t.ensureVisible(find.bySemanticsLabel(RegExp('^Show who paid')));
+    await t.tap(find.bySemanticsLabel(RegExp('^Show who paid')));
     await settle(t);
     expect(sent.last, 'GET /v1/money/entries/E1 reveal=true');
     expect(find.text('Bola Ade · 0123456789'), findsOneWidget);
-    expect(find.text('Show who paid'), findsNothing);
+    expect(find.bySemanticsLabel(RegExp('^Show who paid')), findsNothing);
+  });
+
+  testWidgets('one not matched yet: Match is its button, Share receipt in words at the foot', (t) async {
+    await open(t, (a) => MoneyTransactionPage(auth: a, id: 'E2', now: () => _now), height: 1100);
+    expect(find.text('Not matched yet'), findsOneWidget);
+    expect(find.bySemanticsLabel('Match it to an invoice or order'), findsOneWidget);
+    expect(find.bySemanticsLabel('Not for an invoice: say what it was'), findsOneWidget);
+    expect(find.bySemanticsLabel('Share receipt'), findsOneWidget);
+    await looks(t, 'transaction-to-match');
+    await expectPressable(t);
   });
 
   testWidgets('the Wallet tab: See all is every transaction', (t) async {

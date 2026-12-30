@@ -2,6 +2,7 @@ package storefront
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -39,6 +40,9 @@ type PriceChange struct {
 	TotalKobo   int64    `json:"total_kobo"`
 	DepositKobo int64    `json:"deposit_kobo,omitempty"`
 	Gone        []string `json:"gone,omitempty"`
+	// DiscountKobo is what the order's code takes off at these prices
+	// (TotalKobo is after it).
+	DiscountKobo int64 `json:"discount_kobo,omitempty"`
 }
 
 // PriceCheckGrace is how long a submission waits for the table to answer
@@ -52,14 +56,34 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	var pc PriceChange
 	changed := false
 	if sub.Booking != nil {
-		it, ok := live[sub.Booking.ServiceID]
-		if !ok || !it.Available {
-			pc.Gone = []string{sub.Booking.ServiceName}
-			return pc, true
+		// A visit's services are priced together; one gone, the visit
+		// cannot go ahead (shopping plan F17).
+		parts := sub.Booking.Parts
+		if len(parts) == 0 {
+			parts = []BookedPart{{ServiceID: sub.Booking.ServiceID, ServiceName: sub.Booking.ServiceName}}
 		}
 		pc.TotalKobo = 0
-		if it.PriceKobo != nil {
-			pc.TotalKobo = *it.PriceKobo
+		for _, part := range parts {
+			it, ok := live[part.ServiceID]
+			if !ok || !it.Available {
+				pc.Gone = append(pc.Gone, part.ServiceName)
+				continue
+			}
+			if it.PriceKobo != nil {
+				pc.TotalKobo += *it.PriceKobo
+			}
+		}
+		if len(pc.Gone) > 0 {
+			pc.TotalKobo = 0
+			return pc, true
+		}
+		// A visit's lines (one a service) at the prices it is had at now.
+		for _, l := range sub.Basket {
+			if it, ok := live[l.ID]; ok && it.PriceKobo != nil {
+				l.PriceKobo = *it.PriceKobo
+				l.LineKobo = l.PriceKobo * int64(max(1, l.Quantity))
+			}
+			pc.Basket = append(pc.Basket, l)
 		}
 		if pc.TotalKobo != sub.TotalKobo {
 			changed = true
@@ -90,7 +114,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 	// (a size sold out), what is left of it is no package the form offers,
 	// so every line of it goes, never the survivor at the package's price.
 	gone := func(l Line) bool {
-		it, ok := live[l.ID]
+		it, ok := live[l.Key()]
 		return !ok || !it.Available || it.PriceKobo == nil || it.SoldOut()
 	}
 	pkgGone := false
@@ -100,7 +124,7 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 		}
 	}
 	for i, l := range sub.Basket {
-		it := live[l.ID]
+		it := live[l.Key()]
 		if gone(l) || (l.PackageQty > 0 && pkgGone) {
 			pc.Gone = append(pc.Gone, l.Name)
 			changed = true
@@ -115,6 +139,24 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 			}
 			pkgLeft -= n.LineKobo
 			n.PriceKobo = n.LineKobo / int64(max(1, n.Quantity))
+			pc.Basket = append(pc.Basket, n)
+			pc.TotalKobo += n.LineKobo
+			continue
+		}
+		if l.Extra {
+			// The form's extra, at the price the form publishes now; gone
+			// when the form no longer offers it.
+			x := published.Extra
+			if x == nil || x.Item != l.ID {
+				pc.Gone = append(pc.Gone, l.Name)
+				changed = true
+				continue
+			}
+			n := l
+			n.Quantity, n.PriceKobo, n.LineKobo = 1, x.PriceKobo, x.PriceKobo
+			if n.PriceKobo != l.PriceKobo {
+				changed = true
+			}
 			pc.Basket = append(pc.Basket, n)
 			pc.TotalKobo += n.LineKobo
 			continue
@@ -137,6 +179,18 @@ func reprice(sub Submission, live map[string]Item, opts ActionOptions, published
 		}
 		pc.Basket = append(pc.Basket, n)
 		pc.TotalKobo += n.LineKobo
+	}
+	// The order's code, asked again: what it takes off the goods now. A
+	// code that can no longer be used takes nothing off, and the buyer is
+	// asked, as for a price that moved.
+	if sub.DiscountCode != "" {
+		if published.Discount != nil {
+			pc.DiscountKobo = published.Discount.Off(pc.Basket)
+		}
+		if pc.DiscountKobo != sub.DiscountKobo {
+			changed = true
+		}
+		pc.TotalKobo -= pc.DiscountKobo
 	}
 	if len(pc.Basket) > 0 {
 		pc.TotalKobo += sub.DeliveryKobo
@@ -250,6 +304,38 @@ func (x *XenibaseCatalogue) Items(ctx context.Context, tenant uuid.UUID, from So
 	}
 	if err != nil {
 		return nil, err
+	}
+	// A size or colour's choices are its product's, whatever its own row
+	// holds (the shop asks the product's of every size, SizeItems): read
+	// from the product's row, so its line is priced with them.
+	if m.Options != "" {
+		var parents []any
+		seen := map[string]bool{}
+		for _, it := range items {
+			if it.VariantOf != "" && !seen[it.VariantOf] {
+				seen[it.VariantOf] = true
+				parents = append(parents, it.VariantOf)
+			}
+		}
+		if len(parents) > 0 {
+			page, err := x.call(ctx, tenant, "read_rows", map[string]any{"table": table, "limit": len(parents),
+				"filters": []any{map[string]any{"column": "id", "op": "in", "values": parents}}}, "")
+			if err != nil {
+				return nil, err
+			}
+			opts := map[string][]ItemOption{}
+			list, _ := page["rows"].([]any)
+			for _, r := range list {
+				if row, ok := r.(map[string]any); ok {
+					opts[fmt.Sprint(row["id"])] = ParseOptions(row[m.Options])
+				}
+			}
+			for i := range items {
+				if items[i].VariantOf != "" {
+					items[i].Options = opts[items[i].VariantOf]
+				}
+			}
+		}
 	}
 	out := make(map[string]Item, len(items))
 	for _, it := range items {

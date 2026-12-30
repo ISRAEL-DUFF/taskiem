@@ -42,6 +42,12 @@ describe("every long box has the microphone", () => {
 });
 
 describe("the words in at the cursor", () => {
+  it("keeps a new line or a new paragraph said at the start or the end (VF5)", () => {
+    // The server's words for "New paragraph. The next point." and "Dear Ada, new line".
+    expect(insertWords("First point.", 12, 12, "\n\nThe next point.").value).toBe("First point.\n\nThe next point.");
+    expect(insertWords("", 0, 0, "Dear Ada\n").value).toBe("Dear Ada\n");
+    expect(insertWords("Dear Ada,End", 9, 9, "thank you\n").value).toBe("Dear Ada, thank you\nEnd");
+  });
   it("into an empty box, with a capital", () => {
     const r = insertWords("", 0, 0, "amina is careful.");
     expect(r.value).toBe("Amina is careful.");

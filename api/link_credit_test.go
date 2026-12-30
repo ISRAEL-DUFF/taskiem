@@ -99,7 +99,8 @@ func TestLinkCredit(t *testing.T) {
 
 	// The seller's terms: 14 days, ₦500,000, accepted by themselves.
 	seller.must(400, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"terms_days": 400})
-	tr := seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"terms_days": 14, "credit_limit_kobo": 50000000, "auto_accept": true})
+	tr := seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"terms_days": 14, "credit_limit_kobo": 50000000})
+	byItself(t, seller, true)
 	if tr["terms_days"] != float64(14) || tr["credit_limit_kobo"] != float64(50000000) {
 		t.Fatalf("terms: %v", tr)
 	}
@@ -111,7 +112,7 @@ func TestLinkCredit(t *testing.T) {
 		t.Helper()
 		id := buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": sup, "lines": []any{map[string]any{"item_id": rice, "quantity": n}}},
 			"Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
-		ref := buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+		ref := buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", map[string]any{"pay": "later"})["purchase"].(map[string]any)["reference"].(string)
 		drainLinked(t, w.world)
 		return ref
 	}
@@ -209,6 +210,15 @@ func TestLinkCredit(t *testing.T) {
 	}
 	if line := w.srv.BillsDueLine(ctx, uuid.MustParse(buyerID)); line != "Bills due: 1, ₦10,000, 1 overdue. Send *bills due* to see them." {
 		t.Errorf("bills due: %q", line)
+	}
+	// Due today: overdue from its time, not by the day alone.
+	for at, want := range map[string]string{"NULL": "Bills due: 1, ₦10,000. Send *bills due* to see them.", "'00:00'": "Bills due: 1, ₦10,000, 1 overdue. Send *bills due* to see them."} {
+		if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE bills SET due_on = (now() AT TIME ZONE 'Africa/Lagos')::date, due_time = `+at+` WHERE tenant_id = $1`, buyerID); err != nil {
+			t.Fatal(err)
+		}
+		if line := w.srv.BillsDueLine(ctx, uuid.MustParse(buyerID)); line != want {
+			t.Errorf("due today by %s: %q", at, line)
+		}
 	}
 
 	// A reminder: a notice on the bill, in the buyer's own business.
@@ -315,7 +325,10 @@ func newCreditWorld(t *testing.T, autoAccept bool) *creditWorld {
 	link := c.buyer.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
 	sellerLink := c.seller.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
 	c.buyer.must(200, "PUT", "/v1/stock/suppliers/"+c.sup+"/link", map[string]any{"link_id": link})
-	c.seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"credit_limit_kobo": 10000000, "auto_accept": autoAccept})
+	c.seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"credit_limit_kobo": 10000000})
+	if autoAccept {
+		byItself(t, c.seller, true)
+	}
 	return c
 }
 
@@ -325,7 +338,7 @@ func (c *creditWorld) send(t *testing.T, key string, n int) string {
 	t.Helper()
 	id := c.buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": c.sup, "lines": []any{map[string]any{"item_id": c.rice, "quantity": n}}},
 		"Idempotency-Key", key)["purchase"].(map[string]any)["id"].(string)
-	return c.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", nil)["purchase"].(map[string]any)["reference"].(string)
+	return c.buyer.must(200, "POST", "/v1/stock/purchases/"+id+"/send", map[string]any{"pay": "later"})["purchase"].(map[string]any)["reference"].(string)
 }
 
 func (c *creditWorld) trade(t *testing.T, ref string) map[string]any {

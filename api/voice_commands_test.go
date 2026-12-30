@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"mime/multipart"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -644,4 +645,229 @@ func TestVoiceCommands(t *testing.T) {
 	owner.must(409, "POST", "/v1/voice/commands/"+gen.String()+"/make", map[string]any{"words": "Acme Ltd owes 5,000"})
 	owner.must(400, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": " "})
 	viewer.must(404, "POST", "/v1/voice/commands/"+acme["id"].(string)+"/make", map[string]any{"words": "Acme Ltd owes 5,000"})
+}
+
+// VF1 vf-made-kept: a reading that made a sale and then ended unsorted (an
+// error, a deadline, a question after the record) keeps the sale with it:
+// Undo is offered, and reading it again (Change the words, an answer)
+// lets the first sale go before anything is made, never a second sale.
+func TestVoiceMadeThenUnsortedNeverMadeTwice(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	withStock(w.world)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@made.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "sold 2 bread 3000 cash"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	owner.must(200, "POST", "/v1/stock/setup", nil)
+	owner.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Bread", "quantity": 40, "unit": "piece", "price_kobo": 150000}, "Idempotency-Key", "bread")
+	sales := func() (live, undone int) {
+		t.Helper()
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FILTER (WHERE undone_at IS NULL), count(*) FILTER (WHERE undone_at IS NOT NULL) FROM stock_sales`).Scan(&live, &undone); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	id := uuid.New()
+	owner.voiceSay(t, id, voice.TestOgg(2, 77), time.Now())
+	if v := owner.voiceEnded(t, id); v["state"] != "recorded" || v["made_kind"] != "sale" {
+		t.Fatalf("sale by voice: %v", v)
+	}
+	// As a reading ends when it fails after the sale was made: unsorted,
+	// the sale kept with it.
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET state = 'unsorted', reason = 'Not finished: check whether it was recorded' WHERE id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if v := owner.voiceEnded(t, id); v["can_undo"] != true || v["made_kind"] != "sale" {
+		t.Fatalf("unsorted with its sale: Undo offered: %v", v)
+	}
+	// Change the words: the first sale let go, one sale made.
+	if v := owner.must(200, "POST", "/v1/voice/commands/"+id.String()+"/text", map[string]any{"words": "sold 2 bread 3000 cash"}); v["state"] != "recorded" {
+		t.Fatalf("read again: %v", v)
+	}
+	if live, undone := sales(); live != 1 || undone != 1 {
+		t.Fatalf("after reading again: %d sales live, %d undone; want 1 and 1", live, undone)
+	}
+}
+
+// VF2 vf-allow-delete: deleting a note does not give its minutes back,
+// nor its place in the day's count: the next recording over the month is
+// kept unsorted, and Settings still shows the minutes used.
+func TestVoiceDeletedNoteStaysUsed(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada's Kitchen", "ada@deleted.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "note rice is going up next week"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	tenant := tenantID(t, owner)
+	if err := w.env.Store.SetLimits(ctx, tenant, map[string]any{"voice_minutes_monthly": 1}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	w.env.Store.ForgetLimits(tenant)
+	note := uuid.New()
+	owner.voiceSay(t, note, voice.TestOgg(2, 81), time.Now())
+	if v := owner.voiceEnded(t, note); v["state"] != "note" {
+		t.Fatalf("a note: %v", v)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE voice_commands SET seconds = 59 WHERE id = $1`, note); err != nil {
+		t.Fatal(err)
+	}
+	owner.must(204, "DELETE", "/v1/voice/commands/"+note.String(), nil)
+	if m := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); m["seconds"].(float64) < 59 || m["commands"].(float64) != 1 {
+		t.Fatalf("the month after deleting: %v", m)
+	}
+	next := uuid.New()
+	if code, got := owner.voiceSay(t, next, voice.TestOgg(2, 82), time.Now()); code != 202 || got["state"] != "unsorted" || !strings.Contains(got["reason"].(string), "this month's voice") {
+		t.Fatalf("the next one, over the month: %d %v", code, got)
+	}
+	// Review of VF2: one kept over, then deleted, still holds its place in
+	// the day's recordings kept over the allowance.
+	user := userID(t, owner)
+	if n, err := w.srv.VoiceOverToday(ctx, tenant, user); err != nil || n != 1 {
+		t.Fatalf("kept over today: %d %v", n, err)
+	}
+	owner.must(200, "POST", "/v1/voice/commands/"+next.String()+"/nothing", nil)
+	owner.must(204, "DELETE", "/v1/voice/commands/"+next.String(), nil)
+	if n, err := w.srv.VoiceOverToday(ctx, tenant, user); err != nil || n != 1 {
+		t.Fatalf("kept over today, after deleting it: %d %v", n, err)
+	}
+}
+
+// VF2 vf-made-count: a record made from a note (Make it into something)
+// has no recording: it is not a voice note of the day or the month.
+func TestVoiceMadeFromNoteNotCounted(t *testing.T) {
+	w := newWATablesWorld(t)
+	w.srv.Media = newProjectStorage(t).service()
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada's Kitchen", "ada@makecount.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Respond: func(voice.Audio) (voice.Transcript, error) {
+		return voice.Transcript{Text: "note diesel is now 1,200 a litre"}, nil
+	}}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	note := uuid.New()
+	owner.voiceSay(t, note, voice.TestOgg(2, 91), time.Now())
+	if v := owner.voiceEnded(t, note); v["state"] != "note" {
+		t.Fatalf("a note: %v", v)
+	}
+	for i := range 3 {
+		made := owner.must(201, "POST", "/v1/voice/commands/"+note.String()+"/make", map[string]any{"words": "spent " + strconv.Itoa(i+1) + "k on diesel"})
+		owner.voiceEnded(t, uuid.MustParse(made["id"].(string)))
+	}
+	if m := owner.must(200, "GET", "/v1/voice/settings", nil)["month"].(map[string]any); m["commands"].(float64) != 1 {
+		t.Fatalf("voice notes this month: %v; want 1, the note", m)
+	}
+}
+
+// VF3 vf-store-first: a command is made only once its recording is kept.
+// Storage failing leaves no command (the app keeps the recording and
+// sends it again); the same recording sent again while the first is still
+// being stored, the first having made the command meanwhile, gets that
+// command back, never "someone else's", and its own copy is let go.
+func TestVoiceStoredBeforeTheCommand(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	store := newProjectStorage(t)
+	w.srv.Media = store.service()
+	owner := w.tenant(t, "Ada's Kitchen", "ada@storefirst.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Text: "note the freezer is noisy"}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	commands := func(id uuid.UUID) int {
+		t.Helper()
+		var n int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT count(*) FROM voice_commands WHERE id = $1`, id).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	files := func() int {
+		t.Helper()
+		store.mu.Lock()
+		defer store.mu.Unlock()
+		return len(store.files)
+	}
+	// Storage refuses: an error, and no command.
+	project := ""
+	store.onPut = func(p string) { project = p }
+	warm := uuid.New()
+	owner.voiceSay(t, warm, voice.TestOgg(2, 95), time.Now())
+	owner.voiceEnded(t, warm)
+	store.onPut = nil
+	before := files()
+	store.mu.Lock()
+	store.refuse = project
+	store.mu.Unlock()
+	id := uuid.New()
+	if code, got := owner.voiceSay(t, id, voice.TestOgg(2, 96), time.Now()); code < 500 {
+		t.Fatalf("storage refusing: %d %v; want a server error, kept on the phone", code, got)
+	}
+	if n := commands(id); n != 0 {
+		t.Fatalf("a command with no recording: %d", n)
+	}
+	store.mu.Lock()
+	store.refuse = ""
+	store.mu.Unlock()
+	if code, got := owner.voiceSay(t, id, voice.TestOgg(2, 96), time.Now()); code != 202 || got["has_recording"] != true {
+		t.Fatalf("sent again: %d %v", code, got)
+	}
+	// The same recording made into a command by another upload while this
+	// one was storing: that command, and this copy let go.
+	user, tenant := userID(t, owner), tenantID(t, owner)
+	other := uuid.New()
+	store.onPut = func(string) {
+		if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, state) VALUES ($1, $2, $3, now(), 'unsorted')`, other, tenant, user); err != nil {
+			t.Error(err)
+		}
+	}
+	code, got := owner.voiceSay(t, other, voice.TestOgg(2, 97), time.Now())
+	store.onPut = nil
+	if code != 202 || got["id"] != other.String() {
+		t.Fatalf("made meanwhile: %d %v; want 202 and that command", code, got)
+	}
+	if n := files(); n != before+1 {
+		t.Errorf("files kept: %d, want %d (the copy let go)", n, before+1)
+	}
+}
+
+// VF7 vf-keep-parts: saving Settings › Voice moves no recording's keeping
+// time unless the keeping time changed; when it does, a recording of
+// several things counts from the last of them sorted.
+func TestVoiceSettingsKeepPartsKept(t *testing.T) {
+	ctx := context.Background()
+	w := newWATablesWorld(t)
+	owner := w.tenant(t, "Ada's Kitchen", "ada@keepparts.test")
+	w.srv.Voice = &api.VoiceSettings{Provider: &voice.Fake{Text: "x"}, Limits: voice.Limits{MaxBytes: 64 << 10, MaxDuration: 60 * time.Second}}
+	user, tenant := userID(t, owner), tenantID(t, owner)
+	first, part := uuid.New(), uuid.New()
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, received_at, state, audio_path, audio_until, part, parts)
+		VALUES ($1, $2, $3, now() - interval '80 days', now() - interval '80 days', 'recorded', 'voice/x.m4a', now() + interval '90 days', 1, 2)`, first, tenant, user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.env.DB.Admin.Exec(ctx, `INSERT INTO voice_commands (id, tenant_id, user_id, said_at, received_at, state, part_of, part, parts, sorted_at)
+		VALUES ($1, $2, $3, now() - interval '80 days', now() - interval '80 days', 'recorded', $4, 2, 2, now())`, part, tenant, user, first); err != nil {
+		t.Fatal(err)
+	}
+	daysLeft := func() int {
+		t.Helper()
+		var d int
+		if err := w.env.DB.Admin.QueryRow(ctx, `SELECT round(extract(epoch FROM audio_until - now()) / 86400)::int FROM voice_commands WHERE id = $1`, first).Scan(&d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	// Another setting saved: kept 90 days from today still.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"remind_evening": false})
+	if d := daysLeft(); d != 90 {
+		t.Fatalf("after turning the evening reminder off: kept %d more days, want 90", d)
+	}
+	// The keeping time changed: from the last thing sorted, today.
+	owner.must(200, "PUT", "/v1/voice/settings", map[string]any{"keep_days": 365})
+	if d := daysLeft(); d != 365 {
+		t.Fatalf("kept a year: %d more days, want 365", d)
+	}
 }

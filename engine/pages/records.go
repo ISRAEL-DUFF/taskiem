@@ -174,7 +174,7 @@ var RecordViews = []RecordView{
 			{Column: datatables.Column{Name: "invoices", Title: "Invoices", Type: "integer"},
 				SQL: "(SELECT count(*) FROM customer_invoices i WHERE i.tenant_id = c.tenant_id AND i.customer_id = c.customer_id AND i.status <> 'void')", NotNull: true},
 			{Column: datatables.Column{Name: "owed", Title: "Owed", Type: "integer"},
-				SQL: "(SELECT COALESCE(sum(GREATEST(i.total_kobo - i.paid_kobo, 0)), 0) FROM customer_invoices i WHERE i.tenant_id = c.tenant_id AND i.customer_id = c.customer_id AND i.status NOT IN ('draft', 'void'))", NotNull: true},
+				SQL: "(SELECT COALESCE(sum(GREATEST(i.total_kobo - i.paid_kobo, 0)), 0) FROM customer_invoices i WHERE i.tenant_id = c.tenant_id AND i.customer_id = c.customer_id AND i.status NOT IN ('draft', 'void', 'awaiting_payment'))", NotNull: true},
 			{Column: datatables.Column{Name: "added_at", Title: "Added", Type: "datetime"}, SQL: "c.created_at", NotNull: true},
 		},
 	},

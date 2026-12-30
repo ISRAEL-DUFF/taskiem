@@ -485,11 +485,11 @@ test("confirming an order that asks first says confirmed only once it is", async
   const ask = card.getByTestId("track-ask");
   await expect(ask).toContainText("Put 60 Nylon bags on Things we have, one row each?");
   await expect.poll(() => sent.length).toBe(1);
-  await expect(toastOf(page, "Confirmed, and the supplier is told")).toHaveCount(0);
+  await expect(toastOf(page, "Confirmed, and Singer Ltd is told")).toHaveCount(0);
   await ask.getByRole("button", { name: "Just record them" }).click();
-  await expect(toastOf(page, "Confirmed, and the supplier is told")).toBeVisible();
+  await expect(toastOf(page, "Confirmed, and Singer Ltd is told")).toBeVisible();
   // Said once, when it was so (a toast at the question would be a second).
-  expect(await toastsShown(page)).toEqual(["Confirmed, and the supplier is told"]);
+  expect(await toastsShown(page)).toEqual(["Confirmed, and Singer Ltd is told"]);
   expect(sent).toEqual([
     { lines: [{ treatment: "track", label_id: "lab-p" }] },
     { lines: [{ treatment: "record", label_id: "lab-p" }] },

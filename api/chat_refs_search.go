@@ -57,7 +57,7 @@ var savedKindSearchWords = map[string]string{"bank_account": "bank account", "pe
 var refStatusWords = map[string]string{
 	"sent": "sent unpaid", "part_paid": "part paid unpaid", "overdue": "overdue unpaid", "paid": "paid",
 	"open": "open unpaid", "paying": "paying unpaid", "disputed": "disputed", "void": "void cancelled",
-	"draft": "draft", "received": "new received", "awaiting_payment": "awaiting payment", "accepted": "accepted",
+	"draft": "draft", "received": "new received", "awaiting_payment": "awaiting payment unpaid", "accepted": "accepted",
 	"dispatched": "dispatched on the way", "on_the_way": "on the way", "arrived": "arrived", "delivered": "delivered",
 	"completed": "completed delivered", "cancelled": "cancelled", "declined": "declined",
 }

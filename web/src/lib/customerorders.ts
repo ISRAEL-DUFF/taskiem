@@ -1,3 +1,4 @@
+import type { ItemOption } from "./fronts";
 // Orders from customers' messages (docs/spec/chat-five-more-flows.md,
 // phase 2): what Taskiem read from a customer's message, as a card in their
 // thread, for staff to answer, change, ask about and confirm. Pure helpers,
@@ -39,6 +40,11 @@ export interface OrderLine {
   /** A one-off line staff put on this order only: a name, a price and
    *  how many, with no item (never one of the business's products). */
   own?: boolean;
+  /** The choices picked of an item that has some, by group then by number
+   *  (PickItem.options); none is as the shop takes it. */
+  picks?: number[][];
+  /** Them as the order keeps them; price_kobo is one with them. */
+  options?: { name: string; choice: string; price_kobo: number }[];
 }
 
 export type OrderPay = "transfer" | "on_delivery" | "later";
@@ -87,6 +93,8 @@ export interface PickItem {
   name: string;
   price_kobo?: number;
   left?: number;
+  /** Its groups of choices (a dish's size, extras): a line picks of them. */
+  options?: ItemOption[];
 }
 
 export interface OrderZone {
@@ -137,9 +145,20 @@ export function confirmBody(
 export const workingOn = (list: OrderDraft[] | undefined) =>
   list?.find((d) => d.status === "open" || d.status === "asked");
 
-/** The latest order confirmed, shown under the one being worked on. */
-export const lastConfirmed = (list: OrderDraft[] | undefined) =>
-  [...(list ?? [])].reverse().find((d) => d.status === "confirmed");
+/** A confirmed order that did not reach the customer. Any other confirmed
+ *  order is in Orders and the customer's Sales, not over the reply box. */
+export const unsentOrder = (list: OrderDraft[] | undefined, id?: string) =>
+  id ? list?.find((d) => d.id === id && d.status === "confirmed") : undefined;
+
+/** Just started, with nothing on it: nothing is wrong, it needs its items. */
+export const emptyOrder = (d: Pick<OrderDraft, "status" | "lines">) =>
+  d.status === "open" && d.lines.length === 0;
+
+/** What an empty order says to do, and where when there is nothing to pick. */
+export const emptyWords = (items: number) =>
+  items > 0
+    ? "Add items to the order"
+    : "You have no products yet. Add one in Products first";
 
 /** An order sent to the customer to confirm, as its card says it: sent
  *  (their yes confirms it), or changed since it was sent (Send again); none
@@ -174,6 +193,7 @@ export function orderPill(d: OrderDraft): {
   if (d.status === "asked") return { word: "Waiting for them", tone: "" };
   if (d.status === "dropped") return { word: "Dropped", tone: "" };
   if (d.status === "open") {
+    if (emptyOrder(d)) return { word: "New", tone: "" };
     if (d.questions > 0)
       return {
         word: d.questions === 1 ? "1 question" : `${d.questions} questions`,
@@ -248,7 +268,8 @@ export function payNow(
  * customer's words when nothing was matched. */
 export function lineWords(l: OrderLine): string {
   if (!l.item_id && !l.own) return `“${l.said ?? ""}”`;
-  return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}`;
+  const chose = (l.options ?? []).map((o) => o.choice).join(", ");
+  return `${l.quantity && l.quantity > 0 ? `${l.quantity} × ` : ""}${l.name ?? ""}${chose ? ` (${chose})` : ""}`;
 }
 
 /** Units a customer writes before a thing ("3 crates of malt"). */

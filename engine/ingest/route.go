@@ -20,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/pii"
 	"github.com/israel-duff/taskiem/engine/runtime"
+	"github.com/israel-duff/taskiem/engine/settlements"
 )
 
 // subscriber is a workflow subscribed to a connector trigger.
@@ -335,6 +336,20 @@ func (h *Handler) deliverNormalised(ctx context.Context, w http.ResponseWriter, 
 		if _, err := h.MoneyLog.RecordEvent(ctx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection, name, fields); err != nil {
 			h.unavailable(w, r, err)
 			return 0, nil, false
+		}
+		// What the rail paid to the business's bank is not a movement of its
+		// own: it is kept as a payout of sales the log has.
+		if name == settlements.Event {
+			if err := db.InTenantTx(ctx, h.MoneyLog.Pool, []uuid.UUID{t.tenant}, func(tx pgx.Tx) error {
+				channel, err := h.MoneyLog.Channel(ctx, tx, t.tenant, ev.env, ev.conn.Manifest.ID, t.connection)
+				if err != nil {
+					return err
+				}
+				return settlements.Heard(ctx, tx, t.tenant, channel, ev.conn.Manifest.Name, fields, time.Now())
+			}); err != nil {
+				h.unavailable(w, r, err)
+				return 0, nil, false
+			}
 		}
 	}
 	woken := 0

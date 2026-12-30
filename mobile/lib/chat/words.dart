@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'dart:ui' show PlatformDispatcher;
 
 import '../api/api.g.dart';
+import 'order_pay_words.dart';
 import 'words.g.dart';
 
 // --- times (web/src/lib/time.ts, web/src/lib/linkchat.ts) ---
@@ -37,10 +38,19 @@ String dayWords(DateTime d, DateTime now) {
   return date;
 }
 
+/// [dayWords] inside a sentence: "Asked today", "Invited yesterday".
+String dayInWords(DateTime d, DateTime now) => switch (dayWords(d, now)) { 'Today' => 'today', 'Yesterday' => 'yesterday', final w => w };
+
 /// time.ts whenWords: "Today, 09:41".
 String whenWords(DateTime d, DateTime now) {
   final l = d.toLocal();
   return '${dayWords(d, now)}, ${_pad(l.hour)}:${_pad(l.minute)}';
+}
+
+/// [whenWords] inside a sentence: "Asked today, 09:41".
+String whenInWords(DateTime d, DateTime now) {
+  final w = whenWords(d, now);
+  return RegExp(r'^(Today|Tomorrow|Yesterday)\b').hasMatch(w) ? w[0].toLowerCase() + w.substring(1) : w;
 }
 
 /// linkchat.ts clock: a message's time, 09:41.
@@ -89,6 +99,8 @@ bool isDelivery(LinkDocCard c) => c.doc == 'delivery' || c.doc == 'dispatch';
 /// paid or part paid card after it, or its time past at [now].
 String cardLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, DateTime? now}) {
   final who = mine ? 'You' : other;
+  // Paid right after it is accepted: its own words.
+  if (payLine(card, other) case final line?) return line;
   // A receipt or credit note Taskiem made (invoices-and-money-log.md §6.7):
   // the line the server gave each side ("Vedhub paid ₦1,400 by transfer").
   if (card.doc == 'receipt') {
@@ -122,6 +134,57 @@ String cardLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, D
   return '$who $verb ${card.reference}';
 }
 
+/// [cardLine] as the card itself says it, its number over it already:
+/// "Dangote Stores sent it", "You asked to pay it by transfer".
+String slipLine(LinkDocCard card, bool mine, String other, {LinkDocCard? paid, DateTime? now}) {
+  final who = mine ? 'You' : other;
+  if (isDelivery(card)) return '$who ${_slipDelivery[card.event] ?? card.event.replaceAll('_', ' ')}';
+  if (const ['transfer', 'transfer_paid', 'transfer_part'].contains(card.event)) return cardLine(card, mine, other, paid: paid, now: now).replaceFirst(' ${card.reference}', ' it');
+  return '$who ${_slipVerbs[card.event] ?? card.event.replaceAll('_', ' ')}';
+}
+
+const _slipVerbs = {
+  'ordered': 'sent it',
+  'offered': 'made an offer',
+  'countered': 'countered',
+  'auto_accepted': 'sent it (accepted by itself)',
+  'auto_changed': 'sent it (changed to our prices by itself)',
+  'proposed': 'drafted it',
+  'confirmed': 'confirmed it',
+  'accept': 'accepted it',
+  'decline': 'declined it',
+  'change': 'asked to change it',
+  'change_accepted': 'accepted the change',
+  'ready': 'prepared it',
+  'dispatched': 'sent it out',
+  'delivered': 'delivered it',
+  'cancel': 'cancelled it',
+  'cancel_agreed': 'agreed to cancel it',
+  'cancelled_by_buyer': 'cancelled it',
+  'cancel_asked': 'asked to cancel it',
+  'keep': 'kept it',
+  'received': 'received all of it',
+  'short': 'said some is missing',
+  'agree': 'agreed the count',
+  'bill': 'sent it',
+  'declared': 'said it paid',
+  'queried': 'queried it',
+  'resolved': 'settled the query',
+  'reminder': 'sent a reminder',
+};
+
+const _slipDelivery = {
+  'offered': 'offered it to you',
+  'accepted': 'took it',
+  'cant': 'passed on it',
+  'picked_up': 'picked it up',
+  'arrived': 'arrived with it',
+  'delivered': 'delivered it',
+  'passed': 'let the offer run out',
+  'withdrawn': 'withdrew the offer',
+  'released': 'took it back',
+};
+
 /// linkchat.ts attachmentLabel.
 String attachmentLabel(LinkMessageAttachment a) {
   if (a.kind == 'photo') return 'Photo';
@@ -138,6 +201,14 @@ String previewLine(LinkMessage m, String other) {
   final a = m.attachment;
   final words = a != null ? [attachmentLabel(a), m.body ?? ''].where((s) => s.isNotEmpty).join(': ') : (m.body ?? '');
   return (m.mine ? 'You: ' : '') + words;
+}
+
+/// A message answered, over the box: its words, whose they are said beside
+/// them.
+String replyLine(LinkMessage m, String other) {
+  final line = previewLine(m, other);
+  final said = m.kind == 'taskiem' ? 'Taskiem: ' : (m.mine && m.kind != 'card' ? 'You: ' : '');
+  return line.startsWith(said) ? line.substring(said.length) : line;
 }
 
 /// The list's preview of a conversation's last message (Links.tsx): ours
@@ -279,14 +350,17 @@ String nairaShort(int kobo) {
 
 // --- cards (web/src/lib/cardframe.ts, linkchat.ts) ---
 
-enum CardTone { lime, warn, danger, plain }
+/// blue: it is moving, with nothing for you to do.
+enum CardTone { lime, warn, danger, plain, blue }
 
 typedef CardStatus = ({String word, CardTone tone, int? step});
 
 const orderSteps = ['Placed', 'Accepted', 'On the way', 'Delivered'];
 const deliverySteps = ['Offered', 'Accepted', 'Picked up', 'Arrived', 'Delivered'];
 
-List<String> stepsFor(LinkDocCard c) => isDelivery(c) ? deliverySteps : orderSteps;
+/// The steps [cardStatus]'s place is on: an order paid right after it is
+/// accepted has Paid among them, and one cancelled after, its money's.
+List<String> stepsFor(LinkDocCard c) => isDelivery(c) ? deliverySteps : payStatus(c)?.steps ?? (c.pay != null ? paySteps : orderSteps);
 
 const Map<String, CardStatus> _delivery = {
   'offered': (word: 'Offered', tone: CardTone.warn, step: 0),
@@ -358,6 +432,8 @@ CardStatus cardStatus(LinkDocCard c, DateTime now) {
   CardStatus plain() => (word: c.event.replaceAll('_', ' '), tone: CardTone.plain, step: null);
   if (isDelivery(c)) return _delivery[c.event] ?? plain();
   final order = c.doc == 'order' || c.doc == 'purchase';
+  if (order && c.event == 'proposed') return c.doc == 'order' ? (word: 'Waiting', tone: CardTone.plain, step: 0) : (word: 'To confirm', tone: CardTone.warn, step: 0);
+  if (payStatus(c) case final s?) return (word: s.word, tone: s.tone, step: s.step);
   final until = c.deal?.until;
   if (order && until != null && const ['offered', 'countered', 'change'].contains(c.event) && !until.isAfter(now)) {
     return (word: 'Lapsed', tone: CardTone.plain, step: null);
@@ -376,14 +452,24 @@ String cardKicker(LinkDocCard c) {
 }
 
 /// cardframe.ts isDiary: a change we made ourselves that needs nothing more.
-bool isDiary(LinkDocCard c, bool mine) => mine && c.doc != 'receipt' && c.doc != 'credit' && !const ['ordered', 'offered', 'bill', 'proposed', 'transfer', 'transfer_paid', 'transfer_part'].contains(c.event);
+/// An order we may now pay for (their change accepted), and a refund that
+/// waits for us, need it.
+bool isDiary(LinkDocCard c, bool mine) =>
+    mine &&
+    c.doc != 'receipt' &&
+    c.doc != 'credit' &&
+    !(c.doc == 'purchase' && (c.event == 'change_accepted' || c.event == 'confirmed') && toPay(c.pay)) &&
+    !(c.doc == 'purchase' && c.event == 'cancel_asked' && c.pay?.paidAt != null) &&
+    !const ['ordered', 'offered', 'bill', 'proposed', 'transfer', 'transfer_paid', 'transfer_part', 'refund_short', 'refund_to_send'].contains(c.event);
 
 /// linkchat.ts cardSub: the amount, and a word.
-String cardSub(LinkDocCard c) => [
-  if (c.amountKobo != null) naira(c.amountKobo!),
-  if (c.wasKobo != null && c.wasKobo! > (c.amountKobo ?? 0)) 'was ${naira(c.wasKobo!)}',
-  if (cardNote(c).isNotEmpty) '“${cardNote(c)}”',
-].join(' · ');
+String cardSub(LinkDocCard c, {String other = '', LinkDocCard? current, DateTime? now}) =>
+    payLineSub(c, other, current: current, now: now ?? DateTime.now()) ??
+    [
+      if (c.amountKobo != null) naira(c.amountKobo!),
+      if (c.wasKobo != null && c.wasKobo! > (c.amountKobo ?? 0)) 'was ${naira(c.wasKobo!)}',
+      if (cardNote(c).isNotEmpty) '“${cardNote(c)}”',
+    ].join(' · ');
 
 /// Chrome breaks a line after a hyphen even before a digit ("P-" then
 /// "9XTV54"); Flutter's breaker does not (UAX 14's LB25). A zero-width

@@ -5,7 +5,7 @@ import { useAdvanced, useAuth } from "../auth";
 import {
   connectorOf,
   eventsInWords,
-  fieldsToComplete,
+  completeLabel, fieldsToComplete,
   keyProblem,
   linkResult,
   modesOf,
@@ -162,7 +162,7 @@ export function Connections() {
         <ul className="items" aria-label="Connections">
           {list.data.connections.map((c) => {
             const info = connectorOf(connectors.data?.connectors, c.connector);
-            const fields = c.status !== "expired" && (fieldsToComplete(info)?.length ?? 0) > 0;
+            const fields = c.status !== "expired" && !c.platform && (fieldsToComplete(info)?.length ?? 0) > 0;
             return (
               <li key={c.id} className={c.id === back.linked ? "conn highlight" : "conn"} data-testid="connection">
                 <span className={c.status === "active" ? "list-icon" : "list-icon warn"} aria-hidden="true">
@@ -200,7 +200,7 @@ export function Connections() {
                   ))}
                   {!c.provisioned_by && (
                     <span className="conn-actions">
-                      {fields && <button onClick={() => setCompleting(c)}>Add fields</button>}
+                      {fields && <button onClick={() => setCompleting(c)}>{completeLabel(info)}</button>}
                       {c.status === "active" && <CheckConnection id={c.id} />}
                       <button onClick={() => setRemoving(c)}>Disconnect</button>
                     </span>
@@ -277,8 +277,8 @@ export async function startLink(c: ConnectorInfo, environment = "prod", name = "
   window.location.assign(out.url);
 }
 
-/** Adds the fields a linked connection still wants (Xenibase: the secret
- * key and data API URL), keeping the token. */
+/** Adds the fields a saved connection still wants (Xenibase: the secret
+ * key and data API URL; Moniepoint POS: the webhook secret), keeping the rest. */
 function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fields: NonNullable<ConnectorInfo["auth"]["fields"]>; onClose: () => void; onDone: () => void }) {
   const [creds, setCreds] = useState<Record<string, string>>({});
   const act = useAction();
@@ -293,7 +293,22 @@ function CompleteConnection({ conn, fields, onClose, onDone }: { conn: Conn; fie
       >
         <p className="hint">The fields you leave empty are not changed.</p>
         {fields.map((f) => (
-          <Field key={f.key} label={f.label}>
+          <Field
+            key={f.key}
+            label={f.label}
+            hint={
+              f.help || f.where ? (
+                <>
+                  {f.help}
+                  {f.where && (
+                    <>
+                      {f.help ? " " : ""}Find it in <strong>{f.where}</strong>.
+                    </>
+                  )}
+                </>
+              ) : undefined
+            }
+          >
             {f.secret ? (
               <PasswordInput what={/password/i.test(f.label) ? "password" : "key"} autoComplete="off" value={creds[f.key] ?? ""} onChange={(e) => setCreds({ ...creds, [f.key]: e.target.value })} />
             ) : (

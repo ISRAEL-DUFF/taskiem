@@ -151,7 +151,7 @@ void main() {
     expect(feeProblem('paystack/main', '', '', ''), 'Give the percent, the flat fee, or both.');
   });
 
-  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Object? answer, double height = 3200, Map<String, dynamic>? provider}) async {
+  Future<List<String>> open(WidgetTester t, Widget Function(ChatsData c) home, {Object? answer, Map<String, Object> gets = const {}, double height = 3200, Map<String, dynamic>? provider}) async {
     await t.pumpWidget(const SizedBox());
     t.view.physicalSize = Size(390, height);
     t.view.devicePixelRatio = 1;
@@ -165,6 +165,7 @@ void main() {
           final p = req.url.path;
           if (req.method == 'GET') {
             sent.add('GET $p ${req.url.query}');
+            if (gets[p] case final Object g) return ok(g);
             return switch (p) {
               '/v1/money/summary' => ok(_summary),
               '/v1/money/spending' => ok(spending),
@@ -178,6 +179,16 @@ void main() {
                 ],
                 'totals': {'count': 0, 'in_settled_kobo': 0, 'in_pending_kobo': 0, 'out_settled_kobo': 0, 'out_pending_kobo': 0, 'fees_kobo': 0, 'other_currencies': 0},
                 'channels': [],
+              }),
+              '/v1/money/settlements' => ok({
+                'settlements': [
+                  {'id': 'P1', 'channel': 'paystack/main', 'name': 'Paystack', 'payout_id': '3090024', 'status': 'paid', 'net_kobo': 9820000, 'taken_kobo': 0, 'currency': 'NGN', 'destination': 'bank', 'settled_at': '2026-11-11T00:00:00Z', 'late': false, 'payments': 4, 'unheard': 0},
+                ],
+                'more': false,
+                'held': [
+                  {'channel': 'paystack/main', 'name': 'Paystack', 'kobo': 4000000, 'payments': 4, 'since': '2026-11-12T08:00:00Z'},
+                ],
+                'sources': <Object>[],
               }),
               '/v1/money/unmatched' => ok({
                 'payments': [
@@ -244,6 +255,8 @@ void main() {
     final sent = await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now));
     await settle(t); // the spending card reads after the period's money
     expect(find.text('Spending by label'), findsOneWidget);
+    expect(find.text('Paid to your bank'), findsOneWidget);
+    expect(find.text('Paystack still holds'), findsOneWidget);
     await looks(t, 'money');
     expect(sent.where((s) => s.startsWith('GET /v1/money/summary')).first, 'GET /v1/money/summary from=2026-11-12&to=2026-11-12');
     expect(find.text('₦50,000'), findsWidgets);
@@ -259,7 +272,7 @@ void main() {
     expect(find.text('Fees taken'), findsOneWidget);
     expect(find.text('₦750'), findsOneWidget);
     expect(find.text('at 1.50%'), findsOneWidget);
-    expect(find.text('₦8,500 by transfer · ₦3,000 cash · fees ₦4,000 · ★ 4.5'), findsOneWidget);
+    expect(find.text('₦8,500 by transfer · ₦3,000 cash · fees ₦4,000 · rated 4.5'), findsOneWidget);
     expect(find.text('4 delivered'), findsOneWidget, reason: 'the count at the row’s end');
     expect(find.text('owes ₦3,000'), findsOneWidget);
     expect(sent, contains('GET /v1/money/spending from=2026-11-12&to=2026-11-12'));
@@ -276,6 +289,11 @@ void main() {
     await t.tap(find.bySemanticsLabel('More'));
     await t.pumpAndSettle();
     await t.tap(find.text('Download as a spreadsheet'));
+    await t.pumpAndSettle();
+    final size = t.view.physicalSize;
+    t.view.physicalSize = const Size(390, 844);
+    await looks(t, 'money-download');
+    t.view.physicalSize = size;
     await t.pumpAndSettle();
     await t.tap(find.bySemanticsLabel(RegExp('^Download money log')));
     await settle(t);
@@ -374,9 +392,9 @@ void main() {
     await settle(t);
     await t.tap(find.bySemanticsLabel('Upload statement'));
     await settle(t);
-    expect(find.text('The file has no column date.'), findsOneWidget);
-    expect(find.text('Match the file’s columns'), findsOneWidget);
-    expect(find.bySemanticsLabel('Money in: Credit'), findsOneWidget, reason: 'guessed from the names');
+    expect(find.text('The file has no column date'), findsOneWidget);
+    expect(find.text('Match the columns'), findsOneWidget);
+    expect(find.text('Credit'), findsOneWidget, reason: 'guessed from the names');
     await t.tap(find.bySemanticsLabel('Upload statement'));
     await settle(t);
     final body = jsonDecode(sent.last.substring('POST /v1/money/statements '.length)) as Map;
@@ -389,8 +407,8 @@ void main() {
     await t.tap(find.bySemanticsLabel('Add to the money log'));
     await t.pump();
     expect(find.text('Give the amount.'), findsOneWidget);
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Amount')), matching: find.byType(EditableText)), '12000');
-    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Description')), matching: find.byType(EditableText)), 'Diesel');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^How much')), matching: find.byType(EditableText)), '12000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^What it was for')), matching: find.byType(EditableText)), 'Diesel');
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^Vendor')), matching: find.byType(EditableText)), 'Total');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Add to the money log'));
@@ -404,10 +422,10 @@ void main() {
 
   testWidgets('fees: one changed', (t) async {
     final sent = await open(t, (c) => MoneyFeesPage(auth: c.auth));
-    expect(find.textContaining('1.5% + ₦100, at most ₦2,000'), findsOneWidget);
+    expect(find.text('1.5% + ₦100'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Change the fee for paystack/main')));
     await t.pumpAndSettle();
-    expect(find.text('Change the fee for paystack/main'), findsOneWidget);
+    expect(find.text('Change the fee'), findsOneWidget);
     await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Percent')), matching: find.byType(EditableText)), '1.25');
     await t.pump();
     await t.tap(find.bySemanticsLabel('Save fee'));
@@ -417,6 +435,156 @@ void main() {
       'PUT /v1/money/fee-rates {"channel":"paystack/main","percent_bp":125,"flat_kobo":10000,"cap_kobo":200000}',
     );
     expect(find.text('Fee for paystack/main saved: 1.25% + ₦100, at most ₦2,000.'), findsOneWidget);
+  });
+
+  // As the approved drawings (boards 17 to 19).
+  Future<void> showLooks(WidgetTester t, String name) async {
+    await t.pumpAndSettle();
+    await looks(t, name);
+  }
+
+  Map<String, dynamic> leak(String id, String kind, int kobo, String detail, String at, {String to = '', String invoice = '', String status = 'open', int back = 0, String by = '', String closed = '', String note = ''}) => {
+    'id': id,
+    'kind': kind,
+    'amount_kobo': kobo,
+    'detail': detail,
+    'status': status,
+    'opened_at': at,
+    if (to.isNotEmpty) 'assigned_to': to,
+    if (invoice.isNotEmpty) 'invoice_id': invoice,
+    if (kind == 'unmatched') 'entry_id': 'E1',
+    if (back > 0) 'recovered_kobo': back,
+    if (by.isNotEmpty) 'closed_by': by,
+    if (closed.isNotEmpty) 'closed_at': closed,
+    if (note.isNotEmpty) 'note': note,
+  };
+
+  testWidgets('leaks as drawn: open, closing one, not a leak, closed, none', (t) async {
+    const totals = {'open': 3, 'open_kobo': 6140000, 'recovered_kobo': 12800000};
+    const people = {
+      'members': [
+        {'user_id': 'U2', 'name': 'Tolu Ade', 'email': 't@x.ng', 'role': 'staff'},
+      ],
+    };
+    await open(t, (c) => MoneyLeaksPage(auth: c.auth), height: 844, gets: {
+      '/v1/members': people,
+      '/v1/money/leaks': {
+        'leaks': [
+          leak('K1', 'unmatched', 2500000, '₦25,000 came in from Kemi Bello on 9 November, with no invoice for it', '2026-11-10T09:00:00Z'),
+          leak('K2', 'overdue', 3200000, 'INV-0041 for Bola Catering is 12 days late', '2026-11-08T09:00:00Z', to: 'U2', invoice: 'I41'),
+          leak('K3', 'fee', 440000, 'Paystack took 2.1% on 6 payments. You agreed 1.5%', '2026-11-07T09:00:00Z', to: 'U2'),
+        ],
+        'totals': totals,
+      },
+    });
+    expect(find.text('₦61,400'), findsOneWidget);
+    expect(find.text('See the invoice'), findsOneWidget);
+    await showLooks(t, 'money-leaks');
+    await t.tap(find.bySemanticsLabel(RegExp('^Close: Money')));
+    await t.pumpAndSettle();
+    await t.tap(find.bySemanticsLabel(RegExp('^Recovered. The money')));
+    await t.pump();
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Amount recovered')), matching: find.byType(EditableText)), '25000');
+    await showLooks(t, 'money-leak-close');
+    await t.tap(find.bySemanticsLabel(RegExp('^Not a leak. ')));
+    await settle(t);
+    expect(find.text('What it was'), findsOneWidget);
+    expect(find.text('Written off'), findsNothing);
+    await showLooks(t, 'money-leak-not');
+    await t.tap(find.text('Something else happened'));
+    await t.pumpAndSettle();
+    expect(find.text('Written off'), findsOneWidget);
+
+    await open(t, (c) => MoneyLeaksPage(auth: c.auth), height: 844, gets: {
+      '/v1/members': people,
+      '/v1/money/leaks': {
+        'leaks': [
+          leak('K4', 'overpaid', 500000, 'INV-0033 was paid ₦5,000 too much', '2026-11-03T09:00:00Z', status: 'recovered', back: 500000, by: 'U2', closed: '2026-11-04T09:00:00Z', note: 'they took it off the next order'),
+          leak('K5', 'duplicate', 1200000, 'The same ₦12,000 is in the log twice', '2026-11-01T09:00:00Z', status: 'not_a_leak', by: 'U2', closed: '2026-11-02T09:00:00Z'),
+        ],
+        'totals': totals,
+      },
+    });
+    await t.tap(find.text('Closed'));
+    await settle(t);
+    expect(find.textContaining('Recovered ₦5,000, closed by'), findsOneWidget);
+    await showLooks(t, 'money-leaks-closed');
+    await open(t, (c) => MoneyLeaksPage(auth: c.auth), height: 844, gets: {
+      '/v1/money/leaks': {
+        'leaks': <Object>[],
+        'totals': {'open': 0, 'open_kobo': 0, 'recovered_kobo': 12800000},
+      },
+    });
+    await showLooks(t, 'money-leaks-none');
+  });
+
+  testWidgets('cash, a statement and fees as drawn', (t) async {
+    await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now), height: 900);
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp(r'^How much')), matching: find.byType(EditableText)), '12000');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^What it was for')), matching: find.byType(EditableText)), 'Diesel for the generator');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await showLooks(t, 'money-cash');
+
+    final was = pickStatement;
+    pickStatement = () async => (name: 'november.csv', bytes: Uint8List.fromList(utf8.encode('Trans Date,Narration,Debit,Credit,Balance\n2026-11-10,Diesel,5000,,1\n2026-11-11,"Sales, day",,9000,2\n')));
+    addTearDown(() => pickStatement = was);
+    await open(t, (c) => MoneyStatementsPage(auth: c.auth), height: 844);
+    await showLooks(t, 'money-statement');
+    await t.enterText(find.descendant(of: find.bySemanticsLabel(RegExp('^Account')), matching: find.byType(EditableText)), 'gtbank/current');
+    // The columns asked for before there is a file: matched once there is.
+    await t.tap(find.text('Match columns myself'));
+    await t.pump();
+    expect(find.text('Match the columns'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Statement file: none chosen'));
+    await settle(t);
+    expect(find.text('2 lines · Change the file'), findsOneWidget);
+    expect(find.text('Match the columns'), findsOneWidget);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.pumpAndSettle();
+    t.view.physicalSize = const Size(390, 1240);
+    await showLooks(t, 'money-statement-columns');
+
+    await open(t, (c) => MoneyStatementsPage(auth: c.auth), height: 1500, gets: {
+      '/v1/money/statement-waiting': {
+        'lines': [
+          {
+            'id': 'W1',
+            'channel': 'gtbank/current',
+            'amount_kobo': 20000000,
+            'occurred_at': '2026-11-06T09:00:00Z',
+            'description': 'To Zenith savings',
+            'candidates': [
+              {'entry_id': 'E1', 'amount_kobo': 20000000, 'occurred_at': '2026-11-06T09:00:00Z', 'description': 'Moved to savings'},
+            ],
+          },
+          {
+            'id': 'W2',
+            'channel': 'gtbank/current',
+            'amount_kobo': 5000000,
+            'occurred_at': '2026-11-09T09:00:00Z',
+            'candidates': [
+              {'entry_id': 'E2', 'amount_kobo': 5000000, 'occurred_at': '2026-11-09T09:00:00Z'},
+            ],
+          },
+        ],
+      },
+    });
+    await showLooks(t, 'money-statement-confirm');
+
+    await open(t, (c) => MoneyFeesPage(auth: c.auth), height: 844, gets: {
+      '/v1/money/fee-rates': {
+        'fee_rates': [
+          {'channel': 'paystack/main', 'percent_bp': 150, 'flat_kobo': 10000, 'cap_kobo': 200000},
+          {'channel': 'monnify/main', 'percent_bp': 0, 'flat_kobo': 5000},
+        ],
+      },
+    });
+    expect(find.text('₦50 each'), findsOneWidget);
+    await showLooks(t, 'money-fees');
+    await t.tap(find.bySemanticsLabel(RegExp('^Change the fee for paystack/main')));
+    await showLooks(t, 'money-fee');
+    await open(t, (c) => MoneyFeesPage(auth: c.auth), height: 844, gets: {'/v1/money/fee-rates': {'fee_rates': <Object>[]}});
+    await showLooks(t, 'money-fees-none');
   });
 
   testWidgets('M8 fixes 17: Choose dates again starts from the period chosen, not the old dates', (t) async {
@@ -442,7 +610,7 @@ void main() {
     await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now, tab: true));
     expect(find.bySemanticsLabel('Back'), findsNothing);
     await open(t, (c) => MoneyEntriesPage(auth: c.auth, now: () => _now));
-    expect(find.text('Used before:'), findsOneWidget);
+    expect(find.text('Used before'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Use paystack/main'));
     await t.pump();
     expect(find.text('paystack/main'), findsWidgets);
@@ -554,6 +722,64 @@ void main() {
       ),
       drive: settle,
     );
+  });
+
+  testWidgets('See the figures: only the hours with money, a small table on a sheet; a day with none says so, with no chart', (t) async {
+    const at = {8: (1250000, 0, 2), 9: (4500000, 500000, 5), 10: (0, 1850000, 1), 12: (12640000, 320000, 6)};
+    Map<String, dynamic> day(bool some, {int by = 1}) => {
+      ..._summary,
+      'in_settled_kobo': some ? 18390000 * by : 0,
+      'out_settled_kobo': some ? 2670000 * by : 0,
+      'buckets': [
+        for (var h = 0; h < 24; h++)
+          {
+            'from': DateTime.utc(2026, 11, 11, 23 + h).toIso8601String(),
+            'in_settled_kobo': some ? (at[h]?.$1 ?? 0) * by : 0,
+            'out_settled_kobo': some ? (at[h]?.$2 ?? 0) * by : 0,
+            'payments': some ? at[h]?.$3 ?? 0 : 0,
+          },
+      ],
+    };
+    Future<void> see(Map<String, dynamic> s) async {
+      await open(t, (c) => MoneyPage(auth: c.auth, now: () => _now), gets: {'/v1/money/summary': s}, height: 844);
+      await settle(t);
+    }
+
+    await see(day(false));
+    expect(find.text('No money in or out yet today'), findsOneWidget);
+    expect(find.byType(MoneyBars), findsNothing);
+    expect(find.text('See the figures'), findsNothing);
+
+    await see(day(true));
+    await t.ensureVisible(find.text('See the figures'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('See the figures'));
+    await t.pumpAndSettle();
+    expect(find.text('Noon – 1 pm'), findsOneWidget);
+    expect(find.text('9 am – 10 am'), findsOneWidget);
+    expect(find.text('11 am – noon'), findsNothing, reason: 'nothing moved');
+    expect(t.getTopLeft(find.text('Noon – 1 pm')).dy, lessThan(t.getTopLeft(find.text('9 am – 10 am')).dy), reason: 'the newest first');
+    expect(find.bySemanticsLabel(RegExp('^9 am to 10 am, 5 payments: in ₦45,000, out ₦5,000')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Total: in ₦183,900, out ₦26,700')), findsOneWidget);
+    expect(find.text('No money moved in the other 10 hours so far.'), findsOneWidget);
+    await looks(t, 'money-figures');
+
+    // Billions: whole, under the hour.
+    await see(day(true, by: 90000));
+    await t.ensureVisible(find.text('See the figures'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('See the figures'));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(MoneyFigures), matching: find.textContaining('In ₦16,551,000,000', findRichText: true)), findsOneWidget);
+    await looks(t, 'money-figures-large');
+    expect(t.takeException(), isNull);
+  });
+
+  test('the quiet hours in words', () {
+    Map<String, dynamic> b(int h, int kobo) => {'from': DateTime.utc(2026, 11, 12, h).toIso8601String(), 'in_settled_kobo': kobo, 'out_settled_kobo': 0, 'payments': kobo > 0 ? 1 : 0};
+    expect(quietWords([b(9, 100), b(10, 0), b(11, 0), b(14, 0)], 'hour', _now), 'No money moved in the other 2 hours so far.');
+    expect(quietWords([b(9, 100), b(10, 0)], 'day', _now), 'No money moved in the other day.');
+    expect(quietWords([b(9, 100)], 'hour', _now), '');
   });
 }
 

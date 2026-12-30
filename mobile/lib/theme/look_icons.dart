@@ -40,6 +40,7 @@ const tkLookIcons = <String, String>{
   'b-phone': 'M6 3h3l2 5-2.5 1.5a11 11 0 0 0 5 5L15 12l5 2v3a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2z',
   'b-plus': 'M12 5v14M5 12h14',
   'b-up': 'M12 4.5l8.5 14h-17z',
+  'b-down': 'M12 19.5l8.5-14h-17z',
   'b-sort': 'M8 4v16M4.5 16.5L8 20l3.5-3.5M16 20V4M12.5 7.5L16 4l3.5 3.5',
   'b-filter': 'M4 7h16M7 12h10M10 17h4',
   'b-leaf': 'M5 19C5 11 11 5 19 5c0 8-6 14-14 14zM5 19l7-7',
@@ -51,6 +52,7 @@ const tkLookIcons = <String, String>{
   'b-bike': 'M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM21 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0zM6 17l4-8h5l3 8M10 9l-1-3H7',
   'b-clock': 'M20.5 12a8.5 8.5 0 1 1-17 0a8.5 8.5 0 1 1 17 0zM12 7.5V12l3 2',
   // Attach's Photo and Document (its arc, 9 December 2026).
+  'b-link': 'M9.5 14.5l5-5M8 11l-2.2 2.2a3.8 3.8 0 0 0 5.4 5.4L13.4 16.4M10.6 7.6l2.2-2.2a3.8 3.8 0 0 1 5.4 5.4L16 13',
   'b-image': 'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 16l5-5 4 4 2.5-2.5L20 17M16.5 8.5a1.5 1.5 0 1 1-3 0a1.5 1.5 0 1 1 3 0z',
   'b-file': 'M6 3h8l5 5v13H6zM14 3v5h5',
   'b-camera': 'M4 8h3l2-2.5h6L17 8h3v11H4zM15.4 13a3.4 3.4 0 1 1-6.8 0a3.4 3.4 0 1 1 6.8 0z',

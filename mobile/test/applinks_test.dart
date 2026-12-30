@@ -4,11 +4,22 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:taskiem/app/applinks.dart';
 import 'package:taskiem/app/route.dart';
+import 'package:taskiem/kit/mobile.dart' show TkRoute;
+import 'package:taskiem/main.dart';
+import 'package:taskiem/screens/forgot_password.dart' show ResetPasswordScreen;
+import 'package:taskiem/theme/theme.dart';
+
+import 'support.dart' show Fixture, loadFonts;
+import 'you_stage3_test.dart' show you;
+import 'my_chats_test.dart' show settle;
 
 void main() {
+  setUpAll(loadFonts);
   const server = 'https://taskiem.example';
   String? page(String u) => appPageOf(Uri.parse(u), server: server);
 
@@ -64,6 +75,31 @@ void main() {
     final pattern = RegExp(r'^/pages/[a-z][a-z0-9-]+$');
     expect(pattern.hasMatch('/pages/disks'), isTrue);
     expect(pattern.hasMatch('/pages/disks/edit'), isFalse);
+  });
+
+  // A page the app opens that the manifest does not name goes to the
+  // phone's browser on Android, whatever the server's own list says.
+  test('Android hands over every page the app opens, and none of You’s settings', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+    List<String> named(String how) => [for (final m in RegExp('android:$how="([^"]+)"').allMatches(manifest)) m[1]!];
+    final whole = named('path'), starts = named('pathPrefix'), patterns = [for (final p in named('pathAdvancedPattern')) RegExp('^$p\$')];
+    bool handed(String path) => whole.contains(path) || starts.any(path.startsWith) || patterns.any((p) => p.hasMatch(path));
+    final pages = [
+      for (final f in appPageForms) '/${f.replaceAll('[^/]+', 'ab12')}',
+      // Those the app reads for themselves.
+      '/m/AbC123', '/p/AbC123', '/g/AbC123', '/pages/disks', '/second-proof', '/reset-password',
+    ];
+    for (final p in pages) {
+      if (p == '/reset-password') {
+        expect(resetTokenOf(Uri.parse('https://taskiem.example$p#token=AbC-_1234xyZ_-9876'), server: server), isNotNull);
+      } else {
+        expect(page('https://taskiem.example$p${p == '/second-proof' ? '#token=AbC-_1234xyZ_-9876' : ''}'), isNotNull, reason: p);
+      }
+      expect(handed(p), isTrue, reason: '$p is not in the manifest');
+    }
+    for (final p in ['/', '/you/settings', '/you/account', '/settings', '/pages/disks/edit', '/login']) {
+      expect(handed(p), isFalse, reason: '$p stays on the web');
+    }
   });
 
   test('You’s pages open the app: the chats, a chat, Orders, an order, Discover, a profile', () {
@@ -144,5 +180,52 @@ void main() {
     expect(inbox.take(), isNull);
     inbox.dispose();
     await links.close();
+  });
+
+  Future<void> drain(WidgetTester t) async {
+    await t.pumpWidget(const SizedBox());
+    await t.pump(const Duration(seconds: 10));
+  }
+
+  testWidgets('on You: a password reset’s link opens Choose a new password; a business’s page is said, not dropped', (t) async {
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final links = LinkInbox(links: const Stream.empty(), first: () async => null);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: you().auth(), links: links));
+    await settle(t);
+    links.receive(Uri.parse('https://staging.ispend.name.ng/invoices/abc'));
+    await settle(t);
+    expect(find.text('That link is for a business. Switch to yours, then open it again.'), findsOneWidget);
+    links.receive(Uri.parse('https://staging.ispend.name.ng/reset-password#token=AbC-_1234.xyZ_-9876'));
+    await settle(t);
+    expect(find.byType(ResetPasswordScreen), findsOneWidget);
+    expect(t.widget<ResetPasswordScreen>(find.byType(ResetPasswordScreen)).token, 'AbC-_1234.xyZ_-9876');
+    await drain(t);
+  });
+
+  testWidgets('the email’s link that confirms this phone, in a business: confirmed, and what is open stays open', (t) async {
+    t.view.physicalSize = const Size(390, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final asked = <String>[];
+    final auth = Fixture('chats').auth(
+      also: (req) async {
+        if (req.url.path != '/v1/auth/second-proof/email/verify') return null;
+        asked.add(req.body);
+        return http.Response('{"device_proved": true}', 200, headers: {'content-type': 'application/json'});
+      },
+    );
+    final links = LinkInbox(links: const Stream.empty(), first: () async => null);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, auth: auth, links: links));
+    await settle(t);
+    t.state<NavigatorState>(find.byType(Navigator).first).push(TkRoute<void>(pageBuilder: (_, _, _) => const Text('What was open')));
+    await settle(t);
+    links.receive(Uri.parse('https://staging.ispend.name.ng/second-proof#token=AbC-_1234xyZ_-9876'));
+    await settle(t);
+    expect(asked, ['{"token":"AbC-_1234xyZ_-9876"}']);
+    expect(find.textContaining('this device is yours now'), findsOneWidget);
+    expect(find.text('What was open'), findsOneWidget);
+    await drain(t);
   });
 }

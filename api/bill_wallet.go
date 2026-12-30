@@ -160,6 +160,9 @@ type billRoute struct {
 	// first (pin up to ₦100,000, fingerprint up to ₦500,000, passkey);
 	// empty for one who sends it for approval.
 	StepUp []string `json:"step_up"`
+	// Approvers are the first names of those who approve it, for one who
+	// sends it for approval.
+	Approvers []string `json:"approvers,omitempty"`
 	// wallet is the supplier's wallet's id, never shown.
 	wallet string
 }

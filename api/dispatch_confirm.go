@@ -144,9 +144,9 @@ func (s *Server) confirmAlerts(ctx context.Context, p *Principal) ([]chatAlert, 
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		// Delivered and not confirmed, or confirmed and its payout failed
 		// (payout_id cleared): either way the fee waits.
-		rows, err := tx.Query(ctx, `SELECT d.id, o.reference, d.fee_kobo, d.delivered_at, r.id, d.confirmed_at IS NOT NULL FROM deliveries d
+		rows, err := tx.Query(ctx, `SELECT d.id, o.reference, d.fee_kobo - d.fee_kept_kobo, d.delivered_at, r.id, d.confirmed_at IS NOT NULL FROM deliveries d
 			JOIN storefront_orders o ON o.id = d.order_id JOIN riders r ON r.id = d.rider_id
-			WHERE d.tenant_id = $1 AND d.status = 'delivered' AND d.payout_id IS NULL
+			WHERE d.tenant_id = $1 AND d.status = 'delivered' AND d.payout_id IS NULL AND d.fee_kobo > d.fee_kept_kobo
 			  AND d.delivered_at > now() - interval '14 days'
 			ORDER BY d.delivered_at LIMIT 20`, p.TenantID)
 		if err != nil {

@@ -68,7 +68,7 @@ func TestDebtorBook(t *testing.T) {
 	// The owner's terms date the next line; no address is not a failure.
 	w.in(func(tx pgx.Tx) error {
 		days := 14
-		return invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner")
+		return invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner")
 	})
 	second := record("chat:2", ada, 300000, "")
 	lagos, _ := time.LoadLocation("Africa/Lagos")
@@ -128,7 +128,7 @@ func TestDebtorBook(t *testing.T) {
 	// recorded; no fixed time takes the dates away.
 	w.in(func(tx pgx.Tx) error {
 		days := 7
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner"); err != nil {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner"); err != nil {
 			return err
 		}
 		n, err := invoicing.ApplyCreditTerms(ctx, tx, tenant, "user:owner")
@@ -139,7 +139,7 @@ func TestDebtorBook(t *testing.T) {
 		if want := time.Now().In(lagos).AddDate(0, 0, 7).Format(time.DateOnly); err != nil || x.DueOn != want {
 			t.Errorf("first re-dated: %q %v", x.DueOn, err)
 		}
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "user:owner"); err != nil {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "", "user:owner"); err != nil {
 			return err
 		}
 		if _, err := invoicing.ApplyCreditTerms(ctx, tx, tenant, "user:owner"); err != nil {
@@ -150,11 +150,78 @@ func TestDebtorBook(t *testing.T) {
 			t.Errorf("no fixed time: %q %q %v", x.DueOn, x.Status, err)
 		}
 		days = 400
-		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, "", "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
 			t.Errorf("400 days: %v", err)
 		}
 		return nil
 	})
+
+	// A time of the day: overdue from it, on its own day, and not before;
+	// never in the workflows' day lists until the day after.
+	w.in(func(tx pgx.Tx) error {
+		now := time.Now().In(lagos)
+		if now.Hour() == 23 && now.Minute() > 57 || now.Hour() == 0 && now.Minute() < 2 {
+			t.Skip("too near midnight")
+		}
+		record := func(key string, at time.Time) invoicing.Invoice {
+			x, err := w.inv.RecordCredit(ctx, tx, tenant, key, ada2, invoicing.CreditDraft{AmountKobo: 5000, DueOn: at.Format(time.DateOnly), DueTime: at.Format("15:04")}, "user:owner")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return x
+		}
+		past, soon := record("chat:past", now.Add(-time.Minute)), record("chat:soon", now.Add(time.Minute))
+		if past.Status != "overdue" || past.DueTime != now.Add(-time.Minute).Format("15:04") || soon.Status != "recorded" {
+			t.Errorf("by the time: %q at %q, %q", past.Status, past.DueTime, soon.Status)
+		}
+		owing, _, err := w.inv.Debtors(ctx, tx, tenant)
+		if err != nil {
+			return err
+		}
+		seen := false
+		for _, d := range owing {
+			if d.CustomerID == past.CustomerID() {
+				seen = true
+				if !d.Late || d.DaysLate != 0 || d.DueSoon || d.OldestTime != past.DueTime {
+					t.Errorf("late today: %+v", d)
+				}
+			}
+		}
+		if !seen {
+			t.Error("not among the debtors")
+		}
+		// The terms' time dates new debts; same day, after its time, is the
+		// next day's.
+		days := 0
+		at := now.Add(-time.Minute).Format("15:04")
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, &days, at, "user:owner"); err != nil {
+			return err
+		}
+		x, err := w.inv.RecordCredit(ctx, tx, tenant, "chat:same", ada2, invoicing.CreditDraft{AmountKobo: 5000}, "user:owner")
+		if want := now.AddDate(0, 0, 1).Format(time.DateOnly); err != nil || x.DueOn != want || x.DueTime != at || x.Status != "recorded" {
+			t.Errorf("same day: %q %q %q %v", x.DueOn, x.DueTime, x.Status, err)
+		}
+		if err := invoicing.SetCreditTerms(ctx, tx, tenant, nil, "17:00", "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+			t.Errorf("a time with no days: %v", err)
+		}
+		for _, d := range []invoicing.CreditDraft{{AmountKobo: 1, DueTime: "17:00"}, {AmountKobo: 1, DueOn: "2099-01-01", DueTime: "5pm"}} {
+			if _, err := w.inv.RecordCredit(ctx, tx, tenant, "", ada2, d, "user:owner"); !errors.Is(err, invoicing.ErrInvalid) {
+				t.Errorf("%+v: %v", d, err)
+			}
+		}
+		return nil
+	})
+	for _, x := range func() []invoicing.Listed {
+		l, err := invoicing.Service{Invoices: w.inv}.ListFor(ctx, tenant, "overdue", 0, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l
+	}() {
+		if x.DaysOverdue < 1 {
+			t.Errorf("listed the day it is due: %+v", x)
+		}
+	}
 
 	// An ordinary invoice still needs somewhere to send it.
 	w.in(func(tx pgx.Tx) error {

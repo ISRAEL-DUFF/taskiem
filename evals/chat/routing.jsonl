@@ -17,7 +17,7 @@
 {"id": "yo-route-new", "kind": "route", "language": "yo", "message": "ṣe tábìlì tuntun fún àwọn olùpèsè mi", "expect": {"intent": "new_table"}, "tags": ["new_table", "yo"]}
 {"id": "ha-route-tables", "kind": "route", "language": "ha", "message": "nuna min teburori na", "expect": {"intent": "tables"}, "tags": ["tables", "ha"]}
 {"id": "ha-route-ask", "kind": "route", "language": "ha", "message": "kwastomomi nawa ne a Kano?", "expect": {"intent": "ask", "arg": "kano"}, "tags": ["ask", "ha"]}
-{"id": "ha-route-owes", "kind": "route", "language": "ha", "message": "Musa yana bina 6000", "expect": {"intent": "owes", "arg": "musa owes 6000"}, "tags": ["owes", "ha"]}
+{"id": "ha-route-owes", "kind": "route", "language": "ha", "message": "ina bin Musa 6000", "expect": {"intent": "owes", "arg": "musa owes 6000"}, "tags": ["owes", "ha"]}
 {"id": "ha-route-paid", "kind": "route", "language": "ha", "message": "Musa ya biya 2000", "expect": {"intent": "paid", "arg": "musa paid 2000"}, "tags": ["paid", "ha"]}
 {"id": "ha-route-delete", "kind": "route", "language": "ha", "message": "cire na 1", "expect": {"intent": "delete_row", "arg": "1"}, "tags": ["delete_row", "ha"]}
 {"id": "ha-route-new", "kind": "route", "language": "ha", "message": "ina so sabon tebur na masu kawo kaya", "expect": {"intent": "new_table"}, "tags": ["new_table", "ha"]}

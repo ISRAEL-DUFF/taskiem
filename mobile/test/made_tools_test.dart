@@ -5,6 +5,7 @@
 // conversation (a text, a card, a list and every row, a failure); refusals
 // in plain words; an owner's "Always ask before it runs".
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
@@ -78,9 +79,16 @@ void main() {
   Future<void> open(WidgetTester t, String name) async {
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
+    // Its own tab of the tray.
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
     await t.ensureVisible(tile(name));
     await t.pumpAndSettle();
     await t.tap(tile(name));
+    await settle(t);
+    // One that asks for something takes it as said, in the message box; its
+    // form is a press away.
+    if (find.bySemanticsLabel('Open the form').evaluate().isNotEmpty) await t.tap(find.bySemanticsLabel('Open the form'));
     await settle(t);
   }
 
@@ -89,15 +97,17 @@ void main() {
     await t.pump();
   }
 
-  testWidgets('Your tools: tiles after the built-in ones, and "/" finds them by command or name', (t) async {
+  testWidgets('Your tools: a tab of the tray after the built-in ones, and "/" finds them by command or name', (t) async {
     await taskiem(t);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Your tools'), findsOneWidget);
     expect(tile('Stock'), findsOneWidget, reason: 'the built-in ones first');
+    await t.tap(find.bySemanticsLabel('Yours'));
+    await settle(t);
+    expect(tile('Stock'), findsNothing);
     expect(find.bySemanticsLabel('Leave left, Days of leave a person has left'), findsOneWidget);
     expect(tile('Log an expense'), findsOneWidget);
-    expect(t.getTopLeft(tile('Log an expense')).dy, greaterThan(t.getTopLeft(tile('Stock')).dy));
+    await looks(t, 'tools-tray-yours');
     await t.tap(find.bySemanticsLabel('Close tools'));
     await settle(t);
     // Its command's start.
@@ -113,8 +123,12 @@ void main() {
     await t.enterText(box(), '/pay-s');
     await settle(t);
     expect(tile('Pay a supplier'), findsOneWidget);
-    // Pressed: its sheet, the "/" word gone.
+    // Pressed: in the message box, the "/" word gone; then its sheet.
     await t.tap(tile('Pay a supplier'));
+    await settle(t);
+    expect(find.bySemanticsLabel('Pay a supplier. Put it away'), findsOneWidget);
+    expect(find.text('/pay-s'), findsNothing);
+    await t.tap(find.bySemanticsLabel('Open the form'));
     await settle(t);
     expect(find.text('Pay a supplier'), findsWidgets);
     expect(find.text('/pay-supplier'), findsOneWidget);
@@ -124,7 +138,8 @@ void main() {
     await taskiem(t, builtIn: false);
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Your tools'), findsOneWidget);
+    expect(find.bySemanticsLabel('Yours'), findsOneWidget);
+    expect(find.bySemanticsLabel('Tools'), findsOneWidget, reason: 'the tray itself, no tab of them');
     expect(tile('Leave left'), findsOneWidget);
     expect(tile('Stock'), findsNothing);
     expect(tile('Tasks'), findsNothing);
@@ -152,6 +167,24 @@ void main() {
     await snap(t, 'made-text');
   });
 
+  testWidgets('its sheet put away while it starts: the run is still in the chat, with its answer', (t) async {
+    final server = await taskiem(t);
+    await open(t, 'Leave left');
+    await type(t, 'Name', 'Musa');
+    final gate = server.hold = Completer<void>();
+    await t.tap(find.bySemanticsLabel('Run it'));
+    await t.pump(const Duration(milliseconds: 100));
+    Navigator.of(t.element(find.text('/leave'))).pop();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    await t.pump();
+    expect(find.text('/leave'), findsNothing);
+    gate.complete();
+    await settle(t);
+    await later(t);
+    expect(find.textContaining('Musa has 12 days of leave left', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('a tool that asks Yes: what will run, then Yes sends the same values; its card, and its button fills the form again', (t) async {
     final server = await taskiem(t);
     await open(t, 'Log an expense');
@@ -164,9 +197,9 @@ void main() {
     await settle(t);
     final start = server.sent.single;
     expect(start.body['input'], {'amount': 4500, 'what': 'Diesel for the generator', 'paid': 'Cash'});
-    expect(find.text('What will run'), findsOneWidget);
+    expect(find.text('Why it asks'), findsOneWidget);
     expect(find.text('Diesel for the generator'), findsOneWidget);
-    expect(find.text('It adds a row to Expenses.'), findsOneWidget);
+    expect(find.text('Adds a row to Expenses'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('Yes, run it'));
     await settle(t);
     final confirm = server.sent.last;
@@ -182,7 +215,7 @@ void main() {
     await t.tap(find.bySemanticsLabel('Log another'));
     await settle(t);
     expect(find.text('/expense'), findsOneWidget);
-    expect(find.bySemanticsLabel('Cash'), findsOneWidget);
+    expect(find.bySemanticsLabel('Cash'), findsNWidgets(2), reason: 'the card behind says how it was paid, and the form has it to choose');
   });
 
   testWidgets('a tool that moves money: Yes with the passkey for this tool; its failure in plain words with the run', (t) async {
@@ -337,9 +370,9 @@ void main() {
     server.refuse = (status: 422, body: {'error': "the values do not fit the tool's form", 'problems': ['name: must be at least 5 characters']});
     await t.tap(find.bySemanticsLabel('Run it'));
     await settle(t);
-    expect(find.text('Check these'), findsOneWidget);
+    expect(find.textContaining('Check these'), findsOneWidget);
     await snap(t, 'made-422');
-    expect(find.text('Name: must be at least 5 characters.'), findsOneWidget);
+    expect(find.textContaining('Name: must be at least 5 characters.'), findsOneWidget);
     server.refuse = (status: 403, body: {'error': 'only managers may use Leave left'});
     await t.tap(find.bySemanticsLabel('Run it'));
     await t.pump();
@@ -366,6 +399,34 @@ void main() {
     expect(server.sent.single.body, {'always_ask': true});
     expect(find.bySemanticsLabel('Next'), findsOneWidget, reason: 'it asks Yes now');
     await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('a choice ticked, another in its place, and unticked where it can do without; Change goes back to the form', (t) async {
+    await taskiem(t);
+    await open(t, 'Log an expense');
+    await type(t, 'Amount', '4500');
+    await type(t, 'What for', 'Diesel');
+    bool ticked(String w) => t.widget<Semantics>(find.byWidgetPredicate((x) => x is Semantics && x.properties.label == w && x.properties.selected != null)).properties.selected!;
+    await t.tap(find.bySemanticsLabel('Cash'));
+    await t.pumpAndSettle();
+    expect(ticked('Cash'), isTrue);
+    await t.tap(find.bySemanticsLabel('Transfer'));
+    await t.pumpAndSettle();
+    expect((ticked('Cash'), ticked('Transfer')), (false, true));
+    await t.tap(find.bySemanticsLabel('Transfer'));
+    await t.pumpAndSettle();
+    expect(ticked('Transfer'), isFalse, reason: 'optional: ticked again, unticked');
+    await t.tap(find.bySemanticsLabel('Next'));
+    await settle(t);
+    expect(find.text('Check it before it runs'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel('Change'));
+    await settle(t);
+    expect(find.text('Check it before it runs'), findsNothing);
+    expect(find.text('Diesel'), findsOneWidget, reason: 'the form as it was left');
+    // Pulled down by its head, it goes.
+    await t.fling(find.text('/expense'), const Offset(0, 300), 1500);
+    await t.pumpAndSettle();
+    expect(find.text('/expense'), findsNothing);
   });
 
   testWidgets('pictures: the sheet, and a card and a list answered', (t) async {

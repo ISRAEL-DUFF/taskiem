@@ -1,0 +1,82 @@
+{
+  "number": 1,
+  "slug": "set-up-your-schools-people",
+  "title": "Set up your school's people",
+  "headline": "Set up your *school's people*",
+  "sub": "Schools on, a bursar and a gateman invited with the right roles.",
+  "mood": "sparse",
+  "films": [
+    "school-open"
+  ],
+  "recap": {
+    "en": "Bright Hill Academy has a proprietor, a bursar and a gate.",
+    "pcm": "Bright Hill Academy get proprietor, bursar and gate."
+  },
+  "bridge": {
+    "en": "The school's people are in. Where are the classes and terms?",
+    "pcm": "School people don enter. Where the classes and terms dey?"
+  },
+  "next": {
+    "number": 2,
+    "title": "Classes, sessions and terms",
+    "headline": "Classes, sessions and *terms*"
+  },
+  "flow": [
+    {
+      "id": "E1-C1",
+      "who": "Mrs Tolulope Fashola",
+      "purpose": "she owns the school and Schools is on",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Sits at her desk, slides her glasses down, reads her phone, then gives a slow nod and a small smile",
+      "setting": "the proprietor's office at Bright Hill Academy: a bookshelf, a framed school crest, a term planner on a dark desk, soft morning light",
+      "camera": "medium shot, slow push-in, soft morning light"
+    },
+    {
+      "id": "E1-C2",
+      "who": "Mallam Audu",
+      "purpose": "the gate before resumption",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Unlocks the green iron gate and swings it open to an empty yard, then looks up at the classrooms with a gentle smile",
+      "setting": "the green iron gate of Bright Hill Academy in Ikorodu: a cream two-storey classroom block with a pine-green stripe, a red-earth yard, a flame tree, a gatehouse with a folding stool",
+      "camera": "wide to medium shot, eye-level, early light"
+    }
+  ],
+  "narration": {
+    "school-open": {
+      "en": [
+        "Schools is on at Bright Hill Academy.",
+        "On the School tab, she opens School settings.",
+        "The Schools switch is on.",
+        "Twenty thousand naira cash needs a second person.",
+        "On Today, under Your team, she opens Staff.",
+        "On the Team page, Add staff.",
+        "Mr Ibe is the bursar: his name and number.",
+        "His role is Bursar.",
+        "The invitation goes to him on WhatsApp.",
+        "Next, Mallam Audu, the gateman, with the Gate role.",
+        "He chooses the Gate role.",
+        "Another invitation goes out on WhatsApp.",
+        "Both wait under Waiting to join.",
+        "His phone opens on the gate screen only."
+      ],
+      "pcm": [
+        "Schools dey on for Bright Hill.",
+        "For School tab, she open School settings.",
+        "The Schools switch dey on.",
+        "Twenty thousand naira cash need second person.",
+        "For Today, under Your team, she open Staff.",
+        "For Team page, Add staff.",
+        "Mr Ibe na the bursar: im name and number.",
+        "Im role na Bursar.",
+        "Invitation go reach am for WhatsApp.",
+        "Next, Mallam Audu, the gateman, with Gate role.",
+        "E choose Gate role.",
+        "Another invitation go out for WhatsApp.",
+        "Dem both dey Waiting to join.",
+        "Im phone go open for gate screen only."
+      ]
+    }
+  }
+}

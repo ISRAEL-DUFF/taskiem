@@ -3,7 +3,9 @@
 
 import 'dart:async';
 
-import 'package:flutter/material.dart' show MaterialApp;
+import 'package:flutter/cupertino.dart' show CupertinoTheme, InheritedCupertinoTheme;
+import 'package:flutter/material.dart' show MaterialApp, TextSelectionTheme, TextSelectionThemeData;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -27,7 +29,9 @@ import 'api/api.g.dart';
 import 'chat/bills_page.dart' show openBill;
 import 'voice/voice_list.dart';
 import 'voice/voice_mic.dart' show VoiceMicButton;
+import 'voice/voice_pay.dart' show openVoicePay, voicePayNow;
 import 'voice/voice_news.dart';
+import 'voice/voice_player.dart' show voiceSweepTemp;
 import 'voice/voice_queue.dart';
 import 'voice/voice_sign_out.dart' show signOutAsking;
 import 'voice/voice_type.dart' show VoiceTyping;
@@ -42,6 +46,7 @@ import 'chat/purchases_page.dart' show openPurchase;
 import 'chat/storefront_orders_page.dart' show StorefrontOrdersPage, openStorefrontOrder;
 import 'chat/trade_orders_page.dart' show openTradeOrder;
 import 'chat/order_sheet.dart' show showOrderSheet;
+import 'chat/orders_settings.dart' show OrdersSettingsPage;
 import 'chat/orders_tab.dart' show OrdersTab;
 import 'chat/search_everywhere.dart' show openSearchEverywhere;
 import 'chat/today_tab.dart' show TodayTab;
@@ -61,6 +66,7 @@ import 'chat/group_chat.dart' show GroupChatData, GroupChatScreen;
 import 'chat/group_new.dart' show GroupJoinScreen;
 import 'chat/people_chat.dart' show PeopleChatData, PeopleChatScreen;
 import 'chat/people_find.dart' show PersonLinkScreen;
+import 'app/sales_desk.dart';
 import 'school/school_clearance.dart' show GateScreen;
 import 'school/school_tab.dart' show SchoolTab;
 import 'chat/deliveries_tab.dart' show DeliveriesTab;
@@ -69,6 +75,7 @@ import 'school/results_sheets.dart' show SharedSheetPage;
 import 'school/results_words.dart' show ResultsCan, isSheetName, maxSheetBytes;
 import 'app/shared_files.dart' show SharedFile, shareInboxOn, sharedFiles;
 import 'screens/home_tabs.dart';
+import 'screens/second_proof.dart' show openSecondProofLink;
 import 'screens/signed_in.dart';
 import 'screens/you_pin.dart' show PinStepScreen;
 import 'screens/forgot_password.dart';
@@ -78,9 +85,11 @@ import 'screens/sign_up.dart';
 import 'screens/welcome.dart';
 import 'screens/you.dart';
 import 'screens/you_links.dart' show openYouPage;
+import 'theme/look.dart';
 import 'theme/theme.dart';
 import 'kit/mobile.dart' show TkRoute, tkPush;
-import 'kit/modal.dart' show showTkConfirm, showTkToast;
+import 'kit/modal.dart' show showTkToast;
+import 'chat/groups.dart' show askSure;
 
 /// A results sheet shared while on a personal account, kept for the school's.
 SharedFile? _sharedWaiting;
@@ -103,7 +112,11 @@ void main() {
   auth.onForget = () async {
     await prefs.forgetPerson();
     await notify.forgotten();
+    // Recordings left in the temporary folder go with the session (VF6).
+    await voiceSweepTemp();
   };
+  // And any left by a recording or a playback the app was closed during.
+  unawaited(voiceSweepTemp());
   // The session and the settings read side by side; the app opens once
   // both are (_Root), so a kept session with the lock on is asked for it.
   auth.start();
@@ -391,7 +404,7 @@ class _Themed extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = prefs;
-    if (p == null) return TkTheme(mode: fallback, child: child);
+    if (p == null) return TkTheme(mode: fallback, child: _TypingInks(child: child));
     return ListenableBuilder(
       listenable: p,
       builder: (context, _) {
@@ -400,8 +413,31 @@ class _Themed extends StatelessWidget {
           ThemeChoice.dark => true,
           ThemeChoice.system => MediaQuery.platformBrightnessOf(context) == Brightness.dark,
         };
-        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: child);
+        return TkTheme(mode: dark ? TkMode.dark : TkMode.light, child: _TypingInks(child: child));
       },
+    );
+  }
+}
+
+/// The handle under what is typed and the words chosen, in the app's green:
+/// Android's own is purple, an iPhone's blue.
+class _TypingInks extends StatelessWidget {
+  const _TypingInks({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final green = TkLook.of(context).accent;
+    final typing = TextSelectionTheme(
+      data: TextSelectionThemeData(selectionHandleColor: green, selectionColor: green.withValues(alpha: 0.3)),
+      child: child,
+    );
+    if (defaultTargetPlatform != TargetPlatform.iOS) return typing;
+    // An iPhone's handle takes its colour from here. There alone: every list
+    // measures itself again when this changes, with the light or dark.
+    return InheritedCupertinoTheme(
+      theme: CupertinoTheme(data: CupertinoTheme.of(context).copyWith(primaryColor: green, selectionHandleColor: green), child: typing),
+      child: typing,
     );
   }
 }
@@ -581,7 +617,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       nav.push(TkRoute<void>(pageBuilder: (_, _, _) => ResetPasswordScreen(auth: widget.auth, token: reset, onDone: nav.pop)));
     }
     final page = widget.links?.take();
-    if (page != null) _openPath(page);
+    if (page == null) return;
+    // The email's link that confirms this phone opens no page: what is open
+    // stays.
+    if (page.startsWith('/second-proof')) {
+      unawaited(openSecondProofLink(context, widget.auth, page));
+      return;
+    }
+    _openPath(page);
   }
 
   /// A file shared to Taskiem: a results sheet opens its page, for whoever
@@ -685,12 +728,13 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   Future<void> _askOnce(PhoneNotifications notify) async {
     _asking = true;
-    final yes = await showTkConfirm(
+    final yes = await askSure(
       context,
       title: 'Get a notification when a business or customer writes?',
       body: 'Taskiem tells you on this phone, even when the app is closed. You can change this in Settings.',
       ok: 'Yes',
       cancel: 'Not now',
+      icon: 'b-bell',
     );
     if (yes) {
       await notify.turnOn();
@@ -769,11 +813,14 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       case RouteScreen.bill:
         openBill(context, auth, id);
       case RouteScreen.purchase:
-        openPurchase(context, auth, id);
+        final p = purchaseRouteOf(id);
+        openPurchase(context, auth, p.id, pay: p.pay);
       case RouteScreen.tradeOrder:
         openTradeOrder(context, auth, id);
       case RouteScreen.storefrontOrder:
         openStorefrontOrder(context, auth, id);
+      case RouteScreen.ordersSettings:
+        nav.push(TkRoute<void>(pageBuilder: (_, _, _) => OrdersSettingsPage(auth: auth)));
       case RouteScreen.payments:
         nav.push(TkRoute<void>(pageBuilder: (_, _, _) => SentPaymentsPage(auth: auth, open: id.isEmpty ? null : id)));
       case RouteScreen.paymentBatch:
@@ -855,6 +902,8 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     // Someone with the gate role only: the gate is the app.
     if (widget.auth.me?.gateOnly == true) return GateScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
+    // Someone with the Sales person role only: the order desk is the app.
+    if (widget.auth.me?.salesOnly == true) return SalesDeskScreen(auth: widget.auth, onSignOut: () => unawaited(signOutAsking(context, widget.auth)));
     // The microphone only while voice is on and a speech service is set
     // up (A4); the settings page saving shows or hides it at once.
     return ValueListenableBuilder<bool>(
@@ -873,7 +922,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       // The microphone in the middle of the bar (D19), and what each
       // command came to, quietly over the page.
       middle: widget.auth.me?.gateOnly == true || !mic ? null : VoiceMicButton(queue: _voice, where: _voiceWhere, prefs: widget.prefs),
-      above: VoiceNewsLines(queue: _voice, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
+      above: VoiceNewsLines(queue: _voice, taken: _voicePays, onAction: _voiceNews, onOpen: (waiting) => _voiceList(waiting ? VoiceTab.phone : VoiceTab.all)),
       tabs: [
         (label: 'Chats', icon: 'b-chat', build: _chatsTab),
         // Today (the web's Home); Updates as WhatsApp's (status and
@@ -915,6 +964,15 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
     _ => _rider ? 'deliveries' : 'orders',
   };
 
+  /// A payment just said opens its sheet by itself (§38), else its quiet
+  /// line.
+  bool _voicePays(VoiceNews n) {
+    final context = _tabs.currentContext;
+    if (context == null || !voicePayNow(context, _voice, n.command, _voiceWhere())) return false;
+    unawaited(openVoicePay(context, widget.auth, n.command, onOpenPath: (p) => unawaited(_openPath(p))).whenComplete(_voice.refresh));
+    return true;
+  }
+
   /// A quiet line's action (§5 step 4): Undo undoes, asked first; Pay
   /// opens the payment; Check, Answer and See open that command.
   void _voiceNews(VoiceNews n) {
@@ -925,11 +983,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
 
   /// The voice list; a payment ready opens straight to Pay.
   void _voiceList(VoiceTab tab, [VoiceNews? news]) {
-    final made = news?.command.j['made_id'];
-    if (news?.action == 'Pay' && made is String) {
-      unawaited(_openPath('/payments/$made'));
-      return;
-    }
+    if (news?.action == 'Pay') return _voiceNews(news!);
     final context = _tabs.currentContext;
     if (context == null) return;
     tkPush<void>(context, VoiceListPage(queue: _voice, tab: tab, onOpenPath: (p) => unawaited(_openPath(p))));

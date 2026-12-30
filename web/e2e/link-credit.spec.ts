@@ -9,7 +9,7 @@ import { axe, describe } from "./a11y";
 test.use({ bypassCSP: true, viewport: { width: 390, height: 844 } });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 
 async function signUp(page: Page, tenant: string) {
   const r = await page.request.post("/v1/signup", {
@@ -42,7 +42,7 @@ test("a statement on each side, with the terms", async ({ browser }) => {
   const buyerID = (await (await buyer.request.get("/v1/me", { headers: H })).json()).tenant_id as string;
 
   // 14 days and ₦500,000; an invoice of ₦120,000, due in 14 days.
-  const tr = await seller.request.put(`/v1/links/${link}/trade`, { headers: H, data: { terms_days: 14, credit_limit_kobo: 50_000_000 } });
+  const tr = await seller.request.put(`/v1/links/${link}/trade`, { headers: H, data: { pay_later: true, terms_days: 14, credit_limit_kobo: 50_000_000 } });
   expect(tr.status(), await tr.text()).toBe(200);
   const inv = await seller.request.post("/v1/invoices", {
     headers: { ...H, "Idempotency-Key": `inv-${stamp}` },

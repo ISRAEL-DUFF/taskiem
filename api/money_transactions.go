@@ -27,7 +27,7 @@ import (
 func movementFilter(r *http.Request) (moneyreport.Filter, error) {
 	q := r.URL.Query()
 	f := moneyreport.Filter{Direction: q.Get("direction"), Channel: strings.TrimSpace(q.Get("channel")), Matched: q.Get("matched"), Search: q.Get("q"), Status: q.Get("status"),
-		Reason: q.Get("reason"), Sales: q.Get("sales")}
+		Reason: q.Get("reason"), Sales: q.Get("sales"), Payees: payeesFor(principalFrom(r.Context()))}
 	if v := q.Get("from"); v != "" {
 		t, err := moneyreport.ParseDay(v)
 		if err != nil {
@@ -47,6 +47,13 @@ func movementFilter(r *http.Request) (moneyreport.Filter, error) {
 		return f, fmt.Errorf("%w: to is on or after from", errBadRequest)
 	}
 	return f, nil
+}
+
+// payeesFor is what p may see of who the business's payouts paid: what
+// each was for as the log has it; the names, who may pay people; an
+// owner's own payments, owners (as GET /v1/payments).
+func payeesFor(p *Principal) moneyreport.Payees {
+	return moneyreport.Payees{On: true, Names: p.Can(PermMoneyPay), Personal: isOwnerOf(p)}
 }
 
 // badFilter words a filter the list refused as a 400.
@@ -125,7 +132,7 @@ func (s *Server) getMoneyEntry(w http.ResponseWriter, r *http.Request) {
 	var explained []matching.Explanation
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var found bool
-		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id); err != nil {
+		if d, found, err = moneyreport.MovementOf(r.Context(), tx, tenant, id, payeesFor(principalFrom(r.Context()))); err != nil {
 			return err
 		}
 		if !found {

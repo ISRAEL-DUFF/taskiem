@@ -111,12 +111,16 @@ void main() {
       final w = world('customer-chidi', offline: true);
       w.gate.complete();
       final d = CustomerData(w.chats, _chidi, follow: false);
-      final heard = <String>[];
-      d.givenBack.listen(heard.add);
+      d.chat = CustomerChat.fromJson(Fixture('customer-chidi').json('/v1/customer-chats/$_chidi'));
       final sending = d.send('Are you open today?');
       d.dispose();
       await sending;
-      expect(heard, isEmpty);
+      // Opened again: still there, not sent.
+      final again = CustomerData(w.chats, _chidi, follow: false);
+      await again.open();
+      final left = again.messages!.where((x) => x.failed).toList();
+      expect(left.map((x) => x.m.body), ['Are you open today?']);
+      again.dispose();
     });
     testWidgets('to Taskiem', (t) async {
       final w = world('chat-taskiem', offline: true);

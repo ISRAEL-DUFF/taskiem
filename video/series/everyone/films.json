@@ -1,0 +1,36 @@
+{
+ "_note": "Phone clock for each film when composing (default 13:00, light); end trims a film (seconds). No film needs a trim after the re-render.",
+ "you-sign-up": {
+  "time": "13:00"
+ },
+ "you-find": {
+  "time": "13:00"
+ },
+ "you-chat-business": {
+  "time": "13:00"
+ },
+ "you-order-pay": {
+  "time": "13:00"
+ },
+ "you-order-pay-wallet": {
+  "time": "13:00"
+ },
+ "you-follow-orders": {
+  "time": "13:08"
+ },
+ "you-book": {
+  "time": "13:00"
+ },
+ "you-share": {
+  "time": "13:00"
+ },
+ "you-groups": {
+  "time": "13:00"
+ },
+ "you-order-together": {
+  "time": "13:55"
+ },
+ "you-keep-safe": {
+  "time": "13:00"
+ }
+}

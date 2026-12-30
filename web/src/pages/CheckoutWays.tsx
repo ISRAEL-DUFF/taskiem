@@ -10,6 +10,7 @@ import {
   type SellerCheckout,
   type Way,
 } from "../lib/sellercheckout";
+import { onlyPickup } from "../lib/orderPlaces";
 import { formatPrice } from "../lib/storefront";
 
 // Pickup or delivery at a checkout, in the approved drawing (docs/spec/
@@ -166,6 +167,36 @@ export function TickRows({
   );
 }
 
+/** "Pick up from" with one place: where it is, nothing to choose; with no
+ * address, that the business says it in the chat. */
+export function PickupAt({ place, business, testid }: { place: { id: string; name: string } & Parameters<typeof placeLine>[0]; business: string; testid?: string }) {
+  const r = placeRow(place);
+  return (
+    <div className="tk-way-group" data-testid={testid}>
+      <h3 className="tk-way-label">Pick up from</h3>
+      {r.line ? (
+        <div className="tk-way-row still">
+          <Icon name="store" />
+          <span className="tk-way-words">
+            <b>{r.name}</b>
+            <small>
+              {r.line}
+              {r.hours && (
+                <>
+                  {" · "}
+                  <span className={r.open ? "tk-open" : "tk-shut"}>{r.hours}</span>
+                </>
+              )}
+            </small>
+          </span>
+        </div>
+      ) : (
+        <p className="tk-pickup-tell">{business} will tell you here in the chat where to collect it.</p>
+      )}
+    </div>
+  );
+}
+
 /** The address it goes to, as a soft card with Change. */
 export function AddressCard({
   labelledBy,
@@ -267,6 +298,7 @@ export function CheckoutWays({
     onChange({ ...choice, ...part });
   const saved = c.deliver_to.address.trim() !== "";
   const first = ways[0];
+  const only = onlyPickup(c.pickup_places);
   return (
     <div className="tk-ways" data-testid="checkout-ways">
       {ways.length > 1 ? (
@@ -277,7 +309,8 @@ export function CheckoutWays({
           name="checkout-way"
         />
       ) : (
-        first && (
+        first &&
+        !(first === "pickup" && only) && (
           <OneWay way={first} testid="checkout-one-way">
             {first === "pickup"
               ? `You pick it up from ${seller}.`
@@ -286,7 +319,8 @@ export function CheckoutWays({
         )
       )}
 
-      {choice.way === "pickup" && c.pickup_places.length > 0 && (
+      {choice.way === "pickup" && only && <PickupAt place={only} business={seller} testid="checkout-pickup-at" />}
+      {choice.way === "pickup" && c.pickup_places.length > 1 && (
         <TickRows
           legend="Pick up from"
           rows={c.pickup_places.map(placeRow)}

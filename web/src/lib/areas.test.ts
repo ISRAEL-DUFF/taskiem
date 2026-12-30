@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { areaOffFor, areaOn, areaOfPage, neededBy, offWords, type AreaRow } from "./areas";
+import { alsoOnWords, andList, areaOffFor, areaOn, areaOfPage, neededBy, needsWords, offWords, type AreaRow } from "./areas";
 
 describe("areaOn", () => {
   it("shows an area unless the server says it is off", () => {
@@ -54,6 +54,19 @@ describe("areaOffFor", () => {
 });
 
 describe("words", () => {
+  it("says who needs an area, one or more", () => {
+    expect(andList([])).toBe("");
+    expect(andList(["Stock"])).toBe("Stock");
+    expect(andList(["Online shop", "E-commerce"])).toBe("Online shop and E-commerce");
+    expect(andList(["Orders", "Stock", "E-commerce"])).toBe("Orders, Stock and E-commerce");
+    expect(needsWords([])).toBe("");
+    expect(needsWords(["E-commerce"])).toBe("E-commerce needs it.");
+    expect(needsWords(["Online shop", "E-commerce"])).toBe("Online shop and E-commerce need it.");
+    expect(alsoOnWords([], ["E-commerce"])).toBe("");
+    expect(alsoOnWords(["Online shop"], ["E-commerce"])).toBe("Online shop turned on too, because E-commerce needs it.");
+    expect(alsoOnWords(["Online shop", "Orders"], ["E-commerce"])).toBe("Online shop and Orders turned on too, because E-commerce needs them.");
+    expect(alsoOnWords(["Orders"], ["Stock", "E-commerce"])).toBe("Orders turned on too, because Stock and E-commerce need it.");
+  });
   it("says nothing is deleted", () => {
     expect(offWords("stock")).toMatch(/Nothing is deleted/);
   });

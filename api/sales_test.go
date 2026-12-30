@@ -410,7 +410,8 @@ func TestSalesBetweenLinkedBusinesses(t *testing.T) {
 	buyerLink := buyer.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
 	sellerLink := seller.must(200, "GET", "/v1/links", nil)["links"].([]any)[0].(map[string]any)["id"].(string)
 	buyer.must(200, "PUT", "/v1/stock/suppliers/"+sup+"/link", map[string]any{"link_id": buyerLink})
-	seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"invoice_at": "accepted", "auto_accept": true, "credit_limit_kobo": 100000000})
+	seller.must(200, "PUT", "/v1/links/"+sellerLink+"/trade", map[string]any{"invoice_at": "accepted", "credit_limit_kobo": 100000000})
+	byItself(t, seller, true)
 
 	// An order of 2 bags, accepted and invoiced at acceptance; mirrored.
 	po := buyer.must(201, "POST", "/v1/stock/purchases", map[string]any{"supplier_id": sup, "lines": []any{map[string]any{"item_id": rice, "quantity": 2}}},

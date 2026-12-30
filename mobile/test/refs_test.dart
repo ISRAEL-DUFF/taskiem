@@ -43,8 +43,10 @@ void main() {
 
     test('says who, when, how much and where it stands on each row', () {
       final s = _tag(_ref());
-      expect((s.kind, s.id, s.name, s.badge, s.words), ('invoice', 'i1', 'INV-0001', 'Invoice', "Ada's Kitchen"));
-      expect(s.sub, "Ada's Kitchen · 3 Nov · ${naira(4500000)} · overdue");
+      expect((s.kind, s.id, s.name, s.words), ('invoice', 'i1', 'INV-0001', "Ada's Kitchen"));
+      expect(s.badge, isNull, reason: 'the kind starts the line, not a pill');
+      expect(s.sub, "Invoice · Ada's Kitchen · 3 Nov");
+      expect((s.amount, s.state), (naira(4500000), 'Overdue'), reason: 'the figure and its state at the row end');
       expect(_tag(_ref(kind: 'customer', name: 'Bisi Okafor', party: '•••0555', total: null, status: null)).sub, '•••0555 · last wrote 3 Nov');
       expect(shortDate(DateTime.utc(2025, 12, 31, 10), _now), '31 Dec 2025');
     });
@@ -60,7 +62,7 @@ void main() {
       expect(src['invoice']!.map((s) => s.id), ['i1', 'b1']);
       expect(src['bill']!.map((s) => s.id), ['b1']);
       expect(src['order']!.map((s) => s.id), ['o1', 'p1']);
-      expect(src['purchase']!.map((s) => s.badge), ['Your order']);
+      expect(src['purchase']!.map((s) => s.sub!.split(' · ').first), ['Your order']);
       expect(src['customer']!.map((s) => s.id), ['c1']);
     });
 

@@ -75,7 +75,7 @@ func TestMentionsOrderFromTwo(t *testing.T) {
 		t.Fatalf("the next: %q", r)
 	}
 	r = w.say(t, buyerOn, "add to stock, blocks, stock bought")
-	if !strings.Contains(r, "*Blocks*: Add to stock (Blocks) · Stock bought.") || !strings.Contains(r, "2 orders, one per business") || !strings.Contains(r, "*Dangote Stores*") || !strings.Contains(r, "₦3,800,000") ||
+	if !strings.Contains(r, "*Blocks*: Add to stock (Blocks) · Stock bought.") || !strings.Contains(r, "2 orders, one for each business") || !strings.Contains(r, "*Dangote Stores*") || !strings.Contains(r, "₦3,800,000") ||
 		!strings.Contains(r, "*Cherry Blocks*") || !strings.Contains(r, "₦9,000") {
 		t.Fatalf("read back: %q", r)
 	}
@@ -134,9 +134,12 @@ func TestMentionsOrderFromTwo(t *testing.T) {
 	w.say(t, buyerOn, "no")
 	buyer.must(201, "POST", "/v1/saved/group", map[string]any{"name": "adeyemi", "saved": map[string]any{"kind": "place", "title": "Adeyemi's shop",
 		"details": map[string]any{"line": "3 Market Road", "area": "Oshodi"}}})
-	// Two addresses: his shop is the main place; "his home" is not a label,
-	// his details' address is said by his part's label.
-	if r := w.say(t, buyerOn, "Buy 2 bags of cement from @Dangote Stores, deliver to @adeyemi"); !strings.Contains(r, "3 Market Road, Oshodi") {
+	// Two addresses, none said: asked which (never the main one taken in
+	// silence, the founder, 21 December 2026); answered, his shop.
+	if r := w.say(t, buyerOn, "Buy 2 bags of cement from @Dangote Stores, deliver to @adeyemi"); !strings.Contains(r, "Which address for @adeyemi?") {
+		t.Fatalf("asked which: %q", r)
+	}
+	if r := w.say(t, buyerOn, "2"); !strings.Contains(r, "3 Market Road, Oshodi") {
 		t.Fatalf("delivered to his shop: %q", r)
 	}
 	w.say(t, buyerOn, "no")

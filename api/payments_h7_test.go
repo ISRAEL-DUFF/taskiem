@@ -214,6 +214,28 @@ func TestPayOnePersonFinished(t *testing.T) {
 	if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND kind = 'payout' AND category = 'delivery' AND fee_kobo IS NULL AND reference = 'po_h7'`, biz); n != 1 {
 		t.Fatalf("the payout as a delivery: %d", n)
 	}
+	// Transactions says who was paid and what for, to who may pay people;
+	// to one who may only read money, what for alone.
+	viewer := addMember(t, w.world, owner, "vic", "viewer")
+	for c, want := range map[*client]string{owner: "Musa Bello", viewer: ""} {
+		row := map[string]any{}
+		for _, m := range c.must(200, "GET", "/v1/money/entries?movements=true&direction=out", nil)["entries"].([]any) {
+			if x := m.(map[string]any); x["kind"] == "payout" {
+				row = x
+			}
+		}
+		one := c.must(200, "GET", "/v1/money/entries/"+fmt.Sprint(row["id"]), nil)["entry"].(map[string]any)
+		for _, x := range []map[string]any{row, one} {
+			if to, _ := x["paid_to"].(string); to != want || x["paid_for"] != "Delivery" {
+				t.Fatalf("who was paid, wanted %q: %v", want, x)
+			}
+		}
+		found := c.must(200, "GET", "/v1/money/entries?movements=true&q=musa&status=settled", nil)["entries"].([]any)
+		status, _, body := c.rawGet(t, "/v1/money/exports/log?q=musa&status=settled")
+		if lines := strings.Count(strings.TrimSpace(body), "\n"); status != 200 || lines != len(found) || want != "" && len(found) != 2 || want == "" && len(found) != 1 {
+			t.Fatalf("a search for who was paid, wanted %q: %d found, %d lines in the CSV", want, len(found), lines)
+		}
+	}
 	if x := owner.must(200, "GET", "/v1/payments/"+id, nil)["payment"].(map[string]any); x["status"] != "paid" || x["fee_kobo"] != float64(2500) {
 		t.Fatalf("paid: %v", x)
 	}
@@ -281,6 +303,20 @@ func TestPayOnePersonFinished(t *testing.T) {
 	// An owner's own payment has no link to send.
 	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payments SET personal = true WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
+	}
+	// Its fee's line, written naming who was paid, names them to owners only.
+	for c, named := range map[*client]bool{owner: true, viewer: false} {
+		for _, q := range []string{"", "?movements=true"} {
+			fee := ""
+			for _, m := range c.must(200, "GET", "/v1/money/entries"+q, nil)["entries"].([]any) {
+				if x := m.(map[string]any); x["kind"] == "fee" {
+					fee, _ = x["description"].(string)
+				}
+			}
+			if strings.Contains(fee, "MUSA BELLO") != named || !named && fee != moneylog.PersonalFee {
+				t.Errorf("the fee of an owner's own payment%s, to an owner %v: %q", q, named, fee)
+			}
+		}
 	}
 	if rc := owner.must(200, "GET", "/v1/payments/"+id+"/receipt", nil); rc["url"] != "" {
 		t.Fatalf("an owner's own payment's link: %v", rc["url"])
@@ -382,6 +418,19 @@ func TestPayOnePersonFinished(t *testing.T) {
 		t.Fatalf("the fee counted once: %d", n)
 	}
 
+	// The fee of an owner's own payment is written without who was paid.
+	own := owner.must(201, "POST", "/v1/payments", map[string]any{"rider_id": riderID, "amount_kobo": 210_000, "purpose": "delivery"})["payment"].(map[string]any)["id"].(string)
+	if _, err := w.env.DB.Admin.Exec(ctx, `UPDATE payments SET personal = true WHERE id = $1`, own); err != nil {
+		t.Fatal(err)
+	}
+	sent3 := owner.must(202, "POST", "/v1/payments/"+own+"/confirm", map[string]any{"passkey": stepUp(t, owner, key, "money.pay", "payment:"+own)})["payment"].(map[string]any)
+	if _, err := w.srv.PaymentsOps().Finish(ctx, biz, uuid.MustParse(sent3["run_id"].(string)), uuid.MustParse(own), "paid", "MUSA BELLO", "po_own", "", ptr(int64(1075)), "bank"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(`SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND reference = 'po_own' AND kind = 'fee' AND description = $2`, biz, moneylog.PersonalFee); n != 1 {
+		t.Fatalf("the fee of an owner's own payment, naming no one: %d", n)
+	}
+
 	// Taskiem wallet to Taskiem wallet: Bola Stores' wallet's number is
 	// paid wallet to wallet, at once, with no fee; Add money is the
 	// wallet's own number.
@@ -448,7 +497,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 	fwd := whatsapptest.Text("Chidi Okeke\n" + chidi + "\nGTBank")
 	fwd["context"] = map[string]any{"forwarded": true}
 	out := waMsg(fwd, "wamid.fwd1")
-	if len(out) == 0 || !strings.Contains(out[len(out)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(out[len(out)-1].Text, "••"+chidi[6:]+") how much, and for what?") {
+	if len(out) == 0 || !strings.Contains(out[len(out)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(out[len(out)-1].Text, "••"+chidi[6:]+") how much?") {
 		t.Fatalf("a forwarded message: %+v", out)
 	}
 	out = w.whatsapp(t, ada, "45k for a delivery")
@@ -475,7 +524,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 	_ = w.whatsapp(t, ada, "cancel")
 	reply["context"] = map[string]any{"id": "wamid.nothing"}
 	if out := waMsg(reply, "wamid.reply2"); len(out) == 0 || len(plain) == 0 || out[len(out)-1].Text != plain[len(plain)-1].Text ||
-		strings.Contains(out[len(out)-1].Text, "how much, and for what") {
+		strings.Contains(out[len(out)-1].Text, "how much") {
 		t.Fatalf("a reply quoting nothing kept: %+v, as pay: %+v", out, plain)
 	}
 	// On Telegram, a reply of "pay" carries the words it quotes.
@@ -483,7 +532,7 @@ func TestPayOnePersonFinished(t *testing.T) {
 		return []byte(fmt.Sprintf(`{"update_id":%d,"message":{"message_id":%d,"from":{"id":%d,"first_name":"Ada"},"chat":{"id":%d,"type":"private"},
 			"text":"pay","reply_to_message":{"message_id":3,"chat":{"id":%d,"type":"private"},"text":"Chidi Okeke %s GTBank"}}}`, id, id, adaTG, adaTG, adaTG, chidi))
 	})
-	if len(tg) == 0 || !strings.Contains(tg[len(tg)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(tg[len(tg)-1].Text, "how much, and for what?") {
+	if len(tg) == 0 || !strings.Contains(tg[len(tg)-1].Text, "Pay CHIDI OKEKE (") || !strings.Contains(tg[len(tg)-1].Text, "how much?") {
 		t.Fatalf("a reply of pay on Telegram: %+v", tg)
 	}
 }

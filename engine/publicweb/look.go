@@ -73,10 +73,6 @@ func (l look) BaseCSS() string {
 	return ""
 }
 
-// BagPill is true for the looks that show the bag's count and total on
-// the pages around it (they load bagpill.js).
-func (l look) BagPill() bool { return brand.Base(l.theme()) != l.theme() }
-
 func (l look) theme() string { return brand.Theme(l.Theme) }
 
 // shopWords are what a shop look calls its bag and the steps around it,
@@ -105,7 +101,7 @@ func (l look) Words() shopWords {
 
 // Shop is true for the shop looks, which draw an item's kicker above its
 // name and the bag's own pages as their designs have them.
-func (l look) Shop() bool { return l.BagPill() }
+func (l look) Shop() bool { return brand.Base(l.theme()) != l.theme() }
 
 // lookOf makes a look from a brand, for a business by name.
 func lookOf(b brand.Brand, business string) look {

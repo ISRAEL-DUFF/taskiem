@@ -163,6 +163,12 @@ describe("school answers by voice", () => {
     // A level said ("JSS 2") opens every arm of it, never a class id.
     expect(voiceSeePath("school_debtors", "level=JSS 2")).toBe("/schools/debtors?level=JSS%202");
     expect(voiceSeePath("school_student", "id=s9")).toBe("/schools/students/s9");
+    expect(voiceSeePath("school_students", "class=c1")).toBe("/schools?class=c1");
+    expect(voiceSeePath("school_students")).toBe("/schools");
+    expect(voiceSeePath("school_clearance", "class=c1")).toBe("/schools/clearance?class=c1");
+    expect(voiceSeePath("school_clearance")).toBe("/schools/clearance");
+    expect(voiceSeeWords("school_students")).toBe("See the students");
+    expect(voiceSeeWords("school_clearance")).toBe("See Clearance");
     expect(voiceSeePath("school_payments")).toBe("/schools/payments");
     expect(voiceSeePath("school_results", "tab=to_check")).toBe("/schools/results?tab=to_check");
     expect(voiceSeePath("school_results", "class=c1&term=t1")).toBe("/schools/results/t1/c1");

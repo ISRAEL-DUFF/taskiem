@@ -69,7 +69,7 @@ behaviour, unless asked.
    ```
 3. Check each picture against the drawing and the screens around it:
    - calm ("The look" in `docs/spec/mobile-app-look.md`, side by side
-     with `test/looks/today-light.png` and `you-settings-light.png`): the
+     with `test/looks/today-light.webp` and `you-settings-light.webp`): the
      head one row (back arrow, title 20, grey icons), no paragraph under it;
      rows flat on the page with grey line icons and a hairline under the
      words; small grey labels, no capitals; one green accent, red only for
@@ -114,6 +114,10 @@ fails, open `build/looks/NAME-kept.png`, `NAME-new.png` and
   ```sh
   flutter test --update-goldens test/<the test that takes it>_test.dart
   ```
+
+  They are lossless WebP, a third of the size of PNG. Never add a PNG to
+  `test/looks/`, and commit only the pictures you meant to change: every
+  version stays in the repository's history.
 
 For a new screen, add `await looks(t, 'name');` (from `test/looks.dart`)
 in one of its tests, where the screen shows real data, then write its

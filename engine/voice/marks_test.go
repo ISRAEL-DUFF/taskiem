@@ -33,6 +33,11 @@ func TestMarks(t *testing.T) {
 		{"He tries. Comma, but he is late.", "He tries, but he is late."},
 		// Marks one after another.
 		{"good full stop new line Next", "good.\nNext"},
+		// VF5 vf-marks-stop: a sentence's own full stop before a new line
+		// is kept; one the service put around the mark word is not doubled.
+		{"Thanks, Ada. New line. See you", "Thanks, Ada.\nSee you"},
+		{"Is it ready? New paragraph. Yes", "Is it ready?\n\nYes"},
+		{"good. full stop new line Next", "good.\nNext"},
 		{"remarks colon new line Very good", "remarks:\nVery good"},
 		{"good full stop new paragraph Next", "good.\n\nNext"},
 		// No space left at a line's end, none after a new line.

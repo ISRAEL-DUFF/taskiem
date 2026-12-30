@@ -1,0 +1,88 @@
+{
+  "number": 2,
+  "slug": "classes-sessions-and-terms",
+  "title": "Classes, sessions and terms",
+  "headline": "Classes, sessions and *terms*",
+  "sub": "Classes with arms, the 2026/2027 year, First term started.",
+  "mood": "sparse",
+  "films": [
+    "school-classes-terms"
+  ],
+  "recap": {
+    "en": "Bright Hill's people are set. Now its classes and its terms.",
+    "pcm": "Bright Hill people don set. Now im classes and terms."
+  },
+  "bridge": {
+    "en": "The structure is in place. Four hundred students need to go in, with their parents.",
+    "pcm": "The structure don set. Four hundred students need enter, with their parents."
+  },
+  "next": {
+    "number": 3,
+    "title": "Students and families",
+    "headline": "Students and *families*"
+  },
+  "flow": [
+    {
+      "id": "E2-C1",
+      "who": "Mrs Tolulope Fashola",
+      "purpose": "she plans the year",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Taps a term planner twice with her fountain pen, then writes a date and looks up, satisfied",
+      "setting": "the proprietor's office at Bright Hill Academy: a bookshelf, a framed school crest, a term planner on a dark desk, soft morning light",
+      "camera": "close-up on her hands then her face, locked-off"
+    },
+    {
+      "id": "E2-C2",
+      "who": "Mr Chukwudi Ibe",
+      "purpose": "the roll of students waits",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Opens a thick green fee ledger, turns a few pages, then looks up at a tall stack of paper class lists with a slow breath",
+      "setting": "the bursar's office at Bright Hill Academy in Ikorodu: a wooden desk under a ceiling fan, grey filing cabinets, green fee ledgers stacked, a window onto the yard",
+      "camera": "medium shot, eye-level"
+    }
+  ],
+  "narration": {
+    "school-classes-terms": {
+      "en": [
+        "She sets up classes and terms.",
+        "On School, she opens Classes, terms and fees.",
+        "Classes are listed. The plus adds one.",
+        "The plus offers A class.",
+        "She types JSS 3, and arm A.",
+        "She taps Add, and JSS 3A joins the classes.",
+        "Next, the school year: plus, then A session.",
+        "The year is filled in. She taps Add.",
+        "Plus again, then A term.",
+        "She names it First term, then its dates.",
+        "She picks the start: seventh of September.",
+        "The end: eighteenth of December.",
+        "Fees are due on the twenty-first of September.",
+        "She taps Add. First term is planned, not started.",
+        "She taps Start on First term.",
+        "One current term; starting enrols every student.",
+        "First term has started: 418 students enrolled."
+      ],
+      "pcm": [
+        "She set up classes and terms.",
+        "For School, she open Classes, terms and fees.",
+        "Classes dey. Plus go add one.",
+        "The plus show A class.",
+        "She type JSS 3, and arm A.",
+        "She tap Add, and JSS 3A join the classes.",
+        "Next, the school year: plus, then A session.",
+        "Dem don fill the year. She tap Add.",
+        "Plus again, then A term.",
+        "She name am First term, then im dates.",
+        "She pick the start: seventh of September.",
+        "The end: eighteenth of December.",
+        "Fees due on twenty-first of September.",
+        "She tap Add. First term dey planned, e never start.",
+        "She tap Start for First term.",
+        "One current term; start go enrol every student.",
+        "First term don start: 418 students don enrol."
+      ]
+    }
+  }
+}

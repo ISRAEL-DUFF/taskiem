@@ -136,6 +136,8 @@ type ItemSet struct {
 	// Supplier is set by SupplierID; ClearSupplier removes it.
 	SupplierID    *uuid.UUID
 	ClearSupplier bool
+	// ClearCost, ClearLow and ClearTarget leave it with none.
+	ClearCost, ClearLow, ClearTarget bool
 	// GroupOf is the product a size's or colour's stock item belongs to.
 	GroupOf *string
 }
@@ -174,6 +176,15 @@ func SetItemTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID, set ItemSet
 	}
 	if set.ClearSupplier {
 		x.SupplierID = nil
+	}
+	if set.ClearCost {
+		x.CostKobo = nil
+	}
+	if set.ClearLow {
+		x.Low = nil
+	}
+	if set.ClearTarget {
+		x.Target = nil
 	}
 	if _, err := tx.Exec(ctx, `UPDATE stock_items SET name = $3, unit = $4, category = $5, cost_kobo = $6, low_level = $7, target_level = $8, supplier_id = $9,
 		group_of = NULLIF($10, '')
@@ -299,6 +310,9 @@ type Item struct {
 	// Description is the item's words on the storefront, when mapped:
 	// search reads it.
 	Description string `json:"description,omitempty"`
+	// Options are its groups of choices (a size, extras that take several
+	// or none), each choice's price in kobo, as the shop prices them.
+	Options []storefront.ItemOption `json:"options,omitempty"`
 	// Sizes and colours (engine/variants): a variant's product row and its
 	// values; a product's choices. A product with variants keeps no stock
 	// of its own: its count is theirs together.
@@ -457,6 +471,10 @@ func Items(rows []map[string]any, m storefront.Columns, stock []StockItem, links
 		if m.Description != "" {
 			it.Description = str(r[m.Description])
 		}
+		// Its groups of choices, as the shop reads them (shopping plan P7).
+		if m.Options != "" {
+			it.Options = storefront.ParseOptions(r[m.Options])
+		}
 		if m.VariantOf != "" {
 			it.VariantOf = str(r[m.VariantOf])
 		}
@@ -483,6 +501,19 @@ func Items(rows []map[string]any, m storefront.Columns, stock []StockItem, links
 	for _, x := range stock {
 		if !counting[x.ID] && x.RetiredAt == nil {
 			out = append(out, FromStockItem(x))
+		}
+	}
+	// A size or colour's choices are its product's, as the shop asks them
+	// of every size (storefront.SizeItems).
+	opts := map[string][]storefront.ItemOption{}
+	for _, it := range out {
+		if it.VariantOf == "" && len(it.Options) > 0 {
+			opts[it.ID] = it.Options
+		}
+	}
+	for i := range out {
+		if out[i].VariantOf != "" {
+			out[i].Options = opts[out[i].VariantOf]
 		}
 	}
 	sort.SliceStable(out, func(a, b int) bool { return strings.ToLower(out[a].Name) < strings.ToLower(out[b].Name) })

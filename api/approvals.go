@@ -189,6 +189,10 @@ func (s *Server) openApprovalsExceptTx(ctx context.Context, tx pgx.Tx, p *Princi
 		  AND NOT ($4 AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`)
 		  AND NOT ($5::uuid[] IS NOT NULL AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.run_id = a.run_id
 		                                                AND o.place_id IS NOT NULL AND NOT o.place_id = ANY ($5)))
+		  -- An order for delivery nobody took out, or finished already, is
+		  -- not waiting for a yes (order_finish.go).
+		  AND NOT (a.step_id IN ('done', 'done_paid') AND `+fmt.Sprintf(shopOrderStep, "r", "a")+`
+		           AND EXISTS (SELECT 1 FROM storefront_orders o WHERE o.tenant_id = a.tenant_id AND o.run_id = a.run_id AND (o.status = 'completed' OR `+notOutSQL+`)))
 		ORDER BY a.requested_at`, p.Roles, p.UserID, p.Can(PermOrders) && !p.Can(PermApprovalDecide), noShopOrders, mine)
 	if err != nil {
 		return nil, nil, err
@@ -277,6 +281,11 @@ func (s *Server) decide(w http.ResponseWriter, r *http.Request) {
 		return orderInMyPlacesTx(r.Context(), tx, p, place)
 	}); err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	// An order is delivered only once a rider or the business took it out.
+	if err := s.mayFinish(r.Context(), p.TenantID, run, step, req.Decision); err != nil {
+		s.finishRefused(w, r, err)
 		return
 	}
 	ref := runtime.RunRef{ID: run, TenantID: p.TenantID}

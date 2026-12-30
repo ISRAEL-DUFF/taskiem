@@ -48,6 +48,28 @@ Future<http.Response> _answer(http.Request req) async {
 
 void main() {
   setUpAll(loadFonts);
+  testWidgets('the same words said on another day keep their own row there', (t) async {
+    Map<String, Object> sale(String id, int minsAgo) => {'id': id, 'said_at': _at(minsAgo), 'state': 'recorded', 'made_kind': 'sale', 'words': 'Sold two bags of rice', 'line': 'Sale $id', 'by': _ada};
+    final all = [sale('t2', 5), sale('t1', 30), sale('y1', 60 * 24)];
+    final a = Auth(
+      transport: Transport(
+        base: 'http://localhost',
+        token: 'fixture',
+        client: MockClient((_) async => http.Response(jsonEncode({'commands': all, 'to_sort': 0}), 200, headers: {'content-type': 'application/json'})),
+      ),
+      store: SessionStore(MemoryKeyStore(), describe: () async => (name: 'Test phone', platform: 'android')),
+    )..state = AuthState.signedIn;
+    a.me = const Me(authMethod: 'password', permissions: [], user: MeUser(id: 'u-ada', name: 'Ada Obi'));
+    final q = VoiceQueue(a);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: VoiceListPage(queue: q, tab: VoiceTab.all, now: () => _now)));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await t.pumpAndSettle();
+    expect(find.text('Said 2 times'), findsOneWidget, reason: 'today’s two');
+    expect(find.text('Sale y1'), findsOneWidget, reason: 'yesterday’s, to open and undo');
+    await t.pumpWidget(const SizedBox());
+    q.dispose();
+  });
+
   testWidgets('voice, as said: long words at large text, nothing cut, repeats on one row', (t) async {
     t.view.physicalSize = const Size(390 * 2, 844 * 2);
     t.view.devicePixelRatio = 2;
@@ -66,7 +88,7 @@ void main() {
     expect(find.text('Needs your tap'), findsOneWidget);
     expect(find.text('Sale: 2 cartons of peanuts, ₦11,500'), findsOneWidget, reason: 'what it became leads');
     expect(find.text('Confirm'), findsOneWidget, reason: 'what its tap does');
-    expect(find.text('Note: Groundnut'), findsOneWidget, reason: 'the same note said 4 times is one row');
+    expect(find.text('Groundnut'), findsOneWidget, reason: 'the same note said 4 times is one row');
     expect(find.text('Said 4 times'), findsOneWidget);
     expect(find.text('Ada Obi'), findsNothing, reason: 'her own name is not repeated');
     expect(find.text('Tunde'), findsOneWidget, reason: 'someone else\'s is');

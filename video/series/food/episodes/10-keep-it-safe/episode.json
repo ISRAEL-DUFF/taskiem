@@ -1,0 +1,92 @@
+{
+  "number": 10,
+  "slug": "keep-it-safe",
+  "title": "Keep it safe",
+  "headline": "Keep it *safe*",
+  "sub": "Approvals for money going out, and the app lock.",
+  "mood": "sparse",
+  "films": [
+    "food-approve-a-payment",
+    "food-app-lock"
+  ],
+  "recap": {
+    "en": "Money moves all day. How does Ada keep it safe?",
+    "pcm": "Money dey move all day. How Ada go keep am safe?"
+  },
+  "flow": [
+    {
+      "id": "E10-C1",
+      "who": "Tunde",
+      "purpose": "he asks to pay the supplier",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Looks at his phone, taps Send, then glances across the kitchen at Ada, who is at the stove",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "over-the-shoulder two-shot"
+    },
+    {
+      "id": "E10-C2",
+      "who": "Ada Obi",
+      "purpose": "she approves",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Reads her phone, checks the amount, nods and taps once with a firm smile",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "close-up, eye-level"
+    },
+    {
+      "id": "E10-C3",
+      "who": "Ada Obi",
+      "purpose": "closing: the day is done",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Stands in the kitchen doorway at dusk, looks back at the clean counter and smiles with quiet pride",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer, evening lamp light",
+      "camera": "wide-to-medium slow pull-back"
+    }
+  ],
+  "narration": {
+    "food-approve-a-payment": {
+      "en": [
+        "Tunde asks to pay Bayo.",
+        "Four hundred fifty thousand naira, for rice, to Bayo.",
+        "Ada taps Approve for the details.",
+        "First payment to this account: she checks with Bayo.",
+        "She adds a comment, recorded with her decision.",
+        "She taps Approve. The sheet shows Approved."
+      ],
+      "pcm": [
+        "Tunde ask to pay Bayo.",
+        "Four hundred fifty thousand naira, for rice, to Bayo.",
+        "Ada tap Approve for the details.",
+        "First payment to this account: she check with Bayo.",
+        "She add comment, e go record with her decision.",
+        "She tap Approve. The sheet show Approved."
+      ]
+    },
+    "food-app-lock": {
+      "en": [
+        "Ada turns on the app lock.",
+        "On Chats, the menu, then Settings.",
+        "She taps the App lock switch.",
+        "It asks for her fingerprint.",
+        "App lock is on, every time it opens.",
+        "She taps the row to see when it asks.",
+        "Later, she comes back.",
+        "Taskiem is locked until she proves it.",
+        "Fingerprint matched. Taskiem opens and she carries on."
+      ],
+      "pcm": [
+        "Ada turn on the app lock.",
+        "For Chats, the menu, then Settings.",
+        "She tap the App lock switch.",
+        "E ask for her fingerprint.",
+        "App lock don on, every time e open.",
+        "She tap the row to see when e dey ask.",
+        "Later, she come back.",
+        "Taskiem lock until she prove say na her.",
+        "Fingerprint match. Taskiem open, she continue."
+      ]
+    }
+  }
+}

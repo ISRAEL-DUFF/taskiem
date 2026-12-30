@@ -19,15 +19,20 @@ import '../api/api.g.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/links.dart' show openOutside;
-import '../chat/cards.dart' show CardButton, CardPill;
 import '../chat/door.dart' show BusinessFace;
 import '../chat/my_chat.dart';
-import '../chat/words.dart' show CardTone;
-import '../kit/hours.dart' show tkHoursWeek;
+import '../kit/hours.dart' show tkHoursWeek, tkWeekDays;
 import '../kit/kit.dart';
-import '../kit/look.dart' show TkSquare, TkTopCard, tkTabular;
-import '../kit/modal.dart' show openOrSay;
+import '../kit/list.dart' show TkEmpty, TkLoading;
+import '../kit/look.dart' show tkTabular;
 import '../kit/mobile.dart';
+import '../kit/modal.dart' show openOrSay;
+import '../kit/open.dart' show TkOpen;
+import '../kit/open_money.dart' show TkGoes;
+import '../kit/open_pages.dart' show TkSoftCta;
+import '../kit/open_settings.dart' show TkNotLoaded;
+import '../kit/page.dart' show TkPageScreen;
+import '../kit/sheet.dart' show TkCta;
 import '../theme/look.dart';
 import '../theme/theme.dart';
 import 'you.dart' show ChangeNumberScreen;
@@ -39,9 +44,20 @@ String? chatCodeOf(String? page) {
   return m?[1];
 }
 
-/// A business's hours, a line a day: "Mon 09:00–18:00", "Sun Closed"
-/// (the hours row's own reading, `tkHoursWeek`).
-List<(String, String)> hoursLines(Map<String, dynamic>? hours) => [for (final d in tkHoursWeek(hours)) (d.day, d.words)];
+/// A business's week, days in a row with the same hours on one line ("Mon to
+/// Fri", "09:00 to 18:00"; "Sun", "Closed").
+List<(String, String)> hoursLines(Map<String, dynamic>? hours) {
+  final out = <({int from, int to, String words})>[];
+  for (final (i, d) in tkHoursWeek(hours).indexed) {
+    final words = d.words.replaceAll('–', ' to ');
+    if (out.isNotEmpty && out.last.words == words) {
+      out[out.length - 1] = (from: out.last.from, to: i, words: words);
+    } else {
+      out.add((from: i, to: i, words: words));
+    }
+  }
+  return [for (final r in out) (r.from == r.to ? tkWeekDays[r.from] : (r.from == 0 && r.to == 6 ? 'Every day' : '${tkWeekDays[r.from]} to ${tkWeekDays[r.to]}'), r.words)];
+}
 
 /// The business's WhatsApp number, when its link offers Chat on WhatsApp
 /// (§11), or null.
@@ -74,8 +90,8 @@ Future<void> chatOnWhatsApp(BuildContext context, ChatLinkCardWhatsapp w) {
 /// The words of a link that no longer works.
 const linkGone = 'This link no longer works';
 
-/// The business's card: photo (or its letters), name, what it says of
-/// itself, where, open now, and its hours.
+/// The business, in the middle of the page: photo (or its letters), name,
+/// what it says of itself, where, open now, and its hours.
 class ChatLinkCardView extends StatelessWidget {
   const ChatLinkCardView({super.key, required this.card});
   final ChatLinkCard card;
@@ -86,32 +102,42 @@ class ChatLinkCardView extends StatelessWidget {
     final c = card;
     final urls = c.photo?['urls'];
     final hours = hoursLines(c.hours);
+    final day = tkText(size: 14.5, lineHeight: 1.5, color: t.muted);
+    Widget quiet(String words, double size) => Text(words, textAlign: TextAlign.center, style: tkText(size: size, lineHeight: 1.4, color: t.muted));
     return Semantics(
       container: true,
       label: 'About ${c.name}',
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          BusinessFace(name: c.name, urls: urls is Map ? urls.cast<String, dynamic>() : null, size: 72, letterSize: 26),
-          const SizedBox(height: 12),
-          Semantics(header: true, child: Text(c.name, textAlign: TextAlign.center, style: tkDisplay(size: 22, lineHeight: 1.2, letterSpacing: -0.6, color: t.text))),
-          if ((c.tagline ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(c.tagline!, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted))),
-          if ((c.area ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(c.area!, textAlign: TextAlign.center, style: tkText(size: 13, color: t.muted))),
-          if (c.openNow != null) Padding(padding: const EdgeInsets.only(top: 10), child: CardPill(c.openNow! ? 'Open now' : 'Closed now', c.openNow! ? CardTone.lime : CardTone.plain)),
-          if (hours.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            for (final (day, line) in hours)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 1.5),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+          BusinessFace(name: c.name, urls: urls is Map ? urls.cast<String, dynamic>() : null, size: 92, letterSize: 32),
+          const SizedBox(height: 14),
+          Semantics(header: true, child: Text(c.name, textAlign: TextAlign.center, style: tkOpenType(c.name, size: 26, color: t.text))),
+          if ((c.tagline ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 5), child: quiet(c.tagline!, 16)),
+          if ((c.area ?? '').isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: quiet(c.area!, 15)),
+          if (c.openNow != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(c.openNow! ? 'Open now' : 'Closed now', style: tkText(size: 15, weight: 600, color: c.openNow! ? TkLook.of(context).accent : t.muted)),
+            ),
+          if (hours.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              // A table: a day keeps its hours beside it, however they wrap.
+              child: Center(
+                child: Table(
+                  defaultColumnWidth: const IntrinsicColumnWidth(),
                   children: [
-                    SizedBox(width: 44, child: Text(day, style: tkText(size: 13, color: t.muted))),
-                    SizedBox(width: 120, child: Text(line, style: tkText(size: 13, color: t.text).copyWith(fontFeatures: tkTabular))),
+                    for (final (d, words) in hours)
+                      TableRow(
+                        children: [
+                          Padding(padding: const EdgeInsets.only(right: 22), child: Text(d, style: day)),
+                          Text(words, style: tkText(size: 14.5, weight: 550, lineHeight: 1.5, color: t.text).copyWith(fontFeatures: tkTabular)),
+                        ],
+                      ),
                   ],
                 ),
               ),
-          ],
+            ),
         ],
       ),
     );
@@ -199,50 +225,49 @@ class _ChatLinkScreenState extends State<ChatLinkScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
+  Widget build(BuildContext context) => TkOpen(child: Builder(builder: _page));
+
+  Widget _page(BuildContext context) {
     final c = _card;
     final wa = c == null ? null : whatsappChoice(c);
-    return TkScreen(
-      title: c?.name ?? 'Chat link',
+    return TkPageScreen(
+      title: c == null || _gone != null ? 'Chat link' : '',
       children: [
-        if (!_loaded) const TkSkeleton(rows: 2, label: 'Loading their card…'),
+        if (!_loaded) const TkLoading(label: 'Loading their card…'),
         if (_gone != null) LinkGone(words: _gone!),
+        if (_loaded && c == null && _gone == null && _error != null)
+          TkNotLoaded('Couldn’t open this link', why: _error!, onTry: () async {
+            setState(() => (_error = null, _loaded = false));
+            await _load();
+          }),
         if (c != null && _gone == null)
-          TkTopCard(
-            padding: const EdgeInsets.fromLTRB(18, 22, 18, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ChatLinkCardView(card: c),
-                const SizedBox(height: 18),
-                if (wa != null) ...[
-                  // Both ways, or WhatsApp alone (§11).
-                  if (taskiemChoice(c)) ...[
-                    CardButton(label: _busy ? 'Opening the chat…' : 'Chat on Taskiem', primary: true, busy: _busy, onTap: _start),
-                    const SizedBox(height: 10),
-                  ],
-                  CardButton(label: 'Chat on WhatsApp', primary: !taskiemChoice(c), onTap: () => chatOnWhatsApp(context, wa)),
-                ] else if (c.takesChats)
-                  CardButton(label: _busy ? 'Opening the chat…' : 'Chat with ${c.name}', primary: true, busy: _busy, onTap: _start)
-                else
-                  Text('${c.name} isn’t taking chats in Taskiem right now.', textAlign: TextAlign.center, style: tkText(size: 14, color: t.muted)),
-              ],
-            ),
-          ),
-        if (_error != null) TkErrorBox(_error!),
-        // A row of the app's on the page, not a card's button on the ground.
-        if (_needsPhone)
-          TkSection(
-            inset: 56,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TkListRow(
-                title: 'Add your phone',
-                sub: 'Businesses reach you on it',
-                icon: 'b-phone',
-                square: TkLook.of(context).teal,
-                onTap: () => tkPush<void>(context, ChangeNumberScreen(auth: widget.auth)),
-              ),
+          const SizedBox(height: 14),
+          ChatLinkCardView(card: c),
+          const SizedBox(height: 26),
+          if (wa != null) ...[
+            // Both ways, or WhatsApp alone (§11).
+            if (taskiemChoice(c)) ...[
+              TkCta(label: _busy ? 'Opening the chat…' : 'Chat on Taskiem', onTap: _busy ? null : _start),
+              const SizedBox(height: 10),
+              TkSoftCta(label: 'Chat on WhatsApp', icon: 'b-chat', onTap: () => chatOnWhatsApp(context, wa)),
+            ] else
+              TkCta(label: 'Chat on WhatsApp', onTap: () => chatOnWhatsApp(context, wa)),
+          ] else if (c.takesChats)
+            TkCta(label: _busy ? 'Opening the chat…' : 'Chat with ${c.name}', onTap: _busy ? null : _start)
+          else
+            Text('${c.name} isn’t taking chats in Taskiem right now.', textAlign: TextAlign.center, style: tkText(size: 15, lineHeight: 1.42, color: TkTheme.tokens(context).muted)),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 14), child: TkErrorBox(_error!)),
+          if (_needsPhone)
+            TkListRow(
+              title: 'Add your phone',
+              sub: 'Businesses reach you on it',
+              icon: 'b-phone',
+              trailing: const TkGoes(),
+              onTap: () => tkPush<void>(context, ChangeNumberScreen(auth: widget.auth)),
+            ),
             ],
           ),
       ],
@@ -256,20 +281,10 @@ class LinkGone extends StatelessWidget {
   final String words;
 
   @override
-  Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    return TkTopCard(
-      padding: const EdgeInsets.all(20),
-      child: Column(
-        children: [
-          TkSquare('b-x', color: look.red, size: 40),
-          const SizedBox(height: 12),
-          Semantics(header: true, child: Text(linkGone, textAlign: TextAlign.center, style: tkDisplay(size: 20, lineHeight: 1.25, color: t.text))),
-          const SizedBox(height: 6),
-          Text(words.startsWith(linkGone) ? words.substring(linkGone.length).replaceFirst(RegExp(r'^[.\s]+'), '') : words, textAlign: TextAlign.center, style: tkText(size: 14, lineHeight: 1.4, color: t.muted)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => TkEmpty(
+    mark: 'b-x',
+    ring: true,
+    title: linkGone,
+    line: words.startsWith(linkGone) ? words.substring(linkGone.length).replaceFirst(RegExp(r'^[.\s]+'), '') : words,
+  );
 }

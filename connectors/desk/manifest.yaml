@@ -1,0 +1,37 @@
+# The desk platform connector (docs/spec/ecommerce.md §5, decision 0075):
+# the order desk of the E-commerce area. It acts on Taskiem's own records,
+# for the run's tenant only, and needs no connection. give puts an order on
+# the desk and gives it to a sales person; the person answers from the Desk
+# page, and the workflow waits for that answer with a signal step. Nothing
+# here answers for a person.
+manifest: connector/v1
+id: desk
+version: 1.0.0
+name: Order desk
+category: other
+regions: [NG]
+auth:
+  type: none
+actions:
+  give:
+    title: Give an order to a sales person
+    description: Puts a storefront order on the desk and gives it to a sales person, the one named or the next by rotation (the one holding the fewest unanswered orders, then the one given an order longest ago). With nobody to give it to, the order waits on the desk for a manager (status nobody). Giving the same order again answers the entry as it stands. Follow it with a signal step waiting for the event desk.answered, correlated by the order's reference; its output is the person's answer, status confirmed or cancelled, with reason when cancelled.
+    class: idempotent_write
+    idempotency:
+      field: idempotency_key
+      encoding: base32_lower
+      length: 32
+      prefix: "tsk_"
+      limits: { min_length: 16, max_length: 64, charset: "a-z0-9_-" }
+    input:
+      type: object
+      required: [reference]
+      properties:
+        reference: { type: string, description: "The storefront order's reference, trigger.body.reference" }
+        to:        { type: string, description: "A member's id, to give it to them and not the rotation" }
+    output:
+      type: object
+      properties:
+        reference: { type: string }
+        status:    { type: string, enum: [given, nobody, confirmed, cancelled], description: "given to a person; nobody to give it to yet; or the answer it already has" }
+        person:    { type: string, description: "The name of the person who holds it" }

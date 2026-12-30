@@ -3,13 +3,15 @@
 // their message, with its questions; staff answer them, change it, ask the
 // customer, and confirm it. Nothing goes to the customer until a person
 // taps Ask them or Confirm.
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { ApiError, get, post, put } from "../api";
 import { Icon } from "../icons";
 import { naira } from "../lib/billing";
 import {
   CONFIRMED_PAY_WORDS,
-  lastConfirmed,
+  emptyOrder,
+  emptyWords,
   lineKobo,
   lineNote,
   lineWords,
@@ -18,6 +20,7 @@ import {
   PAY_WORDS,
   payChoices,
   payNow,
+  unsentOrder,
   workingOn,
   type OrderDraft,
   type OrderLine,
@@ -33,6 +36,8 @@ import {
   type PickItem,
 } from "../lib/customerorders";
 import { ErrorBox, useAction, useLoad } from "../ui";
+import type { ItemOption } from "../lib/fronts";
+import { firstPicks, pickLimit } from "../lib/personchat";
 
 export function CustomerOrders({
   chatId,
@@ -70,7 +75,7 @@ export function CustomerOrders({
   const [told, setTold] = useState<{ id: string; error: string }>();
   const data = load.data;
   const working = workingOn(data?.orders);
-  const confirmed = lastConfirmed(data?.orders);
+  const unsent = unsentOrder(data?.orders, told?.id);
   const reload = () => setTick((n) => n + 1);
 
   if (!data) return <ErrorBox error={load.error} />;
@@ -91,16 +96,16 @@ export function CustomerOrders({
         />
       ) : (
         <>
-          {confirmed && (
-            <ConfirmedCard
-              d={confirmed}
-              told={told?.id === confirmed.id ? told.error : undefined}
+          {told && unsent && (
+            <UnsentCard
+              d={unsent}
+              told={told.error}
               onAgain={() =>
                 void act
                   .run(
                     () =>
                       post(
-                        `/v1/order-drafts/${encodeURIComponent(confirmed.id)}/tell`,
+                        `/v1/order-drafts/${encodeURIComponent(unsent.id)}/tell`,
                       ),
                     "Sent to them",
                   )
@@ -135,15 +140,16 @@ export function CustomerOrders({
   );
 }
 
-/** A confirmed order: where it stands, and a send that failed. */
-function ConfirmedCard({
+/** A confirmed order that did not reach the customer: why, and Send it
+ * again. */
+function UnsentCard({
   d,
   told,
   onAgain,
   busy,
 }: {
   d: OrderDraft;
-  told?: string;
+  told: string;
   onAgain: () => void;
   busy: boolean;
 }) {
@@ -163,23 +169,19 @@ function ConfirmedCard({
         {naira(d.total_kobo)}
       </span>
       {d.pay && CONFIRMED_PAY_WORDS[d.pay] && <span className="tk-chatcard-sub">{CONFIRMED_PAY_WORDS[d.pay]}</span>}
-      {told && (
-        <>
-          <p className="customer-note stop" role="alert">
-            Not sent to them: {told}
-          </p>
-          <span className="tk-chatcard-actions">
-            <button
-              type="button"
-              className="small"
-              onClick={onAgain}
-              disabled={busy}
-            >
-              Send it again
-            </button>
-          </span>
-        </>
-      )}
+      <p className="customer-note stop" role="alert">
+        Not sent to them: {told}
+      </p>
+      <span className="tk-chatcard-actions">
+        <button
+          type="button"
+          className="small"
+          onClick={onAgain}
+          disabled={busy}
+        >
+          Send it again
+        </button>
+      </span>
     </article>
   );
 }
@@ -257,11 +259,26 @@ function OrderCard({
   useEffect(() => setPay(saved), [saved]);
   // A pickup with two or more shops is confirmed only once one is chosen.
   const pickup = draftPickup(d, data);
+  // Just started: no warning, but what to do, with Add items to do it.
+  const empty = emptyOrder(d);
+  const picker = useRef<HTMLSelectElement>(null);
+  const addItems = () => {
+    touched.current = true;
+    flushSync(() => setOpen(true));
+    picker.current?.focus();
+    try {
+      picker.current?.showPicker();
+    } catch {
+      // A browser that will not open the list: it has the focus.
+    }
+  };
   const waitsWhy = d.ready
     ? pickup.missing
       ? "Choose the shop they pick it up from."
       : ""
-    : (d.waits ?? "");
+    : empty
+      ? emptyWords(data.items.length)
+      : (d.waits ?? "");
   // Sent to them to confirm: their yes confirms it; changed since, to be
   // sent again as it is now.
   const sent = sentState(d, name);
@@ -299,6 +316,11 @@ function OrderCard({
         {d.lines.length} item{d.lines.length === 1 ? "" : "s"} ·{" "}
         {naira(d.total_kobo)}
       </span>
+      {empty && (
+        <span className="customer-order-start-with" id={`${ids}-why`}>
+          <Icon name="bag" /> {waitsWhy}
+        </span>
+      )}
       {open && (
         <div className="customer-order-body" id={`${ids}-body`}>
           <ErrorBox error={act.error} />
@@ -322,7 +344,7 @@ function OrderCard({
               Not sold here, they will be told: {d.not_sold.join(", ")}
             </p>
           )}
-          <AddItem items={data.items} busy={act.busy} change={change} />
+          <AddItem items={data.items} busy={act.busy} change={change} picker={picker} />
           <Details d={d} data={data} busy={act.busy} change={change} />
           <fieldset className="customer-order-pay">
             <legend>How they pay</legend>
@@ -370,6 +392,16 @@ function OrderCard({
             Ask them
           </button>
         )}
+        {empty && data.items.length > 0 && (
+          <button
+            type="button"
+            className="small primary"
+            disabled={act.busy}
+            onClick={addItems}
+          >
+            Add items
+          </button>
+        )}
         {changed && canSend && (
           <button
             type="button"
@@ -382,7 +414,7 @@ function OrderCard({
         )}
         <button
           type="button"
-          className={changed ? "small" : "small primary"}
+          className={changed || empty ? "small" : "small primary"}
           disabled={act.busy || !d.ready || pickup.missing || !canSend}
           aria-describedby={waitsWhy ? `${ids}-why` : undefined}
           onClick={() => step("confirm", "Order confirmed")}
@@ -398,7 +430,7 @@ function OrderCard({
           Drop
         </button>
       </span>
-      {waitsWhy && (
+      {waitsWhy && !empty && (
         <span className="tk-chatcard-sub" id={`${ids}-why`}>
           {waitsWhy}
         </span>
@@ -433,6 +465,7 @@ function LineRow({
   const kobo = lineKobo(l);
   const note = lineNote(l);
   const what = l.name ?? l.said ?? "this line";
+  const item = l.item_id ? items.find((x) => x.id === l.item_id) : undefined;
   const [howMany, setHowMany] = useState("");
   const [price, setPrice] = useState("");
   const ids = useId();
@@ -449,6 +482,7 @@ function LineRow({
         <span className="customer-order-said">{askedFor(l)}</span>
       )}
       {l.own && <span className="customer-order-said">On this order only</span>}
+      {item?.options?.length ? <LineChoices l={l} i={i} options={item.options} busy={busy} change={change} /> : null}
       {note && <span className="customer-order-warn">{note}</span>}
       {l.ask && (
         <span
@@ -710,14 +744,54 @@ function NotInCatalogue({
   );
 }
 
+/** A line's choices (a dish's size, extras), each group's as buttons
+ * pressed for those picked: one in a group of one, extras up to their
+ * most; a press changes the line at once, priced with them. */
+function LineChoices({ l, i, options, busy, change }: { l: OrderLine; i: number; options: ItemOption[]; busy: boolean; change: Change }) {
+  const picks = options.map((g, gi) => l.picks?.[gi] ?? firstPicks([g])[0] ?? []);
+  const press = (gi: number, ci: number) => {
+    const g = options[gi];
+    if (!g) return;
+    const now = picks[gi] ?? [];
+    const next = !g.any ? [ci] : now.includes(ci) ? now.filter((x) => x !== ci) : [...now, ci].sort((a, b) => a - b);
+    if (g.any && next.length > pickLimit(g)) return;
+    change({ op: "options", line: i, options: picks.map((p, k) => (k === gi ? next : p)) });
+  };
+  return (
+    <>
+      {options.map((g, gi) => (
+        <span key={gi} className="customer-order-ask" role="group" aria-label={`${g.name} of ${l.name ?? "this line"}`}>
+          <span>
+            {g.name}
+            {g.any ? <span className="hint"> {pickLimit(g) < g.choices.length ? `Up to ${pickLimit(g)}` : "Any"}</span> : null}
+          </span>
+          <span className="tk-chatcard-actions">
+            {g.choices.map((c, ci) => {
+              const on = (picks[gi] ?? []).includes(ci);
+              const full = !!g.any && !on && (picks[gi]?.length ?? 0) >= pickLimit(g);
+              return (
+                <button key={ci} type="button" className="small" aria-pressed={on} disabled={busy || full || (on && !g.any)} onClick={() => press(gi, ci)}>
+                  {[c.name, c.price_kobo ? `+${naira(c.price_kobo)}` : ""].filter(Boolean).join(" · ")}
+                </button>
+              );
+            })}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
 function AddItem({
   items,
   busy,
   change,
+  picker,
 }: {
   items: PickItem[];
   busy: boolean;
   change: Change;
+  picker?: RefObject<HTMLSelectElement | null>;
 }) {
   const id = useId();
   if (!items.length) return null;
@@ -728,6 +802,7 @@ function AddItem({
       </label>
       <select
         id={id}
+        ref={picker}
         value=""
         disabled={busy}
         onChange={(e) =>

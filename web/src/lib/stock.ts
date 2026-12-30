@@ -4,6 +4,7 @@
 
 import { whenLabel } from "./bookings";
 import { feeInput, feeKobo } from "./orders";
+import type { ItemOption } from "./fronts";
 import { formatPrice, type Image } from "./storefront";
 
 export interface StockItem {
@@ -24,6 +25,9 @@ export interface StockItem {
   category?: string;
   /** Its words on the storefront, when the catalogue maps them. */
   description?: string;
+  /** Its groups of choices to pick when ordering (a size, extras that take
+   * several or none), each choice's price in kobo (shopping plan P7). */
+  options?: ItemOption[];
   /** Sizes and colours: the product this is one of, and its values. */
   variant_of?: string;
   variant?: Record<string, string>;

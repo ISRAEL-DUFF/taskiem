@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -29,6 +30,27 @@ type ridersPayView struct {
 	// WorkflowID is the pay-riders workflow, once set up.
 	WorkflowID *uuid.UUID        `json:"workflow_id"`
 	Payouts    []dispatch.Payout `json:"payouts"`
+	// PayDay (0 is Sunday) and PayTime ("17:00", Lagos time) are when the
+	// weekly payout starts, as last set; left out until it is set up, or
+	// when its schedule was changed to something else in Automation.
+	PayDay  *int   `json:"pay_day,omitempty"`
+	PayTime string `json:"pay_time,omitempty"`
+}
+
+// weeklyCron is the pay-riders template's schedule: "0 17 * * 5".
+var weeklyCron = regexp.MustCompile(`^([0-5]?[0-9]) ([01]?[0-9]|2[0-3]) \* \* ([0-6])$`)
+
+// payWhen reads the weekly payout's day and time out of its workflow's
+// schedule.
+func payWhen(cron string) (day *int, at string) {
+	m := weeklyCron.FindStringSubmatch(strings.TrimSpace(cron))
+	if m == nil {
+		return nil, ""
+	}
+	minute, _ := strconv.Atoi(m[1])
+	hour, _ := strconv.Atoi(m[2])
+	d, _ := strconv.Atoi(m[3])
+	return &d, fmt.Sprintf("%02d:%02d", hour, minute)
 }
 
 // getRidersPay is GET /v1/riders/pay.
@@ -50,6 +72,16 @@ func (s *Server) getRidersPay(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
+		if err != nil || out.WorkflowID == nil {
+			return err
+		}
+		var cron string
+		err = tx.QueryRow(r.Context(), `SELECT COALESCE(definition->'trigger'->'config'->>'cron', '') FROM workflow_versions
+			WHERE workflow_id = $1 ORDER BY version DESC LIMIT 1`, *out.WorkflowID).Scan(&cron)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		out.PayDay, out.PayTime = payWhen(cron)
 		return err
 	})
 	if err != nil {

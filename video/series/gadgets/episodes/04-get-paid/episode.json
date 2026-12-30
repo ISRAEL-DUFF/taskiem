@@ -1,0 +1,87 @@
+{
+  "number": 4,
+  "slug": "get-paid",
+  "title": "Get paid",
+  "headline": "Get *paid*",
+  "sub": "Send an invoice, and match the money when it arrives.",
+  "mood": "sparse",
+  "films": [
+    "gadgets-send-invoice",
+    "gadgets-match-payment"
+  ],
+  "recap": {
+    "en": "A company has ordered ten tablets. Now, getting paid.",
+    "pcm": "One company don order ten tablets. Now, how to collect money."
+  },
+  "bridge": {
+    "en": "Paid. Now Chiamaka's phone has to reach her today.",
+    "pcm": "E don pay. Now Chiamaka phone must reach her today."
+  },
+  "next": {
+    "number": 5,
+    "title": "Deliver",
+    "headline": "*Deliver*"
+  },
+  "flow": [
+    {
+      "id": "E4-C1",
+      "who": "Ikenna Nwachukwu",
+      "purpose": "totalling the tablet order",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Totals ten tablet boxes on a notepad with a pen, then taps his phone and nods in satisfaction",
+      "setting": "Techline Gadgets in Computer Village, Ikeja: a narrow shop with a glass display counter, shelves of plain unbranded phone boxes, a wall of chargers and cables on hooks, warm bulbs, a roll-up shutter",
+      "camera": "medium close-up, eye-level"
+    },
+    {
+      "id": "E4-C2",
+      "who": "Ikenna Nwachukwu",
+      "purpose": "bridge: packing Chiamaka's phone",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Slides a plain boxed phone and a charger into a small bag and seals it with a strip of tape",
+      "setting": "Techline Gadgets in Computer Village, Ikeja: a narrow shop with a glass display counter, shelves of plain unbranded phone boxes, a wall of chargers and cables on hooks, warm bulbs, a roll-up shutter",
+      "camera": "medium shot, slow push-in"
+    }
+  ],
+  "narration": {
+    "gadgets-send-invoice": {
+      "en": [
+        "Ikenna invoices Okoro and Sons.",
+        "He opens the chat's tools.",
+        "Then he taps Invoices.",
+        "He taps New invoice.",
+        "He picks Okoro and Sons Ltd, and adds their phone number.",
+        "He writes what it is for, and the amount: ₦1,200,000.",
+        "He taps Send it. Taskiem texts them the link.",
+        "Back in Invoices, INV-0014 shows as Sent."
+      ],
+      "pcm": [
+        "Ikenna go invoice Okoro and Sons.",
+        "He open the chat tools.",
+        "Then he tap Invoices.",
+        "He tap New invoice.",
+        "He pick Okoro and Sons Ltd, and add dem phone number.",
+        "He write wetin e be for, and the amount: ₦1,200,000.",
+        "He tap Send it. Taskiem text dem the link.",
+        "Back for Invoices, INV-0014 show say e don send."
+      ]
+    },
+    "gadgets-match-payment": {
+      "en": [
+        "A transfer of ₦1,200,000 arrives, naming no invoice.",
+        "The card lists INV-0014, Okoro's invoice.",
+        "One tap: Match to INV-0014.",
+        "Matched. INV-0014 is now paid.",
+        "In the chat's tools, Invoices shows INV-0014 as Paid."
+      ],
+      "pcm": [
+        "Transfer of ₦1,200,000 enter, but no invoice name.",
+        "The card list INV-0014, Okoro invoice.",
+        "One tap: Match to INV-0014.",
+        "E don match. INV-0014 don pay.",
+        "For the chat tools, Invoices show INV-0014 as Paid."
+      ]
+    }
+  }
+}

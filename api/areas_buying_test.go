@@ -22,6 +22,7 @@ func TestBuyingFromALinkedSupplierWithStockOff(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	areaOff := func(c *client, method, path string, body any, want string) {
 		t.Helper()
 		if st, out := c.do(method, path, body, "Idempotency-Key", "off-key"); st != 404 || out["area_off"] != want {
@@ -176,6 +177,7 @@ func TestSellingToALinkedBuyerWithStockOff(t *testing.T) {
 	withPurchases(w.world)
 	withLinkedOrders(w.world)
 	seller, buyer, _, _ := linkedPair(t, w.waWorld)
+	letPayLater(t, seller)
 	seller.must(200, "POST", "/v1/stock/setup", nil)
 	sRice := seller.must(201, "POST", "/v1/stock/items", map[string]any{"name": "Rice 50kg", "quantity": 40, "unit": "bag", "price_kobo": 8000000},
 		"Idempotency-Key", "sr")["item"].(map[string]any)["id"].(string)

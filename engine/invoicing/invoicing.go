@@ -113,7 +113,8 @@ type Draft struct {
 	Lines             []Line   `json:"lines,omitempty"`
 	AmountKobo        int64    `json:"amount_kobo,omitempty"`
 	Description       string   `json:"description,omitempty"`
-	DueOn             string   `json:"due_on,omitempty"` // YYYY-MM-DD
+	DueOn             string   `json:"due_on,omitempty"`   // YYYY-MM-DD
+	DueTime           string   `json:"due_time,omitempty"` // HH:MM, Lagos time; "" for the end of the day
 	Note              string   `json:"note,omitempty"`
 	Connection        string   `json:"connection,omitempty"`
 	FeePaidBy         string   `json:"fee_paid_by,omitempty"`
@@ -121,6 +122,9 @@ type Draft struct {
 	// Order is the order the invoice is made from ("Invoice this order",
 	// api/sales.go): set by the caller, never from a request's body.
 	Order *uuid.UUID `json:"-"`
+	// PayBy makes it the invoice of an order to be paid now (business
+	// links, paynow.go): awaiting its payment until then, never a debt.
+	PayBy *time.Time `json:"-"`
 }
 
 // Invoice is an invoice as the business sees it, the customer opened.
@@ -135,6 +139,7 @@ type Invoice struct {
 	DueKobo           int64     `json:"due_kobo"`
 	Currency          string    `json:"currency"`
 	DueOn             string    `json:"due_on,omitempty"`
+	DueTime           string    `json:"due_time,omitempty"`
 	Note              string    `json:"note,omitempty"`
 	Connection        string    `json:"connection"`
 	FeePaidBy         string    `json:"fee_paid_by"`
@@ -149,10 +154,14 @@ type Invoice struct {
 	VoidReason string     `json:"void_reason,omitempty"`
 	// Disputed: a linked buyer queried it (its bill); oldest-first
 	// matching passes over it (docs/spec/business-links.md §8).
-	Disputed  bool      `json:"disputed,omitempty"`
-	CreatedBy string    `json:"created_by"`
-	CreatedAt time.Time `json:"created_at"`
-	Payments  []Payment `json:"payments,omitempty"`
+	Disputed bool `json:"disputed,omitempty"`
+	// PayBy: the invoice of a linked business's order to be paid now
+	// (awaiting_payment until it is paid): not paid by then, it and the
+	// order are cancelled. It is never counted owed, and never reminded.
+	PayBy     *time.Time `json:"pay_by,omitempty"`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	Payments  []Payment  `json:"payments,omitempty"`
 	// Amendments are the changes made to it after it was sent, each also
 	// a line (amendments.go).
 	Amendments []Amendment `json:"amendments,omitempty"`
@@ -233,6 +242,9 @@ type Settings struct {
 	// them as they are; SetCreditTerms sets them.
 	CreditDays    *int       `json:"credit_days"`
 	CreditTermsAt *time.Time `json:"credit_terms_at"`
+	// CreditTime is the time of the day it is due by (HH:MM, Lagos time);
+	// "" for the end of that day.
+	CreditTime string `json:"credit_time,omitempty"`
 }
 
 // Invoices runs a business's invoices.
@@ -306,6 +318,11 @@ type Invoices struct {
 	// went back: the receipt is voided. Nil: nothing.
 	Counted func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, k Counted, p PaymentIn) error
 	Undone  func(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, x Invoice, part uuid.UUID, by string) error
+	// Late, when set, is told in the transaction of money that came for a
+	// void invoice, not counted: the order of a linked business it paid,
+	// cancelled meanwhile, gives it back (engine/links, LateMoneyTx). It
+	// reports whether it did; else the money is left for a person.
+	Late func(ctx context.Context, tx pgx.Tx, tenant, invoice, entry uuid.UUID) (bool, error)
 	// FamilyLink, when set, mints a school family's page link for an
 	// invoice (docs/schools.md#the-family-page), "" for an invoice that is
 	// not a school's: a school's invoice is sent with that link in place
@@ -341,9 +358,9 @@ func invalid(format string, a ...any) error {
 // has none.
 func GetSettings(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (Settings, error) {
 	st := Settings{Prefix: "INV-", NextNumber: 1, Connection: "main", FeePaidBy: "business"}
-	err := tx.QueryRow(ctx, `SELECT prefix, next_number, connection, fee_paid_by, allow_part_payments, auto_match, credit_days, credit_terms_at
+	err := tx.QueryRow(ctx, `SELECT prefix, next_number, connection, fee_paid_by, allow_part_payments, auto_match, credit_days, credit_terms_at, COALESCE(to_char(credit_time, 'HH24:MI'), '')
 		FROM customer_invoice_settings WHERE tenant_id = $1`, tenant).
-		Scan(&st.Prefix, &st.NextNumber, &st.Connection, &st.FeePaidBy, &st.AllowPartPayments, &st.AutoMatch, &st.CreditDays, &st.CreditTermsAt)
+		Scan(&st.Prefix, &st.NextNumber, &st.Connection, &st.FeePaidBy, &st.AllowPartPayments, &st.AutoMatch, &st.CreditDays, &st.CreditTermsAt, &st.CreditTime)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return st, nil
 	}
@@ -414,14 +431,14 @@ func nextNumber(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (string, Setti
 
 const cols = `id, number, status, customer, subject_id, lines, total_kobo, paid_kobo, currency, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''),
 	COALESCE(note, ''), connection, fee_paid_by, allow_part_payments, sent_at, paid_at, voided_at, COALESCE(void_reason, ''), created_by, created_at, page_token, customer_id,
-	kind, recorded_at, disputed`
+	kind, recorded_at, disputed, COALESCE(to_char(due_time, 'HH24:MI'), ''), pay_by`
 
 func scan(r pgx.Row) (Invoice, error) {
 	var x Invoice
 	var cust, lines, token []byte
 	err := r.Scan(&x.ID, &x.Number, &x.Status, &cust, &x.subject, &lines, &x.TotalKobo, &x.PaidKobo, &x.Currency, &x.DueOn,
 		&x.Note, &x.Connection, &x.FeePaidBy, &x.AllowPartPayments, &x.SentAt, &x.PaidAt, &x.VoidedAt, &x.VoidReason, &x.CreatedBy, &x.CreatedAt, &token, &x.customerID,
-		&x.Kind, &x.RecordedAt, &x.Disputed)
+		&x.Kind, &x.RecordedAt, &x.Disputed, &x.DueTime, &x.PayBy)
 	if err != nil {
 		return x, err
 	}
@@ -515,50 +532,46 @@ func (s *Invoices) List(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status
 // ListPage is ListOf from offset on, newest first: a page of the list,
 // for a search that reads it a page at a time (chat refs).
 func (s *Invoices) ListPage(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, kind string, limit, offset int) ([]Invoice, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 50
-	}
-	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_invoices WHERE tenant_id = $1 AND ($2 = '' OR kind = $2)
-		ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`, tenant, kind, limit, max(offset, 0))
-	if err != nil {
-		return nil, err
-	}
-	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scan(r) })
-	if err != nil {
-		return nil, err
-	}
-	for i := range list {
-		if err := s.open(ctx, tx, tenant, &list[i]); err != nil {
-			return nil, err
-		}
-	}
-	return list, nil
+	list, _, err := s.ListFrom(ctx, tx, tenant, "", kind, limit, offset)
+	return list, err
 }
 
-// ListOf is List, optionally of one kind too (invoice, or credit: the
-// debtor book's notebook debts).
-func (s *Invoices) ListOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit int) ([]Invoice, error) {
+// ListFrom is ListOf from offset on, and where the next page starts (0
+// when there is none).
+func (s *Invoices) ListFrom(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit, offset int) ([]Invoice, int, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
+	offset = max(offset, 0)
 	rows, err := tx.Query(ctx, `SELECT `+cols+` FROM customer_invoices WHERE tenant_id = $1 AND ($2 = '' OR status = $2) AND ($4 = '' OR kind = $4)
-		ORDER BY created_at DESC, id LIMIT $3`, tenant, status, limit, kind)
+		ORDER BY created_at DESC, id LIMIT $3 OFFSET $5`, tenant, status, limit+1, kind, offset)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	list, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Invoice, error) { return scan(r) })
 	if err != nil {
-		return nil, err
+		return nil, 0, err
+	}
+	next := 0
+	if len(list) > limit {
+		list, next = list[:limit], offset+limit
 	}
 	for i := range list {
 		if err := s.open(ctx, tx, tenant, &list[i]); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 	if list == nil {
 		list = []Invoice{}
 	}
-	return list, nil
+	return list, next, nil
+}
+
+// ListOf is List, optionally of one kind too (invoice, or credit: the
+// debtor book's notebook debts).
+func (s *Invoices) ListOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, status, kind string, limit int) ([]Invoice, error) {
+	list, _, err := s.ListFrom(ctx, tx, tenant, status, kind, limit, 0)
+	return list, err
 }
 
 // --- writing ---
@@ -650,6 +663,9 @@ func check(d Draft) ([]Line, int64, error) {
 			return nil, 0, invalid("due_on is a date, YYYY-MM-DD")
 		}
 	}
+	if d.DueTime != "" && (d.DueOn == "" || !ValidDueTime(d.DueTime)) {
+		return nil, 0, invalid("due_time is a time of the due date, HH:MM")
+	}
 	if len(d.Note) > 500 {
 		return nil, 0, invalid("the note has at most 500 characters")
 	}
@@ -719,7 +735,7 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	if err != nil {
 		return Invoice{}, err
 	}
-	if d.DueOn == "" && d.Customer.Key != "" && s.DueFor != nil {
+	if d.DueOn == "" && d.PayBy == nil && d.Customer.Key != "" && s.DueFor != nil {
 		if d.DueOn, err = s.DueFor(ctx, tx, tenant, d.Customer.Key); err != nil {
 			return Invoice{}, err
 		}
@@ -751,8 +767,9 @@ func (s *Invoices) CreateOnce(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 	linesRaw, _ := json.Marshal(lines)
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on, note,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16)`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, order_id, due_time, pay_by)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14, $15, $16, $17::time, $18)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, by, nullable(key), nullable(ckey), d.Order, nullable(d.DueTime), d.PayBy); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.created", number, map[string]any{"total_kobo": total}); err != nil {
@@ -796,8 +813,8 @@ func (s *Invoices) Update(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOr
 	custRaw, _ := json.Marshal(cust)
 	linesRaw, _ := json.Marshal(lines)
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET customer = $3, subject_id = $4, lines = $5, total_kobo = $6, due_on = $7::date, note = $8,
-		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
-		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey)); err != nil {
+		connection = $9, fee_paid_by = $10, allow_part_payments = $11, customer_key = $12, due_time = $13::time, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
+		tenant, cur.ID, custRaw, subject, linesRaw, total, nullable(d.DueOn), nullable(d.Note), conn, fee, part, nullable(ckey), nullable(d.DueTime)); err != nil {
 		return Invoice{}, err
 	}
 	if err := audit(ctx, tx, tenant, by, "invoice.updated", cur.Number, map[string]any{"total_kobo": total}); err != nil {
@@ -824,6 +841,18 @@ func (s *Invoices) Void(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, idOrNu
 		return cur, nil
 	case "paid":
 		return Invoice{}, fmt.Errorf("%w: invoice %s is paid; refund the customer instead", ErrState, cur.Number)
+	case "awaiting_payment":
+		// A linked business's order still to be paid is cancelled itself,
+		// its invoice with it: the invoice alone gone, it could never be paid.
+		var order string
+		err := tx.QueryRow(ctx, `SELECT o.purchase_reference FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
+			WHERE o.tenant_id = $1 AND o.invoice_id = $2 AND s.status = 'awaiting_payment'`, tenant, cur.ID).Scan(&order)
+		if err == nil {
+			return Invoice{}, fmt.Errorf("%w: invoice %s is for order %s, not paid yet; cancel the order instead", ErrState, cur.Number, order)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return Invoice{}, err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE customer_invoices SET voided_at = now(), void_reason = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2`,
 		tenant, cur.ID, reason); err != nil {
@@ -895,9 +924,12 @@ func (s *Invoices) Send(ctx context.Context, tenant uuid.UUID, idOrNumber, by, k
 			}
 		}
 		// The customer's credit counts towards it first: the message says
-		// what is left to pay.
-		if cur, out.CreditKobo, became, err = s.applyCredit(ctx, tx, tenant, cur); err != nil {
-			return err
+		// what is left to pay. An order to be paid now is paid whole, in
+		// one payment: the credit stays theirs for what they owe.
+		if cur.PayBy == nil {
+			if cur, out.CreditKobo, became, err = s.applyCredit(ctx, tx, tenant, cur); err != nil {
+				return err
+			}
 		}
 		if key == "" {
 			key = "send:" + cur.ID.String() + ":" + s.now().UTC().Format(time.RFC3339Nano)
@@ -1038,9 +1070,7 @@ func familySendText(business string, x Invoice, link string) string {
 			b.WriteString(" still to pay")
 		}
 		if x.DueOn != "" {
-			if d, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-				fmt.Fprintf(&b, " due %s", d.Format("2 Jan 2006"))
-			}
+			fmt.Fprintf(&b, " due %s", DueWords(x.DueOn, x.DueTime, "2 Jan 2006"))
 		}
 		b.WriteString(".")
 	}
@@ -1066,9 +1096,7 @@ func sendText(business string, x Invoice, link string) string {
 		b.WriteString(" still to pay")
 	}
 	if x.DueOn != "" {
-		if d, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-			fmt.Fprintf(&b, ", due %s", d.Format("2 Jan 2006"))
-		}
+		fmt.Fprintf(&b, ", due %s", DueWords(x.DueOn, x.DueTime, "2 Jan 2006"))
 	}
 	b.WriteString(".")
 	if link != "" {
@@ -1259,6 +1287,9 @@ type PaymentIn struct {
 	// counts towards (a person splitting again): added to the first, a
 	// row of its own (moneylog.Counting.Add).
 	Add bool
+	// Again counts a payment undone a moment ago, for less: no news, so no
+	// workflow starts on it.
+	Again bool
 }
 
 // Counted is what counting a payment towards an invoice did. Pass the
@@ -1399,6 +1430,9 @@ func (s *Invoices) CountPayment(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	// Workflows that start on a payment counted, and on an invoice being
 	// paid: queued here, in the payment's transaction, so the payment and
 	// its runs commit together (StartPayments and StartPaid start them).
+	if p.Again {
+		return out, nil
+	}
 	if err := queuePaymentStarts(ctx, tx, tenant, x.ID, k.ID); err != nil {
 		return Counted{}, err
 	}
@@ -1546,7 +1580,7 @@ func (s *Invoices) Paid(ctx context.Context, tenant uuid.UUID, x Invoice) error 
 }
 
 // Overdue moves sent and part-paid invoices past their due date to
-// overdue, for every tenant. Run it daily (and at start).
+// overdue, for every tenant. Run it every minute: some are due at a time.
 func (s *Invoices) Overdue(ctx context.Context) (int, error) {
 	rows, err := s.Pool.Query(ctx, `SELECT tenant_id, id, number FROM taskiem_customer_invoices_overdue()`)
 	if err != nil {

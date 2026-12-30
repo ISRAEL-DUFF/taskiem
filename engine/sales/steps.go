@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/receipts"
 )
 
@@ -286,9 +287,7 @@ func Build(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, s Sale, w Where, p 
 			st.Words = "Sent"
 		}
 		if x.DueOn != "" {
-			if due, err := time.Parse(time.DateOnly, x.DueOn); err == nil {
-				st.Words += " · due " + due.Format("2 Jan 2006")
-			}
+			st.Words += " · due " + invoicing.DueWords(x.DueOn, x.DueTime, "2 Jan 2006")
 		}
 		docType := "invoice"
 		if w.Buyer {

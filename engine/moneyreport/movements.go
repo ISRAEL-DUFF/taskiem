@@ -33,7 +33,7 @@ type Filter struct {
 	// (docs/spec/money-in-not-for-an-invoice.md).
 	Matched string
 	// Reason: money in explained with this reason (owner_money, loan,
-	// own_transfer, sale, not_ours, other).
+	// own_transfer, settlement, sale, not_ours, other).
 	Reason string
 	// Sales: "all" for every sale, as Money in by kind counts Sales:
 	// settled naira money in, part of which is not counted towards an
@@ -50,17 +50,20 @@ type Filter struct {
 	Status string
 	// Movement is one movement alone (an entry's own page).
 	Movement *uuid.UUID
+	// Payees is what the reader may see of who payouts paid and what for
+	// (payees.go); Search finds those words too.
+	Payees Payees
 }
 
 // Reasons are what money in can be said to be when it is not for an
 // invoice (engine/matching, explain.go), for the filter.
-var Reasons = []string{"owner_money", "loan", "own_transfer", "sale", "not_ours", "other"}
+var Reasons = []string{"owner_money", "loan", "own_transfer", "settlement", "sale", "not_ours", "other"}
 
 // WhatItWasSQL is an explanation row (alias x) in words, as
 // matching.WhatItWas writes it: "A loan: From Mama Bisi".
 func WhatItWasSQL(x string) string {
 	return `(CASE ` + x + `.reason WHEN 'owner_money' THEN 'Owner''s money' WHEN 'loan' THEN 'A loan' WHEN 'own_transfer' THEN 'From our own account'
-		WHEN 'sale' THEN 'A sale with no invoice' WHEN 'not_ours' THEN 'Not ours: to send back' ELSE ` + x + `.words END
+		WHEN 'settlement' THEN 'A payout of our sales' WHEN 'sale' THEN 'A sale with no invoice' WHEN 'not_ours' THEN 'Not ours: to send back' ELSE ` + x + `.words END
 		|| CASE WHEN ` + x + `.note <> '' THEN ': ' || ` + x + `.note ELSE '' END)`
 }
 
@@ -100,7 +103,15 @@ type Movement struct {
 	// invoice ("Owner's money", "A loan: From Mama Bisi"); several joined
 	// by "; ".
 	WhatItWas string `json:"what_it_was,omitempty"`
-	Currency  string `json:"currency,omitempty"`
+	// PaidTo and PaidFor are who a payout paid ("Bayo Rice Mills", "MTN
+	// ••4821") and what for ("Refund", "Airtime"), where Taskiem made it
+	// and the reader may see it (Filter.Payees).
+	PaidTo string `json:"paid_to,omitempty"`
+	// PaidInto is where: the bank and the last four digits ("Opay ••5485"),
+	// where PaidTo does not say it already.
+	PaidInto string `json:"paid_into,omitempty"`
+	PaidFor  string `json:"paid_for,omitempty"`
+	Currency string `json:"currency,omitempty"`
 	// Statuses is how many entries the movement has (a payout pending,
 	// then settled, is two).
 	Statuses int `json:"statuses"`
@@ -116,7 +127,12 @@ type Totals struct {
 	OutSettled int64 `json:"out_settled_kobo"`
 	OutPending int64 `json:"out_pending_kobo"`
 	FeesKobo   int64 `json:"fees_kobo"`
-	Other      int   `json:"other_currencies"`
+	// PayoutsKobo and WithdrawnKobo are payouts of sales already counted
+	// and cash withdrawn at terminals, in none of the sums above
+	// (Summary).
+	PayoutsKobo   int64 `json:"payouts_kobo"`
+	WithdrawnKobo int64 `json:"withdrawn_kobo"`
+	Other         int   `json:"other_currencies"`
 }
 
 // Cursor is where a page ends: the next page is the movements after it.
@@ -223,8 +239,9 @@ func movementsFrom(f Filter, args []any) (string, []any, error) {
 	SELECT m.movement, m.kind, m.direction, m.status, m.channel, m.reference, m.currency,
 	       COALESCE(m.amount_kobo, f.amount_kobo) AS amount, COALESCE(m.fee_kobo, f.fee_kobo) AS fee,
 	       COALESCE(f.occurred_at, f.recorded_at) AS at,
-	       COALESCE(m.description, f.description, '') AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
+	       ` + f.Payees.feeWords("m", "COALESCE(m.description, f.description, '')") + ` AS description, COALESCE(m.vendor, f.vendor, '') AS vendor,
 	       COALESCE(m.category, f.category, '') AS category, COALESCE(m.note, f.note, '') AS note,
+	       CASE WHEN m.direction = 'in' AND m.kind <> 'pos_withdrawal' THEN ` + payoutOfSales + ` ELSE 0 END AS payout,
 	       (SELECT x.id FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement)
 	         ORDER BY (x.direction = 'in' AND x.status = 'settled') DESC, x.recorded_at, x.id LIMIT 1) AS pick,
 	       (SELECT count(*) FROM money_entries x WHERE x.tenant_id = $1 AND (x.id = m.movement OR x.corrects = m.movement))::int AS statuses
@@ -292,7 +309,7 @@ func later(f Filter, args []any) (string, []any, error) {
 	case "yes":
 		where = append(where, "r.towards <> ''")
 	case "no":
-		where = append(where, "r.towards = '' AND r.what_it_was = '' AND r.direction = 'in' AND r.status = 'settled' AND r.currency = 'NGN'")
+		where = append(where, "r.towards = '' AND r.what_it_was = '' AND r.direction = 'in' AND r.kind <> 'pos_withdrawal' AND r.status = 'settled' AND r.currency = 'NGN'")
 	case "explained":
 		where = append(where, "r.what_it_was <> ''")
 	default:
@@ -300,7 +317,7 @@ func later(f Filter, args []any) (string, []any, error) {
 	}
 	if f.Reason != "" {
 		if !slices.Contains(Reasons, f.Reason) {
-			return "", nil, fmt.Errorf("%w: reason is owner_money, loan, own_transfer, sale, not_ours or other", ErrBadFilter)
+			return "", nil, fmt.Errorf("%w: reason is owner_money, loan, own_transfer, settlement, sale, not_ours or other", ErrBadFilter)
 		}
 		where = append(where, arg(f.Reason)+" = ANY (r.reasons)")
 	}
@@ -319,8 +336,20 @@ func later(f Filter, args []any) (string, []any, error) {
 		p := arg(like)
 		or := []string{"r.description ILIKE " + p, "r.vendor ILIKE " + p, "r.category ILIKE " + p, "r.note ILIKE " + p,
 			"r.reference ILIKE " + p, "r.channel ILIKE " + p, "r.towards ILIKE " + p, "r.what_it_was ILIKE " + p}
-		if k, ok := ParseAmount(q); ok {
+		k, isAmount := ParseAmount(q)
+		if isAmount {
 			or = append(or, "r.amount = "+arg(k))
+		}
+		if f.Payees.On {
+			// What the row says of the payout, so what is read is found.
+			said := []string{"t.what_for ILIKE " + p}
+			if f.Payees.Names {
+				said = append(said, "t.who ILIKE "+p)
+			}
+			if isAmount {
+				said = append(said, "r.amount IS NULL AND t.amount_kobo = "+arg(k))
+			}
+			or = append(or, "EXISTS (SELECT 1 FROM "+f.Payees.payeeSQL()+" t WHERE "+strings.Join(said, " OR ")+")")
 		}
 		where = append(where, "("+strings.Join(or, " OR ")+")")
 	}
@@ -350,18 +379,39 @@ func Movements(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter, after
 		cond += fmt.Sprintf(" AND (r.at, r.movement) < ($%d, $%d)", len(args)-1, len(args))
 	}
 	args = append(args, limit+1)
+	payee, join := "'', false, '', '', NULL::bigint", ""
+	if f.Payees.On {
+		payee, join = "COALESCE(pd.who, ''), COALESCE(pd.bank_name_of, false), COALESCE(pd.into_what, ''), COALESCE(pd.what_for, ''), pd.amount_kobo", " LEFT JOIN LATERAL "+f.Payees.payeeSQL()+" pd ON true"
+	}
 	rows, err := tx.Query(ctx, with+`
 SELECT r.pick, r.movement, r.kind, r.direction, r.amount, r.fee, r.status, r.channel, r.reference, r.at, r.description, r.vendor, r.category,
-       r.left_kobo, r.towards, r.to_match, r.what_it_was, CASE WHEN r.currency <> 'NGN' THEN r.currency ELSE '' END, r.statuses
-  FROM mv r WHERE TRUE`+cond+`
+       r.left_kobo, r.towards, r.to_match, r.what_it_was, CASE WHEN r.currency <> 'NGN' THEN r.currency ELSE '' END, r.statuses, `+payee+`
+  FROM mv r`+join+` WHERE TRUE`+cond+`
  ORDER BY r.at DESC, r.movement DESC LIMIT $`+strconv.Itoa(len(args)), args...)
 	if err != nil {
 		return nil, nil, err
 	}
 	list, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (Movement, error) {
 		var m Movement
-		return m, row.Scan(&m.ID, &m.MovementID, &m.Kind, &m.Direction, &m.AmountKobo, &m.FeeKobo, &m.Status, &m.Channel, &m.Reference, &m.When,
-			&m.Description, &m.Vendor, &m.Category, &m.LeftKobo, &m.Towards, &m.ToMatch, &m.WhatItWas, &m.Currency, &m.Statuses)
+		var who, into string
+		var bank bool
+		var paid *int64
+		if err := row.Scan(&m.ID, &m.MovementID, &m.Kind, &m.Direction, &m.AmountKobo, &m.FeeKobo, &m.Status, &m.Channel, &m.Reference, &m.When,
+			&m.Description, &m.Vendor, &m.Category, &m.LeftKobo, &m.Towards, &m.ToMatch, &m.WhatItWas, &m.Currency, &m.Statuses,
+			&who, &bank, &into, &m.PaidFor, &paid); err != nil {
+			return m, err
+		}
+		m.PaidFor = firstUpper(m.PaidFor)
+		if f.Payees.Names {
+			if m.PaidTo = payeeWords(who, bank); into != m.PaidTo {
+				m.PaidInto = into
+			}
+		}
+		// A payout the rail refused says no amount: what was to be paid.
+		if m.AmountKobo == nil {
+			m.AmountKobo = paid
+		}
+		return m, nil
 	})
 	if err != nil {
 		return nil, nil, err
@@ -410,11 +460,17 @@ func SumMovements(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, f Filter) (T
 	sum := func(dir, status string) string {
 		return fmt.Sprintf("COALESCE(sum(r.amount) FILTER (WHERE r.currency = 'NGN' AND r.direction = '%s' AND r.status = '%s'), 0)::bigint", dir, status)
 	}
+	// Money in as the summary counts it (cameIn).
+	in := func(status string) string {
+		return fmt.Sprintf("COALESCE(sum(GREATEST(r.amount - r.payout, 0)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.kind <> 'pos_withdrawal' AND r.status = '%s'), 0)::bigint", status)
+	}
 	err = tx.QueryRow(ctx, with+`
-SELECT count(*)::int, `+sum("in", "settled")+`, `+sum("in", "pending")+`, `+sum("out", "settled")+`, `+sum("out", "pending")+`,
+SELECT count(*)::int, `+in("settled")+`, `+in("pending")+`, `+sum("out", "settled")+`, `+sum("out", "pending")+`,
        COALESCE(sum(r.fee) FILTER (WHERE r.currency = 'NGN' AND r.status = 'settled'), 0)::bigint,
+       COALESCE(sum(LEAST(r.payout, r.amount)) FILTER (WHERE r.currency = 'NGN' AND r.direction = 'in' AND r.status = 'settled'), 0)::bigint,
+       COALESCE(sum(r.amount) FILTER (WHERE r.currency = 'NGN' AND r.kind = 'pos_withdrawal' AND r.status = 'settled'), 0)::bigint,
        (count(*) FILTER (WHERE r.currency <> 'NGN'))::int
-  FROM mv r WHERE TRUE`+cond, args...).Scan(&t.Count, &t.InSettled, &t.InPending, &t.OutSettled, &t.OutPending, &t.FeesKobo, &t.Other)
+  FROM mv r WHERE TRUE`+cond, args...).Scan(&t.Count, &t.InSettled, &t.InPending, &t.OutSettled, &t.OutPending, &t.FeesKobo, &t.PayoutsKobo, &t.WithdrawnKobo, &t.Other)
 	return t, err
 }
 
@@ -465,8 +521,9 @@ type Detail struct {
 }
 
 // MovementOf finds the movement holding an entry (any of its statuses):
-// ok is false when the tenant has no such entry.
-func MovementOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (d Detail, ok bool, err error) {
+// ok is false when the tenant has no such entry. payees is what the reader
+// may see of who a payout paid.
+func MovementOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID, payees Payees) (d Detail, ok bool, err error) {
 	var movement uuid.UUID
 	err = tx.QueryRow(ctx, `SELECT COALESCE(corrects, id) FROM money_entries WHERE tenant_id = $1 AND id = $2`, tenant, entry).Scan(&movement)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -475,7 +532,7 @@ func MovementOf(ctx context.Context, tx pgx.Tx, tenant, entry uuid.UUID) (d Deta
 	if err != nil {
 		return d, false, err
 	}
-	list, _, err := Movements(ctx, tx, tenant, Filter{Movement: &movement}, nil, 1)
+	list, _, err := Movements(ctx, tx, tenant, Filter{Movement: &movement, Payees: payees}, nil, 1)
 	if err != nil || len(list) == 0 {
 		return d, false, err
 	}

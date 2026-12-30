@@ -120,6 +120,11 @@ describe("a row's words", () => {
     expect(txTitle(m())).toBe("Payment");
     expect(txTitle(m({ kind: "expense", vendor: "Total" }))).toBe("Total");
     expect(txTitle(m({ kind: "cash", description: "Cash from Bisi" }))).toBe("Cash from Bisi");
+    // A payout Taskiem made: who it paid, and what for in its line.
+    const paid = m({ kind: "payout", direction: "out", description: "Taskiem: a refund", channel: "iswallet/taskiem", reference: "", paid_to: "Musa Bello", paid_for: "Refund" });
+    expect(txTitle(paid)).toBe("Musa Bello");
+    expect(txSub(paid)).toBe("Refund · Taskiem wallet");
+    expect(txSub({ ...paid, description: undefined, paid_to: undefined })).toBe("Refund · Taskiem wallet");
   });
   it("signs the amount by which way it went", () => {
     expect(txAmount(m())).toBe(`+${naira(2500000)}`);

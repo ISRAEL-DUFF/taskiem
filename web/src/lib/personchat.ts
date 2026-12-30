@@ -12,6 +12,7 @@ import type { OrderCardLive } from "./orderCard";
 import { ApiError } from "../api";
 import type { SavedCard } from "./saved";
 import { formatPrice } from "./storefront";
+import type { ItemOption } from "./fronts";
 import { startErrorWords } from "./toolanswer";
 
 /** A delivery as its customer follows it, once a rider holds it (nothing
@@ -259,6 +260,10 @@ export interface ShopItem {
   available: boolean;
   few_left?: number;
   sizes?: ShopSize[];
+  /** Its groups of choices (a size to pick, extras that take any number,
+   * up to a number, or none), each choice's price in kobo; a size's are
+   * its product's. */
+  options?: ItemOption[];
 }
 
 export interface ShopSize {
@@ -607,18 +612,62 @@ export function fewLeftWords(n: number | undefined): string {
 export interface BasketLine {
   item_id: string;
   name: string;
+  /** One with its choices. */
   price_kobo: number;
   quantity: number;
+  /** The choices picked: choice numbers by group, as the item lists them.
+   * The same item with other choices is another line. */
+  options?: number[][];
+}
+
+/** What tells a line from another of the same item: its choices. */
+export const lineKey = (l: Pick<BasketLine, "item_id" | "options">) =>
+  l.options?.some((g) => g.length > 0) ? `${l.item_id}|${JSON.stringify(l.options)}` : l.item_id;
+
+/** An item's choices picked as the shop would take them: each group of
+ * one its first (until picked), each group of any none. */
+export const firstPicks = (opts: ItemOption[] | undefined): number[][] => (opts ?? []).map((g) => (g.any ? [] : [0]));
+
+/** The most of a group a customer may pick: one, or a group of any's most
+ * (all of them when it has none). */
+export const pickLimit = (g: ItemOption) => (!g.any ? 1 : g.most && g.most < g.choices.length ? g.most : g.choices.length);
+
+/** Whether picks are the item's own now: one in each group of one, no
+ * more than a group's most, each a choice it has. */
+export function picksFit(opts: ItemOption[] | undefined, picks: number[][]): boolean {
+  const groups = opts ?? [];
+  if (picks.length > groups.length) return false;
+  return groups.every((g, gi) => {
+    const p = picks[gi] ?? (g.any ? [] : [0]);
+    if (g.any ? p.length > pickLimit(g) : p.length !== 1) return false;
+    return p.every((i) => Number.isInteger(i) && i >= 0 && i < g.choices.length);
+  });
+}
+
+/** The picks' price over the item's and their words ("Large, Plantain"). */
+export function picked(opts: ItemOption[] | undefined, picks: number[][]): { add: number; words: string } {
+  let add = 0;
+  const words: string[] = [];
+  (opts ?? []).forEach((g, gi) => {
+    for (const i of picks[gi] ?? []) {
+      const c = g.choices[i];
+      if (!c) continue;
+      add += c.price_kobo ?? 0;
+      words.push(c.name);
+    }
+  });
+  return { add, words: words.join(", ") };
 }
 
 /** A basket's lines as an order sends them: each with the price it was
  * shown at (charged when it was the item's in the last two hours; a lower
  * price now wins), and only where there was one (the field is at least 1). */
-export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number }[] {
+export function orderLines(lines: BasketLine[]): { item_id: string; quantity: number; seen_price_kobo?: number; options?: number[][] }[] {
   return lines.map((l) => ({
     item_id: l.item_id,
     quantity: l.quantity,
     ...(Number.isFinite(l.price_kobo) && l.price_kobo > 0 ? { seen_price_kobo: Math.round(l.price_kobo) } : {}),
+    ...(l.options?.length ? { options: l.options } : {}),
   }));
 }
 
@@ -635,7 +684,7 @@ export function itemsWords(lines: BasketLine[]): string {
 
 /** The basket with one more (or one fewer) of a line; none left drops it. */
 export function changeBasket(lines: BasketLine[], line: Omit<BasketLine, "quantity">, by: number): BasketLine[] {
-  const at = lines.findIndex((l) => l.item_id === line.item_id);
+  const at = lines.findIndex((l) => lineKey(l) === lineKey(line));
   if (at < 0) return by > 0 ? [...lines, { ...line, quantity: by }] : lines;
   const q = (lines[at]?.quantity ?? 0) + by;
   return q <= 0 ? lines.filter((_, i) => i !== at) : lines.map((l, i) => (i === at ? { ...l, quantity: q } : l));
@@ -655,8 +704,9 @@ export function payWords(payment: string, business: string): string {
   }
 }
 
-/** Whether a shop item can be put in the basket as it is (no sizes). */
-export const plainItem = (it: ShopItem) => !it.sizes || it.sizes.length === 0;
+/** Whether a shop item can be put in the basket as it is (no sizes, no
+ * choices to pick: those are picked on its page). */
+export const plainItem = (it: ShopItem) => (!it.sizes || it.sizes.length === 0) && !(it.options ?? []).length;
 
 /** Messages merged by id, oldest first (a page, a send, a poll). */
 export function mergeMessages(cur: PersonMessage[], more: PersonMessage[]): PersonMessage[] {

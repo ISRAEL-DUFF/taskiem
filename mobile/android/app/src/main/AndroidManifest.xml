@@ -93,10 +93,28 @@
                 <!-- Payments, a payment and a batch to confirm (the chat's links). -->
                 <data android:path="/payments"/>
                 <data android:pathPrefix="/payments/"/>
+                <!-- Payroll, a run and its other pages (the chat's links). -->
+                <data android:path="/payroll"/>
+                <data android:pathPrefix="/payroll/"/>
+                <!-- The person's own side: its chats, orders, Discover, people
+                     and groups. Never all of /you: its settings stay on the web. -->
+                <data android:path="/you"/>
+                <data android:path="/you/chats"/>
+                <data android:pathPrefix="/you/chats/"/>
+                <data android:path="/you/orders"/>
+                <data android:pathPrefix="/you/orders/"/>
+                <data android:path="/you/discover"/>
+                <data android:pathPrefix="/you/discover/"/>
+                <data android:pathPrefix="/you/people/"/>
+                <data android:pathPrefix="/you/groups/"/>
+                <!-- A business's chat link and its QR code (taskiem-for-everyone §8.2). -->
+                <data android:pathPrefix="/m/"/>
                 <!-- A person's link and its QR code (people-chatting §5.2). -->
                 <data android:pathPrefix="/p/"/>
                 <!-- A group's invite link and its QR code (people-chatting §9). -->
                 <data android:pathPrefix="/g/"/>
+                <!-- The email's link that confirms this phone (taskiem-for-everyone §5.4). -->
+                <data android:path="/second-proof"/>
                 <!-- A password reset's link (lib/screens/forgot_password.dart). -->
                 <data android:path="/reset-password"/>
                 <!-- One of the business's pages (/pages/<name>, a Tell me

@@ -12,7 +12,7 @@ import { axe, describe } from "./a11y";
 test.use({ bypassCSP: true });
 
 const H = { "X-Taskiem-Request": "1" };
-const letters = () => String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+const letters = () => String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
 const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
 const NOTE = "0193a1b2-0000-7000-8000-000000000001";
 const OLD = "0193a1b2-0000-7000-8000-000000000003";

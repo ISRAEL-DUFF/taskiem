@@ -41,12 +41,13 @@ type windowLine struct {
 // windowCards say what a card Taskiem showed was, in words: the card's own
 // data is never given.
 var windowCards = map[string]string{
-	"menu": "a menu", "debtors": "the Who owes you list", "debt_paid": "a payment recorded", "receipt": "a receipt", "sale": "a sale",
+	"menu": "a menu", "debtors": "the Debtors list", "debt_paid": "a payment recorded", "receipt": "a receipt", "sale": "a sale",
 	"expense": "money spent", "spending": "the spending", "money_in": "money that came in", "matched": "a payment matched",
 	"money_week": "the week's money", "chart": "a chart", "diary": "a change made", "pay_ready": "a payment to confirm",
 	"page_order": "an order", "order_day": "the day's orders", "customer_receipt": "a customer's receipt", "low_stock": "low stock",
 	"reorder": "what to reorder", "payroll_run": "a payroll", "payslip": "a payslip", "payroll_add": "someone to add to payroll",
 	"paid_you": "a payment to you", "leak": "money that went missing", "account_read": "account details read",
+	"smarto": "their Smartos",
 }
 
 // businessPrefix is the business's name a chat app puts before Taskiem's
@@ -186,11 +187,17 @@ func (s *Server) waitingWords(c *chat) string {
 			w += ": " + v
 		}
 		for _, fl := range a.Fields {
-			if _, done := c.data.Steps.Values[fl.Key]; !done {
+			if _, done := c.data.Steps.Values[fl.Key]; !done && !fl.Said {
 				return w + "; asked: " + fl.Ask
 			}
 		}
 		return w
+	case c.data.PayAsk != nil:
+		p := c.data.PayAsk
+		if p.Category != "" {
+			return strings.Join(strings.Fields("Buying "+nairaOr(p.AmountKobo)+" "+billWhatShort(p.Category)+" for "+p.Number), " ") + "; asked: " + p.Need
+		}
+		return strings.Join(strings.Fields("Paying an account: "+nairaOr(p.AmountKobo)+" to "+p.Number+" "+p.Bank), " ") + "; asked: " + p.Need
 	case c.data.Understand != nil && c.data.Understand.Action != "":
 		a, ok := chatActionByID(c.data.Understand.Action)
 		if !ok {

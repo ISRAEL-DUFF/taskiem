@@ -73,8 +73,11 @@ button{font:inherit}
 .theme .moon{display:none}
 :root[data-theme="dark"] .theme .sun{display:none} :root[data-theme="dark"] .theme .moon{display:block}
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .theme .sun{display:none} :root:not([data-theme="light"]) .theme .moon{display:block}}
-@media (max-width:1180px){.nav{display:none}.bar .btn{margin-left:auto}}
-@media (max-width:460px){.bar .btn{display:none}.bar{justify-content:space-between}}
+.login{font-weight:700;font-size:15px;color:var(--ink);padding:12px 6px;white-space:nowrap}
+.login:hover{color:var(--acc)}
+.nav-in{display:none}
+@media (max-width:1180px){.nav{display:none}.bar .login{margin-left:auto}}
+@media (max-width:460px){.bar>.login{display:none}.bar>.btn{padding-inline:16px}.bar{justify-content:space-between}}
 
 /* ---------- hero ---------- */
 .hero{margin-top:-92px;position:relative}
@@ -164,6 +167,10 @@ button{font:inherit}
 .compose i{width:34px;height:34px;border-radius:50%;background:var(--av);flex:none}
 .phone[data-skin="wa"] .compose{background:#f0f2f5} .phone[data-skin="wa"] .compose i{background:#00a884}
 .phone[data-skin="tg"] .compose{background:#fff} .phone[data-skin="tg"] .compose i{background:#517da2}
+
+/* What plays inside a phone never moves the page: a phone's browser holds its place by whatever is on the screen,
+   and messages coming and going there cancelled the reader's swipe and pulled the page back. */
+.phone,.phone *{overflow-anchor:none}
 
 /* chips that fly out of the phone */
 .chips{position:absolute;inset:0;z-index:3;pointer-events:none}
@@ -912,8 +919,14 @@ body{font-size:16.5px}
   .nav.open{opacity:1;transform:none;pointer-events:auto}
   .nav a{padding:14px 16px;font-size:17px}
   .nav a::after{display:none}
+  .nav-in{display:flex;align-items:center;gap:8px;margin-top:6px;padding-top:10px;border-top:1px solid var(--line)}
+  .nav-in a{flex:1;text-align:center}
+  .nav .nav-in .btn{color:var(--btn-ink)}
 }
 @media (max-width:460px){.bar .theme{width:44px;height:44px}}
+@media (max-width:460px){.bar{gap:8px;padding-left:14px}.bar>.btn{padding-inline:14px;font-size:15px}}
+/* The smallest phones: the menu and Start free before the theme button; the site follows the phone's own setting. */
+@media (max-width:400px){.bar .theme{display:none}}
 
 /* an inner page's hero: shorter than the home page's */
 .phero .hero-bleed{padding-block:124px clamp(56px,7vw,96px)}
@@ -1039,3 +1052,9 @@ body{font-size:16.5px}
 .foot-co b{color:#fff;letter-spacing:.02em}
 .foot-co a{color:inherit;text-decoration:underline;text-underline-offset:3px}
 .foot-co a:hover{color:#c8f169}
+/* Taskiem's own forms, framed (build.mjs embed; site.js fits the height) */
+.tform{display:grid;gap:10px}
+.tform-box{border-radius:28px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.tform-frame{display:block;width:100%;height:640px;border:0;background:transparent}
+.tform-alt{font-family:var(--f-text);font-size:13.5px;color:var(--muted)}
+.tform-alt a{color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:3px}

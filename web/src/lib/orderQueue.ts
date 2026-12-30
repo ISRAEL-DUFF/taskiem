@@ -36,6 +36,10 @@ export interface QueueRow {
   place_id: string;
   created_at: string;
   accepted_by_itself?: boolean;
+  /** The rider asked to deliver it, or who has it: no next while they do. */
+  rider?: { name: string; status: string };
+  /** The business is delivering it itself. */
+  self?: boolean;
   taken?: { user_id: string; name: string; mine: boolean; since: string };
 }
 
@@ -78,7 +82,7 @@ export interface OrdersToday {
   to_make?: boolean;
 }
 
-export type BatchAction = "accept" | "decline" | "take" | "let_go" | "working" | "working2" | "ready" | "on_the_way" | "done";
+export type BatchAction = "accept" | "decline" | "take" | "let_go" | "working" | "working2" | "ready" | "on_the_way" | "deliver_self" | "done";
 
 export interface BatchResult {
   action: string;
@@ -112,12 +116,13 @@ export function toggleFilter(f: QueueFilter, key: keyof QueueFilter, value: stri
 }
 
 /** GET /v1/orders/queue with what is chosen. */
-export function queuePath(q: { stage?: string; place?: string; cursor?: string; limit?: number } & QueueFilter): string {
+export function queuePath(q: { stage?: string; place?: string; cursor?: string; limit?: number; needsRider?: boolean } & QueueFilter): string {
   const p = new URLSearchParams();
   if (q.stage) p.set("stage", q.stage);
   if (q.place) p.set("place", q.place);
   if (q.kind) p.set("kind", q.kind);
   if (q.payment) p.set("payment", q.payment);
+  if (q.needsRider) p.set("needs_rider", "true");
   if (q.cursor) p.set("cursor", q.cursor);
   if (q.limit) p.set("limit", String(q.limit));
   const s = p.toString();
@@ -176,6 +181,8 @@ export const wholeNaira = (kobo: number) => naira(Math.round(kobo / 100) * 100);
 export function rowTags(r: QueueRow): { label: string; tone: "info" | "ok" | "muted" | "warn" }[] {
   const tags: { label: string; tone: "info" | "ok" | "muted" | "warn" }[] = [];
   if (r.taken) tags.push(r.taken.mine ? { label: "I'm on it", tone: "ok" } : { label: `${firstName(r.taken.name)} is on it`, tone: "info" });
+  if (r.rider) tags.push({ label: r.rider.status === "offered" ? `Asked ${firstName(r.rider.name)}` : `${firstName(r.rider.name)} has it`, tone: r.rider.status === "offered" ? "warn" : "info" });
+  if (r.self) tags.push({ label: "You're delivering it", tone: "info" });
   if (r.accepted_by_itself) tags.push({ label: "Accepted by itself", tone: "muted" });
   if (r.note) tags.push({ label: "Note", tone: "warn" });
   return tags;
@@ -197,12 +204,20 @@ export interface StageAction {
   kind?: "primary" | "danger";
 }
 
+/** Whether it can be marked delivered now: its next step is, or it is a
+ * linked business's, ready or on the way. */
+export const canFinish = (r: QueueRow) => r.next === "done" || (r.linked && (r.stage === "ready" || r.stage === "on_the_way"));
+
 /** The selection bar's buttons for a stage, for the orders ticked:
  * To accept → Decline, Accept 3; a working stage → Take 3, Mark <next>;
- * Ready → <on the way> (deliveries only), Delivered; On the way → Delivered. */
+ * Ready → <on the way>, I'll deliver 2, Delivered, each only for the orders
+ * it is next for (delivered only once it is out; one a rider has moves with
+ * the rider's taps); On the way → Delivered. */
 export function stageActions(stage: Stage, rows: QueueRow[], tabs: QueueTab[]): StageAction[] {
   const refs = rows.map((r) => r.reference);
   const n = rows.length;
+  const self = rows.filter((r) => r.next === "deliver_self").map((r) => r.reference);
+  const done = rows.filter(canFinish).map((r) => r.reference);
   const nameOf = (s: string, fallback: string) => tabs.find((t) => t.stage === s)?.name ?? fallback;
   switch (stage) {
     case "to_accept":
@@ -212,22 +227,27 @@ export function stageActions(stage: Stage, rows: QueueRow[], tabs: QueueTab[]): 
       ];
     case "working":
     case "working2": {
-      const next = rows.find((r) => r.next)?.next;
+      // An order to take out ourselves is its own button.
+      const moves = rows.filter((r) => r.next && r.next !== "deliver_self");
+      const next = moves[0]?.next;
       const out: StageAction[] = [{ action: "take", label: `Take ${n}`, references: refs }];
       if (next && next !== "done")
-        out.push({ action: next as BatchAction, label: `Mark ${nameOf(next, rows.find((r) => r.next)?.next_name ?? next).toLowerCase()}`, references: refs, kind: "primary" });
+        out.push({ action: next as BatchAction, label: `Mark ${nameOf(next, moves[0]?.next_name ?? next).toLowerCase()}`, references: moves.map((r) => r.reference), kind: "primary" });
+      if (self.length > 0) out.push({ action: "deliver_self", label: `I'll deliver ${self.length}`, references: self, ...(next && next !== "done" ? {} : { kind: "primary" as const }) });
       return out;
     }
     case "ready": {
       const out: StageAction[] = [];
-      const deliveries = rows.filter((r) => r.fulfilment !== "pickup").map((r) => r.reference);
-      if (tabs.some((t) => t.stage === "on_the_way") && deliveries.length > 0)
-        out.push({ action: "on_the_way", label: nameOf("on_the_way", "On the way"), references: deliveries });
-      out.push({ action: "done", label: "Delivered", references: refs, kind: "primary" });
+      const onWay = rows.filter((r) => r.next === "on_the_way").map((r) => r.reference);
+      if (onWay.length > 0) out.push({ action: "on_the_way", label: nameOf("on_the_way", "On the way"), references: onWay });
+      if (self.length > 0) out.push({ action: "deliver_self", label: `I'll deliver ${self.length}`, references: self });
+      if (done.length > 0) out.push({ action: "done", label: "Delivered", references: done });
+      const main = out[out.length - 1];
+      if (main) main.kind = "primary";
       return out;
     }
     case "on_the_way":
-      return [{ action: "done", label: "Delivered", references: refs, kind: "primary" }];
+      return done.length > 0 ? [{ action: "done", label: "Delivered", references: done, kind: "primary" }] : [];
     default:
       return [];
   }
@@ -263,6 +283,8 @@ function doneWords(action: string, n: number, moveName?: string): string {
       return `Let go of ${n}`;
     case "done":
       return `Delivered ${n}`;
+    case "deliver_self":
+      return `You're delivering ${n}`;
     default:
       return `Moved ${n} to ${(moveName ?? action).toLowerCase()}`;
   }

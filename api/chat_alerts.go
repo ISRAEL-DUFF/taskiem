@@ -48,7 +48,7 @@ type chatAlert struct {
 	plainOrder bool
 	// Key names the alert for Later: its kind and what it is about.
 	Key  string    `json:"key"`
-	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left
+	Kind string    `json:"kind"` // low_stock | overdue | new_order | rider | confirm | unmatched | approval | school_approval | deal | order_draft | page | left | one_switch
 	At   time.Time `json:"at"`
 	// Title and Line are the card's words.
 	Title      string `json:"title"`
@@ -177,7 +177,7 @@ func (s *Server) getChatAlerts(w http.ResponseWriter, r *http.Request) {
 	// Each kind on its own: one that cannot be read leaves the others.
 	for _, kind := range []func(context.Context, *Principal) ([]chatAlert, error){
 		s.lowStockAlerts, s.overdueAlerts, s.newOrderAlerts, s.riderAlerts, s.confirmAlerts, s.unmatchedAlerts, s.approvalAlerts, s.schoolApprovalAlerts, s.dealAlerts, s.orderDraftAlerts,
-		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts,
+		s.customerWaitingAlerts, s.pageAlerts, s.leftAlerts, s.pickupAddressAlerts, s.oneSwitchAlerts,
 	} {
 		got, err := kind(ctx, p)
 		if err != nil {
@@ -250,6 +250,10 @@ func (s *Server) postChatAlertLater(w http.ResponseWriter, r *http.Request) {
 	until := time.Now().Add(laterFor)
 	if in.Hours > 0 {
 		until = time.Now().Add(time.Duration(in.Hours) * time.Hour)
+	}
+	if in.Key == pickupAddressKey {
+		// Asked once: closed, it does not come back.
+		until = time.Now().AddDate(100, 0, 0)
 	}
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		_, err := tx.Exec(r.Context(), `INSERT INTO chat_alerts_later (tenant_id, user_id, alert_key, until) VALUES ($1, $2, $3, $4)
@@ -583,7 +587,7 @@ func (s *Server) overdueAlerts(ctx context.Context, p *Principal) ([]chatAlert, 
 		line := x.Customer.Name + " · " + invoicing.Naira(due) + " to pay"
 		if d, err := time.Parse("2006-01-02", x.DueOn); err == nil {
 			at = d
-			line += fmt.Sprintf(" · due %s", d.Format("2 Jan"))
+			line += fmt.Sprintf(" · due %s", invoicing.DueWords(x.DueOn, x.DueTime, "2 Jan"))
 		}
 		out = append(out, chatAlert{Key: "overdue:" + x.ID.String(), Kind: "overdue", At: at, ID: x.ID.String(), Reference: x.Number,
 			Title: "Invoice " + x.Number + " is overdue", Line: line, AmountKobo: &due})
@@ -660,9 +664,12 @@ func (s *Server) riderAlerts(ctx context.Context, p *Principal) ([]chatAlert, er
 	err := db0(ctx, s, p.TenantID, func(tx pgx.Tx) error {
 		// Ready to go out, as dispatch has it (dispatch.ReadyReason): paid,
 		// nothing to pay before delivery, or paid at the door.
-		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at, o.paid_at IS NOT NULL FROM storefront_orders o
+		rows, err := tx.Query(ctx, `SELECT o.id, o.reference, o.total_kobo, o.created_at,
+				o.paid_at IS NOT NULL OR EXISTS (SELECT 1 FROM link_orders lo WHERE lo.order_id = o.id AND lo.paid_at IS NOT NULL)
+			FROM storefront_orders o
 			WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
 			  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
+			  AND o.stage <> 'on_the_way' -- out with the business itself
 			  AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = $1 AND x.retired_at IS NULL AND x.active)
 			  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = $1 AND d.order_id = o.id
 			                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))

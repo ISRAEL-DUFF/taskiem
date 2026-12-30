@@ -47,6 +47,13 @@ type chatInvoice struct {
 	// Place is the customer's address from the saved person (sealed),
 	// printed on the invoice (build plan H6).
 	Place map[string]any `json:"place,omitempty"`
+	// Lines are the invoice's lines when several were said (VC3,
+	// invoice_lines.go); AmountKobo is then their total, For their words.
+	Lines []invoicing.Line `json:"lines,omitempty"`
+	// DueOn and DueTime are when it is due, when its words said ("by
+	// Friday 5pm": chat_debtors.go debtDue).
+	DueOn   string `json:"due_on,omitempty"`
+	DueTime string `json:"due_time,omitempty"`
 }
 
 // linkedPick is a linked business an invoice's customer name could mean.
@@ -116,6 +123,14 @@ func parseInvoiceArgs(rest, forWords []string) (name string, kobo int64, what st
 	for i := range rest {
 		if isForWord(rest[i], forWords) && i+1 < len(rest) {
 			what = strings.Join(rest[i+1:], " ")
+			rest = rest[:i]
+			break
+		}
+	}
+	// "25,000 by Friday": when it is due, said after the amount.
+	for i := 1; i < len(rest); i++ {
+		if w := strings.ToLower(rest[i]); (w == "by" || w == "due") && (invoiceAmount.MatchString(rest[i-1]) || strings.EqualFold(rest[i-1], "naira")) {
+			what = strings.TrimSpace(what + " " + strings.Join(rest[i:], " "))
 			rest = rest[:i]
 			break
 		}
@@ -207,6 +222,16 @@ func (s *Server) waInvoiceCommand(ctx context.Context, c *chat, text, cmd string
 	if !c.p.Can(PermInvoiceManage) {
 		return true, c.say(ctx, s, c.t("wa.invoice.denied", "org", c.tenant.Name))
 	}
+	if name, lines, ok := parseInvoiceLines(text); ok {
+		// Several lines, or one with how many and its price each (VC3).
+		name, lines = s.invoiceNameFromBook(ctx, c, name, lines)
+		lines = s.invoiceLinesAsProducts(ctx, c.tenant.ID, lines)
+		var total int64
+		for _, l := range lines {
+			total += l.Quantity * l.UnitKobo
+		}
+		return true, s.waInvoiceStartLines(ctx, c, name, total, lines)
+	}
 	name, kobo, what, ok := parseInvoiceCommand(text)
 	return true, s.waInvoiceStart(ctx, c, name, kobo, what, ok)
 }
@@ -228,6 +253,17 @@ func (s *Server) waInvoiceWords(ctx context.Context, c *chat, m lang.Match) (boo
 // waInvoiceStart asks for the customer's address of an invoice command
 // read (ok), or says how to write one.
 func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo int64, what string, ok bool) error {
+	return s.waInvoiceBegin(ctx, c, name, kobo, what, nil, ok)
+}
+
+// waInvoiceStartLines starts an invoice of lines said (VC3): their words
+// are what it is for.
+func (s *Server) waInvoiceStartLines(ctx context.Context, c *chat, name string, total int64, lines []invoicing.Line) error {
+	return s.waInvoiceBegin(ctx, c, name, total, invoiceLinesWords(lines), lines, true)
+}
+
+// waInvoiceBegin is an invoice's start: one amount, or its lines.
+func (s *Server) waInvoiceBegin(ctx context.Context, c *chat, name string, kobo int64, what string, lines []invoicing.Line, ok bool) error {
 	if !ok {
 		return c.say(ctx, s, c.t("wa.invoice.how"))
 	}
@@ -239,7 +275,10 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		}
 		name = strings.TrimPrefix(name, "@")
 	}
-	inv := &chatInvoice{AmountKobo: kobo, For: what}
+	inv := &chatInvoice{AmountKobo: kobo, For: what, Lines: lines}
+	if lines == nil {
+		inv.For, inv.DueOn, inv.DueTime = s.debtDue(ctx, c, what)
+	}
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(name))
@@ -278,6 +317,15 @@ func (s *Server) waInvoiceStart(ctx context.Context, c *chat, name string, kobo 
 		return err
 	}
 	return c.say(ctx, s, c.t("wa.invoice.contact", "name", whatsapp.SafeText(sender.CleanName(name))))
+}
+
+// invoiceDraft is the invoice a chat's draws up: its lines when several
+// were said, else one line of its amount and what it is for.
+func invoiceDraft(cust invoicing.Customer, inv *chatInvoice) invoicing.Draft {
+	if len(inv.Lines) > 0 {
+		return invoicing.Draft{Customer: cust, Lines: inv.Lines, DueOn: inv.DueOn, DueTime: inv.DueTime}
+	}
+	return invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For, DueOn: inv.DueOn, DueTime: inv.DueTime}
 }
 
 // waInvoiceKnown readies an invoice to the one customer known by the name
@@ -329,7 +377,7 @@ func (s *Server) waInvoiceConfirmLinked(ctx context.Context, c *chat, inv *chatI
 		what = c.t("wa.invoice.amount_due")
 	}
 	return c.say(ctx, s, c.t("wa.invoice.confirm_linked", "name", whatsapp.SafeText(inv.LinkName), "amount", invoicing.Naira(inv.AmountKobo),
-		"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+		"for", whatsapp.SafeText(what))+invoiceDue(c, inv), confirmButtons(c)...)
 }
 
 // waInvoiceConfirm shows an invoice to a customer's address and waits for
@@ -344,7 +392,16 @@ func (s *Server) waInvoiceConfirm(ctx context.Context, c *chat, inv *chatInvoice
 		what = c.t("wa.invoice.amount_due")
 	}
 	return c.say(ctx, s, c.t("wa.invoice.confirm", "name", whatsapp.SafeText(name), "to", maskAddress(addr), "amount", invoicing.Naira(inv.AmountKobo),
-		"for", whatsapp.SafeText(what)), confirmButtons(c)...)
+		"for", whatsapp.SafeText(what))+invoiceDue(c, inv), confirmButtons(c)...)
+}
+
+// invoiceDue is when an invoice is due as its read-back says it, " Due Fri
+// 25 Dec, 5:00 pm."; "" when none was said.
+func invoiceDue(c *chat, inv *chatInvoice) string {
+	if inv.DueOn == "" {
+		return ""
+	}
+	return " " + c.t("wa.debt.due_on", "date", dueDate(c, inv.DueOn, inv.DueTime))
 }
 
 // waInvoiceSaved starts an invoice to a saved person: its title as the
@@ -365,6 +422,25 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if err != nil {
 		return true, err
 	}
+	if first, rest, ok := strings.Cut(strings.TrimSpace(typed), " "); len(got) == 0 && ok {
+		// "invoice @ade bookings 50k": one of a Smarto's own.
+		if n, err := saved.Name(first); err == nil {
+			found, err := s.savedFind(ctx, c, n)
+			if err != nil {
+				return true, err
+			}
+			ids, err := s.smartCalled(ctx, c, found, saved.NeedPerson, rest)
+			if err != nil {
+				return true, err
+			}
+			if len(ids) > 0 {
+				name, got = n, found
+			}
+			if len(ids) == 1 && c.smartChoice == uuid.Nil {
+				c.smartChoice = ids[0]
+			}
+		}
+	}
 	if len(got) == 0 {
 		// Nothing saved by it, but a customer by that very name ("an
 		// invoice of 1500 naira to @iSpend", the tester's): them.
@@ -377,7 +453,12 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if !ok || err != nil {
 		return true, err
 	}
-	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
+	// An invoice goes to an email first: one with an email is meant before
+	// one with only a phone; which of two is asked, unless the message says
+	// ("to @ade bookings").
+	c.smartPrefer = func(p saved.Part) bool { v, _ := p.Details["email"].(string); return v != "" }
+	defer func() { c.smartPrefer = nil }()
+	if one, ok, err = s.smartFor(ctx, c, one, saved.NeedPerson, what+"\n"+c.in.Text+"\n"+c.engineText, chatSavedPick{Kind: "invoice", Name: name, Kobo: kobo, What: what}); !ok || err != nil {
 		return true, err
 	}
 	x := one.row
@@ -389,7 +470,8 @@ func (s *Server) waInvoiceSaved(ctx context.Context, c *chat, typed string, kobo
 	if addr == "" {
 		addr, isEmail = str("phone"), false
 	}
-	inv := &chatInvoice{AmountKobo: kobo, For: what, Saved: true}
+	inv := &chatInvoice{AmountKobo: kobo, Saved: true}
+	inv.For, inv.DueOn, inv.DueTime = s.debtDue(ctx, c, what)
 	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{c.tenant.ID}, func(tx pgx.Tx) error {
 		var err error
 		if inv.Name, err = s.Store.PII.SealTx(ctx, tx, c.tenant.ID, "name", sender.CleanName(x.Title)); err != nil {
@@ -528,7 +610,7 @@ func (s *Server) waInvoiceReply(ctx context.Context, c *chat, text, cmd string) 
 	}
 	svc := invoicing.Service{Invoices: s.Invoices}
 	actor := "user:" + c.p.UserID.String()
-	x, err := svc.CreateOnce(ctx, c.tenant.ID, "chat:"+c.data.Nonce, invoicing.Draft{Customer: cust, AmountKobo: inv.AmountKobo, Description: inv.For}, actor)
+	x, err := svc.CreateOnce(ctx, c.tenant.ID, "chat:"+c.data.Nonce, invoiceDraft(cust, inv), actor)
 	if errors.Is(err, invoicing.ErrInvalid) {
 		_ = s.saveSession(ctx, c, stateIdle, chatData{}, 0)
 		return c.say(ctx, s, c.t("wa.invoice.refused", "reason", plainInvoiceError(err)))

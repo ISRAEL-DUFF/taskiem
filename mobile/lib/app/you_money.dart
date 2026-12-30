@@ -31,7 +31,7 @@ final youRoutes = <(RegExp, String)>[
   (RegExp(r'^/v1/money/entries$'), '/v1/me/transactions'),
   (RegExp(r'^/v1/money/entries/([^/]+)$'), r'/v1/me/transactions/$1'),
   (RegExp(r'^/v1/money/exports/log$'), '/v1/me/statement'),
-  (RegExp(r'^/v1/taskiem-chat(/menus/[^/]+/close)?$'), r'/v1/me/taskiem-chat$1'),
+  (RegExp(r'^/v1/taskiem-chat(/menus/[^/]+/close|/files|/[^/]+/recording)?$'), r'/v1/me/taskiem-chat$1'),
   // The business's live stream: on You, the Taskiem chat's own (its
   // `taskiem` events only).
   (RegExp(r'^/v1/chat/stream$'), '/v1/me/taskiem-chat/stream'),
@@ -86,6 +86,9 @@ class YouTransport extends Transport {
   String? get token => inner.token;
   @override
   set token(String? t) => inner.token = t;
+
+  @override
+  Transport signedWith(String token) => inner.signedWith(token);
 
   String _to(String path, {Object? body}) => youPath(path, body: body) ?? (throw notOnYou());
 

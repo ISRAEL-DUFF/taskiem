@@ -34,9 +34,14 @@ import '../kit/notice.dart' show showTkToast, tkNoticeBox, tkNoticeWords;
 import '../kit/forms.dart' show errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart' show TkEmpty;
-import '../kit/market.dart' show TkChipRow, TkPickChip;
+import '../kit/market.dart' show TkPickChip;
+import '../kit/filters.dart' show TkChoiceChips;
 import '../kit/mobile.dart';
+import '../kit/open.dart';
+import '../kit/look.dart' show TkFace;
+import '../kit/open_money.dart' show showTkOpenSheet, tkOnLine;
 import '../kit/polling.dart';
+import '../kit/sheet.dart' show TkKitField;
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
@@ -44,6 +49,7 @@ import 'bookings_page.dart' show BookingsPage;
 import 'made_daily.dart' show PartRefundsCallout, PartRefundsPage, ToMakePage, partRefundsWords;
 import 'new_order.dart';
 import 'orders_settings.dart' show OrdersSettingsPage, anyAutoAccept, orderSettingsApi;
+import 'order_decide.dart';
 import 'order_places.dart' show moveOrderToPlace, pickOrderPlace, toAcceptWords;
 import 'order_take.dart' show openOrderStages;
 import 'sell_sheet.dart' show showSellSheet;
@@ -53,6 +59,7 @@ import 'storefront_orders_page.dart' show StorefrontOrderPage, StorefrontOrdersP
 import '../api/api.g.dart' show AskOrderDraftRequest, OrderDraft;
 import 'trade_orders_page.dart' show TradeOrderPage, TradeOrdersPage, linesWords;
 import 'groups.dart' show askSure, pickAction;
+import 'order_pay_words.dart' show orderToBePaid;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -74,6 +81,8 @@ bool purchaseWaiting(Map<String, dynamic> p) =>
     p['status'] == 'drafted' ||
     p['seller_status'] == 'proposed' ||
     p['seller_status'] == 'changed' ||
+    // Accepted, and to be paid now.
+    orderToBePaid(p) ||
     (p['seller_status'] == 'delivered' && _str(p['short_at']).isEmpty && p['status'] != 'received' && p['status'] != 'cancelled');
 
 /// Done ones (delivered, received, cancelled, declined) are not shown in
@@ -153,6 +162,10 @@ String queueLanding(List<Map<String, dynamic>> tabs) {
 
 /// What a batch did, said in the toast: "Accepted 3", "Accepted 2. 1 not:
 /// Cas is on it.", "Moved 3 to Ready", "None taken. 2 not: Ada is on it.".
+/// Whether it can be marked delivered now: its next step is, or it is a
+/// linked business's, ready or on the way.
+bool canFinish(Map<String, dynamic> r) => r['next'] == 'done' || (r['linked'] == true && const {'ready', 'on_the_way'}.contains(r['stage']));
+
 String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved, {String to = ''}) {
   final (done, none) = switch (action) {
     'accept' => ('Accepted $moved', 'None accepted'),
@@ -160,6 +173,7 @@ String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved,
     'take' => ('You’re on $moved', 'None taken'),
     'let_go' => ('Let go of $moved', 'None let go'),
     'done' => ('Delivered $moved', 'None delivered'),
+    'deliver_self' => ('You’re delivering $moved', 'None taken out'),
     _ => ('Moved $moved${to.isEmpty ? '' : ' to $to'}', 'None moved'),
   };
   final head = moved == 0 ? none : done;
@@ -169,16 +183,26 @@ String batchWords(String action, int moved, List<Map<String, dynamic>> notMoved,
   return '$head. ${notMoved.length} not${why.isEmpty ? '' : ': $why'}';
 }
 
-class OrdersTab extends StatefulWidget {
+class OrdersTab extends StatelessWidget {
   const OrdersTab({super.key, required this.auth, this.now});
   final Auth auth;
   final DateTime Function()? now;
 
+  // The open look (docs/spec/mobile-app-look.md, "The open look").
   @override
-  State<OrdersTab> createState() => _OrdersTabState();
+  Widget build(BuildContext context) => TkOpen(child: _Orders(this));
 }
 
-class _OrdersTabState extends State<OrdersTab> with Polling {
+class _Orders extends StatefulWidget {
+  const _Orders(this.tab);
+  final OrdersTab tab;
+
+  @override
+  State<_Orders> createState() => _OrdersTabState();
+}
+
+class _OrdersTabState extends State<_Orders> with Polling {
+  OrdersTab get _tab => widget.tab;
   List<Map<String, dynamic>>? _purchases;
   bool _noSuppliers = false;
   String? _purchasesError;
@@ -232,8 +256,8 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
   final _plus = LayerLink();
   TkArcMenu? _menu;
 
-  Auth get _auth => widget.auth;
-  DateTime get _now => (widget.now ?? DateTime.now)();
+  Auth get _auth => _tab.auth;
+  DateTime get _now => (_tab.now ?? DateTime.now)();
 
   bool get _seesQueue => _auth.can('storefront.manage|order.handle');
   bool get _seesPurchases => _auth.can('table.read');
@@ -311,7 +335,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   /// New order: sent, their chat opens with it; confirmed, said here.
   Future<void> _newOrder() async {
-    final r = await openNewOrder(context, _auth, now: widget.now);
+    final r = await openNewOrder(context, _auth, now: _tab.now);
     if (!mounted) return;
     unawaited(_load());
     if (r == null) return;
@@ -588,32 +612,52 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     if (mounted) await _load();
   }
 
+  /// Orders as the sheet that asks shows them.
+  List<DecideOrder> _toAsk(List<Map<String, dynamic>> rows) => [
+    for (final r in rows)
+      () {
+        final mark = queueMark(r);
+        return (who: _who(r), items: _str(r['items']), kobo: _int(r['total_kobo']), mark: mark?.words, paid: mark?.words == 'Paid', reference: _str(r['reference']));
+      }(),
+  ];
+
   /// Decline, asked first.
-  Future<void> _decline(List<String> refs) async {
-    final n = refs.length;
-    final sure = await askSure(
-      context,
-      title: n == 1 ? 'Decline order ${refs.single}?' : 'Decline $n orders?',
-      body: n == 1 ? 'The customer is told it was declined.' : 'Each customer is told theirs was declined.',
-      ok: n == 1 ? 'Decline' : 'Decline $n',
-      danger: true,
-    );
-    if (sure && mounted) await _batch('decline', refs);
+  Future<void> _decline(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final sure = await askOrders(context, _toAsk(rows), decline: true);
+    if (sure && mounted) await _batch('decline', [for (final r in rows) _str(r['reference'])]);
+  }
+
+  /// Accept, asked first however it was asked for (the row's button, a
+  /// swipe, its actions, a selection): it cannot be undone.
+  Future<void> _accept(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty || _busy) return;
+    final one = rows.length == 1 ? rows.single : null;
+    final sure = await askOrders(context, _toAsk(rows));
+    if (!sure || !mounted) return;
+    if (one != null && !_selecting) {
+      await _single('accept', one, said: 'Accepted ${_str(one['reference'])}');
+    } else {
+      await _batch('accept', [for (final r in rows) _str(r['reference'])]);
+    }
   }
 
   /// A swipe right: the order to its next stage, with Undo; one to accept
-  /// is accepted (no Undo: said so).
+  /// is accepted, asked first.
   Future<void> _swipeRight(Map<String, dynamic> r) async {
-    final ref = _str(r['reference']);
     final stage = _str(r['stage']);
     if (stage == 'to_accept') {
-      await _single('accept', r, said: 'Accepted $ref. Accepting can’t be undone');
+      await _accept([r]);
       return;
     }
     final next = _str(r['next']);
     if (next.isEmpty) return;
     // Delivered is not undone (the server does not take an order back
     // from done): no Undo for it.
+    if (next == 'deliver_self') {
+      await _single(next, r, said: 'You have ${_str(r['reference'])}. The customer is told it’s on the way', undo: stage);
+      return;
+    }
     await _single(next, r, said: 'Moved to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}', undo: next == 'done' ? null : stage);
   }
 
@@ -679,8 +723,9 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
         ('open', 'Open', 'b-box', false),
         if (open) mine ? ('let_go', 'Let go', 'b-hand', false) : ('take', 'I’m on it', 'b-hand', false),
         if (stage == 'to_accept') ...[('accept', 'Accept', 'b-check', false), ('decline', 'Decline', 'b-x', true)],
-        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', 'Move to $nextName', 'b-arrow', false),
-        if (stage == 'ready' || stage == 'on_the_way' || (open && next == 'done')) ('done', 'Delivered', 'b-truck', false),
+        if (stage != 'to_accept' && open && next.isNotEmpty && next != 'done') ('move', next == 'deliver_self' ? 'I’ll deliver it myself' : 'Move to $nextName', next == 'deliver_self' ? 'b-truck' : 'b-arrow', false),
+        // Delivered only once it is out, with a rider or the business.
+        if (open && canFinish(r)) ('done', r['fulfilment'] == 'pickup' ? 'Collected' : 'Delivered', 'b-truck', false),
         // Handed to another of the person's places (phase 7).
         if (open && _places.length > 1) ('place', 'Move to another place', 'b-store', false),
       ],
@@ -694,11 +739,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       case 'let_go':
         await _single('let_go', r, said: 'Let go of $ref');
       case 'accept':
-        await _single('accept', r, said: 'Accepted $ref');
+        await _accept([r]);
       case 'decline':
-        await _decline([ref]);
+        await _decline([r]);
       case 'move':
-        await _single(next, r, said: 'Moved to $nextName', undo: stage);
+        await _single(next, r, said: next == 'deliver_self' ? 'You have $ref. The customer is told it’s on the way' : 'Moved to $nextName', undo: stage);
       case 'done':
         await _single('done', r, said: 'Delivered $ref');
       case 'place':
@@ -709,7 +754,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 
   Future<void> _openRow(Map<String, dynamic> r) => r['linked'] == true
       ? _go(TradeOrderPage(auth: _auth, id: _str(r['id']), placeId: _str(r['place_id'])))
-      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: widget.now, backLabel: 'Back to Orders', placeId: _str(r['place_id'])));
+      : _go(StorefrontOrderPage(auth: _auth, reference: _str(r['reference']), now: _tab.now, backLabel: 'Back to Orders', placeId: _str(r['place_id'])));
 
   String _who(Map<String, dynamic> r) => _str(r['who']).isEmpty ? (r['linked'] == true ? 'A business' : 'A customer') : _str(r['who']);
 
@@ -784,12 +829,21 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       children: [
         if (_todayOrders > 0 || _toMake)
           Padding(
-            padding: EdgeInsets.fromLTRB(20, 0, 16, _toMake ? 2 : 8),
+            padding: EdgeInsets.fromLTRB(20, 0, 16, _toMake ? 10 : 18),
             child: Row(
               children: [
                 Expanded(
                   child: _todayOrders > 0
-                      ? Text('$_todayOrders today · ${naira(_todayKobo)}', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted))
+                      ? Text.rich(
+                          TextSpan(
+                            children: [
+                              TextSpan(text: '$_todayOrders', style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                              const TextSpan(text: ' today · '),
+                              TextSpan(text: naira(_todayKobo), style: tkText(size: 15.5, weight: 600, lineHeight: 1.35, color: t.text)),
+                            ],
+                          ),
+                          style: tkText(size: 15.5, lineHeight: 1.35, color: t.muted),
+                        )
                       : const SizedBox.shrink(),
                 ),
                 if (_toMake) TkLink(label: 'To make today', bold: true, onTap: () => unawaited(_go(ToMakePage(auth: _auth)))),
@@ -797,18 +851,20 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
             ),
           ),
         if (_places.length > 1)
-          TkPickChip(
-            words: _place.isEmpty ? 'Place: All places' : 'Place: ${_placeName(_place)}',
-            said: 'Place: ${_place.isEmpty ? 'All places' : _placeName(_place)}. Change the place',
-            onTap: () => unawaited(_choosePlace()),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TkPickChip(
+              words: _place.isEmpty ? 'Place: All places' : 'Place: ${_placeName(_place)}',
+              said: 'Place: ${_place.isEmpty ? 'All places' : _placeName(_place)}. Change the place',
+              onTap: () => unawaited(_choosePlace()),
+            ),
           ),
         if (tabs.isNotEmpty)
-          TkChips<String>(
-            label: 'Stages',
-            chips: [for (final s in tabs) (_str(s['stage']), '${_str(s['name'])} ${_int(s['orders'])}')],
+          TkFigureTabs<String>(
+            tabs: [for (final x in tabs) (_str(x['stage']), _int(x['orders']), _str(x['name']))],
             on: _stage,
-            onPick: (s) {
-              if (s != _stage) _show(stage: s);
+            onPick: (x) {
+              if (x != _stage) _show(stage: x);
             },
           ),
       ],
@@ -821,28 +877,6 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final name = _stageName(_stage);
     final free = _free;
     return [
-      TkChipRow(
-        label: 'Filters',
-        padding: EdgeInsets.zero,
-        items: [
-          (icon: null, words: 'Paid', on: _payment == 'paid', said: null, onTap: () => _show(filters: true, payment: _payment == 'paid' ? null : 'paid', kind: _kind)),
-          (
-            icon: null,
-            words: 'Pay on delivery',
-            on: _payment == 'on_delivery',
-            said: null,
-            onTap: () => _show(filters: true, payment: _payment == 'on_delivery' ? null : 'on_delivery', kind: _kind),
-          ),
-          (
-            icon: null,
-            words: 'Linked businesses',
-            on: _kind == 'linked',
-            said: null,
-            onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'linked' ? null : 'linked'),
-          ),
-          (icon: null, words: 'Customers', on: _kind == 'customer', said: null, onTap: () => _show(filters: true, payment: _payment, kind: _kind == 'customer' ? null : 'customer')),
-        ],
-      ),
       if (!_queueRead)
         TkSkeleton(rows: 3, label: 'Loading the orders…')
       else
@@ -855,12 +889,15 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
                   : _stage == 'to_accept' && _autoAccept
                   ? 'Nothing to accept. Auto-accept is on.'
                   : 'Nothing here now'),
-          trailing: _rows.isEmpty
+          trailing: _rows.isEmpty && _payment == null && _kind == null
               ? null
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (_selecting)
+                    if (!_selecting) _filterButton(),
+                    if (_rows.isEmpty)
+                      const SizedBox.shrink()
+                    else if (_selecting)
                       TkTextButton(label: 'Select all', semantics: 'Select all ${_rows.length} shown', onTap: () => setState(() => _selected.addAll(_rows.map((r) => _str(r['reference'])))))
                     else ...[
                       if (_working && free.isNotEmpty)
@@ -878,8 +915,28 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     ];
   }
 
-  /// One order: who; its reference and items, with its one mark before
-  /// them; the total whole and how long it has waited.
+  /// The filters behind one button (the open look): how they are paid, and
+  /// who they are from; how many are on beside it.
+  Widget _filterButton() {
+    final n = (_payment == null ? 0 : 1) + (_kind == null ? 0 : 1);
+    final on = [
+      if (_payment != null) _payment == 'paid' ? 'Paid' : 'Pay on delivery',
+      if (_kind != null) _kind == 'linked' ? 'Linked businesses' : 'Customers',
+    ].join(', ');
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: TkTextButton(icon: 'b-filter', label: n == 0 ? 'Filter' : 'Filter · $n', semantics: n == 0 ? 'Filter the orders' : 'Filter the orders: $on', onTap: () => unawaited(_pickFilters())),
+    );
+  }
+
+  Future<void> _pickFilters() async {
+    final p = await showTkOpenSheet<({String payment, String kind})>(context, (_) => _OrderFilters(payment: _payment ?? '', kind: _kind ?? ''));
+    if (p == null || !mounted) return;
+    _show(filters: true, payment: p.payment.isEmpty ? null : p.payment, kind: p.kind.isEmpty ? null : p.kind);
+  }
+
+  /// One order: who and the total whole; its items; its one mark, its
+  /// reference and how long it has waited, with Accept beside them.
   Widget _row(Map<String, dynamic> r, DateTime now) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
@@ -891,24 +948,87 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final open = openOrderStages.contains(stage);
     final right = stage == 'to_accept'
         ? 'Accept'
+        : next == 'deliver_self'
+        ? 'I’ll deliver it'
         : open && next.isNotEmpty
         ? 'Move to ${_str(r['next_name']).isEmpty ? _stageName(next) : _str(r['next_name'])}'
         : null;
-    final row = TkListRow(
+    final waited = waitedWords(_str(r['created_at']), now);
+    final amount = naira(_int(r['total_kobo']));
+    final figure = tkOpenAmount(color: t.text);
+    final large = MediaQuery.textScalerOf(context).scale(10) > 13;
+    final beside = !large && tkAmountFits(context, amount, figure, share: 0.42);
+    final sum = FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(amount, maxLines: 1, softWrap: false, style: figure));
+    // Under All places each row names its place.
+    final place = _places.length > 1 && _place.isEmpty ? _placeName(_str(r['place_id'])) : '';
+    final facts = Text.rich(
+      TextSpan(
+        children: [
+          if (mark != null)
+            TextSpan(
+              text: mark.words,
+              style: tkText(size: 14, weight: 600, lineHeight: 1.4, color: mark.mine || mark.words == 'Paid' ? look.accent : (mark.words == 'Credit' ? look.orangeInk : t.text)),
+            ),
+          TextSpan(text: [if (mark != null) '', ref, waited, place].where((x) => x.isNotEmpty || mark != null).join(' · ').replaceFirst(RegExp(r' · $'), '')),
+        ],
+      ),
+      style: tkText(size: 14, lineHeight: 1.4, color: t.muted),
+    );
+    // What a swipe to the right does, to be seen: Accept, on each order
+    // that waits for it. The row's own actions say it to a screen reader.
+    final Widget? act = !_selecting && stage == 'to_accept'
+        ? ExcludeSemantics(
+            child: TkPress(
+              onTap: _busy ? null : () => unawaited(_swipeRight(r)),
+              child: Padding(
+                padding: EdgeInsets.only(left: large ? 0 : 12, top: large ? 10 : 5, bottom: 5),
+                child: Container(
+                  height: large ? null : 38,
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+                  alignment: large ? null : Alignment.center,
+                  decoration: BoxDecoration(color: look.chipOn, borderRadius: BorderRadius.circular(999)),
+                  child: Text('Accept', style: tkText(size: 14.5, weight: 600, lineHeight: 1.3, color: look.chipOnInk)),
+                ),
+              ),
+            ),
+          )
+        : null;
+    final row = Semantics(
       key: ValueKey('row $ref'),
-      title: _who(r),
-      titleLines: 2,
-      // Under All places each row names its place.
-      sub: [if (_places.length > 1 && _place.isEmpty) _placeName(_str(r['place_id'])), ref, _str(r['items'])].where((x) => x.isNotEmpty).join(' · '),
-      subLines: 2,
-      subLead: mark == null
-          ? null
-          : Text('${mark.words} ·', style: tkText(size: 13.5, weight: 600, lineHeight: 1.35, color: mark.mine ? look.accent : t.muted)),
-      amountKobo: _int(r['total_kobo']),
-      amountSub: waitedWords(_str(r['created_at']), now),
-      trailing: _selecting ? TkRoundTick(on) : null,
-      semanticsLabel: _selecting ? (on ? 'Selected' : 'Not selected') : null,
-      onTap: _selecting ? () => _toggle(ref) : () => unawaited(_openRow(r)),
+      button: true,
+      label: _selecting ? (on ? 'Selected' : 'Not selected') : null,
+      child: TkPress(
+        onTap: _selecting ? () => _toggle(ref) : () => unawaited(_openRow(r)),
+        scale: 0.985,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(4, 17, 4, act == null || large ? 17 : 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TkFace(tkInitials(_who(r)), size: 46),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Text(_who(r), maxLines: 3, style: tkText(size: 16.5, weight: 600, lineHeight: 1.35, color: t.text))),
+                        if (beside) ...[const SizedBox(width: 10), sum],
+                      ],
+                    ),
+                    if (_str(r['items']).isNotEmpty) Text(_str(r['items']), maxLines: 3, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.text)),
+                    if (!beside) Align(alignment: Alignment.centerLeft, child: sum),
+                    if (act == null || large) ...[facts, if (act != null) Align(alignment: Alignment.centerLeft, child: act)] else Row(children: [Expanded(child: facts), act]),
+                  ],
+                ),
+              ),
+              if (_selecting) ...[const SizedBox(width: 12), Padding(padding: const EdgeInsets.only(top: 11), child: TkRoundTick(on))],
+            ],
+          ),
+        ),
+      ),
     );
     return _SwipeRow(
       key: ValueKey('swipe $ref'),
@@ -931,33 +1051,40 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final refs = [for (final r in picked) _str(r['reference'])];
     final n = picked.length;
     final total = picked.fold<int>(0, (s, r) => s + _int(r['total_kobo']));
-    final next = picked.map((r) => _str(r['next'])).firstWhere((x) => x.isNotEmpty, orElse: () => '');
-    final nextName = picked.map((r) => _str(r['next_name'])).firstWhere((x) => x.isNotEmpty, orElse: () => next.isEmpty ? '' : _stageName(next));
-    final delivery = [
-      for (final r in picked)
-        if (r['fulfilment'] == 'delivery') _str(r['reference']),
-    ];
-    final uses = _tabs.any((x) => x['stage'] == 'on_the_way');
+    // The next stage of those that have one; an order to take out ourselves
+    // is its own button.
+    final moves = [for (final r in picked) if (!const {'', 'deliver_self'}.contains(_str(r['next']))) r];
+    final next = moves.isEmpty ? '' : _str(moves.first['next']);
+    final nextName = moves.isEmpty ? '' : (_str(moves.first['next_name']).isEmpty ? _stageName(next) : _str(moves.first['next_name']));
+    // Ready: each to what it needs. Out with the business, or delivered;
+    // one a rider has moves with the rider's taps.
+    List<String> to(bool Function(Map<String, dynamic>) f) => [for (final r in picked) if (f(r)) _str(r['reference'])];
+    final onWay = to((r) => r['next'] == 'on_the_way');
+    final self = to((r) => r['next'] == 'deliver_self');
+    final done = to(canFinish);
     final acts = <({String label, String said, bool primary, VoidCallback go})>[
       if (_stage == 'to_accept') ...[
-        (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(refs))),
-        (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_batch('accept', refs))),
+        (label: 'Decline', said: 'Decline $n', primary: false, go: () => unawaited(_decline(picked))),
+        (label: 'Accept $n', said: 'Accept $n', primary: true, go: () => unawaited(_accept(picked))),
       ],
       if (_working) ...[
         (label: 'Take $n', said: 'Take $n', primary: false, go: () => unawaited(_batch('take', refs))),
-        if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark $n $nextName', primary: true, go: () => unawaited(_batch(next, refs, to: nextName))),
+        if (self.isNotEmpty) (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: next.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
+        if (next.isNotEmpty) (label: 'Mark $nextName', said: 'Mark ${moves.length} $nextName', primary: true, go: () => unawaited(_batch(next, to((r) => moves.contains(r)), to: nextName))),
       ],
       if (_stage == 'ready') ...[
-        if (uses && delivery.isNotEmpty)
+        if (onWay.isNotEmpty)
           (
             label: _stageName('on_the_way'),
-            said: 'Mark ${delivery.length} ${_stageName('on_the_way')}',
-            primary: false,
-            go: () => unawaited(_batch('on_the_way', delivery, to: _stageName('on_the_way'))),
+            said: 'Mark ${onWay.length} ${_stageName('on_the_way')}',
+            primary: self.isEmpty && done.isEmpty,
+            go: () => unawaited(_batch('on_the_way', onWay, to: _stageName('on_the_way'))),
           ),
-        (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+        if (self.isNotEmpty)
+          (label: 'I’ll deliver ${self.length}', said: 'I’ll deliver ${self.length} myself', primary: done.isEmpty, go: () => unawaited(_batch('deliver_self', self))),
+        if (done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),
       ],
-      if (_stage == 'on_the_way') (label: 'Delivered', said: 'Mark $n delivered', primary: true, go: () => unawaited(_batch('done', refs))),
+      if (_stage == 'on_the_way' && done.isNotEmpty) (label: 'Delivered', said: 'Mark ${done.length} delivered', primary: true, go: () => unawaited(_batch('done', done))),
     ];
     Widget button(({String label, String said, bool primary, VoidCallback go}) a) {
       final off = n == 0 || _busy;
@@ -1033,7 +1160,7 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     title: 'Older orders',
     inset: 56,
     children: [
-      TkListRow(title: 'From customers', icon: 'b-store', square: TkLook.of(context).teal, onTap: () => unawaited(_go(StorefrontOrdersPage(auth: _auth, now: widget.now)))),
+      TkListRow(title: 'From customers', icon: 'b-store', square: TkLook.of(context).teal, onTap: () => unawaited(_go(StorefrontOrdersPage(auth: _auth, now: _tab.now)))),
       TkListRow(title: 'From linked businesses', icon: 'b-people', square: TkLook.of(context).teal, onTap: () => unawaited(_go(TradeOrdersPage(auth: _auth)))),
     ],
   );
@@ -1061,12 +1188,22 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
       sub: 'Changed since you sent it',
       subColor: look.orangeInk,
       subLines: 6,
-      amountKobo: d.totalKobo,
+      amountKobo: big ? d.totalKobo : null,
       chevron: false,
       merge: false,
       semanticsLabel: 'Open ${d.customerName ?? 'the customer'}’s chat at the order',
       onTap: () => Openers.customer?.call(context, d.chatId),
-      trailing: big ? null : again(d),
+      // The total, and Send again under it (the review, 22 December 2026).
+      trailing: big
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(naira(d.totalKobo), style: tkText(size: 15, weight: 600, color: TkTheme.tokens(context).text)),
+                again(d),
+              ],
+            ),
     );
     return TkSection(
       title: 'Waiting for the customer',
@@ -1106,8 +1243,11 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
     final sure = await askSure(
       context,
       title: 'Send the order to $name again?',
-      body: 'They get it as it is now: ${n == 1 ? '1 item' : '$n items'}, ${naira(d.totalKobo)} in all. Their yes confirms it.',
+      body: 'They get it as it is now, ${n == 1 ? '1 item' : '$n items'} in all. Their yes confirms it.',
       ok: 'Send again',
+      face: d.customerName,
+      icon: 'b-send',
+      sum: ('Total', naira(d.totalKobo)),
     );
     if (!sure || !mounted) return;
     try {
@@ -1180,6 +1320,37 @@ class _OrdersTabState extends State<OrdersTab> with Polling {
 /// A queue row that moves with a finger: right to move it on (its words in
 /// the accent showing under it), left for its actions; held, it is
 /// selected. A screen reader has the same as actions of the row.
+/// Which orders the queue shows: how they are paid, and who from.
+class _OrderFilters extends StatefulWidget {
+  const _OrderFilters({required this.payment, required this.kind});
+  final String payment, kind;
+
+  @override
+  State<_OrderFilters> createState() => _OrderFiltersState();
+}
+
+class _OrderFiltersState extends State<_OrderFilters> {
+  late String _payment = widget.payment, _kind = widget.kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final any = _payment.isNotEmpty || _kind.isNotEmpty;
+    return TkFormSheet(
+      title: 'Filter orders',
+      fit: true,
+      second: 'Clear',
+      secondUnder: true,
+      onSecond: any ? () => setState(() => (_payment = '', _kind = '')) : null,
+      action: 'Show orders',
+      onAction: () => Navigator.of(context).pop((payment: _payment, kind: _kind)),
+      children: [
+        tkOnLine(TkKitField(label: 'How they pay', field: false, child: Padding(padding: const EdgeInsets.only(top: 6), child: TkChoiceChips<String>(label: 'How they pay', chips: const [('', 'Any way'), ('paid', 'Paid'), ('on_delivery', 'Pay on delivery')], on: _payment, onPick: (v) => setState(() => _payment = v))))),
+        tkOnLine(TkKitField(label: 'Who from', field: false, child: Padding(padding: const EdgeInsets.only(top: 6), child: TkChoiceChips<String>(label: 'Who from', chips: const [('', 'Everyone'), ('customer', 'Customers'), ('linked', 'Linked businesses')], on: _kind, onPick: (v) => setState(() => _kind = v))))),
+      ],
+    );
+  }
+}
+
 class _SwipeRow extends StatefulWidget {
   const _SwipeRow({super.key, required this.child, this.right, this.onRight, this.onLeft, required this.onHold});
   final Widget child;

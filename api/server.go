@@ -55,6 +55,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
 	"github.com/israel-duff/taskiem/engine/telegram"
@@ -67,6 +68,9 @@ import (
 
 // Server serves the API.
 type Server struct {
+	// Payouts knows the days payment companies pay on (TASKIEM_PUBLIC_HOLIDAYS
+	// adds Eid and declared holidays); nil knows the fixed ones.
+	Payouts *settlements.Calendar
 	// PageOrderCards writes an order from the page its own card in the
 	// Taskiem chat, as before the busy day's phase 4 (chat_page_order.go):
 	// off, the day's card and the pinned bar say how many there are.
@@ -195,6 +199,11 @@ type Server struct {
 	// PublicHosts are the public host's own domains (the preview domain):
 	// never an embed site. The first is where storefronts are previewed.
 	PublicHosts []string
+	// OwnSites are Taskiem's own websites by exact host
+	// (TASKIEM_OWN_SITES: taskiem.ng, www.taskiem.ng): they may be added
+	// as an embed site although they carry Taskiem's protected name, still
+	// with their proof (embedsites.NormaliseOrigin).
+	OwnSites []string
 	// DomainTarget is where businesses point their own domains
 	// (TASKIEM_PUBLIC_CNAME, TASKIEM_PUBLIC_ADDRESSES; storefront_domains.go).
 	DomainTarget storefront.DomainTarget
@@ -522,6 +531,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/signup", s.signup) // self-serve signup (onboarding.go)
 		}
 		r.Post("/billing/webhooks/{provider}", s.billingWebhook) // payment providers (billing.go)
+		r.Post("/in/orders/{id}", s.inboundOrder)                // orders from other tools, by a signed webhook (desk_inbound.go)
 		r.Route("/status/admin", s.statusAdminRoutes)            // operators' incidents (status.go)
 		r.Route("/ops", s.opsRoutes)                             // the operator console: its own sessions (ops.go)
 		// End users of embed apps: their own tokens, CORS (embed.go).
@@ -764,6 +774,7 @@ func (s *Server) Handler() http.Handler {
 			s.voiceRoutes(r)         // voice commands (voice_commands.go)
 			s.priceListRoutes(r)     // price lists and item links (price_lists.go)
 			s.schoolRoutes(r)        // the Schools area (schools.go)
+			s.deskRoutes(r)          // the order desk (E-commerce, desk.go)
 			r.With(s.need(PermOrders)).Get("/storefront/orders", s.listStorefrontOrders)
 			r.With(s.need(PermOrders), s.inMyPlaces("reference")).Get("/storefront/orders/{reference}", s.getStorefrontOrder)
 			r.With(s.need(PermOrders), s.need(PermSavedManage), s.need(PermPIIReveal), s.tenantWide, s.inMyPlaces("reference")).Post("/storefront/orders/{reference}/save-customer", s.saveOrderCustomer)
@@ -788,6 +799,9 @@ func (s *Server) Handler() http.Handler {
 			r.With(s.need(PermTableRead)).Get("/stock", s.getStock)
 			r.With(s.need(PermTableRead)).Get("/stock/stock-items", s.getStockItems)
 			r.With(s.need(PermTableRead)).Get("/stock/movements", s.listStockMovements)
+			// How long stock lasts, and when the owner is told (stock_days.go, ecommerce §10.4).
+			r.With(s.need(PermTableRead)).Get("/stock/days-left", s.getStockDaysLeft)
+			r.With(s.need(PermStorefrontManage), s.tenantWide).Put("/stock/days-left", s.putStockLowDays)
 			r.With(s.need(PermWorkflowRead)).Get("/stock/old-columns", s.getStockOldColumns)
 			r.With(s.need(PermStorefrontManage), s.need(PermTableEdit), s.tenantWide).Post("/stock/setup", s.setupStock)
 			r.With(s.need(PermTableEdit), s.tenantWide).Post("/stock/items", s.addStockItem)

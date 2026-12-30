@@ -231,8 +231,19 @@ func CreditOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string)
 // when they were sent, or recorded), then when sent and number. What a
 // customer's money pays first.
 func (s *Invoices) OpenInvoicesOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string) ([]Invoice, error) {
-	rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND customer_id = $2 AND status IN ('recorded', 'sent', 'part_paid', 'overdue')
-		ORDER BY COALESCE(due_on, (COALESCE(sent_at, recorded_at) AT TIME ZONE 'Africa/Lagos')::date), COALESCE(sent_at, recorded_at), number LIMIT 200`, tenant, customer)
+	return s.invoicesOf(ctx, tx, tenant, customer, []string{"recorded", "sent", "part_paid", "overdue"})
+}
+
+// ToPayNowOf lists a linked business's invoices of orders to be paid now,
+// awaiting their payment, the oldest first: not owed, but what money of
+// just that amount pays (matching's CountCustomer).
+func (s *Invoices) ToPayNowOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string) ([]Invoice, error) {
+	return s.invoicesOf(ctx, tx, tenant, customer, []string{"awaiting_payment"})
+}
+
+func (s *Invoices) invoicesOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customer string, statuses []string) ([]Invoice, error) {
+	rows, err := tx.Query(ctx, `SELECT id FROM customer_invoices WHERE tenant_id = $1 AND customer_id = $2 AND status = ANY ($3)
+		ORDER BY COALESCE(due_on, (COALESCE(sent_at, recorded_at) AT TIME ZONE 'Africa/Lagos')::date), due_time NULLS LAST, COALESCE(sent_at, recorded_at), number LIMIT 200`, tenant, customer, statuses)
 	if err != nil {
 		return nil, err
 	}

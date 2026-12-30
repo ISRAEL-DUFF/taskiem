@@ -72,6 +72,9 @@ const PAGES = [
   "/storefront/price-lists",
   "/chat",
   "/settings/areas",
+  "/desk",
+  "/desk/agents",
+  "/desk/profit",
   "/settings/links",
   "/settings/links/profile",
   "/settings/customers",
@@ -90,6 +93,7 @@ const PAGES = [
   "/money/transactions",
   "/money/transactions?period=all&direction=out",
   "/money/fees",
+  "/money/payouts",
   "/money/owed",
   "/payments",
   "/payments/several",
@@ -1417,6 +1421,22 @@ for (const scheme of ["light", "dark"] as const)
       const lawful = { id: "l1", authority: "Nigeria Police Force", reference: "NPF/CID/2026/114", legal_basis: "Cybercrimes Act 2015 s.38, court order of 2 Nov 2026", person_id: "p2", person_name: "Dayo Ola", from: now, to: later, with_person_id: null, files: false, scope_note: "", received_at: now, recorded_by: "operator:ana@taskiem.test", recorded_at: now, approved_by: null, approved_at: null, state: "recorded", answered_by: null, answered_at: null, messages_given: null, refused_reason: null, told_at: null, not_told_reason: null };
       await ops("/lawful-requests", { requests: [lawful] });
       await ops("/lawful-requests/l1", { request: lawful });
+      const time = (mid: number | null, slow: number | null) => ({ mid, slow });
+      const place = (name: string, said: number, timed: number, total: number | null, slow: number | null) => ({
+        place: name, said, timed, total: time(total, slow), sending: time(620, 2400), waiting: time(40, 300), hearing: time(1100, 2600), reading: time(90, 410), showing: time(total === null ? null : 900, slow === null ? null : 1900),
+      });
+      const use = (name: string, said: number) => ({
+        name, said, recorded: Math.round(said * 0.6), to_check: Math.round(said * 0.1), answered: Math.round(said * 0.15), asked: Math.round(said * 0.1), not_read: Math.round(said * 0.04), not_heard: Math.round(said * 0.01), undone: Math.round(said * 0.02), put_right: Math.round(said * 0.03),
+      });
+      await page.route(/\/v1\/ops\/voice\?days=/, (r) =>
+        r.fulfill(json({
+          days: 30, target_ms: 3000, businesses: 214, people: 391,
+          places: [place("all", 12840, 9012, 2900, 6400), place("short", 9120, 7450, 2600, 5100), place("app", 8800, 6900, 2700, 5900), place("web", 2600, 2112, 3400, 7200), place("chat", 1440, 0, null, null)],
+          total: use("All", 12840),
+          areas: [use("Sales", 7200), use("Money in and out", 2900), use("Staff and payroll", 1240), use("Not understood", 640)],
+          languages: [use("English", 9100), use("Nigerian Pidgin", 3100), use("Not known", 640)],
+        })),
+      );
 
       for (const [path, testid] of [
         ["/ops/people", "ops-people-storage"],
@@ -1427,6 +1447,7 @@ for (const scheme of ["light", "dark"] as const)
         ["/ops/people/appeals", "ops-appeal"],
         ["/ops/lawful", "ops-lawful"],
         ["/ops/lawful/l1", "ops-lawful-detail"],
+        ["/ops/voice", "ops-voice"],
       ] as const) {
         await page.goto(path);
         await expect(page.getByTestId(testid).first()).toBeVisible();
@@ -1564,7 +1585,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Pay on a rider passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Rider Pay ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@riderpay.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1617,7 +1638,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`A list of people to pay passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Pay List ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@paylist.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1677,7 +1698,7 @@ for (const scheme of ["light", "dark"] as const)
           // the default theme, then
         }
       }, scheme);
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Collect ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@collect.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1713,7 +1734,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Where we pay a staff member passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Staff Pay ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@staffpay.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1774,7 +1795,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Payroll passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Payroll ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@payroll.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1836,7 +1857,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Save as… from a message passes axe and fits ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Save As ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@saveas.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -1983,7 +2004,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Results at the third term and a teacher's view pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Results ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@results.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2139,7 +2160,7 @@ for (const scheme of ["light", "dark"] as const)
     test(`Results checking and corrections pass axe and fit ${width} px, ${scheme} theme`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-      const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+      const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
       const r = await page.request.post("/v1/signup", {
         headers: { "X-Taskiem-Request": "1" },
         data: { tenant: `Checks ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@checks.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2307,7 +2328,7 @@ for (const scheme of ["light", "dark"] as const)
         return out.stream;
       };
     });
-    const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+    const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
     const r = await page.request.post("/v1/signup", {
       headers: { "X-Taskiem-Request": "1" },
       data: { tenant: `Reading ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@reading.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -2442,7 +2463,7 @@ for (const scheme of ["light", "dark"] as const)
   test(`a rider's Deliveries, one delivery and the business's order said by voice pass axe and fit 390 px, ${scheme} theme`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
-    const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+    const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
     const r = await page.request.post("/v1/signup", {
       headers: { "X-Taskiem-Request": "1" },
       data: { tenant: `Swift ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@riders.test`, name: "Bayo Rider", password: "correct horse battery" },

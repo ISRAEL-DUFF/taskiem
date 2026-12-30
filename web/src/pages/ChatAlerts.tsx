@@ -36,6 +36,7 @@ import { passkeysSupported, stepUpAssert } from "../passkeys";
 import { ErrorBox, useAction } from "../ui";
 import { OrderSheet } from "./ChatBuyer";
 import { LowStockCard } from "./ChatStockCard";
+import { PickupAddressSheet } from "./PickupAddress";
 import { VoiceTextarea } from "../voiceType";
 import { toast } from "../toast";
 import { MayBeFor, type MatchAnswer } from "./ChatMoneyInCard";
@@ -128,7 +129,7 @@ export function useChatAlerts(on: boolean) {
 
 type Open = (k: ToolKey, from?: DOMRect, start?: { rowId?: string }) => void;
 type SheetFor =
-  | { kind: "order" | "rider" | "match"; a: ChatAlert; from?: DOMRect }
+  | { kind: "order" | "rider" | "match" | "address"; a: ChatAlert; from?: DOMRect }
   | {
       kind: "approve";
       a: ChatAlert;
@@ -231,6 +232,9 @@ export function AlertCards({
           onDone={() => done(sheet.a)}
         />
       )}
+      {sheet.kind === "address" && (
+        <PickupAddressSheet from={sheet.from} onClose={close} onDone={() => done(sheet.a)} />
+      )}
       {sheet.kind === "match" && (
         <MatchSheet
           a={sheet.a}
@@ -293,6 +297,12 @@ export function AlertCards({
                       setSheet({ kind: "approve", a, decision, from })
                     }
                   />
+                ) : a.kind === "pickup_address" ? (
+                  <PickupAddressCard
+                    a={a}
+                    onDone={() => done(a)}
+                    onAdd={(from) => setSheet({ kind: "address", a, from })}
+                  />
                 ) : (
                   <AlertCard
                     a={a}
@@ -310,6 +320,40 @@ export function AlertCards({
       )}
       {sheets && createPortal(sheets, document.body)}
     </>
+  );
+}
+
+/** Where do customers collect? (busy-day.md, phase 7): asked once of a
+ * business that offers pickup with no address its customers can read;
+ * closed, it does not come back. */
+function PickupAddressCard({ a, onDone, onAdd }: { a: ChatAlert; onDone: () => void; onAdd: (from: DOMRect) => void }) {
+  const act = useAction();
+  const card = useRef<HTMLElement>(null);
+  return (
+    <article ref={card} className="tk-alert" aria-label={a.title} data-testid="chat-alert" data-kind={a.kind}>
+      <span className="tk-leak-head">
+        <span className="tk-kicker">Pickup</span>
+        <button
+          type="button"
+          className="tk-alert-close"
+          disabled={act.busy}
+          aria-label={`Close: ${a.title}`}
+          onClick={() => void act.run(() => post("/v1/chat-alerts/later", { key: a.key }), false).then((ok) => ok && onDone())}
+        >
+          <Icon name="close" />
+        </button>
+      </span>
+      <span className="tk-alert-words">
+        <span className="tk-alert-title">{a.title}</span>
+        <span className="tk-alert-line">{a.line}</span>
+      </span>
+      <span className="tk-alert-acts">
+        <button type="button" className="tk-alert-go" disabled={act.busy} onClick={() => onAdd(card.current?.getBoundingClientRect() ?? new DOMRect())}>
+          Add the address
+        </button>
+      </span>
+      <ErrorBox error={act.error} />
+    </article>
   );
 }
 
@@ -453,6 +497,10 @@ function AlertCard({
           words: "See who left",
           go: () => nav(`/storefront/left/${encodeURIComponent(a.id ?? "")}`),
         };
+      case "one_switch":
+        // The switch a business had of its own stops on a day (business-links
+        // §16.11): the one that does it for everyone, and their limits.
+        return can("storefront.manage") ? { words: "Open Orders settings", go: () => nav("/orders/settings") } : undefined;
       case "page":
         // A page's figure above zero (pages §9): the page itself.
         return {
@@ -874,6 +922,7 @@ const offerWords: Record<string, string> = {
 export function RiderSheet({
   a,
   zone,
+  release,
   from,
   onClose,
   onDone,
@@ -881,11 +930,14 @@ export function RiderSheet({
   a: ChatAlert;
   /** The order's delivery area. */
   zone?: string;
+  /** The rider who said yes to it, let go before another is asked. */
+  release?: string;
   from?: DOMRect;
   onClose: () => void;
   onDone: () => void;
 }) {
   const [riders, setRiders] = useState<Rider[]>();
+  const released = useRef(false);
   const [error, setError] = useState<unknown>();
   const [note, setNote] = useState<string>();
   const act = useAction();
@@ -900,6 +952,10 @@ export function RiderSheet({
   const offer = (r?: Rider) =>
     void act.run(async () => {
       setNote(undefined);
+      if (release && !released.current) {
+        await post(`/v1/storefront/orders/${encodeURIComponent(a.reference ?? "")}/release`);
+        released.current = true;
+      }
       const out = await post<{ status: string; rider?: string }>(
         `/v1/storefront/orders/${encodeURIComponent(a.reference ?? "")}/offer`,
         r ? { rider_id: r.id } : {},
@@ -925,6 +981,7 @@ export function RiderSheet({
     >
       {saved && <SavedTick words={saved} />}
       <p className="tk-form-now tk-alert-pad">{a.line}</p>
+      {release && <p className="tk-form-now tk-alert-pad">{release} has it now. They are told it goes to someone else.</p>}
       {note && (
         <p className="tk-form-now tk-alert-pad" role="status">
           {note}
@@ -934,8 +991,8 @@ export function RiderSheet({
       {!riders ? (
         !error && <KitLoading rows={2} label="Loading your riders…" />
       ) : riders.length === 0 ? (
-        <KitEmpty icon="store" title="No riders on duty">
-          Add riders on the Deliveries page.
+        <KitEmpty icon="store" title="No riders yet">
+          <Link to="/storefront/riders">Add a rider</Link>
         </KitEmpty>
       ) : (
         <ul className="tk-sheet-list tk-alert-rows">

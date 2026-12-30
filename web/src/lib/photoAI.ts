@@ -1,9 +1,9 @@
 // Reading a photo with AI (I3): when this device could not read a photo
-// (handwriting, mostly) and an owner turned it on in Settings, the photo
-// may be sent to Taskiem's AI (POST /v1/photo-text). It is not kept; its
-// words come back only to whoever asked, and go on as the device's words
-// do (from: "photo"). The setting is read once a page view, when first
-// needed.
+// (handwriting, mostly), it is sent to Taskiem's AI (POST /v1/photo-text)
+// by itself, unless an owner turned that off in Settings. It is not kept;
+// its words come back only to whoever asked, and go on as the device's
+// words do (from: "photo"). The setting is read once a page view, when
+// first needed.
 
 import { get, upload } from "../api";
 import type { BatchLine } from "./batches";
@@ -42,21 +42,8 @@ export function forgetAIPhotoSetting() {
   setting = undefined;
 }
 
-/** Whether "Read it with AI" is offered. */
-export const aiOffered = (s: AIPhotoSetting) => s.available && s.ai_photo_reading;
-
-/** Whether an owner is told they can turn it on. */
-export const aiHinted = (s: AIPhotoSetting, owner: boolean) => owner && s.available && !s.ai_photo_reading;
-
-/** Under the button: what tapping it does. */
-export const aiOfferLine = "Sends this photo to Taskiem's AI. It is not kept.";
-
-/** What the device found, said above the offer: "Type it in" is the
- * other button there. */
-export const offerSaid = (said: string) => said.replace(/\s*Type it in\.?\s*$/, "").trim() || "This device could not read that photo.";
-
-/** Where an owner turns it on. */
-export const aiSettingsPath = "/settings#ai-photo-reading";
+/** Whether a photo this device cannot read goes to the AI. */
+export const aiOn = (s: AIPhotoSetting) => s.available && s.ai_photo_reading;
 
 /** A list read from a photo where not one line could be read. */
 export const noLineRead = (lines: Pick<BatchLine, "problem">[]) => lines.every((l) => !!l.problem);

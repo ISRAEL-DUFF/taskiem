@@ -35,6 +35,14 @@ export default tseslint.config(
     files: ["video/*.mjs", "video/recording/*.mjs", "video/howto/*.mjs"],
     languageOptions: { globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly" } },
   },
+  // The Berrybowl film, the ad's renderer and the characters' assembler: as above, with a server of
+  // its own standing in for others (video/berrybowl/fakes-bb.mjs).
+  {
+    files: ["video/berrybowl/*.mjs", "video/ads/*/*.mjs", "video/characters/*.mjs"],
+    languageOptions: {
+      globals: { process: "readonly", console: "readonly", window: "readonly", document: "readonly", fetch: "readonly", URL: "readonly", Buffer: "readonly", setTimeout: "readonly" },
+    },
+  },
   {
     files: ["video/kit/kit.js"],
     languageOptions: {

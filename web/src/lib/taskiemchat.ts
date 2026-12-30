@@ -2,6 +2,7 @@
 // API's shapes, and how its messages merge and read.
 
 import { cmpTime } from "./stamp";
+import type { Purchase } from "./purchases";
 import type { TaskiemHeard, TaskiemVoice } from "./taskiemvoice";
 
 export interface TaskiemButton {
@@ -30,6 +31,9 @@ export interface TaskiemMessage {
   /** On an approval request sent on a chat app: the approval as it stands,
    * drawn as its card (ChatApprovalCard.tsx). */
   approval?: TaskiemApproval;
+  /** On a message about orders to other businesses: the slip it is drawn
+   * as, as the orders stand now (ChatBuySlip.tsx). */
+  purchase?: TaskiemPurchase;
   /** On the person's own voice note: its recording as kept now
    * (taskiemvoice.ts). */
   voice?: TaskiemVoice | null;
@@ -59,6 +63,55 @@ export interface TaskiemApproval {
     total_kobo: number;
     paid: boolean;
   };
+  /** Automatic reorders to our suppliers. */
+  reorder?: TaskiemReorder;
+}
+
+export interface TaskiemReorderOrder {
+  business: string;
+  lines: { name: string; quantity: number; unit?: string }[];
+  total_kobo: number;
+  /** How it is paid; absent for a supplier not on Taskiem. */
+  pay?: "now" | "later";
+  terms_days?: number;
+  left_kobo?: number;
+  /** Its order, once made, and how that stands. */
+  reference?: string;
+  status?: string;
+}
+
+export interface TaskiemReorder {
+  /** "Every morning". */
+  when?: string;
+  orders: TaskiemReorderOrder[];
+  items: number;
+  total_kobo: number;
+  /** Low items no supplier is known for. */
+  not_listed?: string;
+}
+
+export interface TaskiemPurchaseOrder {
+  order: Purchase;
+  state: "drafted" | "sent" | "to_pay" | "paid" | "declined" | "cancelled";
+  business_link?: string;
+  connected: boolean;
+  category?: string;
+  area?: string;
+  deliver_to?: string;
+  ordered_by?: string;
+  reorder?: boolean;
+  may_pay: boolean;
+  asked?: string[];
+}
+
+export interface TaskiemPurchase {
+  /** confirm: orders just written, to send; pay: one accepted, to pay;
+   * which: which of several businesses is meant. */
+  kind: "confirm" | "pay" | "which";
+  /** Sent back as reply while it waits; none once answered. */
+  answer?: string;
+  orders?: TaskiemPurchaseOrder[];
+  shops?: { id?: string; name: string; area?: string }[];
 }
 
 export const NIL = "00000000-0000-0000-0000-000000000000";
@@ -89,6 +142,11 @@ export function mergeTaskiem(
   for (const m of [...a.filter((x) => !sent(x)), ...b]) {
     const key = m.id === NIL ? `local-${n++}-${m.created_at}` : m.id;
     const had = seen.get(key);
+    // A slip of orders: as they stand in its newest copy.
+    if (m.purchase || had?.purchase) {
+      seen.set(key, m.purchase || !had ? m : had);
+      continue;
+    }
     // The history keeps a message's buttons by title only; the answer that
     // was just given carries their ids, which are what presses them. The
     // copy with the ids is kept.

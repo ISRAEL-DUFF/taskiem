@@ -1,0 +1,93 @@
+{
+  "number": 10,
+  "slug": "keep-it-safe-and-start-next-term",
+  "title": "Keep it safe, and start next term",
+  "headline": "Keep it *safe*, and start next term",
+  "sub": "Names shown only to those who may see them; a new term in minutes.",
+  "mood": "sparse",
+  "films": [
+    "school-safe-next-term"
+  ],
+  "recap": {
+    "en": "Names, phones, money. How does Bright Hill keep it safe?",
+    "pcm": "Names, phones, money. How Bright Hill go keep am safe?"
+  },
+  "closing": {
+    "en": "That is a term at Bright Hill. Start your free trial.",
+    "pcm": "Na so one term for Bright Hill be. Start your free trial."
+  },
+  "flow": [
+    {
+      "id": "E10-C1",
+      "who": "Mr Chukwudi Ibe",
+      "purpose": "he guards the names",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Turns his phone face-down on the desk, looks up and gives a firm but kind look",
+      "setting": "the bursar's office at Bright Hill Academy in Ikorodu: a wooden desk under a ceiling fan, grey filing cabinets, green fee ledgers stacked, a window onto the yard",
+      "camera": "medium close-up, locked-off"
+    },
+    {
+      "id": "E10-C2",
+      "who": "Mrs Tolulope Fashola",
+      "purpose": "the year ends",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Closes her term planner, folds her hands and smiles quietly at the empty yard through the window",
+      "setting": "the proprietor's office at Bright Hill Academy: a bookshelf, a framed school crest, a term planner on a dark desk, soft morning light",
+      "camera": "medium shot, slow pull-back"
+    },
+    {
+      "id": "E10-C3",
+      "who": "Mallam Audu",
+      "purpose": "closing: the school at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Closes and locks the green iron gate at dusk, waves up at someone off-screen and smiles",
+      "setting": "the green iron gate of Bright Hill Academy in Ikorodu: a cream two-storey classroom block with a pine-green stripe, a red-earth yard, a flame tree, a gatehouse with a folding stool, evening light",
+      "camera": "slow pull-back, wide shot"
+    }
+  ],
+  "narration": {
+    "school-safe-next-term": {
+      "en": [
+        "Funmi, a clerk who may not see names, taps School.",
+        "Names are hidden: each child is an admission number.",
+        "Even the parent's phone number is masked.",
+        "On Mr Ibe's phone, his role may see names, so they show.",
+        "His student page shows the name and phone.",
+        "At year's end, Mr Ibe opens School, then Classes, terms and fees.",
+        "He taps Promotion.",
+        "Each class moves up to the next.",
+        "Exceptions list students; he taps one.",
+        "Repeat: Dami stays in Primary 4.",
+        "He taps Promote, and confirms. It happens once.",
+        "Back to Classes and terms.",
+        "He opens the new First term, then Fees.",
+        "Its fees are empty. He taps Copy from Third term.",
+        "Fees copied. He goes back.",
+        "He taps Start beside First term, and confirms.",
+        "The term starts: every active student is enrolled."
+      ],
+      "pcm": [
+        "Funmi, clerk wey no fit see names, tap School.",
+        "Dem hide names: each pikin na admission number.",
+        "Even the parent phone number dem mask am.",
+        "For Mr Ibe phone, im role fit see names, so dem show.",
+        "Im student page show the name and phone.",
+        "For year end, Mr Ibe open School, then Classes, terms and fees.",
+        "E tap Promotion.",
+        "Each class go up to the next.",
+        "Exceptions list students; e tap one.",
+        "Repeat: Dami go stay for Primary 4.",
+        "E tap Promote, and confirm. E go happen once.",
+        "Back to Classes and terms.",
+        "E open the new First term, then Fees.",
+        "Im fees empty. E tap Copy from Third term.",
+        "Fees don copy. E go back.",
+        "E tap Start beside First term, and confirm.",
+        "The term don start: every active student don enrol."
+      ]
+    }
+  }
+}

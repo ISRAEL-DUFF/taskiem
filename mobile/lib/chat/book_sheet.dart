@@ -11,17 +11,20 @@ import 'package:flutter/widgets.dart';
 import '../api/transport.dart';
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/motion.dart';
 import '../kit/forms.dart' show CloseSoon, errorWords;
 import '../kit/kit.dart';
 import '../kit/list.dart';
-import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkSection;
-import '../theme/look.dart' show TkLook;
+import '../kit/market.dart' show TkDay, TkDayStrip;
+import '../kit/mobile.dart' show TkFormGroup, TkListRow, TkPanel;
+import '../kit/open.dart' show TkOpenLine, tkOpenEdge;
+import '../kit/open_money.dart' show TkCtaWords, TkFactLines, TkQuiet, TkWide, TkWrong, showTkOpenSheet, tkOnLine;
+import '../kit/open_pay.dart' show TkSheetName;
 import '../kit/sheet.dart';
-import '../kit/tap_area.dart';
+import '../kit/shop_art.dart' show TkGoodsArt;
 import '../theme/theme.dart';
 import 'approve.dart' show TkTextBox;
 import 'chats.dart' show ChatAvatar;
+import 'tools.dart' show tileLetters;
 import 'words.dart' show naira;
 
 List<Map<String, dynamic>> _maps(Object? v) => (v as List? ?? const []).whereType<Map<String, dynamic>>().toList();
@@ -107,7 +110,7 @@ Future<Map<String, dynamic>> servicesAt(Transport t, String base, {bool fresh = 
 
 /// Opens Book; the future ends with what was booked, said.
 Future<String?> showBookSheet(BuildContext context, {required Auth auth, required String link, required String business, ValueChanged<String>? onBooked, String? customer, String? service}) =>
-    showTkSheet<String>(context, (_) => BookSheet(auth: auth, link: link, business: business, onBooked: onBooked, customer: customer, service: service));
+    showTkOpenSheet<String>(context, (_) => BookSheet(auth: auth, link: link, business: business, onBooked: onBooked, customer: customer, service: service));
 
 class BookSheet extends StatefulWidget {
   const BookSheet({super.key, required this.auth, required this.link, required this.business, this.onBooked, this.customer, this.service});
@@ -207,7 +210,13 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
         '$_base/services/${Uri.encodeComponent(s['id'] as String)}/times',
         query: {'day': ?_day},
       );
-      if (mounted && asked == _asked) setState(() => _times = (r as Map).cast<String, dynamic>());
+      if (mounted && asked == _asked) {
+        final got = (r as Map).cast<String, dynamic>();
+        setState(() {
+          _times = got;
+          _freeDays = [...((got['days'] as List?) ?? const []).whereType<String>()]..sort();
+        });
+      }
     } on Object catch (e) {
       if (mounted && asked == _asked) setState(() => _timesError = errorWords(e));
     }
@@ -219,6 +228,7 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
       _day = null;
       _start = null;
       _taken = false;
+      _freeDays = const [];
       _step = _Step.time;
     });
     _loadTimes();
@@ -267,228 +277,202 @@ class _BookSheetState extends State<BookSheet> with CloseSoon {
     final t = TkTheme.tokens(context);
     final s = _service;
     final title = _step == _Step.confirm ? 'Check your booking' : (_step == _Step.time && s != null ? s['name'] as String? ?? '' : 'Book with $_biz');
-    // In the app's own look, as drawn: cards on the ground.
-    return TkAppLook(child: TkSheet(
+    return TkSheet(
       title: title,
       onBack: switch (_step) {
         _Step.confirm => () => setState(() => _step = _Step.time),
         _Step.time => () => setState(() => _step = _Step.service),
         _Step.service => null,
       },
-      // As drawn: the first step's small line over its title, by their logo.
-      crumb: _step == _Step.service ? 'Their services, as their storefront shows them' : 'Book with $_biz',
-      lead: _step == _Step.service ? ChatAvatar(name: _biz, size: 38, letterSize: 13) : null,
-      sub: _step == _Step.time && s != null ? _serviceLine(s) : null,
+      crumb: _step == _Step.service ? null : 'Book with $_biz',
+      lead: _step == _Step.service ? ChatAvatar(name: _biz, size: 56, letterSize: 19) : null,
+      sub: _step == _Step.service
+          ? 'Their services, as their storefront shows them'
+          : _step == _Step.time && s != null
+          ? _serviceLine(s)
+          : null,
       overlay: _done == null ? null : TkSavedTick(words: _done!),
-      footer: _step == _Step.time && _start != null
+      fit: true,
+      bareFooter: true,
+      footer: _step == _Step.time && _freeDays.isNotEmpty
           ? TkCta(
-              label: '${dayLabel(_times?['day'] as String? ?? '')} at ${lagosTime(_start!)}',
-              icon: 'arrow-right',
-              iconAfter: true,
-              onTap: () => setState(() => _step = _Step.confirm),
+              label: 'Continue',
+              semantics: _start == null ? null : '${dayLabel(_times?['day'] as String? ?? '')} at ${lagosTime(_start!)}',
+              onTap: _start == null ? null : () => setState(() => (_step = _Step.confirm, _taken = false)),
             )
           : _step == _Step.confirm && _mayBook
-          ? TkCta(label: _busy ? 'Booking…' : 'Book', onTap: _busy || (_asks && (_phone?.text.trim() ?? '').isEmpty) ? null : _book)
+          ? TkCtaWords(
+              cta: TkCta(label: _busy ? 'Booking…' : 'Book', onTap: _busy || (_asks && (_phone?.text.trim() ?? '').isEmpty) ? null : _book),
+              label: 'Change the time',
+              onTap: _busy ? null : () => setState(() => _step = _Step.time),
+            )
           : null,
       body: _body(t),
-    ));
+    );
+  }
+
+  /// The days with a free time, as last read (kept while another day's
+  /// times are read, so the strip stays).
+  List<String> _freeDays = const [];
+
+  /// The strip from the first free day to the last, those with none quiet.
+  List<TkDay> _strip() {
+    final first = DateTime.tryParse('${_freeDays.first}T00:00:00Z');
+    final last = DateTime.tryParse('${_freeDays.last}T00:00:00Z');
+    if (first == null || last == null) return const [];
+    return [
+      for (var i = 0; i <= last.difference(first).inDays; i++)
+        (() {
+          final d = first.add(Duration(days: i));
+          final key = lagosDay(d.toIso8601String());
+          return (key: key, top: _days[d.weekday - 1], number: '${d.day}', said: dayLabel(key), free: _freeDays.contains(key));
+        })(),
+    ];
   }
 
   Widget _body(TkTokens t) {
+    Widget page(List<Widget> children) => ListView(shrinkWrap: true, padding: EdgeInsets.fromLTRB(16, 4, 16, 20 + (_step == _Step.service ? MediaQuery.paddingOf(context).bottom : 0)), children: children);
     final data = _data;
-    if (data == null) {
-      return ListView(
-        children: [
-          if (_loadError != null)
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: TkErrorBox(_loadError!))
-          else
-            const TkLoading(label: 'Loading their services…'),
-        ],
-      );
-    }
+    if (data == null) return page([if (_loadError != null) TkWrong(_loadError!) else const TkLoading(label: 'Loading their services…')]);
     final services = _maps(data['services']);
-    if (services.isEmpty) {
-      return ListView(
-        children: [TkEmpty(icon: 'calendar', title: '$_biz has no services to book', line: 'Ask them in the chat.')],
-      );
-    }
+    if (services.isEmpty) return page([TkEmpty(mark: 'b-calendar', ring: true, title: '$_biz has no services to book', line: 'Ask them in the chat.')]);
     final open = data['open'] == true;
     switch (_step) {
       case _Step.service:
-        final look = TkLook.of(context);
-        return ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [
-            if (!open)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
-                child: Text(data['closed'] as String? ?? '', style: tkFormNow(t)),
-              ),
-            // As drawn: the services as rows on one card, each with its
-            // time and price; the card follows the sheet up.
-            TkIn.sheetRow(
-              index: 0,
-              child: TkSection(
-                inset: 56,
-                children: [
-                  for (final s in services)
-                    TkListRow(
-                      title: s['name'] as String? ?? '',
-                      sub: [_serviceLine(s), if ((s['description'] as String? ?? '').isNotEmpty) s['description'] as String].join(' · '),
-                      icon: 'b-calendar',
-                      square: look.violet,
-                      onTap: open ? () => _pick(s) : null,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        );
+        return page([
+          if (!open) ...[TkQuiet(data['closed'] as String? ?? ''), const SizedBox(height: 8)],
+          TkPanel(
+            children: [
+              for (final s in services)
+                TkListRow(
+                  title: s['name'] as String? ?? '',
+                  titleLines: 3,
+                  sub: [formatDuration(_int(s['minutes'])), if ((s['description'] as String? ?? '').isNotEmpty) s['description'] as String].where((x) => x.isNotEmpty).join('\n'),
+                  subLines: 4,
+                  leading: TkGoodsArt(s['name'] as String? ?? '', letters: tileLetters(s['name'] as String? ?? ''), side: 46, faded: !open),
+                  amount: _int(s['price_kobo']) == null ? null : servicePrice(s),
+                  status: _int(s['price_kobo']) == null ? servicePrice(s) : null,
+                  chevron: false,
+                  onTap: open ? () => _pick(s) : null,
+                ),
+            ],
+          ),
+        ]);
       case _Step.time:
         final times = _times;
-        return ListView(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          children: [
-            if (_taken)
-              Semantics(
-                liveRegion: true,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                  child: Text('That time was just taken. Please choose another.', style: tkText(size: 13, weight: 600, color: t.danger)),
-                ),
-              ),
-            if (times == null)
-              _timesError != null ? TkErrorBox(_timesError!) : const TkLoading(label: 'Loading free times…')
-            else if (((times['days'] as List?) ?? const []).isEmpty)
-              TkEmpty(icon: 'calendar', title: 'No free times', line: '$_biz has no free time for this in the days they take bookings. Ask them in the chat.')
-            else ...[
-              _head(t, 'Day'),
-              _Chips(
+        final at = (times?['times'] as List? ?? const []).whereType<String>().toList();
+        final day = times?['day'] as String? ?? _day;
+        return page([
+          if (_freeDays.isNotEmpty)
+            TkWide(
+              child: TkDayStrip(
                 label: 'Day',
-                values: [for (final d in ((times['days'] as List?) ?? const []).whereType<String>()) (d, dayLabel(d))],
-                on: times['day'] as String?,
+                plain: true,
+                days: _strip(),
+                on: day,
                 onPick: (d) {
-                  setState(() => (_day = d, _start = null));
+                  setState(() => (_day = d, _start = null, _taken = false));
                   _loadTimes();
                 },
               ),
-              _head(t, 'Time'),
-              if (((times['times'] as List?) ?? const []).isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('No free time that day. Please choose another.', style: tkFormNow(t)),
-                )
-              else
-                _Chips(
-                  label: 'Time',
-                  grid: true,
-                  values: [for (final x in ((times['times'] as List?) ?? const []).whereType<String>()) (x, lagosTime(x))],
-                  on: _start,
-                  onPick: (x) => setState(() => _start = x),
-                ),
-            ],
+            ),
+          if (_taken) Semantics(liveRegion: true, child: TkListRow(title: 'That time was just taken', titleLines: 3, sub: 'Please choose another.', icon: 'b-clock', waits: true, chevron: false)),
+          if (times == null)
+            if (_timesError != null) TkWrong(_timesError!) else const TkLoading(rows: 1, label: 'Loading free times…')
+          else if (_freeDays.isEmpty)
+            TkEmpty(mark: 'b-calendar', ring: true, title: 'No free times', line: '$_biz has no free time for this in the days they take bookings. Ask them in the chat.')
+          else ...[
+            if (day != null) tkOnLine(Semantics(header: true, child: Text(dayLabel(day), style: tkText(size: 14.5, lineHeight: 1.4, color: t.muted)))),
+            const SizedBox(height: 10),
+            if (at.isEmpty)
+              const TkQuiet('No free time that day. Please choose another.')
+            else
+              tkOnLine(_Times(times: [for (final x in at) (x, lagosTime(x))], on: _start, onPick: (x) => setState(() => _start = x))),
           ],
-        );
+        ]);
       case _Step.confirm:
         final s = _service!;
-        return TkFormBody(
-          children: [
-            TkFormGroup(children: [TkLines([(s['name'] as String? ?? '', servicePrice(s)), ('When', whenLabel(_start!)), ('How long', formatDuration(_int(s['minutes'])))])]),
-            Text(bookPayWords(_biz), style: tkFormNow(t)),
-            if (_mayBook) ...[
-              TkFormGroup(
-                children: [
-                  if (_asks)
+        final long = formatDuration(_int(s['minutes']));
+        return page([
+          TkSheetName(whenLabel(_start!), line: [s['name'] as String? ?? '', if (long.isNotEmpty) long].join(' · ')),
+          const SizedBox(height: 14),
+          const TkOpenLine(dashed: true),
+          TkFactLines([(words: 'Price', note: '', end: servicePrice(s))]),
+          const SizedBox(height: 6),
+          TkQuiet(bookPayWords(_biz)),
+          const SizedBox(height: 14),
+          if (_mayBook)
+            TkFormGroup(
+              children: [
+                if (_asks)
                   TkKitField(
                     label: 'Phone number they can reach you on',
                     hint: 'Given to $_biz with the booking.',
-                    child: TkTextBox(controller: _phone!, phone: true, hint: '0803 123 4567', size: 15, height: 46),
+                    child: TkTextBox(controller: _phone!, phone: true, hint: '0803 123 4567'),
                   ),
-                  TkKitField(
-                    label: 'Note for them',
-                    hint: 'Optional',
-                    child: TkTextBox(controller: _note, max: 500, size: 15, height: 46),
-                  ),
-                ],
-              ),
-            ] else
-              Text('Your role cannot book with other businesses. Ask the owner.', style: tkFormNow(t)),
-            if (_error != null) TkErrorBox(_error!),
-          ],
-        );
+                TkKitField(label: 'Note for them (optional)', child: TkTextBox(controller: _note, max: 500)),
+              ],
+            )
+          else
+            const TkQuiet('Your role cannot book with other businesses. Ask the owner.'),
+          if (_error != null) TkWrong(_error!),
+        ]);
     }
   }
-
-  /// As drawn: DAY and TIME, small capitals, muted.
-  Widget _head(TkTokens t, String words) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
-    child: Semantics(
-      header: true,
-      label: words,
-      child: ExcludeSemantics(child: Text(words, style: tkText(size: 13, weight: 500, color: t.muted))),
-    ),
-  );
 }
 
-/// `.tk-book-times .tk-chips`: the days in a row; the times in a grid of
-/// boxes at least 84 wide; the one chosen in pine.
-class _Chips extends StatelessWidget {
-  const _Chips({required this.label, required this.values, required this.on, required this.onPick, this.grid = false});
-  final String label;
-  final List<(String, String)> values;
+/// The day's free times, three across (fewer as the words grow): each in a
+/// line of its own, the one chosen filled.
+class _Times extends StatelessWidget {
+  const _Times({required this.times, required this.on, required this.onPick});
+  final List<(String, String)> times;
   final String? on;
   final ValueChanged<String> onPick;
-  final bool grid;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final dark = TkTheme.of(context).mode == TkMode.dark;
-    Widget chip((String, String) v) {
-      final pressed = v.$1 == on;
-      final (bg, ink) = pressed ? (dark ? (t.brandDark, t.brandDarkText) : (t.brand, const Color(0xFFFFFFFF))) : (TkLook.of(context).card, t.text);
-      return TapArea(
-        child: Semantics(
-          button: true,
-          selected: pressed,
-          label: v.$2,
-          onTap: () => onPick(v.$1),
-          excludeSemantics: true,
-          child: GestureDetector(
-            onTap: () => onPick(v.$1),
-            child: Container(
-              constraints: BoxConstraints(minHeight: grid ? 40 : 36),
-              padding: EdgeInsets.symmetric(horizontal: grid ? 4 : 13, vertical: grid ? 0 : 8),
-              // The days as wide as their words; the times filling their box.
-              alignment: grid ? Alignment.center : null,
-              // As drawn: the days round, the times in boxes.
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(grid ? 12 : 999)),
-              child: Text(v.$2, maxLines: 1, style: tkText(size: grid ? 14 : 13.5, weight: 600, color: ink)),
-            ),
-          ),
-        ),
-      );
-    }
-
     return Semantics(
       container: true,
-      label: label,
+      label: 'Time',
       explicitChildNodes: true,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-        child: grid
-            ? LayoutBuilder(
-                builder: (context, box) {
-                  final cols = ((box.maxWidth + 8) / (64 + 8)).floor().clamp(1, 99);
-                  final w = (box.maxWidth - 8 * (cols - 1)) / cols;
-                  return Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [for (final v in values) SizedBox(width: w, child: chip(v))],
-                  );
-                },
-              )
-            : Wrap(spacing: 8, runSpacing: 8, children: [for (final v in values) chip(v)]),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final least = MediaQuery.textScalerOf(context).scale(84);
+          final cols = ((box.maxWidth + 10) / (least + 10)).floor().clamp(1, 3);
+          final w = (box.maxWidth - 10 * (cols - 1)) / cols;
+          return Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              for (final (v, words) in times)
+                SizedBox(
+                  width: w,
+                  child: Semantics(
+                    button: true,
+                    selected: v == on,
+                    label: words,
+                    excludeSemantics: true,
+                    onTap: () => onPick(v),
+                    child: TkPress(
+                      onTap: () => onPick(v),
+                      scale: 0.95,
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 46),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: v == on ? t.primary : null,
+                          border: Border.all(color: v == on ? t.primary : tkOpenEdge(context), width: 1.4, strokeAlign: BorderSide.strokeAlignInside),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(words, maxLines: 1, style: tkText(size: 16, weight: 600, color: v == on ? t.primaryText : t.text)),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }

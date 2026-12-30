@@ -36,10 +36,13 @@ func spaceField(items []storefront.Item, cal storefront.Calendar, now time.Time,
 	open, closes := cal.OpenHours()
 	h.Opens = fmt.Sprintf("Open %02d:00 to %02d:00.", open, closes)
 	if h.Hourly {
-		for t := open; t < closes; t++ {
+		// Only times that fit the fewest hours: as first drawn, the form is
+		// one the calendar takes (fronts F16).
+		least := max(cal.MinHours, 1)
+		for t := open; t <= closes-least; t++ {
 			h.FromHours = append(h.FromHours, hourOption{Value: strconv.Itoa(t), Label: fmt.Sprintf("%02d:00", t)})
 		}
-		for t := open + 1; t <= closes; t++ {
+		for t := open + least; t <= closes; t++ {
 			h.ToHours = append(h.ToHours, hourOption{Value: strconv.Itoa(t), Label: fmt.Sprintf("%02d:00", t)})
 		}
 		if cal.MinHours > 1 {

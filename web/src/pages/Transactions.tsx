@@ -19,6 +19,7 @@ import {
   countTitle,
   kindWords,
   narrowed,
+  movedLine,
   otherLine,
   pendingLine,
   shownReference,
@@ -253,6 +254,7 @@ export function MoneyTransactions() {
           <div className="hero-amount">{hero.amount}</div>
           <p className="hero-sub">{hero.sub}</p>
           {(pendingLine(t) || otherLine(t)) && <p className="hero-sub">{[pendingLine(t), otherLine(t)].filter(Boolean).join(". ")}</p>}
+          {movedLine(t) && <p className="hero-sub" data-testid="tx-moved">{movedLine(t)}</p>}
         </section>
       )}
       {!problem && !rows && !first.error && <Skeleton rows={5} label="Loading the transactions…" />}
@@ -386,7 +388,19 @@ export function MoneyTransaction() {
             <dl className="kv">
               <dt>What</dt>
               <dd>{kindWords(m.kind)}</dd>
-              {who && (
+              {m.paid_for && (
+                <>
+                  <dt>What for</dt>
+                  <dd>{m.paid_for}</dd>
+                </>
+              )}
+              {m.paid_to && (
+                <>
+                  <dt>To</dt>
+                  <dd>{[m.paid_to, m.paid_into].filter(Boolean).join(" · ")}</dd>
+                </>
+              )}
+              {who && !m.paid_to && (
                 <>
                   <dt>{m.direction === "in" ? "From" : "To"}</dt>
                   <dd data-testid="tx-who">
@@ -421,7 +435,7 @@ export function MoneyTransaction() {
                   <dd>{m.description}</dd>
                 </>
               ) : null}
-              {m.category && (
+              {m.category && m.category.toLowerCase() !== m.paid_for?.toLowerCase() && (
                 <>
                   <dt>Label</dt>
                   <dd>{m.category}</dd>

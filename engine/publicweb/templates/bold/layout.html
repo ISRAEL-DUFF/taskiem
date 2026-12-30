@@ -17,6 +17,7 @@ pills. A page writes its own heading into the coloured block, then
 {{with .Home}}<a class="round" href="{{.}}" aria-label="Back to {{$.Business}}">{{template "i-back"}}</a>{{end}}
 {{template "mark" .}}
 {{with .Home}}<a class="sf-back" href="{{.}}">{{$.Business}}</a>{{else}}<span class="bar-name">{{.Business}}</span>{{end}}
+{{with .BagHref}}<a class="sf-pill bar-bag" href="{{.}}?step=bag" data-cart-open data-bag-link data-bag-show hidden>{{template "i-bag"}}<span class="sr">{{$.Brand.Words.Your}}, </span><b data-bag-n></b><span class="sr"> items</span></a>{{end}}
 </div>
 {{end}}
 

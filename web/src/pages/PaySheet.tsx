@@ -26,6 +26,7 @@ import { BANK_SEARCH_FROM, filterBanks, groupOfferOf, type BankList, type GroupO
 import {
   answerWords,
   askToSave,
+  filledFromPhoto,
   nameWarning,
   noAccountInPhoto,
   photoFill,
@@ -35,7 +36,7 @@ import {
   type SaidIn,
 } from "../lib/paymessage";
 import { toast } from "../toast";
-import { AIReadOffer, PhotoReadButton, readingPhoto, usePhotoAI } from "./PhotoRead";
+import { PhotoReadButton, readingPhoto, readPhoto } from "./PhotoRead";
 import { whichChoices, whichTitle, type PayChoice } from "../lib/smartPay";
 import { SmartPartLine, useSmartChange, WhichAccountList } from "./SmartPay";
 import { AddToSavedRow, savedToast } from "./SavedSuggest";
@@ -342,7 +343,9 @@ export function usePayConfirm(
       <PayRefusal error={error} />
     </>
   );
-  return { busy, again: !!again, confirm, view, error };
+  /** A PIN or a code is typed here now, with its own button. */
+  const asking = !!ask && (ask.methods.includes("pin") || ask.methods.includes("totp"));
+  return { busy, again: !!again, asking, confirm, view, error };
 }
 
 /** A refusal of confirming: on You, titled by its code (over a limit, the
@@ -373,8 +376,8 @@ export const payWords = (x: Payment, again: boolean) =>
 
 /** Where it went, in a few words, after it was confirmed. */
 export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string; /** Told how it stands each time it is read. */ onStatus?: (status: string) => void }) {
-  // Followed while it is on its way, so it turns to "Received by the
-  // bank" here, with its receipt.
+  // Followed while it is on its way, so it turns to "Received"
+  // here, with its receipt.
   const [x, setX] = useState(first);
   useEffect(() => setX(first), [first]);
   useEffect(() => onStatus?.(x.status), [x.status, onStatus]);
@@ -392,7 +395,7 @@ export function Sent({ x: first, where, onStatus }: { x: Payment; where?: string
   return (
     <div className="pay-sent" role="status" data-testid="pay-sent">
       <span className={`badge sf-status ${st.tone}`}>
-        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received by the bank") : st.label}
+        {x.status === "waiting_ok" ? "Sent for the owner's OK" : x.status === "paid" ? (bill ? "Bought" : "Received") : st.label}
       </span>
       <p>{bill ? billOutcome(x) : outcomeWords(x)}</p>
       {bill && x.bill && <BillToken bill={x.bill} />}
@@ -818,9 +821,12 @@ export function PayFieldInput({
     </span>
   );
   // Chips are not inside a <label>: a label names the first control in it,
-  // which would be the first chip rather than the box.
+  // which would be the first chip rather than the box. Who is paid is drawn
+  // this way before its chips have come too: drawn another way it would be
+  // a new box once they do, and what is being typed would be lost.
   if (
     f.kind === "choice" ||
+    f.kind === "payee" ||
     (chips && f.kind !== "bank" && f.kind !== "money" && f.kind !== "account")
   )
     return (
@@ -895,19 +901,6 @@ export function PayFieldInput({
             autoComplete="off"
             onChange={(e) => set(e.target.value)}
             data-testid="pay-field-number"
-          />
-        </KitField>
-      );
-    case "payee":
-      return (
-        <KitField label={label} hint={f.hint} error={problem}>
-          <input
-            value={value}
-            autoCapitalize="none"
-            autoComplete="off"
-            placeholder="@name"
-            onChange={(e) => set(e.target.value)}
-            data-testid="pay-field-who"
           />
         </KitField>
       );
@@ -1137,11 +1130,15 @@ export function PaySheet({
   // From a photo (reading account details from photos, I2): read on this
   // device, the words read by Taskiem (from: "photo"), and the form
   // filled in as the chip under a message fills it.
-  // Nothing found on this device: "Read it with AI" where an owner turned
-  // it on (I3), the words it gives used as the device's are.
-  const photoAI = usePhotoAI();
+  // Nothing found on this device: read by Taskiem's AI (I3), the words it
+  // gives used as the device's are.
   // What the fields hold when the words come back (the AI's come later).
   const valuesNow = useRef(values);
+  const closed = useRef(false);
+  useEffect(() => {
+    closed.current = false;
+    return () => void (closed.current = true);
+  }, []);
   valuesNow.current = values;
   const takeWords = async (words: string): Promise<string | null> => {
     const values = valuesNow.current;
@@ -1149,6 +1146,8 @@ export function PaySheet({
       text: words,
       from: "photo",
     });
+    // Closed while the photo was read: nothing to fill in, nothing said.
+    if (closed.current) return null;
     if (!r.found) return noAccountInPhoto;
     const fill = photoFill(fields, r);
     if (!fill) {
@@ -1164,15 +1163,14 @@ export function PaySheet({
     setExpectName(r.name?.trim() || undefined);
     setSaidIn("photo");
     setFilled((n) => n + 1);
-    toast("Filled in from the photo. Check it before you pay.", "success");
+    toast(filledFromPhoto(r), r.unsure?.includes("account_number") ? "info" : "success");
     return null;
   };
   const fromPhoto = async (photo: File) => {
     setPhotoBusy(true);
     setError(undefined);
-    photoAI.clear();
     try {
-      await photoAI.read(photo, takeWords);
+      await readPhoto(photo, takeWords);
     } catch (e) {
       setError(e);
     } finally {
@@ -1343,7 +1341,7 @@ export function PaySheet({
           {offerPhoto && (
             <PhotoReadButton
               label="From a photo"
-              describe="Fill this in from a photo of the account details. Read on this device, not sent."
+              describe="Fill this in from a photo of the account details."
               busy={photoBusy}
               disabled={preparing}
               onPhoto={(p) => {
@@ -1351,9 +1349,6 @@ export function PaySheet({
               }}
               testid="pay-photo"
             />
-          )}
-          {photoAI.offer && (
-            <AIReadOffer offer={photoAI.offer} onClose={photoAI.clear} />
           )}
           {fields.map((f) => (
             <PayFieldInput

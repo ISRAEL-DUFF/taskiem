@@ -1160,6 +1160,9 @@ func (s *Server) waReceiveCommand(ctx context.Context, c *chat, cmd string) (boo
 	}); err != nil {
 		return true, err
 	}
+	if m == nil && balance {
+		return true, c.say(ctx, s, c.t("wa.receive.no_balance", "link", s.PublicURL+"/settings/payments"))
+	}
 	if m == nil {
 		return true, c.say(ctx, s, c.t("wa.receive.off", "link", s.PublicURL+"/settings/payments"))
 	}

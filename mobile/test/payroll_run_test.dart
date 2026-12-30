@@ -19,6 +19,8 @@ import 'package:taskiem/app/session.dart';
 import 'package:taskiem/chat/live.dart';
 import 'package:taskiem/chat/payroll_page.dart';
 import 'package:taskiem/chat/payroll_run.dart';
+import 'package:taskiem/chat/words.dart' show naira;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/page.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -222,7 +224,7 @@ void main() {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
       await t.pump();
     }
-    await t.pump(const Duration(milliseconds: 600));
+    await t.pump(const Duration(milliseconds: 1200));
   }
 
   void phone(WidgetTester t, [double tall = 800]) {
@@ -254,6 +256,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollPage(auth: api.auth())));
     await settle(t);
     expect(find.text('Prepare November payroll'), findsOneWidget);
+    expect(find.text('November’s payroll is not prepared yet'), findsOneWidget);
+    await looks(t, 'payroll-prepare');
     await snap(t, 'payroll-this-month');
     await t.tap(find.text('Prepare November payroll'));
     await settle(t);
@@ -270,8 +274,10 @@ void main() {
     await settle(t);
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.textContaining('Short by ₦'), findsOneWidget);
-    expect(find.text('New this month: Ada Obi'), findsOneWidget);
-    expect(find.text('Zainab Bello: pay ₦400,000 to ₦450,000'), findsOneWidget);
+    expect(find.text('New this month'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Zainab Bello: pay changed from ₦400,000 to ₦450,000')), findsOneWidget);
+    expect(find.text('Pay changed from ₦400,000'), findsOneWidget);
+    expect(find.text('Before deductions'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     await looks(t, 'payroll-run-prepare');
     await snap(t, 'payroll-run-prepare');
@@ -282,6 +288,7 @@ void main() {
     expect(find.text('Tax (PAYE)'), findsOneWidget);
     expect(find.text('Pension (employer’s)'), findsOneWidget);
     expect(find.text('Net pay'), findsWidgets, reason: 'the line, and the figure\'s label over it');
+    await looks(t, 'payroll-line');
     await snap(t, 'payroll-line-sheet');
     await t.tap(find.text('Done'));
     await settle(t);
@@ -293,18 +300,23 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
     await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');
     await t.pump();
+    await looks(t, 'payroll-adjust');
     await snap(t, 'payroll-adjust-sheet');
     await t.tap(find.text('Add the bonus'));
     await settle(t);
     expect(api.sent('POST', '/v1/payroll/runs/$_run/adjustments').single, containsPair('amount_kobo', 10000000));
-    expect(find.text('₦100,000 bonus, Q4 target'), findsOneWidget);
+    expect(find.text('Bonus · Q4 target'), findsOneWidget);
+    expect(find.text('+₦100,000'), findsOneWidget);
 
     // Ada left out, then put back.
     await t.tap(find.text('Ada Obi').last);
     await settle(t);
     await t.tap(find.text('Leave out this month'));
     await settle(t);
+    expect(find.text('Leave Ada out?'), findsOneWidget);
     await t.enterText(find.byKey(const ValueKey('payroll-leave-reason')), 'unpaid leave');
+    await t.pump();
+    await looks(t, 'payroll-leave-out');
     await t.tap(find.text('Leave out'));
     await settle(t);
     expect(find.text('Left out this month'), findsOneWidget);
@@ -314,27 +326,35 @@ void main() {
     expect(find.text('Left out this month'), findsNothing);
 
     // Approve with the code: a wrong one, then the right one.
+    // The notice that Ada is back in goes first.
+    await t.pump(const Duration(seconds: 4));
+    await t.pump(const Duration(seconds: 1));
     await t.tap(find.text('Approve'));
     await settle(t);
     await t.tap(find.text('Send me a code'));
     await settle(t);
     expect(find.text('Payrolla sent a code to your phone ending 4567.'), findsOneWidget);
+    await looks(t, 'payroll-code');
     await snap(t, 'payroll-code-sheet');
     await t.enterText(find.byType(EditableText).last, '000000');
     await t.pump();
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('That code isn’t right. Check it and type it again.'), findsOneWidget);
+    await looks(t, 'payroll-code-wrong');
     await t.enterText(find.byType(EditableText).last, '482910');
     await t.pump();
     await t.tap(find.text('Approve').last);
     await settle(t);
     expect(find.text('Approved. Lock and pay?'), findsOneWidget);
+    await looks(t, 'payroll-run-approved');
 
     // Lock and pay, with its warning.
     await t.tap(find.text('Lock and pay'));
     await settle(t);
-    expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets);
+    expect(find.text('Locking pays everyone on 28 Nov. A locked payroll can’t be unlocked.'), findsWidgets, reason: 'under the button');
+    expect(find.text('A locked payroll can’t be unlocked.'), findsOneWidget, reason: 'and on its sheet');
+    await looks(t, 'payroll-lock');
     await t.tap(find.text('Send me a code'));
     await settle(t);
     await t.enterText(find.byType(EditableText).last, '482910');
@@ -345,6 +365,33 @@ void main() {
     expect(find.text('Pays on 28 Nov'), findsOneWidget);
     final keys = [for (final p in ['approve', 'lock']) ...api.sent('POST', '/v1/payroll/runs/$_run/$p').map((b) => b['key'])];
     expect(keys.toSet().length, keys.length, reason: 'each try at a code has its own key');
+  });
+
+  testWidgets('Recalculate says why when Payrolla could not work it out', (t) async {
+    phone(t, 1400);
+    final api = _Api();
+    final s = _State()
+      ..status = 'DRAFT'
+      ..draftPrepare = true;
+    _stand(api, s);
+    api.routes['POST /v1/payroll/runs/$_run/compute'] = (_) => {'run': _summary(s), 'compute_error': 'Zainab Bello has no tax state in Payrolla.'};
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
+    await settle(t);
+    await t.tap(find.text('Recalculate').first);
+    await settle(t);
+    expect(find.text('Zainab Bello has no tax state in Payrolla.'), findsOneWidget);
+    expect(find.text('Worked out again'), findsNothing);
+    await t.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('Pay the failed ones again: the code is asked for what they come to, not the whole payroll', (t) async {
+    phone(t);
+    final s = _State();
+    final lines = [for (final (i, l) in _lines(s).indexed) GetPayrollRunResponseLinesItem.fromJson({...l, 'state': i == 0 ? 'failed' : (i == 1 ? 'returned' : 'paid')})];
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkOpen(child: PayrollCodeSheet(auth: _Api().auth(), run: PayrollRun.fromJson(_summary(s)), action: 'retry_failed', lines: lines))));
+    await settle(t);
+    expect(find.text(naira(lines.first.netKobo)), findsOneWidget);
+    expect(find.textContaining('to 1 person, of '), findsOneWidget);
   });
 
   testWidgets('reject with a note; the preparer refused in words; the card in the chat', (t) async {
@@ -382,13 +429,70 @@ void main() {
       home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026')]),
     ));
     await settle(t);
-    expect(find.text('November 2026 payroll'), findsOneWidget);
+    expect(find.text('November 2026 payroll ›'), findsOneWidget);
     expect(find.textContaining('Your Payrolla wallet is short by'), findsOneWidget);
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
     await snap(t, 'payroll-chat-card');
     expect(payrollCardOf('{"run_id":"r1","period":"November 2026"}')?.period, 'November 2026');
     expect(payrollCardOf('not json'), isNull);
+  });
+
+  testWidgets('a bonus refused, corrected and sent again goes with a new key; the same one tried again keeps its key', (t) async {
+    phone(t, 1400);
+    final api = _Api();
+    final s = _State();
+    _stand(api, s);
+    final path = '/v1/payroll/runs/$_run/adjustments';
+    final kept = api.routes['POST $path']!;
+    var refuse = true;
+    api.routes['POST $path'] = (r) => refuse ? _err(422, 'invalid', 'That is more than their pay.') : kept(r);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
+    await settle(t);
+    await t.tap(find.text('Add a bonus or deduction'));
+    await settle(t);
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '100000');
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-reason')), 'Q4 target');
+    await t.pump();
+    for (var i = 0; i < 2; i++) {
+      await t.tap(find.text('Add the bonus'));
+      await settle(t);
+    }
+    expect(find.text('That is more than their pay.'), findsOneWidget);
+    refuse = false;
+    await t.enterText(find.byKey(const ValueKey('payroll-adjust-amount')), '50000');
+    await t.pump();
+    await t.tap(find.text('Add the bonus'));
+    await settle(t);
+    final keys = [for (final b in api.sent('POST', path)) b['key']];
+    expect(keys, hasLength(3));
+    expect(keys[1], keys[0]);
+    expect(keys[2], isNot(keys[0]));
+  });
+
+  testWidgets('the card in the chat that did not load says so, with Try again; one not theirs says that', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    _stand(api, _State());
+    final read = api.routes['GET /v1/payroll/runs/$_run']!;
+    api.routes['GET /v1/payroll/runs/$_run'] = (_) => _err(502, 'down', 'Payrolla is not answering.');
+    Widget card() => TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayrollChatCard(auth: api.auth(), run: _run, period: 'November 2026')]));
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('This payroll did not load'), findsOneWidget);
+    expect(find.textContaining('You can’t see'), findsNothing);
+    await snap(t, 'payroll-chat-card-failed');
+    api.routes['GET /v1/payroll/runs/$_run'] = read;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('Approve'), findsOneWidget);
+
+    api.routes['GET /v1/payroll/runs/$_run'] = (_) => _err(403, 'forbidden', 'Not yours.');
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('You can’t see this payroll here'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
   });
 
   testWidgets('the card in the chat recalculates a payroll not worked out yet, for one who may prepare it', (t) async {
@@ -405,7 +509,7 @@ void main() {
     await snap(t, 'payroll-chat-card-draft-dark');
     await t.pumpWidget(card(TkMode.light));
     await settle(t);
-    final recalc = find.byKey(const ValueKey('payroll-card-recalculate'));
+    final recalc = find.text('Recalculate');
     expect(recalc, findsOneWidget);
     expect(find.text('Approve'), findsNothing);
     expect(find.bySemanticsLabel('Recalculate November 2026 payroll'), findsOneWidget);

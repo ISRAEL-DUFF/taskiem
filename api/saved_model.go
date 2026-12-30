@@ -83,7 +83,8 @@ func (s *Server) savedNamesLine(ctx context.Context, c *chat) string {
 		}
 		list[i] = "@" + n.name + " (" + kind + ")"
 	}
-	return "Things they saved, by @name (kind), for the saved actions' values and for @name in the other commands: " + strings.Join(list, ", ")
+	return "Things they saved, by @name (kind), for the saved actions' values and for @name in the other commands: " + strings.Join(list, ", ") +
+		". A @name of kind smart is a group of their saved things (accounts, phones, places): give the group's @name itself as the value, never one of its parts, and never ask which part: Taskiem uses the part the request needs (the phone for airtime or data, on the network said; the bank account for a payment) and asks the person only when two parts fit equally."
 }
 
 // savedChoices are the saved things offered for a menu's field (chat

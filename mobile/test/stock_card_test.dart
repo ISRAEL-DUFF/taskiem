@@ -125,7 +125,6 @@ void main() {
     expect(lowLine(ordered), '2 are on order P-K2M9PA');
     final r = ChatAlertReorder.fromJson(_from(_dangote, 'Dangote Stores', 's-rice', 10, 3950000));
     expect(reorderWords(r), 'Reorder 10 from Dangote Stores');
-    expect(reorderTotal(r), '10 × ₦39,500 = ₦395,000');
   });
 
   testWidgets('one low item keeps its own card', (t) async {
@@ -176,7 +175,8 @@ void main() {
     await open(t, alerts: [_rice, _salt]);
     await t.ensureVisible(find.byType(LowStockCard));
     await t.pumpAndSettle();
-    expect(find.text('1 from Dangote Stores · 1 from Bayo Mills'), findsOneWidget);
+    expect(find.text('1 from Dangote Stores'), findsOneWidget);
+    expect(find.text('1 from Bayo Mills'), findsOneWidget);
     expect(find.bySemanticsLabel('Reorder 10 from Dangote Stores: 2 items are running low'), findsOneWidget);
     expect(find.bySemanticsLabel('Reorder 4 from Bayo Mills: 2 items are running low'), findsOneWidget);
   });
@@ -218,7 +218,9 @@ void main() {
     final pill = find.bySemanticsLabel('Reorder 10 from Dangote Stores');
     await seeInThread(t, pill);
     expect(pill, findsOneWidget);
-    expect(find.text('10 × ₦39,500 = ₦395,000'), findsOneWidget);
+    expect(find.text('To reorder, from Dangote Stores'), findsOneWidget);
+    expect(find.text('₦395,000'), findsOneWidget, reason: '10 at ₦39,500');
+    expect(find.textContaining('at ₦39,500', findRichText: true), findsWidgets);
     await looks(t, 'taskiem-reorder-answer');
 
     await t.tap(pill);
@@ -232,6 +234,6 @@ void main() {
     await t.tap(find.bySemanticsLabel('Not now'));
     await settle(t);
     expect(find.bySemanticsLabel('Reorder 10 from Dangote Stores'), findsNothing);
-    expect(find.text('10 × ₦39,500 = ₦395,000'), findsNothing);
+    expect(find.text('₦395,000'), findsNothing);
   });
 }

@@ -15,6 +15,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/invoicing"
+	"github.com/israel-duff/taskiem/engine/stock"
 )
 
 // openInvoiceStatuses are an invoice's statuses while something is owed.
@@ -33,7 +36,7 @@ func OpenBalanceTx(ctx context.Context, tx pgx.Tx, seller, buyer, link uuid.UUID
 		return 0, err
 	}
 	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(s.total_kobo), 0)::bigint FROM link_orders o JOIN storefront_orders s ON s.id = o.order_id
-		WHERE o.tenant_id = $1 AND o.link_id = $2 AND o.invoice_id IS NULL AND s.status = ANY ($3)`, seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
+		WHERE o.tenant_id = $1 AND o.link_id = $2 AND o.invoice_id IS NULL AND o.pay IS DISTINCT FROM 'now' AND s.status = ANY ($3)`, seller, link, acceptedOrderStatuses).Scan(&orders); err != nil {
 		return 0, err
 	}
 	return invoices + orders, nil
@@ -47,6 +50,9 @@ type Credit struct {
 	Over        bool
 	// Changed: the order's flag was set or cleared by this check.
 	Changed bool
+	// Given: the seller lets the buyer pay later. No longer, an order that
+	// was over the limit it had only waits for the seller.
+	Given bool
 }
 
 // LockCreditTx makes the weighing of a link's credit, and the accepting
@@ -74,13 +80,14 @@ func CreditCheckTx(ctx context.Context, tx pgx.Tx, seller uuid.UUID, ref string)
 	}
 	var flagged *time.Time
 	var limit *int64
-	err = tx.QueryRow(ctx, `SELECT o.over_limit_at, (SELECT t.credit_limit_kobo FROM trade_settings t WHERE t.tenant_id = o.tenant_id AND t.link_id = o.link_id)
-		FROM link_orders o WHERE o.order_id = $1`, o.ID).Scan(&flagged, &limit)
+	c := Credit{}
+	err = tx.QueryRow(ctx, `SELECT o.over_limit_at, t.credit_limit_kobo, COALESCE(t.pay_later, false)
+		FROM link_orders o LEFT JOIN trade_settings t ON t.tenant_id = o.tenant_id AND t.link_id = o.link_id AND t.pay_later WHERE o.order_id = $1`, o.ID).
+		Scan(&flagged, &limit, &c.Given)
 	if err != nil {
 		return o, Credit{}, err
 	}
-	c := Credit{}
-	if o.Status == OrderReceived && limit != nil {
+	if o.Status == OrderReceived && limit != nil && o.Pay == nil { // paid now, it is never owed
 		c.LimitKobo = *limit
 		if c.BalanceKobo, err = OpenBalanceTx(ctx, tx, seller, o.Buyer, o.LinkID); err != nil {
 			return o, c, err
@@ -133,6 +140,7 @@ type StatementDoc struct {
 	PaidKobo  int64     `json:"paid_kobo"`
 	DueKobo   int64     `json:"due_kobo"`
 	DueOn     string    `json:"due_on,omitempty"`
+	DueTime   string    `json:"due_time,omitempty"`
 	Overdue   bool      `json:"overdue"`
 	Disputed  bool      `json:"disputed"`
 	IssuedAt  time.Time `json:"issued_at"`
@@ -168,22 +176,22 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 		return Statement{}, err
 	}
 	st := Statement{LinkID: link, Business: l.Name}
-	today := time.Now().In(lagos).Format(time.DateOnly)
+	now := time.Now()
 
 	// What they owe us: our open invoices to them, and our terms.
-	rows, err := tx.Query(ctx, `SELECT id, number, status, total_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), disputed, COALESCE(sent_at, created_at)
-		FROM customer_invoices WHERE tenant_id = $1 AND customer_key = $2 AND status = ANY ($3) ORDER BY due_on NULLS LAST, number`,
+	rows, err := tx.Query(ctx, `SELECT id, number, status, total_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), disputed, COALESCE(sent_at, created_at)
+		FROM customer_invoices WHERE tenant_id = $1 AND customer_key = $2 AND status = ANY ($3) ORDER BY due_on NULLS LAST, due_time NULLS LAST, number`,
 		tenant, KeyPrefix+l.Business.String(), openInvoiceStatuses)
 	if err != nil {
 		return st, err
 	}
-	theirs, err := statementDocs(rows, today)
+	theirs, err := statementDocs(rows, now)
 	if err != nil {
 		return st, err
 	}
 	var terms *int
 	var limit *int64
-	if err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2`, tenant, link).Scan(&terms, &limit); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT terms_days, credit_limit_kobo FROM trade_settings WHERE tenant_id = $1 AND link_id = $2 AND pay_later`, tenant, link).Scan(&terms, &limit); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return st, err
 	}
 	if len(theirs) > 0 || terms != nil || limit != nil {
@@ -201,12 +209,12 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 	}
 
 	// What we owe them: their open bills to us, and the terms they give us.
-	rows, err = tx.Query(ctx, `SELECT id, reference, status, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), disputed, created_at
-		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided ORDER BY due_on NULLS LAST, reference`, tenant, link)
+	rows, err = tx.Query(ctx, `SELECT id, reference, status, amount_kobo, paid_kobo, COALESCE(to_char(due_on, 'YYYY-MM-DD'), ''), COALESCE(to_char(due_time, 'HH24:MI'), ''), disputed, created_at
+		FROM bills WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL ORDER BY due_on NULLS LAST, due_time NULLS LAST, reference`, tenant, link)
 	if err != nil {
 		return st, err
 	}
-	ours, err := statementDocs(rows, today)
+	ours, err := statementDocs(rows, now)
 	if err != nil {
 		return st, err
 	}
@@ -232,20 +240,9 @@ func StatementTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID) (Statem
 }
 
 // OwedBalanceTx is what the business in scope owes a linked supplier, as
-// the supplier's OpenBalanceTx counts it: its open bills' dues, and its
-// orders the supplier accepted and has not yet invoiced.
+// the supplier's OpenBalanceTx counts it (stock.OwedLinkTx).
 func OwedBalanceTx(ctx context.Context, tx pgx.Tx, buyer, link uuid.UUID) (int64, error) {
-	var bills, orders int64
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint FROM bills
-		WHERE tenant_id = $1 AND link_id = $2 AND status NOT IN ('paid', 'void') AND NOT voided`, buyer, link).Scan(&bills); err != nil {
-		return 0, err
-	}
-	if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(total_kobo), 0)::bigint FROM purchase_orders
-		WHERE tenant_id = $1 AND link_id = $2 AND invoiced_at IS NULL AND status <> 'cancelled' AND seller_status = ANY ($3)`,
-		buyer, link, []string{OrderAccepted, OrderReady, OrderDispatched, OrderDelivered}).Scan(&orders); err != nil {
-		return 0, err
-	}
-	return bills + orders, nil
+	return stock.OwedLinkTx(ctx, tx, buyer, link)
 }
 
 var lagos = func() *time.Location {
@@ -256,12 +253,12 @@ var lagos = func() *time.Location {
 	return l
 }()
 
-func statementDocs(rows pgx.Rows, today string) ([]StatementDoc, error) {
+func statementDocs(rows pgx.Rows, now time.Time) ([]StatementDoc, error) {
 	out, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (StatementDoc, error) {
 		var d StatementDoc
-		err := r.Scan(&d.ID, &d.Reference, &d.Status, &d.TotalKobo, &d.PaidKobo, &d.DueOn, &d.Disputed, &d.IssuedAt)
+		err := r.Scan(&d.ID, &d.Reference, &d.Status, &d.TotalKobo, &d.PaidKobo, &d.DueOn, &d.DueTime, &d.Disputed, &d.IssuedAt)
 		d.DueKobo = d.TotalKobo - d.PaidKobo
-		d.Overdue = d.DueOn != "" && d.DueOn < today && d.DueKobo > 0
+		d.Overdue = d.DueKobo > 0 && invoicing.DuePast(d.DueOn, d.DueTime, now)
 		return d, err
 	})
 	if out == nil {

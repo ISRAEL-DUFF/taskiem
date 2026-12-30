@@ -198,16 +198,16 @@ func TestBuyAirtimeAndDataInWords(t *testing.T) {
 		t.Fatalf("Glo: %q", got)
 	}
 	// Data: the plan said, at its price.
-	got, id = w.say(t, owner, "buy 1GB data for @adeyemi")
+	got, id = w.say(t, owner, "buy 1GB MTN data for @adeyemi")
 	if x := w.payment(t, owner, id); !strings.Contains(got, "MTN data, 1GB, 7 days") || x["amount_kobo"] != float64(100_000) || billOf(x)["product_code"] != "mtn-1gb" {
 		t.Fatalf("data: %q %v", got, x)
 	}
 	// No plan said: asked, with the plans.
-	if got, id := w.say(t, owner, "buy data for @adeyemi"); id != "" || !strings.Contains(got, "Which MTN plan?") || !strings.Contains(got, "2GB, 30 days ₦2,000") {
+	if got, id := w.say(t, owner, "buy MTN data for @adeyemi"); id != "" || !strings.Contains(got, "Which MTN plan?") || !strings.Contains(got, "2GB, 30 days ₦2,000") {
 		t.Fatalf("which plan: %q", got)
 	}
 	// No amount said: asked.
-	if got, _ := w.say(t, owner, "recharge airtime for @adeyemi"); !strings.Contains(got, "How much airtime?") {
+	if got, _ := w.say(t, owner, "recharge MTN airtime for @adeyemi"); !strings.Contains(got, "How much airtime?") {
 		t.Fatalf("how much: %q", got)
 	}
 	// A number typed: its network from its prefix.
@@ -481,8 +481,10 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 	if len(l) != 3 {
 		t.Fatalf("TV billers: %v", l)
 	}
+	// No fee published for it: none spoken of (iswallet charges none
+	// today); fee_on_top only once the provider gives one.
 	if st := l[2].(map[string]any); st["id"] != "startimes" || st["category"] != "tv" || st["customer_field"] != "smartcard_number" || st["fixed_price"] != true ||
-		st["fee_on_top"] != true || st["customer_ref_label"] != "Smartcard number" {
+		st["fee_on_top"] != false || st["customer_ref_label"] != "Smartcard number" {
 		t.Fatalf("StarTimes: %v", st)
 	}
 	for _, b := range owner.must(200, "GET", "/v1/bills/billers?category=airtime", nil)["billers"].([]any) {
@@ -578,7 +580,8 @@ func TestBuyTVAndTheOutcomes(t *testing.T) {
 	w.sv.Next(iswallettest.Successful)
 	padi := owner.must(201, "POST", "/v1/bills/purchases", map[string]any{"category": "tv", "biller_id": "dstv", "product_code": "dstv-padi",
 		"payee": "home"})["payment"].(map[string]any)["id"].(string)
-	if x := w.payment(t, owner, padi); billOf(x)["fee_on_top"] != true || x["fee_quote_kobo"] != nil {
+	// No fee known: none spoken of.
+	if x := w.payment(t, owner, padi); billOf(x)["fee_on_top"] != false || x["fee_quote_kobo"] != nil {
 		t.Fatalf("the fee said: %v", x)
 	}
 	w.buy(t, owner, w.key, padi)

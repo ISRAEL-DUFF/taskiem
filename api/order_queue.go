@@ -167,13 +167,9 @@ func (s *Server) ordersToday(w http.ResponseWriter, r *http.Request) {
 		// needs-a-rider alert had them), with riders to ask.
 		var needRider int64
 		if s.Dispatch != nil {
-			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM storefront_orders o
-				WHERE o.tenant_id = $1 AND o.fulfilment = 'delivery' AND o.status IN ('paid', 'accepted') AND o.created_at > now() - interval '14 days'
-				  AND ($2::uuid[] IS NULL OR o.place_id = ANY ($2))
-				  AND (o.paid_at IS NOT NULL OR o.payment IN ('none', 'on_delivery'))
-				  AND EXISTS (SELECT 1 FROM riders x WHERE x.tenant_id = $1 AND x.retired_at IS NULL AND x.active)
-				  AND NOT EXISTS (SELECT 1 FROM deliveries d WHERE d.tenant_id = $1 AND d.order_id = o.id
-				                  AND d.status IN ('offered', 'accepted', 'picked_up', 'arrived', 'delivered'))`, p.TenantID, scope).Scan(&needRider); err != nil {
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM storefront_orders
+				WHERE tenant_id = $1 AND ($2::uuid[] IS NULL OR place_id = ANY ($2)) AND kind NOT IN ('enquiry', 'callback') AND NOT waitlist
+				  AND `+storefront.NeedsRiderSQL, p.TenantID, scope).Scan(&needRider); err != nil {
 				return err
 			}
 		}

@@ -106,6 +106,50 @@ func TestInvoices(t *testing.T) {
 	}
 }
 
+// The list a page at a time, what is owed over all of it, and an amendment
+// sent again with its key made once.
+func TestInvoicesPagedAndAmendedOnce(t *testing.T) {
+	w := newWorld(t)
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test",
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada Foods", "ada@paged.test")
+	var numbers []string
+	for i := range 3 {
+		x := owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Bola", "email": "bola@example.com"}, "amount_kobo": (i + 1) * 100000, "due_on": "2099-01-31"})
+		owner.must(200, "POST", "/v1/invoices/"+x["id"].(string)+"/send", nil)
+		numbers = append(numbers, x["number"].(string))
+	}
+	owner.must(201, "POST", "/v1/invoices", map[string]any{"customer": map[string]any{"name": "Bola", "email": "bola@example.com"}, "amount_kobo": 900000})
+	one := owner.must(200, "GET", "/v1/invoices?limit=2", nil)
+	if l := one["invoices"].([]any); len(l) != 2 || one["next_offset"] != float64(2) {
+		t.Fatalf("first page: %d, next %v", len(l), one["next_offset"])
+	}
+	// What is owed is over every open invoice; the draft is not owed.
+	if o := one["owed"].(map[string]any); o["invoices"] != float64(3) || o["due_kobo"] != float64(600000) || o["overdue"] != float64(0) {
+		t.Fatalf("owed: %v", o)
+	}
+	two := owner.must(200, "GET", "/v1/invoices?limit=2&offset=2", nil)
+	if l := two["invoices"].([]any); len(l) != 2 || two["next_offset"] != nil || l[1].(map[string]any)["number"] != numbers[0] {
+		t.Fatalf("last page: %v", two)
+	}
+
+	path := "/v1/invoices/" + numbers[0] + "/amendments"
+	in := map[string]any{"kind": "add", "description": "Delivery", "amount_kobo": 50000, "reason": "Sent by bike"}
+	first := owner.must(201, "POST", path, in, "Idempotency-Key", "amend-1")
+	again := owner.must(201, "POST", path, in, "Idempotency-Key", "amend-1")
+	if first["amendment"].(map[string]any)["id"] != again["amendment"].(map[string]any)["id"] {
+		t.Fatalf("the same key amended twice: %v, %v", first["amendment"], again["amendment"])
+	}
+	if x := owner.must(200, "GET", "/v1/invoices/"+numbers[0], nil)["invoice"].(map[string]any); x["total_kobo"] != float64(150000) || len(x["amendments"].([]any)) != 1 {
+		t.Fatalf("amended once: %v", x)
+	}
+	// Another key is another amendment.
+	owner.must(201, "POST", path, in, "Idempotency-Key", "amend-2")
+	if x := owner.must(200, "GET", "/v1/invoices/"+numbers[0], nil)["invoice"].(map[string]any); x["total_kobo"] != float64(200000) {
+		t.Fatalf("a new key: %v", x["total_kobo"])
+	}
+}
+
 func tenantIDNamed(t *testing.T, w *world, name string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID

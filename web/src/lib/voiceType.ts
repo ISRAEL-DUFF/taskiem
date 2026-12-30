@@ -38,14 +38,16 @@ export function insertWords(value: string, start: number, end: number, words: st
   const e = Math.max(s, Math.min(end, value.length));
   const before = value.slice(0, s);
   const after = value.slice(e);
-  let text = words.trim();
+  // Spaces trimmed, never a new line or a new paragraph said at the start
+  // or the end (VF5 vf-type-newline).
+  let text = words.replace(/^[ \t]+|[ \t]+$/g, "");
   const replaced = value.slice(s, e);
   if (!text) return { value, inserted: { from: s, to: s, text: "", replaced: "" } };
   // A capital to start the box or a sentence.
   const ends = before.trimEnd();
   if (!ends || /[.?!]$/.test(ends)) text = text.charAt(0).toUpperCase() + text.slice(1);
-  if (before && !/\s$/.test(before) && !/^[.,?!:]/.test(text)) text = ` ${text}`;
-  if (after && !/^\s/.test(after) && !/^[.,?!:]/.test(after)) text = `${text} `;
+  if (before && !/\s$/.test(before) && !/^[.,?!:\n]/.test(text)) text = ` ${text}`;
+  if (after && !/^\s/.test(after) && !/^[.,?!:]/.test(after) && !/\n$/.test(text)) text = `${text} `;
   return { value: before + text + after, inserted: { from: s, to: s + text.length, text, replaced } };
 }
 

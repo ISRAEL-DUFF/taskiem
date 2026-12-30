@@ -285,7 +285,7 @@ test("the bar: 1 needs you, orders waiting for a rider, read again on coming bac
   const before = reads;
   // Coming back to the page reads again at once.
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect(page.getByTestId("orders-bar")).toHaveText("23 orders today · 2 need a rider: open orders");
+  await expect(page.getByTestId("orders-bar")).toHaveText("23 orders today · 2 need a rider: give to a rider");
   expect(reads).toBeGreaterThan(before);
 
   // Nothing open and no rider wanted: hidden.

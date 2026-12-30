@@ -3,6 +3,7 @@ package moneydigest_test
 import (
 	"bytes"
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -290,4 +291,123 @@ func pad(n int64) string {
 		n /= 10
 	}
 	return string(b) + "1"
+}
+
+// The morning briefing (ecommerce §10.3): a business with E-commerce on
+// has its morning summary queued at 07:00, quiet money or not, to those
+// who get the money summary and to everyone who manages or works the
+// order desk, once, whatever restarts and schedulers do; one who turned
+// the daily summary off gets none. A business without it waits for
+// 08:00 as before.
+func TestBriefingQueuedAtSevenOnce(t *testing.T) {
+	e := rt.New(t)
+	plain := e.DB.SeedTenant(t, nil) // another business
+	in := func(tenant uuid.UUID, fn func(pgx.Tx) error) {
+		t.Helper()
+		if err := db.InTenantTx(ctx, e.DB.App, []uuid.UUID{tenant}, fn); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n := time.Now().UnixNano() % 1000000
+	num := 0
+	person := func(tenant uuid.UUID, role string) uuid.UUID {
+		t.Helper()
+		id := uuid.Must(uuid.NewV7())
+		in(tenant, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'm')`, id, id.String()+"@shop.test"); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)`, tenant, id, role)
+			return err
+		})
+		num++
+		if _, err := e.DB.Admin.Exec(ctx, `INSERT INTO whatsapp_bindings (user_id, number) VALUES ($1, $2)`, id, "+23481"+string(rune('0'+num))+pad(n)); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	in(e.Tenant, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO business_areas (tenant_id, area, enabled, updated_by) VALUES ($1, 'ecommerce', true, 'test')
+			ON CONFLICT (tenant_id, area) DO UPDATE SET enabled = true`, e.Tenant); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO roles (tenant_id, name, permissions, created_by) VALUES ($1, 'desk_lead', '{desk.work,desk.manage}', 'test')`, e.Tenant)
+		return err
+	})
+	owner := person(e.Tenant, "owner")
+	lead := person(e.Tenant, "desk_lead")
+	seller := person(e.Tenant, "sales")
+	viewer := person(e.Tenant, "viewer") // reads invoices, has not asked for the summary
+	quietSeller := person(e.Tenant, "sales")
+	in(e.Tenant, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO notification_settings (tenant_id, user_id, kind, chat, email) VALUES ($1, $2, 'money', false, false)`, e.Tenant, quietSeller)
+		return err
+	})
+	plainOwner := person(plain.ID, "owner")
+	// Money moved for the plain business, so its summary has something to
+	// say; none moved for the shop (a quiet day for its money).
+	amount := int64(1000000)
+	if _, _, err := (&moneylog.Log{Pool: e.DB.App, PII: e.Vault}).Record(ctx, plain.ID, moneylog.Entry{Direction: "in", Kind: "payment", Status: "settled",
+		Channel: "paystack/main", Reference: "P-9", Event: "payment.received", AmountKobo: &amount, Source: "event"}); err != nil {
+		t.Fatal(err)
+	}
+	queued := func(tenant, user uuid.UUID) int {
+		t.Helper()
+		var c int
+		in(tenant, func(tx pgx.Tx) error {
+			return tx.QueryRow(ctx, `SELECT count(*) FROM whatsapp_outbox WHERE kind = 'money_daily' AND user_id = $1`, user).Scan(&c)
+		})
+		return c
+	}
+	today, _ := moneyreport.Day(time.Now())
+	tomorrow := today.AddDate(0, 0, 1)
+	at := func(hour, minute int) func() time.Time {
+		return func() time.Time {
+			return time.Date(tomorrow.Year(), tomorrow.Month(), tomorrow.Day(), hour, minute, 0, 0, moneyreport.Lagos)
+		}
+	}
+	d := &moneydigest.Digester{Pool: e.DB.App, Channels: []string{"whatsapp"}, Now: at(6, 59)}
+	if _, err := d.Tick(ctx); err != nil || queued(e.Tenant, owner) != 0 {
+		t.Fatalf("before seven: %v, %d", err, queued(e.Tenant, owner))
+	}
+	// At seven, twice in the same minute and from a second scheduler.
+	d.Now = at(7, 0)
+	other := &moneydigest.Digester{Pool: e.DB.App, Channels: d.Channels, Now: d.Now}
+	for _, dg := range []*moneydigest.Digester{d, d, other} {
+		if _, err := dg.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		who  uuid.UUID
+		want int
+	}{{"owner", owner, 1}, {"desk manager", lead, 1}, {"sales person", seller, 1}, {"viewer", viewer, 0}, {"sales person who turned it off", quietSeller, 0}} {
+		if got := queued(e.Tenant, c.who); got != c.want {
+			t.Errorf("%s: queued %d, want %d", c.name, got, c.want)
+		}
+	}
+	in(e.Tenant, func(tx pgx.Tx) error {
+		us, err := moneydigest.BriefingRecipients(ctx, tx, e.Tenant)
+		if err != nil {
+			return err
+		}
+		if len(us) != 3 || slices.Contains(us, viewer) || slices.Contains(us, quietSeller) {
+			t.Errorf("briefing recipients: %v", us)
+		}
+		return nil
+	})
+	// The business without the area waits for eight, as before.
+	if got := queued(plain.ID, plainOwner); got != 0 {
+		t.Fatalf("the plain business at seven: %d", got)
+	}
+	d.Now = at(8, 0)
+	for range 2 {
+		if _, err := d.Tick(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if queued(plain.ID, plainOwner) != 1 || queued(e.Tenant, owner) != 1 {
+		t.Fatalf("at eight: plain owner %d, shop owner %d", queued(plain.ID, plainOwner), queued(e.Tenant, owner))
+	}
 }

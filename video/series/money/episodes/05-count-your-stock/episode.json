@@ -1,0 +1,158 @@
+{
+  "number": 5,
+  "slug": "count-your-stock",
+  "title": "Count your stock",
+  "headline": "Count your *stock*",
+  "sub": "Order what is low, receive it and record the payment, count the shelf, and keep prices right.",
+  "mood": "sparse",
+  "films": [
+    "money-see-what-is-low",
+    "money-goods-came-in",
+    "money-count-your-stock",
+    "money-products-and-prices"
+  ],
+  "recap": {
+    "en": "The rice is low and so is the oil. Ada orders what she needs, then counts what she has.",
+    "pcm": "Rice dey low and oil too. Ada go order wetin she need, then count wetin she get."
+  },
+  "closing": {
+    "en": "That is Ada's Kitchen. Start with Taskiem.",
+    "pcm": "Na so Ada's Kitchen be. Start with Taskiem."
+  },
+  "flow": [
+    {
+      "id": "E5-C1",
+      "who": "Ada Obi",
+      "purpose": "cold open: the low shelf",
+      "seconds": 4,
+      "goes": "before the title card",
+      "action": "Looks at an almost empty rice shelf, then at her phone, and nods",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, slow push-in"
+    },
+    {
+      "id": "E5-C2",
+      "who": "Bayo Adeyemi",
+      "purpose": "a delivery arrives",
+      "seconds": 4,
+      "goes": "after the footage",
+      "action": "Carries a bag of rice in through the kitchen door and sets it down with a grin",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium shot, eye-level"
+    },
+    {
+      "id": "E5-C3",
+      "who": "Ada Obi",
+      "purpose": "closing: the kitchen at dusk",
+      "seconds": 5,
+      "goes": "closing, after the footage",
+      "action": "Wipes down the steel counter at the end of the day, checks her phone, smiles with quiet pride and switches off the light",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "slow pull-back, medium shot, evening lamp light"
+    }
+  ],
+  "narration": {
+    "money-see-what-is-low": {
+      "en": [
+        "Ada checks what is running low in her kitchen.",
+        "She taps Stock. Rice and cooking oil show first, marked low.",
+        "Open stock takes her to the whole page.",
+        "Under Needs a look: Low, order 2.",
+        "Supplies says two items are low. Each becomes an order.",
+        "Two drafts show, one to each supplier.",
+        "She taps Approve and send for Bayo.",
+        "PO-0014 goes to Bayo; oil waits."
+      ],
+      "pcm": [
+        "Ada check wetin dey low for her kitchen.",
+        "She tap Stock. Rice and cooking oil show first, marked low.",
+        "Open stock carry her go the whole page.",
+        "Under Needs a look: Low, order 2.",
+        "Supplies say two items low. Each go become order.",
+        "Two drafts show, one to each supplier.",
+        "She tap Approve and send for Bayo.",
+        "PO-0014 go to Bayo; oil dey wait."
+      ]
+    },
+    "money-goods-came-in": {
+      "en": [
+        "Bayo's rice has been delivered. Ada opens Stock.",
+        "Orders to suppliers shows one open order.",
+        "PO-0013: 20 bags, ₦650,000. She taps Goods came in.",
+        "Only 18 bags came, so she taps Not all came.",
+        "She types 18 and taps Record what came. Bayo is told.",
+        "The order is part received, ₦585,000 owed.",
+        "She taps Record a payment.",
+        "The amount is filled and Transfer is chosen. She records it.",
+        "The payment is recorded. Nothing is owed."
+      ],
+      "pcm": [
+        "Bayo rice don reach. Ada open Stock.",
+        "Orders to suppliers show one open order.",
+        "PO-0013: 20 bags, ₦650,000. She tap Goods came in.",
+        "Only 18 bags come, so she tap Not all came.",
+        "She type 18 and tap Record what came. Bayo go know.",
+        "The order part-received, ₦585,000 dey owed.",
+        "She tap Record a payment.",
+        "Amount don fill and Transfer dey chosen. She record am.",
+        "Payment don record. Nothing dey owed."
+      ]
+    },
+    "money-count-your-stock": {
+      "en": [
+        "Ada opens Stock to add flour and count the shelf.",
+        "She taps the plus, Add something to count.",
+        "She types Flour, 20 and kg: name, number, unit.",
+        "Do you sell it? Not flour: she taps No, I don't.",
+        "Flour is added: counted, not for sale.",
+        "Under Counts and losses: Count the shelf.",
+        "Rice should be 4 bags. She counts 1: three fewer.",
+        "She types why: rats. Then Record the count.",
+        "The month shows 3 bags lost: ₦97,500.",
+        "She sets the limit: over ₦10,000 missing is a leak.",
+        "Bigger losses will be flagged."
+      ],
+      "pcm": [
+        "Ada open Stock to add flour and count the shelf.",
+        "She tap the plus, Add something to count.",
+        "She type Flour, 20 and kg: name, number, unit.",
+        "You sell am? No flour: she tap No, I don't.",
+        "Flour don add: counted, not for sale.",
+        "Under Counts and losses: Count the shelf.",
+        "Rice suppose be 4 bags. She count 1: three less.",
+        "She type why: rats. Then Record the count.",
+        "The month show 3 bags lost: ₦97,500.",
+        "She set the limit: over ₦10,000 missing na leak.",
+        "Bigger losses go show as leak."
+      ]
+    },
+    "money-products-and-prices": {
+      "en": [
+        "Ada looks after her products and prices.",
+        "She taps Products, then Open products at the end.",
+        "Products lists everything in categories. She taps More.",
+        "Hide or show products switches one off.",
+        "She searches for party and finds the party pack.",
+        "The switch turns it off, saved.",
+        "If that was a slip, Undo turns it back on.",
+        "Back on Products, she taps More, then Change a price.",
+        "She picks the party pack, now ₦48,000.",
+        "She types 52000. The button names the change.",
+        "Party pack is now ₦52,000, on the menu."
+      ],
+      "pcm": [
+        "Ada dey look her products and prices.",
+        "She tap Products, then Open products at the end.",
+        "Products list everything in categories. She tap More.",
+        "Hide or show products fit switch one off.",
+        "She search for party and find the party pack.",
+        "Switch turn am off, e save.",
+        "If na slip, Undo go turn am back on.",
+        "Back for Products, she tap More, then Change a price.",
+        "She pick the party pack, now ₦48,000.",
+        "She type 52000. The button show the change.",
+        "Party pack don be ₦52,000, on the menu."
+      ]
+    }
+  }
+}

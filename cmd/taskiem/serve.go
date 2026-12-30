@@ -48,6 +48,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/connector"
 	"github.com/israel-duff/taskiem/engine/datatables"
 	"github.com/israel-duff/taskiem/engine/db"
+	"github.com/israel-duff/taskiem/engine/desk"
 	"github.com/israel-duff/taskiem/engine/dispatch"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/embed"
@@ -74,6 +75,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/schools"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/sender"
+	"github.com/israel-duff/taskiem/engine/settlements"
 	"github.com/israel-duff/taskiem/engine/status"
 	"github.com/israel-duff/taskiem/engine/stock"
 	"github.com/israel-duff/taskiem/engine/storefront"
@@ -860,6 +862,8 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	copts.Schools = schoolOps
 	copts.Storefront = orders
 	copts.Riders = riderOps
+	// The order desk (E-commerce): who holds an order, kept in the database.
+	copts.Desk = &desk.Desk{Pool: pool}
 	bills := &links.Payments{Pool: pool}
 	copts.Bills = bills
 	copts.Payments = payOps
@@ -1016,6 +1020,9 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 	// payments@1 prepare (P1), with the accounts people are paid from.
 	payOps.Set(api.PaymentsOps(e.store, e.invoices, reg, vault, e.orders))
 	wireOrderTransfers(e.invoices, e.orders)
+	// An order from a linked business to be paid now moves with its
+	// invoice's payment (business links).
+	api.WirePayNow(e.invoices, e.orders, vault)
 	// The Schools area's record (decision 0046), read by schools@1. Every
 	// payment part counted towards a school's invoice gets a receipt, and
 	// one undone has it voided (B5).
@@ -1312,6 +1319,9 @@ func serve(ctx context.Context, args []string) error {
 		srv := &api.Server{Store: e.store, Vault: e.vault, Registry: e.registry, Connectors: e.connectors, Logger: log,
 			AllowSignup: cfg.Signup, AppMinVersion: cfg.AppMinVersion, SupportEmail: cfg.SupportEmail, SecureCookies: cfg.SecureCookies, TrustProxy: cfg.TrustProxy,
 			Egress: &egress.Guard{Logger: log, Loopback: connectorLoopback(e.registry, log)}, ReceivePayoutFeeKobo: cfg.ISWallet.PayoutFeeKobo}
+		if srv.Payouts, err = settlements.ParseCalendar(env("TASKIEM_PUBLIC_HOLIDAYS", "")); err != nil {
+			return fmt.Errorf("TASKIEM_PUBLIC_HOLIDAYS: %w", err)
+		}
 		if signer, _ := cfg.anchorSigner(); signer != nil {
 			srv.AnchorKey = signer.PublicKey()
 		}
@@ -1381,6 +1391,7 @@ func serve(ctx context.Context, args []string) error {
 		srv.Billing = bill
 		srv.Tables = e.tables()
 		srv.PublicHosts = cfg.Public.Domains
+		srv.OwnSites = cfg.Public.OwnSites
 		srv.DomainTarget = storefront.DomainTarget{CNAME: cfg.Public.CNAME, Addresses: cfg.Public.Addresses}
 		// Storefront photos in tenants' Xenibase storage (docs/media.md).
 		srv.Orders = e.orders
@@ -1928,6 +1939,10 @@ func (e *engine) chat(srv *api.Server) {
 			"or back in the answer for a number with no account. Testing only, never production: anyone who can open the app sees codes for new numbers.")
 	}
 	srv.Riders, srv.Dispatch = e.riders, e.dispatch
+	if e.dispatch != nil {
+		// A delivery that could not be made goes back to its sales person (the order desk).
+		e.dispatch.CouldNot = srv.DeskCouldNot
+	}
 	srv.Stock = e.stock
 	if e.purchases != nil {
 		srv.Purchases = e.purchases

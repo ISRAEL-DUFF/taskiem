@@ -1,6 +1,6 @@
 // Reading handwriting with AI (I3), on Settings beside Chat tools: a photo
-// this phone or browser cannot read may be sent to Taskiem's AI, where an
-// owner turned it on. Shown where this Taskiem can do it; only owners
+// this phone or browser cannot read is sent to Taskiem's AI, unless an
+// owner turns it off here. Shown where this Taskiem can do it; only owners
 // change it, everyone else sees it as it is.
 
 import { useEffect, useState } from "react";
@@ -16,7 +16,7 @@ export function AIPhotoReadingSwitch() {
   const act = useAction();
   // What was just chosen shows at once; the saved value once it is back.
   const [chosen, setChosen] = useState<boolean | null>(null);
-  // Come from a photo's "Turn on reading with AI": shown once it is here.
+  // Come by a link to this switch: shown once it is here.
   const shown = !!view.data?.available;
   useEffect(() => {
     if (shown && window.location.hash === "#ai-photo-reading") document.getElementById("ai-photo-reading")?.scrollIntoView({ block: "center" });
@@ -48,7 +48,7 @@ export function AIPhotoReadingSwitch() {
         Read handwriting with AI
       </label>
       <p className="hint">
-        When the phone or browser cannot read a photo of account details, such as handwriting, it may be sent to Taskiem's AI to read. The photo is not kept, and its words go back only to whoever asked. Each photo read this way uses some of this month's AI allowance.
+        When the phone or browser cannot read a photo of account details, such as handwriting, it is sent to Taskiem's AI to read, unless this is off. The photo is not kept, and its words go back only to whoever asked. Each photo read this way uses some of this month's AI allowance.
       </p>
       {!owner && (
         <p className="hint" data-testid="ai-photo-reading-owner-only">

@@ -1,7 +1,7 @@
 // Home (pages/Home.tsx) and the workflows list: what a business's day
 // looks like, in plain words.
 import type { Trigger } from "@sdk/wd";
-import type { Order } from "./orders";
+import { waitsForOwner, type Order } from "./orders";
 import { scheduleOf, scheduleWords } from "./plaincanvas";
 
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
@@ -19,9 +19,9 @@ export function moneyToday(orders: Pick<Order, "paid_at" | "total_kobo" | "statu
 }
 
 /** Orders that came in today, and how many of them wait for the owner. */
-export function ordersToday(orders: Pick<Order, "created_at" | "status">[], now = new Date()): { count: number; waiting: number } {
+export function ordersToday(orders: Pick<Order, "created_at" | "status" | "trade_pay">[], now = new Date()): { count: number; waiting: number } {
   const today = orders.filter((o) => sameDay(new Date(o.created_at), now));
-  return { count: today.length, waiting: orders.filter((o) => o.status === "received" || o.status === "price_changed" || o.status === "refund_due").length };
+  return { count: today.length, waiting: orders.filter(waitsForOwner).length };
 }
 
 const service = (ref: unknown) => {

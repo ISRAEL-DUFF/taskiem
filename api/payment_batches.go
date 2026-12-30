@@ -70,6 +70,9 @@ type batchView struct {
 	PaidKobo int64 `json:"paid_kobo"`
 	Waiting  int   `json:"waiting"`
 	Failed   int   `json:"failed"`
+	// Rejected: the rows refused (as it was sent, or by an owner), which
+	// Count and TotalKobo leave out.
+	Rejected int `json:"rejected,omitempty"`
 	// The foot (paying people H7): the fees the payments account quoted
 	// for the rows, how many rows it quoted none for (their fee shows
 	// after paying), and, while the batch waits to be confirmed, the
@@ -111,6 +114,9 @@ func batchTx(ctx context.Context, tx pgx.Tx, id uuid.UUID, owner bool) (batchVie
 		b.Payments = []payment{}
 	}
 	for _, x := range b.Payments {
+		if x.Status == "rejected" {
+			b.Rejected++
+		}
 		if x.Status == "cancelled" || x.Status == "rejected" {
 			continue
 		}
@@ -734,7 +740,8 @@ func (s *Server) listBatches(w http.ResponseWriter, r *http.Request) {
 			COALESCE(sum(p.amount_kobo) FILTER (WHERE p.status NOT IN ('cancelled', 'rejected')), 0),
 			count(p.id) FILTER (WHERE p.status NOT IN ('cancelled', 'rejected')),
 			COALESCE(sum(p.amount_kobo) FILTER (WHERE p.status = 'paid'), 0),
-			count(p.id) FILTER (WHERE p.status = 'waiting_ok'), count(p.id) FILTER (WHERE p.status = 'failed')
+			count(p.id) FILTER (WHERE p.status = 'waiting_ok'), count(p.id) FILTER (WHERE p.status = 'failed'),
+			count(p.id) FILTER (WHERE p.status = 'rejected')
 			FROM payment_batches b LEFT JOIN payments p ON p.batch_id = b.id AND (NOT p.personal OR $1)
 			GROUP BY b.id HAVING $1 OR count(p.id) > 0 OR NOT EXISTS (SELECT 1 FROM payments x WHERE x.batch_id = b.id)
 			ORDER BY b.created_at DESC LIMIT 50`, owner)
@@ -743,7 +750,7 @@ func (s *Server) listBatches(w http.ResponseWriter, r *http.Request) {
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (batchView, error) {
 			b := batchView{Payments: []payment{}}
-			return b, r.Scan(&b.ID, &b.Title, &b.Kind, &b.Status, &b.CreatedBy, &b.CreatedAt, &b.ConfirmedAt, &b.TotalKobo, &b.Count, &b.PaidKobo, &b.Waiting, &b.Failed)
+			return b, r.Scan(&b.ID, &b.Title, &b.Kind, &b.Status, &b.CreatedBy, &b.CreatedAt, &b.ConfirmedAt, &b.TotalKobo, &b.Count, &b.PaidKobo, &b.Waiting, &b.Failed, &b.Rejected)
 		})
 		return err
 	}); err != nil {

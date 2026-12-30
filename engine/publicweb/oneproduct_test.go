@@ -61,7 +61,7 @@ func TestOneProductPage(t *testing.T) {
 			`class="op-chips"`, "Delivered in 2 to 4 days", "30-day warranty", `viewBox="0 0 24 24"`,
 			`action="/ear-cleaner/a/order-now"`, `class="packages"`, `name="pkg" value="2"`, "Lekki, ₦1,500 delivery",
 			"ready to receive it in 2 to 4 days", `class="sell-notice"`,
-			`href="https://wa.me/2348031234567?text=Hello&#43;Ada%27s&#43;%3CKitchen%3E%2C&#43;I&#43;want&#43;to&#43;order&#43;Smart&#43;Ear&#43;Cleaner.`, "Order via WhatsApp",
+			`href="https://wa.me/2348091112222?text=Hello&#43;Ada%27s&#43;%3CKitchen%3E%2C&#43;I&#43;want&#43;to&#43;order&#43;Smart&#43;Ear&#43;Cleaner.`, "Order via WhatsApp",
 			`class="op-bar"`, "From ₦25,000", "1 item · pay on delivery", `href="#order"`, "oneproduct.", "sell.",
 			`<meta property="og:title" content="Smart Ear Cleaner Kit">`, `<link rel="canonical" href="https://ada-kitchen.shops.test/ear-cleaner">`,
 		} {

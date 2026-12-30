@@ -144,6 +144,9 @@ func (s *Server) changePaymentPart(w http.ResponseWriter, r *http.Request) {
 			}
 			return refusePay(http.StatusConflict, "not_prepared", "It was confirmed meanwhile: it goes to the account it was confirmed for.")
 		}
+		if err := voicePaymentReplacedTx(ctx, tx, id, &x, false); err != nil {
+			return err
+		}
 		// The card follows the new payment, its words written again for
 		// the account now taken, in the language its reader is spoken to in.
 		rows, err := tx.Query(ctx, `SELECT id, user_id FROM chat_history WHERE payment_id = $1 AND kind = 'pay_ready'`, id)

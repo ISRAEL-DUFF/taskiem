@@ -16,9 +16,9 @@ import (
 
 // Reading a photo with AI (I3): a phone or a browser reads a photo's text
 // itself (I1, I2) and sends only the words. Handwriting it cannot read
-// may be sent to the AI model, but only where an owner turned it on: a
-// photo cannot be redacted as words are, and an account number is what
-// it is read for. The photo is held in memory for the one call and never
+// is sent to the AI model by itself, unless an owner turned that off (on
+// for every business since 26 December 2026): a photo cannot be redacted
+// as words are, and an account number is what it is read for. The photo is held in memory for the one call and never
 // kept; the call is recorded (tokens and outcome, no words) against the
 // business's AI budget, and its words go back only to the person who
 // asked, to be read as the phone's are (from: "photo").

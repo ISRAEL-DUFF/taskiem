@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -215,5 +216,35 @@ func TestMoneyRecogniseAPI(t *testing.T) {
 	}
 	if n := accessAudited(t, w, "money.explain", where+" AND actor_id = 'system:rule' AND detail->>'how' = 'rule'"); n != 1 {
 		t.Errorf("by a rule audited %d times", n)
+	}
+}
+
+// Always, on money said to be Other in words like "POS settlement", makes a
+// rule of what was recorded: with the sales in the log, a payout of them.
+func TestAlwaysKeepsWhatWasRecorded(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	w.srv.Invoices = &invoicing.Invoices{Pool: w.env.DB.App, Vault: w.env.Vault, PageBase: "https://forms.taskiem.test", MoneyLog: log,
+		Messages: &sender.Queue{Vault: w.env.Vault, HashKey: bytes.Repeat([]byte{8}, 32)}, Signal: w.env.Store.DeliverSignalOnce}
+	owner := w.tenant(t, "Ada Foods", "ada@adafoods.test")
+	tenant := tenantIDNamed(t, w, "Ada Foods")
+	at := time.Now().Add(-time.Hour)
+	record := func(e moneylog.Entry, kobo int64) string {
+		t.Helper()
+		e.Direction, e.Status, e.Source, e.AmountKobo, e.OccurredAt = "in", "settled", "event", &kobo, &at
+		id, _, err := log.Record(ctx, tenant, e)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id.String()
+	}
+	record(moneylog.Entry{Kind: "pos_sale", Channel: "moniepoint_pos/shop", Reference: "S-1", Event: "pos.sale.approved"}, 5000000)
+	at = at.Add(30 * time.Minute)
+	in := record(moneylog.Entry{Kind: "payment", Channel: "paystack/main", Reference: "R-1", Event: "payment.received", PayerName: "MONIEPOINT MFB", PayerAccount: "2223334445"}, 1000000)
+	said := owner.must(200, "POST", "/v1/money/entries/"+in+"/explain", map[string]any{"reason": "other", "words": "POS settlement", "always": true})
+	rule, _ := said["rule"].(map[string]any)
+	if said["reason"] != "settlement" || rule == nil || rule["reason"] != "settlement" || rule["words"] != nil || rule["note"] != "POS settlement" {
+		t.Errorf("always: %v", said)
 	}
 }

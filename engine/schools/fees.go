@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -527,7 +528,7 @@ func (s *Schools) AddDiscount(ctx context.Context, tx pgx.Tx, tenant, student uu
 		return Discount{}, 0, invalid("a percent is 1 to 100")
 	case in.AmountKobo != nil && (*in.AmountKobo < 100 || *in.AmountKobo > invoicing.MaxTotalKobo):
 		return Discount{}, 0, invalid("an amount is at least ₦1")
-	case in.Reason == "" || len(in.Reason) > 200:
+	case in.Reason == "" || utf8.RuneCountInString(in.Reason) > 200:
 		return Discount{}, 0, invalid("say why the discount is given (up to 200 characters)")
 	}
 	d := Discount{Kind: in.Kind, Percent: in.Percent, AmountKobo: in.AmountKobo}

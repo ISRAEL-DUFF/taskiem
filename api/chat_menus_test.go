@@ -287,6 +287,19 @@ func TestChatModelPicksFromTheCatalogue(t *testing.T) {
 	if !strings.Contains(prompt, "- riders.add: Add a rider") || !strings.Contains(prompt, "phone (phone)") || !strings.Contains(prompt, "Other commands:") {
 		t.Fatalf("the catalogue was not given: %s", prompt)
 	}
+	// Airtime, data and bills are among the commands for one who may pay,
+	// so a recharge is never read as Pay someone (the founder, 22 December
+	// 2026: "Recharge @israel 100 airtime MTN." became Pay someone).
+	if !strings.Contains(prompt, "*recharge 500 MTN airtime to @mum*") || !strings.Contains(prompt, "*pay light bill for @shop 10k*") {
+		t.Fatalf("airtime and bills were not given: %s", prompt)
+	}
+	// And the commands the help leaves out, in their shapes: the wallet,
+	// spending, a linked business, members, the clock.
+	for _, want := range []string{"Also understood", "*balance*", "*my account number*", "*what did I spend this month?*", "*ask Dangote how much is a bag of cement?*", "*invite [phone] as cashier*", "*clock in*", "*my week*"} {
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("%q was not given: %s", want, prompt)
+		}
+	}
 
 	// Every value: shown for a Yes, then done.
 	if r := taskiemSays(t, owner, "Tunde will ride for us in Yaba, reach him on 0803 111 2222"); !strings.Contains(r, "Add a rider: Tunde, •••2222, Yaba.") || !strings.Contains(r, "Shall I do it?") {
@@ -493,6 +506,13 @@ func TestChatMenusRememberHowTheyEnded(t *testing.T) {
 	owner.must(204, "POST", "/v1/taskiem-chat/menus/"+ms[3]["id"].(string)+"/close", map[string]any{"chose": "sales.sell"})
 	if ms = menus(); ms[3]["done"] != "chose" || ms[3]["chose"] != "sales.sell" {
 		t.Fatalf("chose with the close: %v", ms[3])
+	}
+	// The phone app's own row, Airtime, data and bills.
+	taskiemAll(t, owner, map[string]any{"text": "help sales"})
+	ms = menus()
+	owner.must(204, "POST", "/v1/taskiem-chat/menus/"+ms[4]["id"].(string)+"/close", map[string]any{"chose": "app.bills"})
+	if ms = menus(); ms[4]["done"] != "chose" || ms[4]["chose"] != "app.bills" {
+		t.Fatalf("chose the app's own row: %v", ms[4])
 	}
 	// Someone else's menu, or no menu: not found.
 	other := w.tenant(t, "Bola's Bakery", "bola@bakery.test")

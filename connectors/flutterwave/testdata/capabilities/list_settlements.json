@@ -1,0 +1,155 @@
+{
+  "capability": "list_settlements",
+  "credentials": {
+    "secret_key": "FLWSECK_TEST-xyz"
+  },
+  "input": {
+    "since": "2026-10-19T00:00:00Z",
+    "until": "2026-10-23T00:00:00Z"
+  },
+  "exchanges": [
+    {
+      "name": "page_1",
+      "request": {
+        "method": "GET",
+        "path": "/settlements",
+        "query": {
+          "from": "2026-10-19",
+          "to": "2026-10-23",
+          "page": "1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "success",
+          "message": "Settlements fetched",
+          "data": [
+            {
+              "id": 41748,
+              "account_id": 73362,
+              "settlement_account": "0031318432",
+              "bank_code": "063",
+              "transaction_date": "2026-10-20T04:00:00.000Z",
+              "due_date": "2026-10-20T04:00:00.000Z",
+              "processed_date": null,
+              "status": "completed",
+              "is_local": true,
+              "currency": "NGN",
+              "gross_amount": 122000,
+              "app_fee": 2108,
+              "merchant_fee": 0,
+              "chargeback": 0,
+              "refund": 0,
+              "stampduty_charge": 0,
+              "net_amount": 119892,
+              "transaction_count": 8,
+              "disburse_ref": null,
+              "channel": "web",
+              "destination": "autowallet"
+            },
+            {
+              "id": 41440,
+              "account_id": 73362,
+              "settlement_account": "0031318432",
+              "bank_code": "063",
+              "transaction_date": "2026-10-21T00:00:00.000Z",
+              "due_date": "2026-10-21T00:00:00.000Z",
+              "processed_date": null,
+              "status": "pending",
+              "is_local": true,
+              "currency": "NGN",
+              "gross_amount": 30620,
+              "app_fee": 620,
+              "merchant_fee": 0,
+              "chargeback": 0,
+              "refund": 20114,
+              "stampduty_charge": 0,
+              "net_amount": 9886,
+              "transaction_count": 3,
+              "disburse_ref": null,
+              "channel": "web",
+              "destination": "account"
+            },
+            {
+              "id": 38813,
+              "account_id": 73362,
+              "settlement_account": "0031318432",
+              "bank_code": "063",
+              "transaction_date": "2026-10-22T19:12:49.000Z",
+              "due_date": "2026-10-22T19:12:49.000Z",
+              "processed_date": null,
+              "status": "on_a_new_word",
+              "is_local": true,
+              "currency": "NGN",
+              "gross_amount": 2826.96,
+              "app_fee": 2508.96,
+              "merchant_fee": 0,
+              "chargeback": 0,
+              "refund": 0,
+              "stampduty_charge": 0,
+              "net_amount": 318,
+              "transaction_count": 2,
+              "disburse_ref": null,
+              "channel": "web",
+              "destination": "account"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "page_2",
+      "request": {
+        "method": "GET",
+        "path": "/settlements",
+        "query": {
+          "page": "2"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "success",
+          "message": "Settlements fetched",
+          "data": []
+        }
+      }
+    }
+  ],
+  "expect": {
+    "truncated": false,
+    "settlements": [
+      {
+        "settlement_id": "41748",
+        "status": "paid",
+        "destination": "balance",
+        "net_kobo": 11989200,
+        "gross_kobo": 12200000,
+        "fee_kobo": 210800,
+        "currency": "NGN",
+        "settled_at": "2026-10-20T04:00:00.000Z"
+      },
+      {
+        "settlement_id": "41440",
+        "status": "pending",
+        "destination": "bank",
+        "net_kobo": 988600,
+        "gross_kobo": 3062000,
+        "fee_kobo": 62000,
+        "currency": "NGN",
+        "settled_at": "2026-10-21T00:00:00.000Z"
+      },
+      {
+        "settlement_id": "38813",
+        "status": "unknown",
+        "destination": "bank",
+        "net_kobo": 31800,
+        "gross_kobo": 282696,
+        "fee_kobo": 250896,
+        "currency": "NGN",
+        "settled_at": "2026-10-22T19:12:49.000Z"
+      }
+    ]
+  }
+}

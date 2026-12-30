@@ -5,6 +5,7 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show Request;
 import 'package:taskiem/app/prefs.dart';
 import 'package:taskiem/app/session.dart' show MemoryKeyStore;
 import 'package:taskiem/chat/my_chat.dart';
@@ -172,6 +173,90 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Your bag'), findsNothing, reason: 'back to the chat');
     expect(ShopBag.of('c1').count, 0);
+    await drain(t);
+  });
+
+  testWidgets('choices (PR 307): picked on the item\'s page, priced with them, each set its own line; sent with the order', (t) async {
+    phone(t);
+    final api = shopApi();
+    final shop = api.routes['GET /v1/me/chats/c1/shop']!(Request('GET', Uri.parse('http://t/'))) as Map;
+    (shop['items'] as List).add({
+      ...item('i7', 'Party jollof', 4500, category: 'Rice'),
+      'options': [
+        {
+          'name': 'Size',
+          'choices': [
+            {'name': 'Regular'},
+            {'name': 'Large', 'price_kobo': 100000},
+          ],
+        },
+        {
+          'name': 'Extras',
+          'any': true,
+          'most': 2,
+          'choices': [
+            {'name': 'Plantain', 'price_kobo': 30000},
+            {'name': 'Egg', 'price_kobo': 20000},
+            {'name': 'Chicken', 'price_kobo': 80000},
+          ],
+        },
+      ],
+    });
+    api.routes['GET /v1/me/chats/c1/shop'] = (_) => shop;
+    api.routes['POST /v1/me/chats/c1/orders'] = (_) => {
+      'order': {'reference': 'MK-1061', 'kind': 'app', 'status': 'sent', 'summary': 'Party jollof', 'total_kobo': 1050000, 'due_kobo': 0, 'pay': false, 'created_at': '2026-11-16T10:30:00Z'},
+    };
+    await openShopScreen(t, api);
+    expect(find.bySemanticsLabel('Add Party jollof to the bag'), findsNothing, reason: 'its choices are picked on its page');
+    await press(t, find.bySemanticsLabel('Choose for Party jollof'));
+    expect(find.text('Add to bag · ₦4,500'), findsOneWidget, reason: 'its first size, no extras');
+    await press(t, find.bySemanticsLabel('Large · +₦1,000'));
+    await press(t, find.bySemanticsLabel('Plantain · +₦300'));
+    await press(t, find.bySemanticsLabel('Egg · +₦200'));
+    expect(find.text('Add to bag · ₦6,000'), findsOneWidget);
+    await looks(t, 'shop-choices');
+    await press(t, find.bySemanticsLabel('Chicken · +₦800'));
+    expect(find.text('Add to bag · ₦6,000'), findsOneWidget, reason: 'two extras at most');
+    await press(t, find.bySemanticsLabel('Add to bag'));
+    expect(find.text('Party jollof (Large, Plantain, Egg) is in your bag'), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+    // Again, as it comes: another line of it.
+    await press(t, find.bySemanticsLabel('Regular'));
+    await press(t, find.bySemanticsLabel('Plantain · +₦300'));
+    await press(t, find.bySemanticsLabel('Egg · +₦200'));
+    await press(t, find.bySemanticsLabel('Add to bag'));
+    expect(ShopBag.of('c1').lines, {'i7|[[1],[0,1]]': 1, 'i7|[[0],[]]': 1});
+    await t.pump(const Duration(seconds: 5));
+    await press(t, find.bySemanticsLabel('Back to the shop'));
+    expect(find.bySemanticsLabel('Choose for Party jollof (2 in the bag)'), findsOneWidget);
+    await press(t, find.bySemanticsLabel('Your bag, 2 items'));
+    expect(find.text('Large, Plantain, Egg · ₦6,000 each'), findsOneWidget);
+    expect(find.text('Regular · ₦4,500 each'), findsOneWidget);
+    await press(t, find.bySemanticsLabel(RegExp(r'^Check out')));
+    expect(find.text('1 × Party jollof (Large, Plantain, Egg)'), findsOneWidget);
+    await press(t, find.textContaining('Place order'));
+    expect(api.body(api.sent('POST', '/v1/me/chats/c1/orders').single)['lines'], [
+      {
+        'item_id': 'i7',
+        'quantity': 1,
+        'options': [
+          [1],
+          [0, 1],
+        ],
+        'seen_price_kobo': 600000,
+      },
+      {
+        'item_id': 'i7',
+        'quantity': 1,
+        'options': [
+          [0],
+          <int>[],
+        ],
+        'seen_price_kobo': 450000,
+      },
+    ]);
+    await t.pump(const Duration(seconds: 3));
+    await t.pumpAndSettle();
     await drain(t);
   });
 

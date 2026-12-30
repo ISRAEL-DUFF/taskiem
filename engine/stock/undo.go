@@ -114,3 +114,24 @@ func SaleUndoneTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (undone,
 	}
 	return undone, err == nil && !undone && status != "matched", err
 }
+
+// CountedSinceTx names the first of the things a sale or a movement moved
+// that was counted after it: what was counted is what there is, so putting
+// the change back would make the count wrong. "" for none. A count undone
+// since is no count.
+func CountedSinceTx(ctx context.Context, tx pgx.Tx, tenant, id uuid.UUID) (string, error) {
+	var item string
+	err := tx.QueryRow(ctx, `SELECT m.item FROM stock_movements m
+		WHERE m.tenant_id = $1 AND (m.id = $2 OR m.key LIKE $3) AND coalesce(m.change, 0) <> 0 AND (
+		  EXISTS (SELECT 1 FROM stock_movements c WHERE c.tenant_id = $1 AND c.stock_item_id = m.stock_item_id AND c.reason = 'count' AND c.created_at > m.created_at
+		    AND NOT EXISTS (SELECT 1 FROM stock_movements u WHERE u.tenant_id = $1 AND u.key = 'undo:' || c.id::text))
+		  OR EXISTS (SELECT 1 FROM stock_counts n WHERE n.tenant_id = $1 AND n.counted_at > m.created_at
+		    AND EXISTS (SELECT 1 FROM jsonb_array_elements(n.lines) l WHERE l->>'item_id' = m.stock_item_id::text OR lower(l->>'item') = lower(m.item))
+		    AND NOT EXISTS (SELECT 1 FROM stock_movements c JOIN stock_movements u ON u.tenant_id = $1 AND u.key = 'undo:' || c.id::text
+		      WHERE c.tenant_id = $1 AND c.stock_item_id = m.stock_item_id AND c.reason = 'count' AND c.reference = n.reference)))
+		ORDER BY m.created_at, m.id LIMIT 1`, tenant, id, "sale:"+id.String()+":%").Scan(&item)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return item, err
+}

@@ -14,7 +14,9 @@ import (
 // matching left for a person, to match by hand, and the storefront orders
 // it can be matched to (customers masked unless revealed, as suggestions).
 // Each payment says whether it could be owed, and why; money explained as
-// not ours and not yet sent back is listed apart (to_send_back).
+// not ours and not yet sent back is listed apart (to_send_back), and so is
+// money marked as other income that reads as payouts of sales already
+// counted (counted_twice), to ask about once.
 func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	if !s.invoicesOn(w, r) {
 		return
@@ -28,6 +30,7 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 	var orders []matching.OpenOrder
 	var claims []matching.Claim
 	var back []matching.ToSendBack
+	var twice *matching.CountedTwice
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
 		if list, err = matching.Unmatched(r.Context(), tx, tenant, 100); err != nil {
@@ -63,6 +66,9 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 		if back, err = matching.ToSendBackList(r.Context(), tx, tenant, 100); err != nil {
 			return err
 		}
+		if twice, err = matching.CountedTwiceTx(r.Context(), tx, tenant); err != nil {
+			return err
+		}
 		if orders, err = s.matcher().OpenOrders(r.Context(), tx, tenant, 100); err != nil {
 			return err
 		}
@@ -83,5 +89,9 @@ func (s *Server) listUnmatched(w http.ResponseWriter, r *http.Request) {
 			claims[i].Name = schoolName(claims[i].Name)
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"payments": list, "orders": orders, "claims": claims, "to_send_back": back, "revealed": reveal})
+	out := map[string]any{"payments": list, "orders": orders, "claims": claims, "to_send_back": back, "revealed": reveal}
+	if twice != nil {
+		out["counted_twice"] = twice
+	}
+	writeJSON(w, http.StatusOK, out)
 }

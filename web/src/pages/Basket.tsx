@@ -9,7 +9,8 @@ import { toast } from "../toast";
 import { ErrorBox, Items, Row, useAction, useLoad } from "../ui";
 import { livePoll, usePeopleLive } from "./PeopleLive";
 import { ShopRow } from "./PersonTools";
-import { OneWay, OrderSum, OrderTotal, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
+import { onlyPickup } from "../lib/orderPlaces";
+import { OneWay, OrderSum, OrderTotal, PickupAt, placeRow, TickRows, WaySwitch } from "./CheckoutWays";
 import { zoneLabel } from "../lib/sellercheckout";
 
 // Ordering together (docs/spec/people-chatting.md §10.3, §11 A and C;
@@ -115,6 +116,7 @@ function BasketView({
   const st = basketStateWords(b);
   // Pick up from: the shop chosen, with two or more to choose from.
   const pickup = basketPickup(b);
+  const only = onlyPickup(b.shop?.pickup_places);
   const others = can.handTo;
   const [handTo, setHandTo] = useState("");
   // The pay page is a link the person opens (a window opened after the
@@ -307,12 +309,13 @@ function BasketView({
                   disabled={busy}
                   testid="basket-fulfilment"
                 />
-              ) : (
+              ) : b.shop.pickup && only ? null : (
                 // One way offered: nothing to choose (the server takes it as the basket's).
                 <OneWay way={b.shop.pickup ? "pickup" : "delivery"} testid="basket-one-way">
                   {b.shop.pickup ? `You pick it up from ${b.business}.` : `${b.business} delivers it.`}
                 </OneWay>
               )}
+              {b.fulfilment === "pickup" && only && <PickupAt place={only} business={b.business} testid="basket-pickup-at" />}
               {pickup.choices.length > 0 && (
                 <TickRows
                   legend="Pick up from"

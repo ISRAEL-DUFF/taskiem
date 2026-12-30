@@ -88,6 +88,17 @@ class TkIn extends StatefulWidget {
         delay: tkStagger(index, start: const Duration(milliseconds: 60), most: 5),
       );
 
+  /// A topic's rows in the Tools tray, one just after another from the side
+  /// they slide in from.
+  TkIn.trayRow({Key? key, required Widget child, int index = 0})
+    : this(
+        key: key,
+        child: child,
+        duration: const Duration(milliseconds: 260),
+        dx: 14,
+        delay: tkStagger(index, each: const Duration(milliseconds: 24), start: const Duration(milliseconds: 40)),
+      );
+
   /// motion.css `.toast` and `.tk-arrive` (tk-arrive): new things arriving
   /// with a little bounce.
   const TkIn.arrive({Key? key, required Widget child})

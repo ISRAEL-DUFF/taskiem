@@ -1,0 +1,115 @@
+{
+  "capability": "list_settlements",
+  "credentials": {
+    "secret_key": "sk_test_xyz"
+  },
+  "input": {
+    "since": "2026-10-19T00:00:00Z",
+    "until": "2026-10-23T00:00:00Z"
+  },
+  "exchanges": [
+    {
+      "name": "settlements",
+      "request": {
+        "method": "GET",
+        "path": "/settlement",
+        "query": {
+          "from": "2026-10-19T00:00:00Z",
+          "to": "2026-10-23T00:00:00Z",
+          "subaccount": "none",
+          "perPage": "100",
+          "page": "1"
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": true,
+          "message": "settlements",
+          "data": [
+            {
+              "id": 3090024,
+              "domain": "live",
+              "status": "success",
+              "currency": "NGN",
+              "integration": 463433,
+              "total_amount": 9820000,
+              "effective_amount": 9820000,
+              "total_fees": 180000,
+              "total_processed": 10000000,
+              "deductions": null,
+              "settlement_date": "2026-10-20T00:00:00.000Z",
+              "settled_by": null
+            },
+            {
+              "id": 3090025,
+              "domain": "live",
+              "status": "pending",
+              "currency": "NGN",
+              "integration": 463433,
+              "total_amount": 4915000,
+              "effective_amount": 2915000,
+              "total_fees": 85000,
+              "total_processed": 5000000,
+              "deductions": null,
+              "settlement_date": "2026-10-21T00:00:00.000Z",
+              "settled_by": null
+            },
+            {
+              "id": 3090026,
+              "domain": "live",
+              "status": "on_a_new_word",
+              "currency": "NGN",
+              "integration": 463433,
+              "total_amount": 98500,
+              "effective_amount": 98500,
+              "total_fees": 1500,
+              "total_processed": 100000,
+              "deductions": null,
+              "settlement_date": "2026-10-22T00:00:00.000Z",
+              "settled_by": null
+            }
+          ],
+          "meta": {
+            "total": 3,
+            "perPage": 100,
+            "page": 1,
+            "pageCount": 1
+          }
+        }
+      }
+    }
+  ],
+  "expect": {
+    "truncated": false,
+    "settlements": [
+      {
+        "settlement_id": "3090024",
+        "status": "paid",
+        "net_kobo": 9820000,
+        "gross_kobo": 10000000,
+        "fee_kobo": 180000,
+        "currency": "NGN",
+        "settled_at": "2026-10-20T00:00:00.000Z"
+      },
+      {
+        "settlement_id": "3090025",
+        "status": "pending",
+        "net_kobo": 2915000,
+        "gross_kobo": 5000000,
+        "fee_kobo": 85000,
+        "currency": "NGN",
+        "settled_at": "2026-10-21T00:00:00.000Z"
+      },
+      {
+        "settlement_id": "3090026",
+        "status": "unknown",
+        "net_kobo": 98500,
+        "gross_kobo": 100000,
+        "fee_kobo": 1500,
+        "currency": "NGN",
+        "settled_at": "2026-10-22T00:00:00.000Z"
+      }
+    ]
+  }
+}

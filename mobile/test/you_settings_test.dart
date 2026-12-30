@@ -75,7 +75,7 @@ void main() {
     expect(find.text('Your photo is saved'), findsOneWidget);
     expect(find.text('Change photo'), findsOneWidget);
     await press(t, find.text('Remove'));
-    await press(t, find.text('Remove').last);
+    await press(t, find.text('Remove photo'));
     expect(api.sent('DELETE', '/v1/me/photo'), hasLength(1));
     expect(find.text('Add a photo'), findsOneWidget);
     await drain(t);
@@ -142,6 +142,30 @@ void main() {
     await settle(t);
     await press(t, find.bySemanticsLabel('Ask Bola Stores to erase your details'));
     expect(api.body(api.sent('POST', '/v1/me/chats').single), {'business_id': 'b2', 'from': 'order'});
+    await drain(t);
+  });
+
+  testWidgets('privacy: a long name goes under its label, whole; a failed refresh says so', (t) async {
+    phone(t);
+    final api = you();
+    var down = false;
+    api.routes['GET /v1/me/privacy'] = (_) => down ? answer({'error': 'Not now.'}, 503) : {
+      'shown_to_businesses': {'name': 'Oluwadamilola Oyinkansola Adebayo', 'phone': '+2348031230000', 'photo': false},
+      'businesses': <Object>[],
+      'erase': {'words': 'Ask each one.', 'how': 'ask_in_chat'},
+    };
+    await settings(t, api);
+    await press(t, find.text('Privacy'));
+    final label = find.text('Your name', findRichText: true);
+    final name = find.text('Oluwadamilola Oyinkansola Adebayo');
+    expect(t.getSize(label).height, lessThan(30), reason: 'on one line');
+    expect(t.getTopLeft(name).dy, greaterThan(t.getBottomLeft(label).dy - 1));
+    expect(t.getBottomRight(name).dx, lessThan(390));
+    down = true;
+    await t.fling(find.text('What businesses see'), const Offset(0, 400), 1500);
+    await settle(t);
+    expect(find.text('Not now.'), findsOneWidget);
+    expect(name, findsOneWidget, reason: 'what was read stays');
     await drain(t);
   });
 
@@ -225,6 +249,26 @@ void main() {
     final api = you();
     await settings(t, api);
     await expectPressable(t);
+    await drain(t);
+  });
+
+  testWidgets('delete with the password, large text on a small phone with the keyboard up: the password can be seen and typed', (t) async {
+    t.view.physicalSize = const Size(340, 640);
+    t.view.devicePixelRatio = 1;
+    t.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(t.view.reset);
+    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+    await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: DeleteAccountScreen(auth: you().auth())));
+    await settle(t);
+    await press(t, find.text('Use my password'));
+    t.view.viewInsets = const FakeViewPadding(bottom: 270);
+    await settle(t);
+    // Of the 640: the head and the keyboard aside, all of it is the page's.
+    final page = t.getSize(find.ancestor(of: find.byKey(const ValueKey('delete-password')), matching: find.byType(Scrollable)).first);
+    expect(page.height, greaterThan(200));
+    await t.scrollUntilVisible(find.text('Another way'), 120, scrollable: find.ancestor(of: find.byKey(const ValueKey('delete-password')), matching: find.byType(Scrollable)).first);
+    expect(find.text('Delete my account').hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
     await drain(t);
   });
 }

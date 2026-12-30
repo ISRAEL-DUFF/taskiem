@@ -47,7 +47,7 @@ async function axeBoth(page: Page, where: string) {
 
 test("a comment typed by voice: listening, the words in, Take it out, over the limit, problems", async ({ page }) => {
   test.setTimeout(120_000);
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const r = await page.request.post("/v1/signup", {
     headers: H,
     data: { tenant: `Typing ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@typing.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -158,7 +158,8 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await expect(box).toHaveValue("She is careful at times.");
   await typed.getByRole("button", { name: "Take it out" }).click();
   await expect(box).toHaveValue("She is lazy at times.");
-  expect(await box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("lazy");
+  // The selection is put back after the click's focus settles: waited for.
+  await expect.poll(() => box.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart, el.selectionEnd))).toBe("lazy");
 
   // 4. Over the limit: the words go in whole, the count is red, Save waits.
   const long = `${"Amina is a careful pupil. ".repeat(18)}`.slice(0, 480);
@@ -287,7 +288,7 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
 });
 
 test("stopped while the browser asks for the microphone: it is let go, and nothing is recorded", async ({ page }) => {
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const r = await page.request.post("/v1/signup", {
     headers: H,
     data: { tenant: `Typing ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@typing.test`, name: "Ada Owner", password: "correct horse battery" },
@@ -347,7 +348,7 @@ test("stopped while the browser asks for the microphone: it is let go, and nothi
 });
 
 test("Back while a box listens asks first: Cancel stays, still listening; Leave goes", async ({ page }) => {
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const r = await page.request.post("/v1/signup", {
     headers: H,
     data: { tenant: `Typing ${stamp}`, email: `${stamp}-${Math.random().toString(36).slice(2, 8)}@typing.test`, name: "Ada Owner", password: "correct horse battery" },

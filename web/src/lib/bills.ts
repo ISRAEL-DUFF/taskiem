@@ -4,6 +4,7 @@
 
 import { naira, type InvoiceLine } from "./invoices";
 import type { BillTransfer } from "./paybytransfer";
+import { byWords } from "./orderpay";
 import type { BillPayNow, BillPending } from "./billPayNow";
 
 export type BillStatus = "open" | "paying" | "part_paid" | "paid" | "disputed" | "void";
@@ -23,6 +24,7 @@ export interface Bill {
   paid_kobo: number;
   due_kobo: number;
   due_on?: string;
+  due_time?: string;
   status: BillStatus;
   allow_part_payments: boolean;
   disputed: boolean;
@@ -49,6 +51,18 @@ export interface Bill {
   pending?: BillPending | null;
   mirrored_at: string;
   created_at: string;
+  /** An order paid right after it was accepted: until when it can be paid
+   * (not a debt: not paid by then, the order cancels itself), and our order. */
+  pay_by?: string;
+  order?: string;
+  /** Taken off it for what did not come. */
+  off_kobo?: number;
+  off_at?: string;
+  /** Given back of what was paid already, for what did not come. */
+  back_kobo?: number;
+  back_at?: string;
+  /** Sent back by the supplier itself, not to the wallet. */
+  back_by_hand?: boolean;
 }
 
 export const billPath = (id: string) => `/v1/bills/${encodeURIComponent(id)}`;
@@ -84,7 +98,7 @@ export function billState(b: Pick<Bill, "status" | "due_kobo" | "uncounted_kobo"
 }
 
 /** A bill's hero: the figure that matters, what it is, and the bar. */
-export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name"> & { uncounted_kobo?: number }): {
+export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | "due_kobo" | "supplier_name"> & { uncounted_kobo?: number; pay_by?: string }): {
   label: string;
   kobo: number;
   sub: string;
@@ -95,7 +109,7 @@ export function billHero(b: Pick<Bill, "status" | "amount_kobo" | "paid_kobo" | 
     case "sent":
       return { label: "Paid", kobo: b.amount_kobo, sub: `Waiting for ${b.supplier_name} to confirm it`, paid: 1 };
     case "void":
-      return { label: "Cancelled", kobo: b.amount_kobo, sub: `${b.supplier_name} cancelled this invoice`, paid };
+      return { label: "Cancelled", kobo: b.amount_kobo, sub: b.pay_by ? "The order was cancelled. Nobody owes anything" : `${b.supplier_name} cancelled this invoice`, paid };
     case "paid":
       return { label: "Paid in full", kobo: b.amount_kobo, sub: "Nothing left to pay", paid: 1 };
     default:
@@ -168,12 +182,16 @@ export function namesWords(names: string[]): string {
   return `${n.slice(0, -1).join(", ")} and ${n[n.length - 1] ?? ""}`;
 }
 
+/** A bill of an order paid as soon as it is accepted, while it waits: it
+ * can be paid until pay_by, and is never a debt. */
+export const waitsForOrder = (b: Pick<Bill, "pay_by" | "status" | "due_kobo">): boolean => !!b.pay_by && b.status !== "void" && b.due_kobo > 0;
+
 /** What is owed to each linked supplier: the open bills' due, by
  * supplier, most owed first. */
 export function owedBySupplier(list: Bill[] | undefined): { supplier: string; name: string; dueKobo: number; bills: number }[] {
   const by = new Map<string, { supplier: string; name: string; dueKobo: number; bills: number }>();
   for (const b of list ?? []) {
-    if (b.status === "void" || b.due_kobo <= 0) continue;
+    if (b.status === "void" || b.due_kobo <= 0 || waitsForOrder(b)) continue;
     const x = by.get(b.supplier) ?? { supplier: b.supplier, name: b.supplier_name, dueKobo: 0, bills: 0 };
     x.dueKobo += b.due_kobo;
     x.bills += 1;
@@ -182,7 +200,15 @@ export function owedBySupplier(list: Bill[] | undefined): { supplier: string; na
   return [...by.values()].sort((a, b) => b.dueKobo - a.dueKobo || a.name.localeCompare(b.name));
 }
 
-/** What is left to pay across bills. */
+/** What is left to pay across bills: what is owed, not an order's bill
+ * still waiting to be paid (ordersDue). */
 export function billsDue(list: Bill[] | undefined): number {
-  return (list ?? []).reduce((n, b) => n + (b.status === "void" ? 0 : b.due_kobo), 0);
+  return (list ?? []).reduce((n, b) => n + (b.status === "void" || waitsForOrder(b) ? 0 : b.due_kobo), 0);
 }
+
+/** What orders waiting to be paid now come to. */
+export const ordersDue = (list: Bill[] | undefined): number => (list ?? []).reduce((n, b) => n + (waitsForOrder(b) ? b.due_kobo : 0), 0);
+
+/** When a bill is to be paid, on its row: "pay by 10:42 tomorrow", for an
+ * order paid as soon as it is accepted. */
+export const payByWords = (b: Pick<Bill, "pay_by" | "status" | "due_kobo">, now = new Date()): string => (waitsForOrder(b) ? `pay by ${byWords(b.pay_by ?? "", now)}` : "");

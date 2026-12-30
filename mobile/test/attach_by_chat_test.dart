@@ -17,6 +17,7 @@ import 'package:http/http.dart' as http;
 import 'package:taskiem/api/api.g.dart';
 import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/chats.dart';
+import 'package:taskiem/chat/composer.dart' show Composer;
 import 'package:taskiem/chat/conversation.dart';
 import 'package:taskiem/chat/money_sheets.dart' show InvoiceAdd;
 import 'package:taskiem/chat/my_chat.dart' show MyChatData, MyChatScreen;
@@ -26,7 +27,7 @@ import 'package:taskiem/chat/people_chat.dart';
 import 'package:taskiem/chat/shop.dart' show ShopScreen;
 import 'package:taskiem/chat/taskiem.dart' show TaskiemData, TaskiemScreen;
 import 'package:taskiem/chat/you_taskiem.dart' show YouTaskiemScreen;
-import 'package:taskiem/kit/grid_sheet.dart' show TkGridSheet;
+import 'package:taskiem/chat/attach_tray.dart' show AttachTray;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
 
@@ -104,14 +105,14 @@ void main() {
 
   /// The sheet's items, in order.
   List<String> items(WidgetTester t) => [
-    for (final e in find.descendant(of: find.byType(TkGridSheet), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
+    for (final e in find.descendant(of: find.byType(AttachTray), matching: find.byType(Text)).evaluate()) (e.widget as Text).data!,
   ];
 
   /// Closed by back, then the sheet gone.
   Future<void> closeByBack(WidgetTester t) async {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
   }
 
   /// Every item on the screen, apart: no disc or words over another's.
@@ -176,7 +177,7 @@ void main() {
     await openAttach(t);
     await t.tap(find.text('Order'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'the sheet closed first');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'the sheet closed first');
     expect(find.byType(ShopScreen), findsOneWidget, reason: 'their shop');
     await t.binding.handlePopRoute();
     await settle(t);
@@ -205,7 +206,7 @@ void main() {
     expect(t.widget<EditableText>(box).controller.text, '@', reason: 'as typing "@" does');
     expect(t.widget<EditableText>(box).focusNode.hasFocus, isTrue, reason: 'the caret after it');
     // The tools' picker floats over the thread, on its Saved chip.
-    expect(find.text('Search saved'), findsOneWidget, reason: 'the picker on the saved things');
+    expect(find.bySemanticsLabel('Tag something'), findsOneWidget, reason: 'the picker on the saved things');
     expect(find.text('home'), findsOneWidget, reason: 'the saved things offered');
     await t.pumpWidget(const SizedBox());
   });
@@ -226,7 +227,7 @@ void main() {
     expect(t.binding.testTextInput.isVisible, isFalse, reason: 'the keyboard closed first');
     await t.tapAt(const Offset(195, 100));
     await t.pumpAndSettle();
-    expect(find.byType(TkGridSheet), findsNothing, reason: 'closed by a tap outside');
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing, reason: 'closed by a tap outside');
     expect(t.binding.testTextInput.isVisible, isFalse);
   });
 
@@ -266,12 +267,13 @@ void main() {
 
   // --- the Taskiem chat ---
 
-  Future<void> taskiem(WidgetTester t, {TkMode mode = TkMode.light, double width = 390, List<String> more = const ['money.pay', 'invoice.manage'], List<String> drop = const []}) async {
+  Future<void> taskiem(WidgetTester t, {TkMode mode = TkMode.light, double width = 390, List<String> more = const ['money.pay', 'invoice.manage'], List<String> drop = const [], List<Object>? saved}) async {
     size(t, width);
     final f = Fixture('chat-taskiem');
     final auth = f.auth(
       also: (req) async => switch (req.url.path) {
         '/v1/chat/actions' when req.method == 'GET' => _ok(_actions()),
+        '/v1/me/saved' when saved != null => _ok({'saved': saved, 'limit': 500}),
         _ => null,
       },
     );
@@ -307,6 +309,35 @@ void main() {
     for (final k in ['Airtime', 'Data', 'Electricity']) {
       expect(find.text(k), findsWidgets, reason: k);
     }
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('the Taskiem chat: a saved name picked, and the words after it, leave the picker shut', (t) async {
+    await taskiem(t, saved: [thing('a1', 'mine', 'bank_account', 'ade', 'Ade', 'GTBank ••5432', {'bank_name': 'Guaranty Trust Bank'})]);
+    final box = find.descendant(of: find.byType(Composer), matching: find.byType(EditableText)).last;
+    final picker = find.bySemanticsLabel('Tag something');
+    await t.enterText(box, 'send 20k to @ad');
+    await settle(t);
+    expect(picker, findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^ade, ')));
+    await settle(t);
+    expect(t.widget<EditableText>(box).controller.text, 'send 20k to @ade ');
+    expect(picker, findsNothing);
+    for (final more in ['f', 'for', 'for groceries']) {
+      await t.enterText(box, 'send 20k to @ade $more');
+      await settle(t);
+      expect(picker, findsNothing, reason: more);
+    }
+    // Emptied, the name is looked for again; typed whole by hand, the words
+    // after it are not.
+    await t.enterText(box, '');
+    await settle(t);
+    await t.enterText(box, '@ade');
+    await settle(t);
+    expect(picker, findsOneWidget);
+    await t.enterText(box, '@ade for groceries');
+    await settle(t);
+    expect(picker, findsNothing);
     await t.pumpWidget(const SizedBox());
   });
 
@@ -368,7 +399,7 @@ void main() {
     await onScreenApart(t, items(t), 390);
     await t.tap(find.text('Saved'));
     await settle(t);
-    expect(find.byType(TkGridSheet), findsNothing);
+    expect(find.bySemanticsLabel('Things to attach'), findsNothing);
     expect(t.widget<EditableText>(find.byType(EditableText).last).controller.text, '@');
     await t.pumpWidget(const SizedBox());
   });

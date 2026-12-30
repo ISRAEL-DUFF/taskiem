@@ -145,7 +145,7 @@ void main() {
     await t.tap(find.text('Scan the code'));
     await settle(t);
     expect(camera.opened, greaterThan(0));
-    expect(find.textContaining('Why: the label on the parcel'), findsOneWidget);
+    expect(find.textContaining('The label on the parcel'), findsOneWidget);
     await looks(t, 'scan-sheet');
     // A barcode this question does not take is said so, not taken.
     camera.show(const ScannedCode('6151100093217', 'ean_13'));
@@ -153,12 +153,12 @@ void main() {
     expect(find.textContaining('That code is an EAN-13 barcode. This takes a QR code or a Code 128 barcode.'), findsOneWidget);
     camera.show(const ScannedCode('PKG-7731-LEKKI', 'code_128'));
     await settle(t);
-    expect(find.text('PKG-7731-LEKKI · Code 128 barcode'), findsOneWidget);
-    expect(find.text('Scanned'), findsOneWidget);
+    expect(find.text('PKG-7731-LEKKI'), findsOneWidget);
+    expect(find.text('Code 128 barcode · Scanned'), findsOneWidget);
 
     await t.tap(find.text('Sign on the screen'));
     await settle(t);
-    expect(find.textContaining('Why: the customer signs'), findsOneWidget);
+    expect(find.textContaining('The customer signs'), findsOneWidget);
     await signPad(t);
     await t.enterText(find.byType(EditableText).first, 'Ngozi Eze');
     await settle(t);
@@ -200,7 +200,7 @@ void main() {
     await signPad(t);
     await t.tap(find.bySemanticsLabel('Clear the signature'));
     await t.pump();
-    expect(find.text('Sign in the box with a finger.'), findsOneWidget);
+    expect(find.text('Sign above the line with a finger.'), findsOneWidget);
     await signPad(t);
     await t.enterText(find.byType(EditableText).first, 'Ngozi');
     await t.pump();

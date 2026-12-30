@@ -25,9 +25,9 @@ import 'voice_queue.dart';
 Future<({int sent, int left})> voiceSendKept(Transport transport, LocalStore store, {required String? tenant}) async {
   var sent = 0;
   final tried = <String>{};
-  bool mine(VoiceWaiting v) => v.json['tenant'] == null || v.json['tenant'] == tenant;
+  bool mine(VoiceWaiting v) => voiceOurs(v.json, tenant);
   while (true) {
-    final v = store.voiceWaiting().where((v) => mine(v) && !tried.contains(v.id)).firstOrNull;
+    final v = store.voiceWaiting().where((v) => mine(v) && v.json['refused'] == null && !tried.contains(v.id)).firstOrNull;
     if (v == null) break;
     tried.add(v.id);
     final file = store.voiceFile(v.id);
@@ -36,11 +36,13 @@ Future<({int sent, int left})> voiceSendKept(Transport transport, LocalStore sto
       await voiceUpload(transport, v, file);
     } on ApiError catch (e) {
       if (voiceRefusedForGood(e.status)) {
-        store.dropVoice(v.id);
+        // Kept, with why, for the person to see and let go (VF3).
+        store.refuseVoice(v.id, e.message);
         continue;
       }
-      if (e.status == 401 || e.status == 429) break;
-      continue; // Another business's (A1), or a fault with this one: kept.
+      final code = e.body['code'];
+      if (e.status == 409 && (code == 'other_business' || code == 'id_taken')) continue; // this one only: kept
+      break; // anything else: the rest wait behind it, in the order said
     } on Offline {
       break;
     } on Object {
@@ -49,5 +51,5 @@ Future<({int sent, int left})> voiceSendKept(Transport transport, LocalStore sto
     store.dropVoice(v.id);
     sent++;
   }
-  return (sent: sent, left: store.voiceWaiting().where(mine).length);
+  return (sent: sent, left: store.voiceWaiting().where((v) => mine(v) && v.json['refused'] == null).length);
 }

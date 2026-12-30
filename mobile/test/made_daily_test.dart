@@ -16,9 +16,9 @@ import 'package:taskiem/app/auth.dart';
 import 'package:taskiem/chat/made_daily.dart';
 import 'package:taskiem/chat/orders_tab.dart';
 import 'package:taskiem/chat/product_form.dart';
-import 'package:taskiem/kit/kit.dart' show TkSmallButton;
 import 'package:taskiem/kit/mobile.dart' show TkListRow, TkSection;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'package:taskiem/kit/open.dart' show TkOpen;
 import 'package:taskiem/kit/sheet.dart' show TkSheet;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -97,6 +97,9 @@ class _Server {
 
   /// GET …/orders refused this many times more.
   int ordersFail = 0;
+
+  /// GET /v1/storefront/catalogue answers with this.
+  int catalogue = 200;
 
   /// POST …/out waits for this.
   Completer<void>? hold;
@@ -209,6 +212,8 @@ class _Server {
         return ok({'purchases': []});
       case ('GET', '/v1/order-drafts'):
         return ok({'orders': []});
+      case ('GET', '/v1/storefront/catalogue'):
+        return catalogue == 200 ? ok({'items': <Object>[]}) : ok({'error': 'Not now.'}, catalogue);
     }
     if (req.method == 'POST' && p.startsWith('/v1/storefront/part-refunds/')) {
       final id = p.split('/')[4];
@@ -257,9 +262,9 @@ void main() {
     expect(removeFoot(n: 14, paid: 0, refundKobo: 0), 'The rest of each order stays · each is told');
     expect(removeFoot(n: 1, paid: 1, refundKobo: 200000), 'The rest of the order stays · ₦2,000 back to the customer · the customer is told');
     expect(removeFoot(n: 1, paid: 0, refundKobo: 0), 'The rest of the order stays · the customer is told');
-    expect(madeLine({'made': 177, 'to_make': 23, 'sold': 200, 'limit': 200, 'sold_out': true}), '177 made · 23 to make · 200 of 200 sold · Sold out');
-    expect(madeLine({'made': 10, 'to_make': 30, 'sold': 40}), '10 made · 30 to make · 40 sold');
-    expect(madeLine({'made': 0, 'to_make': 0, 'sold': 0, 'out': true, 'sold_out': true}), '0 made · 0 to make · 0 sold · Out for today');
+    expect(madeLine({'made': 177, 'to_make': 23, 'sold': 200, 'limit': 200, 'sold_out': true}), '177 of 200 made · sold out');
+    expect(madeLine({'made': 10, 'to_make': 30, 'sold': 40}), '10 of 40 made · 40 sold');
+    expect(madeLine({'made': 0, 'to_make': 0, 'sold': 0, 'out': true, 'sold_out': true}), '0 of 0 made · 0 sold · out for today');
     expect(outDoneWords('Parfait', {'orders': 'remove', 'moved': List.filled(12, 'x'), 'not_moved': []}), 'Taken off 12 orders');
     expect(
       outDoneWords('Parfait', {
@@ -300,10 +305,12 @@ void main() {
     await settle(t);
   }
 
-  Widget item(Auth a) => TkSheet(
-    title: 'Parfait',
-    crumb: 'Products',
-    body: ProductForm(auth: a, item: _parfait, onSaved: (_) {}, onCancel: () {}),
+  Widget item(Auth a) => TkOpen(
+    child: TkSheet(
+      title: 'Parfait',
+      whole: true,
+      body: ProductForm(auth: a, item: _parfait, onSaved: (_) {}, onCancel: () {}),
+    ),
   );
 
   testWidgets('an item’s page: how it is sold, its limit with today, the choice saved', (t) async {
@@ -314,7 +321,7 @@ void main() {
       expect(find.text(w), findsOneWidget, reason: w);
     }
     expect(find.text('Daily limit'), findsOneWidget);
-    expect(find.text('143 sold of 200 today'), findsOneWidget);
+    expect(find.text('143 sold of 200'), findsOneWidget);
     expect(find.text('200'), findsOneWidget);
     expect(find.text('We’re out for today'), findsOneWidget);
     await looks(t, 'item-how-sold');
@@ -322,12 +329,30 @@ void main() {
     await tap(t, find.text('Made to order'));
     expect(s.sent.last, 'PUT /v1/order-items/parfait/kind {"kind":"to_order"}');
     expect(find.text('Most a day'), findsOneWidget);
-    expect(find.text('143 today'), findsOneWidget);
-    // Its cap, set on its sheet.
+    expect(find.text('143 sold'), findsOneWidget);
+    // Its cap, set on its sheet, once the notice has gone.
+    await t.pump(const Duration(seconds: 4));
+    await settle(t);
     await tap(t, find.bySemanticsLabel(RegExp('^Most a day')));
     await tap(t, find.bySemanticsLabel('One more').last);
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'PUT /v1/order-items/parfait/kind {"kind":"to_order","day_cap":1}');
+  });
+
+  testWidgets('no storefront set up: no photos yet, and one can be added; not read: said, and Try again', (t) async {
+    final s = _Server()..catalogue = 404;
+    await show(t, item(auth(s)), height: 1700);
+    expect(find.text('Its photos did not load.'), findsNothing);
+    expect(find.text('Camera'), findsOneWidget);
+    await t.pumpWidget(const SizedBox());
+    s.catalogue = 500;
+    await show(t, item(auth(s)), height: 1700);
+    expect(find.text('Its photos did not load.'), findsOneWidget);
+    expect(find.text('Camera'), findsNothing);
+    s.catalogue = 200;
+    await tap(t, find.text('Try again'));
+    expect(find.text('Its photos did not load.'), findsNothing);
+    expect(find.text('Camera'), findsOneWidget);
   });
 
   testWidgets('several places: a limit for each; the limit changed on its sheet', (t) async {
@@ -335,7 +360,7 @@ void main() {
     await show(t, item(auth(s)), height: 1800);
     expect(find.text('Main'), findsOneWidget);
     expect(find.text('Ikeja branch'), findsOneWidget);
-    expect(find.text('12 sold today'), findsOneWidget);
+    expect(find.text('Daily limit · 12 sold today'), findsOneWidget);
     await tap(t, find.bySemanticsLabel(RegExp('^Ikeja branch')));
     expect(find.text('Daily limit at Ikeja branch'), findsOneWidget);
     await tap(t, find.bySemanticsLabel('One more').last);
@@ -346,7 +371,7 @@ void main() {
   testWidgets('who handles orders only: seen, not changed; still out for today', (t) async {
     final s = _Server();
     await show(t, item(auth(s, permissions: const ['order.handle'])), height: 1700);
-    expect(find.text('143 sold of 200 today'), findsOneWidget);
+    expect(find.text('143 sold of 200'), findsOneWidget);
     await tap(t, find.text('Counted stock'));
     expect(s.sent, isEmpty);
     await tap(t, find.text('We’re out for today'));
@@ -364,7 +389,7 @@ void main() {
     await tap(t, find.text('Mark out for today'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/out {"orders":"keep"}');
     expect(find.text('Parfait is out for today'), findsOneWidget, reason: 'the toast');
-    expect(find.text('143 sold of 200 today · out for today'), findsOneWidget);
+    expect(find.text('143 sold of 200 · out for today'), findsOneWidget);
     await tap(t, find.text('Back on sale today'));
     expect(s.sent.last, 'DELETE /v1/order-items/parfait/out ');
     expect(find.text('We’re out for today'), findsOneWidget);
@@ -525,24 +550,27 @@ void main() {
     expect(find.text('Made daily'), findsOneWidget);
     expect(find.text('Made to order'), findsOneWidget);
     expect(find.text('Counted stock'), findsOneWidget);
-    expect(find.text('177 made · 23 to make · 200 of 200 sold · Sold out'), findsOneWidget);
-    expect(find.text('10 made · 30 to make · 40 sold'), findsOneWidget);
-    expect(find.text('4 of 5 today'), findsOneWidget);
+    expect(find.text('177 of 200 made · sold out'), findsOneWidget);
+    expect(find.text('10 of 40 made · 40 sold'), findsOneWidget);
+    expect(find.text('4 of 5'), findsOneWidget);
+    expect(find.text('today'), findsOneWidget, reason: 'under the count');
     expect(find.text('Next: K••• · P-ABC123'), findsOneWidget);
     expect(find.text('212 left'), findsOneWidget);
     await looks(t, 'to-make-today');
     await tap(t, find.bySemanticsLabel('10 more Parfait made'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":10}');
-    expect(find.text('187 made · 13 to make · 200 of 200 sold · Sold out'), findsOneWidget);
+    expect(find.text('187 of 200 made · sold out'), findsOneWidget);
     // Corrected with a number: 186, from the 187 shown.
     await tap(t, find.bySemanticsLabel(RegExp('^Correct how many Parfait were made')));
     await tap(t, find.bySemanticsLabel('One fewer'));
     // Meanwhile the kitchen added 10 more: the change is from what is made now.
     s.made = 197;
+    // The last one's word is over the sheet's foot for its 3 s.
+    await t.pump(const Duration(seconds: 4));
     await tap(t, find.bySemanticsLabel('Save'));
     expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":-11}');
     expect(s.made, 186);
-    expect(find.text('186 made · 14 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: "the server's count");
+    expect(find.text('186 of 200 made · sold out'), findsOneWidget, reason: "the server's count");
     expect(find.text('Parfait: 186 made today'), findsOneWidget);
   });
 
@@ -573,7 +601,7 @@ void main() {
       await tap(t, find.text('All places'));
       expect(s.toMakePlaces.last, 'all');
       expect(find.text('Place: All places'), findsOneWidget);
-      expect(find.text('177 made · 23 to make · 200 of 200 sold · Sold out'), findsOneWidget, reason: 'the counts, added up by the server');
+      expect(find.text('177 of 200 made · sold out'), findsOneWidget, reason: 'the counts, added up by the server');
       expect(find.text('+10 made'), findsNothing);
       expect(find.bySemanticsLabel(RegExp('^Correct how many')), findsNothing);
       expect(find.text(toMakeAllLine), findsOneWidget);
@@ -616,8 +644,10 @@ void main() {
       expect(s.sent.last, startsWith('DELETE /v1/order-items/parfait/out'));
       expect(s.asked.last, 'DELETE /v1/order-items/parfait/out $_ikeja');
       expect(find.text('Parfait is on sale again today at Ikeja branch'), findsOneWidget);
-      // Made there.
-      await tap(t, find.bySemanticsLabel(RegExp('^Made today at Ikeja branch')));
+      // Made there, once the notice has gone.
+      await t.pump(const Duration(seconds: 4));
+      await settle(t);
+      await tap(t, find.byKey(const ValueKey('made today')));
       await tap(t, find.bySemanticsLabel('One more').last);
       await tap(t, find.bySemanticsLabel('Save'));
       expect(s.sent.last, 'POST /v1/order-items/parfait/made {"add":1,"place_id":"$_ikeja"}');
@@ -659,35 +689,35 @@ void main() {
     await show(t, OrdersTab(auth: auth(s), now: () => DateTime.utc(2026, 12, 17, 12)), height: 1400);
     await tap(t, find.bySemanticsLabel('See the money to send back'));
     expect(find.text('Money to send back'), findsOneWidget);
-    expect(find.text('P-DEF456 · Card refund failed: The card was closed'), findsOneWidget);
+    expect(find.text('card refund failed: The card was closed'), findsOneWidget);
     expect(find.text('P-GHI789 · Going back to their card'), findsOneWidget);
-    expect(find.text('Sent'), findsNWidgets(2));
+    expect(find.text('Mark sent'), findsNWidgets(2), reason: 'the failed one is sent by hand too');
     await looks(t, 'money-to-send-back');
-    await tap(t, find.bySemanticsLabel('Sent ₦2,000 back for P-ABC123'));
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget);
+    await tap(t, find.bySemanticsLabel(RegExp('^Sent ₦2,000 back for P-ABC123')));
+    expect(find.text('Sent the money back?'), findsOneWidget);
     await tap(t, find.text('Yes, it’s sent'));
     expect(s.sent.last, 'POST /v1/storefront/part-refunds/r1/refunded ');
-    expect(find.text('P-ABC123'), findsNothing);
-    expect(find.text('Sent'), findsOneWidget);
+    expect(find.textContaining('P-ABC123'), findsNothing);
+    expect(find.text('Mark sent'), findsOneWidget, reason: 'the failed one still waits');
     expect(find.bySemanticsLabel('Back to Orders'), findsOneWidget);
   });
 
   testWidgets('money to send back: a double tap on Sent asks once; No leaves it to tap again', (t) async {
     final s = _Server();
     await show(t, PartRefundsPage(auth: auth(s)), height: 1000);
-    final sent = find.bySemanticsLabel('Sent ₦2,000 back for P-ABC123');
+    final sent = find.bySemanticsLabel(RegExp('^Sent ₦2,000 back for P-ABC123'));
     // Two presses before the question is drawn (the navigator lets the
     // second through no more than the first).
-    final press = t.widget<TkSmallButton>(find.widgetWithText(TkSmallButton, 'Sent').first).onPressed!;
+    final press = t.widget<TkListRow>(find.byKey(const ValueKey('refund r1'))).onTap!;
     press();
     press();
     await settle(t);
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget);
-    await tap(t, find.text('Cancel'));
-    expect(find.text('Sent ₦2,000 back?'), findsNothing);
+    expect(find.text('Sent the money back?'), findsOneWidget);
+    await tap(t, find.text('Not yet'));
+    expect(find.text('Sent the money back?'), findsNothing);
     expect(s.sent, isEmpty);
     await tap(t, sent);
-    expect(find.text('Sent ₦2,000 back?'), findsOneWidget, reason: 'asked again after Cancel');
+    expect(find.text('Sent the money back?'), findsOneWidget, reason: 'asked again after Not yet');
   });
 
   testWidgets('a row with only the part still to come draws it from nought', (t) async {

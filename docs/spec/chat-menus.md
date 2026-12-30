@@ -132,7 +132,7 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 **Customers who owe you**
 | Action | Does | Opens | Shortcut |
 | --- | --- | --- | --- |
-| Who owes you | show | show | *who owes me* |
+| Debtors | show | show | *who owes me* |
 | Someone owes you | changes | questions | *Ada owes 5,000* |
 | Someone paid | changes | questions | *Ada paid 2,000 cash* |
 | Send a customer their balance | changes | questions | *send Ada her balance* |
@@ -171,6 +171,13 @@ The first catalogue, from what Taskiem does today. *Form* names the form the app
 | Your reminders | show | show | *my reminders* |
 | Share a saved thing | asks | questions | *share @our-account with Ada's Kitchen* |
 | Import from a file | changes | page | none (the Saved page) |
+
+**Smarto** (26 December 2026, [Smarto in the chat](saved-smart-objects.md) §16)
+| Action | Does | Opens | Shortcut |
+| --- | --- | --- | --- |
+| Your Smartos | show | show | */smarto* |
+| New Smarto | asks | show | */smarto new* |
+| Open a Smarto | show | questions (which) | */smarto ade* |
 
 The saved things' rows came with saved objects S2 and S3 (built-plan stage 2); Suppliers has **Deliver to a saved place** (*deliver P-7QX4KD to @warehouse*) too. A field may take a saved thing (`saved`, any kind, by its name; `saved_place`, a place) or a person (`person`: a name typed, or a saved person): its chips are the person's own and the business's saved things of that kind, most recently changed first, as `@name`. "Send an invoice" takes its customer so. The model is told the person's saved things by `@name` and kind, never what they hold, so a message about one in any language picks these rows.
 

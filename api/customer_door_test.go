@@ -89,7 +89,7 @@ func newDoorShopWorld(t *testing.T) *doorShopWorld {
 		t.Fatal(err)
 	}
 	publishFlow(t, owner, string(def))
-	owner.must(200, "PUT", "/v1/storefront/actions/order", map[string]any{"enabled": true, "payment": "none",
+	owner.must(200, "PUT", "/v1/storefront/actions/order", map[string]any{"enabled": true, "payment": "none", "pickup_address": "14 Allen Avenue, Ikeja",
 		"options": map[string]any{"pickup": true, "delivery": true, "zones": []any{map[string]any{"name": "Yaba", "fee_kobo": 100000}}}})
 	owner.must(200, "POST", "/v1/storefront/publish", nil)
 	return &doorShopWorld{waTablesWorld: w, sms: sms, owner: owner, biz: tenantIDNamed(t, w.world, "Mama's Kitchen")}

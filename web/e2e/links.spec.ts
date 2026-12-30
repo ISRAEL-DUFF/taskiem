@@ -35,7 +35,7 @@ test("two businesses find each other and link", async ({ browser }) => {
   // the other two-business tests, which have the long timeout too.
   test.setTimeout(180_000);
   // Letters, not digits: a search with six digits in a row is never run.
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const dangoteName = `Dangote Depot ${stamp}`;
   const dangote = await (await browser.newContext()).newPage();
   await signUp(dangote, dangoteName);
@@ -81,8 +81,9 @@ test("two businesses find each other and link", async ({ browser }) => {
   await expect(ada.getByTestId("link-blind")).toContainText("Send a link request to 0803…4567");
   // A word that names no business found, though it could be an address, is
   // not offered as a request: it says nothing was found.
-  await ada.getByTestId("link-search").fill("zzqx");
-  await expect(ada.getByTestId("link-results")).toContainText("No business found for “zzqx”");
+  // Letters no stamp has: the time once spelled "zzqx" in the other's name.
+  await ada.getByTestId("link-search").fill("jjhf");
+  await expect(ada.getByTestId("link-results")).toContainText("No business found for “jjhf”");
   await expect(ada.getByTestId("link-blind")).toHaveCount(0);
   await ada.getByTestId("link-search").fill("");
 
@@ -108,7 +109,7 @@ test("two businesses find each other and link", async ({ browser }) => {
 });
 
 test("a link code opens a request to a business that is not found by search", async ({ browser }) => {
-  const stamp = String(Date.now()).replace(/\d/g, (d) => "abcdefghij".charAt(Number(d)));
+  const stamp = String(Date.now()).replace(/\d/g, (d) => "kmpqrtvwxz".charAt(Number(d)));
   const cherryName = `Cherry Blocks ${stamp}`;
   const cherry = await (await browser.newContext()).newPage();
   await signUp(cherry, cherryName);

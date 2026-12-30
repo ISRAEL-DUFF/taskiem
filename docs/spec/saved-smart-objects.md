@@ -68,7 +68,7 @@ On **Yes**:
 3. Both become its parts, each the default of its kind.
 4. Taskiem says what happened: "@adeyemi now holds his GTB account and his phone. Each is still there on its own as @adeyemi-gtb and @adeyemi-phone."
 
-Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which."
+Saving a third thing under `@adeyemi` adds it straight away (the Smarto exists), saying so: "Added his home to @adeyemi." A second thing of a kind already there (an Opay account) is added, not made the default; Taskiem says which is: "GTB stays the account used when you don't say which." The reply after grouping lists the parts and says that when there are two of a kind, Taskiem asks which.
 
 Everything said or written with `@adeyemi` before keeps working, because `@adeyemi` now gives the account to a payment, as before.
 
@@ -80,6 +80,10 @@ Everything said or written with `@adeyemi` before keeps working, because `@adeye
 - "call @adeyemi's home house" (a label)
 
 Each shows what will change and asks Yes, as saving does today.
+
+### 5.2a Of one thing known (26 December 2026)
+
+A Smarto may be made of one thing: "/smarto new tunde: 08031234567", New Smarto (§16), or `POST …/saved/group` with `new: true` and a `title`. The thing is saved under its own name (`@tunde-mtn`) and `@tunde` holds it, so the next thing said of Tunde goes in without a question. A name something already has is refused (`409`, `name_taken`).
 
 ### 5.3 On the Saved page
 
@@ -93,7 +97,8 @@ A part's label is taken when it is grouped, and the owner can change it (1 to 20
 
 - a bank account: the bank's short name ("GTB", "Opay", "Access");
 - a phone (a person's phone, or an account with a provider for a phone): its network from the number's prefix ("MTN", "Airtel", "Glo", "9mobile");
-- a place: its title, or "home" for the owner's default place;
+- a place: its title, or "home" for the owner's default place; its area when the title is only the Smarto's own name again ("save adeyemi: 12 Allen Avenue, Ikeja": "Ikeja", `@adeyemi-ikeja`);
+- a person with an email and no phone: "Email";
 - anything else: its kind ("email", "file", "car").
 
 Two parts with one label get a number ("GTB 2").
@@ -142,6 +147,18 @@ With **none** of that kind it says so and offers what can be done: "Adeyemi has 
 A phone's network from its prefix is a guess (numbers move between networks), so an airtime purchase shows the network and the number on its confirmation, never buys on the guess alone.
 
 **One detail from two parts.** A person part carries one phone and one address of its own; a place part is an address too. A Smarto with a person part (his address: Yaba) and a place part (Office, Ikeja) has two addresses for a delivery: both are candidates, labelled "home (from his details)" and "office", and the order above picks or asks. The same for phones (a person's phone and an account with a provider for a phone), and for a made-up kind with a bank account field, which is an account part like a saved account.
+
+How it is said (from 24 December 2026, with no model needed):
+
+- **The person first too**: "recharge @adeyemi N500 MTN airtime", "top up @adeyemi 1k", "send @adeyemi 500 airtime", as "recharge N500 MTN airtime to @adeyemi".
+- **An invoice as people ask for it**: "send a 50k invoice to @adeyemi for cleaning services rendered", "send @adeyemi an invoice of 50k for cleaning", "create a 50k invoice for @adeyemi for cleaning", as "invoice @adeyemi 50k for cleaning". "Create" with a schedule or an event ("every month", "when an order is paid") or a workflow still builds.
+- **A delivery with no supplier said**: "deliver 2 bags of rice to @adeyemi" is an order to a linked supplier whose shared prices have everything asked. One has it: that one. Several: Taskiem asks which, with what each would cost. None: it says how to name one ("deliver 2 bags of rice from @supplier to @adeyemi"). The draft names the supplier, the total and the address, and is sent only on Yes. It does not take from the business's own stock.
+
+**What a part is called** (`Part.Called`, `engine/saved/smart.go`), in a request right after the name and in the answer to "which?": its label; its bank's or provider's own name, short or the first word ("opay" for OPay Digital Services Limited); a place's area ("oshodi"); an email's words before the @ and its domain's first ("bookings" for bookings@adelodge.example). An answer that is one part's whole name is that part ("ade 2", not "ade"). Two that fit are asked again.
+
+- **A delivery**: "deliver 2 bags of rice to @adeyemi oshodi", "buy … from @supplier, deliver to @adeyemi's Oshodi". Words after the name that are none of his places ("tomorrow") are not guessed at.
+- **An invoice** goes to an email first: with one email that is the one, with two Taskiem asks "Which email for @adeyemi?", listing them masked. "send a 50k invoice to @adeyemi bookings for …" says which.
+- **The rider's phone** is the address's own, else the Smarto's. With several phones it is the main one, and the draft says so before anything is sent: "The rider calls MTN ••4567."
 
 ### 6.3 Money is never guessed
 
@@ -256,6 +273,8 @@ Recharging airtime or sending data needs a provider Taskiem buys them through (a
 
 - **The Saved page**: a Smarto is a row with its photo or initials, title, `@name`, and a hint of its parts ("GTB · MTN · Home"); the kind chips gain **Smartos**. Its sheet lists the parts by kind (labels, **Main**, **Remove from**), with **Add a part** and **Use**.
 - **The picker**: a Smarto shows with its parts' hint; picked in a request that needs one kind, the chip shows the part taken ("@adeyemi · GTB").
+- **In the Taskiem chat**, `/smarto`: §16.
+- **Its sheet** also has **Add something new** (an account, a phone, an email or an address typed there), and **Change** on a part, which opens the part's own form.
 - **The group offer** (§5.1) as a sheet on the web and in the app, and as words with Yes on WhatsApp, Telegram and Slack.
 - **Which part** (§6.2): a short sheet of the parts of the kind needed, each masked, on the web and in the app; a numbered list elsewhere.
 - **The payment's card** with the part taken and **Change** (§6.3).
@@ -292,6 +311,39 @@ The founder answered each question:
 | 7 | One detail from two parts (§6.2) | **Both offered**, labelled, by the usual order |
 | 8 | Ungrouping (§7) | **Parts stay**; the one left is offered the plain name back |
 
+## 16. Smarto in the chat (26 December 2026)
+
+The founder: a Smarto should be felt as a feature, with things to do by typing "/smarto …" in the chat. Drawn, then settled ("Build it now"), with coloured tiles as an exception to the calm look.
+
+| Typed | What happens |
+| --- | --- |
+| `/smarto` | All of the person's Smartos (their own, and the business's), each opened with a tap, and **New Smarto** |
+| `/smarto ade` | Ade's card: the account, phone, email and address as tiles (the main one of each, with how many when there are more), **Pay**, **Airtime**, **Deliver**, **Invoice**, and **Edit** |
+| `/smarto new` | New Smarto: a name, and what is known; one thing is enough (§5.2a). `/smarto new tunde: 08031234567` does it in words |
+| `/smarto add ade` | Which thing to add, then its form. `/smarto add ade Opay 9128940507` does it in words |
+| `/smarto edit ade` | The Smarto's sheet (§12), where **Change the name** changes its title and its @name; `/smarto rename ade to kunle` opens it too |
+| `/smarto delete ade` | Asks first; on Yes the Smarto goes and what it held stays saved |
+
+The same in plain words: "my smartos", "show my smartos", "new smarto", "smarto ade". Plain words that name no Smarto are not taken: the message is read as any other. "@ade" alone shows the card where cards are drawn. "Smart object" is a Smarto too ("add new smart object", "list out the smart objects"). The menu has a **Smarto** topic (`smarto.list`, `smarto.new`, `smarto.open`), on You too.
+
+**Whom the words name** (reviewed 26 December 2026). A name may be several words: a new one's is all of them before a colon, a new line, or where a number, an email, an address or a bank starts ("Tunde Bello GTBank 0123456789" is @tunde-bello, never @tunde), its accents and signs left out of the @name and kept in the title ("Adébáyọ̀ Olú" is @adebayo-olu). To add, the longest name that is one of theirs, said first or after "to" ("add bola stores GTBank …", "add 0803… to Bola Stores"); only with none is a new one offered. More said than the name after `edit` or `delete` opens its sheet: nothing is removed from words half read.
+
+**Nothing half saved.** What a Smarto refuses (a sixth of a kind) is not left saved under a name of its own.
+
+**The cards** (`api/saved_smarto_chat.go`) are messages of kind `smarto`, their text the card's JSON. What is kept is the view and which Smarto; what it holds is filled in, masked, each time the chat is read, so an old card never shows what is no longer so, and one removed says so; while cards are on the screen, they are read again after each thing said. A saved person with a phone, an email and an address has a tile for each; an address is shown in full, as on the Saved page. A button shows only when it can be used: Pay with an account and Airtime with a phone, for whoever may pay; Deliver with an address, for whoever runs the shop; Invoice, for whoever may invoice. A button starts the sentence in the message box ("Send ₦| to @ade"), so a payment is read, shown and confirmed exactly as when it is typed; nothing is paid from the card.
+
+**In the app** they are paper (the founder, 26 December 2026, "Keep the new smarto design as drawn"): all of them a page of an address book, one a slip, its buttons a green icon over each word ([The app's look](mobile-app-look.md), "Paper slips").
+
+**On the chat apps** it is words: WhatsApp and Telegram answer `/smarto …` with a list or the parts, masked, and what to type next. Slack keeps `/` for its own commands, so there it is the plain words.
+
+**As it is typed** (the Taskiem chat on the web and in the app), "/sm" offers Your Smartos, New Smarto and the Smartos by name; after `add`, `edit` or `delete`, the Smartos to do it to. A tool or a page a business called "smarto" never takes the word.
+
+**Older apps.** An app from before this shows the card's text as it came: it must be updated.
+
+**Code.** Web: `lib/smarto.ts`, `pages/SmartoCard.tsx`, `SmartSheet`. App: `chat/smarto_card.dart`, `chat/smarto_sheets.dart`, `kit/tiles.dart`. Migration `01850_chat_smarto.sql`.
+
+**Tests.** `api/saved_smarto_chat_test.go` and `_internal_test.go`; `web/src/lib/smarto.test.ts`, `web/e2e/smarto-chat.spec.ts` (360 px, axe in both themes); `mobile/test/smarto_chat_test.dart` (pictures `smarto-typed`, `-list`, `-one`, `-new`, `-which`, `-account`, `-edit`).
+
 ## As built: phase 4, suggestions (6 December 2026)
 
 Suggestions are offers, never done by themselves. Migration `01030_saved_suggestions.sql` (`saved_dismissals`, its policies as `saved_parts`').
@@ -316,7 +368,7 @@ A quiet row above the list for each offer, in the server's words: "Adeyemi GTB a
 - **Matched by name:** every person word of a saved thing or Smarto is among the bank's checked name for the account ("BELLO ADEYEMI" for *adeyemi-bello*, any order); never the name it was typed or said by (the founder's word). A saved name of one word must be the bank name's first or last word and no relationship word. One Smarto that fits is taken; else the one thing that fits; two that fit as well are not guessed between (the Saved page offers to group them first). Never for an account saved already (under any name: the same number at the same bank), a Smarto with 5 accounts or 20 parts, or one the payer said No to for that account (to it, a Smarto it is in, or a part of it).
 - **Shown** on the payment's card after paying (the Pay sheet's Sent, the chat's diary line, the payment's page), as a quiet row: "Add this account to @adeyemi?", "As @adeyemi-access, beside Adeyemi's other things." (into a Smarto) or "Both go under @musa: this account as @musa-access, the one saved now as @musa-9mobile." (a single thing), with **Add it** and **No**. On the Pay sheet, a beneficiary name already taken by that person no longer fails: the offer shows instead.
 - **Yes** saves the account (its number from the payment, sealed again for the owner; a business's checked with its bank as any saved account) titled by the bank's name for it, and groups it exactly as `POST …/saved/group` does: a Smarto gains it labelled by its bank; a single thing and it become a Smarto under its name. All in one transaction under the owner's lock, the offer read again inside: a second answer is 409 `changed`. **No** is remembered for that thing and that account (`what = 'add_account'`: the full number sealed, with the bank's code and last four to find the rows). Nothing is shown that the payment did not show: the account is masked as on its card.
-- **In the chat apps:** "Paid … Received by the bank." gains "Add this account to @adeyemi? It would be @adeyemi-access." with Yes and No (`addto:yes:<payment>`); Yes answers "Added: @adeyemi holds this account now, as @adeyemi-access.", No "All right. It won't be offered again for this account.", and a second answer "That is not offered any more." (`wa.pay.result.add_to`, `wa.pay.add_to.*`, drafts in Pidgin, Hausa, Igbo and Yoruba, not reviewed). On You, the Taskiem chat's diary line carries it.
+- **In the chat apps:** "Paid … Received." gains "Add this account to @adeyemi? It would be @adeyemi-access." with Yes and No (`addto:yes:<payment>`); Yes answers "Added: @adeyemi holds this account now, as @adeyemi-access.", No "All right. It won't be offered again for this account.", and a second answer "That is not offered any more." (`wa.pay.result.add_to`, `wa.pay.add_to.*`, drafts in Pidgin, Hausa, Igbo and Yoruba, not reviewed). On You, the Taskiem chat's diary line carries it.
 
 ### Routes
 

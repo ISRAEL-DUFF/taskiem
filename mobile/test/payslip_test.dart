@@ -238,7 +238,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollRunPage(auth: api.auth(), run: _run)));
     await settle(t);
     expect(find.text('Paid, 1 not paid'), findsOneWidget);
-    expect(find.text('Paid 1 of 2 people, 1 not paid'), findsOneWidget);
+    expect(find.text('1 person'), findsNWidgets(2), reason: 'one paid, one not');
     expect(find.text('Account closed'), findsOneWidget);
     await looks(t, 'payroll-run-paid-some');
     await snap(t, 'payroll-run-paid-some');
@@ -303,8 +303,8 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayslipPage(auth: api.auth(), payslip: _slipZ, own: false)));
     await settle(t);
     expect(find.text('Payslip for November 2026'), findsOneWidget);
-    expect(find.text('Tax (PAYE)'), findsOneWidget);
-    expect(find.text('Amara Foods Ltd · RC1234567'), findsOneWidget);
+    expect(find.text('Tax (PAYE)'), findsNWidgets(2), reason: 'the green and the breakdown');
+    expect(find.text('RC1234567'), findsOneWidget);
     expect(find.text('₦382,500'), findsWidgets);
     await looks(t, 'payslip');
     await snap(t, 'payslip');
@@ -314,6 +314,7 @@ void main() {
     await t.tap(find.text('Send a link'));
     await settle(t);
     expect(find.byKey(const ValueKey('payslip-link')), findsOneWidget);
+    await looks(t, 'payslip-link');
   });
 
   testWidgets('My pay lists one’s own payslips, and opens one', (t) async {
@@ -323,6 +324,7 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: MyPayPage(auth: api.auth(permissions: const []))));
     await settle(t);
     expect(find.text('Payslips'), findsOneWidget);
+    expect(find.text('for November 2026'), findsOneWidget);
     expect(find.text('November 2026'), findsOneWidget);
     expect(find.text('October 2026'), findsOneWidget);
     await looks(t, 'my-pay-payslips');
@@ -341,11 +343,38 @@ void main() {
     final auth = api.auth(permissions: const []);
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayslipChatCard(auth: auth, payslip: _slipZ, period: 'November 2026')])));
     await settle(t);
-    expect(find.text('Your payslip for November is ready'), findsOneWidget);
+    expect(find.text('Payslip · November 2026'), findsOneWidget);
     expect(find.text('₦382,500'), findsOneWidget);
+    expect(find.text('Open the payslip'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^Your payslip for November is ready')), findsOneWidget);
     await snap(t, 'payslip-chat-card');
     expect(payslipCardOf('{"payslip_id":"p1","period":"November 2026"}')?.payslip, 'p1');
     expect(payslipCardOf('{"run_id":"r1"}'), isNull);
     expect(payslipFile('November 2026'), 'payslip-november-2026.pdf');
+  });
+
+  testWidgets('the payslip’s card that did not load says so, with Try again; one not theirs says that', (t) async {
+    phone(t, 600);
+    final api = _Api();
+    _stand(api, _State());
+    final path = api.routes.keys.firstWhere((k) => k.startsWith('GET ') && k.contains('/me/') && k.endsWith(_slipZ));
+    final read = api.routes[path]!;
+    final auth = api.auth(permissions: const []);
+    Widget card() => TaskiemApp(mode: TkMode.light, home: TkPageScreen(title: 'Chat', backLabel: 'Back', children: [PayslipChatCard(auth: auth, payslip: _slipZ, period: 'November 2026')]));
+    api.routes[path] = (_) => http.Response(jsonEncode({'error': 'Payrolla is not answering.'}), 502, headers: {'content-type': 'application/json; charset=utf-8'});
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('Your payslip did not load'), findsOneWidget);
+    await snap(t, 'payslip-chat-card-failed');
+    api.routes[path] = read;
+    await t.tap(find.text('Try again'));
+    await settle(t);
+    expect(find.text('₦382,500'), findsOneWidget);
+    api.routes[path] = (_) => http.Response(jsonEncode({'error': 'Not yours.'}), 404, headers: {'content-type': 'application/json; charset=utf-8'});
+    await t.pumpWidget(const SizedBox());
+    await t.pumpWidget(card());
+    await settle(t);
+    expect(find.text('You can’t see this payslip here'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
   });
 }

@@ -1,7 +1,7 @@
-// Who owes you (docs/spec/app-finishing-touches.md, items 2 and 3; the
+// Debtors (docs/spec/app-finishing-touches.md, items 2 and 3; the
 // founder's drawings 1 to 10, 17 December 2026): the customer picker the
 // debt forms use, Someone paid with what the money pays before it is
-// recorded, the Who owes you card in the Taskiem chat, a customer's sheet
+// recorded, the Debtors card in the Taskiem chat, a customer's sheet
 // (Record payment, Send a reminder, Merge), and the Payment recorded card.
 // All of it reads /v1/debtors (api/debtors.go).
 
@@ -11,13 +11,18 @@ import 'dart:convert' show jsonDecode;
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart';
+import '../api/transport.dart' show ApiError;
 import '../app/auth.dart';
 import '../app/session.dart' show uuid4;
-import '../kit/forms.dart' show errorWords, nairaKobo;
+import '../kit/forms.dart' show errorWords, groupNaira, nairaKobo;
 import '../kit/icon.dart' show TkIcon;
 import '../kit/kit.dart';
-import '../kit/list.dart' show TkLoading, TkSearchBox;
-import '../kit/look.dart' show TkButtonRow, TkCallout, TkEyebrow, TkFace, tkFigure;
+import '../kit/filters.dart' show TkChoiceChips;
+import '../kit/list.dart' show TkSearchBox;
+import '../kit/slip.dart';
+import '../kit/look.dart' show TkCallout, TkFace;
+import '../kit/open.dart';
+import '../kit/open_money.dart';
 import '../kit/mobile.dart';
 import '../kit/notice.dart' show showTkToast;
 import '../kit/page.dart' show TkPageScreen;
@@ -25,15 +30,16 @@ import '../kit/sheet.dart';
 import '../kit/tap_area.dart';
 import '../theme/look.dart';
 import '../theme/theme.dart';
-import 'alerts.dart' show AlertPill, alertCardLook;
 import 'approve.dart' show TkTextBox;
+import '../kit/time_wheel.dart' show clockWords;
+import 'due_when.dart' show atClock;
 import 'groups.dart' show askSure, pickOneOf;
 import 'receipts.dart' show openReceiptPage;
 import 'words.dart' show initialsOf, naira;
 
 /// Told when a payment, a merge or a reminder changed who owes from outside
 /// the chat's own words (a sheet): the Taskiem chat reads itself again, and
-/// a Who owes you card reads its list again.
+/// a Debtors card reads its list again.
 final owingChanged = ValueNotifier<int>(0);
 
 /// The names the picker chose, by customer id: a form's values carry the
@@ -46,24 +52,41 @@ String shownValue(ChatField f, String v) => f.picker == 'customer' ? (pickedName
 /// "1 debt", "3 debts".
 String debtsWords(int n) => n == 1 ? '1 debt' : '$n debts';
 
-/// How late, or when due soon: "38 days late", "1 day late", "due Fri"; ''
-/// otherwise.
+/// Past its due day, or the time of it a debt is due by.
+bool isLate(Debtor d) => d.daysLate > 0 || d.late == true;
+
+/// An invoice a payment pays, or one still open: "due 4 Dec · 13 days
+/// late", "due today, 5:00 pm · late".
+String partLine(PlannedPayment x, DateTime now) => [
+  if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}${atClock(x.dueTime)}',
+  if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late' else if (x.late == true) 'late',
+].join(' · ');
+
+bool _partLate(PlannedPayment x) => x.daysLate > 0 || x.late == true;
+
+/// How late, or when due soon: "38 days late", "1 day late", "late since
+/// 5:00 pm" (due by a time today), "due Fri"; '' otherwise.
 String lateWords(Debtor d, DateTime now) {
   if (d.daysLate > 0) return d.daysLate == 1 ? '1 day late' : '${d.daysLate} days late';
-  if (d.dueSoon && d.oldestDue != null) return 'due ${dueDay(d.oldestDue!, now)}';
+  if (isLate(d)) return 'late since ${clockWords(d.oldestTime)}';
+  if (d.dueSoon && d.oldestDue != null) return 'due ${dueDay(d.oldestDue!, now)}${atClock(d.oldestTime)}';
   return '';
 }
 
 const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+/// The owing screens' clock: what is due today, tomorrow or late is read
+/// from it (tests set a day, as tkHoursNow).
+DateTime Function() owingNow = DateTime.now;
+
 /// A due date as said: "today", "tomorrow", the weekday within the week,
 /// else "20 Dec".
 String dueDay(String on, DateTime now) {
-  final d = DateTime.tryParse(on);
+  final d = DateTime.tryParse(on.length >= 10 ? '${on.substring(0, 10)}T00:00:00Z' : on);
   if (d == null) return on;
-  final today = DateTime(now.year, now.month, now.day);
-  final days = DateTime(d.year, d.month, d.day).difference(today).inDays;
+  final lagos = now.toUtc().add(const Duration(hours: 1));
+  final days = d.difference(DateTime.utc(lagos.year, lagos.month, lagos.day)).inDays;
   if (days == 0) return 'today';
   if (days == 1) return 'tomorrow';
   if (days > 1 && days < 7) return _days[d.weekday - 1];
@@ -89,20 +112,24 @@ String owesLine(Debtor d, DateTime now) {
 /// Red when late, amber when due soon, else grey.
 Color owesColor(BuildContext context, Debtor d) {
   final look = TkLook.of(context);
-  if (d.daysLate > 0) return look.redInk;
+  if (isLate(d)) return look.redInk;
   if (d.dueSoon) return look.orangeInk;
   return TkTheme.tokens(context).muted;
 }
 
 /// A customer as one row: their face, name, what they owe.
 Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amount = false, String? title, DateTime? now}) {
-  final at = now ?? DateTime.now();
+  final at = now ?? owingNow();
+  final open = TkOpen.on(context);
   return TkListRow(
-    face: TkFace(initialsOf(d.name), size: 40),
+    face: open ? null : TkFace(initialsOf(d.name), size: 40),
+    letters: open ? d.name : null,
     title: title ?? d.name,
-    titleLines: 2,
+    // On a list one line, "…" when long, whole on what it opens (the
+    // founder, 27 December 2026); where one is picked, whole.
+    titleLines: amount ? 1 : 4,
     sub: amount ? _rowLine(d, at) : owesLine(d, at),
-    subColor: owesColor(context, d),
+    subColor: !open || isLate(d) || d.dueSoon ? owesColor(context, d) : null,
     amountKobo: amount ? d.owedKobo : null,
     chevron: false,
     onTap: onTap,
@@ -110,11 +137,19 @@ Widget debtorRow(BuildContext context, Debtor d, {VoidCallback? onTap, bool amou
   );
 }
 
-/// The card's line under a name: how late, or how many debts.
+String _capital(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+
+/// The card's line under a name: how late, or when it is due.
 String _rowLine(Debtor d, DateTime now) {
   final late = lateWords(d, now);
-  if (d.daysLate > 0) return late;
-  return [debtsWords(d.open), if (late.isNotEmpty) late].join(' · ');
+  if (isLate(d)) return _capital(late);
+  final on = d.oldestDue;
+  if (on == null) return debtsWords(d.open);
+  // One debt says when alone ("Today, 5:00 pm", "Due 30 Dec"); several,
+  // how many first.
+  final when = '${dueDay(on, now)}${atClock(d.oldestTime)}';
+  if (d.open != 1) return '${debtsWords(d.open)} · due $when';
+  return clockWords(d.oldestTime).isEmpty ? 'Due $when' : _capital(when);
 }
 
 /// The customer picked, in its soft box with Change (drawings 3, 7, 8).
@@ -128,31 +163,36 @@ class PickedCustomer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
+    // The open look: on a line of its own, as what is typed is.
+    final open = TkOpen.on(context);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      decoration: tkFieldBox(context, radius: 14),
+      padding: open ? const EdgeInsets.only(bottom: 13) : const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      decoration: open ? BoxDecoration(border: Border(bottom: BorderSide(color: TkLook.of(context).line))) : tkFieldBox(context, radius: 14),
       child: Row(
         children: [
-          TkFace(initialsOf(name), size: 40),
-          const SizedBox(width: 12),
+          if (open) TkFace(tkInitials(name), size: 46, colors: tkFaceFor(name)) else TkFace(initialsOf(name), size: 40),
+          SizedBox(width: open ? 16 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   name,
-                  maxLines: 2,
+                  maxLines: open ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
-                  style: tkText(size: 16, weight: 600, lineHeight: 1.3, color: t.text),
+                  style: tkText(size: open ? 16.5 : 16, weight: open ? 500 : 600, lineHeight: 1.3, color: t.text),
                 ),
-                if (line.isNotEmpty) Text(line, style: tkText(size: 13.5, lineHeight: 1.35, color: lineColor ?? t.muted)),
+                if (line.isNotEmpty) Text(line, style: tkText(size: open ? 14 : 13.5, lineHeight: 1.35, color: lineColor ?? t.muted)),
               ],
             ),
           ),
           if (onChange != null)
-            TapArea(
-              child: TkLink(label: 'Change', bold: true, onTap: onChange),
-            ),
+            if (open)
+              TkInWords(label: 'Change', size: 15, onTap: onChange)
+            else
+              TapArea(
+                child: TkLink(label: 'Change', bold: true, onTap: onChange),
+              ),
         ],
       ),
     );
@@ -250,12 +290,14 @@ class _CustomerPickFieldState extends State<CustomerPickField> {
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = DateTime.now();
+    final now = owingNow();
     final p = _picked;
     if (p != null) return PickedCustomer(name: p.name, line: owesLine(p, now), lineColor: owesColor(context, p), onChange: _again);
     if (_newName != null) return PickedCustomer(name: _newName!, line: 'New customer', onChange: _again);
     final q = _typed.text.trim();
     final searched = q.isNotEmpty && _asked == q;
+    final open = TkOpen.on(context);
+    final quiet = tkText(size: open ? 14 : 13.5, lineHeight: 1.4, color: t.muted);
     final didYouMean = widget.allowNew && searched && !_exact && _found.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -264,13 +306,21 @@ class _CustomerPickFieldState extends State<CustomerPickField> {
         if (didYouMean)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('No customer is called that. Did you mean', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            child: Text('No customer is called that. Did you mean', style: quiet),
           ),
         if (q.isNotEmpty)
           for (final d in _found.take(6)) debtorRow(context, d, now: now, onTap: () => _pick(d)),
         if (widget.allowNew && q.isNotEmpty && !_exact)
           TkListRow(
-            face: TkFace('+', size: 40, colors: [look.soft, look.accent]),
+            face: open
+                ? Container(
+                    width: 46,
+                    height: 46,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: look.soft),
+                    child: TkIcon('b-plus', size: 22, stroke: 2, color: look.accent),
+                  )
+                : TkFace('+', size: 40, colors: [look.soft, look.accent]),
             title: didYouMean ? 'No, a new customer “$q”' : 'New customer “$q”',
             titleLines: 2,
             chevron: false,
@@ -279,7 +329,7 @@ class _CustomerPickFieldState extends State<CustomerPickField> {
         if (!widget.allowNew && searched && _found.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text('No customer is called that.', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
+            child: Text('No customer is called that.', style: quiet),
           ),
       ],
     );
@@ -300,12 +350,7 @@ String? accountChannel(String typed) {
 
 /// Opens Someone paid; [who] already picked from a card or a sheet.
 /// [name] and [amount]: what Taskiem took from the words, to start with.
-Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = ''}) => showTkSheet<void>(
-  context,
-  (_) => TkAppLook(
-    child: SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount),
-  ),
-);
+Future<void> openSomeonePaid(BuildContext context, Auth auth, {Debtor? who, bool inChat = false, String name = '', String amount = ''}) => showTkOpenSheet<void>(context, (_) => SomeonePaidSheet(auth: auth, who: who, inChat: inChat, name: name, amount: amount));
 
 class SomeonePaidSheet extends StatefulWidget {
   const SomeonePaidSheet({super.key, required this.auth, this.who, this.inChat = false, this.name = '', this.amount = ''});
@@ -321,10 +366,20 @@ class SomeonePaidSheet extends StatefulWidget {
   State<SomeonePaidSheet> createState() => _SomeonePaidSheetState();
 }
 
-class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
+/// One payment, one key, until it is recorded: a sheet put away as it was
+/// recording and opened again sends the same payment, never a second. After
+/// a quarter of an hour the same again is another payment.
+final _paidKeys = <String, ({String key, DateTime at})>{};
+
+String _paidKey(String sig) {
+  _paidKeys.removeWhere((_, k) => DateTime.now().difference(k.at) > const Duration(minutes: 15));
+  return (_paidKeys[sig] ??= (key: 'paid-${uuid4()}', at: DateTime.now())).key;
+}
+
+class _SomeonePaidSheetState extends State<SomeonePaidSheet> with TkSending {
   late Debtor? _who = widget.who;
   final _pickedId = TextEditingController();
-  late final _amount = TextEditingController(text: widget.amount);
+  late final _amount = TextEditingController(text: groupNaira(widget.amount));
   String _how = 'cash';
   List<ListDebtAccountsResponseAccountsItem>? _accounts;
   String? _channel;
@@ -337,11 +392,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
   String? get _into => _another ? accountChannel(_accountName.text) : _channel;
   PlanDebtPaymentResponse? _plan;
   List<String> _first = const [];
-  bool _busy = false;
   Timer? _wait;
-
-  /// One payment, one key: tried again it is recorded once.
-  final _keys = <String, String>{};
 
   int get _kobo => nairaKobo(_amount.text) ?? 0;
 
@@ -409,6 +460,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
       title: 'Into which account?',
       choices: [for (final a in mine) (a.channel, a.name, ''), ('', 'Another account', 'Name it, like gtbank/shop')],
       value: _another ? '' : _channel,
+      open: true,
     );
     if (v != null && mounted) setState(() => v.isEmpty ? _another = true : (_channel = v, _another = false));
   }
@@ -422,6 +474,7 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
       title: 'Which does it pay first?',
       choices: [for (final x in all) (x.invoiceId, '${x.number} · ${x.description}', naira(x.dueKobo))],
       value: _first.firstOrNull ?? p.parts.firstOrNull?.invoiceId,
+      open: true,
     );
     if (v == null || !mounted) return;
     setState(() => _first = [v]);
@@ -432,55 +485,46 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
     final who = _who;
     final kobo = _kobo;
     if (who == null || kobo <= 0) return;
-    final sig = '${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}';
-    final key = _keys[sig] ??= 'paid-${uuid4()}';
-    setState(() => _busy = true);
-    try {
-      final r = await widget.auth.api.recordDebtPayment(
-        body: DebtPaymentIn(
-          customerId: who.customerId,
-          amountKobo: kobo,
-          how: _how,
-          channel: _how == 'transfer' ? _into : null,
-          first: _first.isEmpty ? null : _first,
-          inChat: widget.inChat ? true : null,
-        ),
-        idempotencyKey: key,
-      );
+    final sig = '${widget.auth.me?.tenantId}|${who.customerId}|$kobo|$_how|${_into ?? ''}|${_first.join(',')}|${widget.inChat}';
+    final key = _paidKey(sig);
+    final body = DebtPaymentIn(
+      customerId: who.customerId,
+      amountKobo: kobo,
+      how: _how,
+      channel: _how == 'transfer' ? _into : null,
+      first: _first.isEmpty ? null : _first,
+      inChat: widget.inChat ? true : null,
+    );
+    await sending(() async {
+      await widget.auth.api.recordDebtPayment(body: body, idempotencyKey: key);
+      _paidKeys.remove(sig);
       owingChanged.value++;
-      if (!mounted) return;
-      final nav = Navigator.of(context);
-      if (!widget.inChat) showTkToast(context, 'Recorded ${naira(r.amountKobo)} from ${r.name}');
-      unawaited(nav.maybePop());
-    } on Object catch (e) {
-      if (mounted) {
-        setState(() => _busy = false);
-        showTkToast(context, errorWords(e), error: true);
-      }
-    }
+      return true;
+      // In the chat its card says it.
+    }, done: widget.inChat ? null : 'Recorded ${naira(kobo)} from ${who.name}');
   }
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = DateTime.now();
+    final now = owingNow();
     final who = _who;
     final kobo = _kobo;
     final p = _plan != null && who != null && _plan!.customerId == who.customerId && _plan!.amountKobo == kobo ? _plan : null;
     final mine = (_accounts ?? const []).where((a) => a.reported != true).toList();
     final transferReady = _how != 'transfer' || (_into != null && _into!.isNotEmpty);
     final badName = _another && _accountName.text.trim().isNotEmpty && accountChannel(_accountName.text) == null;
-    final ready = who != null && kobo > 0 && transferReady && !_busy;
-    String? foot;
-    if (p != null) foot = p.leftKobo > 0 ? 'Still owing after this: ${naira(p.leftKobo)}' : '${who!.name} will owe nothing';
+    final ready = who != null && kobo > 0 && transferReady && !busy;
     return TkFormSheet(
+      fit: true,
       title: 'Someone paid',
-      action: _busy ? 'Recording…' : (kobo > 0 ? 'Record ${naira(kobo)}' : 'Record payment'),
+      wrong: error,
+      action: busy ? 'Recording…' : (kobo > 0 ? 'Record ${naira(kobo)}' : 'Record payment'),
       onAction: ready ? _record : null,
       second: 'Cancel',
-      onSecond: () => Navigator.of(context).maybePop(),
-      foot: foot,
+      onSecond: busy ? null : () => Navigator.of(context).maybePop(),
+      secondUnder: true,
       children: [
         TkFormGroup(
           children: [
@@ -501,14 +545,13 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
             ),
             TkKitField(
               label: 'How much?',
-              child: TkTextBox(controller: _amount, size: 15, height: 46, money: true, prefix: '₦'),
+              child: TkTextBox(controller: _amount, money: true, prefix: '₦', figure: 31, hint: '0', max: 20),
             ),
             TkKitField(
               label: 'How did they pay?',
               field: false,
-              child: TkChips<String>(
+              child: TkChoiceChips<String>(
                 label: 'How did they pay?',
-                padding: EdgeInsets.zero,
                 chips: const [('cash', 'Cash'), ('transfer', 'Transfer')],
                 on: _how,
                 onPick: (v) => v == 'transfer' ? unawaited(_transfer()) : setState(() => _how = v),
@@ -537,9 +580,11 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
         if (p != null && p.parts.isNotEmpty)
           TkSection(
             title: p.parts.length > 1 ? 'It pays, oldest first' : 'It pays',
+            inset: 56,
             trailing: p.parts.length + p.open.length > 1
-                ? TapArea(
-                    child: TkLink(label: 'Choose', bold: true, onTap: () => unawaited(_choose())),
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: TkInWords(label: 'Choose', semantics: 'Choose which it pays first', size: 15, room: const EdgeInsets.fromLTRB(16, 8, 0, 8), onTap: () => unawaited(_choose())),
                   )
                 : null,
             children: [
@@ -549,9 +594,10 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
                   subLines: 2,
                   title: x.description.isEmpty ? x.number : '${x.number} · ${x.description}',
                   titleLines: 2,
-                  sub: [if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}', if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late'].join(' · '),
-                  subColor: x.daysLate > 0 ? look.redInk : t.muted,
+                  sub: partLine(x, now),
+                  subColor: _partLate(x) ? look.redInk : null,
                   amountKobo: x.dueKobo,
+                  // What the payment does to it, in the accent.
                   amountSub: x.full ? 'Paid in full' : '${naira(x.paysKobo)} of it',
                   amountSubColor: look.accent,
                   chevron: false,
@@ -568,12 +614,33 @@ class _SomeonePaidSheetState extends State<SomeonePaidSheet> {
               color: look.teal,
             ),
           ),
+        // What is left once it is recorded, right over the button.
+        if (p != null) ...[
+          const TkOpenLine(dashed: true),
+          Semantics(
+            liveRegion: true,
+            child: tkOnLine(
+              p.leftKobo > 0
+                  ? MergeSemantics(
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        children: [
+                          Text('Still owing after this', style: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
+                          Text(naira(p.leftKobo), style: tkText(size: 16, weight: 650, lineHeight: 1.4, color: t.text)),
+                        ],
+                      ),
+                    )
+                  : Text('${who!.name} will owe nothing', style: tkText(size: 15.5, lineHeight: 1.4, color: t.muted)),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-// --- The Who owes you card (drawings 4 and 5) ---
+// --- The Debtors card (drawings 4 and 5) ---
 
 /// The `debtors` card's body: what was owed when asked.
 class DebtorsCardData {
@@ -592,77 +659,10 @@ class DebtorsCardData {
   }
 }
 
-/// The card's shell, as the Taskiem chat's other cards (alertCardLook);
-/// with [onClose], a grey ✕ in its top right corner.
-Widget _cardShell(BuildContext context, {required String label, required List<Widget> children, VoidCallback? onClose}) {
-  final t = TkTheme.tokens(context);
-  final dark = TkTheme.of(context).mode == TkMode.dark;
-  final body = Padding(
-    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-  );
-  return Align(
-    alignment: Alignment.centerLeft,
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 480),
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Semantics(
-        container: true,
-        label: label,
-        child: Container(
-          decoration: alertCardLook(t, dark),
-          child: onClose == null
-              ? body
-              : Stack(
-                  children: [
-                    body,
-                    Positioned(top: 0, right: 0, child: _CloseButton(onTap: onClose)),
-                  ],
-                ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// The card's ✕: grey, 48 px to a finger.
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  // Its own node: the card's words are merged into the card.
-  Widget build(BuildContext context) => MergeSemantics(child: Semantics(
-    button: true,
-    label: 'Close Who owes you',
-    excludeSemantics: true,
-    onTap: onTap,
-    child: TkPress(
-      onTap: onTap,
-      child: SizedBox(
-        width: 48,
-        height: 48,
-        child: Center(child: TkIcon('b-x', size: 20, stroke: 2, color: TkTheme.tokens(context).muted)),
-      ),
-    ),
-  ));
-}
-
-Widget _buttons(List<Widget> two) => Padding(
-  padding: const EdgeInsets.only(top: 12),
-  child: Row(
-    children: [
-      Expanded(child: two[0]),
-      const SizedBox(width: 8),
-      Expanded(child: two[1]),
-    ],
-  ),
-);
-
 /// "48 customers · 12 late".
 String debtorsCountWords(int count, int late) => [count == 1 ? '1 customer' : '$count customers', if (late > 0) '$late late'].join(' · ');
 
-/// The Who owes you cards closed on this phone, by message id: kept in the
+/// The Debtors cards closed on this phone, by message id: kept in the
 /// phone's own store (the signed-in business's), and in memory where the
 /// phone keeps none (a test, the web preview).
 final _closedDebtors = <String>{};
@@ -696,7 +696,7 @@ void _keepClosed(Auth auth, String id, bool closed) {
 /// Remind all, asked first: each customer who owes gets what they owe and
 /// a way to pay (the card's and the page's button).
 Future<void> remindAllDebtors(BuildContext context, Auth auth, int n, {ValueChanged<bool>? busy}) async {
-  final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send');
+  final sure = await askSure(context, title: 'Send to $n customers?', body: 'Each gets what they owe and a way to pay.', ok: 'Send reminders', icon: 'b-send');
   if (!sure || !context.mounted) return;
   busy?.call(true);
   try {
@@ -711,7 +711,7 @@ Future<void> remindAllDebtors(BuildContext context, Auth auth, int n, {ValueChan
   }
 }
 
-/// Who owes you, as a card: the total, the first four (late first, then
+/// Debtors, as a card: the total, the first four (late first, then
 /// the biggest), See all for the rest on its own page; two who may be one,
 /// to merge; Remind all and Record payment. The list is read live, so it is
 /// right whenever the chat is read. ✕ folds it to one line where it was
@@ -775,160 +775,171 @@ class _DebtorsChatCardState extends State<DebtorsChatCard> {
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
-    final now = widget.now?.call() ?? DateTime.now();
+    final now = widget.now?.call() ?? owingNow();
     final l = _list;
     final total = l?.totalKobo ?? widget.card.totalKobo;
     final list = l?.debtors ?? const <Debtor>[];
     final count = l == null ? widget.card.count : list.length;
-    final late = list.where((d) => d.daysLate > 0).length;
+    final late = list.where(isLate).length;
     final may = widget.auth.can('invoice.manage');
     final shown = list.take(DebtorsChatCard.rows).toList();
     final merge = l != null && l.canMerge ? l.merges.firstOrNull : null;
     final nobody = (l != null && list.isEmpty) || (l == null && count == 0);
     if (_closed) {
       return _DebtorsClosed(
-        words: nobody ? 'Who owes you · nobody' : 'Who owes you · ${naira(total)} · ${count == 1 ? '1 customer' : '$count customers'}',
+        words: nobody ? 'Debtors · nobody' : 'Debtors · ${naira(total)} · ${count == 1 ? '1 customer' : '$count customers'}',
         onShow: () => _close(false),
       );
     }
-    if (l != null && list.isEmpty) {
-      return _cardShell(
-        context,
-        label: 'Who owes you: nobody',
-        onClose: () => _close(true),
+    final quiet = tkText(size: 13, lineHeight: 1.35, color: t.muted);
+    final none = l != null && list.isEmpty;
+    return TkSlipFrame(
+      width: 324,
+      label: none ? 'Debtors: nobody' : 'Debtors: ${naira(total)}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 36),
-            child: Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
-          ),
-          const SizedBox(height: 4),
-          Padding(
-            padding: const EdgeInsets.only(right: 24),
-            child: Text('Nobody owes you anything now.', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
-          ),
-        ],
-      );
-    }
-    return _cardShell(
-      context,
-      label: 'Who owes you: ${naira(total)}',
-      onClose: () => _close(true),
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 36),
-          child: Text('Who owes you', style: tkText(size: 13, weight: 500, color: t.muted)),
-        ),
-        const SizedBox(height: 2),
-        Padding(
-          padding: const EdgeInsets.only(right: 24),
-          child: Text(naira(total), style: tkFigure(context)),
-        ),
-        const SizedBox(height: 2),
-        Text(debtorsCountWords(count, late), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        const SizedBox(height: 4),
-        for (final d in shown) debtorRow(context, d, amount: true, now: now, onTap: () => unawaited(openCustomerOwing(context, widget.auth, d))),
-        if (list.length > shown.length)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: TkLink(label: 'See all ${list.length}', bold: true, onTap: _seeAll),
-            ),
-          ),
-        if (merge != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-              decoration: BoxDecoration(color: look.soft, borderRadius: BorderRadius.circular(12)),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text('${merge.a.name} and ${merge.b.name} may be the same customer.', style: tkText(size: 14, lineHeight: 1.35, color: t.text)),
+          TkSlipGrow(
+            child: TkBookPage(
+              rows: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 12, bottom: 9),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: none
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Debtors', style: quiet),
+                                  const SizedBox(height: 3),
+                                  Text('Nobody owes you anything now.', style: tkText(size: 15, lineHeight: 1.35, color: t.text)),
+                                ],
+                              )
+                            : TkSlipHead(label: 'Debtors', figure: naira(total), line: debtorsCountWords(count, late)),
+                      ),
+                      const SizedBox(width: 10),
+                      TkSlipClose(semantics: 'Close Debtors', onTap: () => _close(true)),
+                    ],
                   ),
-                  TapArea(
-                    child: TkLink(label: 'Merge', bold: true, onTap: () => unawaited(mergeTwo(context, widget.auth, merge.a, merge.b))),
-                  ),
+                ),
+                if (!none) ...[
+                  for (final d in shown) _BookRow(d: d, now: now, onTap: () => unawaited(openCustomerOwing(context, widget.auth, d))),
+                  if (list.length > shown.length) TkSlipAnswers([slipAnswer('See all ${list.length}', _seeAll)], centre: true),
+                  if (may)
+                    TkSlipAnswers([
+                      slipAnswer(
+                        'Remind all',
+                        _busy || list.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, list.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
+                      ),
+                      slipAnswer('Record payment', () => unawaited(openSomeonePaid(context, widget.auth, inChat: true))),
+                    ], named: 'Debtors'),
                 ],
-              ),
+              ],
             ),
           ),
-        if (may)
-          _buttons([
-            TapArea(
-              child: AlertPill(
-                label: 'Remind all',
-                named: 'Who owes you',
-                kind: 'soft',
-                height: 44,
-                onTap: _busy || list.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, list.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
+          if (merge != null && !none)
+            // Stuck to the page's foot, as a note is.
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(left: 40, right: 14, top: 9, bottom: 2),
+                child: TkSlipNote(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text('${merge.a.name} and ${merge.b.name} may be the same customer.', style: tkText(size: 14, lineHeight: 1.38, color: TkPaperLook.of(context).noteInk)),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TkSlipWord(slipAnswer('Merge', () => unawaited(mergeTwo(context, widget.auth, merge.a, merge.b)))),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            TapArea(
-              child: AlertPill(label: 'Record payment', named: 'Who owes you', height: 44, onTap: () => unawaited(openSomeonePaid(context, widget.auth, inChat: true))),
-            ),
-          ]),
-      ],
+        ],
+      ),
     );
   }
 }
 
-/// A closed Who owes you card: one line where it was, as the chat's
-/// notices (DiaryLine's small box), with Show to open it again.
-class _DebtorsClosed extends StatelessWidget {
-  const _DebtorsClosed({required this.words, required this.onShow});
-  final String words;
-  final VoidCallback onShow;
+/// A customer's line in the book: their name, when it is due (late in
+/// red), and how much at the end.
+class _BookRow extends StatelessWidget {
+  const _BookRow({required this.d, required this.now, required this.onTap});
+  final Debtor d;
+  final DateTime now;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = TkTheme.tokens(context);
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Container(
-        constraints: const BoxConstraints(maxWidth: 480),
-        padding: const EdgeInsets.symmetric(vertical: 4),
+    // A long name said whole, never cut (the review, 22 December 2026).
+    final who = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(d.name, style: tkText(size: 15.5, weight: 550, lineHeight: 1.3, color: t.text)),
+        Text(_rowLine(d, now), style: tkText(size: 13, lineHeight: 1.35, color: owesColor(context, d))),
+      ],
+    );
+    final amount = Text(naira(d.owedKobo), textAlign: TextAlign.right, style: tkText(size: 15.5, weight: 640, lineHeight: 1.3, color: t.text).copyWith(fontFeatures: const [FontFeature.tabularFigures()]));
+    // Large text: the amount under the name, neither broken.
+    final large = MediaQuery.textScalerOf(context).scale(100) > 130;
+    return Semantics(
+      container: true,
+      button: true,
+      label: '${d.name}. ${owesLine(d, now)}',
+      onTap: onTap,
+      excludeSemantics: true,
+      child: TkPress(
+        scale: 0.985,
+        onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
-          decoration: BoxDecoration(
-            color: t.panel,
-            borderRadius: BorderRadius.circular(8),
-            boxShadow: [BoxShadow(color: t.chatShadow, offset: const Offset(0, 1), blurRadius: 1)],
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  label: '$words. Closed',
-                  excludeSemantics: true,
-                  child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: t.text)),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                label: 'Show Who owes you',
-                excludeSemantics: true,
-                onTap: onShow,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onShow,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                    child: Center(widthFactor: 1, child: TkLink(label: 'Show', bold: true, onTap: onShow)),
-                  ),
-                ),
-              ),
-            ],
-          ),
+          constraints: const BoxConstraints(minHeight: 52),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: large
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [who, amount])
+              : Row(children: [Expanded(child: who), const SizedBox(width: 10), amount]),
         ),
       ),
     );
   }
 }
 
-// --- Who owes you, everyone (See all on the card) ---
+/// A closed Debtors card: one line of the book where it was, with
+/// Show to open it again.
+class _DebtorsClosed extends StatelessWidget {
+  const _DebtorsClosed({required this.words, required this.onShow});
+  final String words;
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) => TkSlipFrame(
+    width: 324,
+    child: TkBookPage(
+      rows: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: '$words. Closed',
+                excludeSemantics: true,
+                child: Text(words, style: tkText(size: 13.5, lineHeight: 1.4, color: TkTheme.tokens(context).text)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            TkSlipWord(slipAnswer('Show', onShow, said: 'Show Debtors')),
+          ],
+        ),
+      ],
+    ),
+  );
+}
+
+// --- Debtors, everyone (See all on the card) ---
 
 /// Whom the page shows: everyone, the late, those due soon, or everyone
 /// biggest first.
@@ -952,7 +963,7 @@ bool debtorMatches(Debtor d, String typed) {
 /// 2026): the total on top, a search by name or number, Late, Due soon and
 /// Biggest first, 20 rows then Show more; a row opens the customer as on
 /// the card; Remind all and Record payment at the foot.
-class WhoOwesPage extends StatefulWidget {
+class WhoOwesPage extends StatelessWidget {
   const WhoOwesPage({super.key, required this.auth, this.initial, this.now});
   final Auth auth;
 
@@ -963,12 +974,22 @@ class WhoOwesPage extends StatefulWidget {
   /// Rows drawn at first, and with each Show more.
   static const step = 20;
 
+  // 
   @override
-  State<WhoOwesPage> createState() => _WhoOwesPageState();
+  Widget build(BuildContext context) => TkOpen(child: _WhoOwesPageOpen(this));
 }
 
-class _WhoOwesPageState extends State<WhoOwesPage> {
-  late ListDebtorsResponse? _list = widget.initial;
+class _WhoOwesPageOpen extends StatefulWidget {
+  const _WhoOwesPageOpen(this.page);
+  final WhoOwesPage page;
+
+  @override
+  State<_WhoOwesPageOpen> createState() => _WhoOwesPageState();
+}
+
+class _WhoOwesPageState extends State<_WhoOwesPageOpen> {
+  WhoOwesPage get _page => widget.page;
+  late ListDebtorsResponse? _list = _page.initial;
   String? _error;
   final _search = TextEditingController();
   _Show _on = _Show.all;
@@ -992,7 +1013,7 @@ class _WhoOwesPageState extends State<WhoOwesPage> {
 
   Future<void> _load() async {
     try {
-      final r = await widget.auth.api.listDebtors();
+      final r = await _page.auth.api.listDebtors();
       if (mounted) setState(() => (_list = r, _error = null));
     } on Object catch (e) {
       if (mounted && _list == null) setState(() => _error = errorWords(e));
@@ -1001,85 +1022,71 @@ class _WhoOwesPageState extends State<WhoOwesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
-    final now = widget.now?.call() ?? DateTime.now();
+    final now = _page.now?.call() ?? owingNow();
     final l = _list;
     final all = l?.debtors ?? const <Debtor>[];
-    final late = all.where((d) => d.daysLate > 0).length;
+    final late = all.where(isLate).length;
     final soon = all.where((d) => d.dueSoon).length;
-    final may = widget.auth.can('invoice.manage');
+    final may = _page.auth.can('invoice.manage');
     final found = [
       for (final d in all)
-        if ((_on != _Show.late || d.daysLate > 0) && (_on != _Show.soon || d.dueSoon) && debtorMatches(d, _search.text)) d,
+        if ((_on != _Show.late || isLate(d)) && (_on != _Show.soon || d.dueSoon) && debtorMatches(d, _search.text)) d,
     ];
     if (_on == _Show.big) found.sort((a, b) => b.owedKobo.compareTo(a.owedKobo));
     final drawn = found.take(_shown).toList();
     final typed = _search.text.trim();
     return TkPageScreen(
-      title: 'Who owes you',
+      title: 'Debtors',
       backLabel: 'Back to Taskiem',
       onRefresh: _load,
-      under: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-            child: Semantics(
-              container: true,
-              label: 'Owed to you: ${naira(l?.totalKobo ?? 0)}. ${debtorsCountWords(all.length, late)}',
-              excludeSemantics: true,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TkEyebrow('Owed to you', color: t.muted),
-                  const SizedBox(height: 4),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(l == null ? '…' : naira(l.totalKobo), style: tkFigure(context)),
-                  ),
-                  const SizedBox(height: 4),
-                  if (l != null) Text(debtorsCountWords(all.length, late), style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-                ],
-              ),
+      hero: l != null && all.isEmpty
+          ? null
+          : TkMoneyTop(
+              label: 'Owed to you',
+              kobo: l?.totalKobo,
+              sub: l == null ? '' : debtorsCountWords(all.length, 0),
+              subLate: late > 0 ? '$late late' : '',
+              semanticsLabel: 'Owed to you: ${naira(l?.totalKobo ?? 0)}. ${debtorsCountWords(all.length, late)}',
             ),
-          ),
-          TkSearchBox(controller: _search, hint: 'Search a name or number', margin: const EdgeInsets.fromLTRB(16, 0, 16, 0)),
-          if (all.isNotEmpty)
-            TkChips<_Show>(
-              label: 'Show',
-              chips: [
-                (_Show.all, 'All ${all.length}'),
-                (_Show.late, 'Late $late'),
-                (_Show.soon, 'Due soon $soon'),
-                (_Show.big, 'Biggest first'),
-              ],
-              off: {
-                if (late == 0 && _on != _Show.late) _Show.late: 'Nobody is late',
-                if (soon == 0 && _on != _Show.soon) _Show.soon: 'Nothing is due soon',
-              },
-              on: _on,
-              onPick: (v) => setState(() => (_on = v, _shown = WhoOwesPage.step)),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            ),
-        ],
-      ),
       foot: may
-          ? TkButtonRow([
-              TkSmallButton(
-                label: 'Remind all',
-                semantics: 'Remind all who owe you',
-                onPressed: _busy || all.isEmpty ? null : () => unawaited(remindAllDebtors(context, widget.auth, all.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
-              ),
-              TkSmallButton(label: 'Record payment', primary: true, onPressed: () => unawaited(openSomeonePaid(context, widget.auth))),
-            ])
+          ? TkWordsFoot(
+              label: 'Remind all',
+              semantics: 'Remind all who owe you',
+              onTap: _busy || all.isEmpty ? null : () => unawaited(remindAllDebtors(context, _page.auth, all.length, busy: (b) => mounted ? setState(() => _busy = b) : null)),
+              cta: TkCta(label: 'Record payment', waits: false, onTap: () => unawaited(openSomeonePaid(context, _page.auth))),
+            )
           : null,
       children: [
+        if (all.isNotEmpty)
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tkOnLine(TkSearchBox(controller: _search, hint: 'Search a name or number', margin: EdgeInsets.zero)),
+              const SizedBox(height: 8),
+              TkWide(
+                child: TkChips<_Show>(
+                  label: 'Show',
+                  chips: [
+                    (_Show.all, 'All ${all.length}'),
+                    (_Show.late, 'Late $late'),
+                    (_Show.soon, 'Due soon $soon'),
+                    (_Show.big, 'Biggest first'),
+                  ],
+                  off: {
+                    if (late == 0 && _on != _Show.late) _Show.late: 'Nobody is late',
+                    if (soon == 0 && _on != _Show.soon) _Show.soon: 'Nothing is due soon',
+                  },
+                  on: _on,
+                  onPick: (v) => setState(() => (_on = v, _shown = WhoOwesPage.step)),
+                ),
+              ),
+            ],
+          ),
         if (_error case final e?)
-          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.redInk), title: 'Who owes you did not load', sub: e, color: look.red)
+          TkCallout(leading: TkIcon('b-alert', size: 22, color: look.redInk), title: 'Your debtors did not load', sub: e, color: look.red)
         else if (l == null)
-          const TkLoading(rows: 6, label: 'Loading who owes you…')
+          const TkSkeleton(rows: 6, label: 'Loading your debtors…')
         else if (all.isEmpty)
           const TkSection(
             children: [TkListRow(title: 'Nobody owes you anything now', icon: 'b-check-ring', chevron: false)],
@@ -1095,22 +1102,27 @@ class _WhoOwesPageState extends State<WhoOwesPage> {
               ),
             ],
           )
-        else ...[
-          TkSection(
-            children: [for (final d in drawn) debtorRow(context, d, amount: true, now: now, onTap: () => unawaited(openCustomerOwing(context, widget.auth, d, inChat: false)))],
-          ),
-          if (found.length > drawn.length)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Center(
-                child: TkSmallButton(
-                  label: 'Show more',
-                  semantics: 'Show more who owe you, ${found.length - drawn.length} more',
-                  onPressed: () => setState(() => _shown += WhoOwesPage.step),
-                ),
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSection(
+                children: [for (final d in drawn) debtorRow(context, d, amount: true, now: now, onTap: () => unawaited(openCustomerOwing(context, _page.auth, d, inChat: false)))],
               ),
-            ),
-        ],
+              if (found.length > drawn.length)
+                Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: Center(
+                    child: TkInWords(
+                      label: 'Show more',
+                      size: 16,
+                      semantics: 'Show more who owe you, ${found.length - drawn.length} more',
+                      onTap: () => setState(() => _shown += WhoOwesPage.step),
+                    ),
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }
@@ -1124,7 +1136,8 @@ Future<void> mergeTwo(BuildContext context, Auth auth, Debtor a, Debtor b) async
     context,
     title: 'Keep which name?',
     note: 'The other’s debts, payments and credit move to the one you keep. You can undo it.',
-    choices: [(a.customerId, a.name, owesLine(a, DateTime.now())), (b.customerId, b.name, owesLine(b, DateTime.now()))],
+    choices: [(a.customerId, a.name, owesLine(a, owingNow())), (b.customerId, b.name, owesLine(b, owingNow()))],
+    open: true,
   );
   if (keep == null || !context.mounted) return;
   final into = keep == a.customerId ? a : b;
@@ -1158,13 +1171,8 @@ Future<void> mergeTwo(BuildContext context, Auth auth, Debtor a, Debtor b) async
 // --- A customer's sheet (drawing 6) ---
 
 /// [inChat]: opened from the chat's card, so a payment recorded is kept
-/// there as a card; from the Who owes you page, not.
-Future<void> openCustomerOwing(BuildContext context, Auth auth, Debtor d, {bool inChat = true}) => showTkSheet<void>(
-  context,
-  (_) => TkAppLook(
-    child: CustomerOwingSheet(auth: auth, debtor: d, inChat: inChat),
-  ),
-);
+/// there as a card; from the Debtors page, not.
+Future<void> openCustomerOwing(BuildContext context, Auth auth, Debtor d, {bool inChat = true}) => showTkOpenSheet<void>(context, (_) => CustomerOwingSheet(auth: auth, debtor: d, inChat: inChat));
 
 /// One customer: what they owe, each debt, Record payment, Send a
 /// reminder, Merge with another customer (the owner).
@@ -1204,7 +1212,7 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
 
   Future<void> _remind() async {
     final d = widget.debtor;
-    final sure = await askSure(context, title: 'Send ${d.name} a reminder?', body: 'They get what they owe, ${naira(d.owedKobo)}, and a way to pay.', ok: 'Send');
+    final sure = await askSure(context, title: 'Send ${d.name} a reminder?', body: 'They get what they owe and a way to pay.', ok: 'Send reminder', face: d.name, sum: ('They owe', naira(d.owedKobo)));
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {
@@ -1240,8 +1248,9 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
     final v = await pickOneOf(
       context,
       title: 'Merge ${d.name} with',
-      choices: [for (final x in others) (x.customerId, x.name, owesLine(x, DateTime.now()))],
+      choices: [for (final x in others) (x.customerId, x.name, owesLine(x, owingNow()))],
       searchHint: others.length > 8 ? 'Search customers' : null,
+      open: true,
     );
     final other = others.where((x) => x.customerId == v).firstOrNull;
     if (other == null || !mounted) return;
@@ -1255,37 +1264,58 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
     final t = TkTheme.tokens(context);
     final look = TkLook.of(context);
     final d = widget.debtor;
-    final now = DateTime.now();
+    final now = owingNow();
     final debts = _debts;
     final contact = d.phone ?? d.email ?? '';
     final owner = (widget.auth.me?.roles as List?)?.contains('owner') ?? false;
+    final late = lateWords(d, now);
+    final quiet = tkText(size: 15, lineHeight: 1.4, color: t.muted);
+    final may = widget.auth.can('invoice.manage');
     return TkSheet(
       title: d.name,
+      head: false,
+      fit: true,
       body: ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 18 + MediaQuery.paddingOf(context).bottom),
         children: [
-          Row(
+          Stack(
             children: [
-              TkFace(initialsOf(d.name), size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(d.owedKobo > 0 ? 'Owes ${naira(d.owedKobo)}' : 'Owes nothing', style: tkText(size: 18, weight: 700, lineHeight: 1.3, color: t.text)),
-                    Text(
-                      [debtsWords(d.open), if (lateWords(d, now).isNotEmpty) lateWords(d, now), if (contact.isNotEmpty) contact, if (d.creditKobo > 0) '${naira(d.creditKobo)} credit'].join(' · '),
-                      style: tkText(size: 13.5, lineHeight: 1.35, color: owesColor(context, d)),
-                    ),
-                  ],
-                ),
+              Center(
+                child: Padding(padding: const EdgeInsets.only(top: 10), child: ExcludeSemantics(child: TkFace(tkInitials(d.name), size: 64, name: d.name))),
               ),
+              Positioned(top: 0, right: 0, child: TkHeadButton(icon: 'b-x', label: 'Close', onTap: () => Navigator.of(context).pop())),
             ],
           ),
-          if (debts != null && debts.parts.isNotEmpty)
+          const SizedBox(height: 14),
+          tkOnLine(Semantics(header: true, child: Text(d.name, textAlign: TextAlign.center, style: tkOpenType(d.name, size: 22, lineHeight: 1.2, color: t.text)))),
+          const SizedBox(height: 14),
+          MergeSemantics(
+            child: tkOnLine(
+              Column(
+                children: [
+                  Text(d.owedKobo > 0 ? 'Owes' : 'Owes nothing', style: quiet),
+                  if (d.owedKobo > 0) FittedBox(fit: BoxFit.scaleDown, child: Text(naira(d.owedKobo), maxLines: 1, style: tkOpenFigure(size: 40, color: t.text))),
+                  const SizedBox(height: 6),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        if (late.isNotEmpty) TextSpan(text: late, style: tkStandOut(owesColor(context, d))),
+                        TextSpan(text: [if (late.isNotEmpty) '', debtsWords(d.open), if (contact.isNotEmpty) contact, if (d.creditKobo > 0) '${naira(d.creditKobo)} credit'].join(' · ')),
+                      ],
+                    ),
+                    textAlign: TextAlign.center,
+                    style: quiet,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (debts != null && debts.parts.isNotEmpty) ...[
+            const SizedBox(height: 10),
             TkSection(
               title: 'What they owe',
+              inset: 56,
               children: [
                 for (final x in debts.parts)
                   TkListRow(
@@ -1293,28 +1323,36 @@ class _CustomerOwingSheetState extends State<CustomerOwingSheet> {
                     subLines: 2,
                     title: x.description.isEmpty ? x.number : x.description,
                     titleLines: 2,
-                    sub: [x.number, if (x.dueOn != null) 'due ${dueDay(x.dueOn!, now)}', if (x.daysLate > 0) x.daysLate == 1 ? '1 day late' : '${x.daysLate} days late'].join(' · '),
-                    subColor: x.daysLate > 0 ? look.redInk : t.muted,
+                    sub: [x.number, if (partLine(x, now).isNotEmpty) partLine(x, now)].join(' · '),
+                    subColor: _partLate(x) ? look.redInk : null,
                     amountKobo: x.dueKobo,
                     chevron: false,
                   ),
               ],
             ),
-          const SizedBox(height: 16),
-          if (widget.auth.can('invoice.manage')) ...[
-            TkCta(
-              label: 'Record payment',
-              waits: false,
-              onTap: () {
-                Navigator.of(context).pop();
-                unawaited(openSomeonePaid(context, widget.auth, who: d, inChat: widget.inChat));
-              },
-            ),
-            const SizedBox(height: 10),
-            TkSmallButton(label: _busy ? 'Sending…' : 'Send a reminder', onPressed: _busy || d.owedKobo <= 0 ? null : () => unawaited(_remind())),
-            if (owner) ...[const SizedBox(height: 10), TkSmallButton(label: 'Merge with another customer', onPressed: () => unawaited(_merge()))],
           ],
-          const SizedBox(height: 8),
+          if (may) ...[
+            const SizedBox(height: 20),
+            tkOnLine(
+              TkCta(
+                label: 'Record payment',
+                waits: false,
+                onTap: () {
+                  Navigator.of(context).pop();
+                  unawaited(openSomeonePaid(context, widget.auth, who: d, inChat: widget.inChat));
+                },
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceEvenly,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 18,
+              children: [
+                TkInWords(label: _busy ? 'Sending…' : 'Send a reminder', size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: _busy || d.owedKobo <= 0 ? null : () => unawaited(_remind())),
+                if (owner) TkInWords(label: 'Merge with another customer', size: 15, room: const EdgeInsets.symmetric(vertical: 14), onTap: () => unawaited(_merge())),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -1334,6 +1372,7 @@ class DebtPaidData {
     required this.parts,
     required this.owedKobo,
     required this.creditKobo,
+    this.undone = false,
   });
   final String entryId;
   final String customerId;
@@ -1343,6 +1382,9 @@ class DebtPaidData {
   final List<({String invoiceId, String number, int amountKobo, bool paid})> parts;
   final int owedKobo;
   final int creditKobo;
+
+  /// Taken back since, as the chat was read.
+  final bool undone;
 
   static DebtPaidData? parse(String text) {
     try {
@@ -1360,6 +1402,7 @@ class DebtPaidData {
         ],
         owedKobo: (j['owed_kobo'] as num?)?.toInt() ?? 0,
         creditKobo: (j['credit_kobo'] as num?)?.toInt() ?? 0,
+        undone: j['undone'] == true,
       );
     } on Object {
       return null;
@@ -1379,20 +1422,33 @@ class DebtPaidChatCard extends StatefulWidget {
   State<DebtPaidChatCard> createState() => _DebtPaidChatCardState();
 }
 
+/// Payments undone from a card here: one drawn again before the chat is
+/// read again still says so.
+final _undoneHere = <String>{};
+
 class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
   bool _busy = false;
-  bool _undone = false;
+
+  /// Undone in front of the person: its stamp comes down.
+  bool _fresh = false;
+  bool get _undone => widget.card.undone || _undoneHere.contains(widget.card.entryId);
 
   Future<void> _undo() async {
     final c = widget.card;
-    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again.', ok: 'Undo', danger: true);
+    final sure = await askSure(context, title: 'Undo this payment?', body: '${c.name} will owe what it paid again.', ok: 'Undo payment', danger: true, face: c.name, icon: 'undo', sum: ('Payment', naira(c.amountKobo)), cancel: 'Keep it');
     if (!sure || !mounted) return;
     setState(() => _busy = true);
     try {
-      await widget.auth.api.undoDebtPayment(entry: c.entryId);
+      try {
+        await widget.auth.api.undoDebtPayment(entry: c.entryId);
+      } on ApiError catch (e) {
+        // Undone already, here or on another phone: so it is.
+        if (e.status != 409 || !e.message.contains('undone already')) rethrow;
+      }
+      _undoneHere.add(c.entryId);
       owingChanged.value++;
       if (!mounted) return;
-      setState(() => _undone = true);
+      setState(() => _fresh = true);
       showTkToast(context, 'Payment undone');
     } on Object catch (e) {
       if (mounted) showTkToast(context, errorWords(e), error: true);
@@ -1421,40 +1477,43 @@ class _DebtPaidChatCardState extends State<DebtPaidChatCard> {
 
   @override
   Widget build(BuildContext context) {
-    final t = TkTheme.tokens(context);
-    final look = TkLook.of(context);
     final c = widget.card;
     final how = c.how == 'transfer' ? 'Transfer' : 'Cash';
     final may = widget.auth.can('invoice.manage');
-    return _cardShell(
-      context,
-      label: 'Payment recorded: ${naira(c.amountKobo)} from ${c.name}',
-      children: [
-        Text(_undone ? 'Payment undone' : 'Payment recorded', style: tkText(size: 13, weight: 500, color: _undone ? look.redInk : t.muted)),
-        const SizedBox(height: 2),
-        Text(naira(c.amountKobo), style: tkFigure(context).copyWith(decoration: _undone ? TextDecoration.lineThrough : null)),
-        const SizedBox(height: 2),
-        Text('From ${c.name} · $how', style: tkText(size: 13.5, lineHeight: 1.35, color: t.muted)),
-        const SizedBox(height: 4),
-        for (final p in c.parts) TkListRow(icon: p.paid ? 'b-check-ring' : 'b-receipt', title: p.number, sub: p.paid ? 'Paid' : 'Part paid', subColor: p.paid ? look.accent : t.muted, amountKobo: p.amountKobo, chevron: false),
-        if (c.creditKobo > 0) TkListRow(icon: 'b-wallet', subLines: 2, title: 'Kept as credit', sub: 'Taken off ${c.name}’s next invoice', amountKobo: c.creditKobo, chevron: false),
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(
-            _undone ? '${c.name} owes what it paid again.' : (c.owedKobo > 0 ? '${c.name} still owes ${naira(c.owedKobo)}.' : '${c.name} owes nothing now.'),
-            style: tkText(size: 14, lineHeight: 1.35, color: t.muted),
+    return TkSlipFrame(
+      label: 'Payment ${_undone ? 'undone' : 'recorded'}: ${naira(c.amountKobo)} from ${c.name}',
+      child: TkSlipGrow(
+        child: TkSlip(
+          torn: true,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TkSlipHead(
+                label: _undone ? 'Payment undone' : 'Payment recorded',
+                figure: naira(c.amountKobo),
+                struck: _undone,
+                line: 'From ${c.name} · $how',
+                end: TkStamp(_undone ? 'Undone' : 'Paid', key: ValueKey(_undone), tone: _undone ? TkStampTone.bad : TkStampTone.good, lands: _fresh),
+              ),
+              const TkSlipRule(),
+              for (final p in c.parts) TkSlipLine(p.number, naira(p.amountKobo), count: p.paid ? 'Paid' : 'Part paid'),
+              if (c.creditKobo > 0) ...[
+                TkSlipLine('Kept as credit', naira(c.creditKobo)),
+                TkSlipSmall('Taken off ${c.name}’s next invoice'),
+              ],
+              const TkSlipRule(),
+              TkSlipSmall(_undone ? '${c.name} owes what it paid again.' : (c.owedKobo > 0 ? '${c.name} still owes ${naira(c.owedKobo)}.' : '${c.name} owes nothing now.')),
+              if (may && !_undone)
+                TkSlipAnswers([
+                  slipAnswer('Undo', _busy ? null : () => unawaited(_undo()), quiet: true),
+                  slipAnswer('Receipt', c.parts.isEmpty ? null : () => unawaited(_receipt()), said: 'See the receipt'),
+                ], named: 'Payment recorded')
+              else
+                const SizedBox(height: 6),
+            ],
           ),
         ),
-        if (may && !_undone)
-          _buttons([
-            TapArea(
-              child: AlertPill(label: 'Undo', named: 'Payment recorded', kind: 'soft', height: 44, onTap: _busy ? null : () => unawaited(_undo())),
-            ),
-            TapArea(
-              child: AlertPill(label: 'Receipt', said: 'See the receipt', named: 'Payment recorded', height: 44, onTap: c.parts.isEmpty ? null : () => unawaited(_receipt())),
-            ),
-          ]),
-      ],
+      ),
     );
   }
 }

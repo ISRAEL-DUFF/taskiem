@@ -119,6 +119,12 @@ type Line struct {
 	// the catalogue): its name, price and how many, with no item. It is
 	// never added to the business's products.
 	Own bool `json:"own,omitempty"`
+	// Picks are the choices staff picked of an item that has some (a
+	// dish's size, extras), by group then by number; Options are them as
+	// the order keeps them. PriceKobo is one with them; none picked is as
+	// the shop takes it (each group of one its first).
+	Picks   [][]int                 `json:"picks,omitempty"`
+	Options []storefront.LineOption `json:"options,omitempty"`
 }
 
 // Question kinds.
@@ -549,11 +555,30 @@ func fitsChoices(v map[string]string, said []SaidChoice) bool {
 
 // put makes a line of an item: its name, its price, what is left.
 func put(l Line, it storefront.Item) Line {
+	if l.ItemID != it.ID {
+		// Another item: the picks were the other's.
+		l.Picks = nil
+	}
 	l.ItemID, l.Name, l.Ask = it.ID, it.Name, nil
 	l.NoPrice = it.PriceKobo == nil
 	l.PriceKobo = 0
 	if it.PriceKobo != nil {
 		l.PriceKobo = *it.PriceKobo
+	}
+	// Its choices, priced in; picks it no longer has are its first again.
+	l.Options = nil
+	if len(it.Options) > 0 {
+		opts, add, ok := it.ChooseAll(l.Picks)
+		if !ok {
+			l.Picks = nil
+			opts, add, _ = it.ChooseAll(nil)
+		}
+		l.Options = opts
+		if !l.NoPrice {
+			l.PriceKobo += add
+		}
+	} else {
+		l.Picks = nil
 	}
 	l.Left = it.Stock
 	l.Out = !it.Available || it.Stock != nil && (*it.Stock <= 0 || l.Quantity > *it.Stock)
@@ -748,6 +773,28 @@ func Choose(d *Draft, line int, itemID string, items []storefront.Item) bool {
 		return true
 	}
 	return false
+}
+
+// Pick sets a line's choices (staff's): picks the line's item has, priced
+// in. It reports false for a line that is no item, or picks it has not.
+func Pick(d *Draft, line int, picks [][]int, items []storefront.Item) bool {
+	if line < 0 || line >= len(d.Lines) || d.Lines[line].ItemID == "" {
+		return false
+	}
+	l := d.Lines[line]
+	it := itemOf(items, l.ItemID, l.Name, l.PriceKobo)
+	if len(it.Options) == 0 {
+		return len(picks) == 0
+	}
+	if _, _, ok := it.ChooseAll(picks); !ok {
+		return false
+	}
+	ask := l.Ask
+	l.Picks = picks
+	l = put(l, it)
+	l.Ask = ask
+	d.Lines[line] = l
+	return true
 }
 
 // itemOf is the item a line names, as the catalogue has it now (or as the

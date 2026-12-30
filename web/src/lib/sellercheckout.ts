@@ -1,4 +1,5 @@
 import { hoursLine } from "./discover";
+import type { PayLater } from "./orderpay";
 import { formatPrice } from "./storefront";
 
 // How a business has an order from a linked supplier (docs/spec/
@@ -32,6 +33,8 @@ export interface SellerCheckout {
   pickup_places: SellerPickupPlace[];
   /** Where the business's orders are delivered ("" when none is saved). */
   deliver_to: { address: string; phone: string };
+  /** How the order can be paid (absent on an older server: later only). */
+  pay?: { now: boolean; later?: PayLater };
 }
 
 export type Way = "pickup" | "delivery";
@@ -93,7 +96,7 @@ export function checkoutMissing(c: SellerCheckout | null | undefined, ch: Checko
   if (!ch.way) return "Choose pickup or delivery.";
   const places = c.pickup_places ?? [];
   if (ch.way === "pickup") {
-    if (places.length > 0 && !places.some((p) => p.id === ch.placeId)) return "Choose where you pick it up.";
+    if (places.length > 1 && !places.some((p) => p.id === ch.placeId)) return "Choose where you pick it up.";
     return "";
   }
   if (ch.typing && ch.address.trim() === "") return "Add your delivery address.";

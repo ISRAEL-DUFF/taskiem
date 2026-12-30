@@ -28,9 +28,9 @@ Map<String, dynamic> _a(String id, String title, String line, {String opens = 's
 final _catalogue = {
   'topics': [
     {
-      'id': 'owe', 'name': 'Who owes you', 'icon': 'customers', 'color': 'red',
+      'id': 'owe', 'name': 'Debtors', 'icon': 'customers', 'color': 'red',
       'actions': [
-        _a('owe.list', 'Who owes you', 'Everyone, biggest first'),
+        _a('owe.list', 'Debtors', 'Everyone, biggest first'),
         _a('owe.add', 'Someone owes you', 'Write it in the book', opens: 'questions', fields: [
           {'key': 'who', 'label': 'Who owes you?', 'kind': 'text'},
           {'key': 'amount', 'label': 'How much?', 'kind': 'money'},
@@ -52,7 +52,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 600));
   }
 
-  testWidgets('the grid panel\'s menu: a row done through the Taskiem chat, its answer in a sheet, a note left here', (t) async {
+  testWidgets('the tray\'s topics: a row done through the Taskiem chat, its answer in a sheet, a note left here', (t) async {
     t.view.physicalSize = const Size(390, 844);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
@@ -70,10 +70,10 @@ void main() {
           return http.Response.bytes(
             utf8.encode(jsonEncode({
               'messages': [
-                {'id': 'h1', 'channel': 'web', 'inbound': true, 'kind': 'text', 'text': 'Who owes you', 'created_at': '2026-11-11T12:40:00Z'},
+                {'id': 'h1', 'channel': 'web', 'inbound': true, 'kind': 'text', 'text': 'Debtors', 'created_at': '2026-11-11T12:40:00Z'},
                 {'id': 'h2', 'channel': 'web', 'inbound': false, 'kind': 'text', 'text': words, 'created_at': '2026-11-11T12:40:00Z'},
               ],
-              'note': {'id': 'note-1', 'link': _bayo, 'mine': true, 'kind': 'taskiem', 'asked': 'Who owes you', 'body': words, 'created_at': '2026-11-11T12:40:00Z'},
+              'note': {'id': 'note-1', 'link': _bayo, 'mine': true, 'kind': 'taskiem', 'asked': 'Debtors', 'body': words, 'created_at': '2026-11-11T12:40:00Z'},
             })),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
@@ -88,20 +88,19 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: ConversationScreen(data: ConversationData(chats, conv, follow: false), onOpenLink: opened.add)));
     await settle(t);
 
-    // The grid: Tools first; the other view, the topics.
+    // The tray: Buying or Selling first; the last tab, the topics.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('What would you like to do?'), findsOneWidget);
-    await t.tap(find.text('What would you like to do?'));
+    await t.tap(find.bySemanticsLabel('Ask Taskiem').last);
     await settle(t);
-    expect(find.text('Who owes you'), findsWidgets);
-    expect(find.bySemanticsLabel('Close this menu'), findsNothing, reason: 'the panel closes it, not a ✕');
+    expect(find.text('Debtors'), findsWidgets);
+    expect(find.bySemanticsLabel('Close this menu'), findsNothing, reason: 'the tray closes it, not a ✕');
     await looks(t, 'tools-panel-menu');
 
     // A topic, a row: done with the conversation, the answer in a sheet.
-    await t.tap(find.text('Who owes you').first);
+    await t.tap(find.text('Debtors').first);
     await settle(t);
-    await t.tap(find.bySemanticsLabel(RegExp(r'^Who owes you\. Everyone')));
+    await t.tap(find.bySemanticsLabel(RegExp(r'^Debtors\. Everyone')));
     await settle(t);
     expect(ran.single.$1, 'owe.list');
     expect(ran.single.$2, {'link': _bayo});
@@ -110,7 +109,7 @@ void main() {
     await looks(t, 'tools-panel-answer');
     // The note is there already, behind the sheet.
     expect(find.byKey(const ValueKey('taskiem-note'), skipOffstage: false), findsOneWidget);
-    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Taskiem chat')));
+    await t.tap(find.descendant(of: find.byType(TkSheet), matching: find.text('Open your Taskiem chat')));
     await settle(t);
     expect(opened, ['taskiem']);
     // The note, here, only ours.
@@ -119,8 +118,8 @@ void main() {
     // A row that takes values: its form first, then done with them.
     await t.tap(find.bySemanticsLabel('Open tools'));
     await settle(t);
-    expect(find.text('Stock'), findsWidgets, reason: 'opened again on the view used last');
-    await t.tap(find.text('Who owes you').first);
+    expect(find.text('Stock'), findsWidgets, reason: 'opened again on the tab used last');
+    await t.tap(find.text('Debtors').first);
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp(r'^Someone owes you\. ')));
     await settle(t);
@@ -138,6 +137,6 @@ void main() {
     await t.enterText(find.byType(EditableText).first, '/');
     await settle(t);
     expect(find.text('What would you like to do?'), findsNothing);
-    expect(find.text('Who owes you'), findsNothing);
+    expect(find.text('Debtors'), findsNothing);
   });
 }

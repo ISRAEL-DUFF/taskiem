@@ -206,6 +206,18 @@ void main() {
       'Chidi 0123456789\nBayo 45k\nThank you',
     );
     expect(photoLinesText(const []), '');
+    // Handwriting that climbs across the page: still one row, in order,
+    // and the line under it its own.
+    expect(
+      photoLinesText([
+        (box: const Rect.fromLTWH(10, 100, 80, 30), text: '1 3 5'),
+        (box: const Rect.fromLTWH(100, 88, 80, 30), text: '8 7 6'),
+        (box: const Rect.fromLTWH(190, 76, 80, 30), text: '2 9'),
+        (box: const Rect.fromLTWH(280, 64, 80, 30), text: '04'),
+        (box: const Rect.fromLTWH(10, 150, 200, 30), text: 'GT Bank'),
+      ]),
+      '1 3 5 8 7 6 2 9 04\nGT Bank',
+    );
   });
 
   testWidgets('the Pay sheet from a photo: read on the phone, only the words sent with from photo, filled in as from a message', (t) async {
@@ -231,7 +243,6 @@ void main() {
     await settle(t);
     // A grey camera in the head; that the photo stays on the phone is
     // said on the sheet it opens.
-    expect(find.text('Read on this phone, not sent.'), findsNothing);
     expect(find.text('From a photo'), findsNothing);
     await snap(t, 'photo-pay-sheet');
     // Nothing asked of the phone until it is tapped.
@@ -239,7 +250,7 @@ void main() {
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
     expect(find.text('Take a photo'), findsOneWidget);
-    expect(find.text('Read on this phone. The photo is not sent.'), findsOneWidget);
+    expect(find.text(photoReadNote), findsOneWidget);
     await snap(t, 'photo-pick');
     await t.tap(find.text('Choose from your photos'));
     await settle(t);
@@ -250,7 +261,7 @@ void main() {
     // the photo's name in amber against the bank's.
     final boxes = find.descendant(of: find.byType(PaySheet), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '0123456789');
-    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45000');
+    expect(t.widget<EditableText>(boxes.at(1)).controller.text, '45,000');
     expect(find.text('Guaranty Trust Bank'), findsOneWidget);
     expect(api.sent('POST', '/v1/payments/name-check').last, {'account_number': '0123456789', 'bank_codes': ['058']});
     expect(find.bySemanticsLabel('The bank says CHIDI OKEKE'), findsOneWidget);
@@ -302,6 +313,7 @@ void main() {
     expect(t.widget<EditableText>(boxes.at(0)).controller.text, '');
     // A photo with no words at all is not sent.
     reader.words = '  ';
+    await t.pump(const Duration(seconds: 8)); // the notice goes
     await settle(t);
     await t.tap(find.bySemanticsLabel(RegExp('^Fill from a photo')));
     await settle(t);
@@ -421,16 +433,17 @@ void main() {
     };
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: _Host((c) => openPayMany(c, api.auth()))));
     await settle(t);
-    expect(find.text('Read on this phone, not sent.'), findsOneWidget);
+    expect(find.text('Printed or handwritten'), findsOneWidget);
     await t.tap(find.bySemanticsLabel(RegExp('^Add people from a photo of a list')));
     await settle(t);
     await t.tap(find.text('Take a photo'));
     await settle(t);
     expect(picked, [ImageSource.camera]);
     expect(api.sent('POST', '/v1/payment-batches/read').single, {'text': 'Bayo 0123456789 45k\nNgozi 12k', 'from': 'photo'});
-    expect(find.text('@bayo'), findsOneWidget);
+    // One is added; the other stays in the paste step's box to fix.
+    expect(find.textContaining('1 added to the list'), findsOneWidget);
     expect(find.text('Line 2: Ngozi 12k'), findsOneWidget);
-    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byType(EditableText));
+    final box = find.descendant(of: find.byType(PayManySheet), matching: find.byWidgetPredicate((w) => w is EditableText && w.maxLines == null));
     expect(t.widget<EditableText>(box.first).controller.text, 'Ngozi 12k');
     await snap(t, 'photo-pay-many');
     // Fixed and read again: still words from the photo.

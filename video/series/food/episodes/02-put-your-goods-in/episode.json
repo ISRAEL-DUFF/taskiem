@@ -1,0 +1,72 @@
+{
+  "number": 2,
+  "slug": "put-your-goods-in",
+  "title": "Put your goods in",
+  "headline": "Put your *goods* in",
+  "sub": "Photos, prices and sizes: a party pack in every size.",
+  "mood": "sparse",
+  "films": [
+    "food-put-goods-in"
+  ],
+  "recap": {
+    "en": "Ada's Kitchen is open on Taskiem. Time to put the menu in.",
+    "pcm": "Ada's Kitchen don open for Taskiem. Make we put the menu inside."
+  },
+  "bridge": {
+    "en": "It is lunchtime and the orders are coming in. How does Ada take them?",
+    "pcm": "Na lunchtime and orders dey come. How Ada go take dem?"
+  },
+  "next": {
+    "number": 3,
+    "title": "Take orders",
+    "headline": "Take *orders*"
+  },
+  "flow": [
+    {
+      "id": "E2-C1",
+      "who": "Ada Obi",
+      "purpose": "photographing the party pack",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Arranges a party pack of jollof rice and chicken on a steel counter and photographs it with her phone, then checks the picture and smiles",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "medium close-up, warm light"
+    },
+    {
+      "id": "E2-C2",
+      "who": "Tunde",
+      "purpose": "bridge: the first lunch order",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Looks at his phone at the counter as a message arrives, reads it and looks up at Ada with raised brows",
+      "setting": "Ada's Kitchen in Yaba: white tiles, steel counters, big steaming pots, a bright window onto a yellow-painted wall, a counter with a receipt printer",
+      "camera": "over-the-shoulder two-shot"
+    }
+  ],
+  "narration": {
+    "food-put-goods-in": {
+      "en": [
+        "Ada puts her party pack on the menu.",
+        "She opens Products, then taps Add product.",
+        "She takes a photo of the party pack.",
+        "She types the name, the category Party packs, and the price.",
+        "She taps Add product. It is in her products.",
+        "To sell it in sizes, she opens the party pack.",
+        "Under Size, she types 5 plates, 10 plates and 20 plates.",
+        "She fills every size with 10, then changes the 20 plates.",
+        "She taps Save changes. Three sizes are on sale."
+      ],
+      "pcm": [
+        "Ada put her party pack for the menu.",
+        "She open Products, then tap Add product.",
+        "She snap photo of the party pack.",
+        "She type the name, the category Party packs, and the price.",
+        "She tap Add product. E don enter her products.",
+        "To sell am for sizes, she open the party pack.",
+        "Under Size, she type 5 plates, 10 plates and 20 plates.",
+        "She fill every size with 10, then change the 20 plates.",
+        "She tap Save changes. Three sizes dey for sale."
+      ]
+    }
+  }
+}

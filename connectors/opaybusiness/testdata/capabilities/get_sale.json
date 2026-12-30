@@ -1,0 +1,45 @@
+{
+  "capability": "get_sale",
+  "credentials": {
+    "client_auth_key": "00000000000000000000000000000000",
+    "head_merchant_id": "256622040884147",
+    "merchant_private_key": "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAKlUOKtJhMJSQZIvhfaGwx/onid8BHcrOku2zMKzz4VJv1UTCD9BvtorlefRUJ52gIXD04ZzVSMdiP0njjszLRCTqcvyhjf1XZdxV1bWLDlJ07Cw1UCTHfI2EkwzWe3zxeoDkYl1YbRHQObUi+3vY+/bFlwAOJS/IxX4tcUw95i/AgMBAAECgYAFMngQzc9c1YB8t6exct5vTsj35kcOz01ZQJGVUkaGzUYpms1wf5iXgqn1tQd37aQxNtr5r/WHf+MR/hJP/9icsluvnggkd7T7M4NonrukKnUL8N1mhae+vlN/UKGXfFci5DWF+6hDtprdxhB9ajlR2MRok6RznN+8q0Y7L8P1JQJBAM/zqChGeWMBtAkmIPstgFNWJlmxRgAqUFhFEHlkjk/b5BFjy64ABqUGs6pADKm3PmpmjI6pY5UE0xpnKYrUkVsCQQDQdAbvof7cf8olG58Wlj+JVLNEtPOhfWm7aJwdnxIkgM56DF9i73i07PaocwR/jT+3CJmJ/cFx+vBVYREeMi9tAkEAxPAqhsoHV55bVHbJsVcsOsBR3YunkayBHrd5nJ2AsVy8J0Ptt0HLCSrJqCi0VV53O+kWoF0HNC+3hT/B9frOFQJAKYfETf/naATpwETliDl9BR5j7P9kPrte0mDAIcKseatT98r5QhvV364KYnsv3T3GAPBsrqpo3Q2Szl/dajezbQJANXiDgx+hhlXJEZ1C5ak4gdtfW55agvCo+xb6+RlTwSYsarOBF3pnGyRLEyha8/eogP5DNFEZaeW8ytMMTgup9A==",
+    "opay_public_key": "-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC6HlS9ZEzoMxoq0pNJ2UeCSR4n\nydVp0bPtIfgaqeZiHPPNaFiZMWkeIJ9TRaRGOpaLeL/gVS/bPFZ0WgHDA+MmbVsk\nbwrUcxaS89ZspMEk06s+Ljq3eKLw7GYqmBr1hBgeSxTQSLgQxaI2f4G9VPKLpY5Z\nboiMcY4zvBItWhpMvwIDAQAB\n-----END PUBLIC KEY-----\n"
+  },
+  "exchanges": [
+    {
+      "name": "the order",
+      "request": {
+        "method": "POST",
+        "path": "/openApi/order/queryDetail"
+      },
+      "response": {
+        "body": {
+          "code": "00000",
+          "data": "Jsr5CeAWHLNj8+Gt2Go/nzppvkGoR9dpWkGlJMjOC/2yHballg4M2BtsGE/ojUSzkIenHU5+/2YjhOJ7rmTn4RzuV4gaX5ngCTj+7klYQ8OXrQP5RNQ8OaV/NbyVkDW/r+78NSNLuCHwJF128vru4IH3x7QzeQ0Td7tlWvMDxvya5BfRtCoq7DcRJPNF9zjA4aCuJwp5jUsL0f0p+42kaYxxDqBi5yj0vvUNOdVy6cKca+SRDLGskxacBRmQwM/AFhfl7XEadVRr5zICfybOgCRcMnxIPsOOotap3mn8I4pmf18Ubhea7J4pln+09pfjKR/Lnm1N1URtKreUy9QqP451MYmZieK8IXMvsrrzTpt01u/jubaiaZhS0cRvvWogX7YMeMsqaltdEV6tSpfLeOjwJq45+kbGyYOmKibOS7H1xkvTM72KZZYvaeKvsjX0OrrPJmEG5Fjq8zj7jiFiCy2cn0iYNEeu0AvEqGbbXuVIwx3tWHHHH0IcgVcXw+NNR4/qW7YtioiGlWgbn1MGS9qeE1rA9xiLnVm3Yv32K+OLHy/ObF5UWnqa5hWH7LrlVXVTk1/aJXjbi+84omKDxeauAXJqjui3Iz85xfsXLViBK9IhxYELtQpNbTfSq+2JITHWvsSHA8eeWesry8wwH0wagN9yRtbhB57dQabBcZMwEqmKFI2CBMkAnLz2Ukoa7xMLq3eGnKVEMzENF/XWAV8/ouCrm30CHHdM2E2pzGIy2DPKo7YF7EyKtRfwOIPO62mSKr+wx6x1AGClN8mSSsVX6zupgKUO9AjeEl+6lvb5CsCdXcpRpwqMRjsT2yjOsElfPbuFifjHuXkI+A/C3l5jOxEEjfMALvjeeQaNApG9QZkluoHOGLk44gyVzYQPrY7p4R0OfSFZSQLkxxLxV72psqXKsBhGNzp66KADkH5nSTU1dA4WFEJBAR59/zytOFM/iqLr555kEn6OOFBCjTKAgtVkFqEEjUZ6nvWFl/oUZvHnt/9WuRssOsREf4x4",
+          "message": "SUCCESSFUL",
+          "sign": "M1YK69ghOgVtLVUOsEj5BopLHsTpsDhzU5ygtXELFZQk9S66VCn2B48VXbLeF2NkAAZEYmuZ4xNkdXSZbPH70MqzieJ49J5B4MnU7uiMQgnzT31TJ3zcNuApTW3ewKsgUFWhzZJ81W0H+KEFFJ/U75ay6ITYY7Gvz5avVd2gxlU=",
+          "timestamp": "1692860400000"
+        },
+        "status": 200
+      }
+    }
+  ],
+  "expect": {
+    "sale": {
+      "amount_kobo": 30000,
+      "fee_kobo": 150,
+      "method": "card",
+      "occurred_at": "2023-08-23T06:59:10Z",
+      "payer_name": "LUJUN SUN",
+      "reference": "2334345345345245",
+      "settled_kobo": 29850,
+      "status": "reversed",
+      "terminal": "POS-SN-001"
+    }
+  },
+  "input": {
+    "reference": "2334345345345245"
+  },
+  "name": "a sale asked about by its reference, taken back since; the throwaway keys are this file's own"
+}

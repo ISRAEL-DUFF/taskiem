@@ -357,6 +357,29 @@ func TestCashInWithAReason(t *testing.T) {
 		t.Errorf("pidgin: %q", r)
 	}
 	_ = w.say(t, on, "no")
+	w.say(t, on, "language english")
+
+	// With a terminal's sales in the log, "POS settlement" is a payout of
+	// them, not other income (docs/spec/reconciliation-plan.md, R0).
+	kobo, at := int64(6000000), time.Now()
+	log := &moneylog.Log{Pool: w.env.DB.App, PII: w.env.Vault}
+	if _, _, err := log.Record(context.Background(), tenantIDNamed(t, w.world, "Ada Foods"), moneylog.Entry{Direction: "in", Kind: "pos_sale", Status: "settled",
+		Channel: "moniepoint_pos/shop", Reference: "POS-1", AmountKobo: &kobo, OccurredAt: &at, Terminal: "P1", Source: "event"}); err != nil {
+		t.Fatal(err)
+	}
+	if r := w.say(t, on, "cash in 50k for POS settlement"); strings.Contains(r, "other income") || !strings.Contains(r, "payout") {
+		t.Errorf("with sales: %q", r)
+	}
+	if r := w.say(t, on, "yes"); !strings.Contains(r, "payout") {
+		t.Errorf("with sales, yes: %q", r)
+	}
+	var entry uuid.UUID
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT id FROM money_entries WHERE kind = 'cash' ORDER BY recorded_at DESC LIMIT 1`).Scan(&entry); err != nil {
+		t.Fatal(err)
+	}
+	if got := reasonsOf(t, w.world, entry); len(got) != 1 || got[0] != "settlement::POS settlement" {
+		t.Errorf("with sales: %v", got)
+	}
 }
 
 // The Taskiem chat in the app and on the web: a payment not matched

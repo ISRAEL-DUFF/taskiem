@@ -152,15 +152,24 @@ describe("the selection bar", () => {
       ["take", "Take 3"],
       ["ready", "Mark ready"],
     ]);
-    const ready = [row("A", { stage: "ready", fulfilment: "delivery" }), row("B", { stage: "ready", fulfilment: "pickup" })];
+    const ready = [row("A", { stage: "ready", fulfilment: "delivery", next: "on_the_way" }), row("B", { stage: "ready", fulfilment: "pickup", next: "done" })];
     expect(stageActions("ready", ready, TABS).map((a) => [a.label, a.references])).toEqual([
       ["On the way", ["A"]],
-      ["Delivered", ["A", "B"]],
+      ["Delivered", ["B"]],
     ]);
-    // No on the way at a business that does not use it, nor for pickups only.
-    expect(stageActions("ready", ready, TABS.filter((t) => t.stage !== "on_the_way")).map((a) => a.label)).toEqual(["Delivered"]);
+    // Straight from working, at a business without a Ready stage.
+    expect(stageActions("working", [row("C", { stage: "working", fulfilment: "delivery", next: "deliver_self", next_name: "I'll deliver it" })], TABS).map((a) => [a.label, a.kind])).toEqual([
+      ["Take 1", undefined],
+      ["I'll deliver 1", "primary"],
+    ]);
+    // One to take out: never Delivered before somebody has it.
+    expect(stageActions("ready", [row("C", { stage: "ready", fulfilment: "delivery", next: "deliver_self" })], TABS)).toEqual([
+      { action: "deliver_self", label: "I'll deliver 1", references: ["C"], kind: "primary" },
+    ]);
+    // A rider has it: nothing to press.
+    expect(stageActions("ready", [row("D", { stage: "ready", fulfilment: "delivery", rider: { name: "Musa Bello", status: "accepted" } })], TABS)).toEqual([]);
     expect(stageActions("ready", ready.slice(1), TABS).map((a) => a.label)).toEqual(["Delivered"]);
-    expect(stageActions("on_the_way", sel, TABS).map((a) => a.label)).toEqual(["Delivered"]);
+    expect(stageActions("on_the_way", sel.map((r) => ({ ...r, stage: "on_the_way" as const, next: "done" })), TABS).map((a) => a.label)).toEqual(["Delivered"]);
     expect(stageActions("done", sel, TABS)).toEqual([]);
   });
   it("R moves each to its own next stage", () => {
@@ -181,6 +190,8 @@ describe("rows", () => {
   it("tags who is on it, accepted by itself and a note", () => {
     expect(rowTags(row("A", { taken: { user_id: "u", name: "Tunde Bello", mine: false, since: "" } })).map((t) => t.label)).toEqual(["Tunde is on it"]);
     expect(rowTags(row("A", { taken: { user_id: "u", name: "Me", mine: true, since: "" }, note: true })).map((t) => t.label)).toEqual(["I'm on it", "Note"]);
+    expect(rowTags(row("A", { rider: { name: "Musa Bello", status: "offered" } })).map((t) => t.label)).toEqual(["Asked Musa"]);
+    expect(rowTags(row("A", { self: true })).map((t) => t.label)).toEqual(["You're delivering it"]);
     expect(rowTags(row("A", { accepted_by_itself: true })).map((t) => t.label)).toEqual(["Accepted by itself"]);
   });
   it("opens a customer's order by reference, a linked one by id", () => {

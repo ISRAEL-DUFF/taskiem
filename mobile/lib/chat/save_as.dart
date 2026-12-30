@@ -12,17 +12,17 @@ import 'package:flutter/widgets.dart';
 import '../api/api.g.dart';
 import '../app/auth.dart';
 import '../kit/modal.dart';
-import '../kit/sheet.dart';
+import '../kit/open_money.dart' show showTkOpenSheet;
 import 'attachments.dart' show PickedFile;
-import 'groups.dart' show pickOneOf;
 import 'menu.dart' show MenuItem;
 import 'my_chat.dart' show sayFailure;
 import 'pay_chip.dart' show collectFromChatPhoto, mayPayFromMessages, payFromChatPhoto;
 import 'pay_collect.dart' show MessageFrom;
-import 'photo_text.dart' show PhotoAI, noWordsInPhoto, readChatPhoto;
+import 'photo_text.dart' show PhotoAI, readChatPhoto;
 import 'saved_files.dart' show SavedFileSheet, uploadSavedFile;
 import 'saved_accounts.dart';
 import 'saved_kinds.dart' show SavedCustomSheet;
+import 'saved_one.dart' show pickSavedKind;
 import 'saved_picks.dart' show SavedPicks;
 import '../school/results_sheets.dart' show uploadChatSheet;
 import '../school/results_words.dart' show ResultsCan, isSheetName;
@@ -68,21 +68,17 @@ Future<void> saveNamed(BuildContext context, Auth auth, String name, {bool busin
     // Only the kinds Taskiem knows, then.
   }
   if (!context.mounted) return;
-  final kind = await pickOneOf(
-    context,
-    title: 'Save @$name',
-    choices: [for (final m in made) ('k:${m.id}', 'A ${m.name.toLowerCase()}', ''), for (final e in savedKinds.entries) (e.key, e.value.one, '')],
-  );
+  final kind = await pickSavedKind(context, made, name: name);
   if (kind == null || !context.mounted) return;
   if (kind.startsWith('k:')) {
     final m = made.firstWhere((m) => 'k:${m.id}' == kind);
-    final done = await showTkSheet<bool>(context, (_) => SavedCustomSheet(api: api, kind: m, startName: name));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedCustomSheet(api: api, kind: m, startName: name));
     if (done == true && context.mounted) _saved(context, 'Saved');
     return;
   }
   // A photo or document: its own sheet, with the name.
   if (kind == 'file') {
-    final done = await showTkSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: api.auth, startName: name));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: api.auth, startName: name));
     if (done == true && context.mounted) _saved(context, 'Saved');
     return;
   }
@@ -91,8 +87,8 @@ Future<void> saveNamed(BuildContext context, Auth auth, String name, {bool busin
 
 Future<void> _open(BuildContext context, SavedApi api, SavedCard start) async {
   final done = start.kind == 'bank_account'
-      ? (await showTkSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: start))) != null
-      : (await showTkSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: start.kind, start: start))) == true;
+      ? (await showTkOpenSheet<String>(context, (_) => SavedAccountSheet(api: api, checks: false, start: start))) != null
+      : (await showTkOpenSheet<bool>(context, (_) => SavedThingSheet(api: api, kind: start.kind, start: start))) == true;
   if (done && context.mounted) _saved(context, 'Saved');
 }
 
@@ -113,7 +109,7 @@ Future<void> saveFromChatFile(BuildContext context, Auth auth, String path, Stri
     final meta = await uploadSavedFile(auth, api.mine, PickedFile(bytes: Uint8List.fromList(bytes), name: name, type: type));
     _fileBusy = false;
     if (!context.mounted) return;
-    final done = await showTkSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: auth, start: meta));
+    final done = await showTkOpenSheet<bool>(context, (_) => SavedFileSheet(api: api, auth: auth, start: meta));
     if (done == true && context.mounted) _saved(context, 'Saved');
   } on Object catch (e) {
     if (context.mounted) showTkToast(context, sayFailure(e), error: true);
@@ -125,19 +121,13 @@ Future<void> saveFromChatFile(BuildContext context, Auth auth, String path, Stri
 /// Save the account on a photo in a chat (reading account details from
 /// photos, I1): the photo read on the phone, its words read by Taskiem
 /// (POST /v1/me/saved/read, `from: "photo"`), and Save as…'s sheet for an
-/// account opened with them. No account in it: said, or, where the
-/// business allows it, "Read it with AI" offered (I3), and its words read
-/// the same way.
+/// account opened with them. No account in it: read by Taskiem's AI (I3),
+/// and its words read the same way.
 Future<void> saveAccountFromChatPhoto(BuildContext context, Auth auth, String path, {bool business = false}) async {
   final photo = await readChatPhoto(context, auth, path);
   if (photo == null || !context.mounted) return;
   if (await _saveFromPhotoWords(context, auth, photo.words, business) || !context.mounted) return;
-  final words = await PhotoAI(auth).offer(
-    context,
-    photo,
-    title: photo.words.isEmpty ? 'This phone read no words in it' : 'This phone found no account number',
-    said: photo.words.isEmpty ? noWordsInPhoto : 'No account number in that photo.',
-  );
+  final words = await PhotoAI(auth).read(context, photo, said: photo.words.isEmpty ? photo.noWords : 'No account number in that photo.');
   if (words == null || !context.mounted) return;
   if (!await _saveFromPhotoWords(context, auth, words, business) && context.mounted) showTkToast(context, 'No account number in that photo.');
 }

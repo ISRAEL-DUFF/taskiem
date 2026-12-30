@@ -16,11 +16,18 @@ import 'config.dart';
 /// else of the server's opens in the phone's browser as before. You's
 /// (taskiem-for-everyone §7): the chats and one chat, Orders and one order,
 /// Discover and a business's profile; You's settings stay on the web.
-final _opens = RegExp(
-  r'^/(chat|approvals|invoices/[^/]+|trade-orders/[^/]+|storefront/orders/[^/]+|bills/[^/]+|purchases/[^/]+|payments|payments/[^/]+|payments/batches/[^/]+|payroll|payroll/staff|payroll/runs/[^/]+|payroll/(?:team|account-changes|settings|schedules|me|me/payslips/[^/]+)'
-  r'|you|you/chats|you/chats/[^/]+|you/orders|you/orders/[^/]+/[^/]+|you/discover|you/discover/[^/]+'
-  r'|you/people/[^/]+|you/people/requests/[^/]+|you/groups/[^/]+)/?$',
-);
+/// Android hands over only what its manifest names: a page added here, or
+/// one with its own reading in [appPageOf], is added there too
+/// (test/applinks_test.dart compares them).
+const appPageForms = [
+  'chat', 'approvals', 'invoices/[^/]+', 'trade-orders/[^/]+', 'storefront/orders/[^/]+', 'bills/[^/]+', 'purchases/[^/]+', //
+  'payments', 'payments/[^/]+', 'payments/batches/[^/]+',
+  'payroll', 'payroll/staff', 'payroll/runs/[^/]+', 'payroll/team', 'payroll/account-changes', 'payroll/settings', 'payroll/schedules', //
+  'payroll/me', 'payroll/me/payslips/[^/]+',
+  'you', 'you/chats', 'you/chats/[^/]+', 'you/orders', 'you/orders/[^/]+/[^/]+', 'you/discover', 'you/discover/[^/]+', //
+  'you/people/[^/]+', 'you/people/requests/[^/]+', 'you/groups/[^/]+',
+];
+final _opens = RegExp('^/(${appPageForms.join('|')})/?\$');
 
 /// The code of a group's link the app opens (`/g/{code}`), or null.
 String? groupLinkCodeOf(String page) => RegExp(r'^/g/([A-Za-z0-9]{4,40})$').firstMatch(page)?[1];

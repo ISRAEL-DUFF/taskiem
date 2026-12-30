@@ -400,7 +400,8 @@ func (s *Invoices) invoiceCustomers(ctx context.Context, tx pgx.Tx, tenant uuid.
 // owingOf is what each of the customers given owes, as on the list
 // (Debtors): those who owe nothing are not in the answer.
 func (s *Invoices) owingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, customerIDs []string) (map[string]Debtor, error) {
-	rows, err := tx.Query(ctx, `SELECT customer_id, sum(total_kobo - paid_kobo)::bigint, count(*)::int, COALESCE(to_char(min(due_on), 'YYYY-MM-DD'), '')
+	rows, err := tx.Query(ctx, `SELECT customer_id, sum(total_kobo - paid_kobo)::bigint, count(*)::int, COALESCE(to_char((array_agg(due_on ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'YYYY-MM-DD'), ''),
+		COALESCE(to_char((array_agg(due_time ORDER BY due_on NULLS LAST, due_time NULLS LAST))[1], 'HH24:MI'), '')
 		FROM customer_invoices WHERE tenant_id = $1 AND customer_id = ANY ($2) AND status IN `+openStatuses+`
 		GROUP BY customer_id HAVING sum(total_kobo - paid_kobo) > 0`, tenant, customerIDs)
 	if err != nil {
@@ -408,15 +409,15 @@ func (s *Invoices) owingOf(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, cus
 	}
 	got, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Debtor, error) {
 		var d Debtor
-		return d, r.Scan(&d.CustomerID, &d.OwedKobo, &d.Open, &d.OldestDue)
+		return d, r.Scan(&d.CustomerID, &d.OwedKobo, &d.Open, &d.OldestDue, &d.OldestTime)
 	})
 	if err != nil {
 		return nil, err
 	}
-	today := lagosToday(s.now())
+	now := s.now()
 	out := make(map[string]Debtor, len(got))
 	for _, d := range got {
-		d.DaysLate, d.DueSoon = lateness(today, d.OldestDue)
+		d.lateBy(now)
 		out[d.CustomerID] = d
 	}
 	return out, nil

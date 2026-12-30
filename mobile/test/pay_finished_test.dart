@@ -22,6 +22,7 @@ import 'package:taskiem/chat/pay_sheet.dart';
 import 'package:taskiem/kit/forms.dart' show TkSwitch, TkSwitchRow;
 import 'package:taskiem/kit/kit.dart' show TkField;
 import 'package:taskiem/kit/page.dart' show TkPageScreen;
+import 'package:taskiem/kit/open_money.dart' show showTkOpenSheet;
 import 'package:taskiem/kit/sheet.dart';
 import 'package:taskiem/main.dart';
 import 'package:taskiem/theme/theme.dart';
@@ -294,7 +295,7 @@ void main() {
     await t.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('a payment’s diary line: received by the bank, or failed with Try again', (t) async {
+  testWidgets('a payment’s diary line: received, or failed with Try again', (t) async {
     phone(t);
     final api = _Api();
     api.routes['GET /v1/payments/p5'] = (_) => {'payment': _typed('p5', status: 'paid')};
@@ -316,11 +317,11 @@ void main() {
       ),
     );
     await settle(t);
-    expect(find.textContaining('Received by the bank'), findsOneWidget);
+    expect(find.textContaining('Received'), findsOneWidget);
     expect(find.textContaining('Failed: refunded to your balance'), findsOneWidget);
     expect(find.text('Try again'), findsOneWidget);
-    expect(find.text('Came back'), findsOneWidget);
-    expect(find.textContaining('It did not reach your account'), findsOneWidget);
+    expect(find.textContaining('Came back', findRichText: true), findsWidgets);
+    expect(find.textContaining('did not reach your account', findRichText: true), findsOneWidget);
     await looks(t, 'pay-diary');
   });
 
@@ -342,13 +343,13 @@ void main() {
     await t.pumpWidget(
       TaskiemApp(
         mode: TkMode.light,
-        home: _Host((c) => showTkSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(b), follow: false))),
+        home: _Host((c) => showTkOpenSheet<PaymentBatch>(c, (_) => BatchSheet(auth: api.auth(), batch: PaymentBatch.fromJson(b), follow: false))),
       ),
     );
     await settle(t);
     expect(find.text('₦50'), findsOneWidget);
-    expect(find.text('Your balance is short'), findsOneWidget);
-    expect(find.text('₦25,000: ₦5,050 short for all 2 people. The first one fits: take some out, or add money first.'), findsOneWidget);
+    expect(find.text('Your balance is short by ₦5,050'), findsOneWidget);
+    expect(find.text('Not enough for all 2 people. The first one fits: take some out, or add money first.'), findsOneWidget);
     await looks(t, 'pay-batch-short');
   });
 
@@ -375,7 +376,7 @@ void main() {
     await settle(t);
     expect(find.text('Pay back TK-ABC123'), findsWidgets);
     // What is owed, exactly: its kobo kept.
-    expect(find.text('5000.50'), findsOneWidget);
+    expect(find.text('5,000.50'), findsOneWidget);
     expect(find.text('Their account number'), findsOneWidget);
     await t.tap(find.text('Continue'));
     await settle(t);

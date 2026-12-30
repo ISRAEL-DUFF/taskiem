@@ -501,6 +501,7 @@ type CreditDraft struct {
 	Description string
 	Lines       []Line
 	DueOn       string
+	DueTime     string // with DueOn; "" for the end of the day
 }
 
 // RecordCredit records a notebook debt for a customer of the book: an
@@ -523,7 +524,7 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 		return Invoice{}, invalid("a notebook debt is a customer of the book's")
 	}
 	cust := Customer{Name: c.Name, Phone: c.Phone, Email: c.Email, Key: c.lineKey()}
-	lines, total, err := check(Draft{Customer: cust, Lines: d.Lines, AmountKobo: d.AmountKobo, Description: d.Description, DueOn: d.DueOn})
+	lines, total, err := check(Draft{Customer: cust, Lines: d.Lines, AmountKobo: d.AmountKobo, Description: d.Description, DueOn: d.DueOn, DueTime: d.DueTime})
 	if err != nil {
 		return Invoice{}, err
 	}
@@ -531,9 +532,9 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	if err != nil {
 		return Invoice{}, err
 	}
-	due := d.DueOn
+	due, at := d.DueOn, d.DueTime
 	if due == "" {
-		due = CreditDue(st, s.now())
+		due, at = CreditDue(st, s.now())
 	}
 	number, nst, err := nextNumber(ctx, tx, tenant)
 	if err != nil {
@@ -552,12 +553,12 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	}
 	id := uuid.New()
 	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoices (id, tenant_id, number, customer, subject_id, lines, total_kobo, due_on,
-		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, kind, recorded_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, true, $11, $12, $13, 'credit', now())`,
-		id, tenant, number, custRaw, subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(ckey)); err != nil {
+		connection, fee_paid_by, allow_part_payments, created_by, created_key, customer_key, kind, recorded_at, due_time)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, true, $11, $12, $13, 'credit', now(), $14::time)`,
+		id, tenant, number, custRaw, subject, linesRaw, total, nullable(due), nst.Connection, nst.FeePaidBy, by, nullable(key), nullable(ckey), nullable(at)); err != nil {
 		return Invoice{}, err
 	}
-	if err := audit(ctx, tx, tenant, by, "invoice.recorded", number, map[string]any{"total_kobo": total, "due_on": due}); err != nil {
+	if err := audit(ctx, tx, tenant, by, "invoice.recorded", number, map[string]any{"total_kobo": total, "due_on": due, "due_time": at}); err != nil {
 		return Invoice{}, err
 	}
 	x, err := s.Get(ctx, tx, tenant, id.String())
@@ -572,34 +573,41 @@ func (s *Invoices) RecordCredit(ctx context.Context, tx pgx.Tx, tenant uuid.UUID
 	return x, err
 }
 
-// CreditDue is the due date a credit line recorded on day takes from the
-// terms: day plus the business's credit days, Lagos time; "" with no
-// terms answered or no fixed time.
-func CreditDue(st Settings, day time.Time) string {
+// CreditDue is when a credit line recorded at a moment is due by the
+// terms: the day plus the business's credit days, Lagos time, and the
+// terms' time of day ("" for its end); "" with no terms answered or no
+// fixed time. On same-day terms, one recorded after the time is due at
+// that time the next day: never overdue as it is recorded.
+func CreditDue(st Settings, now time.Time) (on, at string) {
 	if st.CreditDays == nil {
-		return ""
+		return "", ""
 	}
-	lagos, err := time.LoadLocation("Africa/Lagos")
-	if err != nil {
-		lagos = time.FixedZone("WAT", 3600)
+	on = now.In(lagosZone).AddDate(0, 0, *st.CreditDays).Format(time.DateOnly)
+	if st.CreditTime != "" && DuePast(on, st.CreditTime, now) {
+		on = now.In(lagosZone).AddDate(0, 0, *st.CreditDays+1).Format(time.DateOnly)
 	}
-	return day.In(lagos).AddDate(0, 0, *st.CreditDays).Format(time.DateOnly)
+	return on, st.CreditTime
 }
 
 // SetCreditTerms keeps the owner's answer to how long customers have to
-// pay a notebook debt: days (1 to 365), or nil for no fixed time. Lines
-// already recorded keep their due dates (ApplyCreditTerms moves them).
-func SetCreditTerms(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, days *int, by string) error {
-	if days != nil && (*days < 1 || *days > 365) {
-		return invalid("credit terms are 1 to 365 days, or no fixed time")
+// pay a notebook debt: days (0, the same day, to 365), or nil for no fixed
+// time, and the time of that day (HH:MM; "" for its end). Lines already
+// recorded keep their due dates (ApplyCreditTerms moves them).
+func SetCreditTerms(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, days *int, at, by string) error {
+	if days != nil && (*days < 0 || *days > 365) {
+		return invalid("credit terms are the same day, 1 to 365 days, or no fixed time")
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoice_settings (tenant_id, credit_days, credit_terms_at) VALUES ($1, $2, now())
-		ON CONFLICT (tenant_id) DO UPDATE SET credit_days = $2, credit_terms_at = now(), updated_at = now()`, tenant, days); err != nil {
+	if at != "" && (days == nil || !ValidDueTime(at)) {
+		return invalid("credit_time is a time of the day a debt is due, HH:MM")
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO customer_invoice_settings (tenant_id, credit_days, credit_time, credit_terms_at) VALUES ($1, $2, $3::time, now())
+		ON CONFLICT (tenant_id) DO UPDATE SET credit_days = $2, credit_time = $3::time, credit_terms_at = now(), updated_at = now()`, tenant, days, nullable(at)); err != nil {
 		return err
 	}
 	detail := map[string]any{"credit_days": nil}
 	if days != nil {
 		detail["credit_days"] = *days
+		detail["credit_time"] = at
 	}
 	return audit(ctx, tx, tenant, by, "invoice.credit_terms", "settings", detail)
 }
@@ -624,8 +632,10 @@ func ApplyCreditTerms(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, by strin
 		return 0, fmt.Errorf("%w: no credit terms are set", ErrState)
 	}
 	tag, err := tx.Exec(ctx, `UPDATE customer_invoices SET due_on = CASE WHEN $2::int IS NULL THEN NULL
-		ELSE (recorded_at AT TIME ZONE 'Africa/Lagos')::date + $2::int END, updated_at = now()
-		WHERE tenant_id = $1 AND kind = 'credit' AND sent_at IS NULL AND status IN ('recorded', 'part_paid', 'overdue')`, tenant, st.CreditDays)
+		ELSE (recorded_at AT TIME ZONE 'Africa/Lagos')::date + $2::int
+			+ CASE WHEN $2::int = 0 AND $3::time <= (recorded_at AT TIME ZONE 'Africa/Lagos')::time THEN 1 ELSE 0 END END,
+		due_time = CASE WHEN $2::int IS NULL THEN NULL ELSE $3::time END, updated_at = now()
+		WHERE tenant_id = $1 AND kind = 'credit' AND sent_at IS NULL AND status IN ('recorded', 'part_paid', 'overdue')`, tenant, st.CreditDays, nullable(st.CreditTime))
 	if err != nil {
 		return 0, err
 	}

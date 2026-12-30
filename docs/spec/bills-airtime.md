@@ -164,9 +164,9 @@ the receipt.
 
 ## 7. Words
 
-"recharge N500 MTN airtime to @adeyemi", "buy 1GB data for @adeyemi",
-"send 1k airtime to 0803…", "pay light bill for @shop 10k", "buy 5k
-electricity for meter 45012345678", "renew DStv compact for @home", "pay GOtv
+"recharge N500 MTN airtime to @adeyemi", "recharge @adeyemi N500 MTN airtime",
+"buy 1GB data for @adeyemi", "send 1k airtime to 0803…", "pay light bill for
+@shop 10k", "buy 5k electricity for meter 45012345678", "renew DStv compact for @home", "pay GOtv
 for 7027…". Missing pieces are asked (which plan, which bouquet, how much).
 
 ## 8. The fake iswallet

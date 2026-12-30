@@ -15,7 +15,7 @@ import (
 // On Slack (H7, g-pay-fwd): a message shared into the DM with account
 // details is read as a forward, and a reply of "pay" in a message's
 // thread reads the message it is under: each answered with the bank's
-// name for the account and "how much, and for what?".
+// name for the account and "how much?".
 func TestSlackPayForward(t *testing.T) {
 	w := newSlackWorld(t)
 	owner := w.tenant(t, "Acme", "owner@slackpay.test")
@@ -50,7 +50,7 @@ func TestSlackPayForward(t *testing.T) {
 	share["event"].(map[string]any)["attachments"] = []any{map[string]any{"is_share": true, "text": "Chidi Okeke " + chidi + " GTBank"}}
 	before := len(w.fake.to("U0OWNER"))
 	w.event(t, share, slackSecret)
-	if got := last(before); !strings.Contains(got, "Pay CHIDI OKEKE (") || !strings.Contains(got, "how much, and for what?") {
+	if got := last(before); !strings.Contains(got, "Pay CHIDI OKEKE (") || !strings.Contains(got, "how much?") {
 		t.Fatalf("a shared message: %q", got)
 	}
 	w.event(t, dm("EvS2", "U0OWNER", "cancel"), slackSecret)

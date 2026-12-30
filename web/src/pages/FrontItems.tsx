@@ -30,6 +30,7 @@ import { formatPrice, imageProblem, thumb, tidy } from "../lib/storefront";
 import { refusalOf } from "../lib/trust";
 import { MAX_GALLERY, PhotoStrip } from "./PhotoStrip";
 import { VoiceTextarea } from "../voiceType";
+import { OptionsEditor } from "./OptionsEditor";
 
 /** A front's items, edited where the front is (docs/spec/fronts.md §7.1):
  * what is on its list, with a photo, a price and whether it can be ordered
@@ -311,7 +312,7 @@ function ItemSheet({
   const act = useAction();
   const problem =
     itemProblem(f, view.takes) || (photo ? (imageProblem(photo) ?? "") : "");
-  const set = (k: keyof ItemForm) => (e: { target: { value: string } }) =>
+  const set = (k: Exclude<keyof ItemForm, "options">) => (e: { target: { value: string } }) =>
     setF({ ...f, [k]: e.target.value });
   return (
     <Modal
@@ -371,6 +372,7 @@ function ItemSheet({
             />
           </Field>
         )}
+        {view.takes.options && <OptionsEditor value={f.options} onChange={(options) => setF({ ...f, options })} />}
         {view.takes.photo && (
           <Field
             label={item ? "A new photo" : "Photo"}

@@ -77,6 +77,23 @@ func (o *Orders) lowerStock(ctx context.Context, tenant uuid.UUID, ord Order) ([
 	if o.Moves == nil || (ord.Kind != "order" && ord.Kind != "trade" && ord.Kind != "chat" && ord.Kind != "app") || len(ord.Basket) == 0 {
 		return short, nil
 	}
+	// A line from a Food or Shop front is a product only where the
+	// front lists the catalogue's own table (shopping plan P6c): another
+	// table's rows are counted by nothing, whatever their ids.
+	if counted, err := o.countedFronts(ctx, tenant, ord); err != nil {
+		return nil, err
+	} else {
+		var mine []Line
+		for _, l := range ord.Basket {
+			if l.Front == "" || counted[l.Front] {
+				mine = append(mine, l)
+			}
+		}
+		ord.Basket = mine
+		if len(mine) == 0 {
+			return short, nil
+		}
+	}
 	more, err := o.Moves.OrderLines(ctx, tenant, ord.ID, ord.Reference, ord.Basket)
 	if err != nil {
 		return nil, err
@@ -335,4 +352,35 @@ func (x *XenibaseCatalogue) Rows(ctx context.Context, tenant uuid.UUID) ([]map[s
 // transaction (engine/phoneindex.Index).
 type PhoneIndexer interface {
 	WriteTx(ctx context.Context, tx pgx.Tx, tenant, order uuid.UUID, phone string) error
+}
+
+// countedFronts are the fronts of an order's lines whose list is the
+// catalogue's own table, by slug.
+func (o *Orders) countedFronts(ctx context.Context, tenant uuid.UUID, ord Order) (map[string]bool, error) {
+	var slugs []string
+	for _, l := range ord.Basket {
+		if l.Front != "" {
+			slugs = append(slugs, l.Front)
+		}
+	}
+	out := map[string]bool{}
+	if len(slugs) == 0 {
+		return out, nil
+	}
+	err := db.InTenantTx(ctx, o.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT f.slug FROM storefront_orders so
+			JOIN storefronts s ON s.id = so.storefront_id
+			JOIN storefront_fronts f ON f.storefront_id = s.id AND f.slug = ANY($3)
+			JOIN LATERAL (SELECT b.config FROM storefront_blocks b WHERE b.front_id = f.id AND b.kind = 'list' ORDER BY b.position LIMIT 1) b ON true
+			WHERE so.tenant_id = $1 AND so.id = $2 AND s.catalogue_table IS NOT NULL AND b.config->>'table' = s.catalogue_table::text`, tenant, ord.ID, slugs)
+		if err != nil {
+			return err
+		}
+		got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		for _, g := range got {
+			out[g] = true
+		}
+		return err
+	})
+	return out, err
 }

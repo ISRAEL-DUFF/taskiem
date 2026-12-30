@@ -135,6 +135,16 @@ void main() {
     addTearDown(t.view.reset);
   }
 
+  test('what is to pay: a due date in another year says its year, and comes after this year’s', () {
+    PayrollSchedule s(String id, String period, String when) => PayrollSchedule.fromJson({
+      'id': id, 'run_id': 'r', 'kind': 'paye', 'title': 'Tax (PAYE)', 'to': 'LIRS', 'period': period, 'period_words': period,
+      'state': 'to_pay', 'state_words': 'To pay', 'when': when, 'total_kobo': 100, 'people': 3,
+    });
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan 2027')]).due, 'due 10 Jan 2027');
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan 2027'), s('b', '2026-11', 'Due 10 Dec')]).due, 'first due 10 Dec');
+    expect(schedulesToPay([s('a', '2026-12', 'Due 10 Jan'), s('b', '2026-11', 'Due 10 Dec 2026')]).due, 'first due 10 Dec 2026');
+  });
+
   testWidgets('the setup, read-only, with Change in Payrolla', (t) async {
     phone(t, 1000);
     final api = _Api();
@@ -178,23 +188,30 @@ void main() {
     await t.pumpWidget(TaskiemApp(mode: TkMode.light, home: PayrollSchedulesPage(auth: auth)));
     await settle(t);
     expect(find.text('November 2026'), findsOneWidget);
-    expect(find.text('Tax (PAYE)'), findsOneWidget);
+    expect(find.text('Tax (PAYE)'), findsNWidgets(2));
+    expect(find.bySemanticsLabel(RegExp('^To pay: ₦268,000, first due 7 Dec')), findsOneWidget, reason: 'all there is to pay');
+    expect(find.text('first due 7 Dec'), findsOneWidget);
     expect(find.text('Due 10 Dec · 3 people'), findsNWidgets(2));
-    expect(find.text('₦180,000'), findsOneWidget);
+    expect(find.text('₦180,000'), findsNWidgets(2), reason: 'its share on the green, and its row');
     await looks(t, 'payroll-schedules');
     await snap(t, 'payroll-schedules');
 
-    await t.tap(find.text('Pension'));
+    await t.tap(find.text('Pension').last);
     await settle(t);
-    expect(find.text('Pension, November 2026'), findsWidgets);
+    expect(find.textContaining('November 2026 · 3 people · to '), findsOneWidget);
+    await looks(t, 'payroll-schedule');
     expect(find.text('PIN •••• 5678 · PFA •••• IBTC'), findsOneWidget);
     expect(find.textContaining('PEN1000'), findsNothing);
     await snap(t, 'payroll-schedule-masked');
 
-    await t.tap(find.text('Show PINs'));
+    await t.tap(find.text('Show the PINs'));
     await settle(t);
     expect(find.text('PIN PEN100012345678 · PFA STANBIC_IBTC'), findsOneWidget);
-    expect(find.text('Show PINs'), findsNothing);
+    expect(find.text('Show the PINs'), findsNothing);
+    await looks(t, 'payroll-schedule-pins');
+    await t.tap(find.text('Hide the PINs'));
+    await t.pump();
+    expect(find.textContaining('PEN1000'), findsNothing);
     final reveal = api.calls.where((c) => c.url.path == '/v1/payroll/schedules/$_pen/reveal').single;
     expect((jsonDecode(reveal.body) as Map)['passkey'], isNotNull);
     expect(api.calls.where((c) => c.url.path == '/v1/me/step-up/options').map((c) => jsonDecode(c.body)), [

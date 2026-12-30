@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, get, put } from "../api";
 import { useAuth } from "../auth";
-import { AREA_NAMES, neededBy, offWords, type AreaKey, type AreaRow } from "../lib/areas";
+import { AREA_NAMES, alsoOnWords, andList, neededBy, needsWords, offWords, type AreaKey, type AreaRow } from "../lib/areas";
 import { toast } from "../toast";
 import { ErrorBox, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 
@@ -18,6 +18,7 @@ const ICONS: Record<AreaKey, string> = {
   money: "money",
   links: "connections",
   schools: "schools",
+  ecommerce: "phone",
 };
 
 /** A workflow of the business's that uses a part being turned off. */
@@ -33,17 +34,20 @@ export function Areas() {
   const list = useLoad(() => get<{ areas: AreaRow[] }>("/v1/settings/areas"), []);
   const act = useAction();
   const [asking, setAsking] = useState<{ row: AreaRow; affected?: UsedBy[] } | null>(null);
+  // Turning E-commerce on asks first: what comes with it, and the role.
+  const [desk, setDesk] = useState(false);
+  const [deskRole, setDeskRole] = useState(true);
   const rows = list.data?.areas;
 
-  async function send(change: Partial<Record<AreaKey, boolean>>, confirm: boolean) {
+  async function send(change: Partial<Record<AreaKey, boolean>>, confirm: boolean, deskManager = false) {
     const before = new Set((rows ?? []).filter((r) => r.enabled).map((r) => r.area));
-    const out = await put<{ areas: AreaRow[] }>("/v1/settings/areas", { areas: change, confirm });
+    const out = await put<{ areas: AreaRow[] }>("/v1/settings/areas", { areas: change, confirm, ...(deskManager ? { desk_manager_role: true } : {}) });
     list.reload();
     await refresh();
     // What else came on with it, because it needs it.
     const asked = Object.keys(change);
     const also = out.areas.filter((r) => r.enabled && !before.has(r.area) && !asked.includes(r.area)).map((r) => r.name);
-    if (also.length > 0) toast(`${also.join(" and ")} turned on too, because ${asked.map((a) => AREA_NAMES[a as AreaKey]).join(" and ")} needs it.`);
+    if (also.length > 0) toast(alsoOnWords(also, asked.map((a) => AREA_NAMES[a as AreaKey])));
     else toast("Saved");
   }
 
@@ -63,7 +67,7 @@ export function Areas() {
         <Items label="Parts of Taskiem">
           {rows.map((r) => {
             const needs = neededBy(rows, r.area);
-            const lock = needs.length > 0 ? `${needs.map((n) => n.name).join(" and ")} needs it.` : "";
+            const lock = needsWords(needs.map((n) => n.name));
             return (
               <Row
                 key={r.area}
@@ -76,7 +80,7 @@ export function Areas() {
                 sub={
                   <span className="sub">
                     {r.covers}
-                    {r.depends_on.length > 0 && ` Needs ${r.depends_on.map((d) => AREA_NAMES[d]).join(" and ")}.`}
+                    {r.depends_on.length > 0 && ` Needs ${andList(r.depends_on.map((d) => AREA_NAMES[d]))}.`}
                   </span>
                 }
               >
@@ -93,7 +97,7 @@ export function Areas() {
                         disabled={act.busy || (r.enabled && needs.length > 0)}
                         aria-label={r.name}
                         aria-describedby={lock ? `${r.area}-locked` : undefined}
-                        onChange={(e) => (e.target.checked ? void act.run(() => send({ [r.area]: true }, false), false) : setAsking({ row: r }))}
+                        onChange={(e) => (!e.target.checked ? setAsking({ row: r }) : r.area === "ecommerce" ? setDesk(true) : void act.run(() => send({ [r.area]: true }, false), false))}
                       />
                       <span>{r.enabled ? "On" : "Off"}</span>
                     </label>
@@ -111,6 +115,28 @@ export function Areas() {
       )}
       {!owner && rows && <p className="hint">Only an owner turns parts on or off.</p>}
       <ErrorBox error={act.error} />
+      {desk && (
+        <Modal title="Turn on E-commerce?" onClose={() => setDesk(false)}>
+          <p>You get an order desk: each order of a form you put on it is given to one of your sales people to confirm with the buyer. None of your order forms changes until you put it on the desk.</p>
+          <label className="switch-line">
+            <input type="checkbox" checked={deskRole} onChange={(e) => setDeskRole(e.target.checked)} />
+            <span>Add a Desk manager role, for someone who sees every order on the desk and gives them out</span>
+          </label>
+          <div className="row-actions">
+            <button type="button" onClick={() => setDesk(false)}>
+              Not now
+            </button>
+            <button
+              type="button"
+              className="primary"
+              disabled={act.busy}
+              onClick={() => void act.run(() => send({ ecommerce: true }, false, deskRole), false).then((ok) => ok && setDesk(false))}
+            >
+              Turn on
+            </button>
+          </div>
+        </Modal>
+      )}
       {asking && (
         <TurnOff
           row={asking.row}

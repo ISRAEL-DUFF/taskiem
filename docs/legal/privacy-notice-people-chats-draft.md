@@ -17,6 +17,7 @@ You can chat with other people on Taskiem: one to one, and in groups.
 
   Each time a person at Taskiem opens a report, a held message or a file in them, we record who, what, why and when.
 - **We never use your chats with people to train AI models or for advertising,** and we do not sell them. Business features that read chats with businesses (order drafts, translations) are off in chats with people.
+- **A photo you ask us to read.** If you tap **Pay this account** or **Save the account** on a photo, your phone reads it first. If it cannot, that one photo is sent to our AI provider to read its words, and is not kept by us. A business's owner can turn this off in Settings. *(For the lawyer: name the provider and its terms here; on for every business since 26 December 2026.)*
 
 ### Automated safety checks
 

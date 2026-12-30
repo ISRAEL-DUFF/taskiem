@@ -1,0 +1,153 @@
+{
+  "number": 11,
+  "slug": "for-the-business",
+  "title": "For the business",
+  "headline": "For the *business*",
+  "sub": "The bakery's own list, checked with the bank, imported from a file, shared as a card, and read by a workflow.",
+  "mood": "build",
+  "films": [
+    "saved-business-list",
+    "saved-import-csv",
+    "saved-share-card",
+    "saved-runs"
+  ],
+  "recap": {
+    "en": "The bakery keeps its own list, for the whole team.",
+    "pcm": "The bakery get her own list, for the whole team."
+  },
+  "bridge": {
+    "en": "Last, the rules in one minute.",
+    "pcm": "Last, the rules for one minute."
+  },
+  "next": {
+    "number": 12,
+    "title": "The rules in a minute",
+    "headline": "The rules *in a minute*"
+  },
+  "flow": [
+    {
+      "id": "E11-C1",
+      "who": "Alhaji Musa",
+      "purpose": "the flour supplier is paid on time",
+      "seconds": 4,
+      "goes": "before the footage",
+      "action": "Stands among stacked sacks of flour in his store, nods slowly at his phone and gives a warm smile",
+      "setting": "Alhaji Musa's flour store: tall stacks of flour sacks, a wooden counter, a ceiling fan",
+      "camera": "medium close-up, locked-off"
+    },
+    {
+      "id": "E11-C2",
+      "who": "Bisi Oladipo",
+      "purpose": "she shares an account with a customer",
+      "seconds": 4,
+      "goes": "bridge, after the footage",
+      "action": "Hands her phone gently to Tolu across the counter, then folds her arms with a proud smile",
+      "setting": "Bisi's Bakes in Yaba, Lagos: a small bright bakery with steel racks of bread, a glass counter of cakes, a flour-dusted wooden table, warm morning light",
+      "camera": "over-the-shoulder, medium"
+    }
+  ],
+  "narration": {
+    "saved-business-list": {
+      "en": [
+        "Bisi keeps the bakery's accounts for the team.",
+        "Tap the dots, then Settings.",
+        "Under Saved, tap Saved things.",
+        "The whole team sees them, numbers masked.",
+        "Checked means the bank gave the name.",
+        "Not checked means no name yet. Tap one.",
+        "The menu says why: this bank was not in the list.",
+        "To add one: Save something, A bank account.",
+        "Name it sugar, and give it a title.",
+        "Choose the bank, then type the ten digits of the number.",
+        "The bank's name shows before you save.",
+        "Tap Save account. It joins the list as Checked."
+      ],
+      "pcm": [
+        "Bisi dey keep bakery accounts for the team.",
+        "Tap the dots, then Settings.",
+        "Under Saved, tap Saved things.",
+        "The whole team dey see dem, numbers hide.",
+        "Checked mean the bank give the name.",
+        "Not checked mean no name yet. Tap one.",
+        "The menu talk why: this bank no dey the list.",
+        "To add one: Save something, A bank account.",
+        "Name am sugar, and give am title.",
+        "Choose the bank, then type the ten digits of the number.",
+        "The bank name show before you save.",
+        "Tap Save account. E join the list as Checked."
+      ]
+    },
+    "saved-import-csv": {
+      "en": [
+        "Bisi's suppliers are in a spreadsheet.",
+        "Open Settings, then Saved things.",
+        "Tap Import from a file.",
+        "It reads a CSV: line one is columns.",
+        "Choose a CSV file.",
+        "First it shows the plan. Nothing is saved yet.",
+        "One was saved already, so it is skipped.",
+        "Tap Save three things.",
+        "Three saved. Send it again, nothing doubles.",
+        "Tap Done. They are on the list."
+      ],
+      "pcm": [
+        "Bisi suppliers dey spreadsheet.",
+        "Open Settings, then Saved things.",
+        "Tap Import from a file.",
+        "E dey read CSV: line one na columns.",
+        "Choose a CSV file.",
+        "First e show plan. Nothing don save yet.",
+        "One don save before, so e skip am.",
+        "Tap Save three things.",
+        "Three don save. Send again, nothing go double.",
+        "Tap Done. Dem dey the list."
+      ]
+    },
+    "saved-share-card": {
+      "en": [
+        "Tolu asks how to pay. Bisi shares.",
+        "In chat, type at, then a name.",
+        "Tap the account in the list.",
+        "Taskiem asks first, because it holds her account number.",
+        "She taps Share. It goes as a card, not a link.",
+        "On Tolu's phone, the card is in her chat.",
+        "She taps the card to open its lines.",
+        "Copy by each line. Tap Save this.",
+        "The sheet is filled in. Tap Save account.",
+        "Saved as yours: call it at-our-account."
+      ],
+      "pcm": [
+        "Tolu ask how to pay. Bisi share.",
+        "For chat, type at, then name.",
+        "Tap the account for the list.",
+        "Taskiem ask first, because e hold her account number.",
+        "She tap Share. E go as card, no be link.",
+        "For Tolu phone, the card dey her chat.",
+        "She tap the card to open the lines.",
+        "Copy by each line. Tap Save this.",
+        "The sheet don fill. Tap Save account.",
+        "Saved as yours: call am at-our-account."
+      ]
+    },
+    "saved-runs": {
+      "en": [
+        "Bisi checks what uses the rider's number.",
+        "Tap the dots, then Settings.",
+        "Under Saved, tap Saved things.",
+        "Tap the rider's saved number, then Change.",
+        "Scroll down to Runs that read it.",
+        "Each run shows its workflow, steps and version.",
+        "Going or Failed tells how each run stands."
+      ],
+      "pcm": [
+        "Bisi check wetin dey use number.",
+        "Tap the dots, then Settings.",
+        "Under Saved, tap Saved things.",
+        "Tap the rider saved number, then Change.",
+        "Scroll go Runs that read it.",
+        "Each run show workflow, steps and version.",
+        "Going or Failed talk how each run dey."
+      ]
+    }
+  }
+}

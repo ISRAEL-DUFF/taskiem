@@ -98,7 +98,7 @@ func TestConnectionMoneyLogWebhooks(t *testing.T) {
 	if ev["trigger"] != "event" || ev["url"] != "https://hooks.taskiem.test/"+tenant+"/connectors/moniepoint@1/event?connection=shop&env=prod" {
 		t.Fatalf("moniepoint: %s", toJSON(ev))
 	}
-	if got := toJSON(ev["events"]); got != `["payment.received","payout.failed","payout.reversed","payout.settled","virtual_account.credited"]` {
+	if got := toJSON(ev["events"]); got != `["payment.received","payout.failed","payout.reversed","payout.settled","settlement.paid","virtual_account.credited"]` {
 		t.Fatalf("moniepoint events: %s", got)
 	}
 	if _, polled := ev["poll_minutes"]; polled {

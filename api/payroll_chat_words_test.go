@@ -478,7 +478,18 @@ func TestPayrollChatOnlyApproverOwnChange(t *testing.T) {
 	f.AddApprover(payrollatest.Approver{UserID: "a0000000-0000-4000-8000-000000000001", Name: "Ngozi Eze", Email: "ngozi@amara.test", Role: "OWNER", CanApprove: true, CanPay: true,
 		CanConfirm: true, LinkedAs: payrolla.ActingUser(personID(t, owner))})
 	emp := team.AddEmployee(payrollatest.Employee{FirstName: "Musa", LastName: "Ali", Phone: "+2348011112201", BankCode: "058", AccountNumber: "0123456789"})
-	owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-1", "bank_code": "044", "account_number": "2222222222"})
+	held := owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-1", "bank_code": "044", "account_number": "2222222222"})
+	if held["words"] != "Held until you approve it in Account changes. They're paid into ••6789 until then." {
+		t.Fatalf("held: %v", held["words"])
+	}
+	// Account changes says they may approve it themselves, until someone
+	// else may approve too.
+	mine := func() map[string]any {
+		return owner.must(200, "GET", "/v1/payroll/bank-changes", nil)["changes"].([]any)[0].(map[string]any)
+	}
+	if c := mine(); c["mine"] != true || c["only_approver"] != true {
+		t.Fatalf("the only approver's own: %v", c)
+	}
 
 	web := owner.must(200, "POST", "/v1/taskiem-chat", map[string]any{"text": "approve musa's account change"})
 	msgs := web["messages"].([]any)
@@ -497,6 +508,17 @@ func TestPayrollChatOnlyApproverOwnChange(t *testing.T) {
 	}
 	if team.Employee(emp).AccountNumber != "2222222222" {
 		t.Fatal("not approved")
+	}
+
+	// A second approver, even one not linked yet: their own is for them.
+	f.AddApprover(payrollatest.Approver{UserID: "a0000000-0000-4000-8000-000000000002", Name: "Ada Obi", Email: "ada@amara.test", Role: "APPROVER", CanApprove: true, CanConfirm: true})
+	team.AddAccount("057", "3333333333", "MUSA I. ALI")
+	held = owner.must(200, "POST", "/v1/payroll/team/"+emp+"/bank", map[string]any{"key": "b-2", "bank_code": "057", "account_number": "3333333333"})
+	if held["words"] != "Held until another approver approves it. They're paid into ••2222 until then." {
+		t.Fatalf("held: %v", held["words"])
+	}
+	if c := mine(); c["mine"] != true || c["only_approver"] != nil {
+		t.Fatalf("with another approver: %v", c)
 	}
 }
 
