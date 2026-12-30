@@ -71,7 +71,7 @@ test("forgot password, reset it from the email, then change it", async ({ page }
   let link = "";
   await expect
     .poll(() => {
-      const m = inbox.find((x) => x.includes(`To: ${email}`))?.match(/(http\S+\/reset-password#token=[\w.-]+)/);
+      const m = inbox.find((x) => x.includes(`To: ${email}`) && x.includes("/reset-password#"))?.match(/(http\S+\/reset-password#token=[\w.-]+)/);
       link = m?.[1] ?? "";
       return link;
     })
@@ -153,5 +153,5 @@ test("an invited person joins a sub-tenant with a passkey from the emailed link"
   await page.context().clearCookies();
   await page.goto("about:blank");
   await page.goto(link);
-  await expect(page.getByText("this invitation link is not valid")).toBeVisible();
+  await expect(page.getByText("This invitation link no longer works")).toBeVisible();
 });
