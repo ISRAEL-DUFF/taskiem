@@ -18,6 +18,7 @@ import (
 	"github.com/israel-duff/taskiem/connectors/iswallet"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/ingest"
+	"github.com/israel-duff/taskiem/engine/moneylog"
 	"github.com/israel-duff/taskiem/engine/runtime"
 	"github.com/israel-duff/taskiem/engine/secrets"
 	"github.com/israel-duff/taskiem/engine/wd"
@@ -275,12 +276,16 @@ func TestPartnerRoutesProviderEvents(t *testing.T) {
 	}
 
 	// A suspended customer: refused with 423 so iswallet retries later;
-	// nothing is lost.
+	// the money that moved is in its money log meanwhile.
+	w.h.MoneyLog = &moneylog.Log{Pool: w.DB.App, PII: w.Vault}
 	if _, err := w.DB.Admin.Exec(ctx, `UPDATE tenants SET status = 'suspended' WHERE id = $1`, idle); err != nil {
 		t.Fatal(err)
 	}
 	if st, _ := w.deliver(t, wagely, "whsec_wagely", "outflow_event", outflow("evt_7", "wallet.outflow.confirmed", "w_idle", "o_idle")); st != 423 {
 		t.Errorf("suspended customer's event: %d, want 423", st)
+	}
+	if n := w.count(t, `SELECT count(*) FROM money_entries WHERE tenant_id = $1 AND kind = 'payout' AND status = 'settled'`, idle); n != 1 {
+		t.Errorf("suspended customer's money log has %d of its 1 payout", n)
 	}
 
 	// A tenant that is not a partner routes nothing, whatever its connections say.
