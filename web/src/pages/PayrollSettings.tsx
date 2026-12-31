@@ -48,7 +48,7 @@ function recalled(): boolean {
 }
 
 /** Connect Payrolla, or Reconnect Payrolla: off to Payrolla, and back. */
-function ConnectCard({ conn, reconnect }: { conn: PayrollConnection; reconnect: boolean }) {
+function ConnectCard({ conn, reconnect, quiet }: { conn: PayrollConnection; reconnect: boolean; quiet?: boolean }) {
   const modes = conn.modes;
   const [mode, setMode] = useState(conn.connection?.test ? "test" : (modes[0] ?? ""));
   const [signUp, setSignUp] = useState(false);
@@ -90,7 +90,7 @@ function ConnectCard({ conn, reconnect }: { conn: PayrollConnection; reconnect: 
       )}
       <ErrorBox error={go.error} />
       <div className="toolbar">
-        <button type="button" className="primary" disabled={go.busy} onClick={start} data-testid={reconnect ? "payroll-reconnect" : "payroll-connect-now"}>
+        <button type="button" className={quiet ? "" : "primary"} disabled={go.busy} onClick={start} data-testid={reconnect ? "payroll-reconnect" : "payroll-connect-now"}>
           {reconnect ? "Reconnect Payrolla" : signUp ? "Sign up and connect" : "Connect Payrolla"}
         </button>
         {!reconnect && (
@@ -155,6 +155,12 @@ function ConnectionSection({ conn, onChanged }: { conn: PayrollConnection; onCha
             <strong>{company || "Your company"}</strong> · connected
             {conn.connection?.test && <span className="badge sf-status info"> Test</span>}
           </p>
+          {owner && !asking && (
+            <>
+              <p className="hint">Something Payrolla won't let Taskiem do, or you want another Payrolla? Reconnect it: your payroll and links stay.</p>
+              <ConnectCard conn={conn} reconnect quiet />
+            </>
+          )}
           {owner && !asking && (
             <div className="toolbar">
               <button type="button" className="quiet" onClick={() => setAsking(true)} data-testid="payroll-disconnect">
@@ -287,6 +293,7 @@ function LinkSheet({ who, onClose, onLinked }: { who: PayrollApprover; onClose: 
 function ApproversSection() {
   const list = useLoad(() => get<PayrollApprovers>("/v1/payroll/approvers"), []);
   const [linking, setLinking] = useState<PayrollApprover>();
+  const [unlinking, setUnlinking] = useState<PayrollApprover>();
   const unlink = useAction();
   const d = list.data;
   const rows = sortApprovers(d?.approvers ?? []);
@@ -323,14 +330,8 @@ function ApproversSection() {
                       <button
                         type="button"
                         className="small quiet"
-                        disabled={unlink.busy}
                         data-testid="payroll-unlink"
-                        onClick={() =>
-                          void unlink.run(async () => {
-                            await del(`/v1/payroll/approvers/${encodeURIComponent(a.user_id)}/link?key=${encodeURIComponent(newKey())}`);
-                            list.reload();
-                          }, "Unlinked")
-                        }
+                        onClick={() => setUnlinking(a)}
                       >
                         Unlink<span className="sr-only"> {a.name}</span>
                       </button>
@@ -342,7 +343,35 @@ function ApproversSection() {
           })}
         </ul>
       )}
-      <ErrorBox error={unlink.error} />
+      {unlinking && (
+        <Modal title={unlinking.me ? "Unlink your Payrolla account?" : `Unlink ${unlinking.linked?.name || unlinking.name}?`} onClose={() => setUnlinking(undefined)}>
+          <p>
+            {unlinking.me ? "You" : unlinking.linked?.name || "They"} can't approve or pay payroll from Taskiem until {unlinking.me ? "you link" : "they link"} again, with a
+            new code from Payrolla.
+          </p>
+          <ErrorBox error={unlink.error} />
+          <div className="toolbar">
+            <button
+              type="button"
+              className="danger"
+              disabled={unlink.busy}
+              data-testid="payroll-unlink-yes"
+              onClick={() =>
+                void unlink.run(async () => {
+                  await del(`/v1/payroll/approvers/${encodeURIComponent(unlinking.user_id)}/link?key=${encodeURIComponent(newKey())}`);
+                  setUnlinking(undefined);
+                  list.reload();
+                }, "Unlinked")
+              }
+            >
+              Unlink
+            </button>
+            <button type="button" onClick={() => setUnlinking(undefined)}>
+              Keep it linked
+            </button>
+          </div>
+        </Modal>
+      )}
       {linking && (
         <LinkSheet
           who={linking}

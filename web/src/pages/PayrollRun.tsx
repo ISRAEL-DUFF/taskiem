@@ -17,6 +17,7 @@ import {
   countsWords,
   lineState,
   newKey,
+  saveKey,
   peopleCount,
   periodLabel,
   runStatus,
@@ -59,15 +60,24 @@ function Pill({ label, tone, testid }: { label: string; tone: PayrollTone; testi
 
 const path = (run: string, rest = "") => `/v1/payroll/runs/${encodeURIComponent(run)}${rest}`;
 
+/** The payments that failed, as many and as much: what is paid again. */
+const failedOf = (lines: PayrollLineFull[]) => {
+  const f = lines.filter((l) => l.state === "failed");
+  return f.length > 0 ? { people: f.length, kobo: f.reduce((n, l) => n + l.net_kobo, 0) } : undefined;
+};
+
 /** Approve or Lock and pay: Payrolla sends the person a code, they type
  * it, and it is sent to Payrolla once. */
 export function RunCodeSheet({
   run,
   action,
+  failed,
   onClose,
   onDone,
 }: {
   run: PayrollRun;
+  /** Paying the failed ones again: how many, and how much. */
+  failed?: { people: number; kobo: number };
   action: RunAction;
   onClose: () => void;
   onDone: (words: string) => void;
@@ -125,8 +135,8 @@ export function RunCodeSheet({
         {!sent && (
           <>
             <p>
-              Payrolla sends a code to your own phone, email or authenticator app for this one step: {peopleCount(run.employee_count)},{" "}
-              {naira(run.total_net_kobo)}.
+              Payrolla sends a code to your own phone, email or authenticator app for this one step: {peopleCount(failed?.people ?? run.employee_count)},{" "}
+              {naira(failed?.kobo ?? run.total_net_kobo)}.
             </p>
             <ErrorBox error={send.error} />
             {notLinked && (
@@ -184,7 +194,7 @@ export function RunCodeSheet({
 /** Reject: back to whoever prepared it, with a short note. No code. */
 export function RejectSheet({ run, onClose, onDone }: { run: PayrollRun; onClose: () => void; onDone: (words: string) => void }) {
   const [note, setNote] = useState("");
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const act = useAction();
   return (
     <Modal title={`Send ${periodLabel(run)} payroll back`} onClose={onClose}>
@@ -201,7 +211,7 @@ export function RejectSheet({ run, onClose, onDone }: { run: PayrollRun; onClose
           data-testid="payroll-reject-send"
           onClick={() =>
             void act.run(async () => {
-              const r = await post<{ words: string }>(path(run.run_id, "/reject"), { note: note.trim(), key });
+              const r = await post<{ words: string }>(path(run.run_id, "/reject"), { note: note.trim(), key: keyOf(note.trim()) });
               onDone(r.words);
             }, false)
           }
@@ -218,17 +228,20 @@ export function RejectSheet({ run, onClose, onDone }: { run: PayrollRun; onClose
 
 /** Add a bonus or a deduction for one person, with why. */
 function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: PayrollLineFull[]; onClose: () => void; onDone: (r: RunChanged) => void }) {
-  const [who, setWho] = useState(lines[0]?.employee_id ?? "");
-  const [type, setType] = useState<"bonus" | "deduction">("bonus");
+  // Nobody and neither chosen: the first person, or a bonus, is never
+  // saved because the form began with it.
+  const [who, setWho] = useState("");
+  const [type, setType] = useState<"bonus" | "deduction">();
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const act = useAction();
   const kobo = koboOf(amount);
   return (
     <Modal title="Add a bonus or deduction" onClose={onClose}>
       <Field label="Who">
         <select value={who} onChange={(e) => setWho(e.target.value)} data-testid="payroll-adjust-who">
+          <option value="">Choose a person</option>
           {lines.map((l) => (
             <option key={l.employee_id} value={l.employee_id}>
               {l.name}
@@ -246,7 +259,7 @@ function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: Payr
           deduction (an advance repaid is one)
         </label>
       </fieldset>
-      <Field label="How much" hint="Before tax: tax and pension apply as usual.">
+      <Field label="How much" hint={type === "deduction" ? "Taken from what they are paid this month." : type === "bonus" ? "Before tax: tax and pension apply as usual." : undefined}>
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="payroll-adjust-amount" />
       </Field>
       <Field label="Why">
@@ -257,16 +270,16 @@ function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: Payr
         <button
           type="button"
           className="primary"
-          disabled={act.busy || !who || !kobo || !reason.trim()}
+          disabled={act.busy || !who || !type || !kobo || !reason.trim()}
           data-testid="payroll-adjust-save"
           onClick={() =>
             void act.run(async () => {
-              if (!kobo) return;
-              onDone(await post<RunChanged>(path(run, "/adjustments"), adjustmentBody(who, type, kobo, reason, key)));
+              if (!kobo || !type) return;
+              onDone(await post<RunChanged>(path(run, "/adjustments"), adjustmentBody(who, type, kobo, reason, keyOf([who, type, kobo, reason]))));
             }, type === "bonus" ? "Bonus added" : "Deduction added")
           }
         >
-          {type === "bonus" ? "Add the bonus" : "Add the deduction"}
+          {type === "bonus" ? "Add the bonus" : type === "deduction" ? "Add the deduction" : "Add it"}
         </button>
         <button type="button" onClick={onClose}>
           Cancel
@@ -279,7 +292,7 @@ function AdjustSheet({ run, lines, onClose, onDone }: { run: string; lines: Payr
 /** Leave someone out this month, with why. */
 function LeaveOutSheet({ run, line, onClose, onDone }: { run: string; line: PayrollLineFull; onClose: () => void; onDone: (r: RunChanged) => void }) {
   const [reason, setReason] = useState("");
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const act = useAction();
   return (
     <Modal title={`Leave ${line.name} out this month`} onClose={onClose}>
@@ -296,7 +309,7 @@ function LeaveOutSheet({ run, line, onClose, onDone }: { run: string; line: Payr
           data-testid="payroll-leave-save"
           onClick={() =>
             void act.run(async () => {
-              onDone(await post<RunChanged>(path(run, "/exclusions"), { employee_id: line.employee_id, reason: reason.trim(), key }));
+              onDone(await post<RunChanged>(path(run, "/exclusions"), { employee_id: line.employee_id, reason: reason.trim(), key: keyOf(reason.trim()) }));
             }, `${line.name} left out this month`)
           }
         >
@@ -480,8 +493,13 @@ export function PayrollRunPage() {
               )}
             </div>
           )}
+          {d.no_account && (
+            <div className="warning" role="note" data-testid="payroll-no-account">
+              {d.no_account.words} <Link to="/payroll/team">Open Team</Link>
+            </div>
+          )}
           {d.payment && d.payment.status !== "NOT_SCHEDULED" && <PaymentPanel payment={d.payment} onAct={(a) => setSheet(a)} />}
-          {d.funding && d.funding.short_by_kobo > 0 && d.funding.words && !d.payment && (
+          {d.funding && d.funding.short_by_kobo > 0 && d.funding.words && (!d.payment || d.payment.status === "SCHEDULED") && (
             <div className="warning" role="note" data-testid="payroll-short">
               {d.funding.words}
             </div>
@@ -506,6 +524,11 @@ export function PayrollRunPage() {
                 )}
               </div>
             </section>
+          )}
+          {!may?.approve && !d.approval_url && !may?.reconnect && s.status === "COMPUTED" && (
+            <div className="notice" data-testid="payroll-waits">
+              Waiting for approval. Those who approve payroll have been told.
+            </div>
           )}
           {!may?.approve && d.approval_url && (
             <section className="card" aria-labelledby="payroll-approve-h" data-testid="payroll-approve">
@@ -666,7 +689,7 @@ export function PayrollRunPage() {
             </div>
           )}
           {(sheet === "approve" || sheet === "lock" || sheet === "pay_now" || sheet === "retry_failed") && (
-            <RunCodeSheet run={s} action={sheet} onClose={() => setSheet(undefined)} onDone={decided} />
+            <RunCodeSheet run={s} action={sheet} failed={sheet === "retry_failed" ? failedOf(d.lines) : undefined} onClose={() => setSheet(undefined)} onDone={decided} />
           )}
           {sheet === "reject" && <RejectSheet run={s} onClose={() => setSheet(undefined)} onDone={decided} />}
           {sheet === "adjust" && <AdjustSheet run={run} lines={d.lines} onClose={() => setSheet(undefined)} onDone={changed} />}

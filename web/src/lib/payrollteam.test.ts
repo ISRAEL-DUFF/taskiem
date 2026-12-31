@@ -75,7 +75,23 @@ describe("staff and pay (P4b-2)", () => {
     expect(f.from).toBe("2026-11-24");
     expect(changeBody(zainab, f, "k")).toBeNull();
     expect(changeBody(zainab, { ...f, department: "Sales" }, "k")).toEqual({ key: "k", department: "Sales" });
-    expect(changeBody(zainab, { ...f, gross: "500,000", from: "2027-01-01" }, "k")).toEqual({ key: "k", pay: { gross_kobo: 50000000, from: "2027-01-01" } });
+    expect(changeBody(zainab, { ...f, gross: "500,000", from: "2027-01-01" }, "k")).toEqual({
+      key: "k",
+      pay: { gross_kobo: 50000000, basic_kobo: 0, housing_kobo: 0, transport_kobo: 0, pensionable: true, from: "2027-01-01" },
+    });
+    // What the pay is made of, and no pension, stay as they were.
+    const split = { ...zainab, pay: { ...zainab.pay, gross_kobo: 12000000, basic_kobo: 7200000, housing_kobo: 3000000, transport_kobo: 1800000, pensionable: false } } as TeamMember;
+    const g = changeFormOf(split, new Date(2026, 10, 24));
+    expect(changeBody(split, g, "k")).toBeNull();
+    expect(changeBody(split, { ...g, gross: "150k" }, "k")).toEqual({
+      key: "k",
+      pay: { gross_kobo: 15000000, basic_kobo: 7200000, housing_kobo: 3000000, transport_kobo: 1800000, pensionable: false, from: "2026-11-24" },
+    });
+    expect(changeBody(split, { ...g, gross: "90,000" }, "k")).toBe("Basic, housing and transport can't add up to more than the monthly pay.");
+    expect(changeBody(split, { ...g, gross: "200,000,000" }, "k")).toBe("The monthly pay can be ₦100,000,000 at most.");
+    // Somebody not shown what they earn: the server keeps the rest.
+    const hidden: TeamMember = { ...zainab, pay: undefined };
+    expect(changeBody(hidden, { ...changeFormOf(hidden, new Date(2026, 10, 24)), gross: "80,000" }, "k")).toEqual({ key: "k", pay: { gross_kobo: 8000000, from: "2026-11-24" } });
     expect(changeBody(zainab, { ...f, gross: "abc" }, "k")).toBe("Give their monthly pay.");
     expect(JSON.stringify(changeBody(zainab, { ...f, first: "Zee" }, "k"))).not.toMatch(/phone|job/);
     expect(fromWords("2027-01-01")).toBe("from 1 January 2027");

@@ -25,6 +25,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/egress"
 	"github.com/israel-duff/taskiem/engine/ingest"
+	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/secrets"
 )
 
@@ -109,6 +110,67 @@ func (s *Server) payrollaClientAs(ctx context.Context, tenant uuid.UUID, actor, 
 
 var errPayrollaNotConnected = errors.New("payrolla not connected")
 
+// ownsPayrolla refuses connecting, reconnecting or disconnecting Payrolla
+// by anyone but an owner, wherever it is asked: Payroll settings,
+// Connections, a connect link.
+func ownsPayrolla(p *Principal, connector, env, words string) error {
+	if connector == payrollaID && env == "prod" && !isOwnerOf(p) {
+		return fmt.Errorf("%w: %s", errForbidden, words)
+	}
+	return nil
+}
+
+// payrollaDisconnectedBy tells the other owners that one of them
+// disconnected Payrolla.
+func (s *Server) payrollaDisconnectedBy(ctx context.Context, p *Principal) {
+	name := s.actingName(ctx, p)
+	s.tellPeopleSent(ctx, p.TenantID, func(tx pgx.Tx) ([]uuid.UUID, error) {
+		owners, err := ownersTx(ctx, tx)
+		return slices.DeleteFunc(owners, func(u uuid.UUID) bool { return u == p.UserID }), err
+	}, "payrolla-off:"+uuid.NewString(), "/payroll/settings", func(l lang.Tag) (string, string) {
+		by := name
+		if by == "" {
+			by = tr(l, "payroll.someone")
+		}
+		return tr(l, "payroll.disconnected.title"), tr(l, "payroll.disconnected.body", "by", by)
+	}, nil, nil)
+}
+
+// payrollaEnded marks a connection Payrolla no longer honours ended, and
+// tells the owners, once for each connection that ended (as
+// company.disconnected heard does).
+func (s *Server) payrollaEnded(ctx context.Context, tenant uuid.UUID, name string) {
+	use := secrets.WithUse(ctx, secrets.Use{Kind: secrets.KindConnection, Purpose: "payrolla.ended"})
+	creds, err := s.Vault.Credentials(use, tenant, "prod", payrollaID, name)
+	if err != nil {
+		return // gone or already ended: told once already
+	}
+	if creds["api_key"] == "" {
+		if err := s.Vault.ExpireConnection(ctx, tenant, "prod", payrollaID, name); err != nil {
+			s.Logger.Warn("payrolla: marking the connection ended", "err", err)
+			return
+		}
+	}
+	if err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
+		if name == "" {
+			if err := tx.QueryRow(ctx, `SELECT name FROM connections WHERE environment = 'prod' AND connector = $1 ORDER BY created_at LIMIT 1`, payrollaID).Scan(&name); err != nil {
+				return err
+			}
+		}
+		key := creds["connection_key_id"]
+		if creds["api_key"] != "" {
+			// A key stays the connection's until the owner replaces it: told
+			// again only in another month.
+			key = "key:" + time.Now().In(lagos()).Format("2006-01")
+		}
+		_, err := alerts.TellOwners(ctx, tx, tenant, alerts.Alert{Kind: "payrolla_disconnected", Dedup: name + ":" + key,
+			Title: "Payrolla is no longer connected", Body: "Payrolla no longer lets Taskiem in, so payroll can't be run here. Reconnect Payrolla on the Payroll page.", Link: "/payroll/settings"})
+		return err
+	}); err != nil {
+		s.Logger.Warn("payrolla: telling the owners", "err", err)
+	}
+}
+
 // payrollaSays turns a Payrolla refusal into words for the person (the
 // plan's "Payrolla's refusals, in plain words"); Payrolla's codes are
 // never shown. A connection that ended is marked expired on the way.
@@ -116,9 +178,14 @@ func (s *Server) payrollaSays(ctx context.Context, p *Principal, conn *payrollaC
 	owner := isOwnerOf(p)
 	if errors.Is(err, errPayrollaNotConnected) || payrolla.Ended(err) {
 		if conn != nil && payrolla.Ended(err) {
-			if xerr := s.Vault.ExpireConnection(context.WithoutCancel(ctx), p.TenantID, "prod", payrollaID, conn.Name); xerr != nil {
-				s.Logger.Warn("payrolla: marking the connection ended", "err", xerr)
+			s.payrollaEnded(context.WithoutCancel(ctx), p.TenantID, conn.Name)
+		}
+		if conn == nil && errors.Is(err, errPayrollaNotConnected) {
+			// Never connected, or disconnected here: nobody was told of an end.
+			if owner {
+				return refusePay(http.StatusConflict, "reconnect", "Payrolla isn't connected yet. Connect it on the Payroll page.")
 			}
+			return refusePay(http.StatusConflict, "reconnect", "Payrolla isn't connected yet. Ask the owner to connect it on the Payroll page.")
 		}
 		if owner {
 			return refusePay(http.StatusConflict, "reconnect", "Payrolla is no longer connected. Reconnect Payrolla.")

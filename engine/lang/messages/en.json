@@ -12804,6 +12804,26 @@
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): a button after an expired code (20 characters at most)"
     },
+    "payroll.reject.why": {
+      "text": "Why are you sending {period} payroll back? Type what needs fixing, for example: Musa's bonus is wrong. Or say stop.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): after Reject: the next message is the reason"
+    },
+    "payroll.reject.ask": {
+      "text": "Send {period} payroll back, saying: {reason}?",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs_chat.go): the reason said: yes sends the payroll back"
+    },
+    "payroll.disconnected.title": {
+      "text": "Payrolla was disconnected",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
+    "payroll.disconnected.body": {
+      "text": "{by} disconnected Payrolla from Taskiem, so payroll can't be seen or run here until it is connected again. Your payroll stays in Payrolla.",
+      "reviewed": true,
+      "context": "Payroll (api/payroll_connect.go): the other owners are told when one of them disconnects Payrolla"
+    },
     "payroll.reject.how": {
       "text": "To send it back, say: reject payroll, and why. For example: reject payroll, Musa's bonus is wrong",
       "reviewed": true,
@@ -12948,6 +12968,41 @@
       "text": "Payrolla couldn't work out this payroll: {reason}. Fix it in Payrolla's settings, then Recalculate.",
       "reviewed": true,
       "context": "This month's payroll (P4b-3, api/payroll_runs.go): a run's compute_error"
+    },
+    "payroll.sent_back": {
+      "text": "{by} sent this payroll back: {note}. Put it right, then Recalculate, and it goes to be approved again.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): a payroll sent back by an approver: who and why, on its page and card"
+    },
+    "payroll.sent_back_no_note": {
+      "text": "{by} sent this payroll back. Put it right, then Recalculate, and it goes to be approved again.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): a payroll sent back by an approver with no note heard"
+    },
+    "payroll.no_account_open": {
+      "text": "No account to be paid into: {who}. Add their account under Team on the Payroll page, or leave them out, before it is approved.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): a payroll not yet approved with people who have no bank account"
+    },
+    "payroll.no_account_approved": {
+      "text": "No account to be paid into: {who}. Add their account under Team on the Payroll page: this payroll can't be locked without it.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): an approved payroll with people who have no bank account"
+    },
+    "payroll.refused.deduction_big": {
+      "text": "That is more than {name} is paid this month: {net}. Take less.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): a deduction bigger than the person's pay"
+    },
+    "payroll.prepare.far": {
+      "text": "That is {period}. To prepare it, say: prepare {say} payroll",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): prepare october payroll said two or more months away: asked for with its year"
+    },
+    "payroll.none_for": {
+      "text": "There's no payroll for {period}.",
+      "reviewed": true,
+      "context": "This month's payroll (api/payroll_runs.go): payroll for march with none for that month, before the latest one is shown"
     },
     "payroll.refused.not_worked_out": {
       "text": "Payrolla couldn't work out this payroll yet. Fix it in Payrolla's settings, then Recalculate.",

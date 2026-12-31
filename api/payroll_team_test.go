@@ -121,6 +121,18 @@ func TestPayrollTeam(t *testing.T) {
 		t.Fatalf("job title: %v", e)
 	}
 	tunde.must(400, "PATCH", "/v1/payroll/team/"+emp, map[string]any{"key": "c-4"})
+	// A new pay said alone keeps what the pay is made of, and no pension:
+	// Payrolla would start them afresh.
+	tunde.must(200, "PATCH", "/v1/payroll/team/"+emp, map[string]any{"key": "c-5", "pay": map[string]any{"gross_kobo": 50000000, "basic_kobo": 30000000, "housing_kobo": 12500000,
+		"transport_kobo": 7500000, "pensionable": false, "from": "2027-01-01"}})
+	raised := tunde.must(200, "PATCH", "/v1/payroll/team/"+emp, map[string]any{"key": "c-6", "pay": map[string]any{"gross_kobo": 60000000, "from": "2027-02-01"}})
+	if p := raised["employee"].(map[string]any)["pay"].(map[string]any); p["gross_kobo"] != float64(60000000) || p["basic_kobo"] != float64(30000000) || p["pensionable"] != false {
+		t.Fatalf("raised: %v", p)
+	}
+	// Less than its parts add up to is refused in words, never saved.
+	if e := tunde.must(400, "PATCH", "/v1/payroll/team/"+emp, map[string]any{"key": "c-7", "pay": map[string]any{"gross_kobo": 40000000, "from": "2027-02-01"}}); !strings.HasPrefix(e["error"].(string), "Their basic, housing and transport add up to more than that.") {
+		t.Fatalf("less than its parts: %v", e)
+	}
 	// Pay is shown to payroll.read only: Ada has it, Musa's own My pay never shows it.
 	if row := ada.must(200, "GET", "/v1/payroll/team/"+emp, nil)["employee"].(map[string]any); row["pay"] == nil {
 		t.Fatalf("pay to payroll.read: %v", row)

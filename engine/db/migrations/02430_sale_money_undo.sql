@@ -17,6 +17,8 @@ ALTER TABLE stock_sale_refusals FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON stock_sale_refusals TO taskiem_app
   USING (tenant_id = ANY (taskiem_tenant_scope())) WITH CHECK (tenant_id = ANY (taskiem_tenant_scope()));
 GRANT SELECT, INSERT ON stock_sale_refusals TO taskiem_app;
+GRANT SELECT, DELETE ON stock_sale_refusals TO taskiem_closing;
+CREATE POLICY closing ON stock_sale_refusals TO taskiem_closing USING (true);
 
 -- As 01190, and a match taken back: only the match goes, and only with its
 -- refusal written.

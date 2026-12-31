@@ -7,7 +7,6 @@ ALTER TABLE rider_payouts
   -- A payment of less than what is due pays part of its last delivery.
   ADD COLUMN part_delivery_id uuid REFERENCES deliveries(id),
   ADD COLUMN part_kobo bigint NOT NULL DEFAULT 0 CHECK (part_kobo >= 0);
-CREATE UNIQUE INDEX rider_payouts_payment ON rider_payouts (payment_id) WHERE payment_id IS NOT NULL AND status IN ('pending', 'paid');
 -- How much of the fee is paid already by such a payment.
 ALTER TABLE deliveries ADD COLUMN fee_part_kobo bigint NOT NULL DEFAULT 0 CHECK (fee_part_kobo >= 0);
 ALTER TABLE deliveries ADD CONSTRAINT deliveries_fee_part_check CHECK (fee_kept_kobo + fee_part_kobo <= fee_kobo);
@@ -29,5 +28,4 @@ ALTER TABLE saved_reminders DROP CONSTRAINT saved_reminders_once;
 ALTER TABLE saved_reminders ADD CONSTRAINT saved_reminders_object_id_field_tell_user_key UNIQUE (object_id, field, tell_user);
 ALTER TABLE saved_reminders DROP COLUMN days_before;
 ALTER TABLE deliveries DROP COLUMN fee_part_kobo;
-DROP INDEX rider_payouts_payment;
 ALTER TABLE rider_payouts DROP COLUMN part_kobo, DROP COLUMN part_delivery_id, DROP COLUMN payment_id;

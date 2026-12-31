@@ -222,7 +222,26 @@ func (s *Server) startOAuthConnection(w http.ResponseWriter, r *http.Request) {
 // URL, with the state and the PKCE challenge (S256), the browser binding
 // to set as a cookie, and the name.
 func (s *Server) beginOAuthConnection(ctx context.Context, p *Principal, c *connector.Connector, env, name, chosen string) (consent, browser, _ string, err error) {
-	return s.beginOAuth(ctx, p, c, env, name, chosen, oauthBegin{})
+	if err := ownsPayrolla(p, c.Manifest.ID, env, "Only the owner can connect Payrolla."); err != nil {
+		return "", "", "", err
+	}
+	var o oauthBegin
+	if c.Manifest.ID == payrollaID && env == "prod" {
+		// A business has one Payrolla: connected again from Connections or a
+		// chat, the same connection moves onto the new tokens, as Reconnect
+		// Payrolla does.
+		conn, err := s.payrollaConnection(ctx, p.TenantID)
+		if err != nil {
+			return "", "", "", err
+		}
+		if conn != nil && (name == "" || name == conn.Name) {
+			o.replaces, name = &conn.ID, conn.Name
+			if chosen == "" && conn.Mode != nil {
+				chosen = *conn.Mode
+			}
+		}
+	}
+	return s.beginOAuth(ctx, p, c, env, name, chosen, o)
 }
 
 // oauthBegin is what a linking request adds to the plain one: parameters
@@ -949,12 +968,14 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := secrets.WithUse(r.Context(), secrets.Use{Kind: secrets.KindConnection, Purpose: "connection.revoke", Actor: p.Actor()})
+	var which string
+	payrollOff := false
 	// Whether it may be deleted at all comes first: a key limited to
 	// another environment, or a connection Taskiem keeps, releases nothing.
 	if err := s.tx(r, func(tx pgx.Tx) error {
 		var env string
 		var managed *string
-		err := tx.QueryRow(ctx, `SELECT environment, provisioned_by FROM connections WHERE id = $1`, id).Scan(&env, &managed)
+		err := tx.QueryRow(ctx, `SELECT connector, environment, provisioned_by FROM connections WHERE id = $1`, id).Scan(&which, &env, &managed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return secrets.ErrNotFound
 		}
@@ -967,7 +988,8 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 		if managed != nil {
 			return fmt.Errorf("%w: this connection is kept by Taskiem (%s) and cannot be deleted", errConflict, *managed)
 		}
-		return nil
+		payrollOff = which == payrollaID && env == "prod"
+		return ownsPayrolla(p, which, env, "Only the owner can disconnect Payrolla.")
 	}); err != nil {
 		s.fail(w, r, err)
 		return
@@ -1028,6 +1050,9 @@ func (s *Server) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	if revoke != nil {
 		revoke()
+	}
+	if payrollOff {
+		s.payrollaDisconnectedBy(context.WithoutCancel(ctx), p)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -33,6 +33,12 @@ describe("the Taskiem conversation", () => {
     expect(out.map((m) => m.id)).toEqual(["1", "2", "3"]);
     expect(out.map((m) => m.text)).toEqual(["x", "again", "x"]);
   });
+  it("keeps the link an answer came with when its stored copy has none", () => {
+    const answer = msg("1", "2026-10-31T10:00:00Z", "Payrolla opens there.\nConnect Payrolla: https://app.example/connect/abc");
+    const stored = msg("1", "2026-10-31T10:00:00Z", "Payrolla opens there.");
+    expect(mergeTaskiem([answer], [stored])[0]?.text).toBe(answer.text);
+    expect(mergeTaskiem([stored], [answer])[0]?.text).toBe(answer.text);
+  });
   it("keeps a message that was not kept (a code) as sent", () => {
     expect(
       mergeTaskiem(

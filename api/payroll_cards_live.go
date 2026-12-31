@@ -87,6 +87,9 @@ type runMove struct {
 	// By and Via are who decided it and where ("Taskiem", "Payrolla"),
 	// when known.
 	By, Via string
+	// SentBack is a rejection, with the approver's Note.
+	SentBack bool
+	Note     string
 }
 
 // approvalStatus is the status an approval.recorded leaves a run at, for
@@ -110,8 +113,9 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 		return false, nil
 	}
 	m.By, m.Via = cutRunes(strings.TrimSpace(m.By), 120), cutRunes(strings.TrimSpace(m.Via), 60)
-	var prev, prevBy, prevVia string
-	err := tx.QueryRow(ctx, `SELECT status, by_name, via FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 FOR UPDATE`, tenant, m.Run).Scan(&prev, &prevBy, &prevVia)
+	m.Note = cutRunes(strings.TrimSpace(m.Note), 300)
+	var prev, prevBy, prevVia, prevNote string
+	err := tx.QueryRow(ctx, `SELECT status, by_name, via, note FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 FOR UPDATE`, tenant, m.Run).Scan(&prev, &prevBy, &prevVia, &prevNote)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 	case err != nil:
@@ -122,20 +126,22 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 	case m.Status == prev && !m.Figures:
 		// Heard already (Taskiem's own decision, then Payrolla's event
 		// about it): who decided and where are kept once known.
-		if (m.By != "" && prevBy == "") || (m.Via != "" && prevVia == "") {
+		if (m.By != "" && prevBy == "") || (m.Via != "" && prevVia == "") || (m.Note != "" && prevNote == "") {
 			_, err := tx.Exec(ctx, `UPDATE payroll_run_changes SET by_name = CASE WHEN by_name = '' THEN $3 ELSE by_name END,
-				via = CASE WHEN via = '' THEN $4 ELSE via END WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2`, tenant, m.Run, m.By, m.Via)
+				via = CASE WHEN via = '' THEN $4 ELSE via END, note = CASE WHEN note = '' THEN $5 ELSE note END WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2`, tenant, m.Run, m.By, m.Via, m.Note)
 			return false, err
 		}
 		return false, nil
 	}
 	var at time.Time
-	if err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via) VALUES ($1, 'run', $2, $3, $4, $5)
+	if err := tx.QueryRow(ctx, `INSERT INTO payroll_run_changes (tenant_id, kind, subject_id, status, by_name, via, note, sent_back) VALUES ($1, 'run', $2, $3, $4, $5, $6, $7)
 		ON CONFLICT (tenant_id, kind, subject_id) DO UPDATE SET
 			by_name = CASE WHEN payroll_run_changes.status = EXCLUDED.status AND EXCLUDED.by_name = '' THEN payroll_run_changes.by_name ELSE EXCLUDED.by_name END,
 			via = CASE WHEN payroll_run_changes.status = EXCLUDED.status AND EXCLUDED.via = '' THEN payroll_run_changes.via ELSE EXCLUDED.via END,
+			note = CASE WHEN payroll_run_changes.status = EXCLUDED.status AND EXCLUDED.note = '' THEN payroll_run_changes.note ELSE EXCLUDED.note END,
+			sent_back = payroll_run_changes.sent_back + EXCLUDED.sent_back,
 			status = EXCLUDED.status, changed_at = clock_timestamp()
-		RETURNING changed_at`, tenant, m.Run, m.Status, m.By, m.Via).Scan(&at); err != nil {
+		RETURNING changed_at`, tenant, m.Run, m.Status, m.By, m.Via, m.Note, map[bool]int{true: 1}[m.SentBack]).Scan(&at); err != nil {
 		return false, err
 	}
 	rows, err := tx.Query(ctx, `SELECT DISTINCT user_id, channel FROM payroll_card_sent WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 AND sent_at >= now() - interval '14 days'`, tenant, m.Run)
@@ -161,6 +167,36 @@ func payrollRunMovedTx(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, m runMo
 		}
 	}
 	return true, nil
+}
+
+// sentBackTimes is how often a run was sent back, as heard: the card told
+// when it is worked out again is new each time.
+func sentBackTimes(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, run string) (int, error) {
+	var n int
+	err := tx.QueryRow(ctx, `SELECT sent_back FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2`, tenant, run).Scan(&n)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return n, err
+}
+
+// sentBackWords says who sent a run at DRAFT back, and why; "" when it is
+// there because Payrolla could not work it out.
+func (s *Server) sentBackWords(ctx context.Context, l lang.Tag, tenant uuid.UUID, run string) string {
+	var by, note string
+	if err := db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{tenant}, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT by_name, note FROM payroll_run_changes WHERE tenant_id = $1 AND kind = 'run' AND subject_id = $2 AND status = 'DRAFT' AND sent_back > 0 AND (by_name <> '' OR note <> '')`,
+			tenant, run).Scan(&by, &note)
+	}); err != nil {
+		return ""
+	}
+	if by == "" {
+		by = tr(l, "payroll.someone")
+	}
+	if note == "" {
+		return tr(l, "payroll.sent_back_no_note", "by", by)
+	}
+	return tr(l, "payroll.sent_back", "by", by, "note", strings.TrimRight(note, ". "))
 }
 
 // ownMove is a change Taskiem made, as p (wr's name), to run, which

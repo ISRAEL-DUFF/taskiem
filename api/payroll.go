@@ -90,9 +90,7 @@ func (s *Server) payrolla(ctx context.Context, connection, action string, in map
 		if payrolla.Ended(err) {
 			// A connection made in one step that Payrolla no longer honours
 			// ends here too; a key is the owner's to replace.
-			if xerr := s.Vault.ExpireConnection(context.WithoutCancel(ctx), p.TenantID, "prod", payrollaID, connection); xerr != nil {
-				s.Logger.Warn("payrolla: marking the connection ended", "err", xerr)
-			}
+			s.payrollaEnded(context.WithoutCancel(ctx), p.TenantID, connection)
 		}
 		return nil, payrollaRefusal(err)
 	}

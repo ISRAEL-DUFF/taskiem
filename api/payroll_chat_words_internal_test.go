@@ -148,3 +148,34 @@ func TestApproveTitles(t *testing.T) {
 		}
 	}
 }
+
+// The nearest month of a name: "prepare october payroll" in December
+// prepared next year's.
+func TestPayrollMonthNearest(t *testing.T) {
+	at := func(d string) time.Time {
+		x, err := time.Parse("2006-01-02", d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	for _, c := range []struct{ now, name, year, want string }{
+		{"2026-12-10", "october", "", "2026-10"},
+		{"2026-12-10", "january", "", "2027-01"},
+		{"2027-01-03", "december", "", "2026-12"},
+		{"2026-11-03", "january", "", "2027-01"},
+		{"2026-12-10", "next", "", "2027-01"},
+		{"2026-12-10", "", "", "2026-12"},
+		{"2026-12-10", "october", "2027", "2027-10"},
+	} {
+		if got, ok := payrollMonth(at(c.now), c.name, c.year); !ok || got != c.want {
+			t.Errorf("%s in %s: %s, want %s", c.name, c.now, got, c.want)
+		}
+	}
+	if nearPeriod(at("2026-12-10"), "2026-10") || !nearPeriod(at("2026-12-10"), "2026-11") || !nearPeriod(at("2026-12-10"), "2027-01") {
+		t.Error("near is last month, this one or the next")
+	}
+	if got, ok := payFromDate(at("2026-12-10"), "march"); !ok || got != "2027-03-01" {
+		t.Errorf("new pay from march, said in december: %s", got)
+	}
+}

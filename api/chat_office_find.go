@@ -114,7 +114,7 @@ func (s *Server) tellAt(ctx context.Context, c *chat, page, action, tell string)
 }
 
 // officeKept are typed commands that do as they always did.
-var officeKept = []*regexp.Regexp{payrollShowWords, payrollApproveWords, payrollLockWords, payrollRejectWords, payrollPrepareWords, payrollAddWords, payrollEndWords,
+var officeKept = []*regexp.Regexp{payrollShowWords, payrollMonthWords, payrollApproveWords, payrollLockWords, payrollRejectWords, payrollPrepareWords, payrollAddWords, payrollEndWords,
 	payrollPayWords, payrollMoveWords, payrollBankWords, payrollMineWords, payrollBonusWords, payrollGiveWords, payrollDeductWord, payrollLeaveWords, payrollBackWords,
 	inviteRe, regexp.MustCompile(`(?i)^\s*invite\b`), runAutoRe, savedSaveWords, officeRemindCmd}
 

@@ -961,6 +961,7 @@ func newEngine(ctx context.Context, cfg config, log *slog.Logger) (*engine, erro
 		// cost accounting against their plans (spec 11.4, 16).
 		e.wa.Secrets = vault
 		e.wa.Costs = e.costs
+		e.wa.AppURL = cfg.PublicURL
 		e.wa.Meter = &whatsapp.UsageMeter{Pool: pool, Allowance: func(ctx context.Context, t uuid.UUID) (int64, error) {
 			l, err := e.store.LimitsFor(ctx, t)
 			return l.WhatsAppTemplatesMonthly, err

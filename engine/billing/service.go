@@ -559,10 +559,12 @@ func (s *Service) settle(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, ref s
 	return s.paid(ctx, tx, sub, in, pay, t, by)
 }
 
-// paid settles an unpaid invoice with a payment, and puts it into effect.
+// paid settles an unpaid invoice with a payment, and puts it into effect. A
+// void one gets here only when it is paid late (paidLate).
 func (s *Service) paid(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice, pay Payment, t Transaction, by string) (bool, error) {
 	tenant, ref, now := sub.TenantID, pay.Reference, s.now()
-	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND status IN ('open', 'uncollectible')`, in.ID, now, ref); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE invoices SET status = 'paid', paid_at = $2, paid_reference = $3 WHERE id = $1 AND (status IN ('open', 'uncollectible') OR status = 'void' AND $4)`,
+		in.ID, now, ref, in.Status == "void"); err != nil {
 		return false, err
 	}
 	if a := t.Authorization; a != nil && a.Reusable {
@@ -600,7 +602,7 @@ func (s *Service) paidLate(ctx context.Context, tx pgx.Tx, sub *Subscription, in
 	return !since, err
 }
 
-// reopen makes a closed invoice payable again, for a payment that came late
+// reopen makes way for a payment that came late for a closed invoice
 // (paidLate): the bills issued in its place close, and the credit it used,
 // given back when it closed, is used again.
 func (s *Service) reopen(ctx context.Context, tx pgx.Tx, sub *Subscription, in Invoice) error {
@@ -617,8 +619,9 @@ func (s *Service) reopen(ctx context.Context, tx pgx.Tx, sub *Subscription, in I
 	if in.Kind == "renewal" {
 		sub.PlanID = in.PlanID
 	}
-	_, err := tx.Exec(ctx, `UPDATE invoices SET status = 'open', closed_reason = NULL WHERE tenant_id = $1 AND id = $2`, sub.TenantID, in.ID)
-	return err
+	// The invoice itself goes from void to paid in one step (s.paid): the
+	// database lets a void one do nothing else (migration 02490).
+	return nil
 }
 
 // owedBack raises the alarm on a payment that is owed back, until it is

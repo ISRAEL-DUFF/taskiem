@@ -145,7 +145,8 @@ export function PayrollPage() {
         next: r.next_cursor,
       });
     }, false);
-  const latest = runs[0];
+  // The latest one that was not cancelled.
+  const latest = runs.find((r) => r.status !== "CANCELLED");
   const freq = frequencyWords(d?.company?.pay_frequency);
   return (
     <>

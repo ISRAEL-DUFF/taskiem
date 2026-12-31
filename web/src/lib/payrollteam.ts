@@ -5,7 +5,7 @@
 // My pay. Payrolla keeps the pay and the accounts; Taskiem shows them and
 // keeps none.
 
-import { nairaKobo } from "./toolforms";
+import { amountKobo } from "./intents";
 
 export interface TeamBank {
   bank: string;
@@ -198,12 +198,19 @@ export const emptyAdd = (): AddForm => ({
   account: "",
 });
 
-const optKobo = (s: string) => (s.trim() ? nairaKobo(s) : 0);
+const optKobo = (s: string) => (s.trim() ? payKobo(s) : 0);
+
+/** The most a month's pay can be, as the server has it (payMax). */
+const PAY_MAX = 100_000_000_00;
+
+/** An amount typed for pay: "80,000", and "80k" as the chat takes it. */
+const payKobo = (s: string) => amountKobo(s.replace(/\s/g, ""));
 
 /** The pay as typed, in kobo, or what is wrong with it. */
 export function payOf(f: Pick<AddForm, "gross" | "basic" | "housing" | "transport">): { gross: number; basic: number; housing: number; transport: number } | string {
-  const gross = nairaKobo(f.gross);
+  const gross = payKobo(f.gross);
   if (!(gross > 0)) return "Give their monthly pay.";
+  if (gross > PAY_MAX) return "The monthly pay can be ₦100,000,000 at most.";
   const [basic, housing, transport] = [optKobo(f.basic), optKobo(f.housing), optKobo(f.transport)];
   if ([basic, housing, transport].some((n) => Number.isNaN(n))) return "Basic, housing and transport are amounts, like 150,000.";
   if (basic + housing + transport > gross) return "Basic, housing and transport can't add up to more than the monthly pay.";
@@ -247,16 +254,25 @@ export interface ChangeForm {
   email: string;
   department: string;
   gross: string;
+  basic: string;
+  housing: string;
+  transport: string;
+  pensionable: boolean;
   from: string;
 }
 
 export function changeFormOf(m: TeamMember, now = new Date()): ChangeForm {
+  const part = (kobo?: number) => (kobo ? String(kobo / 100) : "");
   return {
     first: m.first_name,
     last: m.last_name,
     email: m.email ?? "",
     department: m.department ?? "",
-    gross: m.pay ? String(m.pay.gross_kobo / 100) : "",
+    gross: part(m.pay?.gross_kobo),
+    basic: part(m.pay?.basic_kobo),
+    housing: part(m.pay?.housing_kobo),
+    transport: part(m.pay?.transport_kobo),
+    pensionable: m.pay?.pensionable ?? true,
     from: today(now),
   };
 }
@@ -270,12 +286,21 @@ export function changeBody(m: TeamMember, f: ChangeForm, key: string): Record<st
   if (f.email.trim() !== (m.email ?? "")) body.email = f.email.trim();
   if (f.department.trim() !== (m.department ?? "")) body.department = f.department.trim();
   if (f.gross.trim()) {
-    const gross = nairaKobo(f.gross);
-    if (!(gross > 0)) return "Give their monthly pay.";
-    if (!m.pay || gross !== m.pay.gross_kobo) {
-      // A new monthly pay: the parts Payrolla had are not kept beside it.
-      body.pay = { gross_kobo: gross, from: f.from || today() };
-    }
+    const pay = payOf(f);
+    if (typeof pay === "string") return pay;
+    const had = m.pay;
+    const parts = { basic_kobo: pay.basic, housing_kobo: pay.housing, transport_kobo: pay.transport };
+    // Not shown what they earn: the server keeps what this does not say.
+    if (!had) body.pay = { gross_kobo: pay.gross, ...(pay.basic + pay.housing + pay.transport ? parts : {}), from: f.from || today() };
+    else if (
+      pay.gross !== had.gross_kobo ||
+      pay.basic !== had.basic_kobo ||
+      pay.housing !== had.housing_kobo ||
+      pay.transport !== had.transport_kobo ||
+      f.pensionable !== had.pensionable
+    )
+      // The whole pay: what is left out, Payrolla would start afresh.
+      body.pay = { gross_kobo: pay.gross, ...parts, pensionable: f.pensionable, from: f.from || today() };
   }
   return Object.keys(body).length > 1 ? body : null;
 }

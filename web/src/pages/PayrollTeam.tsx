@@ -9,7 +9,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { naira } from "../lib/invoices";
-import { codeDigits, newKey } from "../lib/payroll";
+import { codeDigits, newKey, saveKey } from "../lib/payroll";
 import { MyPayslips } from "./Payslip";
 import { useChatLive } from "./ChatLive";
 import {
@@ -153,6 +153,30 @@ function Frame({ bare, title, onClose, children }: { bare?: boolean; title: stri
   );
 }
 
+/** The monthly pay's basic, housing and transport, behind a button until
+ * they are wanted: tax and pension are worked out from them. */
+function PartsFields({ f, set, open, onOpen }: { f: { basic: string; housing: string; transport: string }; set: (k: "basic" | "housing" | "transport") => (e: { target: { value: string } }) => void; open: boolean; onOpen: () => void }) {
+  if (!open)
+    return (
+      <button type="button" className="quiet small" onClick={onOpen} data-testid="payroll-parts">
+        Split into basic, housing and transport
+      </button>
+    );
+  return (
+    <>
+      <Field label="Basic (₦)">
+        <input inputMode="decimal" value={f.basic} onChange={set("basic")} data-testid="payroll-basic" />
+      </Field>
+      <Field label="Housing (₦)">
+        <input inputMode="decimal" value={f.housing} onChange={set("housing")} />
+      </Field>
+      <Field label="Transport (₦)">
+        <input inputMode="decimal" value={f.transport} onChange={set("transport")} />
+      </Field>
+    </>
+  );
+}
+
 /** Add someone (payroll.prepare), from a staff member when one is given,
  * or from a name said in the chat (name). From the chat's card (card),
  * saving it makes the card the done card. */
@@ -178,7 +202,7 @@ export function AddSheet({
     const n = splitName(from.name);
     return { ...emptyAdd(), first: n.first, last: n.last, email: from.email ?? "", phone: from.phone ?? "", staffUser: from.user_id };
   });
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const [parts, setParts] = useState(false);
   const [done, setDone] = useState<TeamMember>();
   const save = useAction();
@@ -231,23 +255,7 @@ export function AddSheet({
       <Field label="Monthly pay (₦)">
         <input inputMode="decimal" value={f.gross} onChange={set("gross")} data-testid="payroll-gross" />
       </Field>
-      {!parts ? (
-        <button type="button" className="quiet small" onClick={() => setParts(true)} data-testid="payroll-parts">
-          Split into basic, housing and transport
-        </button>
-      ) : (
-        <>
-          <Field label="Basic (₦)">
-            <input inputMode="decimal" value={f.basic} onChange={set("basic")} />
-          </Field>
-          <Field label="Housing (₦)">
-            <input inputMode="decimal" value={f.housing} onChange={set("housing")} />
-          </Field>
-          <Field label="Transport (₦)">
-            <input inputMode="decimal" value={f.transport} onChange={set("transport")} />
-          </Field>
-        </>
-      )}
+      <PartsFields f={f} set={set} open={parts} onOpen={() => setParts(true)} />
       <label className="batch-pick">
         <input type="checkbox" checked={f.pensionable} onChange={(e) => setF({ ...f, pensionable: e.target.checked })} /> Pension is taken from this pay
       </label>
@@ -263,7 +271,7 @@ export function AddSheet({
           data-testid="payroll-add-save"
           onClick={() =>
             void save.run(async () => {
-              const r = await calls.add({ ...addBody(f, key), ...(card ? { card } : {}) });
+              const r = await calls.add({ ...addBody(f, keyOf(f)), ...(card ? { card } : {}) });
               setDone(r.employee);
             }, false)
           }
@@ -351,9 +359,10 @@ export function PayrollAddCard({ id, staff, name, employee }: { id: string; staf
 /** Change someone's details or pay (payroll.prepare). */
 function ChangeSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => void; onDone: (words?: string) => void }) {
   const [f, setF] = useState(() => changeFormOf(m));
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
+  const [parts, setParts] = useState(() => !!(f.basic || f.housing || f.transport));
   const save = useAction();
-  const body = changeBody(m, f, key);
+  const body = changeBody(m, f, "");
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
     <Modal title={`Change ${m.name}`} onClose={onClose}>
@@ -372,6 +381,12 @@ function ChangeSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => voi
       <Field label="Monthly pay (₦)">
         <input inputMode="decimal" value={f.gross} onChange={set("gross")} data-testid="payroll-change-gross" />
       </Field>
+      <PartsFields f={f} set={set} open={parts} onOpen={() => setParts(true)} />
+      {m.pay && (
+        <label className="batch-pick">
+          <input type="checkbox" checked={f.pensionable} onChange={(e) => setF({ ...f, pensionable: e.target.checked })} data-testid="payroll-change-pension" /> Pension is taken from this pay
+        </label>
+      )}
       <Field label="New pay starts" hint={fromWords(f.from)}>
         <input type="date" value={f.from} onChange={set("from")} data-testid="payroll-change-from" />
       </Field>
@@ -388,7 +403,7 @@ function ChangeSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => voi
           data-testid="payroll-change-save"
           onClick={() =>
             void save.run(async () => {
-              const r = await patch<{ words?: string }>(`/v1/payroll/team/${encodeURIComponent(m.id)}`, body);
+              const r = await patch<{ words?: string }>(`/v1/payroll/team/${encodeURIComponent(m.id)}`, changeBody(m, f, keyOf(body)));
               onDone(r.words);
             }, false)
           }
@@ -407,7 +422,7 @@ function ChangeSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => voi
 function BankSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => void; onDone: (words: string) => void }) {
   const [bankCode, setBank] = useState("");
   const [account, setAccount] = useState("");
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const save = useAction();
   return (
     <Modal title={`New salary account for ${m.name}`} onClose={onClose}>
@@ -423,7 +438,7 @@ function BankSheet({ m, onClose, onDone }: { m: TeamMember; onClose: () => void;
           data-testid="payroll-bank-save"
           onClick={() =>
             void save.run(async () => {
-              const r = await post<{ words: string }>(`/v1/payroll/team/${encodeURIComponent(m.id)}/bank`, { key, bank_code: bankCode, account_number: accountDigits(account) });
+              const r = await post<{ words: string }>(`/v1/payroll/team/${encodeURIComponent(m.id)}/bank`, { key: keyOf([bankCode, accountDigits(account)]), bank_code: bankCode, account_number: accountDigits(account) });
               onDone(r.words);
             }, false)
           }
@@ -481,6 +496,16 @@ export function PayrollTeamPage() {
   const [said, setSaid] = useState("");
   const d = view.data;
   const addFor = params.get("add");
+  const openFor = params.get("employee");
+  useEffect(() => {
+    // ?employee=<id>, from "Still in Payrolla": they left the business, so
+    // ending their employment is what is asked.
+    if (!d || !openFor) return;
+    const m = d.team.find((x) => x.id === openFor);
+    if (m?.status === "left") setSaid(`${m.name} has already left in Payrolla.`);
+    else if (m && d.may.prepare) setSheet({ kind: "end", m });
+    setParams({}, { replace: true });
+  }, [d, openFor, setParams]);
   useEffect(() => {
     if (!d || !addFor) return;
     // ?add=new opens an empty Add someone (the chat's "add … to payroll"
@@ -591,7 +616,7 @@ function ApproveSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClo
     }, false);
   const typed = codeDigits(code);
   return (
-    <Modal title={`Approve ${c.employee ?? "this"} account change`} onClose={onClose}>
+    <Modal title={c.employee ? `Approve ${c.employee}’s account change` : "Approve this account change"} onClose={onClose}>
       <p>
         New account: <strong>{c.account_name}</strong>, {c.bank} {masked(c.last4)}. {viaWords(c)}.
       </p>
@@ -617,7 +642,7 @@ function ApproveSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClo
           <Field label="The code from Payrolla">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ""))} data-testid="payroll-approve-code" />
           </Field>
-          <ErrorBox error={confirm.error} />
+          <ErrorBox error={send.error || confirm.error} />
           <div className="toolbar">
             {!needNew && (
               <button
@@ -656,7 +681,7 @@ function ApproveSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClo
 /** Reject a change with a short note. */
 function RejectSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClose: () => void; onDone: (words: string) => void; onDeciding: (id?: string) => void }) {
   const [note, setNote] = useState("");
-  const [key] = useState(newKey);
+  const [keyOf] = useState(saveKey);
   const go = useAction();
   return (
     <Modal title="Reject this account change?" onClose={onClose}>
@@ -677,7 +702,7 @@ function RejectSheet({ c, onClose, onDone, onDeciding }: { c: BankChange; onClos
             void go.run(async () => {
               onDeciding(c.id);
               try {
-                const r = await post<{ words: string }>(`/v1/payroll/bank-changes/${encodeURIComponent(c.id)}/reject`, { note: note.trim(), key });
+                const r = await post<{ words: string }>(`/v1/payroll/bank-changes/${encodeURIComponent(c.id)}/reject`, { note: note.trim(), key: keyOf(note.trim()) });
                 onDone(r.words);
               } finally {
                 onDeciding(undefined);
@@ -837,7 +862,7 @@ function MyAccountSheet({ onClose, onDone }: { onClose: () => void; onDone: (wor
           <Field label="The code from Payrolla">
             <input inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={code} onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ""))} data-testid="mypay-code" />
           </Field>
-          <ErrorBox error={confirm.error} />
+          <ErrorBox error={send.error || confirm.error} />
           <div className="toolbar">
             {!needNew && (
               <button

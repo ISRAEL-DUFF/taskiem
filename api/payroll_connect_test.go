@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -281,7 +282,8 @@ func TestPayrollaConnectInOneStep(t *testing.T) {
 		t.Fatalf("told of an old key %d times: %v", told, err)
 	}
 
-	// A refresh token Payrolla refuses ends the connection.
+	// A refresh token Payrolla refuses ends the connection, and the owners
+	// are told, once.
 	f.EndTokenChains()
 	f.ExpireAccessTokens()
 	if e := owner.must(409, "GET", "/v1/payroll", nil); e["code"] != "reconnect" {
@@ -290,6 +292,10 @@ func TestPayrollaConnectInOneStep(t *testing.T) {
 	if got := owner.must(200, "GET", "/v1/payroll/connection", nil); got["ended"] != true {
 		t.Fatalf("after a refused refresh: %v", got)
 	}
+	owner.must(409, "GET", "/v1/payroll/approvers", nil)
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM alerts WHERE kind = 'payrolla_disconnected'`).Scan(&told); err != nil || told != 2 {
+		t.Fatalf("owners told of the refused refresh: %d, %v", told, err)
+	}
 
 	// Reconnect, then disconnect from Taskiem: the tokens are revoked at
 	// Payrolla.
@@ -297,9 +303,29 @@ func TestPayrollaConnectInOneStep(t *testing.T) {
 	if back.Get("linked") != connID {
 		t.Fatalf("reconnected: %v", back)
 	}
+	// Connected again from Connections: the same connection, never a second.
+	if u := owner.must(200, "POST", "/v1/connections/oauth/start", map[string]any{"environment": "prod", "connector": "payrolla@1", "mode": "test"}); u["url"] == "" {
+		t.Fatalf("from Connections: %v", u)
+	}
+	// Only an owner connects or disconnects it, wherever it is asked.
+	admin := w.member(t, owner, "chidi@amara.test", "admin")
+	if e := admin.must(403, "DELETE", "/v1/connections/"+connID+"?force=true", nil); !strings.Contains(e["error"].(string), "Only the owner can disconnect Payrolla.") {
+		t.Fatalf("an admin disconnecting: %v", e)
+	}
+	if e := admin.must(403, "POST", "/v1/connections/oauth/start", map[string]any{"environment": "prod", "connector": "payrolla@1", "mode": "test"}); !strings.Contains(e["error"].(string), "Only the owner can connect Payrolla.") {
+		t.Fatalf("an admin connecting: %v", e)
+	}
+	// The other owners are told who disconnected it.
+	other := w.member(t, owner, "emeka@amara.test", "owner")
 	owner.must(204, "DELETE", "/v1/connections/"+connID+"?force=true", nil)
 	if f.OAuthConn() != nil {
 		t.Fatal("disconnecting did not revoke Taskiem at Payrolla")
+	}
+	if n := fmt.Sprint(other.must(200, "GET", "/v1/notifications", nil)); !strings.Contains(n, "disconnected Payrolla from Taskiem") {
+		t.Fatalf("the other owner: %v", n)
+	}
+	if e := owner.must(409, "GET", "/v1/payroll/approvers", nil); e["error"] != "Payrolla isn't connected yet. Connect it on the Payroll page." {
+		t.Fatalf("after disconnecting: %v", e)
 	}
 }
 

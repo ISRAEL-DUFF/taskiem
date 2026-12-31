@@ -288,13 +288,20 @@ func itemsOf(v any) []payrollItem {
 // Payrolla now: the changes made to it, who is new, who left and whose
 // pay changed since the last payroll, and the wallet against its total.
 type runPicture struct {
-	Adjustments []runAdjustment  `json:"adjustments"`
-	Exclusions  []runExclusion   `json:"exclusions"`
-	Changes     runChanges       `json:"changes"`
-	Funding     *runFunding      `json:"funding,omitempty"`
-	May         runMay           `json:"may"`
-	Draft       string           `json:"not_worked_out,omitempty"`
-	Linked      *payrollApprover `json:"-"`
+	Adjustments []runAdjustment `json:"adjustments"`
+	Exclusions  []runExclusion  `json:"exclusions"`
+	Changes     runChanges      `json:"changes"`
+	Funding     *runFunding     `json:"funding,omitempty"`
+	May         runMay          `json:"may"`
+	Draft       string          `json:"not_worked_out,omitempty"`
+	// SentBack: Draft says who sent it back and why.
+	SentBack bool `json:"sent_back,omitempty"`
+	// NoAccount are those of a run not yet approved with no account to be
+	// paid into: Payrolla refuses to lock it, when nobody can be left out
+	// any more.
+	NoAccount  []string         `json:"no_account,omitempty"`
+	Linked     *payrollApprover `json:"-"`
+	canApprove bool
 }
 
 type runAdjustment struct {
@@ -433,7 +440,14 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 		}
 	}
 	if run.Status == "DRAFT" {
-		pic.Draft = tr(l, "payroll.refused.not_worked_out")
+		if pic.Draft = s.sentBackWords(ctx, l, p.TenantID, run.ID); pic.Draft != "" {
+			pic.SentBack = true
+		} else {
+			pic.Draft = tr(l, "payroll.refused.not_worked_out")
+		}
+	}
+	if openStatus(run.Status) || run.Status == "APPROVED" {
+		pic.NoAccount = noAccounts(ctx, cl, lines)
 	}
 	// What this person may do here.
 	scopes := []string{}
@@ -441,6 +455,7 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 		scopes = co.Key.Scopes
 	}
 	canWrite, canApprove := slices.Contains(scopes, "payroll:write"), slices.Contains(scopes, "payroll:approve")
+	pic.canApprove = canApprove
 	pic.May.Prepare = p.Can(PermPayrollPrepare) && canWrite && openStatus(run.Status)
 	pic.May.Approve = p.Can(PermPayrollApprove) && canApprove
 	if (p.Can(PermPayrollPrepare) && !canWrite) || (p.Can(PermPayrollApprove) && !canApprove) {
@@ -456,6 +471,29 @@ func (s *Server) picture(ctx context.Context, l lang.Tag, p *Principal, cl *payr
 		}
 	}
 	return pic
+}
+
+// noAccounts are the people of a run with nothing to be paid into in
+// Payrolla, by name; nobody when Payrolla does not say.
+func noAccounts(ctx context.Context, cl *payrolla.Client, lines []payrolla.Line) []string {
+	if len(lines) == 0 {
+		return nil
+	}
+	emps, err := cl.AllEmployees(ctx, "")
+	if err != nil {
+		return nil
+	}
+	none := map[string]bool{}
+	for _, e := range emps {
+		none[e.ID] = e.PayMethod == "NONE"
+	}
+	var out []string
+	for _, l := range lines {
+		if none[l.EmployeeID] {
+			out = append(out, runLineName(l))
+		}
+	}
+	return out
 }
 
 // runMore adds to a run's page (GET /v1/payroll/runs/{run}) what P4b-3
@@ -485,9 +523,14 @@ func (s *Server) runMore(ctx context.Context, p *Principal, run string, out map[
 	out["may"] = pic.May
 	if pic.Draft != "" {
 		out["not_worked_out"] = pic.Draft
+		out["sent_back"] = pic.SentBack
 	}
-	// Deciding is here now: Payrolla's link only where it is not.
-	if pic.May.Approve {
+	if len(pic.NoAccount) > 0 {
+		out["no_account"] = map[string]any{"people": pic.NoAccount, "words": noAccountWords(lang.EN, r.Status, pic.NoAccount)}
+	}
+	// Deciding is here now, for whoever may: Payrolla's link only where the
+	// connection can't.
+	if pic.canApprove {
 		delete(out, "approval_url")
 	}
 	if r.Status == "LOCKED" || r.Status == "DISBURSING" {
@@ -641,6 +684,13 @@ func (s *Server) adjustPayrollRun(w http.ResponseWriter, r *http.Request) {
 	cl, conn, wr, err := s.runWrite(ctx, p, "run-adjust:"+run, in.Key)
 	if err == nil {
 		var ch payrolla.Changed
+		if typ == "DEDUCTION" {
+			err = deductionFits(ctx, lang.EN, cl, run, in.Employee, in.Amount)
+		}
+		if err != nil {
+			s.runFail(w, r, s.adjustSays(ctx, lang.EN, p, conn, cl, run, err))
+			return
+		}
 		if ch, err = cl.AddAdjustment(ctx, run, in.Employee, typ, in.Amount, in.Reason, wr); err == nil {
 			s.runAudit(r, "payroll.run_adjust", run, map[string]any{"employee_id": in.Employee, "type": strings.ToLower(typ)})
 			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, ch.Run.Status, true, wr))
@@ -649,6 +699,40 @@ func (s *Server) adjustPayrollRun(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.runFail(w, r, s.runSays(ctx, lang.EN, p, conn, cl, run, err))
+}
+
+// deductionFits refuses a deduction of more than the person is paid in the
+// run: their pay would go below nothing, and the payroll with it.
+func deductionFits(ctx context.Context, l lang.Tag, cl *payrolla.Client, run, employee string, kobo int64) error {
+	lines, err := cl.Lines(ctx, run)
+	if err != nil {
+		return err
+	}
+	for _, ln := range lines {
+		if ln.EmployeeID == employee && kobo > ln.NetKobo {
+			return runRefused{status: http.StatusUnprocessableEntity, code: "too_much", msg: tr(l, "payroll.refused.deduction_big", "name", runLineName(ln), "net", invoicing.Naira(max(0, ln.NetKobo)))}
+		}
+	}
+	return nil
+}
+
+// adjustSays is runSays, keeping a refusal already in words.
+func (s *Server) adjustSays(ctx context.Context, l lang.Tag, p *Principal, conn *payrollaConn, cl *payrolla.Client, run string, err error) error {
+	var rr runRefused
+	if errors.As(err, &rr) {
+		return rr
+	}
+	return s.runSays(ctx, l, p, conn, cl, run, err)
+}
+
+// noAccountWords says who has no account, and what to do about it while it
+// can be done: before approval they can be left out, after it only their
+// account helps.
+func noAccountWords(l lang.Tag, status string, who []string) string {
+	if status == "APPROVED" {
+		return tr(l, "payroll.no_account_approved", "who", strings.Join(who, ", "))
+	}
+	return tr(l, "payroll.no_account_open", "who", strings.Join(who, ", "))
 }
 
 // unadjustPayrollRun is DELETE /v1/payroll/runs/{run}/adjustments/{id}?key=
@@ -968,7 +1052,9 @@ func (s *Server) rejectPayroll(ctx context.Context, p *Principal, run, note, cli
 	if err == nil {
 		var d payrolla.Decided
 		if d, err = cl.Reject(ctx, run, note, wr); err == nil {
-			s.payrollRunMoved(ctx, p.TenantID, ownMove(run, d.Run.Status, false, wr))
+			mv := ownMove(run, d.Run.Status, false, wr)
+			mv.SentBack, mv.Note = true, note
+			s.payrollRunMoved(ctx, p.TenantID, mv)
 			return d, nil
 		}
 	}

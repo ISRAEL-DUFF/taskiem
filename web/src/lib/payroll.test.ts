@@ -9,6 +9,7 @@ import {
   peopleCount,
   periodLabel,
   runStatus,
+  saveKey,
   sortLines,
   suggestionWords,
   type PayrollLine,
@@ -95,5 +96,16 @@ describe("payroll words", () => {
     expect(left && employeeSub(left)).toBe("Kitchen · Has left");
     expect(payrollaLinkBody(null)).toEqual({});
     expect(payrollaLinkBody("e1")).toEqual({ employee_id: "e1" });
+  });
+});
+
+describe("A form's key", () => {
+  it("is the same for the same words, and new when they change", () => {
+    const keyOf = saveKey();
+    const a = keyOf({ first: "Musa" });
+    expect(keyOf({ first: "Musa" })).toBe(a);
+    const b = keyOf({ first: "Musa", phone: "0803" });
+    expect(b).not.toBe(a);
+    expect(keyOf({ first: "Musa", phone: "0803" })).toBe(b);
   });
 });

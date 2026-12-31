@@ -143,6 +143,9 @@ type Platform struct {
 	// person it goes to (an account change's Approve, for an approver):
 	// shown inside the window, as a template has none. nil sends none.
 	AlertButtons func(ctx context.Context, it OutboxItem, number, kind, dedup string, detail map[string]any) []Button
+	// AppURL is the web app's address, put before the link of an alert that
+	// names a page of the app by its path alone.
+	AppURL string
 	// WABA is the number's WhatsApp Business Account: Config.WABAID for
 	// the platform number, whatsapp_numbers.waba_id for an own number.
 	// Its templates are submitted and tracked there (registry.go).
@@ -473,6 +476,18 @@ func (p *Platform) notify(ctx context.Context, tenant uuid.UUID, members []uuid.
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// AppLink is an alert's link as it opens outside the app: a page's path
+// alone gets the app's address before it, or is left out when there is none.
+func AppLink(app, link string) string {
+	if !strings.HasPrefix(link, "/") {
+		return link
+	}
+	if app == "" {
+		return ""
+	}
+	return strings.TrimRight(app, "/") + link
 }
 
 // AlertMessage is an alert as a WhatsApp message: text inside the window,

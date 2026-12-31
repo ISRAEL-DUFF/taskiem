@@ -288,6 +288,7 @@ func (p *Platform) SendAlertItem(ctx context.Context, it OutboxItem) error {
 	if link != nil {
 		l = *link
 	}
+	l = AppLink(p.AppURL, l)
 	q, err := p.ForTenant(ctx, it.Tenant)
 	if err != nil {
 		return err

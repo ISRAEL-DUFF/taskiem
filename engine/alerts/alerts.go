@@ -818,6 +818,12 @@ func (a *Alerter) send(ctx context.Context, tenant, alertID, channelID uuid.UUID
 	if err != nil {
 		return err
 	}
+	// An alert may link to a page of the app by its path alone: outside the
+	// app only the whole address opens.
+	if m.Link != nil && strings.HasPrefix(*m.Link, "/") {
+		l := a.link(*m.Link)
+		m.Link = &l
+	}
 	return a.SendTo(ctx, tenant, channelID, kind, cfgRaw, m)
 }
 

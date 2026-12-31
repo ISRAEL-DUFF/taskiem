@@ -183,7 +183,7 @@ func (s *Server) paymentMore(ctx context.Context, p *Principal, cl *payrolla.Cli
 	}
 	words, tone := paymentWords(lang.EN, pay, r.PayDate, short)
 	pays := pic.May.Approve && canPay(ctx, p, cl)
-	retry := pays && pay.Failed > 0 && (pay.Status == "COMPLETED" || pay.Status == "PARTIALLY_COMPLETED")
+	retry := pays && pay.Failed > 0 && (pay.Status == "COMPLETED" || pay.Status == "PARTIALLY_COMPLETED" || pay.Status == "FAILED")
 	out["payment"] = map[string]any{"status": pay.Status, "words": words, "tone": tone, "scheduled_for": pay.ScheduledFor, "total_kobo": pay.TotalKobo,
 		"paid": pay.Paid, "failed": pay.Failed, "returned": pay.Returned, "pending": pay.Pending, "short_by_kobo": short,
 		"may_pay_now": pays && pay.Status == "SCHEDULED", "may_retry": retry, "may_payslips": p.Can(PermPayrollRead),

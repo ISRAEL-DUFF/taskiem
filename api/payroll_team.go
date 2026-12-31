@@ -432,8 +432,10 @@ func (in *teamPayIn) clean(change bool) (*payrolla.PayInput, error) {
 	}
 	parts := in.BasicKobo + in.HousingKobo + in.TransportKobo
 	switch {
-	case in.GrossKobo < 1 || in.GrossKobo > payMax:
+	case in.GrossKobo < 1:
 		return nil, refusePay(http.StatusBadRequest, "pay", "Give their monthly pay.")
+	case in.GrossKobo > payMax:
+		return nil, refusePay(http.StatusBadRequest, "pay", "The monthly pay can be ₦100,000,000 at most.")
 	case in.BasicKobo < 0 || in.HousingKobo < 0 || in.TransportKobo < 0 || parts > in.GrossKobo:
 		return nil, refusePay(http.StatusBadRequest, "pay", "Basic, housing and transport can't add up to more than the monthly pay.")
 	}
@@ -760,6 +762,13 @@ func (s *Server) changePayrollEmployee(w http.ResponseWriter, r *http.Request) {
 			s.fail(w, r, err)
 			return
 		}
+		if err = keepPayParts(ctx, cl, id, ch.Pay); err != nil {
+			if ref := (payRefused{}); !errors.As(err, &ref) {
+				err = s.teamSays(ctx, p, conn, err, "employees")
+			}
+			s.payFail(w, r, err)
+			return
+		}
 		var e payrolla.Employee
 		if e, err = cl.ChangeEmployee(ctx, id, ch, payrolla.Write{Key: key, User: p.UserID, Name: s.actingName(ctx, p)}); err == nil {
 			s.forgetPayrollNames(p.TenantID)
@@ -783,6 +792,34 @@ func (s *Server) changePayrollEmployee(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	s.payFail(w, r, s.teamSays(ctx, p, conn, err, "employees"))
+}
+
+// keepPayParts keeps what a new monthly pay does not say: whether pension is
+// taken from it, and its basic, housing and transport, which tax and pension
+// are worked out from. Payrolla would otherwise start them afresh (pension
+// on, no parts), and what the person takes home would change unasked. A pay
+// that says whether it is pensionable was given whole (the web's form).
+func keepPayParts(ctx context.Context, cl *payrolla.Client, employee string, pay *payrolla.PayInput) error {
+	if pay == nil || pay.Pensionable != nil {
+		return nil
+	}
+	e, err := cl.Employee(ctx, employee)
+	if err != nil {
+		return err
+	}
+	if e.Pay == nil {
+		return nil
+	}
+	pens := e.Pay.Pensionable
+	pay.Pensionable = &pens
+	if pay.BasicKobo+pay.HousingKobo+pay.TransportKobo > 0 {
+		return nil
+	}
+	if e.Pay.BasicKobo+e.Pay.HousingKobo+e.Pay.TransportKobo > pay.GrossKobo {
+		return refusePay(http.StatusBadRequest, "pay", "Their basic, housing and transport add up to more than that. Change those too: open Payroll, Team on the web, and press Change.")
+	}
+	pay.BasicKobo, pay.HousingKobo, pay.TransportKobo = e.Pay.BasicKobo, e.Pay.HousingKobo, e.Pay.TransportKobo
+	return nil
 }
 
 func payDateWords(d string) string {

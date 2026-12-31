@@ -71,6 +71,10 @@ export interface PayrollRunFull extends Omit<PayrollRunView, "lines"> {
   funding?: RunFunding;
   may?: RunMay;
   not_worked_out?: string;
+  /** not_worked_out says who sent it back and why. */
+  sent_back?: boolean;
+  /** Before it is locked: who has no account to be paid into. */
+  no_account?: { people: string[]; words: string };
   pays_on?: string;
   /** After locking (P4b-4). */
   payment?: RunPayment;

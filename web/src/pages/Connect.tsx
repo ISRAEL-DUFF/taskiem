@@ -64,9 +64,11 @@ export function ConnectPage() {
       />
     );
   const modes = modesOf(c);
-  const chosen = mode || modes.find((m) => m.available)?.mode || "";
-  const { main, more } = splitFields(c);
   const signIn = !!c.auth.oauth2 && !!c.oauth_linkable;
+  // Signing in: live or test, where this Taskiem can sign in to it.
+  const can = (m: (typeof modes)[number]) => (signIn && c.oauth_modes?.length ? c.oauth_modes.includes(m.mode) : m.available);
+  const chosen = mode || modes.find(can)?.mode || "";
+  const { main, more } = splitFields(c);
   const problems = Object.fromEntries(
     (c.auth.fields ?? []).map((f) => [
       f.key,
@@ -157,6 +159,17 @@ export function ConnectPage() {
             You sign in to {c.name} and approve; nothing is copied. Taskiem
             never sees your password.
           </p>
+          {modes.filter(can).length > 1 && (
+            <fieldset className="choice">
+              <legend>Which kind?</legend>
+              {modes.filter(can).map((m) => (
+                <label key={m.mode} className="inline">
+                  <input type="radio" name="mode" checked={chosen === m.mode} onChange={() => setMode(m.mode)} />
+                  {m.label}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <ErrorBox error={act.error} />
           <button
             className="primary"

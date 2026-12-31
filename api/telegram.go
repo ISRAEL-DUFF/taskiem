@@ -557,7 +557,7 @@ func (s *Server) tgSendAlertItem(ctx context.Context, it whatsapp.OutboxItem) er
 	if link != nil {
 		l = *link
 	}
-	m := whatsapp.AlertMessage(name, kind, title, body, l, detail)
+	m := whatsapp.AlertMessage(name, kind, title, body, whatsapp.AppLink(s.PublicURL, l), detail)
 	// An account change waiting (payroll_team_heard.go): Approve, for an
 	// approver, and the message kept to be changed in place once it is
 	// decided (payroll_bank_cards_live.go).

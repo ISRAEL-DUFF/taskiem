@@ -94,6 +94,8 @@ ALTER TABLE alert_emails FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON alert_emails TO taskiem_app
   USING (tenant_id = ANY (taskiem_tenant_scope())) WITH CHECK (tenant_id = ANY (taskiem_tenant_scope()));
 GRANT SELECT, INSERT, DELETE ON alert_emails TO taskiem_app;
+GRANT SELECT, DELETE ON alert_emails TO taskiem_closing;
+CREATE POLICY closing ON alert_emails TO taskiem_closing USING (true);
 CREATE POLICY dispatch ON alert_emails TO taskiem_dispatch USING (true) WITH CHECK (true);
 GRANT SELECT, UPDATE, DELETE ON alert_emails TO taskiem_dispatch;
 GRANT SELECT (id, title, body, link) ON alerts TO taskiem_dispatch;

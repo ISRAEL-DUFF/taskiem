@@ -229,6 +229,9 @@ func (s *Server) createConnection(w http.ResponseWriter, r *http.Request) {
 // webhook_token), by field, for the caller to show once in the webhook
 // addresses that carry them.
 func (s *Server) saveKeyConnection(ctx context.Context, p *Principal, env string, c *connector.Connector, name string, creds map[string]string, chosen string, check bool) (id uuid.UUID, saved string, made map[string]string, err error) {
+	if err := ownsPayrolla(p, c.Manifest.ID, env, "Only the owner can connect Payrolla."); err != nil {
+		return uuid.Nil, "", nil, err
+	}
 	if err := refuseMadeFields(c, creds); err != nil {
 		return uuid.Nil, "", nil, err
 	}

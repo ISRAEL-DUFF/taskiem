@@ -11710,7 +11710,16 @@ paths:
                       approve: {type: boolean}
                       linked: {type: boolean, description: Linked to a Payrolla user who may approve}
                       reconnect: {type: boolean, description: The connection can't do it here; an owner reconnects}
-                  not_worked_out: {type: string, description: 'A DRAFT run: Payrolla couldn''t work it out, in words, with Recalculate'}
+                  not_worked_out: {type: string, description: 'A DRAFT run: Payrolla couldn''t work it out, or who sent it back and why (sent_back), in words, with Recalculate'}
+                  sent_back: {type: boolean, description: not_worked_out says who sent the payroll back and why}
+                  no_account:
+                    type: object
+                    additionalProperties: false
+                    description: 'A run not yet locked: the people with no account to be paid into, and what to do about it'
+                    required: [people, words]
+                    properties:
+                      people: {type: array, items: {type: string}}
+                      words: {type: string}
                   pays_on: {type: string}
                   payment:
                     type: object

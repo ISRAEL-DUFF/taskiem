@@ -108,7 +108,7 @@ const pyFromPayroll = `(?:\s+(?:from|off|in|on)\s+(?:the\s+|this\s+month(?:'s|â€
 // said, and the form's own id for the Idempotency-Key.
 type chatPayroll struct {
 	// Do is pay, department, end, bonus, deduction, leave_out, put_back,
-	// unadjust (a bonus or a deduction removed), compute or cancel.
+	// unadjust (a bonus or a deduction removed), compute, cancel or reject.
 	Do         string `json:"do"`
 	Employee   string `json:"employee"`
 	Name       string `json:"name"`
@@ -194,6 +194,11 @@ func payFromDate(now time.Time, s string) (string, bool) {
 	period, ok := payrollMonth(now, f[0], year)
 	if !ok {
 		return "", false
+	}
+	if t, err := time.Parse("2006-01", period); err == nil && year == "" && t.AddDate(0, 2, 0).Before(time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)) {
+		// New pay starts now or later: a month more than two back is the
+		// next one of that name.
+		period = t.AddDate(1, 0, 0).Format("2006-01")
 	}
 	t, err := time.Parse("2006-01-02", fmt.Sprintf("%s-%02d", period, day))
 	if err != nil || t.Format("02") != fmt.Sprintf("%02d", day) {
@@ -356,6 +361,9 @@ func (s *Server) payrollWaitingReply(ctx context.Context, c *chat, text, cmd str
 		if reason == "" || utf8.RuneCountInString(reason) > 200 {
 			return true, c.say(ctx, s, c.t("payroll.words.reason_short"))
 		}
+		if cp.Do == "reject" && payrollRejectWords.MatchString(text) {
+			break // said with its reason, or anew
+		}
 		cp.Need, cp.Reason = "", reason
 		return true, s.payrollConfirm(ctx, c, cp)
 	case cp.Need == "which" && c.in.Reply == "":
@@ -412,6 +420,8 @@ func (s *Server) payrollConfirm(ctx context.Context, c *chat, cp chatPayroll) er
 	case "unadjust":
 		words = c.t("payroll.words.ask_remove_"+cp.Type, "amount", invoicing.Naira(cp.Kobo), "name", name, "period", cp.Period, "reason", whatsapp.SafeText(cp.Reason),
 			"net", invoicing.Naira(cp.Net))
+	case "reject":
+		words = c.t("payroll.reject.ask", "period", cp.Period, "reason", whatsapp.SafeText(cp.Reason))
 	case "compute", "cancel":
 		words = cp.ask
 	}
@@ -741,6 +751,9 @@ func (s *Server) payrollRunAsk(ctx context.Context, c *chat, do, said, amount, r
 		if l.EmployeeID == cp.Employee {
 			cp.Net = l.NetKobo
 		}
+	}
+	if do == "deduction" && cp.Kobo > cp.Net {
+		return c.say(ctx, s, c.t("payroll.refused.deduction_big", "name", whatsapp.SafeText(cp.Name), "net", invoicing.Naira(max(0, cp.Net))))
 	}
 	if cp.Reason == "" {
 		return s.payrollAskReason(ctx, c, cp)
@@ -1110,6 +1123,12 @@ func (s *Server) payrollStepDo(ctx context.Context, c *chat, cp chatPayroll) err
 // payrollChangeDo makes a change said and confirmed, through P4b-2's and
 // P4b-3's calls, and says what it did.
 func (s *Server) payrollChangeDo(ctx context.Context, c *chat, cp chatPayroll) error {
+	if cp.Do == "reject" {
+		if !c.p.Can(PermPayrollApprove) {
+			return c.say(ctx, s, c.t("payroll.not_allowed"))
+		}
+		return s.payrollRejectDo(ctx, c, cp.Run, cp.Reason)
+	}
 	if !c.p.Can(PermPayrollPrepare) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
 	}

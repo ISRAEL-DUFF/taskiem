@@ -292,10 +292,21 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	w.bind(t, clerk, clerkNum)
 	w.send(t, clerkNum, whatsapptest.Text("hello"))
 	dec := clerk.must(201, "POST", "/v1/payroll/runs", map[string]any{"period": "2026-12", "key": "dec-1"})["run"].(map[string]any)["run_id"].(string)
-	if s := w.say(t, num, "reject payroll"); !strings.Contains(s, "To send it back, say: reject payroll, and why.") {
-		t.Fatalf("how: %q", s)
+	// Its month by name; one with none says so, never another's.
+	if s := w.say(t, num, "payroll for november 2026"); !strings.Contains(s, "November 2026 payroll") {
+		t.Fatalf("november: %q", s)
 	}
-	if s := w.say(t, num, "reject payroll, Musa's deduction is wrong"); !strings.HasSuffix(s, "Sent back. Whoever prepared it is told, with your note.") {
+	if s := w.say(t, num, "march 2026 payroll"); !strings.Contains(s, "There's no payroll for March 2026.") {
+		t.Fatalf("march: %q", s)
+	}
+	// Reject asks why, the next message is the reason, and yes sends it.
+	if s := w.say(t, num, "reject payroll"); !strings.Contains(s, "Why are you sending December 2026 payroll back?") {
+		t.Fatalf("why: %q", s)
+	}
+	if s := w.say(t, num, "Musa's deduction is wrong"); !strings.Contains(s, "Send December 2026 payroll back, saying: Musa's deduction is wrong?") {
+		t.Fatalf("asked: %q", s)
+	}
+	if s := w.say(t, num, "yes"); !strings.HasSuffix(s, "Sent back. Whoever prepared it is told, with your note.") {
 		t.Fatalf("rejected: %q", s)
 	}
 	if f.RunStatus(dec) != "DRAFT" {
@@ -305,6 +316,25 @@ func TestPayrollRunInTaskiem(t *testing.T) {
 	w.tick(t)
 	if m := lastSent(t, w.graph.Sent(clerkNum)); !strings.Contains(m.Text, "Musa Bello sent back December 2026 payroll: Musa's deduction is wrong") {
 		t.Fatalf("the preparer told: %+v", m)
+	}
+	// Its page and card say who sent it back and why, never that Payrolla
+	// could not work it out; and those who approve are told when it is
+	// worked out again.
+	if v := clerk.must(200, "GET", "/v1/payroll/runs/"+dec, nil); v["sent_back"] != true ||
+		v["not_worked_out"] != "Musa Bello sent this payroll back: Musa's deduction is wrong. Put it right, then Recalculate, and it goes to be approved again." {
+		t.Fatalf("sent back: %v", v["not_worked_out"])
+	}
+	told := len(w.graph.Sent(num))
+	clerk.must(200, "POST", "/v1/payroll/runs/"+dec+"/compute", map[string]any{"key": "dec-again"})
+	f.Flush()
+	w.tick(t)
+	if got := w.graph.Sent(num); len(got) != told+1 || !strings.Contains(lastSent(t, got).Text, "December 2026 payroll") || !strings.Contains(lastSent(t, got).Text, "Waiting for approval") {
+		t.Fatalf("told it is ready again: %d, then %d: %+v", told, len(got), lastSent(t, got))
+	}
+	// A deduction of more than the person is paid is refused.
+	if e := clerk.must(422, "POST", "/v1/payroll/runs/"+dec+"/adjustments", map[string]any{"employee_id": musaE, "type": "deduction", "amount_kobo": 90000000, "reason": "Advance", "key": "dec-big"}); e["code"] != "too_much" ||
+		!strings.HasPrefix(e["error"].(string), "That is more than Musa Ali is paid this month: ₦") {
+		t.Fatalf("too big: %v", e)
 	}
 	// Cancelled before approval; then nothing more can change it.
 	clerk.must(200, "POST", "/v1/payroll/runs/"+dec+"/cancel", map[string]any{"key": "dec-x"})

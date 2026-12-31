@@ -578,7 +578,7 @@ func TestLifecycle(t *testing.T) {
 	if inv[0].SubtotalKobo != 4_500_000 || inv[0].VATKobo != 337_500 || inv[0].TotalKobo != 4_837_500 {
 		t.Fatalf("growth invoice with VAT: %+v", inv[0])
 	}
-	if w.mail.count("Please pay your Taskiem bill "+inv[0].Number) != 1 {
+	if w.mail.count("payment due for invoice "+inv[0].Number) != 1 {
 		t.Fatalf("dunning email: %v", w.mail.sent)
 	}
 	// Past due still runs: grace period.
@@ -589,7 +589,7 @@ func TestLifecycle(t *testing.T) {
 	if err := w.svc.Tick(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") != 1 {
+	if w.mail.count("payment due for invoice") != 1 {
 		t.Fatal("reminder repeated")
 	}
 	// Reminders on days 3 and 5, then degraded when the grace is over.
@@ -1449,7 +1449,7 @@ func TestDunningWaitsForPendingCharge(t *testing.T) {
 	if n := w.pay.calls["charge"]; n != 1 {
 		t.Fatalf("the card was charged %d times while the first charge was pending", n)
 	}
-	if w.mail.count("Subject: [Taskiem] Please pay your Taskiem bill") == 0 {
+	if w.mail.count("payment due for invoice") == 0 {
 		t.Fatal("no reminder while the charge was pending")
 	}
 }

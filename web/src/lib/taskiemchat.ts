@@ -154,7 +154,10 @@ export function mergeTaskiem(
     // copy with the ids is kept.
     const keep =
       had?.buttons?.some((x) => x.id) && !m.buttons?.some((x) => x.id);
-    seen.set(key, keep ? { ...m, buttons: had?.buttons } : m);
+    // The answer just given ends with its link; the history's copy has the
+    // words alone. The link is kept.
+    const text = had?.text.startsWith(m.text + "\n") ? had.text : m.text;
+    seen.set(key, { ...m, text, ...(keep ? { buttons: had?.buttons } : {}) });
   }
   return [...seen.values()].sort((x, y) => cmpTime(x.created_at, y.created_at));
 }

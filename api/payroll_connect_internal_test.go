@@ -51,9 +51,16 @@ func TestPayrollaSaysInPlainWords(t *testing.T) {
 	}
 	// An ended connection: the owner reconnects; others are told the owner knows.
 	for p, words := range map[*Principal]string{owner: "Payrolla is no longer connected. Reconnect Payrolla.", staff: "Payroll isn't connected right now. The owner has been told."} {
-		err := s.payrollaSays(context.Background(), p, nil, errPayrollaNotConnected)
+		err := s.payrollaSays(context.Background(), p, &payrollaConn{Name: "main", Status: "expired"}, errPayrollaNotConnected)
 		if !errors.As(err, &pr) || pr.msg != words || pr.code != "reconnect" {
 			t.Errorf("ended: %v", err)
+		}
+	}
+	// Never connected: nothing ended, and nobody was told.
+	for p, words := range map[*Principal]string{owner: "Payrolla isn't connected yet. Connect it on the Payroll page.", staff: "Payrolla isn't connected yet. Ask the owner to connect it on the Payroll page."} {
+		err := s.payrollaSays(context.Background(), p, nil, errPayrollaNotConnected)
+		if !errors.As(err, &pr) || pr.msg != words || pr.code != "reconnect" {
+			t.Errorf("never connected: %v", err)
 		}
 	}
 }

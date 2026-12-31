@@ -72,7 +72,9 @@ func payrollButton(what string, r payrolla.Run) string {
 }
 
 var (
-	payrollShowWords    = regexp.MustCompile(`(?i)^\s*(?:this\s+month'?s\s+|show\s+(?:me\s+)?(?:the\s+)?)?payroll\s*[.?!]?\s*$`)
+	payrollShowWords = regexp.MustCompile(`(?i)^\s*(?:this\s+month'?s\s+|show\s+(?:me\s+)?(?:the\s+)?)?payroll\s*[.?!]?\s*$`)
+	// One month's: "payroll for march", "november 2026 payroll".
+	payrollMonthWords   = regexp.MustCompile(`(?i)^\s*(?:(?:show|open|see|view)\s+(?:me\s+)?)?(?:the\s+)?(?:payroll\s+(?:for|of)\s+([a-z]+)(?:\s+(\d{4}))?|([a-z]+)(?:\s+(\d{4}))?\s+payroll)\s*[.?!]?\s*$`)
 	payrollApproveWords = regexp.MustCompile(`(?i)^\s*approve\s+(?:the\s+|this\s+month'?s\s+)?payroll\s*[.!]?\s*$`)
 	payrollLockWords    = regexp.MustCompile(`(?i)^\s*lock\s+(?:the\s+)?payroll(?:\s+and\s+pay)?\s*[.!]?\s*$`)
 	payrollRejectWords  = regexp.MustCompile(`(?i)^\s*reject\s+(?:the\s+)?payroll\b\s*[,:;.-]?\s*(.*?)\s*$`)
@@ -200,7 +202,7 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 	}
 	switch {
 	case payrollShowWords.MatchString(text):
-		return true, s.payrollShow(ctx, c)
+		return true, s.payrollShow(ctx, c, "")
 	case payrollApproveWords.MatchString(text):
 		return true, s.payrollPick(ctx, c, "COMPUTED", payrolla.ActionApprove)
 	case payrollLockWords.MatchString(text):
@@ -209,6 +211,11 @@ func (s *Server) waPayroll(ctx context.Context, c *chat, text, cmd string) (bool
 		return true, s.payrollPayPick(ctx, c, payrolla.ActionPayNow)
 	case payrollRetryWords.MatchString(text):
 		return true, s.payrollPayPick(ctx, c, payrolla.ActionRetryFailed)
+	}
+	if m := payrollMonthWords.FindStringSubmatch(text); m != nil {
+		if period, ok := payrollMonth(time.Now().In(lagos()), groupOf(m, 1, 3), groupOf(m, 2, 4)); ok {
+			return true, s.payrollShow(ctx, c, period)
+		}
 	}
 	if m := payrollRejectWords.FindStringSubmatch(text); m != nil {
 		return true, s.payrollReject(ctx, c, m[1])
@@ -246,21 +253,25 @@ func (s *Server) sayRefused(ctx context.Context, c *chat, err error, buttons ...
 	return false, err
 }
 
-// payrollShow shows the latest payroll's card.
-func (s *Server) payrollShow(ctx context.Context, c *chat) error {
+// payrollShow shows a month's payroll's card (period, 2026-11), or with
+// no period the latest one's. A month with none says so.
+func (s *Server) payrollShow(ctx context.Context, c *chat, period string) error {
 	cl, ok, err := s.payrollClientFor(ctx, c)
 	if !ok {
 		return err
 	}
-	runs, err := cl.Runs(ctx, "", 10)
+	runs, err := cl.Runs(ctx, "", 24)
 	if err != nil {
 		_, err = s.sayRefused(ctx, c, s.runSays(ctx, c.lang.Tag, c.p, nil, cl, "", err))
 		return err
 	}
 	for _, r := range runs {
-		if r.Status != "CANCELLED" {
+		if r.Status != "CANCELLED" && strings.HasPrefix(r.PeriodStart, period) {
 			return s.sayPayrollCard(ctx, c, cl, r)
 		}
+	}
+	if period != "" {
+		return c.say(ctx, s, c.t("payroll.none_for", "period", periodWords(period+"-01", period+"-01")))
 	}
 	return c.say(ctx, s, c.t("payroll.no_run", "month", strings.ToLower(monthNames[time.Now().In(lagos()).Month()-1])))
 }
@@ -394,22 +405,32 @@ func (s *Server) payrollRejectHow(ctx context.Context, c *chat, run string) erro
 				if stale, err := s.payrollStale(ctx, c, r, "reject"); stale || err != nil {
 					return err
 				}
+				if c.p.Can(PermPayrollApprove) {
+					return s.payrollRejectWhy(ctx, c, r)
+				}
 			}
 		}
 	}
 	return c.say(ctx, s, c.t("payroll.reject.how"))
 }
 
+// payrollRejectWhy waits for why r is sent back: the next message is the
+// reason, and yes sends it.
+func (s *Server) payrollRejectWhy(ctx context.Context, c *chat, r payrolla.Run) error {
+	cp := chatPayroll{Do: "reject", Run: r.ID, Period: periodWords(r.PeriodStart, r.PeriodEnd), Need: "reason", Key: uuid.NewString()}
+	if err := s.saveSession(ctx, c, stateCollecting, chatData{Payroll: &cp}, waPendingTTL); err != nil {
+		return err
+	}
+	return c.say(ctx, s, c.t("payroll.reject.why", "period", cp.Period))
+}
+
 // payrollReject sends the newest payroll waiting for approval back, with
-// the note; with no note, says how.
+// the note; with no note, asks why.
 func (s *Server) payrollReject(ctx context.Context, c *chat, note string) error {
 	if !c.p.Can(PermPayrollApprove) {
 		return c.say(ctx, s, c.t("payroll.not_allowed"))
 	}
 	note = strings.TrimSpace(note)
-	if note == "" {
-		return c.say(ctx, s, c.t("payroll.reject.how"))
-	}
 	cl, ok, err := s.payrollClientFor(ctx, c)
 	if !ok {
 		return err
@@ -422,16 +443,26 @@ func (s *Server) payrollReject(ctx context.Context, c *chat, note string) error 
 		}
 		return c.say(ctx, s, c.t("payroll.none"))
 	}
-	if _, err := s.rejectPayroll(ctx, c.p, runs[0].ID, cutRunes(note, 300), uuid.NewString(), c.lang.Tag); err != nil {
+	if note == "" {
+		return s.payrollRejectWhy(ctx, c, runs[0])
+	}
+	return s.payrollRejectDo(ctx, c, runs[0].ID, note)
+}
+
+// payrollRejectDo sends a payroll back with the note.
+func (s *Server) payrollRejectDo(ctx context.Context, c *chat, run, note string) error {
+	if _, err := s.rejectPayroll(ctx, c.p, run, cutRunes(note, 300), uuid.NewString(), c.lang.Tag); err != nil {
 		_, err = s.sayRefused(ctx, c, err)
 		return err
 	}
-	s.payrollChatAudit(ctx, c, "payroll.run_reject", runs[0].ID, map[string]any{"via": c.ch.Name()})
+	s.payrollChatAudit(ctx, c, "payroll.run_reject", run, map[string]any{"via": c.ch.Name()})
 	return c.say(ctx, s, c.t("payroll.rejected"))
 }
 
-// payrollMonth reads "december", "dec 2026": the next such month from
-// now (this one included), as Payrolla's period.
+// payrollMonth reads "december", "dec 2026" as Payrolla's period: with no
+// year said, the nearest such month, before or after now ("prepare january
+// payroll" in November is next year's, "prepare october payroll" in
+// December this year's, "prepare december payroll" in January last year's).
 func payrollMonth(now time.Time, name, year string) (string, bool) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	m := -1
@@ -456,11 +487,25 @@ func payrollMonth(now time.Time, name, year string) (string, bool) {
 	y := now.Year()
 	if year != "" {
 		_, _ = fmt.Sscan(year, &y)
-	} else if name != "" && name != "this" && m+1 < int(now.Month())-1 {
-		// "prepare january payroll" in November is next year's.
-		y++
+	} else if d := m + 1 - int(now.Month()); name != "" && name != "this" && name != "next" {
+		switch {
+		case d < -6:
+			y++
+		case d > 6:
+			y--
+		}
 	}
 	return fmt.Sprintf("%04d-%02d", y, m+1), true
+}
+
+// nearPeriod is whether a period is last month, this one or the next.
+func nearPeriod(now time.Time, period string) bool {
+	t, err := time.Parse("2006-01", period)
+	if err != nil {
+		return false
+	}
+	d := (t.Year()-now.Year())*12 + int(t.Month()) - int(now.Month())
+	return d >= -1 && d <= 1
 }
 
 // payrollPrepare prepares a month's payroll from the chat and shows its
@@ -472,6 +517,12 @@ func (s *Server) payrollPrepare(ctx context.Context, c *chat, month, year string
 	period, ok := payrollMonth(time.Now().In(lagos()), month, year)
 	if !ok {
 		return c.say(ctx, s, c.t("payroll.prepare.which"))
+	}
+	if now := time.Now().In(lagos()); year == "" && !nearPeriod(now, period) {
+		// Two months away or more: its year is asked for, as preparing one
+		// tells those who approve at once.
+		words := periodWords(period+"-01", period+"-01")
+		return c.say(ctx, s, c.t("payroll.prepare.far", "period", words, "say", strings.ToLower(words)))
 	}
 	cl, ok, err := s.payrollClientFor(ctx, c)
 	if !ok {
@@ -592,6 +643,9 @@ func (s *Server) payrollCardWords(ctx context.Context, l lang.Tag, p *Principal,
 	if pic.Funding != nil && pic.Funding.Words != "" {
 		b.WriteString("\n" + pic.Funding.Words)
 	}
+	if len(pic.NoAccount) > 0 {
+		b.WriteString("\n" + whatsapp.SafeText(noAccountWords(l, r.Status, pic.NoAccount)))
+	}
 	var state string
 	switch r.Status {
 	case "COMPUTED":
@@ -602,6 +656,9 @@ func (s *Server) payrollCardWords(ctx context.Context, l lang.Tag, p *Principal,
 		state = tr(l, "payroll.card.locked", "date", dayWords(r.PayDate))
 	case "DRAFT":
 		state = tr(l, "payroll.card.draft")
+		if pic.SentBack {
+			state = pic.Draft
+		}
 	default:
 		state = tr(l, "payroll.card.done", "state", runStateWords(l, r.Status))
 	}
@@ -699,6 +756,15 @@ func payrollaRunHeard(ctx context.Context, pool *pgxpool.Pool, log *slog.Logger,
 	}
 	ref, _ := json.Marshal(news)
 	if err := db.InTenantTx(ctx, pool, []uuid.UUID{e.Tenant}, func(tx pgx.Tx) error {
+		if news.Event == "card" {
+			// Worked out again after it was sent back: told anew, else
+			// nobody who approves knows it waits for them again.
+			if n, err := sentBackTimes(ctx, tx, e.Tenant, ev.Run.ID); err != nil {
+				return err
+			} else if n > 0 {
+				key = fmt.Sprintf("%s:again%d", ev.Run.ID, n)
+			}
+		}
 		var users []uuid.UUID
 		if approvers {
 			got, err := holdersTx(ctx, tx, PermPayrollApprove)
@@ -757,6 +823,7 @@ func runMoveOf(ev payrolla.RunEvent) (runMove, bool) {
 		if mv.Status == "" {
 			mv.Status = "DRAFT"
 		}
+		mv.SentBack, mv.Note = true, ev.Note
 	case "run.locked", "run.payment_scheduled":
 		mv.Status, mv.By = "LOCKED", ""
 	case "run.cancelled":
@@ -765,6 +832,7 @@ func runMoveOf(ev payrolla.RunEvent) (runMove, bool) {
 		if s := approvalStatus(ev.Action); s != "" {
 			mv.Status = s
 		}
+		mv.SentBack, mv.Note = ev.Action == "rejected", ev.Note
 		switch ev.Via {
 		case "payrolla":
 			mv.Via = "Payrolla"

@@ -289,6 +289,20 @@ export function newKey(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 }
 
+/** The key of what a form sends: the same while its words are the same, so
+ * that a save pressed again saves once, and a new one when they change.
+ * Payrolla refuses a key it has seen with other words. */
+export function saveKey(): (what: unknown) => string {
+  let last = "";
+  let key = newKey();
+  return (what) => {
+    const now = JSON.stringify(what);
+    if (last && now !== last) key = newKey();
+    last = now;
+    return key;
+  };
+}
+
 /** The POST /v1/payroll/connect body: the mode, and Payrolla's sign-up for
  * a business not on Payrolla yet. */
 export function connectBody(mode: string, signUp: boolean, rcNumber: string): Record<string, unknown> {
