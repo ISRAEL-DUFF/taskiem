@@ -36,6 +36,7 @@ export function DaysLeftCard() {
                 <Row
                   key={x.stock_item_id}
                   letter={x.item}
+                  thing
                   title={x.item}
                   tone={x.low ? "warn" : undefined}
                   side={<span className={`badge sf-status ${x.low ? "warn" : "ok"}`}>{daysLeftWords(x)}</span>}

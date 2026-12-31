@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { WAITS, MIN_WAIT, MAX_WAIT, CONSENT_LINE, CONSENT_LINE_WHATSAPP, choiceWords, consentWords, contactWords, followupWords, rowStatus, waitWords, weekLine, whatsappWords, type LeftRow } from "./left";
+import { WAITS, keepWords, MIN_WAIT, MAX_WAIT, CONSENT_LINE, CONSENT_LINE_WHATSAPP, choiceWords, consentWords, contactWords, followupWords, rowStatus, waitWords, weekLine, whatsappWords, type LeftRow } from "./left";
 
 const row = (over: Partial<LeftRow> = {}): LeftRow => ({
   id: "r1",
@@ -39,6 +39,14 @@ describe("forms left half-filled", () => {
     expect(rowStatus(row({ outcome: "stopped" }), false).words).toBe("Not followed up: they stopped your messages");
     expect(rowStatus(row(), true)).toEqual({ words: "Waiting: follow-ups are held", tone: "warn" });
     expect(rowStatus(row(), false).words).toBe("Waiting to be followed up");
+  });
+  it("shows someone at once, before the wait has passed", () => {
+    expect(rowStatus(row({ waiting: true }), false)).toEqual({ words: "Has not ordered yet: they may still be filling it in", tone: "info" });
+  });
+  it("says when nothing is kept, and why", () => {
+    expect(keepWords({ on: false, wait_minutes: 30 })).toContain("Off");
+    expect(keepWords({ on: true, wait_minutes: 20 })).toContain("20 minutes");
+    expect(keepWords({ on: true, wait_minutes: 20, unavailable: true })).toContain("cannot keep");
   });
   it("puts the week in one line", () => {
     expect(weekLine({ left: 3, followed: 2, came_back: 1 })).toBe("3 left · 2 followed up · 1 came back");

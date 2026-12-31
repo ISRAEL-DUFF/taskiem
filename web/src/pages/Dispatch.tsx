@@ -45,6 +45,10 @@ import {
   type RidersPay,
   type SettingsForm,
 } from "../lib/dispatch";
+import { RowTable, Split, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { StorefrontOrder } from "./StorefrontOrders";
 import { StorefrontTabs } from "./Storefront";
 import { SavedFill } from "./SavedFill";
 import { bankCodeFor } from "../lib/saved";
@@ -453,6 +457,13 @@ function TurnOnDeliveries({ turnOn }: { turnOn: () => Promise<void> }) {
   );
 }
 
+/** An address of the deliveries: the day or those under way, and the order
+ * open beside them. */
+const deliveriesPath = (p: Record<string, string>) => {
+  const q = new URLSearchParams(p).toString();
+  return `/storefront/deliveries${q ? `?${q}` : ""}`;
+};
+
 /** Today's deliveries (or another day's, or those under way), and how
  * orders are offered to riders. */
 export function StorefrontDeliveries() {
@@ -489,6 +500,52 @@ export function StorefrontDeliveries() {
   };
   const off = dispatchOff(view.error);
   const list = view.data?.deliveries ?? [];
+  // Wide enough, a table; wider still, a row's order opens beside it.
+  const table = useMediaQuery(COLUMNS_FROM);
+  const split = useSplit();
+  const opened = split ? (params.get("order") ?? "") : "";
+  const kept: Record<string, string> = open ? { open: "true" } : day ? { day } : {};
+  const badge = (d: Delivery) => (
+    <span className={`badge ${d.late ? "danger" : deliveryStatus(d.status).tone}`}>{deliveryStatus(d.status).label}</span>
+  );
+  const shown =
+    list.length === 0 ? null : table ? (
+      <RowTable
+        caption="Deliveries"
+        first="Order"
+        cols={[{ label: "Rider" }, { label: "Area", under: 700 }, { label: "Fee", num: true, under: 700 }, { label: "Status" }, { label: "Time", num: true, under: 560 }]}
+        rows={list.map((d) => ({
+          id: d.id,
+          to: split ? deliveriesPath({ ...kept, order: d.reference }) : `/storefront/orders/${encodeURIComponent(d.reference)}`,
+          title: d.reference,
+          sub: d.late === "pickup" ? "Not picked up in time" : d.late === "arrival" ? "Not arrived in time" : d.rating ? `Rated ${d.rating} of 5` : undefined,
+          current: d.reference === opened,
+          testid: "delivery",
+          cells: [d.rider, d.zone || "–", d.fee_kobo > 0 ? formatPrice(d.fee_kobo) : "–", badge(d), fmtTime(d.delivered_at ?? d.offered_at)],
+        }))}
+      />
+    ) : (
+      <Items label="Deliveries">
+            {list.map((d) => (
+              <Item
+                key={d.id}
+                to={`/storefront/orders/${encodeURIComponent(d.reference)}`}
+                icon="orders"
+                title={d.reference}
+                sub={deliverySub(d)}
+                side={
+                  <span
+                    className={`badge ${d.late ? "danger" : deliveryStatus(d.status).tone}`}
+                  >
+                    {deliveryStatus(d.status).label}
+                  </span>
+                }
+                sideSub={fmtTime(d.delivered_at ?? d.offered_at)}
+                testid="delivery"
+              />
+            ))}
+          </Items>
+    );
   return (
     <>
       <PageHeader
@@ -515,7 +572,7 @@ export function StorefrontDeliveries() {
         <TurnOnDeliveries turnOn={turnOnDeliveries} />
       )}
       {!off && (
-        <div className="toolbar">
+        <div className="toolbar deliveries-bar">
           <button
             type="button"
             className={open ? "small primary" : "small"}
@@ -541,30 +598,19 @@ export function StorefrontDeliveries() {
       )}
       {view.data && list.length === 0 && (
         <EmptyState icon="orders">
-          {open ? "No delivery is under way." : "No deliveries that day."}
+          {open ? "No delivery is under way." : day ? "No deliveries that day." : "No deliveries today."}
         </EmptyState>
       )}
-      {list.length > 0 && (
-        <Items label="Deliveries">
-          {list.map((d) => (
-            <Item
-              key={d.id}
-              to={`/storefront/orders/${encodeURIComponent(d.reference)}`}
-              icon="orders"
-              title={d.reference}
-              sub={deliverySub(d)}
-              side={
-                <span
-                  className={`badge ${d.late ? "danger" : deliveryStatus(d.status).tone}`}
-                >
-                  {deliveryStatus(d.status).label}
-                </span>
-              }
-              sideSub={fmtTime(d.delivered_at ?? d.offered_at)}
-              testid="delivery"
-            />
-          ))}
-        </Items>
+      {split && list.length > 0 ? (
+        <Split
+          list={shown}
+          open={opened && <StorefrontOrder key={opened} of={opened} onChanged={view.reload} />}
+          label={`Order ${opened}`}
+          closed={deliveriesPath(kept)}
+          at={opened}
+        />
+      ) : (
+        shown
       )}
       {settings && <DispatchSettingsModal onClose={() => setSettings(false)} />}
     </>
@@ -799,6 +845,7 @@ export function RidersPayPage() {
           </div>
         </section>
       )}
+      <div className="card-pairs">
       {owed.data && (
         <section className="card" aria-labelledby="riders-owed">
           <h2 id="riders-owed">Cash riders owe</h2>
@@ -932,6 +979,7 @@ export function RidersPayPage() {
           )}
         </section>
       )}
+      </div>
       {!owed.data && !owed.error && (
         <Skeleton rows={4} label="Loading riders' pay…" />
       )}

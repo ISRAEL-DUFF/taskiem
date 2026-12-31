@@ -1,8 +1,50 @@
 import { useParams, Link } from "react-router-dom";
 import { get, patch } from "../api";
+import { useAuth } from "../auth";
 import { ErrorBox, Field, Items, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
-import { WAITS, choiceWords, consentWords, contactWords, followupWords, rowStatus, waitWords, whatsappWords, type FormLeft, type FollowupSettings } from "../lib/left";
+import { WAITS, choiceWords, consentWords, contactWords, keepWords, rowStatus, waitWords, whatsappWords, type FormLeft, type FollowupSettings } from "../lib/left";
 import { StorefrontTabs } from "./Storefront";
+
+/** The switch for people who leave an order form, where its link or its code
+ * for a website is given out: off, the form keeps nothing of them. */
+export function KeepLeavers({ actionId, label }: { actionId: string; label: string }) {
+  const { can } = useAuth();
+  const may = can("storefront.manage");
+  const left = useLoad(() => (may ? get<FormLeft>(`/v1/storefront/actions/${encodeURIComponent(actionId)}/left`) : Promise.resolve(null)), [actionId, may]);
+  const act = useAction();
+  const d = left.data;
+  if (!may || (!d && !left.error)) return null;
+  const n = d?.left.filter((r) => !r.came_back_at).length ?? 0;
+  return (
+    <div className="keep-leavers" data-testid="keep-leavers">
+      <ErrorBox error={left.error ?? act.error} />
+      {d && (
+        <>
+          <label className="sf-toggle">
+            <input
+              type="checkbox"
+              role="switch"
+              checked={d.followups.on}
+              disabled={act.busy || (d.followups.unavailable && !d.followups.on)}
+              onChange={(e) => {
+                const on = e.target.checked;
+                void act.run(() => patch(`/v1/storefront/actions/${encodeURIComponent(actionId)}`, { followup_on: on }), on ? "People who leave are kept" : "Off").then((ok) => ok && left.reload());
+              }}
+            />{" "}
+            Keep people who leave without ordering
+          </label>
+          <p className="hint">
+            {keepWords(d.followups)}{" "}
+            <Link to={`/storefront/left/${actionId}`}>
+              {n > 0 ? `See who has not ordered (${n})` : "Who left, and the wait"}
+              <span className="sr-only"> for {label}</span>
+            </Link>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
 
 /** Left without ordering (forms that sell §6.6): an order form's
  * follow-ups, this week's counts, and who left it, each masked. */
@@ -45,11 +87,7 @@ export function StorefrontLeft() {
               />{" "}
               Follow up people who leave without ordering
             </label>
-            <p className="hint">
-              {d.followups.on
-                ? followupWords(d.followups)
-                : "Off: your form keeps nothing of people who leave."}
-            </p>
+            <p className="hint">{keepWords(d.followups)}</p>
             {d.followups.on && (
               <>
                 <Field label="Wait before the message">
@@ -96,9 +134,11 @@ export function StorefrontLeft() {
             </div>
           </section>
           {d.left.length === 0 ? (
-            <p className="hint">Nobody has left this form without ordering in the last 7 days.</p>
+            <p className="hint">
+              {d.followups.on ? "Nobody has left this form without ordering in the last 7 days." : "Nobody is kept while this is off."}
+            </p>
           ) : (
-            <Items label="People who left">
+            <Items label="People who have not ordered">
               {d.left.map((r) => {
                 const st = rowStatus(r, !!d.followups.held_at);
                 return (

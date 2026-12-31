@@ -1,7 +1,10 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post, sendWith } from "../api";
 import { useAuth } from "../auth";
+import { RowTable, Split, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { dateLabel, naira } from "../lib/invoices";
 import { lagosDate } from "../lib/money";
 import type { SuppliersView } from "../lib/purchases";
@@ -52,6 +55,7 @@ import {
   useAction,
   useLoad,
 } from "../ui";
+import { Icon } from "../icons";
 import { MoneyTabs } from "./Money";
 import { LabelPick, useLabels } from "./TreatLine";
 import { VoiceTextarea } from "../voiceType";
@@ -82,8 +86,23 @@ async function labelIdOf(
   );
 }
 
-export function ThingsPage() {
+/** /money/things and /money/things/:id: the list, and one of them; on a wide
+ * window the one beside the list. */
+export function ThingsAndOne() {
+  const { id } = useParams();
+  const { search } = useLocation();
+  const split = useSplit();
   const { can } = useAuth();
+  // What is changed on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  const onChanged = useCallback(() => setChanged((n) => n + 1), []);
+  if (!split || !can("table.read")) return id ? <ThingPage /> : <ThingsPage />;
+  return <ThingsPage openId={id ?? ""} changed={changed} open={id && <ThingPage key={id} onChanged={onChanged} />} closed={`/money/things${search}`} />;
+}
+
+function ThingsPage({ openId, changed = 0, open, closed }: { /** Set, empty or not, when the open one stands beside the list. */ openId?: string; changed?: number; open?: ReactNode; closed?: string }) {
+  const { can } = useAuth();
+  const table = useMediaQuery(COLUMNS_FROM);
   const [params, setParams] = useSearchParams();
   const all = params.get("all") === "true";
   const line = params.get("line");
@@ -98,7 +117,11 @@ export function ThingsPage() {
         : Promise.resolve(undefined),
     [read, path],
   );
+  useEffect(() => {
+    if (changed) view.reload();
+  }, [changed, view.reload]);
   const [adding, setAdding] = useState(false);
+  const kept = params.size > 0 ? `?${params}` : "";
   const q = params.get("q") ?? "";
   const v = view.data?.path === path ? view.data.v : undefined;
   const rows = v ? rowsOf(v.things, line) : [];
@@ -114,7 +137,7 @@ export function ThingsPage() {
     else next.delete("q");
     setParams(next, { replace: true });
   };
-  return (
+  const head = (
     <>
       <PageHeader
         title="Things we have"
@@ -128,7 +151,9 @@ export function ThingsPage() {
         }
       />
       <MoneyTabs />
-      {!read ? (
+    </>
+  );
+  const list = !read ? (
         <p className="notice">Someone who may see your stock can see Things we have.</p>
       ) : (
         <>
@@ -189,6 +214,46 @@ export function ThingsPage() {
                     Nothing yet. What you buy and keep track of comes here when it arrives, or add something by hand.
                   </EmptyState>
                 )
+              ) : table ? (
+                <RowTable
+                  caption="Things we have, by label"
+                  first="Thing"
+                  cols={[{ label: "From", under: 700 }, { label: "Came", under: 700 }, { label: "Status" }, { label: "Cost", num: true }]}
+                  days={groups.map((g) => ({
+                    key: g.key,
+                    testid: "things-group",
+                    label: (
+                      <>
+                        {g.label}
+                        <span className="hint">
+                          {" "}
+                          {thingsCount(g.count)}, {naira(g.total_kobo)}
+                        </span>
+                      </>
+                    ),
+                    rows: g.rows.map((t) => ({
+                      id: t.id,
+                      to: `/money/things/${t.id}${kept}`,
+                      title: t.name,
+                      sub: <span className="then-700">{thingLine(t, dateLabel)}</span>,
+                      lead: (
+                        <span className={`list-icon${t.status === "have" ? "" : " muted"}`} aria-hidden="true">
+                          <Icon name="tag" />
+                        </span>
+                      ),
+                      cells: [
+                        t.supplier || "–",
+                        dateLabel(cameOn(t)),
+                        <span key="s" className={`badge ${statusTone(t.status)}`}>
+                          {statusWords(t.status)}
+                        </span>,
+                        t.cost_kobo !== undefined ? naira(t.cost_kobo) : "–",
+                      ],
+                      current: t.id === openId,
+                      testid: "thing-row",
+                    })),
+                  }))}
+                />
               ) : (
                 groups.map((g) => (
                   <section key={g.key} aria-label={g.label} data-testid="things-group">
@@ -220,6 +285,16 @@ export function ThingsPage() {
             </>
           )}
         </>
+      );
+  return (
+    <>
+      {openId === undefined ? (
+        <>
+          {head}
+          {list}
+        </>
+      ) : (
+        <Split head={head} list={list} open={open} label="The open one" closed={closed} />
       )}
       {adding && (
         <AddThingModal
@@ -364,7 +439,7 @@ function AddThingModal({ onClose, onAdded }: { onClose: () => void; onAdded: () 
 
 /** One of Things we have: what happened to it, its details, the order it
  * came on. */
-export function ThingPage() {
+function ThingPage({ onChanged }: { /** Beside the list, which reads again. */ onChanged?: () => void }) {
   const { id = "" } = useParams();
   const { can } = useAuth();
   const read = can("table.read");
@@ -377,6 +452,11 @@ export function ThingPage() {
   );
   const [editing, setEditing] = useState(false);
   const t = view.data?.thing;
+  const saved = () => {
+    view.reload();
+    onChanged?.();
+  };
+  const { search } = useLocation();
   const edit = can("table.edit");
   if (!read)
     return (
@@ -393,7 +473,7 @@ export function ThingPage() {
   return (
     <>
       <p className="crumbs">
-        <Link to="/money/things" aria-label="Back to Things we have">
+        <Link to={`/money/things${search}`} aria-label="Back to Things we have">
           Things we have
         </Link>
       </p>
@@ -402,7 +482,8 @@ export function ThingPage() {
       {!t ? (
         !view.error && <Skeleton rows={3} label="Loading it…" />
       ) : (
-        <>
+        <div className={onChanged ? undefined : "run-desk"}>
+          <div>
           <section className="hero" aria-label="What it cost" data-testid="thing-hero">
             <div className="hero-top">
               <span className="hero-label">What it cost</span>
@@ -449,12 +530,15 @@ export function ThingPage() {
               </button>
             )}
           </section>
+          </div>
+          <div>
           {edit ? (
-            <StatusCard key={`${t.status}-${t.sale_entry_id ?? ""}`} thing={t} onSaved={view.reload} />
+            <StatusCard key={`${t.status}-${t.sale_entry_id ?? ""}`} thing={t} onSaved={saved} />
           ) : (
             <p className="notice">Someone who may buy for the business can change it.</p>
           )}
-        </>
+          </div>
+        </div>
       )}
       {editing && t && (
         <DetailsModal
@@ -462,7 +546,7 @@ export function ThingPage() {
           onClose={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
-            view.reload();
+            saved();
           }}
         />
       )}

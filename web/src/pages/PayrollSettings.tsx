@@ -386,9 +386,11 @@ export function PayrollSettingsPage() {
       )}
       <ErrorBox error={conn.error} />
       {!c && !conn.error && <Skeleton rows={3} label="Loading…" />}
-      {c && <ConnectionSection conn={c} onChanged={conn.reload} />}
-      {c?.connected && <PayrollSetupSection />}
-      {c && canApproveHere(c) && <ApproversSection />}
+      <div className="desk-columns">
+        {c && <ConnectionSection conn={c} onChanged={conn.reload} />}
+        {c?.connected && <PayrollSetupSection />}
+        {c && canApproveHere(c) && <ApproversSection />}
+      </div>
     </>
   );
 }

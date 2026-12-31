@@ -2,10 +2,11 @@ import { atClock, duePast } from "../lib/due";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, post, put } from "../api";
 import { useAuth } from "../auth";
+import { Split, useSplit } from "../frame";
 import { approverLine, billHero, billPath, billsDue, ordersDue, payByWords, billState, billStatus, namesWords, payFromLine, roleWords, sentLine, type Bill, type BillPayOn } from "../lib/bills";
 import { atWords } from "../lib/orderpay";
 import { dateLabel, naira, toKobo } from "../lib/invoices";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DocThread } from "./Conversation";
 import { useBillPay } from "./PayByTransfer";
 import { WAY_WORDS } from "../lib/paybytransfer";
@@ -36,12 +37,30 @@ function NotCome({ id, title, kobo, at, words }: { id: string; title: string; ko
   );
 }
 
-/** The bills from linked suppliers: those still to pay, by due date. */
+/** /bills and /bills/:id: the bills, and one of them; on a wide window the one
+ * beside the list, and how bills are paid while none is open. */
 export function BillsPage() {
+  const { id } = useParams();
+  const { can } = useAuth();
+  const split = useSplit();
+  // A press on the open one shows on its row at once.
+  const [changed, setChanged] = useState(0);
+  const onChanged = useCallback(() => setChanged((n) => n + 1), []);
+  if (!split) return id ? <BillPage /> : <Bills />;
+  return <Split list={<Bills openId={id} changed={changed} beside />} open={id && <BillPage key={id} onChanged={onChanged} />} rest={can("invoice.manage") && <PayingBills />} label="The open bill" closed="/bills" />;
+}
+
+/** The bills from linked suppliers: those still to pay, by due date. */
+function Bills({ openId, changed = 0, beside }: { openId?: string; changed?: number; beside?: boolean }) {
   const open = useLoad(() => get<{ bills: Bill[] }>("/v1/bills"), []);
   const done = useLoad(() => get<{ bills: Bill[] }>("/v1/bills?status=paid"), []);
   const list = open.data?.bills;
   const { can } = useAuth();
+  useEffect(() => {
+    if (!changed) return;
+    open.reload();
+    done.reload();
+  }, [changed, open.reload, done.reload]);
   return (
     <>
       <PageHeader title="Bills" description="Invoices from linked suppliers on Taskiem. What they say is the supplier's own, kept up to date." />
@@ -62,7 +81,7 @@ export function BillsPage() {
               To linked suppliers on Taskiem{ordersDue(list) > 0 ? ` · ${naira(ordersDue(list))} more for orders to pay now` : ""}
             </p>
           </section>
-          {can("invoice.manage") && <PayingBills />}
+          {can("invoice.manage") && !beside && <PayingBills />}
           {list.length === 0 ? (
             <EmptyState icon="invoices" action={<Link className="button" to="/chat">Linked businesses</Link>}>
               No bills to pay. An invoice a linked supplier sends you arrives here.
@@ -70,7 +89,7 @@ export function BillsPage() {
           ) : (
             <Items label="Bills to pay">
               {list.map((b) => (
-                <BillRow key={b.id} b={b} />
+                <BillRow key={b.id} b={b} current={b.id === openId} />
               ))}
             </Items>
           )}
@@ -78,7 +97,7 @@ export function BillsPage() {
             <section aria-label="Paid">
               <h2>Paid</h2>
               <Items label="Bills paid">
-                {done.data?.bills.map((b) => <BillRow key={b.id} b={b} />)}
+                {done.data?.bills.map((b) => <BillRow key={b.id} b={b} current={b.id === openId} />)}
               </Items>
             </section>
           )}
@@ -91,7 +110,7 @@ export function BillsPage() {
 /** Still owed past its due day, or the time of it. */
 const wasDue = (b: Bill) => b.due_kobo > 0 && b.status !== "void" && duePast(b.due_on, b.due_time);
 
-function BillRow({ b }: { b: Bill }) {
+function BillRow({ b, current }: { b: Bill; current?: boolean }) {
   const due = payByWords(b) ? payByWords(b) : b.due_on ? `${wasDue(b) ? "was due" : "due"} ${dateLabel(b.due_on)}${atClock(b.due_time)}` : "no due date";
   return (
     <Item
@@ -103,14 +122,19 @@ function BillRow({ b }: { b: Bill }) {
       sub={`${b.reference} · ${due}`}
       sideSub={<StatusPill status={billState(b)} />}
       testid="bill"
+      current={current}
     />
   );
 }
 
 /** One bill: what is left to pay first, then its lines. */
-export function BillPage() {
+export function BillPage({ onChanged }: { /** Told when it is read again: the list beside it is too. */ onChanged?: () => void } = {}) {
   const { id = "" } = useParams();
-  const { data: b, error, reload } = useLoad(() => get<Bill>(billPath(id)), [id]);
+  const { data: b, error, reload: again } = useLoad(() => get<Bill>(billPath(id)), [id]);
+  const reload = useCallback(() => {
+    again();
+    onChanged?.();
+  }, [again, onChanged]);
   const { can } = useAuth();
   // Each line's label, and where it went, from our order (the buyer's side).
   const mark = useBillMarks(b?.lines);

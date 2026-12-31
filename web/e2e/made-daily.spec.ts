@@ -642,7 +642,9 @@ test("How it is sold from the Stock page and from chat's product form, only whil
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/storefront/stock");
   const stockRow = page.getByTestId("stock-row");
-  const link = stockRow.getByRole("link", { name: "How it is sold for Parfait" });
+  // Its row opens it: how it is sold is on its own page at this width.
+  await stockRow.getByRole("link", { name: "Parfait" }).click();
+  const link = page.getByRole("link", { name: "How it is sold for Parfait" });
   await expect(link).toHaveAttribute("href", `/orders/items/${ITEM}?name=Parfait`);
   await link.click();
   await expect(page.getByRole("heading", { name: "Parfait", level: 1 })).toBeVisible();
@@ -669,7 +671,8 @@ test("How it is sold from the Stock page and from chat's product form, only whil
     return route.fulfill({ response: res, json: { ...me, areas: { ...me.areas, orders: false } } });
   });
   await page.goto("/storefront/stock");
-  await expect(stockRow).toBeVisible();
+  await stockRow.getByRole("link", { name: "Parfait" }).click();
+  await expect(page.getByRole("button", { name: "Record stock of Parfait" })).toBeVisible();
   await expect(page.getByTestId("stock-how-sold")).toHaveCount(0);
   await page.goto("/chat?with=taskiem");
   await products();

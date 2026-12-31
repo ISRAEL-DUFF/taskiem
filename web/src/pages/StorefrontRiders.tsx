@@ -1,11 +1,14 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useState, type ReactNode } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { ApiError, get, patch, post } from "../api";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
+import { Face, RowTable, Split, useSplit, type RowTableCol } from "../frame";
 import { zoneLine } from "../lib/orders";
+import { formatPrice } from "../lib/storefront";
 import {
   RIDER_LIMITS,
   emptyRider,
+  reachedLine,
   riderForm,
   riderProblem,
   riderRequest,
@@ -38,6 +41,134 @@ export function StorefrontRiders() {
   const v = view.data;
   // Riders are reached by text message; a Taskiem without them has none.
   const off = view.error instanceof ApiError && view.error.status === 409;
+  // Wide enough, the riders are a table with the open one beside it.
+  const split = useSplit();
+  const [params] = useSearchParams();
+  const open = v?.riders.find((r) => r.id === params.get("rider"));
+  /** What can be done to a rider: small on their row, plain beside the list. */
+  const actions = (r: Rider, at: string | undefined = "small") =>
+    !retired && (
+      <>
+      {mayPay && r.bank && (
+        <button
+          type="button"
+          className={at || undefined}
+          onClick={(e) => setPaying({ rider: r, from: e.currentTarget.getBoundingClientRect() })}
+          data-testid="rider-pay"
+        >
+          Pay<span className="sr-only"> {r.name}</span>
+        </button>
+      )}
+      <button type="button" className={at || undefined} onClick={() => setEditing(r)}>
+        Change<span className="sr-only"> {r.name}</span>
+      </button>
+      {r.reached === "sms" && (
+        <button
+          type="button"
+          className={at || undefined}
+          disabled={act.busy}
+          onClick={() => void act.run(async () => (await post(`/v1/riders/${r.id}/invite`), view.reload()), `Link sent to ${r.name}`)}
+        >
+          Send the link again<span className="sr-only"> to {r.name}</span>
+        </button>
+      )}
+      <button
+        type="button"
+        className={`${at} danger`}
+        disabled={act.busy}
+        onClick={() =>
+          confirm(`Retire ${r.name}? They are offered no more deliveries, and keep the ones they made.`) &&
+          void act.run(async () => (await post(`/v1/riders/${r.id}/retire`), view.reload()), `${r.name} retired`)
+        }
+      >
+        Retire<span className="sr-only"> {r.name}</span>
+      </button>
+      </>
+    );
+  const linkCard = v?.tap_in_url && (
+    <section className="card" aria-labelledby="riders-link">
+      <h2 id="riders-link" style={{ marginTop: 0 }}>
+        The link for riders
+      </h2>
+      <p className="hint">
+        A rider you add gets this link by SMS. One tap opens WhatsApp with a message ready to send; after that, your deliveries reach them there. You can
+        also share it yourself.
+      </p>
+      <div className="email-address">
+        <code>{v.tap_in_url}</code>
+        <Copy text={v.tap_in_url} label="Copy the link for riders" />
+        <a className="button small" href={`https://wa.me/?text=${encodeURIComponent(shareRiderText(v.tap_in_url))}`} target="_blank" rel="noopener noreferrer">
+          Share on WhatsApp
+        </a>
+      </div>
+    </section>
+  );
+  const list = v && (
+    <section className="card" aria-labelledby="riders-list">
+      <div className="toolbar" style={{ marginBottom: 6 }}>
+        <h2 id="riders-list" className="grow" style={{ margin: 0 }}>
+          {retired ? "Retired riders" : "Your riders"}
+        </h2>
+        <button type="button" className="small" onClick={() => setRetired(!retired)}>
+          {retired ? "Show current riders" : "Show retired riders"}
+        </button>
+      </div>
+      {!retired && (
+        <p className="hint">
+          Riders say <strong>off</strong>, <strong>on</strong> or <strong>busy till 3pm</strong> to Taskiem on WhatsApp; it counts for every business they
+          ride for, and you never see which.
+        </p>
+      )}
+      {v.riders.length === 0 ? (
+        <EmptyState icon="members">{retired ? "No retired riders." : "No riders yet. Add the people who deliver your orders."}</EmptyState>
+      ) : (
+        split ? (
+          <RowTable
+            caption={retired ? "Retired riders" : "Your riders"}
+            first="Rider"
+            cols={[{ label: "Areas", under: 700 }, { label: "Fee a delivery", num: true, under: 560 }, { label: "Today", num: true, under: 860 }, { label: retired ? "" : "Now" }].slice(0, retired ? 3 : 4) as RowTableCol[]}
+            rows={v.riders.map((r) => ({
+              id: r.id,
+              to: `/storefront/riders?rider=${encodeURIComponent(r.id)}`,
+              lead: <Face name={r.name} />,
+              title: r.name,
+              sub: r.phone,
+              current: r.id === open?.id,
+              testid: "rider",
+              cells: [
+                r.zones.join(", ") || "All areas",
+                r.fee_kobo > 0 ? formatPrice(r.fee_kobo) : "–",
+                r.today ?? 0,
+                <span key="now" className={`badge ${stateTone(r)}`}>
+                  {stateLine(r)}
+                </span>,
+              ].slice(0, retired ? 3 : 4),
+            }))}
+          />
+        ) : (
+        <Items label={retired ? "Retired riders" : "Your riders"}>
+          {v.riders.map((r) => (
+            <Row
+              key={r.id}
+              letter={r.name}
+              title={r.name}
+              side={!retired && <span className={`badge ${stateTone(r)}`}>{stateLine(r)}</span>}
+              sub={
+                <span className="sub">
+                  {r.phone} · {riderSub(r)}
+                  {r.bank && <span className="block">Paid to {r.bank}</span>}
+                </span>
+              }
+              testid="rider"
+            >
+              {actions(r)}
+            </Row>
+          ))}
+        </Items>
+        )
+      )}
+    </section>
+  );
   return (
     <>
       <PageHeader
@@ -65,100 +196,19 @@ export function StorefrontRiders() {
       {!v && !view.error && <Skeleton rows={4} label="Loading your riders…" />}
       {v && (
         <>
-          {v.tap_in_url && (
-            <section className="card" aria-labelledby="riders-link">
-              <h2 id="riders-link" style={{ marginTop: 0 }}>
-                The link for riders
-              </h2>
-              <p className="hint">
-                A rider you add gets this link by SMS. One tap opens WhatsApp with a message ready to send; after that, your deliveries reach them there. You can
-                also share it yourself.
-              </p>
-              <div className="email-address">
-                <code>{v.tap_in_url}</code>
-                <Copy text={v.tap_in_url} label="Copy the link for riders" />
-                <a className="button small" href={`https://wa.me/?text=${encodeURIComponent(shareRiderText(v.tap_in_url))}`} target="_blank" rel="noopener noreferrer">
-                  Share on WhatsApp
-                </a>
-              </div>
-            </section>
+          {!split && linkCard}
+          {split ? (
+            <Split
+              list={list}
+              open={open && <RiderOpen rider={open} retired={retired} actions={actions(open, "")} />}
+              rest={linkCard}
+              label={open?.name ?? "The rider"}
+              closed="/storefront/riders"
+              at={open?.id ?? ""}
+            />
+          ) : (
+            list
           )}
-          <section className="card" aria-labelledby="riders-list">
-            <div className="toolbar" style={{ marginBottom: 6 }}>
-              <h2 id="riders-list" className="grow" style={{ margin: 0 }}>
-                {retired ? "Retired riders" : "Your riders"}
-              </h2>
-              <button type="button" className="small" onClick={() => setRetired(!retired)}>
-                {retired ? "Show current riders" : "Show retired riders"}
-              </button>
-            </div>
-            {!retired && (
-              <p className="hint">
-                Riders say <strong>off</strong>, <strong>on</strong> or <strong>busy till 3pm</strong> to Taskiem on WhatsApp; it counts for every business they
-                ride for, and you never see which.
-              </p>
-            )}
-            {v.riders.length === 0 ? (
-              <EmptyState icon="members">{retired ? "No retired riders." : "No riders yet. Add the people who deliver your orders."}</EmptyState>
-            ) : (
-              <Items label={retired ? "Retired riders" : "Your riders"}>
-                {v.riders.map((r) => (
-                  <Row
-                    key={r.id}
-                    letter={r.name}
-                    title={r.name}
-                    side={!retired && <span className={`badge ${stateTone(r)}`}>{stateLine(r)}</span>}
-                    sub={
-                      <span className="sub">
-                        {r.phone} · {riderSub(r)}
-                        {r.bank && <span className="block">Paid to {r.bank}</span>}
-                      </span>
-                    }
-                    testid="rider"
-                  >
-                    {!retired && (
-                      <>
-                        {mayPay && r.bank && (
-                          <button
-                            type="button"
-                            className="small"
-                            onClick={(e) => setPaying({ rider: r, from: e.currentTarget.getBoundingClientRect() })}
-                            data-testid="rider-pay"
-                          >
-                            Pay<span className="sr-only"> {r.name}</span>
-                          </button>
-                        )}
-                        <button type="button" className="small" onClick={() => setEditing(r)}>
-                          Change<span className="sr-only"> {r.name}</span>
-                        </button>
-                        {r.reached === "sms" && (
-                          <button
-                            type="button"
-                            className="small"
-                            disabled={act.busy}
-                            onClick={() => void act.run(async () => (await post(`/v1/riders/${r.id}/invite`), view.reload()), `Link sent to ${r.name}`)}
-                          >
-                            Send the link again<span className="sr-only"> to {r.name}</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="small danger"
-                          disabled={act.busy}
-                          onClick={() =>
-                            confirm(`Retire ${r.name}? They are offered no more deliveries, and keep the ones they made.`) &&
-                            void act.run(async () => (await post(`/v1/riders/${r.id}/retire`), view.reload()), `${r.name} retired`)
-                          }
-                        >
-                          Retire<span className="sr-only"> {r.name}</span>
-                        </button>
-                      </>
-                    )}
-                  </Row>
-                ))}
-              </Items>
-            )}
-          </section>
         </>
       )}
       {paying && (
@@ -191,6 +241,41 @@ export function StorefrontRiders() {
         />
       )}
     </>
+  );
+}
+
+/** One rider beside the list: whether they are free, how they work for the
+ * business, and what can be done. */
+function RiderOpen({ rider: r, retired, actions }: { rider: Rider; retired: boolean; actions: ReactNode }) {
+  return (
+    <div className="open-one" data-testid="rider-open">
+      <h2>{r.name}</h2>
+      <p className="open-state">{retired ? "Retired" : <span className={`badge ${stateTone(r)}`}>{stateLine(r)}</span>}</p>
+      {actions && <div className="toolbar">{actions}</div>}
+      <dl className="kv">
+        <dt>Phone</dt>
+        <dd>{r.phone}</dd>
+        <dt>Areas</dt>
+        <dd>{r.zones.join(", ") || "All areas"}</dd>
+        <dt>Fee a delivery</dt>
+        <dd>{r.fee_kobo > 0 ? formatPrice(r.fee_kobo) : "Not set"}</dd>
+        <dt>Deliveries today</dt>
+        <dd>{r.today ?? 0}</dd>
+        <dt>Reached</dt>
+        <dd>{reachedLine(r)}</dd>
+        {r.rating != null && !!r.ratings && (
+          <>
+            <dt>Customers' rating</dt>
+            <dd>
+              {r.rating.toFixed(1)} of 5 ({r.ratings})
+            </dd>
+          </>
+        )}
+        <dt>Paid to</dt>
+        <dd>{r.bank ?? "No bank account yet: add it under Pay riders"}</dd>
+      </dl>
+      {r.not_answering && <p className="notice">Not answering offers today: passed over until they tap anything.</p>}
+    </div>
   );
 }
 

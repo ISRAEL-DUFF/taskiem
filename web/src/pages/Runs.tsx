@@ -1,8 +1,12 @@
-import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { get, type RunSummary, type WorkflowSummary } from "../api";
 import { useAuth } from "../auth";
 import { useEnvironments } from "../environments";
+import { RowTable, Split, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { RunPage } from "./Run";
 import { Badge, EmptyState, ErrorBox, Item, Items, PageHeader, Skeleton, useAction, useLoad } from "../ui";
 import { Icon } from "../icons";
 import { duration } from "../lib/timeline";
@@ -13,7 +17,19 @@ const FILTERS = ["q", "status", "workflow", "env", "from", "to", "ref"];
 /** A bare id says nothing to a person; who started a run shows only when it reads as a name or address. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function Runs() {
+/** /runs and /runs/:id: the list, and one run: its own page, or, wide enough,
+ * beside the list. ?view=canvas has the run on a page of its own at any
+ * width, for the canvas. */
+export function RunsAndOne() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
+  const split = useSplit();
+  if (id && (!split || params.get("view") === "canvas")) return <RunPage key={id} />;
+  return <Runs openId={split ? (id ?? "") : undefined} />;
+}
+
+/** The list; `openId` set, empty or not, when it keeps the open one beside it. */
+function Runs({ openId }: { openId?: string }) {
   const { can } = useAuth();
   const [params, setParams] = useSearchParams();
   const p = (k: string) => params.get(k) ?? "";
@@ -26,6 +42,8 @@ export function Runs() {
   const workflows = useLoad(() => (can("workflow.read") ? get<{ workflows: WorkflowSummary[] }>("/v1/workflows") : Promise.resolve({ workflows: [] })), []);
   const envs = useEnvironments();
   const [more, setMore] = useState<RunSummary[]>([]);
+  // Older pages belong to the filters they were read with, however those change.
+  useEffect(() => setMore([]), [status, workflow, env, ref, to]);
   const act = useAction();
   const loaded = [...(data?.runs ?? []), ...more.filter((m) => !data?.runs.some((r) => r.id === m.id))];
   const runs = filterRuns(loaded, q, from);
@@ -40,9 +58,13 @@ export function Runs() {
     else next.delete(k);
     setParams(next, { replace: true });
   };
-  return (
-    <>
+  const table = useMediaQuery(COLUMNS_FROM);
+  const search = params.size > 0 ? `?${params}` : "";
+  const head = (
       <PageHeader title="Activity" description="Every time a workflow runs: what started it, where it is now, and how long it took. The list refreshes itself." />
+  );
+  const list = (
+    <>
       <div className="filters" role="search" aria-label="Filter runs">
         <label className="search">
           <span className="sr-only">Search runs</span>
@@ -134,7 +156,34 @@ export function Runs() {
             Each run of a published workflow shows here, with its status and timeline. Nothing has run yet.
           </EmptyState>
         ))}
-      {dayGroups(runs).map((g) => (
+      {table && runs.length > 0 && (
+        <RowTable
+          caption="Runs, newest first"
+          first="Workflow"
+          cols={[{ label: "Started" }, { label: "Took" }, { label: "Status" }]}
+          days={dayGroups(runs).map((g) => ({
+            label: g.label,
+            rows: g.runs.map((r) => {
+              const look = runLook(r.status);
+              return {
+                id: r.id,
+                testid: "run",
+                to: `/runs/${r.id}${search}`,
+                current: r.id === openId,
+                lead: (
+                  <span className={`run-look ${look.tone ?? "ok"}`}>
+                    <Icon name={look.icon} />
+                  </span>
+                ),
+                title: r.workflow,
+                sub: runSub(r),
+                cells: [runTime(r), r.ended_at ? duration(r.started_at, r.ended_at) : "–", <Badge value={r.status} />],
+              };
+            }),
+          }))}
+        />
+      )}
+      {!table && dayGroups(runs).map((g) => (
         <section className="panel day-group" key={g.label} aria-label={g.label}>
           <h2 className="day-head">{g.label}</h2>
           <Items>
@@ -148,8 +197,8 @@ export function Runs() {
                   icon={look.icon}
                   tone={look.tone}
                   title={r.workflow}
-                  sub={[`v${r.version}`, r.environment, r.started_by && !UUID.test(r.started_by) ? r.started_by : ""].filter(Boolean).join(" · ")}
-                  side={new Date(r.started_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
+                  sub={runSub(r)}
+                  side={runTime(r)}
                   sideSub={r.status === "completed" ? (r.ended_at ? duration(r.started_at, r.ended_at) : undefined) : <Badge value={r.status} />}
                 />
               );
@@ -177,4 +226,21 @@ export function Runs() {
       )}
     </>
   );
+  if (openId === undefined)
+    return (
+      <>
+        {head}
+        {list}
+      </>
+    );
+  return <Split head={head} list={list} open={openId && <RunPage key={openId} beside />} label="The open run" closed={`/runs${search}`} />;
+}
+
+/** The version, the environment, and who started it, when that is a name. */
+function runSub(r: RunSummary): string {
+  return [`v${r.version}`, r.environment, r.started_by && !UUID.test(r.started_by) ? r.started_by : ""].filter(Boolean).join(" · ");
+}
+
+function runTime(r: RunSummary): string {
+  return new Date(r.started_at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }

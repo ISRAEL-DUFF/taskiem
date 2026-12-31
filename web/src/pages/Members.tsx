@@ -1,9 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { del, get, post, put } from "../api";
 import { useAuth } from "../auth";
+import { Face, RowTable, SectionIndex, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
 import { AgentVisits } from "./AgentVisits";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, fmtTime, useAction, useLoad, Row, PasswordInput } from "../ui";
 import { Icon } from "../icons";
+import { toast } from "../toast";
 import { roleLabel, roleName, type ApproverRole } from "../forms/RolePicker";
 
 interface Permission {
@@ -47,16 +51,29 @@ interface PendingInvitation {
   invited_at: string;
 }
 
-/** People with an account elsewhere who were invited and have not answered:
- * they join when they accept; an admin may withdraw the invitation. */
+/** Whether the email about joining went (POST /v1/members and an
+ * invitation's Send). */
+type Delivery = "email" | "failed" | "none";
+
+const delivered = (d: Delivery | undefined, email: string): string =>
+  d === "email"
+    ? `Email sent to ${email}`
+    : d === "failed"
+      ? `Saved, but the email to ${email} did not go. Check the address, then send it again under Pending invitations.`
+      : d === "none"
+        ? `Saved, but this Taskiem cannot send email yet, so tell ${email} yourself.`
+        : "Role given";
+
+/** People invited who have not joined yet: they join when they accept; an
+ * admin may email the invitation again, or withdraw it. */
 function PendingInvitations({ refresh }: { refresh: unknown }) {
   const list = useLoad(() => get<{ invitations: PendingInvitation[] }>("/v1/invitations"), [refresh]);
   const act = useAction();
   if (!list.data?.invitations.length) return list.error ? <ErrorBox error={list.error} /> : null;
   return (
     <section data-testid="pending-invitations">
-      <h2>Pending invitations</h2>
-      <p className="hint">These people already have a Taskiem account. They join, with the roles offered, when they accept.</p>
+      <h2 id="invitations">Pending invitations</h2>
+      <p className="hint">They join, with the roles offered, when they open the link in their email, or sign in to Taskiem, and accept.</p>
       <ErrorBox error={act.error} />
       <ul className="items" aria-label="Pending invitations">
         {list.data.invitations.map((i) => (
@@ -73,6 +90,18 @@ function PendingInvitations({ refresh }: { refresh: unknown }) {
               </span>
             }
           >
+            <button
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  const { delivery } = await post<{ delivery: Delivery }>(`/v1/invitations/${i.user_id}/send`, {});
+                  if (delivery === "failed") throw new Error(`The email to ${i.email} did not go. Check the address, or try again in a few minutes.`);
+                  if (delivery === "none") throw new Error("This Taskiem cannot send email yet: whoever runs it sets up its mail server.");
+                }, `Email sent to ${i.email}`)
+              }
+            >
+              Send the email again<span className="sr-only"> to {i.email}</span>
+            </button>
             <button
               className="danger"
               disabled={act.busy}
@@ -96,6 +125,47 @@ export function Members() {
   const [editing, setEditing] = useState<Role | "new" | null>(null);
   const [minting, setMinting] = useState(false);
   const act = useAction();
+  const wide = useMediaQuery(COLUMNS_FROM);
+  const split = useSplit();
+  const parts = useRef<HTMLDivElement>(null);
+  const chip = (m: Member, r: string) => (
+    <span key={r} className="chip">
+      {r}
+      <button
+        className="chip-x"
+        aria-label={`Take ${r} from ${m.email}`}
+        title={`Take ${r} from ${m.email}`}
+        onClick={() => confirm(`Take ${r} from ${m.email}?`) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
+      >
+        ×
+      </button>
+    </span>
+  );
+  // The column of buttons, only when some role can be changed.
+  const custom = can("role.manage") && !!roles.data?.roles.some((r) => !r.built_in);
+  const roleActs = (r: Role) =>
+    !r.built_in && can("role.manage") ? (
+      <>
+        <button onClick={() => setEditing(r)}>Edit</button>
+        <button className="danger" disabled={r.members > 0} onClick={() => confirm(`Delete ${r.name}?`) && void act.run(async () => (await del(`/v1/roles/${r.name}`), roles.reload()), "Role deleted")}>
+          Delete
+        </button>
+      </>
+    ) : null;
+  const keyActs = (k: Key) =>
+    k.revoked_at ? (
+      <span className="hint">revoked</span>
+    ) : (
+      <button className="danger" onClick={() => confirm(`Revoke ${k.name}?`) && void act.run(async () => (await del(`/v1/api-keys/${k.id}`), keys.reload()), "Key deleted")}>
+        Revoke
+      </button>
+    );
+  // Nobody else yet: before the list on a phone, after it on a computer.
+  const alone = members.data && members.data.members.length <= 1 && (
+    <EmptyState icon="members" action={<button onClick={() => setAdding(true)}>Invite a colleague</button>}>
+      {members.data.members.length === 0 ? "No one is a member yet." : "You are the only member so far."} Add colleagues to build, approve and watch runs with you.
+    </EmptyState>
+  );
   return (
     <>
       <PageHeader
@@ -104,133 +174,190 @@ export function Members() {
         actions={
           <button className="primary" onClick={() => setAdding(true)}>
             <Icon name="plus" />
-            Add member
+            Invite someone
           </button>
         }
       />
-      <ErrorBox error={members.error ?? act.error} />
-      {!members.data && !members.error && <Skeleton rows={3} />}
-      {members.data && members.data.members.length <= 1 && (
-        <EmptyState icon="members" action={<button onClick={() => setAdding(true)}>Invite a colleague</button>}>
-          {members.data.members.length === 0 ? "No one is a member yet." : "You are the only member so far."} Add colleagues to build, approve and watch runs with you.
-        </EmptyState>
-      )}
-      {members.data && members.data.members.length > 0 && (
-        <ul className="items" aria-label="Members">
-          {members.data.members.map((m) => (
-            <Row key={m.user_id} testid="member" letter={m.name || m.email} title={m.name || m.email} sub={m.name ? <span className="sub">{m.email}</span> : undefined}>
-              {m.roles.map((r) => (
-                <span key={r} className="chip">
-                  {r}
-                  <button
-                    className="chip-x"
-                    aria-label={`Take ${r} from ${m.email}`}
-                    title={`Take ${r} from ${m.email}`}
-                    onClick={() => confirm(`Take ${r} from ${m.email}?`) && void act.run(async () => (await del(`/v1/members/${m.user_id}/roles/${encodeURIComponent(r)}`), members.reload(), roles.reload()), "Role removed")}
+      <div className={split ? "index-desk" : undefined}>
+        {split && <SectionIndex of={parts} />}
+        <div ref={parts}>
+          <section>
+            {wide && <h2 id="people">People</h2>}
+            <ErrorBox error={members.error ?? act.error} />
+            {!members.data && !members.error && <Skeleton rows={3} />}
+            {!wide && alone}
+            {wide && members.data && members.data.members.length > 0 && (
+              <RowTable
+                caption="Members"
+                first="Name"
+                cols={[{ label: "Roles" }]}
+                rows={members.data.members.map((m) => ({
+                  id: m.user_id,
+                  title: m.name || m.email,
+                  sub: m.name ? m.email : undefined,
+                  lead: <Face name={m.name || m.email} />,
+                  testid: "member",
+                  cells: [<span className="chips">{m.roles.map((r) => chip(m, r))}</span>],
+                }))}
+              />
+            )}
+            {wide && alone}
+            {!wide && members.data && members.data.members.length > 0 && (
+              <ul className="items" aria-label="Members">
+                {members.data.members.map((m) => (
+                  <Row key={m.user_id} testid="member" letter={m.name || m.email} title={m.name || m.email} sub={m.name ? <span className="sub">{m.email}</span> : undefined}>
+                    {m.roles.map((r) => chip(m, r))}
+                  </Row>
+                ))}
+              </ul>
+            )}
+          </section>
+          <PendingInvitations refresh={members.data} />
+          <section>
+            <AgentVisits />
+          </section>
+          <section>
+            <div className="toolbar" style={{ marginTop: 24 }}>
+              <h2 id="roles" className="grow" style={{ margin: 0 }}>
+                Roles
+              </h2>
+              {can("role.manage") && <button onClick={() => setEditing("new")}>New role</button>}
+            </div>
+            <p className="hint">Custom roles are named sets of permissions. No one can create or grant a role with permissions they do not hold themselves.</p>
+            <ErrorBox error={roles.error} />
+            {wide && roles.data && (
+              <RowTable
+                caption="Roles"
+                first="Role"
+                cols={[{ label: "What it may do" }, { label: "Members", num: true }, ...(custom ? [{ label: "Change" }] : [])]}
+                rows={roles.data.roles.map((r) => ({
+                  id: r.name,
+                  title: r.name,
+                  sub: r.built_in ? "Built in" : r.description || undefined,
+                  testid: "role",
+                  cells: [
+                    <details className="perm-list">
+                      <summary>{r.permissions.length === 1 ? "1 permission" : `${r.permissions.length} permissions`}</summary>
+                      <span className="perms">
+                        {r.permissions.map((p) => (
+                          <code key={p}>{p}</code>
+                        ))}
+                      </span>
+                    </details>,
+                    r.members,
+                    ...(custom ? [roleActs(r)] : []),
+                  ],
+                }))}
+              />
+            )}
+            {!wide && roles.data && (
+              <ul className="items" aria-label="Roles">
+                {roles.data.roles.map((r) => (
+                  <Row
+                    key={r.name}
+                    testid="role"
+                    icon="members"
+                    tone={r.built_in ? "muted" : undefined}
+                    title={
+                      <>
+                        {r.name} {r.built_in && <span className="hint">built-in</span>}
+                      </>
+                    }
+                    side={<span className="item-figure">{r.members === 1 ? "1 member" : `${r.members} members`}</span>}
+                    sub={
+                      <>
+                        {r.description && <span className="sub">{r.description}</span>}
+                        <span className="perms">
+                          {r.permissions.map((p) => (
+                            <code key={p}>{p}</code>
+                          ))}
+                        </span>
+                      </>
+                    }
                   >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </Row>
-          ))}
-        </ul>
-      )}
-      <PendingInvitations refresh={members.data} />
-      <AgentVisits />
-      <div className="toolbar" style={{ marginTop: 24 }}>
-        <h2 className="grow" style={{ margin: 0 }}>
-          Roles
-        </h2>
-        {can("role.manage") && <button onClick={() => setEditing("new")}>New role</button>}
+                    {roleActs(r)}
+                  </Row>
+                ))}
+              </ul>
+            )}
+          </section>
+          <section>
+            <div className="toolbar" style={{ marginTop: 24 }}>
+              <h2 id="api-keys" className="grow" style={{ margin: 0 }}>
+                API keys
+              </h2>
+              <button onClick={() => setMinting(true)}>New API key</button>
+            </div>
+            <ErrorBox error={keys.error ?? act.error} />
+            {keys.data && keys.data.api_keys.length === 0 && (
+              <EmptyState icon="keys" action={<button onClick={() => setMinting(true)}>Make an API key</button>}>
+                API keys let your other systems start runs and read results. Each key holds only the permissions you give it.
+              </EmptyState>
+            )}
+            {wide && keys.data && keys.data.api_keys.length > 0 && (
+              <RowTable
+                caption="API keys"
+                first="Name"
+                cols={[{ label: "What it may do" }, { label: "Last used" }, { label: "Expires" }, { label: "Change" }]}
+                rows={keys.data.api_keys.map((k) => ({
+                  id: k.id,
+                  title: k.name,
+                  sub: <code>{k.prefix}…</code>,
+                  testid: "api-key",
+                  cells: [
+                    <span className="perms">
+                      {k.permissions.map((p) => (
+                        <code key={p}>{p}</code>
+                      ))}
+                    </span>,
+                    fmtTime(k.last_used_at),
+                    fmtTime(k.expires_at),
+                    keyActs(k),
+                  ],
+                }))}
+              />
+            )}
+            {!wide && keys.data && keys.data.api_keys.length > 0 && (
+              <ul className="items" aria-label="API keys">
+                {keys.data.api_keys.map((k) => (
+                  <Row
+                    key={k.id}
+                    testid="api-key"
+                    icon="keys"
+                    tone={k.revoked_at ? "muted" : undefined}
+                    title={k.name}
+                    side={<code>{k.prefix}…</code>}
+                    sub={
+                      <>
+                        <span className="sub">
+                          Expires {fmtTime(k.expires_at)} · last used {fmtTime(k.last_used_at)}
+                        </span>
+                        <span className="perms">
+                          {k.permissions.map((p) => (
+                            <code key={p}>{p}</code>
+                          ))}
+                        </span>
+                      </>
+                    }
+                  >
+                    {keyActs(k)}
+                  </Row>
+                ))}
+              </ul>
+            )}
+          </section>
+          {can("member.manage") && (
+            <section>
+              <SingleSignOn />
+            </section>
+          )}
+          {can("member.manage") && can("scim.provision") && (
+            <section>
+              <Provisioning />
+            </section>
+          )}
+        </div>
       </div>
-      <p className="hint">Custom roles are named sets of permissions. No one can create or grant a role with permissions they do not hold themselves.</p>
-      <ErrorBox error={roles.error} />
-      {roles.data && (
-        <ul className="items" aria-label="Roles">
-          {roles.data.roles.map((r) => (
-            <Row
-              key={r.name}
-              testid="role"
-              icon="members"
-              tone={r.built_in ? "muted" : undefined}
-              title={
-                <>
-                  {r.name} {r.built_in && <span className="hint">built-in</span>}
-                </>
-              }
-              side={<span className="item-figure">{r.members === 1 ? "1 member" : `${r.members} members`}</span>}
-              sub={
-                <>
-                  {r.description && <span className="sub">{r.description}</span>}
-                  <span className="perms">
-                    {r.permissions.map((p) => (
-                      <code key={p}>{p}</code>
-                    ))}
-                  </span>
-                </>
-              }
-            >
-              {!r.built_in && can("role.manage") && (
-                <>
-                  <button onClick={() => setEditing(r)}>Edit</button>
-                  <button className="danger" disabled={r.members > 0} onClick={() => confirm(`Delete ${r.name}?`) && void act.run(async () => (await del(`/v1/roles/${r.name}`), roles.reload()), "Role deleted")}>
-                    Delete
-                  </button>
-                </>
-              )}
-            </Row>
-          ))}
-        </ul>
-      )}
-      <div className="toolbar" style={{ marginTop: 24 }}>
-        <h2 className="grow" style={{ margin: 0 }}>
-          API keys
-        </h2>
-        <button onClick={() => setMinting(true)}>New API key</button>
-      </div>
-      <ErrorBox error={keys.error ?? act.error} />
-      {keys.data && keys.data.api_keys.length === 0 && (
-        <EmptyState icon="keys" action={<button onClick={() => setMinting(true)}>Make an API key</button>}>
-          API keys let your other systems start runs and read results. Each key holds only the permissions you give it.
-        </EmptyState>
-      )}
-      {keys.data && keys.data.api_keys.length > 0 && (
-        <ul className="items" aria-label="API keys">
-          {keys.data.api_keys.map((k) => (
-            <Row
-              key={k.id}
-              testid="api-key"
-              icon="keys"
-              tone={k.revoked_at ? "muted" : undefined}
-              title={k.name}
-              side={<code>{k.prefix}…</code>}
-              sub={
-                <>
-                  <span className="sub">
-                    Expires {fmtTime(k.expires_at)} · last used {fmtTime(k.last_used_at)}
-                  </span>
-                  <span className="perms">
-                    {k.permissions.map((p) => (
-                      <code key={p}>{p}</code>
-                    ))}
-                  </span>
-                </>
-              }
-            >
-              {k.revoked_at ? (
-                <span className="hint">revoked</span>
-              ) : (
-                <button className="danger" onClick={() => confirm(`Revoke ${k.name}?`) && void act.run(async () => (await del(`/v1/api-keys/${k.id}`), keys.reload()), "Key deleted")}>
-                  Revoke
-                </button>
-              )}
-            </Row>
-          ))}
-        </ul>
-      )}
-      {can("member.manage") && <SingleSignOn />}
-      {can("member.manage") && can("scim.provision") && <Provisioning />}
       {adding && <AddMember roles={roles.data?.roles ?? []} onClose={() => setAdding(false)} onDone={() => (setAdding(false), members.reload(), roles.reload())} />}
       {editing && <EditRole role={editing === "new" ? null : editing} onClose={() => setEditing(null)} onDone={() => (setEditing(null), roles.reload())} />}
       {minting && <NewKey onClose={() => (setMinting(false), keys.reload())} />}
@@ -318,12 +445,16 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
   const [custom, setCustom] = useState("");
   const act = useAction();
   return (
-    <Modal title="Add member" onClose={onClose}>
+    <Modal title="Invite someone" onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
           const all = [...roles, ...custom.split(",").map(roleName).filter(Boolean)];
-          void act.run(async () => (await post("/v1/members", { email, name, password, roles: all }), onDone()), "Member added");
+          void act.run(async () => {
+            const { delivery } = await post<{ delivery?: Delivery }>("/v1/members", { email, name, password, roles: all });
+            toast(delivered(delivery, email), delivery === "failed" || delivery === "none" ? "error" : "success");
+            onDone();
+          }, false);
         }}
       >
         <Field label="Email">
@@ -333,8 +464,8 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
           <input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         <Field
-          label="Initial password"
-          hint="For someone new (12+ characters; leave empty if they sign in with single sign-on). Someone who already has a Taskiem account is invited instead, and appears here once they accept (unless their email is on a domain you verified for single sign-on)."
+          label="Password, if you want to choose it"
+          hint="Leave it empty and we email them a link to join. With one (12 characters or more), someone new joins at once: give it to them yourself, since the email does not hold it. Someone who already has a Taskiem account keeps their own."
         >
           <PasswordInput autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
@@ -355,7 +486,7 @@ function AddMember({ roles: available, onClose, onDone }: { roles: Role[]; onClo
         <ErrorBox error={act.error} />
         <div className="toolbar">
           <button type="submit" className="primary" disabled={act.busy}>
-            Add
+            {password ? "Add them" : "Send the invitation"}
           </button>
           <button type="button" onClick={onClose}>
             Cancel
@@ -469,7 +600,7 @@ function SingleSignOn() {
   return (
     <>
       <div className="toolbar" style={{ marginTop: 24 }}>
-        <h2 className="grow" style={{ margin: 0 }}>
+        <h2 id="single-sign-on" className="grow" style={{ margin: 0 }}>
           Single sign-on
         </h2>
         {owner && <button onClick={() => setAdding(true)}>Add identity provider</button>}
@@ -601,7 +732,7 @@ function Provisioning() {
   return (
     <>
       <div className="toolbar" style={{ marginTop: 24 }}>
-        <h2 className="grow" style={{ margin: 0 }}>
+        <h2 id="provisioning" className="grow" style={{ margin: 0 }}>
           Provisioning (SCIM)
         </h2>
         <button onClick={() => void newToken()}>Create SCIM token</button>

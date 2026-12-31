@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
 import { DESK_VIEWS, MAX_TRIES, REASON_WORDS, STATE_WORDS, asideWords, deliveryWords, deskBadge, deskViews, holdWords, holderWords, laterDays, reasonWords, telHref, toCallFirst, whereWords, type DeskBlocked, type DeskBuyer, type DeskForm, type DeskOrder, type DeskPerson, type DeskView, type SourceNames } from "../lib/desk";
@@ -9,6 +9,7 @@ import { moreWords } from "../lib/deskMore";
 import { DeskCodes, DeskInbound, FormMoreSheet, useSourceNames } from "./DeskMore";
 import { Telegram, WhatsApp } from "./Account";
 import { naira } from "../lib/invoices";
+import { RowTable, Split, useSplit } from "../frame";
 import { Icon } from "../icons";
 import { toast } from "../toast";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, fmtTime, useAction, useLoad } from "../ui";
@@ -29,36 +30,142 @@ function DeskScreen() {
   const names = useSourceNames(can("desk.manage"));
   const [view, setView] = useState<DeskView>("call");
   const list = useLoad(() => get<DeskList>(`/v1/desk/orders${DESK_VIEWS.find((v) => v[0] === view)?.[2] ?? ""}`), [view], true);
-  const [open, setOpen] = useState<string | null>(null);
+  // The open order is in the address: on a wide window it stands beside the
+  // list, narrower over it.
+  const split = useSplit();
+  const [params, setParams] = useSearchParams();
+  const { pathname } = useLocation();
+  const open = params.get("order");
+  const setOpen = (reference: string | null) =>
+    setParams(
+      (p) => {
+        if (reference) p.set("order", reference);
+        else p.delete("order");
+        return p;
+      },
+      { replace: true },
+    );
+  const tabs = useRef<HTMLElement>(null);
   const data = list.data;
   const orders = data ? toCallFirst(data.orders) : undefined;
+  const openNow = useRef(open);
+  openNow.current = open;
+  // What was half chosen for the open order, kept when the window goes from
+  // wide to narrow, or back.
+  const half = useRef<HalfAnswer | null>(null);
+  useEffect(() => {
+    if (!open) half.current = null;
+  }, [open]);
+  const answered = (reference: string) => {
+    list.reload();
+    // Another was opened while the answer was on its way: it stays.
+    if (openNow.current !== reference) return;
+    setOpen(null);
+    // The order left the list, and the panel with it: on from the list's top.
+    if (split) tabs.current?.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+  };
+  // How the open one stands in the list: read again when that changes, as
+  // when someone else answers it.
+  const row = data?.orders.find((o) => o.reference === open);
+  const stands = row ? [row.state, row.delivery, row.hold, row.released, row.holder_id, row.attempts].join() : "";
+  const opened = open && data && <DeskOrderOpen key={open} reference={open} stands={stands} half={half} beside={split} manages={data.manages} reasons={data.reasons} names={names} onClose={() => setOpen(null)} onChanged={() => answered(open)} />;
+  const about = (o: DeskOrder) =>
+    [o.state === "new" ? asideWords(o) : "", deliveryWords(o), holdWords(o)].filter(Boolean).map((line) => (
+      <span key={line} className="sub block">
+        {line}
+      </span>
+    ));
+  const nothing = orders?.length === 0 && (
+    <EmptyState icon="phone">
+      {view === "call"
+        ? data?.manages
+          ? "No order is waiting for a call. New orders from the forms on your desk show here."
+          : "No order is waiting for you. An order given to you shows here."
+        : view === "back"
+          ? "No order is put aside. One you could not reach, or whose buyer wants it later, waits here until it is time to call again."
+          : view === "failed"
+            ? "No delivery is waiting on you. An order a rider could not deliver comes back here, to try again or close."
+            : view === "held"
+              ? "No order is held. An order from a number on your blocked list waits here until you let it through."
+              : "No orders here yet."}
+    </EmptyState>
+  );
   return (
     <div data-testid="desk-screen">
-      <nav className="tabs desk-tabs" aria-label="Orders on the desk">
+      <nav className="tabs desk-tabs" aria-label="Orders on the desk" ref={tabs}>
         {deskViews(!!data?.manages).map(([key, label]) => (
-          <button key={key} type="button" className={view === key ? "active" : undefined} aria-pressed={view === key} onClick={() => setView(key)}>
+          <button
+            key={key}
+            type="button"
+            className={view === key ? "active" : undefined}
+            aria-pressed={view === key}
+            onClick={() => {
+              setView(key);
+              if (open) setOpen(null);
+            }}
+          >
             {label}
           </button>
         ))}
       </nav>
       <ErrorBox error={list.error} />
       {!orders && !list.error && <Skeleton rows={4} label="Loading…" />}
-      {orders && orders.length === 0 && (
-        <EmptyState icon="phone">
-          {view === "call"
-            ? data?.manages
-              ? "No order is waiting for a call. New orders from the forms on your desk show here."
-              : "No order is waiting for you. An order given to you shows here."
-            : view === "back"
-              ? "No order is put aside. One you could not reach, or whose buyer wants it later, waits here until it is time to call again."
-              : view === "failed"
-                ? "No delivery is waiting on you. An order a rider could not deliver comes back here, to try again or close."
-                : view === "held"
-                  ? "No order is held. An order from a number on your blocked list waits here until you let it through."
-                  : "No orders here yet."}
-        </EmptyState>
+      {!(split && opened) && nothing}
+      {split && orders && (orders.length > 0 || opened) && (
+        <Split
+          at={open ?? ""}
+          closed={pathname}
+          label="The open order"
+          open={opened}
+          list={
+            nothing || (
+              <RowTable
+                caption="Orders"
+                first="Order"
+                cols={[{ label: "Where", under: 860 }, { label: "Came", under: 700 }, ...(data?.manages ? [{ label: "With", under: 700 as const }] : []), { label: "Total", num: true }, { label: "How it stands" }]}
+                rows={orders.map((o) => {
+                  const badge = deskBadge(o, fmtTime);
+                  return {
+                    id: o.order_id,
+                    to: `${pathname}?order=${encodeURIComponent(o.reference)}`,
+                    title: o.summary || o.reference,
+                    sub: (
+                      <>
+                        {o.reference}
+                        <span className="then-700">
+                          {fmtTime(o.ordered_at)}
+                          {data?.manages ? ` · ${holderWords(o)}` : ""}
+                        </span>
+                        {whereWords(o, names) && <span className="then-860">{whereWords(o, names)}</span>}
+                        {about(o)}
+                        {o.state === "cancelled" && o.reason && <span className="block">{reasonWords(o.reason)}</span>}
+                      </>
+                    ),
+                    lead: (
+                      <span className={`list-icon ${badge.tone}`} aria-hidden="true">
+                        <Icon name="phone" />
+                      </span>
+                    ),
+                    cells: [
+                      whereWords(o, names),
+                      fmtTime(o.ordered_at),
+                      ...(data?.manages ? [o.holder_id ? o.holder_name || "Someone who has left" : "Nobody yet"] : []),
+                      naira(o.total_kobo),
+                      <span key="s" className={`badge sf-status ${badge.tone}`}>
+                        {badge.label}
+                      </span>,
+                    ],
+                    current: o.reference === open,
+                    testid: `desk-order-${o.reference}`,
+                    attrs: { "data-state": o.state },
+                  };
+                })}
+              />
+            )
+          }
+        />
       )}
-      {orders && orders.length > 0 && (
+      {!split && orders && orders.length > 0 && (
         <Items label="Orders">
           {orders.map((o) => {
             const badge = deskBadge(o, fmtTime);
@@ -77,9 +184,7 @@ function DeskScreen() {
                       {naira(o.total_kobo)} · {o.reference} · {fmtTime(o.ordered_at)}
                     </span>
                     {whereWords(o, names) && <span className="sub">{whereWords(o, names)}</span>}
-                    {o.state === "new" && asideWords(o) && <span className="sub">{asideWords(o)}</span>}
-                    {deliveryWords(o) && <span className="sub">{deliveryWords(o)}</span>}
-                    {holdWords(o) && <span className="sub">{holdWords(o)}</span>}
+                    {about(o)}
                     {data?.manages && <span className="sub">{holderWords(o)}</span>}
                     {o.state === "cancelled" && o.reason && <span className="sub">{reasonWords(o.reason)}</span>}
                   </>
@@ -97,35 +202,45 @@ function DeskScreen() {
           })}
         </Items>
       )}
-      {open && data && (
-        <DeskOrderModal
-          reference={open}
-          manages={data.manages}
-          reasons={data.reasons}
-          names={names}
-          onClose={() => setOpen(null)}
-          onChanged={() => {
-            setOpen(null);
-            list.reload();
-          }}
-        />
-      )}
+      {!split && opened}
     </div>
   );
 }
 
-function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged }: { reference: string; manages: boolean; reasons: string[]; names: SourceNames; onClose: () => void; onChanged: () => void }) {
+/** What was chosen for an order and not yet sent. */
+interface HalfAnswer {
+  reference: string;
+  asking: "" | "cancel" | "later" | "retry";
+  reason: string;
+  day: string;
+  to: string;
+}
+
+/** One order to call about: beside the list, or in a sheet over it. */
+function DeskOrderOpen({ reference, stands, half, beside, manages, reasons, names, onClose, onChanged }: { reference: string; stands: string; half: RefObject<HalfAnswer | null>; beside: boolean; manages: boolean; reasons: string[]; names: SourceNames; onClose: () => void; onChanged: () => void }) {
   const one = useLoad(() => get<{ order: DeskOrder; buyer: DeskBuyer }>(`/v1/desk/orders/${encodeURIComponent(reference)}`), [reference]);
   const people = useLoad(() => (manages ? get<{ people: DeskPerson[] }>("/v1/desk/people") : Promise.resolve({ people: [] as DeskPerson[] })), [manages]);
   const act = useAction();
-  const [asking, setAsking] = useState<"" | "cancel" | "later" | "retry">("");
+  const { reload } = one;
+  const stood = useRef(stands);
+  useEffect(() => {
+    if (stood.current === stands) return;
+    stood.current = stands;
+    reload();
+  }, [stands, reload]);
+  const kept = half.current?.reference === reference ? half.current : null;
+  const [asking, setAsking] = useState<HalfAnswer["asking"]>(kept?.asking ?? "");
   const cancelling = asking === "cancel";
   const setCancelling = (on: boolean) => setAsking(on ? "cancel" : "");
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(kept?.reason ?? "");
   const days = laterDays(new Date());
-  const [day, setDay] = useState(days.min);
-  const [to, setTo] = useState("");
-  const o = one.data?.order;
+  const [day, setDay] = useState(kept?.day ?? days.min);
+  const [to, setTo] = useState(kept?.to ?? "");
+  useEffect(() => {
+    half.current = { reference, asking, reason, day, to };
+  }, [half, reference, asking, reason, day, to]);
+  // No longer theirs to see: its old facts and buttons go.
+  const o = one.error ? undefined : one.data?.order;
   const b = one.data?.buyer;
   const answer = (a: "confirmed" | "cancelled") =>
     act.run(async () => {
@@ -153,8 +268,9 @@ function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged
       await post(`/v1/desk/orders/${encodeURIComponent(reference)}/give`, { to: to === "nobody" ? null : to });
       onChanged();
     }, "Given");
-  return (
-    <Modal title={o ? o.summary || o.reference : "Order"} onClose={onClose}>
+  const title = o ? o.summary || o.reference : "Order";
+  const body = (
+    <>
       <ErrorBox error={one.error} />
       {!one.data && !one.error && <Skeleton rows={3} label="Loading…" />}
       {o && b && (
@@ -333,6 +449,16 @@ function DeskOrderModal({ reference, manages, reasons, names, onClose, onChanged
           <ErrorBox error={act.error} />
         </div>
       )}
+    </>
+  );
+  return beside ? (
+    <div className="open-one">
+      <h2>{title}</h2>
+      {body}
+    </div>
+  ) : (
+    <Modal title={title} onClose={onClose}>
+      {body}
     </Modal>
   );
 }
@@ -487,9 +613,13 @@ export function DeskPage() {
       {!can("desk.manage") && <DeskMine />}
       {can("desk.manage") && <DeskRate />}
       <DeskScreen />
-      {can("storefront.manage") && can("desk.manage") && <DeskForms />}
-      {can("desk.manage") && <DeskCodes />}
-      {can("desk.manage") && <DeskBlockedList />}
+      {can("desk.manage") && (
+        <div className="desk-setup">
+          {can("storefront.manage") && <DeskForms />}
+          <DeskCodes />
+          <DeskBlockedList />
+        </div>
+      )}
     </>
   );
 }
@@ -529,8 +659,10 @@ const SALES_TELEGRAM = { lead: "Link your Telegram account to get each order giv
 /** A sales person's home: the desk and nothing else; any address shows it. */
 export function DeskHome() {
   const { me, logout } = useAuth();
+  // On a wide window it is a page as any other's, its list with the open one beside.
+  const split = useSplit();
   return (
-    <main className="desk-main" id="main">
+    <main className={split ? "desk-main main" : "desk-main"} id="main">
       <div className="desk-alone">
         <header className="gate-head">
           <h1>

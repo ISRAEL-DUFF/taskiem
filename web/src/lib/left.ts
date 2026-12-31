@@ -7,12 +7,14 @@ export const MIN_WAIT = 10;
 export const MAX_WAIT = 1440;
 
 /** The waits the owner chooses from, in minutes. */
-export const WAITS = [10, 15, 30, 60, 120, 240, 720, 1440];
+export const WAITS = [10, 15, 20, 30, 60, 120, 240, 720, 1440];
 
 export interface FollowupSettings {
   on: boolean;
   wait_minutes: number;
   held_at?: string;
+  /** This server cannot keep anyone who leaves (no message key set). */
+  unavailable?: boolean;
   /** L4: the business's own number's account holds the follow-up's template approved by Meta. */
   whatsapp_ready?: boolean;
   /** L4: the owner's choice for the whole business, "Also follow up on WhatsApp from my number". */
@@ -34,6 +36,8 @@ export interface LeftRow {
   followed_up_at?: string;
   came_back_at?: string;
   channel?: "sms" | "email" | "whatsapp";
+  /** Within the form's wait: they may still be filling it in. */
+  waiting?: boolean;
   outcome?: "capped" | "stopped" | "limit" | "off" | "stale" | "failed";
 }
 
@@ -71,13 +75,21 @@ const outcomeWords: Record<NonNullable<LeftRow["outcome"]>, string> = {
   failed: "Not followed up: the message could not be sent",
 };
 
-/** Where a row is: came back, followed up, why not, or waiting. */
+/** Where a row is: came back, followed up, why not, still within the wait, or waiting. */
 export function rowStatus(r: LeftRow, held: boolean): { words: string; tone: "ok" | "info" | "muted" | "warn" } {
   if (r.came_back_at) return { words: r.followed_up_at ? `Came back and ordered, followed up ${channelWords[r.channel ?? "sms"]}` : "Came back and ordered", tone: "ok" };
   if (r.followed_up_at) return { words: `Followed up ${channelWords[r.channel ?? "sms"]}`, tone: "info" };
   if (r.outcome) return { words: outcomeWords[r.outcome], tone: "muted" };
+  if (r.waiting) return { words: "Has not ordered yet: they may still be filling it in", tone: "info" };
   if (held) return { words: "Waiting: follow-ups are held", tone: "warn" };
   return { words: "Waiting to be followed up", tone: "muted" };
+}
+
+/** What a form does with people who leave it, beside its switch. */
+export function keepWords(f: FollowupSettings): string {
+  if (f.unavailable) return "This Taskiem server cannot keep people who leave yet: whoever runs it sets TASKIEM_MESSAGE_HASH_KEY.";
+  if (!f.on) return "Off: your form keeps nothing of people who leave.";
+  return followupWords(f);
 }
 
 /** The contact as the owner may see it. */

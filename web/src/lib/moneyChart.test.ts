@@ -1,38 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { bucketLong, bucketShort, dayLine, hourWords, lagosHour, linePath, openBucket, type MoneyBucket } from "./moneyChart";
+import { bestHour, bucketLong, bucketShort, dayChart, hourTotals, hourWords, lagosHourExact, lagosWeekday, openBucket, usualDay, versusUsual, type MoneyBucket } from "./moneyChart";
 
 // 25 October 2026, Lagos midnight (UTC+1).
 const day = Date.UTC(2026, 9, 24, 23);
 const hours = (inKobo: Record<number, number>): MoneyBucket[] =>
   Array.from({ length: 24 }, (_, h) => ({ from: new Date(day + h * 3600_000).toISOString(), in_settled_kobo: inKobo[h] ?? 0, out_settled_kobo: 0, payments: inKobo[h] ? 1 : 0 }));
-
-describe("the day's line", () => {
-  it("adds up hour by hour from 6 am to the hour now", () => {
-    const now = new Date(day + 14.5 * 3600_000); // 2:30 pm
-    expect(lagosHour(now)).toBe(14);
-    const l = dayLine(hours({ 8: 100, 9: 200, 13: 50 }), now);
-    expect(l?.start).toBe(6);
-    expect(l?.end).toBe(14);
-    expect(l?.points).toEqual([0, 0, 100, 300, 300, 300, 300, 350, 350]);
-  });
-
-  it("starts earlier when money came in before 6 am", () => {
-    const l = dayLine(hours({ 3: 500 }), new Date(day + 9 * 3600_000));
-    expect(l?.start).toBe(3);
-    expect(l?.points[0]).toBe(500);
-  });
-
-  it("has two points just after midnight, and none without buckets", () => {
-    expect(dayLine(hours({}), new Date(day + 600_000))?.points).toEqual([0, 0]);
-    expect(dayLine([], new Date())).toBeNull();
-  });
-
-  it("draws inside its box", () => {
-    const { line, area } = linePath([0, 50, 100], 300, 56);
-    expect(line).toBe("0,54 150,29 300,4");
-    expect(area).toBe("M0 56 L0 54 L150 29 L300 4 L300 56 Z");
-  });
-});
 
 describe("bars", () => {
   const week = Array.from({ length: 7 }, (_, i) => ({ from: new Date(day - (6 - i) * 86400_000).toISOString() }));
@@ -53,5 +25,54 @@ describe("bars", () => {
     expect(openBucket(week, new Date(day + 3600_000))).toBe(6);
     expect(openBucket(week, new Date(day - 3 * 86400_000 + 60_000))).toBe(3);
     expect(openBucket([], new Date())).toBe(-1);
+  });
+});
+
+describe("today against a usual day", () => {
+  it("adds a day up from midnight to midnight", () => {
+    const t = hourTotals(hours({ 8: 100, 13: 50 }));
+    expect(t).toHaveLength(25);
+    expect([t[8], t[9], t[14], t[24]]).toEqual([0, 100, 150, 150]);
+  });
+
+  it("averages only the days that took money", () => {
+    expect(usualDay([hourTotals(hours({ 8: 100 })), hourTotals(hours({ 8: 300 })), hourTotals(hours({})), []])?.[24]).toBe(200);
+    expect(usualDay([hourTotals(hours({}))])).toBeNull();
+    expect(usualDay([])).toBeNull();
+  });
+
+  it("says ahead, behind or about the same, by this time of the day", () => {
+    const usual = usualDay([hourTotals(hours({ 10: 2_000_000 }))]);
+    // Halfway through the hour, half of it.
+    expect(versusUsual(1_500_000, usual, 10.5)).toEqual({ kobo: 500_000, way: "up" });
+    expect(versusUsual(1_500_000, usual, 12)).toEqual({ kobo: -500_000, way: "down" });
+    expect(versusUsual(1_990_100, usual, 12)?.way).toBe("same");
+    expect(versusUsual(0, usual, 8)).toBeNull();
+    expect(versusUsual(100, null, 8)).toBeNull();
+  });
+
+  it("knows the day, the minutes and the best hour in Lagos", () => {
+    const now = new Date(day + 23.5 * 3600_000);
+    expect(lagosWeekday(now)).toBe("Sunday");
+    expect(lagosHourExact(now)).toBe(23.5);
+    expect(bestHour(hours({ 8: 100, 13: 500 }))).toEqual({ hour: 13, kobo: 500 });
+    expect(bestHour(hours({}))).toBeNull();
+  });
+});
+
+describe("the day's chart", () => {
+  it("runs from 6 am to 10 pm, today stopping at now", () => {
+    const c = dayChart(hourTotals(hours({ 8: 100 })), null, 14, 600, 160);
+    expect(c.hours.map((x) => x.words)).toEqual(["6 am", "11 am", "5 pm", "10 pm"]);
+    expect(c.now).toEqual({ x: 50, y: expect.any(Number) as number });
+    expect(c.usual).toBeNull();
+    expect(c.line.startsWith("M0 157")).toBe(true);
+  });
+
+  it("holds the hours outside those, and a day with no money", () => {
+    expect(dayChart(hourTotals(hours({ 3: 5 })), null, 9, 600, 160).hours[0]?.words).toBe("3 am");
+    expect(dayChart(hourTotals(hours({})), null, 23.5, 600, 160).now.x).toBeCloseTo(97.2, 1);
+    expect(dayChart(hourTotals(hours({})), null, 0.2, 600, 160).line).not.toContain("NaN");
+    expect(dayChart(hourTotals(hours({ 9: 5 })), hourTotals(hours({ 9: 50 })), 12, 600, 160).usual).toContain("C");
   });
 });

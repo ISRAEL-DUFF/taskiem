@@ -406,16 +406,21 @@ func SyncEnvironments(ctx context.Context, tx pgx.Tx, tenant, wf uuid.UUID, envs
 		case "form":
 			// The form is live at its endpoint's public id, which stays
 			// the same across versions; a paused or closed form stays so,
-			// but for one closed by selling: its form is back, so it opens.
+			// but for one closed by selling or deleted: its form is back, so
+			// it opens.
 			_, err = tx.Exec(ctx, `INSERT INTO triggers (id, tenant_id, workflow_id, version, environment, type)
 				VALUES ($1, $2, $3, $4, $5, 'form')`, id, tenant, wf, version, env)
 			if err == nil {
 				_, err = tx.Exec(ctx, `INSERT INTO form_endpoints (id, tenant_id, workflow_id, environment, public_id, version, form)
 					VALUES ($1, $2, $3, $4, $5, $6, $7)
-					ON CONFLICT (workflow_id, environment) DO UPDATE SET version = EXCLUDED.version, form = EXCLUDED.form, action_id = NULL,
-						status = CASE WHEN form_endpoints.action_id IS NOT NULL AND form_endpoints.status = 'closed' THEN 'live' ELSE form_endpoints.status END,
+					ON CONFLICT (workflow_id, environment) DO UPDATE SET version = EXCLUDED.version, form = EXCLUDED.form, action_id = NULL, deleted_at = NULL,
+						status = CASE WHEN (form_endpoints.action_id IS NOT NULL OR form_endpoints.deleted_at IS NOT NULL) AND form_endpoints.status = 'closed'
+							THEN 'live' ELSE form_endpoints.status END,
 						updated_at = now()`,
 					uuid.Must(uuid.NewV7()), tenant, wf, env, NewFormID(), version, formCopy(def))
+			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE workflows SET form_deleted_at = NULL WHERE id = $1 AND form_deleted_at IS NOT NULL`, wf)
 			}
 		case "email":
 			// Mail is taken at the endpoint's address, which stays the same

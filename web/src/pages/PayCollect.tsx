@@ -167,124 +167,126 @@ export function CollectedListPage() {
         title="Your list to pay"
         description="The people you added from messages with Add to the list, in any chat. Each person is checked with the bank; you confirm them all with one passkey."
       />
-      <section className="hero" aria-label="Your list" data-testid="collect-hero">
-        <div className="hero-top">
-          <span className="hero-label">To pay</span>
-          <span className="hero-tag">{list.in_batch ? "Waiting to be sent" : "Not sent"}</span>
-        </div>
-        <div className="hero-amount" data-testid="collect-total">
-          {naira(list.total_kobo)}
-        </div>
-        <p className="hero-sub" data-testid="collect-sub">
-          {w.needs ? `${peopleWords(list.count)} · ${w.needs}` : peopleWords(list.count)}
-        </p>
-      </section>
-      {list.in_batch && (
-        <div className="notice" role="status" data-testid="collect-in-batch">
-          Some of your list waits to be sent.{" "}
-          <Link to={`/payments/batches/${encodeURIComponent(list.in_batch)}`}>Open it</Link> to send it or cancel it.
-        </div>
-      )}
-      <section className="card" aria-labelledby="collect-who-h" data-testid="collect-list">
-        <h2 id="collect-who-h">Who to pay</h2>
-        {list.count === 0 ? (
-          <EmptyState icon="members">
-            Nobody on your list. Under a message with an account number, tap Add to the list.
-          </EmptyState>
-        ) : (
-          <>
-            <Field label="Name this list (optional)" hint="Such as Suppliers, Friday. It helps you find it next time.">
-              <input value={title} maxLength={80} autoComplete="off" onChange={(e) => setTitle(e.target.value)} data-testid="collect-title" />
-            </Field>
-            <Items label="People to pay">
-              {list.rows.map((x, i) => {
-                const who = rowWho(x);
-                const path = chatPath(x.source);
-                const from = sourceWords(x.source, names);
-                const problem = rowProblems[i];
-                return (
-                  <Row
-                    key={x.id}
-                    letter={who}
-                    tone={problem ? "warn" : undefined}
-                    title={who}
-                    side={x.amount_kobo ? <span className="item-figure">{naira(x.amount_kobo)}</span> : undefined}
-                    testid="collect-row"
-                    attrs={problem ? { "data-problem": "yes" } : undefined}
-                    sub={
-                      <span className="sub">
-                        <span className="block">{rowAccount(x)}</span>
-                        <span className="collect-from" data-testid="collect-from">
-                          {path ? <Link to={path}>{from}</Link> : from}
-                        </span>
-                        {problem && (
-                          <span className="block pay-warn warn batch-problem" data-testid="collect-problem">
-                            {problem}
-                          </span>
-                        )}
-                        <span className="batch-fields">
-                          <Field label="How much (₦)">
-                            <input
-                              inputMode="decimal"
-                              autoComplete="off"
-                              value={amountOf(x)}
-                              onChange={(e) => setTyped((cur) => ({ ...cur, [x.id]: e.target.value }))}
-                              onBlur={() => void saveAmount(x)}
-                              data-testid="collect-amount"
-                            />
-                          </Field>
-                          <Field label="What for">
-                            <select value={x.purpose} onChange={(e) => setPurpose(x, e.target.value)} data-testid="collect-for">
-                              <option value="">Choose</option>
-                              {PURPOSES.map(([k, words]) => (
-                                <option key={k} value={k}>
-                                  {words}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                        </span>
-                      </span>
-                    }
-                  >
-                    <button type="button" className="small" onClick={() => remove(x)} data-testid="collect-remove">
-                      Remove<span className="sr-only"> {who}</span>
-                    </button>
-                  </Row>
-                );
-              })}
-            </Items>
-          </>
-        )}
-      </section>
-      <section className="card batch-foot" aria-label="The list's total" data-testid="collect-foot">
-        <p className="batch-foot-sum">
-          <strong data-testid="collect-foot-total">{w.main}</strong>
-          <span className="hint">Nothing is paid until you confirm. Without a choice, what it is for is Other.</span>
-        </p>
-        {tried && blocked && (
-          <p className="error" role="alert" data-testid="collect-blocked">
-            {blocked}
+      <div className="pay-desk">
+        <section className="hero" aria-label="Your list" data-testid="collect-hero">
+          <div className="hero-top">
+            <span className="hero-label">To pay</span>
+            <span className="hero-tag">{list.in_batch ? "Waiting to be sent" : "Not sent"}</span>
+          </div>
+          <div className="hero-amount" data-testid="collect-total">
+            {naira(list.total_kobo)}
+          </div>
+          <p className="hero-sub" data-testid="collect-sub">
+            {w.needs ? `${peopleWords(list.count)} · ${w.needs}` : peopleWords(list.count)}
           </p>
+        </section>
+        {list.in_batch && (
+          <div className="notice" role="status" data-testid="collect-in-batch">
+            Some of your list waits to be sent.{" "}
+            <Link to={`/payments/batches/${encodeURIComponent(list.in_batch)}`}>Open it</Link> to send it or cancel it.
+          </div>
         )}
-        <ErrorBox error={error} />
-        <div className="toolbar">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => void check()}
-            disabled={busy || list.count === 0 || !!list.in_batch}
-            data-testid="collect-check"
-          >
-            {busy ? "Checking with the bank…" : "Check the list"}
-          </button>
-          {list.count > 0 && (
-            <button type="button" className="danger" onClick={clear} disabled={busy} data-testid="collect-clear">
-              Clear the list
-            </button>
+        <section className="card" aria-labelledby="collect-who-h" data-testid="collect-list">
+          <h2 id="collect-who-h">Who to pay</h2>
+          {list.count === 0 ? (
+            <EmptyState icon="members">
+              Nobody on your list. Under a message with an account number, tap Add to the list.
+            </EmptyState>
+          ) : (
+            <>
+              <Field label="Name this list (optional)" hint="Such as Suppliers, Friday. It helps you find it next time.">
+                <input value={title} maxLength={80} autoComplete="off" onChange={(e) => setTitle(e.target.value)} data-testid="collect-title" />
+              </Field>
+              <Items label="People to pay">
+                {list.rows.map((x, i) => {
+                  const who = rowWho(x);
+                  const path = chatPath(x.source);
+                  const from = sourceWords(x.source, names);
+                  const problem = rowProblems[i];
+                  return (
+                    <Row
+                      key={x.id}
+                      letter={who}
+                      tone={problem ? "warn" : undefined}
+                      title={who}
+                      side={x.amount_kobo ? <span className="item-figure">{naira(x.amount_kobo)}</span> : undefined}
+                      testid="collect-row"
+                      attrs={problem ? { "data-problem": "yes" } : undefined}
+                      sub={
+                        <span className="sub">
+                          <span className="block">{rowAccount(x)}</span>
+                          <span className="collect-from" data-testid="collect-from">
+                            {path ? <Link to={path}>{from}</Link> : from}
+                          </span>
+                          {problem && (
+                            <span className="block pay-warn warn batch-problem" data-testid="collect-problem">
+                              {problem}
+                            </span>
+                          )}
+                          <span className="batch-fields">
+                            <Field label="How much (₦)">
+                              <input
+                                inputMode="decimal"
+                                autoComplete="off"
+                                value={amountOf(x)}
+                                onChange={(e) => setTyped((cur) => ({ ...cur, [x.id]: e.target.value }))}
+                                onBlur={() => void saveAmount(x)}
+                                data-testid="collect-amount"
+                              />
+                            </Field>
+                            <Field label="What for">
+                              <select value={x.purpose} onChange={(e) => setPurpose(x, e.target.value)} data-testid="collect-for">
+                                <option value="">Choose</option>
+                                {PURPOSES.map(([k, words]) => (
+                                  <option key={k} value={k}>
+                                    {words}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                          </span>
+                        </span>
+                      }
+                    >
+                      <button type="button" className="small" onClick={() => remove(x)} data-testid="collect-remove">
+                        Remove<span className="sr-only"> {who}</span>
+                      </button>
+                    </Row>
+                  );
+                })}
+              </Items>
+            </>
           )}
-        </div>
-      </section>
+        </section>
+        <section className="card batch-foot" aria-label="The list's total" data-testid="collect-foot">
+          <p className="batch-foot-sum">
+            <strong data-testid="collect-foot-total">{w.main}</strong>
+            <span className="hint">Nothing is paid until you confirm. Without a choice, what it is for is Other.</span>
+          </p>
+          {tried && blocked && (
+            <p className="error" role="alert" data-testid="collect-blocked">
+              {blocked}
+            </p>
+          )}
+          <ErrorBox error={error} />
+          <div className="toolbar">
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void check()}
+              disabled={busy || list.count === 0 || !!list.in_batch}
+              data-testid="collect-check"
+            >
+              {busy ? "Checking with the bank…" : "Check the list"}
+            </button>
+            {list.count > 0 && (
+              <button type="button" className="danger" onClick={clear} disabled={busy} data-testid="collect-clear">
+                Clear the list
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
     </>
   );
 }

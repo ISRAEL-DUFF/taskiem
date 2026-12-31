@@ -53,6 +53,13 @@ async function look(page: Page, name: string, el?: string) {
   if (w < 500) expect(await page.evaluate(() => document.documentElement.scrollWidth), name).toBeLessThanOrEqual(w);
 }
 
+// The pages whose answers are changed on the way (linked, below). Their
+// requests still under way when a test ends must not fail the next one.
+const routed: Page[] = [];
+test.afterEach(async () => {
+  for (const p of routed.splice(0)) await p.unrouteAll({ behavior: "ignoreErrors" });
+});
+
 /** Our business and one linked with it, named on the page as drawn. */
 async function linked(browser: Browser, side: "buyer" | "seller", width = 1080) {
   const them = side === "buyer" ? BR : RF;
@@ -70,6 +77,7 @@ async function linked(browser: Browser, side: "buyer" | "seller", width = 1080) 
   await other.request.post(`/v1/links/${id}/accept`, { headers: H });
   const conv = (await (await page.request.get("/v1/link-chats", { headers: H })).json()).conversations[0];
   await page.request.put("/v1/settings/chat-tools", { headers: H, data: { chat_tools: true } });
+  routed.push(page);
   for (const p of ["**/v1/link-chats", "**/v1/links", "**/v1/link-chats?*"])
     await page.route(p, async (r) => {
       if (r.request().method() !== "GET") return r.fallback();

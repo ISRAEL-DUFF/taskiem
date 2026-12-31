@@ -7,7 +7,7 @@
 // Orders are ticked and acted on together from the selection bar, or with
 // the keys in the strip under the table (on the ticked ones, else the
 // current row). It reads again every 30 seconds, keeping the ticks.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, get, post } from "../api";
 import { useAuth } from "../auth";
@@ -50,7 +50,7 @@ import { SendBackCallout } from "./MadeDaily";
 import { EmptyState, ErrorBox, Field, Modal, PageHeader, Skeleton, useLiveRefresh, useLoad } from "../ui";
 
 /** Who may work the orders (the queue's own permission). */
-const ORDERS = "storefront.manage|order.handle";
+export const ORDERS = "storefront.manage|order.handle";
 
 /** A batch as sent: kept with its key so Try again sends the same. */
 interface Sent {
@@ -61,20 +61,9 @@ interface Sent {
   moveName?: string;
 }
 
-export function OrderQueuePage() {
-  const { can } = useAuth();
-  if (!can(ORDERS))
-    return (
-      <>
-        <PageHeader title="Orders" />
-        <p className="hint">You cannot work the orders here. Ask an owner or a manager for the access.</p>
-      </>
-    );
-  return <Queue />;
-}
-
-function Queue() {
-  const { can } = useAuth();
+/** The queue, one stage at a time. `views`: the switch to the board, on a
+ * window with room for one. */
+export function Queue({ views }: { views?: ReactNode }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const stage = (params.get("stage") as Stage | null) ?? null;
@@ -303,17 +292,7 @@ function Queue() {
 
   return (
     <>
-      <PageHeader
-        title="Orders"
-        actions={
-          // Only for a business with items made daily or to order.
-          today.data?.to_make && (
-            <Link className="button" to="/orders/to-make" data-testid="to-make-link">
-              To make today
-            </Link>
-          )
-        }
-      />
+      <OrdersHeader toMake={today.data?.to_make} views={views} />
       <SendBackCallout />
       <div className="oq">
         <aside className="oq-side" aria-label="Order stages">
@@ -335,41 +314,14 @@ function Queue() {
               ))}
             </ul>
           </nav>
-          <p className="oq-links">
-            <Link to="/storefront/orders">All customer orders</Link>
-            <Link to="/trade-orders">All linked orders</Link>
-            {can("storefront.manage") && <Link to="/orders/settings">Settings</Link>}
-          </p>
+          <OrdersLinks />
         </aside>
 
         <section className="oq-main" aria-labelledby="oq-head" aria-busy={busy} data-testid="queue-main">
           <h2 id="oq-head" className="oq-head" data-testid="queue-head">
             {needsRider ? "Needs a rider" : tab ? stageHead(tab.name, tab.orders) : "Orders"}
           </h2>
-          {placeOptions.length > 0 && (
-            <label className="oq-place" data-testid="queue-place-pick">
-              <span>Place:</span>
-              <select value={placeOptions.some((o) => o.value === place) ? place : ""} onChange={(e) => choosePlace(e.target.value)}>
-                {placeOptions.map((o) => (
-                  <option key={o.value || "all"} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <div className="oq-chips" role="group" aria-label="Show only">
-            {FILTER_CHIPS.map((c) => (
-              <button
-                key={c.label}
-                type="button"
-                aria-pressed={filter[c.key] === c.value}
-                onClick={() => setFilter((f) => toggleFilter(f, c.key, c.value))}
-              >
-                {c.label}
-              </button>
-            ))}
-          </div>
+          <OrdersNarrow options={placeOptions} place={place} onPlace={choosePlace} filter={filter} onFilter={setFilter} />
 
           <div role="status" aria-live="polite">
             {notice && (
@@ -552,8 +504,76 @@ function toggled(s: Set<string>, ref: string): Set<string> {
   return n;
 }
 
+/** The page's title: the board or the list, and what is to be made today. */
+export function OrdersHeader({ toMake, views }: { toMake?: boolean; views?: ReactNode }) {
+  return (
+    <PageHeader
+      title="Orders"
+      actions={
+        // To make today, only for a business with items made daily or to order.
+        (toMake || views) && (
+          <>
+            {toMake && (
+              <Link className="button" to="/orders/to-make" data-testid="to-make-link">
+                To make today
+              </Link>
+            )}
+            {views}
+          </>
+        )
+      }
+    />
+  );
+}
+
+/** The full lists, and how orders are worked. */
+export function OrdersLinks({ children }: { children?: ReactNode }) {
+  const { can } = useAuth();
+  return (
+    <p className="oq-links">
+      {children}
+      <Link to="/storefront/orders">All customer orders</Link>
+      <Link to="/trade-orders">All linked orders</Link>
+      {can("storefront.manage") && <Link to="/orders/settings">Settings</Link>}
+    </p>
+  );
+}
+
+/** One place or all, and the chips that narrow the orders shown. */
+export function OrdersNarrow({ options, place, onPlace, filter, onFilter }: {
+  options: { value: string; label: string }[];
+  place: string;
+  onPlace: (id: string) => void;
+  filter: QueueFilter;
+  onFilter: (next: (f: QueueFilter) => QueueFilter) => void;
+}) {
+  return (
+    <>
+      {options.length > 0 && (
+        <label className="oq-place" data-testid="queue-place-pick">
+          <span>Place:</span>
+          <select value={options.some((o) => o.value === place) ? place : ""} onChange={(e) => onPlace(e.target.value)}>
+            {options.map((o) => (
+              <option key={o.value || "all"} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="oq-chips" role="group" aria-label="Show only">
+        {FILTER_CHIPS.map((c) => (
+          <button key={c.label} type="button" aria-pressed={filter[c.key] === c.value} onClick={() => onFilter((f) => toggleFilter(f, c.key, c.value))}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** Decline asks first, with a reason the customer is sent if one is given. */
-function Decline({ count, onCancel, onDecline }: { count: number; onCancel: () => void; onDecline: (note: string) => void }) {
+export function Decline({ count, onCancel, onDecline }: { count: number; onCancel: () => void; onDecline: (note: string) => void }) {
   const [note, setNote] = useState("");
   const what = count === 1 ? "this order" : `these ${count} orders`;
   return (

@@ -1,5 +1,9 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
+import { Face, RowTable, Split, useSplit } from "../frame";
+import { useMediaQuery } from "../kit";
+import { COLUMNS_FROM } from "../lib/frame";
+import { StaffPerson } from "./StaffPerson";
 import { del, get, post } from "../api";
 import { EmptyState, ErrorBox, Field, Items, Modal, PageHeader, Row, Skeleton, useAction, useLoad } from "../ui";
 import { toast } from "../toast";
@@ -12,14 +16,25 @@ import {
   roleWords,
   shiftWords,
   staffProblem,
+  todayWords,
   type StaffDay,
   type StaffForm,
+  type StaffPerson as Person,
   type StaffView,
 } from "../lib/team";
 
 /** The people of the business (phase 3): add them by phone, see who has
  * joined and who is still to tap Join, and remove someone who has left. */
 export function Staff() {
+  const { user } = useParams();
+  const split = useSplit();
+  if (user && !split) return <StaffPerson />;
+  return <StaffList openId={split ? user : undefined} />;
+}
+
+function StaffList({ openId }: { openId?: string }) {
+  const split = useSplit();
+  const table = useMediaQuery(COLUMNS_FROM);
   const view = useLoad(() => get<StaffView>("/v1/staff"), []);
   const day = useLoad(() => get<StaffDay>("/v1/staff/clock"), []);
   const roles = useLoad(() => get<{ roles: { name: string }[] }>("/v1/roles").catch(() => ({ roles: [] })), []);
@@ -30,7 +45,7 @@ export function Staff() {
   const own = (roles.data?.roles ?? [])
     .map((r) => r.name)
     .filter((n) => n !== "owner" && !STAFF_ROLES.some((s) => s.value === n));
-  return (
+  const head = (
     <>
       <PageHeader
         title="Staff"
@@ -41,123 +56,161 @@ export function Staff() {
           </button>
         }
       />
-      <ErrorBox error={view.error ?? act.error} />
-      {!v && !view.error && <Skeleton rows={4} label="Loading your staff…" />}
-      {day.data && (day.data.in.length > 0 || day.data.late.length > 0 || day.data.shifts.length > 0) && (
-        <section className="card" aria-labelledby="staff-today">
-          <h2 id="staff-today" style={{ marginTop: 0 }}>
-            Today
-          </h2>
-          <p className="hint">Staff say in and out to Taskiem on WhatsApp when they start and finish.</p>
-          <Items label="Today">
-            {day.data.late.map((l) => (
-              <Row key={`late-${l.user_id}`} letter={l.name} title={l.name} side={<span className="badge warn">Not in yet</span>} sub={<span className="sub">Due at {l.due}</span>} testid="staff-late" />
-            ))}
-            {day.data.shifts.map((x) => (
-              <Row
-                key={x.id}
-                letter={x.name || "?"}
-                title={x.name || "Someone"}
-                side={!x.out_at && <span className="badge ok">In now</span>}
-                sub={
-                  <span className="sub">
-                    {shiftWords(x)}
-                    {x.in_where && (
-                      <>
-                        {" · "}
-                        <a href={x.in_where} target="_blank" rel="noopener noreferrer">
-                          where<span className="sr-only"> {x.name} clocked in (opens a map)</span>
-                        </a>
-                      </>
-                    )}
-                  </span>
-                }
-                testid="staff-shift"
-              />
-            ))}
-          </Items>
-        </section>
-      )}
-      {v && v.invites.length > 0 && (
-        <section className="card" aria-labelledby="staff-waiting">
-          <h2 id="staff-waiting" style={{ marginTop: 0 }}>
-            Waiting to join
-          </h2>
-          <p className="hint">They tap Join in the WhatsApp message Taskiem sent them. An invitation lasts seven days.</p>
-          <Items label="Waiting to join">
-            {v.invites.map((x) => (
-              <Row key={x.id} letter={x.name || "?"} title={x.name || x.phone} sub={<span className="sub">{inviteSub(x)}</span>} testid="staff-invite">
-                <button
-                  type="button"
-                  className="small"
-                  disabled={act.busy}
-                  onClick={() =>
-                    void act.run(async () => {
-                      const r = await post<{ sent: boolean }>(`/v1/staff/invites/${x.id}/send`);
-                      view.reload();
-                      toast(r.sent ? `Sent again to ${x.name || x.phone}` : "The WhatsApp message did not go. Try again in a little while.", r.sent ? "success" : "error");
-                    }, false)
-                  }
-                >
-                  Send again<span className="sr-only"> to {x.name || x.phone}</span>
-                </button>
+    </>
+  );
+  const today = day.data && (day.data.in.length > 0 || day.data.late.length > 0 || day.data.shifts.length > 0) && (
+    <section className="card" aria-labelledby="staff-today">
+      <h2 id="staff-today" style={{ marginTop: 0 }}>
+        Today
+      </h2>
+      <p className="hint">Staff say in and out to Taskiem on WhatsApp when they start and finish.</p>
+      <Items label="Today">
+        {day.data.late.map((l) => (
+          <Row key={`late-${l.user_id}`} letter={l.name} title={l.name} side={<span className="badge sf-status warn">Not in yet</span>} sub={<span className="sub">Due at {l.due}</span>} testid="staff-late" />
+        ))}
+        {day.data.shifts.map((x) => (
+          <Row
+            key={x.id}
+            letter={x.name || "?"}
+            title={x.name || "Someone"}
+            side={!x.out_at && <span className="badge sf-status ok">In now</span>}
+            sub={
+              <span className="sub">
+                {shiftWords(x)}
+                {x.in_where && (
+                  <>
+                    {" · "}
+                    <a href={x.in_where} target="_blank" rel="noopener noreferrer">
+                      where<span className="sr-only"> {x.name} clocked in (opens a map)</span>
+                    </a>
+                  </>
+                )}
+              </span>
+            }
+            testid="staff-shift"
+          />
+        ))}
+      </Items>
+    </section>
+  );
+  const waiting = v && v.invites.length > 0 && (
+    <section className="card" aria-labelledby="staff-waiting">
+      <h2 id="staff-waiting" style={{ marginTop: 0 }}>
+        Waiting to join
+      </h2>
+      <p className="hint">They tap Join in the WhatsApp message Taskiem sent them. An invitation lasts seven days.</p>
+      <Items label="Waiting to join">
+        {v.invites.map((x) => (
+          <Row key={x.id} letter={x.name || "?"} title={x.name || x.phone} sub={<span className="sub">{inviteSub(x)}</span>} testid="staff-invite">
+            <button
+              type="button"
+              className="small"
+              disabled={act.busy}
+              onClick={() =>
+                void act.run(async () => {
+                  const r = await post<{ sent: boolean }>(`/v1/staff/invites/${x.id}/send`);
+                  view.reload();
+                  toast(r.sent ? `Sent again to ${x.name || x.phone}` : "The WhatsApp message did not go. Try again in a little while.", r.sent ? "success" : "error");
+                }, false)
+              }
+            >
+              Send again<span className="sr-only"> to {x.name || x.phone}</span>
+            </button>
+            <button
+              type="button"
+              className="small danger"
+              disabled={act.busy}
+              onClick={() =>
+                confirm(`Cancel the invitation to ${x.name || x.phone}? Join will no longer work.`) &&
+                void act.run(async () => (await del(`/v1/staff/invites/${x.id}`), view.reload()), "Invitation cancelled")
+              }
+            >
+              Cancel<span className="sr-only"> the invitation to {x.name || x.phone}</span>
+            </button>
+          </Row>
+        ))}
+      </Items>
+    </section>
+  );
+  const people = v && (
+    <section className="card" aria-labelledby="staff-list">
+      <h2 id="staff-list" style={{ marginTop: 0 }}>
+        Your staff
+      </h2>
+      {v.people.length === 0 ? (
+        <EmptyState icon="members">No one yet. Add the people who work with you.</EmptyState>
+      ) : table ? (
+        <StaffTable people={v.people} day={day.data} openId={openId} />
+      ) : (
+        <Items label="Your staff">
+          {v.people.map((p) => (
+            <Row
+              key={p.user_id}
+              letter={p.name || p.email || "?"}
+              title={
+                <>
+                  <Link to={`/staff/${p.user_id}`}>{p.name || p.email}</Link>
+                  {p.you ? " (you)" : ""}
+                </>
+              }
+              side={<span className={`badge sf-status ${p.chat ? "ok" : "muted"}`}>{p.chat ? "On chat" : "Web only"}</span>}
+              sub={<span className="sub">{personSub(p)}</span>}
+              testid="staff-person"
+            >
+              {!p.you && (
                 <button
                   type="button"
                   className="small danger"
                   disabled={act.busy}
                   onClick={() =>
-                    confirm(`Cancel the invitation to ${x.name || x.phone}? Join will no longer work.`) &&
-                    void act.run(async () => (await del(`/v1/staff/invites/${x.id}`), view.reload()), "Invitation cancelled")
+                    confirm(`Remove ${p.name || p.email} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays.`) &&
+                    void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${p.name || p.email} removed`)
                   }
                 >
-                  Cancel<span className="sr-only"> the invitation to {x.name || x.phone}</span>
+                  Remove<span className="sr-only"> {p.name || p.email}</span>
                 </button>
-              </Row>
-            ))}
-          </Items>
-        </section>
+              )}
+            </Row>
+          ))}
+        </Items>
       )}
-      {v && (
-        <section className="card" aria-labelledby="staff-list">
-          <h2 id="staff-list" style={{ marginTop: 0 }}>
-            Your staff
-          </h2>
-          {v.people.length === 0 ? (
-            <EmptyState icon="members">No one yet. Add the people who work with you.</EmptyState>
-          ) : (
-            <Items label="Your staff">
-              {v.people.map((p) => (
-                <Row
-                  key={p.user_id}
-                  letter={p.name || p.email || "?"}
-                  title={
-                    <>
-                      <Link to={`/staff/${p.user_id}`}>{p.name || p.email}</Link>
-                      {p.you ? " (you)" : ""}
-                    </>
-                  }
-                  side={<span className={`badge ${p.chat ? "ok" : "muted"}`}>{p.chat ? "On chat" : "Web only"}</span>}
-                  sub={<span className="sub">{personSub(p)}</span>}
-                  testid="staff-person"
-                >
-                  {!p.you && (
-                    <button
-                      type="button"
-                      className="small danger"
-                      disabled={act.busy}
-                      onClick={() =>
-                        confirm(`Remove ${p.name || p.email} from the business? They lose ${p.roles.map(roleWords).join(", ")}; what they did stays.`) &&
-                        void act.run(async () => (await post(`/v1/staff/${p.user_id}/remove`), view.reload()), `${p.name || p.email} removed`)
-                      }
-                    >
-                      Remove<span className="sr-only"> {p.name || p.email}</span>
-                    </button>
-                  )}
-                </Row>
-              ))}
-            </Items>
-          )}
-        </section>
+    </section>
+  );
+  const errors = <ErrorBox error={view.error ?? act.error} />;
+  const loading = !v && !view.error && <Skeleton rows={4} label="Loading your staff…" />;
+  return (
+    <>
+      {split ? (
+        <Split
+          head={head}
+          list={
+            <>
+              {errors}
+              {loading}
+              {people}
+            </>
+          }
+          open={openId && <StaffPerson key={openId} onChanged={view.reload} />}
+          rest={
+            (today || waiting) && (
+              <>
+                {today}
+                {waiting}
+              </>
+            )
+          }
+          label="The open person"
+          closed="/staff"
+        />
+      ) : (
+        <>
+          {head}
+          {errors}
+          {loading}
+          {today}
+          {waiting}
+          {people}
+        </>
       )}
       {adding && (
         <AddStaff
@@ -174,6 +227,35 @@ export function Staff() {
         />
       )}
     </>
+  );
+}
+
+/** Everyone, with whether they are in today: a row opens the person. */
+function StaffTable({ people, day, openId }: { people: Person[]; day?: StaffDay; openId?: string }) {
+  return (
+    <RowTable
+      caption="Your staff"
+      first="Name"
+      cols={[{ label: "What they do" }, { label: "Today" }, { label: "Taskiem", under: 560 }]}
+      rows={people.map((p) => {
+        const t = todayWords(p.user_id, day);
+        const name = p.name || p.email || "Someone";
+        return {
+          id: p.user_id,
+          to: `/staff/${p.user_id}`,
+          title: p.you ? `${name} (you)` : name,
+          sub: p.phone ?? p.email,
+          lead: <Face name={name} />,
+          current: p.user_id === openId,
+          testid: "staff-person",
+          cells: [
+            p.roles.map(roleWords).join(", "),
+            t ? <span className={`badge sf-status ${t.tone}`}>{t.words}</span> : "–",
+            <span className={`badge sf-status ${p.chat ? "ok" : "muted"}`}>{p.chat ? "On chat" : "Web only"}</span>,
+          ],
+        };
+      })}
+    />
   );
 }
 
