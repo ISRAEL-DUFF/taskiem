@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, a current term with fees, students with a guardian]
 on: [web, phone]
 sources: [web/src/pages/SchoolFees.tsx, web/src/pages/Schools.tsx, web/src/lib/schoolFees.ts, web/src/lib/invoices.ts, mobile/lib/school/school_setup.dart, mobile/lib/school/school_tab.dart, api/schools_fees.go, engine/schools/invoiceterm.go, engine/schools/fees.go, engine/schools/cash.go, engine/invoicing/invoicing.go, engine/schools/family.go, engine/publicweb/family.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Invoice the term

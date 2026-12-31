@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [schools, a published class, a guardian's phone number, text messages or a chat channel]
 on: [web, phone]
 sources: [web/src/pages/SchoolResultsFamilies.tsx, web/src/pages/SchoolResultsCheck.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/pages/SchoolResultsSetup.tsx, web/src/pages/SchoolClearance.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_check.dart, mobile/lib/school/results_pages.dart, mobile/lib/school/results_setup.dart, mobile/lib/school/school_clearance.dart, mobile/lib/school/school_chasing.dart, api/schools_results.go, api/schools_clearance.go, engine/schools/resultsfamily.go, engine/schools/clearance.go, engine/schools/family.go, engine/publicweb/family.go, engine/publicweb/templates/clean/family.html, engine/sender/sender.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Results sent to families

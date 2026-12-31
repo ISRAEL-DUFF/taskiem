@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [schools, a sent term invoice]
 on: [web, phone]
 sources: [web/src/pages/SchoolFamily.tsx, web/src/pages/SchoolDebtors.tsx, web/src/pages/Schools.tsx, web/src/lib/schoolFamily.ts, web/src/lib/schoolChasing.ts, mobile/lib/school/school_chasing.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_setup.dart, api/schools_family.go, api/voice_customers.go, api/invoices.go, engine/schools/claims.go, engine/schools/plans.go, engine/schools/chasing.go, engine/schools/clearance.go, engine/schools/inbox.go, engine/schools/family.go, engine/publicweb/family.go, engine/publicweb/templates/clean/family.html, engine/whatsapp/templates.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Payment plans

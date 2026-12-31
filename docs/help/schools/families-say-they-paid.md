@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, money and invoices]
 on: [web, phone]
 sources: [web/src/pages/SchoolFamily.tsx, web/src/lib/schoolFamily.ts, web/src/pages/Invoices.tsx, api/matching.go, mobile/lib/school/claims.dart, mobile/lib/school/students_page.dart, mobile/lib/chat/invoice_match.dart, api/schools_family.go, engine/schools/claims.go, engine/schools/receipts.go, engine/schools/inbox.go, engine/matching/claims.go, engine/publicweb/family.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Families say they paid

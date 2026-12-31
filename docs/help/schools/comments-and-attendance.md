@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam_officer, head_teacher, the class t
 needs: [Schools turned on, students in the class this term]
 on: [web, phone]
 sources: [engine/schools/records.go, engine/schools/approval.go, engine/schools/sheets.go, engine/schools/results.go, engine/access/access.go, api/schools_results.go, api/schools_approval.go, web/src/pages/SchoolResultsRecords.tsx, web/src/pages/SchoolResultsCheck.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/pages/SchoolResults.tsx, mobile/lib/school/results_check.dart, mobile/lib/school/results_pages.dart]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Comments and attendance

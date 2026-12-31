@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, a student]
 on: [web, phone]
 sources: [web/src/pages/SchoolFees.tsx, web/src/pages/Schools.tsx, web/src/pages/SchoolPayments.tsx, web/src/lib/schoolFees.ts, web/src/lib/schoolPayments.ts, mobile/lib/school/students_page.dart, mobile/lib/school/school_tab.dart, api/schools_fees.go, engine/schools/fees.go, engine/schools/invoiceterm.go, engine/schools/cash.go, engine/invoicing/invoicing.go, engine/publicweb/family.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Discounts and optional items

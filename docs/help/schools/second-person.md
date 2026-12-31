@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [schools, two people who may act]
 on: [web, phone, chat]
 sources: [web/src/pages/Approvals.tsx, web/src/pages/SchoolPayments.tsx, web/src/pages/Schools.tsx, web/src/pages/SchoolFees.tsx, web/src/lib/schoolPayments.ts, web/src/lib/schoolFees.ts, web/src/Bell.tsx, mobile/lib/school/school_money.dart, mobile/lib/school/school_setup.dart, mobile/lib/chat/alerts.dart, api/schools_cash.go, api/chat_alerts.go, api/whatsapp_school_approvals.go, engine/schools/cash.go, engine/schools/invoiceterm.go, engine/schools/fees.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # When a second person must approve

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, a sent term invoice, a guardian with a phone number]
 on: [web, phone, chat]
 sources: [web/src/pages/SchoolDebtors.tsx, web/src/pages/Schools.tsx, web/src/lib/schoolChasing.ts, mobile/lib/school/school_chasing.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_setup.dart, mobile/lib/school/school_tab.dart, api/schools_chasing.go, api/chat_school_words.go, api/voice_ai_acts.go, mobile/lib/voice/voice_school.dart, engine/schools/chasing.go, engine/schools/remind_preview.go, engine/schools/promises.go, engine/schools/plans.go, engine/schools/family.go, engine/whatsapp/templates.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Debtors and reminders

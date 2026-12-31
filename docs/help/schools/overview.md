@@ -9,7 +9,7 @@ who_can_change: []
 needs: [schools, a term that has started]
 on: [web, phone, chat]
 sources: [web/src/pages/SchoolOverview.tsx, web/src/lib/schoolOverview.ts, mobile/lib/school/school_tab.dart, mobile/lib/school/school_words.dart, mobile/lib/voice/voice_school.dart, api/schools_overview.go, api/schools.go, api/schools_chasing.go, api/chat_school_words.go, api/chat_actions.go, engine/schools/close.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # The school's overview

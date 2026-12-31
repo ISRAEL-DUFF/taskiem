@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam_officer, head_teacher, a teacher n
 needs: [Schools turned on, a term with students in the class, the class's subjects chosen]
 on: [web, phone]
 sources: [engine/schools/sheets.go, engine/schools/compute.go, engine/schools/results.go, engine/schools/records.go, engine/access/access.go, api/schools_results.go, web/src/pages/SchoolResults.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_sheets.dart, mobile/lib/school/results_pages.dart, mobile/lib/school/results_words.dart, mobile/lib/chat/save_as.dart]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Score sheets

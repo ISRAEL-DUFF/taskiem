@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, a session, active students]
 on: [web, phone]
 sources: [web/src/pages/Schools.tsx, web/src/lib/schools.ts, mobile/lib/school/school_setup.dart, api/schools.go, engine/schools/promotion.go, engine/schools/classes.go, engine/schools/students.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Promotion at the end of the year

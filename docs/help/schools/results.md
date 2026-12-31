@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam officer, head teacher, teacher for
 needs: [schools, results set up, a term, students in classes]
 on: [web, phone, chat]
 sources: [web/src/pages/SchoolResults.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/pages/SchoolResultsRecords.tsx, web/src/lib/schoolresults.ts, web/src/lib/schools.ts, web/src/App.tsx, mobile/lib/school/results_pages.dart, mobile/lib/school/results_words.dart, mobile/lib/school/school_tab.dart, mobile/lib/main.dart, api/schools_results.go, api/chat_school_words.go, engine/schools/results.go, engine/schools/results_view.go, engine/schools/compute.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # See results

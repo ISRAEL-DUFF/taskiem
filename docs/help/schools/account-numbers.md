@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, money and invoices, a Taskiem wallet or a payments account that can make account numbers]
 on: [web, phone]
 sources: [web/src/pages/SchoolAccounts.tsx, web/src/pages/SchoolAccountParts.tsx, web/src/pages/Schools.tsx, web/src/lib/schoolAccounts.ts, web/src/lib/schoolFamily.ts, web/src/lib/schools.ts, web/src/lib/settingsMenu.ts, mobile/lib/school/school_setup.dart, mobile/lib/school/students_page.dart, mobile/lib/school/school_tab.dart, mobile/lib/school/school_words.dart, mobile/lib/main.dart, api/schools.go, api/schools_accounts.go, api/schools_wallet.go, api/receive_money.go, engine/schools/accounts.go, engine/schools/family.go, engine/schools/naming.go, engine/invoicing/naming.go, engine/whatsapp/templates.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Students' account numbers

@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, exam officer, head teacher]
 needs: [schools, results set up, a published class]
 on: [web, phone]
 sources: [web/src/pages/SchoolResultsCards.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/pages/SchoolResults.tsx, web/src/pages/SchoolResultsCheck.tsx, web/src/pages/SchoolResultsSetup.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_setup.dart, mobile/lib/school/results_pages.dart, api/schools_cards.go, api/schools_results.go, engine/schools/cards.go, engine/schools/cardpdf.go, engine/schools/approval.go, engine/publicweb/reportcard.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Report cards

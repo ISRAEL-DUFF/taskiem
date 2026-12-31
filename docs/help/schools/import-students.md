@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, the classes named in the file]
 on: [web, phone]
 sources: [web/src/pages/Schools.tsx, web/src/lib/schools.ts, mobile/lib/school/school_setup.dart, mobile/lib/school/students_page.dart, api/schools.go, engine/schools/importcsv.go, engine/schools/families.go, engine/schools/students.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Bringing in students from a file

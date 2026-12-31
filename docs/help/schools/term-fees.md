@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, at least one class and one term]
 on: [web, phone]
 sources: [web/src/pages/SchoolFees.tsx, web/src/pages/Schools.tsx, web/src/lib/schoolFees.ts, web/src/lib/schools.ts, web/src/App.tsx, mobile/lib/school/school_setup.dart, mobile/lib/school/school_tab.dart, mobile/lib/main.dart, api/schools_fees.go, api/schools.go, engine/schools/fees.go, engine/schools/invoiceterm.go, engine/invoicing/invoicing.go, engine/access/access.go, engine/db/migrations/00212_school_fees.sql]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # A term's fees

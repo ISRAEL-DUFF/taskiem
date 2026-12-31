@@ -9,7 +9,7 @@ who_can_change: []
 needs: [schools, money and invoices]
 on: [web, phone]
 sources: [engine/publicweb/family.go, engine/publicweb/familyvoice.go, engine/publicweb/templates/clean/family.html, engine/schools/family.go, engine/schools/familyask.go, engine/schools/resultsfamily.go, engine/schools/inbox.go, engine/schools/claims.go, api/schools_family.go, web/src/pages/SchoolFamily.tsx, web/src/pages/Schools.tsx, mobile/lib/school/students_page.dart, engine/db/migrations/00216_school_family_page.sql]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # The family's page

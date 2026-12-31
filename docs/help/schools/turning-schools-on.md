@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: []
 on: [web, phone]
 sources: [web/src/pages/Schools.tsx, web/src/lib/settingsMenu.ts, web/src/lib/navGroups.ts, web/src/App.tsx, web/src/pages/Areas.tsx, web/src/pages/Settings.tsx, web/src/pages/StartSomething.tsx, web/src/pages/Members.tsx, mobile/lib/main.dart, mobile/lib/screens/sign_up.dart, mobile/lib/school/school_tab.dart, mobile/lib/school/school_setup.dart, mobile/lib/school/school_clearance.dart, api/schools.go, api/schools_results.go, api/areas.go, api/start.go, engine/areas/areas.go, engine/access/access.go, engine/schools/schools.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Turning Schools on

@@ -9,7 +9,7 @@ who_can_change: [owner, head teacher]
 needs: [schools, results set up, every subject's scores in]
 on: [web, phone]
 sources: [web/src/pages/SchoolResultsCheck.tsx, web/src/pages/SchoolResults.tsx, web/src/pages/SchoolResultsStudent.tsx, web/src/pages/SchoolResultsRecords.tsx, web/src/lib/schoolresults.ts, mobile/lib/school/results_check.dart, mobile/lib/school/results_pages.dart, mobile/lib/school/results_words.dart, api/schools_results.go, api/chat_school_words.go, engine/schools/approval.go, engine/schools/cards.go, engine/schools/resultsfamily.go, engine/notices/notices.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Approve and publish results

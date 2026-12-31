@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools, at least one class]
 on: [web, phone, chat]
 sources: [web/src/pages/Schools.tsx, web/src/pages/SchoolGuardians.tsx, web/src/lib/schools.ts, web/src/pages/SchoolFees.tsx, mobile/lib/school/students_page.dart, mobile/lib/school/family_edit.dart, mobile/lib/school/school_words.dart, mobile/lib/school/school_tab.dart, api/schools.go, api/chat_school_words.go, api/chat_school_said.go, api/chat_actions.go, engine/schools/students.go, engine/schools/families.go, engine/schools/classes.go, engine/schools/importcsv.go, engine/access/access.go]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # Students

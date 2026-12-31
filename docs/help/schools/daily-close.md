@@ -9,7 +9,7 @@ who_can_change: [owner, admin, operator, bursar]
 needs: [schools]
 on: [web, phone]
 sources: [web/src/pages/SchoolOverview.tsx, web/src/lib/schoolOverview.ts, mobile/lib/school/close_page.dart, mobile/lib/school/school_tab.dart, api/schools_overview.go, engine/schools/close.go, engine/access/access.go, engine/whatsapp/templates.go, templates/library/school-daily-close.json, web/src/pages/Templates.tsx]
-verified: b3899a269
+verified: 9e61d4cf4
 ---
 
 # The school's daily close
