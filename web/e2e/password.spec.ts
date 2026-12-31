@@ -186,7 +186,7 @@ test("inviting someone from Members emails them a link that lets them in", async
   });
   // The first link stopped when the second was sent.
   await them.goto(base + links()[0]);
-  await expect(them.getByText("this invitation link is not valid")).toBeVisible();
+  await expect(them.getByText("This invitation link no longer works")).toBeVisible();
   await them.goto("about:blank");
   await them.goto(base + links()[1]);
   await them.getByLabel("Your name").fill("Ada Obi");

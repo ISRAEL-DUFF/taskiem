@@ -57,7 +57,7 @@ test("sign in, build, publish, run, and verify the audit chain", async ({ page }
   await page.getByRole("link", { name: "Audit log" }).click();
   await expect(page.getByText("workflow.publish").first()).toBeVisible();
   await page.getByRole("button", { name: "Verify chain" }).click();
-  await expect(page.getByTestId("audit-verdict")).toContainText("intact");
+  await expect(page.getByTestId("audit-verdict")).toContainText("Nothing in the log has been changed or taken out");
 
   await page.getByRole("link", { name: "Approvals" }).click();
   await expect(page.getByText("Nothing waiting for you.")).toBeVisible();

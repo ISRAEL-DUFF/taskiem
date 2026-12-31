@@ -555,7 +555,7 @@ test("Continue in chat opens the Taskiem chat", async ({ page }) => {
   await expect(page.getByTestId("voice-question")).toHaveText("What is Bisi's phone number or email? The invoice goes there.");
   await axeBoth(page, "a question with Continue in chat");
   await page.getByTestId("voice-answers").getByRole("button", { name: "Continue in chat" }).click();
-  await expect(page).toHaveURL(/\/chat$/);
+  await expect(page).toHaveURL(/\/chat\?with=taskiem$/);
   expect(answers).toEqual([{ value: "continue" }]);
   // Back on the command: where it went on, and the way back to it.
   await page.goto(`/voice/${id}`);

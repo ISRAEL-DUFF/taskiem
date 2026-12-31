@@ -160,7 +160,7 @@ You cannot turn the invitation email off. If you did not expect it, ignore it.
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| "This invitation link no longer works: it is over seven days old, was used already, or was taken back. If you have set up your account, sign in. If not, ask the person who invited you to invite you again." | 7 days passed, you already used the link, a newer invitation took its place, or the invitation was called back | If you already joined, press **Sign in**. Else open the newest email, or ask who invited you to invite you again |
+| "This invitation link no longer works: it is over seven days old, was used already, was taken back, or a newer one was sent to you. If you have set up your account, sign in. If not, ask the person who invited you to invite you again." | 7 days passed, you already used the link, a newer invitation took its place, or the invitation was called back | If you already joined, press **Sign in**. Else open the newest email, or ask who invited you to invite you again |
 | "This page needs the link from your invitation email." | The address is not complete | Open the link from the email itself, or copy the whole of it |
 | "This browser cannot create passkeys. Open the link in an up-to-date browser." | The browser is too old | Open the link in another browser, or update yours |
 | "this passkey is already registered" | This passkey is already used on Taskiem | Sign in with it. If you cannot, open the link on another device |

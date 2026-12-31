@@ -22,7 +22,7 @@ import (
 // can sign in as the account; anyone with an account signs in and accepts
 // as usual (GET /v1/me/invitations).
 
-const invitationLinkBadMsg = "This invitation link no longer works: it is over seven days old, was used already, or was taken back. If you have set up your account, sign in. If not, ask the person who invited you to invite you again."
+const invitationLinkBadMsg = "This invitation link no longer works: it is over seven days old, was used already, was taken back, or a newer one was sent to you. If you have set up your account, sign in. If not, ask the person who invited you to invite you again."
 
 var errInvitationLink = errors.New("invitation link not valid")
 

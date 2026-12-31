@@ -185,7 +185,17 @@ test("a comment typed by voice: listening, the words in, Take it out, over the l
   await say((route) => route.fulfill({ status: 429, json: { error: "over_day", message: "Over today's voice minutes: type it, or say it tomorrow." } }));
   await expect(page.getByTestId("voice-type-problem")).toHaveText("Over today's voice minutes: type it, or say it tomorrow.");
   await say((route) => route.abort("internetdisconnected"));
-  await expect(page.getByTestId("voice-type-problem")).toHaveText("Typing by voice needs the network. Your keyboard's own microphone works without it.");
+  await expect(page.getByTestId("voice-type-problem")).toHaveText("No network, so what you said is not written down yet. It is kept here: try again when you are back online.");
+  await expect(box).toHaveValue("");
+  // Kept in the box: tried again, its words go in; or thrown away.
+  answers.push((route) => route.fulfill({ json: { text: "Settled well.", seconds: 1 } }));
+  await page.getByTestId("voice-type-kept").getByRole("button", { name: "Try again" }).click();
+  await expect(box).toHaveValue("Settled well.");
+  await expect(page.getByTestId("voice-type-kept")).toHaveCount(0);
+  await box.fill("");
+  await say((route) => route.abort("internetdisconnected"));
+  await page.getByTestId("voice-type-kept").getByRole("button", { name: "Throw it away" }).click();
+  await expect(page.getByTestId("voice-type-problem")).toHaveCount(0);
   await expect(box).toHaveValue("");
   // Voice turned off for the business meanwhile: said, and the microphone goes.
   voiceOn = false;

@@ -1244,7 +1244,8 @@ table.audit code { font-size: 12px; white-space: nowrap; }
 /* The bell (N12): in the bar over the page (frame.css), and in the top bar on a phone. */
 .bell { position: relative; background: transparent; border-color: transparent; box-shadow: none; color: var(--text); }
 .bell .count { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; font-size: 11px; line-height: 18px; font-weight: 600;
-  color: #fff; background: var(--danger); font-variant-numeric: tabular-nums; }
+  /* One red in light and dark: white on the dark look's pale red cannot be read. */
+  color: #fff; background: #b92c27; font-variant-numeric: tabular-nums; }
 .topbar .bell { margin-left: auto; }
 .bell-scrim { position: fixed; inset: 0; z-index: 70; background: transparent; }
 .bell-panel {
