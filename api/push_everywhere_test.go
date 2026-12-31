@@ -130,7 +130,7 @@ func TestPushEverywhere(t *testing.T) {
 
 	// A business chat's message: to the owner (chat.trade), with the business,
 	// its kind, the conversation's tag and the icon's count.
-	seller.must(201, "POST", "/v1/link-chats/"+link+"/messages", map[string]any{"text": "Rice is 45k a bag"})
+	seller.must(201, "POST", "/v1/link-chats/"+link+"/messages", map[string]any{"text": "*Rice* is 45k a bag"}) // *bold*, as in WhatsApp: no stars on the phone
 	pushSettle(t, w.srv)
 	got := fb.to(ownerPhone)
 	if len(got) != 1 {
@@ -163,7 +163,7 @@ func TestPushEverywhere(t *testing.T) {
 	}
 	owner := userID(t, buyer).String()
 	bell(owner, "setup", "bill:b1", "/bills", "Bill from Dangote: ₦450,000")
-	bell(owner, "setup", "bill:b1", "/bills", "Bill from Dangote: ₦450,000 (2 times)")
+	bell(owner, "setup", "bill:b1", "/bills", "Bill from *Dangote*: ₦450,000 (2 times)") // words made for chat too
 	bell(owner, "setup", "changes", "/chat?with=taskiem", "You added rice")
 	bell(owner, "run_finished", "finished:x", "/runs", "Payroll finished")
 	pushSettle(t, w.srv)
@@ -173,6 +173,9 @@ func TestPushEverywhere(t *testing.T) {
 	}
 	if ti, _ := wordsOf(got[1]); ti != "Bill from Dangote: ₦450,000 (2 times)" || dataOf(got[1])["kind"] != "orders" || dataOf(got[1])["link"] != "/bills" || dataOf(got[1])["tag"] != "bill:b1" {
 		t.Errorf("a bill's push (the newest of the two): %v %v", got[1]["notification"], dataOf(got[1]))
+	}
+	if l := string(jsonOf(t, buyer.must(200, "GET", "/v1/notifications", nil))); !strings.Contains(l, "Bill from Dangote: ₦450,000 (2 times)") {
+		t.Errorf("the bell shows the chat's marks: %s", l)
 	}
 
 	// Kinds: the owner turns orders off; a bill is then not pushed, and the

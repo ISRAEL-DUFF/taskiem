@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/jobwatch"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/plain"
 	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/telemetry"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
@@ -602,7 +603,9 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 		if newest[q.User.String()+"\x00"+q.Tag] != i {
 			continue
 		}
-		payload := push.Payload{Title: q.Title, Body: q.Body, Link: q.Link, Tag: q.Tag, Unread: unread.of(q.User), Icon: q.Icon,
+		// The words are often a chat app's too, with its *bold*: a phone
+		// would show the stars.
+		payload := push.Payload{Title: plain.Unmarked(q.Title), Body: plain.Unmarked(q.Body), Link: q.Link, Tag: q.Tag, Unread: unread.of(q.User), Icon: q.Icon,
 			Business: tenant.String(), Kind: q.Kind}
 		if tenant == uuid.Nil {
 			payload.Business = "" // on You, in no business

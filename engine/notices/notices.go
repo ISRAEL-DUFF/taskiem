@@ -15,6 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/israel-duff/taskiem/engine/plain"
 )
 
 // Levels.
@@ -143,7 +145,10 @@ func ListTx(ctx context.Context, tx pgx.Tx, user uuid.UUID, unread bool, before 
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Item, error) {
 		var it Item
-		return it, r.Scan(&it.ID, &it.Kind, &it.Level, &it.Title, &it.Body, &it.Link, &it.Count, &it.RunID, &it.CreatedAt, &it.UpdatedAt, &it.ReadAt)
+		err := r.Scan(&it.ID, &it.Kind, &it.Level, &it.Title, &it.Body, &it.Link, &it.Count, &it.RunID, &it.CreatedAt, &it.UpdatedAt, &it.ReadAt)
+		// The words are often a chat app's too, with its *bold*.
+		it.Title, it.Body = plain.Unmarked(it.Title), plain.Unmarked(it.Body)
+		return it, err
 	})
 }
 

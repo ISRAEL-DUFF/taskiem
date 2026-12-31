@@ -554,3 +554,7 @@ words) or in the metrics: `taskiem_push_total{result="failed"}` rising.
 ## A person's own side (2026-11-17)
 
 A person's devices can also be registered with no business, from a personal session or with `?side=you` from a business session, on the same `/v1/me/push` routes. They take one kind, `you` (a business's message in the person's chat with it on You, and its order updates there), open `/you/chats/{id}`, carry no `business` in the payload, and stay whatever businesses the person is in. While a person has such a live device, the browser chat's "answered you" SMS does not go. See [Taskiem for everyone, §9 and its review fixes](taskiem-for-everyone.md#as-built-stage-2-review-fixes-links-billing-push) (migration 00460).
+
+## Chat marks taken off (2026-12-31)
+
+The words of a push are often the ones a chat app is sent too, with WhatsApp's marks (`*bold*`, `_italic_`, `~struck~`, `` `code` ``), and a phone showed the marks as they are ("\*Rivers Foods\* ordered…"). They are taken off where every push is built (`drainPushOf`) and where the bell is read (`notices.ListTx`), so an item kept before this is clean too; the browser's own notification from an open page does the same (`unmarked` in `web/src/lib/chatNotify.ts`). The rule is `plain.Unmarked`: only a pair around words goes, so `2*3*4`, `my_file_name` and `****1234` stay. Chat apps and Taskiem's own chat still get the marks.
