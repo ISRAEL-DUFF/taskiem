@@ -16,6 +16,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/sender"
 	"github.com/israel-duff/taskiem/engine/storefront"
+	"github.com/israel-duff/taskiem/engine/totp"
 	"github.com/israel-duff/taskiem/engine/webauthn"
 )
 
@@ -374,6 +375,47 @@ func TestToldAccountAndWork(t *testing.T) {
 	pushSettle(t, w.srv)
 	if d := lastDrawn(t, fb, token); d["title"] != "You no longer work in Rivers Foods" || d["body"] != "Removed by Ada Obi" || d["more"] != "Your own side stays as it is" || d["link"] != "/you" {
 		t.Fatalf("removed: %v", d)
+	}
+
+	// Someone whose phone only the business tells: their number and their
+	// authenticator are the account's too, and their last word there is
+	// that they no longer work in it.
+	w.member(t, owner, "chidi@rivers.test", "operator")
+	only := phoneSession(t, w, "chidi@rivers.test")
+	const onlyWork = "fGx1:APA91bH_chidi-at-work-aaaaaaaaaaa"
+	drawsOn(t, only, onlyWork)
+	last := func(want string) {
+		t.Helper()
+		pushSettle(t, w.srv)
+		if got := lastDrawn(t, fb, onlyWork); got["title"] != want {
+			t.Fatalf("told %q, want %q", got["title"], want)
+		}
+	}
+	w.bind(t, only, "+2348010000301")
+	last("A WhatsApp number was linked")
+	w.bind(t, only, "+2348010000302")
+	last("Your WhatsApp number was changed")
+	only.must(204, "DELETE", "/v1/me/whatsapp", nil)
+	last("Your WhatsApp number was removed")
+	secret := only.must(200, "POST", "/v1/me/totp", map[string]any{"password": testPassword})["secret"].(string)
+	code, _ := totp.Code(secret, totp.Step(time.Now()))
+	only.must(204, "POST", "/v1/me/totp/confirm", map[string]any{"code": code})
+	last("An authenticator app was added")
+	chidi := userID(t, only)
+	owner.must(204, "DELETE", "/v1/members/"+chidi.String()+"/roles/operator", nil)
+	last("You no longer work in Rivers Foods")
+	n := 0
+	for _, m := range fb.to(onlyWork) {
+		if dataOf(m)["title"] == "You no longer work in Rivers Foods" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("told %d times", n)
+	}
+	var left int
+	if err := w.env.DB.Admin.QueryRow(context.Background(), `SELECT count(*) FROM push_subscriptions WHERE user_id = $1`, chidi).Scan(&left); err != nil || left != 0 {
+		t.Fatalf("the business still tells their phone: %d %v", left, err)
 	}
 }
 

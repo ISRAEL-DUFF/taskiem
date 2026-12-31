@@ -166,6 +166,22 @@ func TestDigests(t *testing.T) {
 	}
 	tomorrow := today.AddDate(0, 0, 1)
 
+	// A fault in the phones' part, all along, holds up no chat app and no email.
+	if _, err := e.DB.Admin.Exec(ctx, `REVOKE EXECUTE ON FUNCTION taskiem_push_summary_tenants() FROM taskiem_app`); err != nil {
+		t.Fatal(err)
+	}
+	fd := &moneydigest.Digester{Pool: e.DB.App, Channels: []string{"whatsapp", "telegram"}, PublicURL: "https://app.test", Now: at(today, 8)}
+	if r, err := fd.Tick(ctx); err == nil || r.Daily+r.Monthly != 0 {
+		t.Fatalf("the phones' fault is not said: %+v %v", r, err)
+	}
+	var looked bool
+	if err := e.DB.Admin.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM money_digests WHERE tenant_id = $1 AND kind = 'daily')`, e.Tenant).Scan(&looked); err != nil || !looked {
+		t.Fatalf("the phones' fault stopped the chat apps': %v", err)
+	}
+	if _, err := e.DB.Admin.Exec(ctx, `GRANT EXECUTE ON FUNCTION taskiem_push_summary_tenants() TO taskiem_app`); err != nil {
+		t.Fatal(err)
+	}
+
 	// Before 08:00 nothing goes.
 	d := &moneydigest.Digester{Pool: e.DB.App, Channels: []string{"whatsapp", "telegram"}, PublicURL: "https://app.test", Now: at(tomorrow, 7)}
 	if _, err := d.Tick(ctx); err != nil {

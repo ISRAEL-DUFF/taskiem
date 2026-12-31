@@ -70,10 +70,24 @@ func pinSaid(had bool) string {
 
 // --- someone's work ---
 
-// workBefore are the roles members of a business held before a change of
-// them, by member: who is told, and what, is read once the change stands
+// workBefore is what members of a business had before a change of their
+// roles, by member: who is told, and what, is read once the change stands
 // (tellWork), so one that did not go through tells nothing.
-type workBefore map[uuid.UUID][]string
+type workBefore map[uuid.UUID]wasIn
+
+// wasIn is what one of them had: the roles, and the devices the business
+// told them on, taken off as their last role went (push.DropOrphansTx).
+type wasIn struct {
+	roles   []string
+	devices []push.Target
+}
+
+// took keeps the devices taken off a member.
+func (was workBefore) took(user uuid.UUID, off []push.Target) {
+	w := was[user]
+	w.devices = append(w.devices, off...)
+	was[user] = w
+}
 
 // workKey holds a request's workBefore in its context, for the changes a
 // company's directory makes, many in one request (scim.go).
@@ -88,8 +102,15 @@ func withWork(ctx context.Context) (context.Context, workBefore) {
 func noteWork(ctx context.Context, user uuid.UUID, roles []string) {
 	if was, ok := ctx.Value(workKey{}).(workBefore); ok {
 		if _, had := was[user]; !had {
-			was[user] = roles
+			was[user] = wasIn{roles: roles}
 		}
+	}
+}
+
+// noteTaken keeps the devices the request's change took off a member.
+func noteTaken(ctx context.Context, user uuid.UUID, off []push.Target) {
+	if was, ok := ctx.Value(workKey{}).(workBefore); ok {
+		was.took(user, off)
 	}
 }
 
@@ -132,8 +153,8 @@ func workNow(roles []string) string {
 // sign-in or directory). Someone new was invited, and knows; what someone
 // did to themselves is not told.
 func (s *Server) tellWork(ctx context.Context, tenant, by uuid.UUID, was workBefore) {
-	for u, roles := range was {
-		if u == by || len(roles) == 0 {
+	for u, w := range was {
+		if u == by || len(w.roles) == 0 {
 			delete(was, u)
 		}
 	}
@@ -152,7 +173,8 @@ func (s *Server) tellWork(ctx context.Context, tenant, by uuid.UUID, was workBef
 					return err
 				}
 			}
-			for u, before := range was {
+			for u, w := range was {
+				before := w.roles
 				now, err := heldRolesTx(ctx, tx, tenant, u)
 				if err != nil {
 					return err
@@ -189,11 +211,35 @@ func (s *Server) tellWork(ctx context.Context, tenant, by uuid.UUID, was workBef
 			}
 			// Someone with no other business is signed out by it: the phone
 			// they were on hears too (Ended).
+			q := push.Queued{Kind: push.KindYou, User: u, Title: "You no longer work in " + business, Body: body, Link: "/you", Tag: "work:" + tenant.String(),
+				Look: push.Look{Sign: push.SignPeople, More: more, Always: true, Ended: true}}
+			reached := map[string]bool{}
 			if err := db.InPersonTx(ctx, s.Store.Pool, u, func(tx pgx.Tx) error {
-				return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{u}, push.Queued{Kind: push.KindYou, Title: "You no longer work in " + business, Body: body, Link: "/you", Tag: "work:" + tenant.String(),
-					Look: push.Look{Sign: push.SignPeople, More: more, Always: true, Ended: true}})
+				own, err := push.TargetsTx(ctx, tx, uuid.Nil, []uuid.UUID{u})
+				if err != nil {
+					return err
+				}
+				elsewhere, err := push.ElsewhereTx(ctx, tx)
+				if err != nil {
+					return err
+				}
+				for _, t := range append(own, elsewhere...) {
+					reached[t.Endpoint] = true
+				}
+				return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{u}, q)
 			}); err != nil {
 				s.Logger.Warn("someone removed not told", "tenant", tenant, "err", err)
+				continue
+			}
+			// A phone or browser that only this business told is theirs no
+			// more, so the queue does not know it: told straight away.
+			for _, t := range was[u].devices {
+				if reached[t.Endpoint] {
+					continue
+				}
+				if _, status, err := s.Push.Send(ctx, uuid.Nil, t, s.payloadOf(q, uuid.Nil, "You", nil)); err != nil {
+					s.Logger.Warn("push: not sent", "tenant", tenant, "device", t.ID, "kind", t.Kind, "status", status)
+				}
 			}
 		}
 	})

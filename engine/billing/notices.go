@@ -47,11 +47,6 @@ func (s *Service) queueNotice(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, 
 // notify emails who hears about the tenant's bills, once per kind and ref.
 func (s *Service) notify(ctx context.Context, tenant uuid.UUID, kind, ref, subject, body string) {
 	if err := s.tx(ctx, tenant, func(tx pgx.Tx) error {
-		if kind == "recovered" {
-			if err := planPaid(ctx, tx, tenant); err != nil {
-				return err
-			}
-		}
 		return s.queueNotice(ctx, tx, tenant, notice{kind, ref, subject, body})
 	}); err != nil {
 		s.log().Warn("billing: email", "tenant", tenant, "kind", kind, "err", err)

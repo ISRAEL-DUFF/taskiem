@@ -238,8 +238,8 @@ export function ChatPush() {
             ))}
           </Items>
           <p className="hint" data-testid="chat-push-always">
-            A payment that did not go, a change to your password, PIN or
-            passkeys, and a change to your work are always told.
+            A payment that did not go, a change to how you sign in or
+            pay, and a change to your work are always told.
           </p>
         </>
       )}

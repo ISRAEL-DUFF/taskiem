@@ -157,14 +157,18 @@ type Report struct {
 // Tick sends what is due now: yesterday's summary after 08:00, last
 // month's email on the first days of the month after 09:00.
 func (d *Digester) Tick(ctx context.Context) (Report, error) {
-	var r Report
 	now := d.now().In(moneyreport.Lagos)
-	// The phones' first, on their own: they need no chat app or mail server.
+	// The phones' on their own: they need no chat app or mail server, and
+	// a fault in one part holds up no other.
 	pushed, pushErr := d.pushDaily(ctx, now)
+	r, err := d.tickChats(ctx, now)
 	r.Pushed = pushed
-	if pushErr != nil {
-		return r, pushErr
-	}
+	return r, errors.Join(pushErr, err)
+}
+
+// tickChats sends what goes to chat apps and by email.
+func (d *Digester) tickChats(ctx context.Context, now time.Time) (Report, error) {
+	var r Report
 	today, _ := moneyreport.Day(now)
 	var day, month *time.Time
 	if now.Hour() >= BriefingHour && len(d.Channels) > 0 {

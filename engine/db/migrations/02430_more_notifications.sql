@@ -127,11 +127,12 @@ END $$;
 -- +goose StatementEnd
 CREATE TRIGGER business_bill_payment_ended AFTER UPDATE OF status ON bill_payments FOR EACH ROW EXECUTE FUNCTION business_bill_payment_ended();
 
--- The businesses with an end to tell: ids only.
+-- The businesses with an end to tell: ids only, in no order, so ones whose
+-- list is still on its way never keep the others waiting.
 -- +goose StatementBegin
 CREATE FUNCTION taskiem_business_payment_ends_due(p_limit int)
-RETURNS SETOF uuid LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
-  SELECT DISTINCT e.tenant_id FROM business_payment_ends e WHERE e.told_at IS NULL LIMIT GREATEST(LEAST(p_limit, 500), 1)
+RETURNS SETOF uuid LANGUAGE sql VOLATILE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT e.tenant_id FROM business_payment_ends e WHERE e.told_at IS NULL GROUP BY e.tenant_id ORDER BY random() LIMIT GREATEST(LEAST(p_limit, 500), 1)
 $$;
 -- +goose StatementEnd
 ALTER FUNCTION taskiem_business_payment_ends_due(int) OWNER TO taskiem_dispatch;

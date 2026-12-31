@@ -357,6 +357,12 @@ func (s *Server) payloadOf(q push.Queued, tenant uuid.UUID, in string, chat *dra
 		More: plain.Unmarked(q.Look.More), Sign: q.Look.Sign, Who: q.Look.Who, Buttons: q.Look.Buttons, Hidden: q.Look.Hidden}
 	if tenant != uuid.Nil {
 		p.Business = tenant.String() // on You, in no business
+		// A chat's tag is its own. The others' ("money_out:2027-01-04") are
+		// the same in every business: one of two businesses would take the
+		// other's off the phone.
+		if _, err := uuid.Parse(strings.TrimPrefix(q.Tag, "c-")); err != nil {
+			p.Tag = q.Tag + "@" + tenant.String()
+		}
 	}
 	if kind, id, ok := strings.Cut(q.Look.Face, ":"); ok && kind == "business" {
 		if business, err := uuid.Parse(id); err == nil && tenant != uuid.Nil {

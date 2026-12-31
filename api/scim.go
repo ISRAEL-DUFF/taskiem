@@ -869,9 +869,11 @@ func (s *Server) scimSync(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID
 		if err := dropLeaverLinksTx(ctx, tx, tenant, user); err != nil {
 			return ch, err
 		}
-		if err := push.DropOrphansTx(ctx, tx, user); err != nil {
+		off, err := push.DropOrphansTx(ctx, tx, user)
+		if err != nil {
 			return ch, err
 		}
+		noteTaken(ctx, user, off)
 	}
 	return ch, nil
 }

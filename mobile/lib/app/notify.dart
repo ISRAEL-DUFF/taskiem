@@ -36,7 +36,7 @@ const pushKinds = ['business', 'customers', 'orders', 'approvals', 'alerts'];
 const summaryKind = 'summary';
 
 /// What no switch turns off.
-const alwaysTold = 'A payment that did not go, a change to your password, PIN or passkeys, and a change to your work are always told.';
+const alwaysTold = 'A payment that did not go, a change to how you sign in or pay, and a change to your work are always told.';
 
 /// The kind of a push on the person's own side (a business wrote to them).
 const youKind = 'you';

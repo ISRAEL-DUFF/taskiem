@@ -973,9 +973,11 @@ func (s *Server) addMember(w http.ResponseWriter, r *http.Request) {
 		default:
 			mail.added = "as you usually do"
 		}
-		if was[user], err = heldRolesTx(ctx, tx, p.TenantID, user); err != nil {
+		held, err := heldRolesTx(ctx, tx, p.TenantID, user)
+		if err != nil {
 			return err
 		}
+		was[user] = wasIn{roles: held}
 		for _, role := range req.Roles {
 			if _, err := tx.Exec(ctx, `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, p.TenantID, user, role); err != nil {
 				return err

@@ -43,9 +43,9 @@ A payslip's notification never shows how much it is.
 
 When your account is signed in on a phone or browser you have not used before, your other devices are told. Press **It was me** if it was. If not, press **Not me**: it opens **Secure your account**, where **Sign out everywhere else** signs out every other phone and browser at once. Then change your PIN, and your password if you have one. The same page is under **You, Settings, Secure your account**.
 
-You are told the same way when your password, your PIN or a passkey changes, on every phone and browser of yours, even one the change signed out.
+You are told the same way when your password, your PIN, a passkey, your authenticator app, your phone number or the WhatsApp number or Telegram linked to you changes, on every phone and browser of yours, even one the change signed out.
 
-These always come and cannot be turned off: a new sign-in, a change to your password, PIN or passkeys, a payment that did not go, and a change to your work (a new role, or that you no longer work in a business).
+These always come and cannot be turned off: a new sign-in, a change to how you sign in or pay (your password, PIN, passkeys, authenticator app and numbers), a payment that did not go, and a change to your work (a new role, or that you no longer work in a business).
 
 ## When you are offline
 

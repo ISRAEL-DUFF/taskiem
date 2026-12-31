@@ -416,7 +416,7 @@ func (s *Server) removeStaff(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	s.tellWork(r.Context(), p.TenantID, p.UserID, workBefore{user: held})
+	s.tellWork(r.Context(), p.TenantID, p.UserID, workBefore{user: {roles: held}})
 	s.diaryChange(r.Context(), p, "Removed "+name+" from the business")
 	s.background(r.Context(), "tasks", func(ctx context.Context) {
 		for _, t := range returned {

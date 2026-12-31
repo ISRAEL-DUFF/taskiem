@@ -98,6 +98,19 @@ func TestAnUnpaidPlanIsInTheBell(t *testing.T) {
 	if got := told(); got != "" {
 		t.Fatalf("paid: %q", got)
 	}
+	// Ended, then a plan chosen again.
+	if _, err := w.svc.Cancel(ctx, tenant, false, "user:u1"); err != nil {
+		t.Fatal(err)
+	}
+	w.clock.set(w.sub(t, tenant).PeriodEnd.Add(time.Minute))
+	w.tick(t)
+	if got := told(); w.sub(t, tenant).Status != billing.StatusCancelled || !strings.HasPrefix(got, "Your Taskiem plan has ended | ") {
+		t.Fatalf("ended: %q", got)
+	}
+	w.checkoutAndPay(t, tenant, "starter")
+	if got := told(); got != "" {
+		t.Fatalf("chosen again: %q", got)
+	}
 }
 
 // An owner's address that fails is tried again alone, and given up in the

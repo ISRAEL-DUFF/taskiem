@@ -171,7 +171,7 @@ func TestPushEverywhere(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("after the bell: %d pushes", len(got))
 	}
-	if ti, _ := wordsOf(got[1]); ti != "Bill from Dangote: ₦450,000 (2 times)" || dataOf(got[1])["kind"] != "orders" || dataOf(got[1])["link"] != "/bills" || dataOf(got[1])["tag"] != "bill:b1" {
+	if ti, _ := wordsOf(got[1]); ti != "Bill from Dangote: ₦450,000 (2 times)" || dataOf(got[1])["kind"] != "orders" || dataOf(got[1])["link"] != "/bills" || dataOf(got[1])["tag"] != "bill:b1@"+tenantID(t, buyer).String() {
 		t.Errorf("a bill's push (the newest of the two): %v %v", got[1]["notification"], dataOf(got[1]))
 	}
 	if l := string(jsonOf(t, buyer.must(200, "GET", "/v1/notifications", nil))); !strings.Contains(l, "Bill from Dangote: ₦450,000 (2 times)") {

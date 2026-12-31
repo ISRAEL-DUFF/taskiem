@@ -537,11 +537,16 @@ func RemoveEndpointTx(ctx context.Context, tx pgx.Tx, tenant, user uuid.UUID, en
 // the business in scope (the business is scoped by the transaction): nobody to
 // write to, so nothing to push (a push is also checked against the role at
 // send time). The person's own devices (no business) are theirs whatever
-// businesses they are in, and stay.
-func DropOrphansTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) error {
-	_, err := tx.Exec(ctx, `DELETE FROM push_subscriptions WHERE user_id = $1 AND tenant_id IS NOT NULL
-		AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`, user)
-	return err
+// businesses they are in, and stay. It answers the ones taken off, which
+// may be the only ones that can say the person no longer works there.
+func DropOrphansTx(ctx context.Context, tx pgx.Tx, user uuid.UUID) ([]Target, error) {
+	const orphans = `push_subscriptions WHERE user_id = $1 AND tenant_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM memberships WHERE user_id = $1)`
+	off, err := targetsTx(ctx, tx, orphans, user)
+	if err != nil {
+		return nil, err
+	}
+	_, err = tx.Exec(ctx, `DELETE FROM `+orphans, user)
+	return off, err
 }
 
 // Target is a device to push to, with what sending needs.

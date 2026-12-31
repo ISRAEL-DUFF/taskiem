@@ -678,6 +678,13 @@ func (s *Server) phoneChangeVerify(w http.ResponseWriter, r *http.Request) {
 		detail["old"] = whatsapp.MaskNumber(old)
 	}
 	_ = s.auditEverywhere(ctx, p.UserID, "auth.phone_change", detail)
+	switch old {
+	case number: // the same one, proved again
+	case "":
+		s.tellAccount(ctx, p.UserID, "Your phone number was added", whereWhen(r), "It can now sign in as you")
+	default:
+		s.tellAccount(ctx, p.UserID, "Your phone number was changed", whereWhen(r), "Your other phones are signed out")
+	}
 	// Businesses' threads on their own WhatsApp numbers stay under the old
 	// number; the app line follows the new one (§5.5 item 4).
 	s.phoneChangedLines(ctx, p.UserID, number)

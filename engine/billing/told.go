@@ -64,7 +64,9 @@ func (s *Service) tellOwners(ctx context.Context, tx pgx.Tx, tenant uuid.UUID, a
 	return notices.AddTx(ctx, tx, tenant, owners, n)
 }
 
-// planPaid clears the news of an unpaid plan once it is paid.
+// planPaid clears the news of an unpaid plan, or one that ended, once the
+// business is on a plan in good standing (saveSub), however it came to be:
+// paid, chosen again, or given.
 func planPaid(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) error {
 	_, err := tx.Exec(ctx, `UPDATE notifications SET read_at = now() WHERE tenant_id = $1 AND group_key = $2 AND read_at IS NULL`, tenant, planGroup)
 	return err

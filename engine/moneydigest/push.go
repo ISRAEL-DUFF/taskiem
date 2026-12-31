@@ -77,11 +77,11 @@ func (d *Digester) pushOf(ctx context.Context, tenant uuid.UUID, day time.Time) 
 		if err != nil {
 			return err
 		}
-		bills, owed, err := billsDue(ctx, tx, tenant)
+		bills, late, owed, err := billsDue(ctx, tx, tenant)
 		if err != nil {
 			return err
 		}
-		q := PushWords(s, bills, owed)
+		q := PushWords(s, bills, late, owed)
 		us, err := readers(ctx, tx, tenant)
 		if err != nil {
 			return err
@@ -102,18 +102,19 @@ func (d *Digester) pushOf(ctx context.Context, tenant uuid.UUID, day time.Time) 
 	return sent && err == nil, err
 }
 
-// billsDue is how many bills are due within three days or late, and what
-// is left to pay on them (BillsDue).
-func billsDue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (n int, kobo int64, err error) {
-	err = tx.QueryRow(ctx, `SELECT count(*), COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL
-		AND due_on IS NOT NULL AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3`, tenant).Scan(&n, &kobo)
-	return n, kobo, err
+// billsDue is how many bills are due within three days and how many are
+// late, and what is left to pay on them all (BillsDue).
+func billsDue(ctx context.Context, tx pgx.Tx, tenant uuid.UUID) (soon, late int, kobo int64, err error) {
+	const today = `(now() AT TIME ZONE 'Africa/Lagos')::date`
+	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE due_on >= `+today+`), count(*) FILTER (WHERE due_on < `+today+`), COALESCE(sum(amount_kobo - paid_kobo), 0)::bigint FROM bills WHERE tenant_id = $1 AND status NOT IN ('paid', 'void') AND NOT voided AND pay_by IS NULL
+		AND due_on IS NOT NULL AND due_on <= (now() AT TIME ZONE 'Africa/Lagos')::date + 3`, tenant).Scan(&soon, &late, &kobo)
+	return soon, late, kobo, err
 }
 
 // PushWords is the summary as a phone says it: "₦214,000 came in
 // yesterday", "₦96,500 went out · 4 invoices paid", "2 bills due soon,
-// ₦180,000"; no title when there is nothing to say.
-func PushWords(s moneyreport.Summary, bills int, owed int64) push.Queued {
+// ₦180,000", "1 bill due soon and 2 late, ₦500,000"; no title when there is nothing to say.
+func PushWords(s moneyreport.Summary, bills, late int, owed int64) push.Queued {
 	q := push.Queued{Kind: push.KindSummary, Link: "/money", Tag: "money_daily", Look: push.Look{Sign: push.SignBars, Buttons: []push.Button{{Label: "See money", Link: "/money"}}}}
 	var said []string
 	if s.InSettled > 0 {
@@ -128,12 +129,20 @@ func PushWords(s moneyreport.Summary, bills int, owed int64) push.Queued {
 	case s.InvoicesPaid > 1:
 		said = append(said, fmt.Sprintf("%d invoices paid", s.InvoicesPaid))
 	}
+	many := func(n int) string {
+		if n == 1 {
+			return "1 bill"
+		}
+		return fmt.Sprintf("%d bills", n)
+	}
 	due := ""
 	switch {
-	case bills == 1:
-		due = "1 bill due soon"
-	case bills > 1:
-		due = fmt.Sprintf("%d bills due soon", bills)
+	case bills > 0 && late > 0:
+		due = fmt.Sprintf("%s due soon and %d late", many(bills), late)
+	case bills > 0:
+		due = many(bills) + " due soon"
+	case late > 0:
+		due = many(late) + " late"
 	}
 	switch {
 	case len(said) > 0:

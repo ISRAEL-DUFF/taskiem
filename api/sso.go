@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -979,9 +980,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 			have[role] = src
 		}
 		rows.Close()
-		for role := range have {
-			was[user] = append(was[user], role)
-		}
+		was[user] = wasIn{roles: slices.Collect(maps.Keys(have))}
 		if len(have) == 0 && !settings.JIT {
 			return errSSONotMember
 		}
@@ -1019,9 +1018,11 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 				if err := dropLeaverLinksTx(ctx, tx, c.tenant, user); err != nil {
 					return err
 				}
-				if err := push.DropOrphansTx(ctx, tx, user); err != nil {
+				off, err := push.DropOrphansTx(ctx, tx, user)
+				if err != nil {
 					return err
 				}
+				was.took(user, off)
 			}
 		}
 		_, err = tx.Exec(ctx, `SELECT taskiem_audit_append($1, 'user', $2, 'auth.sso', $3, jsonb_build_object('connection', $4::text, 'groups', $5::jsonb, 'granted', $6::jsonb, 'revoked', $7::jsonb))`,
