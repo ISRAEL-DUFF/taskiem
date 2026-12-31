@@ -3324,6 +3324,10 @@ label.head-field textarea { width: 100%; box-sizing: border-box; }
 .voice-command .voice-answer:hover:not(:disabled) { border-color: var(--brand); }
 .voice-command .voice-answer-by { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 8px; }
 .voice-command .voice-answer-by .primary { flex: 1 1 220px; }
+/* Why, one tap each (a rider's Could not deliver): a row a reason. */
+.why-list { display: grid; margin-top: 12px; }
+.why-list button { min-height: 48px; padding: 10px 4px; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; color: var(--text); font-size: 15px; font-weight: 500; justify-content: flex-start; text-align: left; }
+.why-list button:hover:not(:disabled) { background: var(--panel-2); }
 /* A question answered (voice.md §27): its figure and its first line. */
 .voice-command .voice-answer-block { display: grid; gap: 4px; margin-top: 8px; }
 .voice-command .voice-answer-figure { font-size: 30px; font-weight: 600; margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -3649,7 +3653,7 @@ fieldset.reason-pick > legend, .modal fieldset.reason-pick:not(.card) > legend {
 .oq-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; }
 .oq-side h2 { font-size: 12.5px; font-weight: 600; color: var(--muted); margin: 0 0 6px 12px; }
 .oq-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.oq-stages button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 0; box-shadow: none; background: none; border-radius: 10px; color: var(--text); font-weight: 500; text-align: left; }
+.oq-stages button { width: 100%; display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 12px; border: 0; box-shadow: none; background: none; border-radius: 10px; color: var(--text); font-weight: 500; justify-content: flex-start; text-align: left; }
 .oq-stages button:hover:not(:disabled) { background: var(--nav-hover); }
 .oq-stages button[aria-pressed="true"], .oq-stages button[aria-pressed="true"]:hover:not(:disabled) { background: var(--panel); box-shadow: 0 0 0 1px var(--border); font-weight: 600; }
 .oq-stages .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

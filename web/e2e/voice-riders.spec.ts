@@ -359,6 +359,7 @@ test("a rider says what happened: the line, Wrong one?, which one, the photo, no
 
   // Could not deliver: why, one tap; the business is told.
   await page.getByRole("button", { name: "Could not deliver" }).click();
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 });
   await axeBoth(page, "why it could not be delivered");
   await page.getByTestId("rider-could-not").getByRole("button", { name: "The customer refused the goods" }).click();
   await expect.poll(() => reasons).toEqual(["refused"]);

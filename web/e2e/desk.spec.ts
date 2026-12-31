@@ -257,7 +257,7 @@ test("an owner turns on E-commerce, a sales person confirms an order from the de
   await expect(page.getByTestId("profit-sources").first()).toContainText("Adverts ₦1,500");
   await expect(page.getByTestId("profit-sources").nth(1)).toContainText("No source");
   await expect(page.getByTestId("profit-sources").nth(1)).toContainText("Lost ₦3,000");
-  await expect(page.getByText("1 delivered order took goods with no cost price in Stock")).toBeVisible();
+  await expect(page.getByText("1 delivered order took goods with no cost here")).toBeVisible();
   // How fast (§10.2): in working hours, each the middle of the orders; the
   // average order; a rider's time; the extra; a code.
   const speed = page.getByTestId("profit-speed");

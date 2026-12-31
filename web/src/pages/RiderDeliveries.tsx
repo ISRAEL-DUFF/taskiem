@@ -346,12 +346,11 @@ export function CouldNotSheet({
       <p className="hint">
         {o.buyer_name} is told, and says whether it goes out again.
       </p>
-      <div className="voice-answers" role="group" aria-label="Reasons" data-testid="rider-could-not">
+      <div className="why-list" role="group" aria-label="Reasons" data-testid="rider-could-not">
         {COULD_NOT.map(([reason, words]) => (
           <button
             key={reason}
             type="button"
-            className="voice-answer"
             disabled={busy}
             onClick={() => onWhy(reason)}
           >
