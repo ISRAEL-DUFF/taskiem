@@ -28,6 +28,7 @@ const AREAS = [
   ['linked', 'Linked businesses', 'Suppliers and traders you deal with on Taskiem'],
   ['desk', 'Desk', 'Call each buyer first, send the goods with your riders, and see what you made'],
   ['team', 'Team', 'Your staff, their hours, their tasks and what each may do'],
+  ['payroll', 'Payroll', 'Prepare it, check it, approve it with a code, and give each person their payslip'],
   ['settings', 'Settings', 'Your account, your plan and how your business is set up'],
 ];
 
@@ -142,7 +143,7 @@ pages.forEach((p, n) => {
   }));
 });
 
-const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'stock', 'linked', 'wallet', 'desk', 'team', 'settings'];
+const homePics = ['s0', 'chats', 'shop', 'invoices', 'money', 'pay', 'ask', 'stock', 'linked', 'wallet', 'desk', 'team', 'payroll', 'settings'];
 const list = AREAS.map(([a, name, line], i) => { const mine = pages.filter(p => p.area === a); return `<details name="g" id="${a}"${i ? '' : ' open'}><summary><span>${name}<small>${line}</small></span><em>${mine.length}</em></summary><ul class="cols">${mine.map(p => `<li><a href="${p.file}">${p.title}</a></li>`).join('')}</ul></details>` }).join('');
 writeFileSync(join(out, 'index.html'), fill(read('home.html'), { ...shared, top, list, count: String(pages.length) }));
 writeFileSync(join(out, 'style.css'), read('style.css'));

@@ -69,7 +69,7 @@ An Approver sees no button, and reads "In Payrolla you can't send payments. Ask 
 
 Staff who cannot see payroll find their own pay under **My pay** (`payroll/my-pay`).
 
-On the phone, the Payroll page needs "See the payroll". Connecting to Payrolla may not be on yet for every business. Neither may WhatsApp, Telegram or Slack.
+On the phone, if you have only "Approve and pay the payroll", open the app's **Settings** and tap **Payroll**, under **Your account**. Connecting to Payrolla may not be on yet for every business. Neither may WhatsApp, Telegram or Slack.
 
 ## How to
 
@@ -159,7 +159,7 @@ Correct the reason first. If an account is closed or wrong, give the person a ne
 
 1. In the menu, under Money, choose **Payroll**, and press the payroll.
 2. Under **Payment**, press **Pay the failed ones again**.
-3. Press **Send me a code**. The box shows the whole payroll's people and total, but only the failed payments are sent.
+3. Press **Send me a code**. The box shows how many payments failed and how much they come to. Only those are sent.
 4. Type the 6 digits, and press **Pay the failed ones again**.
 
 **On the phone**

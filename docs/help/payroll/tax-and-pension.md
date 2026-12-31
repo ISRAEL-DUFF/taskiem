@@ -60,7 +60,7 @@ The owner, and anybody whose role has "See the payroll", "Prepare payroll" or "A
 
 Anybody else reads "You do not have access to this. An owner can give it to you, under Team."
 
-On the phone, **Payroll** shows only to people with "See the payroll". Somebody who may only prepare or approve uses the web or the chat.
+On the phone, if you may only prepare or approve, open the app's **Settings** and tap **Payroll**, under **Your account**. **Tax and pension** is at the bottom of that page.
 
 Payrolla must be connected, and connecting may not be on yet for every business.
 

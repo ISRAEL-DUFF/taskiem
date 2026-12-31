@@ -56,7 +56,7 @@ To ask for a change, start from **Team** in Payroll, not from this page.
 | A role you made with **payroll.approve** | Yes | No | Yes, with their own Payrolla account linked |
 | **The person paid** | Only their own, on **My pay** | For themselves, on **My pay** | No |
 
-The ready-made roles, such as Admin and Shift manager, do not open this page. On the phone, the **Payroll** page opens only for those who may see the payroll. Making your own roles may need a plan that has it.
+The ready-made roles, such as Admin and Shift manager, do not open this page. On the phone, somebody with only **payroll.prepare** or **payroll.approve** opens **Payroll** from the app's **Settings**, under **Your account**. Making your own roles may need a plan that has it.
 
 **You cannot approve a change you asked for yourself**, unless you are the only approver your business has in Payrolla.
 

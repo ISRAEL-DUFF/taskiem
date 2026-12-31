@@ -62,7 +62,7 @@ You do not set this up. It works like this for every business.
 | --- | --- |
 | **Owner, admin** | Every order on the desk, who has it, and all that is below the list: order forms, discount codes and blocked numbers |
 | **Desk manager** | Every order, who has it, discount codes and blocked numbers. Not **Order forms** |
-| **Sales person** | Only the orders given to them. No menu, no money pages, no other people's orders |
+| **Sales person** | Only the orders given to them, and their own pay on **My pay**, beside **Sign out**. No menu, no money pages, no other people's orders |
 | **Operator** | The Desk is in their menu, but orders are never given to them, so it stays empty |
 | **Cashier, shift manager and others** | No Desk in the menu. If they open its address, they read "You do not have access to this. An owner can give it to you, under Team." |
 
@@ -209,7 +209,7 @@ You cannot ask for them by typing. They come in the morning summary.
 
 ### The Sales person role
 
-- **What it does:** lets a person work the orders given to them, and nothing else.
+- **What it does:** lets a person work the orders given to them, and see their own pay on **My pay**. They see nothing else.
 - **Choices:** a person has it or not. They may have another role too.
 - **Starts as:** nobody has it.
 - **When you change it:** new orders start or stop coming to them.

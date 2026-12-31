@@ -888,7 +888,7 @@ On 31 December 2026 the web and chat steps on the 15 Payroll pages were tried in
 | A role with only payroll.approve is shown **Team** at the bottom of Payroll on the web, but the page says "You do not have access to this". In chat the same person gets everybody's names from "payroll team", with a link that does not open | `web/src/pages/Payroll.tsx`; `api/chat_office_find.go:70`, `:1189`; `api/payroll_team.go` | Yes |
 | A monthly pay over ₦100,000,000 is refused with "Give their monthly pay.", as if nothing was typed | `api/payroll_team.go` teamPayIn.clean | Yes |
 | Monthly pay on the payroll forms does not take "80k" ("Give their monthly pay."), though Pay people and the chat do | `web/src/lib/payrollteam.ts` addBody | Yes |
-| A first or last name can be changed on the web but not on the phone, and the phone does not say so | `mobile/lib/chat/payroll_team.dart` PayrollChangeSheet | Read only |
+| A first or last name, the basic, housing and transport parts and the pension choice can be changed on the web but not on the phone, and the phone does not say so | `mobile/lib/chat/payroll_team.dart` PayrollChangeSheet | Read only |
 | The phone's staff page has no **Add to payroll**; the web's has | `mobile/lib/chat/team_pages.dart:923` | Read only |
 | WhatsApp and web chat do not understand "my pay" alone, though the menu item is called My pay; only "open my pay" works | `api/chat_office_find.go:71` | Yes |
 | Somebody whose only role is the gate role cannot see My pay anywhere: the gate's phone is shared by whoever is at the gate, so their pay is kept off it on purpose. They need another way to see it. **The user must decide** | `api/desk.go` (ownPayAllowed), `api/schools.go` (gateAllowed) | Yes |

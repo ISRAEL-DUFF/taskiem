@@ -63,7 +63,7 @@ To link, you need both of these:
 
 People with "See the payroll" can read the list but cannot link. You can unlink yourself. Only the owner can unlink somebody else.
 
-On the phone, **Payroll** shows only to people with "See the payroll". Somebody who may only approve uses the web.
+On the phone, if you may only approve, open the app's **Settings** and tap **Payroll**, under **Your account**.
 
 The list shows only when Payrolla was connected by signing in and allowed Taskiem to approve. With a key it does not show. Connecting to Payrolla may not be on yet for every business.
 

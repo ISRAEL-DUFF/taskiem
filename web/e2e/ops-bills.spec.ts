@@ -37,7 +37,8 @@ test("a purchase is found by its receipt, and its token stays its buyer's", asyn
   await expect(support.getByRole("heading", { name: "Airtime and bills", level: 1 })).toBeVisible();
   const table = support.getByRole("table", { name: "Billers, over the last 7 days" });
   await expect(table.getByRole("row", { name: /Glo/ })).toContainText("Failing");
-  await expect(table.getByRole("row", { name: /MTN/ })).toContainText("stopped by the buyer’s side");
+  // Other tests buy MTN data; this is the airtime no one paid for.
+  await expect(table.getByRole("row", { name: /MTN/ }).filter({ hasText: "stopped by the buyer’s side" })).toHaveCount(1);
   await check(support, "bills", 390);
   await support.setViewportSize({ width: 1280, height: 900 });
   await check(support, "bills", 1280);

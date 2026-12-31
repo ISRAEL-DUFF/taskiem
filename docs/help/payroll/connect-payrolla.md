@@ -139,8 +139,8 @@ Do this when Taskiem says "Payrolla is no longer connected.", to stop using a ke
 
 **On the web**
 
-1. In the menu, under Money, choose **Payroll**, and press **Reconnect Payrolla**.
-2. On **Payroll settings**, press **Reconnect Payrolla** again.
+1. In the menu, under Money, choose **Payroll**, then **Payroll settings** at the bottom. If the page says Payrolla is no longer connected, press **Reconnect Payrolla** there instead: it opens the same page.
+2. On **Payroll settings**, press **Reconnect Payrolla**.
 3. Sign in at Payrolla and allow Taskiem.
 
 **On the phone**
@@ -248,7 +248,7 @@ If none of these help, press **Help** in Settings or on You, or type `talk to a 
 
 **If I disconnect, do I lose my old payrolls?** No. They stay in Payrolla, and show in Taskiem again when you reconnect the same company.
 
-**How do I know it is not practice?** On the **Payroll** page, a **Test** mark beside your company's name means practice, and nobody is paid. No mark means live.
+**How do I know it is not practice?** On the **Payroll** page and on **Payroll settings**, a **Test** mark beside your company's name means practice, and nobody is paid. No mark means live.
 
 **What does Payrolla cost?** This page does not know. Ask Payrolla.
 

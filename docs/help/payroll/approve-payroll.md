@@ -39,7 +39,7 @@ Payrolla is a separate company. It works the payroll out, holds the money, sends
 - **What needs fixing**: your note to them.
 - **The code from Payrolla**: 6 digits that Payrolla sends to your own phone, email or authenticator app, for one step only.
 - **Send a new code**: for when the first code did not come, or has run out.
-- **Review and approve in Payrolla**: opens Payrolla, for somebody who cannot approve in Taskiem.
+- **Review and approve in Payrolla**: opens Payrolla. It shows when Payrolla was joined with a key, or did not allow Taskiem to approve.
 
 ## Where to find it
 
@@ -59,7 +59,7 @@ An Approver in Payrolla can approve, reject and lock. Only an Owner there can pa
 
 Somebody who may only see or prepare payroll sees no **Approve** button. While it waits they read "Waiting for approval. Those who approve payroll have been told." In chat they read "You can't do that to the payroll here. Ask the owner."
 
-On the phone, somebody with only "Approve and pay the payroll" opens it from **You**, then **Payroll**.
+On the phone, if you have only "Approve and pay the payroll", open the app's **Settings** and tap **Payroll**, under **Your account**.
 
 Connecting to Payrolla may not be on yet for every business. Neither may WhatsApp, Telegram or Slack.
 
@@ -186,7 +186,7 @@ On WhatsApp and Telegram, press **Send a new code** when Taskiem offers it, or t
 
 **On the web**
 
-1. Open the payroll. If you cannot approve in Taskiem, you see **Review and approve in Payrolla**. Press it.
+1. Open the payroll. If Payrolla was joined with a key, or did not allow Taskiem to approve, you see **Review and approve in Payrolla**. Press it.
 2. Payrolla opens in a new tab. Sign in and approve there.
 
 **On the phone**

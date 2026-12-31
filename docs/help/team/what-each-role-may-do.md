@@ -108,7 +108,7 @@ Taskiem has no way to open the app as somebody else. This is what each role find
 | **Viewer** | Money, Invoices, Transactions, Bills, My pay, Workflows, Forms, Activity, Tables, Dashboard and the pages for looking at automatic work; in a school, Schools |
 | **Business role** and nothing else | Approvals, My pay, Pages, Templates |
 | **Gate** | No menu. Only **Find the child** |
-| **Sales person** | No menu. Only **Desk** |
+| **Sales person** | No menu. Only **Desk**, and **My pay** from there |
 
 In chat, a gate keeper and a sales person can clock in and out, and see and finish their tasks. Taskiem tells them to use their own screen for the rest.
 

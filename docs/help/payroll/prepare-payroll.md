@@ -50,7 +50,7 @@ An owner can prepare, recalculate and cancel a payroll. So can somebody with a r
 
 Somebody who may only see or approve payroll can open it and read every person's pay. They see no **Prepare**, **Recalculate** or **Cancel this payroll**. In chat they read "You can't do that to the payroll here. Ask the owner."
 
-On the phone, somebody with only "Prepare payroll" opens it from **You**, then **Payroll**.
+On the phone, if you have only "Prepare payroll", open the app's **Settings** and tap **Payroll**, under **Your account**.
 
 Payrolla must be connected by signing in. With a key, Taskiem only shows payroll. Connecting to Payrolla may not be on yet for every business.
 

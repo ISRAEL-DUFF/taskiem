@@ -49,10 +49,10 @@ The owner, and people with a payroll permission in their role. Such a role is on
 | Their role has | Web | Phone | Chat |
 | --- | --- | --- | --- |
 | "See the payroll" | Yes | Yes | Yes |
-| only "Approve and pay the payroll" | Yes | No | Yes |
+| only "Approve and pay the payroll" | Yes | Yes | Yes |
 | only "Prepare payroll" | No | No | Yes |
 
-Where it is not open to somebody on the web, they read "You do not have access to this. An owner can give it to you, under Team." On the phone, **Payroll** does not show. In chat, somebody with no payroll permission is answered that Taskiem did not understand.
+Where it is not open to somebody on the web, they read "You do not have access to this. An owner can give it to you, under Team." On the phone, somebody who may only approve opens **Payroll** from the app's **Settings**, under **Your account**. In chat, somebody with no payroll permission is answered that Taskiem did not understand.
 
 It shows only when Payrolla is connected, and connecting may not be on yet for every business.
 

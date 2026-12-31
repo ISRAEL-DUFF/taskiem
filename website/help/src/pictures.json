@@ -157,5 +157,20 @@
 "desk/giving-orders-to-riders": ["page-order-riders", {"Choose the rider yourself": "choose-rider", "See who has an order": "page-order-rider", "See all deliveries": "deliveries", "Let Taskiem offer": "deliveries"}],
 "desk/for-riders": ["deliveries-rider", {"Accept or refuse": "delivery-accept-sure", "Collect money": "delivery-rider", "not home": "delivery-not-home", "could not deliver": "delivery-rider"}],
 "desk/paying-riders": ["riders-pay", {"Set up weekly pay": "riders-weekly-pay", "bank account": "rider-bank"}],
-"desk/cash-with-riders": ["riders-pay", {"Record cash": "rider-cash"}]
+"desk/cash-with-riders": ["riders-pay", {"Record cash": "rider-cash"}],
+"payroll/payroll-page": ["payroll", {}],
+"payroll/connect-payrolla": ["payroll-not-connected", {"Reconnect": "payroll-settings", "Disconnect": "payroll-settings"}],
+"payroll/link-payrolla-account": ["payroll-settings", {}],
+"payroll/payroll-setup": ["payroll-setup", {}],
+"payroll/prepare-payroll": ["payroll-prepare", {"Check each person": "payroll-line", "Work the payroll out": "payroll-run-prepare", "Cancel a payroll": "payroll-run-prepare"}],
+"payroll/bonuses-and-deductions": ["payroll-adjust", {"Leave somebody out": "payroll-leave-out", "Put somebody back": "payroll-run-prepare", "Remove a bonus": "payroll-run-prepare"}],
+"payroll/approve-payroll": ["payroll-run-prepare", {"Lock the payroll": "payroll-code", "Get a new code": "payroll-code-wrong", "Approve in Payrolla itself": "payroll-run"}],
+"payroll/payroll-payments": ["payroll-run-paid-some", {"Put enough money": "payroll-run-prepare", "When the bank returned": "payroll-run"}],
+"payroll/payroll-team": ["payroll-team", {"Change somebody": "payroll-change", "Change a name": "payroll-change", "End somebody": "payroll-person"}],
+"payroll/add-to-payroll": ["payroll-team", {"Check the account": "payroll-added"}],
+"payroll/account-changes": ["payroll-account-changes", {"Ask for a new": "payroll-new-account", "Approve a new": "payroll-account-approve", "Reject a new": "payroll-account-reject"}],
+"payroll/staff-in-payrolla": ["payroll-staff", {}],
+"payroll/my-pay": ["my-pay-payslips", {"Change your salary": "payroll-my-pay-code", "Check the phone": "payroll-my-pay"}],
+"payroll/payslips": ["payslip", {}],
+"payroll/tax-and-pension": ["payroll-schedules", {"Download a schedule": "payroll-schedule", "See the pension PINs": "payroll-schedule-pins"}]
 }

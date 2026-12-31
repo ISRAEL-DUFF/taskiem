@@ -127,7 +127,7 @@ After you save, change the name, email, department and pay on **Team**. Change t
 - **What it does:** tells Payrolla to take the person's part of the pension from their pay.
 - **Choices:** on or off.
 - **Starts as:** on.
-- **When you change it:** it counts when you save the person. After that, it is changed in Payrolla. If you later save a new monthly pay on **Team**, on the web or the phone, it goes on again.
+- **When you change it:** it counts when you save the person. After that, change it on the web: **Team**, then **Change** beside the person.
 - **Who can change it:** an owner, or a role you made that may prepare the payroll.
 - **Where:** web and phone, on the **Add someone** form, under the pay. Also in the WhatsApp and Telegram forms.
 

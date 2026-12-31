@@ -64,7 +64,7 @@ Payroll is the owner's alone, unless the business has a role of its own with one
 - "Prepare payroll"
 - "Approve and pay the payroll"
 
-Any of the three opens the page. On the phone, somebody with only "Prepare payroll" or "Approve and pay the payroll" finds **Payroll** on **You**. An admin, a shift manager or a cashier does not see payroll without such a role. Roles of your own come only with some plans. See Members and roles (`team/members-and-roles`).
+Any of the three opens the page. On the phone, if you have only "Prepare payroll" or "Approve and pay the payroll", open the app's **Settings** and tap **Payroll**, under **Your account**. An admin, a shift manager or a cashier does not see payroll without such a role. Roles of your own come only with some plans. See Members and roles (`team/members-and-roles`).
 
 Somebody without it sees **My pay** in the menu on the web, for their own pay only. If they open the **Payroll** page they read "You do not have access to this. An owner can give it to you, under Team." In chat, `open payroll` answers "You can't open Payroll" with your business's name, and `payroll` is not understood.
 
@@ -189,7 +189,7 @@ The Payroll page sends nothing. Taskiem does send messages as a payroll moves:
 
 | You see | Why | What to do |
 | --- | --- | --- |
-| **Payroll** is not in the menu (web), or is missing on the phone | Your role may not see payroll. On the phone it needs "See the payroll" | Ask the owner. If you may prepare or approve, open it on the web |
+| **Payroll** is not in the menu (web), or is missing on the phone | Your role has no payroll right. On the phone, somebody who may only prepare or approve finds it in **Settings**, under **Your account** | Look there, or ask the owner |
 | "You do not have access to this. An owner can give it to you, under Team." | Your role has none of the payroll rights | Ask the owner. Your own pay is under **My pay** |
 | "Your payroll is worked out, approved and paid in Payrolla. Connect your business's Payrolla here…" (web) or "Pay everyone from here" (phone) | Payrolla is not connected | An owner connects it. See Connect Payrolla (`payroll/connect-payrolla`) |
 | "Payrolla is no longer connected." | The connection ended | An owner opens **Payroll** and presses **Reconnect Payrolla** |

@@ -77,7 +77,7 @@ Type `payroll team`. The chat gives names only, never the pay.
 
 ### Change somebody's pay
 
-If the pay is split into basic, housing and transport, the form shows the three parts. Change them too when you change the pay. Together they cannot be more than the monthly pay. **Pension is taken from this pay** stays as it was, unless you change it.
+If the pay is split into basic, housing and transport, the web's form shows the three parts. Change them too when you change the pay. Together they cannot be more than the monthly pay. The web's form also has **Pension is taken from this pay**. On the phone and in chat you change the total only: the parts and the pension stay as they were.
 
 **On the web**
 
@@ -89,7 +89,7 @@ If the pay is split into basic, housing and transport, the form shows the three 
 **On the phone**
 
 1. On **Team**, tap the person, then **Change details or pay**.
-2. Type the new **Monthly pay**, and the parts if you want them.
+2. Type the new **Monthly pay**.
 3. Tap **New pay starts** and choose the day.
 4. Tap **Save**.
 
@@ -191,7 +191,7 @@ WhatsApp, Telegram and email may not be on yet for every business.
 | "Say when the new pay starts, like: from january, or from 1 january." | Use a month or a day with its month |
 | "There's no one called Ngozi in Payrolla." | Type `payroll team` and use the name you see |
 | "Musa Ali has left already." | Their employment ended. Bring them back in Payrolla |
-| A chat answer that basic, housing and transport add up to more than the new pay | Open the link and change the pay in the form, with smaller parts |
+| "Their basic, housing and transport add up to more than that." (phone and chat) | On the web, open **Team**, press **Change**, and give smaller parts with the new pay |
 | "That phone number doesn't look right." or "That email doesn't look right." | Check it and type it again |
 | "Payrolla has no such person or account change. It may have been removed." | Open the page again |
 | "You can't do that to the payroll here. Ask the owner." | Your role may not prepare the payroll |
@@ -225,7 +225,7 @@ They are not linked. Do not add them again. Link them under **Staff in Payrolla*
 
 **Does my worker know when I change the pay?** Taskiem does not tell them. They see it on their next payslip.
 
-**I raised her pay and now pension is taken from it. Why?** A new pay saved on the form turns pension on. Change it back in Payrolla. In chat, a new pay leaves pension as it was.
+**If I change the total only, what happens to basic, housing and transport?** They stay as they were, and so does the pension. To change them, use **Change** on the web.
 
 **Can my manager change his own pay?** If his role may prepare payroll, he can change the pay of anybody on this list. The person who approves should check each month what is new.
 
