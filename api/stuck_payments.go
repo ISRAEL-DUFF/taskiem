@@ -552,7 +552,7 @@ func (c *StuckCheck) mayBeSettled(told string) (string, error) {
 // anyone knew went, with its line in the money log, and tells the person,
 // who was told it was being checked.
 func (s *Server) settleUnknownWithdrawal(ctx context.Context, c *StuckCheck, verdict, note, by string) error {
-	var words, key string
+	var p chatlinks.PersonPush
 	err := s.tenantTx(ctx, c.Tenant, func(tx pgx.Tx) error {
 		sp, err := scanYouSpend(tx.QueryRow(ctx, `SELECT `+youSpendCols+` FROM money_space_spends WHERE tenant_id = $1 AND run_id = $2 AND outcome = 'unknown' FOR UPDATE`, c.Tenant, c.Run))
 		if err != nil {
@@ -562,10 +562,13 @@ func (s *Server) settleUnknownWithdrawal(ctx context.Context, c *StuckCheck, ver
 			return stuckRefused("someone settled it meanwhile")
 		}
 		outcome := "paid"
-		words, key = withdrawPaidWords(sp), sp.Key
+		words := withdrawPaidWords(sp)
 		if verdict != StuckPaid {
 			outcome, words = "failed", withdrawBackWords(sp)
 		}
+		sum := sha256.Sum256([]byte(sp.Key))
+		p = withdrawPush(sp, outcome, words)
+		p.Link, p.Tag = "/you/wallet", "withdraw:"+hex.EncodeToString(sum[:8])
 		if _, err := tx.Exec(ctx, `UPDATE money_space_spends SET outcome = $3, outcome_words = $4, told_at = now() WHERE tenant_id = $1 AND key = $2`,
 			c.Tenant, sp.Key, outcome, words); err != nil {
 			return err
@@ -578,8 +581,7 @@ func (s *Server) settleUnknownWithdrawal(ctx context.Context, c *StuckCheck, ver
 	if err != nil {
 		return err
 	}
-	sum := sha256.Sum256([]byte(key))
-	if _, err := s.PersonPusher().PushPerson(ctx, c.Person, chatlinks.PersonPush{Title: "Withdrawal", Body: words, Link: "/you/wallet", Tag: "withdraw:" + hex.EncodeToString(sum[:8])}); err != nil {
+	if _, err := s.PersonPusher().PushPerson(ctx, c.Person, p); err != nil {
 		s.Logger.Warn("stuck payments: telling the person", "run", c.Run, "err", err)
 	}
 	return nil

@@ -347,6 +347,7 @@ func (s *Server) signup(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"tenant_id": tenant, "user_id": user, "verification_sent": token != ""}
 	// Signed in at once: the first run should not wait for anything.
 	if sess, err := s.createSession(r, user, tenant, "password"); err == nil {
+		s.tellNewSignin(w, r, user, req.Bearer)
 		s.deliverSession(w, req.Bearer, sess.token, out)
 	} else {
 		s.Logger.Warn("signup: not signed in", "err", err)

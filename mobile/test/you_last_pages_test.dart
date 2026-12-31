@@ -20,6 +20,7 @@ import 'package:taskiem/chat/people_contacts.dart';
 import 'package:taskiem/chat/people_find.dart';
 import 'package:taskiem/chat/people_settings.dart';
 import 'package:taskiem/chat/people_standing.dart';
+import 'package:taskiem/app/route.dart' show youRouteOf;
 import 'package:taskiem/main.dart';
 import 'package:taskiem/screens/you_account.dart';
 import 'package:taskiem/screens/you_links.dart' show openYouPage;
@@ -47,12 +48,36 @@ void main() {
   testWidgets('notifications: every kind with its icon and switch', (t) async {
     phone(t, 1300);
     final api = Api();
-    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true};
+    api.routes['GET /v1/me/notifications'] = (_) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, 'balance': false};
     await show(t, YouNotificationsPage(auth: api.auth()));
-    for (final w in ['Messages', 'Updates', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in']) {
+    for (final w in ['Messages', 'Updates', 'Offers', 'Messages from people', 'Message requests', 'Groups', 'Money coming in', 'Show my balance']) {
       expect(find.text(w), findsOneWidget);
     }
     await looks(t, 'you-notifications');
+    // Off until turned on; turning it on says only that.
+    api.routes['PUT /v1/me/notifications'] = (r) => {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, ...api.body(r)};
+    await press(t, find.text('Show my balance'));
+    expect(api.body(api.sent('PUT', '/v1/me/notifications').single), {'balance': true});
+    await drain(t);
+  });
+
+  testWidgets('"Not me" on a new sign-in: everywhere else is signed out, asked first; then what else to change', (t) async {
+    phone(t, 900);
+    final api = Api();
+    api.routes['POST /v1/me/sign-out-others'] = (_) => {'signed_out': 2};
+    final auth = api.auth();
+    await show(t, Builder(builder: (context) => Center(child: GestureDetector(onTap: () => openYouPage(context, auth, youRouteOf('/you/settings/secure')!, open: (_, {draft = '', notice, tool}) async {}), child: const Text('go')))));
+    await press(t, find.text('go'));
+    expect(find.text('Change your PIN'), findsOneWidget);
+    await looks(t, 'you-secure');
+    await press(t, find.text('Sign out everywhere else'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), isEmpty, reason: 'asked first');
+    await press(t, find.text('Not now'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), isEmpty);
+    await press(t, find.text('Sign out everywhere else'));
+    await press(t, find.text('Sign them out'));
+    expect(api.sent('POST', '/v1/me/sign-out-others'), hasLength(1));
+    expect(find.text('Only this phone is signed in now'), findsOneWidget);
     await drain(t);
   });
 
@@ -61,7 +86,7 @@ void main() {
     final api = Api();
     var ok = false;
     api.routes['GET /v1/me/notifications'] = (_) => ok
-        ? {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true}
+        ? {'messages': true, 'updates': true, 'offers': false, 'people': true, 'requests': true, 'groups': true, 'money': true, 'balance': false}
         : answer({'error': 'Something went wrong. Try again.'}, 500);
     await show(t, YouNotificationsPage(auth: api.auth()));
     expect(find.text('Couldn’t load your notifications'), findsOneWidget);

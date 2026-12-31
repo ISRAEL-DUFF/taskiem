@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
@@ -65,7 +67,9 @@ func (s *Server) InvoiceReminded(ctx context.Context, seller uuid.UUID, x invoic
 		}
 		due := x.DueKobo
 		card := s.billCards(ctx, link.ID, seller, buyer, x.Number, "reminder", true, &due, text)
-		s.tellHoldersSent(ctx, buyer, []string{PermInvoiceManage}, "reminder:"+x.Number, "/bills/"+x.Number, func(l lang.Tag) (string, string) {
+		look := push.Look{Title: from + " reminds you of a bill", Body: dotted(invoicing.Naira(due)+" to pay", text), Who: from, Face: businessFace(seller),
+			Sign: push.SignBill, Buttons: billButtons("/bills/" + url.PathEscape(x.Number))}
+		s.tellHoldersSent(withLook(ctx, look), buyer, []string{PermInvoiceManage}, "reminder:"+x.Number, "/bills/"+x.Number, func(l lang.Tag) (string, string) {
 			return tr(l, "bill.reminder_title", "from", from, "reference", x.Number),
 				tr(l, "bill.reminder", "from", whatsapp.SafeText(from), "reference", x.Number, "amount", invoicing.Naira(due), "note", whatsapp.SafeText(text))
 		}, billPayButtons(x.Number), s.keepSent(ctx, buyer, link.ID, card))
@@ -229,7 +233,12 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 		return // no limit to be within any more: it only waits for the seller
 	}
 	key := "credit:" + o.ID.String() + ":" + map[bool]string{true: "over", false: "within"}[c.Over]
-	s.tellHoldersSent(ctx, o.Buyer, []string{PermInvoiceManage}, key, "/bills", func(l lang.Tag) (string, string) {
+	look := push.Look{Title: "Your order no longer waits", Body: "You are within the credit " + name + " gives you", Who: name, Face: businessFace(seller), Sign: push.SignOrder}
+	if c.Over {
+		look.Title = "Your order to " + name + " waits"
+		look.Body = "It takes you past the " + invoicing.Naira(c.LimitKobo) + " credit they give you. You owe " + invoicing.Naira(c.BalanceKobo) + "."
+	}
+	s.tellHoldersSent(withLook(ctx, look), o.Buyer, []string{PermInvoiceManage}, key, "/bills", func(l lang.Tag) (string, string) {
 		if c.Over {
 			return tr(l, "order.link.over_limit_title", "reference", o.Reference),
 				tr(l, "order.link.over_limit", "reference", o.Reference, "business", whatsapp.SafeText(name), "limit", invoicing.Naira(c.LimitKobo),
@@ -241,7 +250,10 @@ func (s *Server) creditTold(ctx context.Context, seller uuid.UUID, o links.Order
 	if !c.Over {
 		return
 	}
-	s.tellHoldersSent(ctx, seller, []string{PermOrders}, key, "/trade-orders/"+o.OrderReference, func(l lang.Tag) (string, string) {
+	look = push.Look{Title: o.BuyerName + " is past their credit limit", Body: "Their new order waits for you: you allow " + invoicing.Naira(c.LimitKobo) + " and they owe " +
+		invoicing.Naira(c.BalanceKobo) + ".", Who: o.BuyerName, Face: businessFace(o.Buyer), Sign: push.SignOrder,
+		Buttons: []push.Button{{Label: "See order", Link: "/trade-orders/" + url.PathEscape(o.OrderReference)}}}
+	s.tellHoldersSent(withLook(ctx, look), seller, []string{PermOrders}, key, "/trade-orders/"+o.OrderReference, func(l lang.Tag) (string, string) {
 		return tr(l, "order.link.over_limit_seller_title", "reference", o.Reference, "buyer", o.BuyerName),
 			tr(l, "order.link.over_limit_seller", "reference", o.Reference, "buyer", whatsapp.SafeText(o.BuyerName), "limit", invoicing.Naira(c.LimitKobo),
 				"owed", invoicing.Naira(c.BalanceKobo))

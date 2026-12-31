@@ -101,4 +101,6 @@ dependencies {
     // FirebaseSDKVersion), so there is one Firebase in the app.
     implementation(platform("com.google.firebase:firebase-bom:35.1.0"))
     implementation("com.google.firebase:firebase-common")
+    // Notifications the app draws itself (TaskiemMessaging.kt, Notes.kt).
+    implementation("com.google.firebase:firebase-messaging")
 }

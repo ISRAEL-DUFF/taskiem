@@ -17,12 +17,9 @@ import (
 	"github.com/israel-duff/taskiem/engine/chatlinks"
 	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
-	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/links"
-	"github.com/israel-duff/taskiem/engine/plain"
 	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/telemetry"
-	"github.com/israel-duff/taskiem/engine/whatsapp"
 )
 
 // Chat push (docs/spec/chat-push.md): the browsers a person allowed to be
@@ -321,9 +318,9 @@ func (s *Server) pushMessageTx(ctx context.Context, tx pgx.Tx, to, link, fromTen
 	if !s.Push.Enabled() {
 		return nil
 	}
-	body := whatsapp.SafeText(linkMessageLine(lang.EN, m, false))
-	if m.Kind == "card" {
-		body = "Sent you a document" // a document says only what it is
+	body := linkSaid(m)
+	if m.SenderName != "" && m.Kind != "card" {
+		body = m.SenderName + ": " + body
 	}
 	// A muted conversation is not pushed.
 	if muted, err := links.MutedTx(ctx, tx, to, link); err != nil || muted {
@@ -346,7 +343,7 @@ func (s *Server) pushMessageTx(ctx context.Context, tx pgx.Tx, to, link, fromTen
 		}
 	}
 	return push.EnqueueTx(ctx, tx, to, users, push.Queued{Kind: push.KindBusiness, Title: from, Body: body,
-		Link: "/chat?with=" + link.String(), Tag: link.String(), Icon: icon})
+		Link: "/chat?with=" + link.String(), Tag: link.String(), Icon: icon, Look: push.Look{Chat: true}})
 }
 
 // pushEvery is how often the queue is looked at without being told of a push
@@ -493,7 +490,7 @@ func (pp personPusher) PushPerson(ctx context.Context, person uuid.UUID, m chatl
 		if live, err = push.LiveYouTx(ctx, tx, person, s.Push.WebPushOn(), s.Push.FCMOn()); err != nil || !live {
 			return err
 		}
-		return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{person}, push.Queued{Kind: push.KindYou, Title: m.Title, Body: m.Body, Link: m.Link, Tag: m.Tag})
+		return push.EnqueueTx(ctx, tx, uuid.Nil, []uuid.UUID{person}, push.Queued{Kind: push.KindYou, Title: m.Title, Body: m.Body, Link: m.Link, Tag: m.Tag, Look: m.Look})
 	})
 	return live && err == nil, err
 }
@@ -550,6 +547,7 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 	var queued []push.Queued
 	var targets []push.Target
 	var unread pushUnread
+	in := "You"
 	if err := s.pushScopeTx(ctx, tenant, person, func(tx pgx.Tx) error {
 		var err error
 		if queued, err = push.ClaimTx(ctx, tx, pushBatch); err != nil || len(queued) == 0 {
@@ -569,11 +567,16 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 			return tx.QueryRow(ctx, `SELECT (SELECT count(DISTINCT conversation_id) FROM person_messages WHERE person_id = $1 AND NOT mine AND read_at IS NULL)
 				+ (SELECT count(DISTINCT chat_id) FROM people_messages WHERE person_id = $1 AND NOT mine AND read_at IS NULL AND deleted_at IS NULL)`, person).Scan(&unread.links)
 		}
+		if in, err = pushInTx(ctx, tx, tenant); err != nil {
+			return err
+		}
 		unread, err = pushUnreadTx(ctx, tx)
 		return err
 	}); err != nil || len(queued) == 0 {
 		return 0, 0, err
 	}
+	chats := s.drawChats(ctx, tenant, person, queued) // push_draw.go
+	payers := s.depositPayers(ctx, tenant, queued)
 	type result struct {
 		device uuid.UUID
 		out    push.Outcome
@@ -603,18 +606,19 @@ func (s *Server) drainPushOf(ctx context.Context, tenant, person uuid.UUID) (int
 		if newest[q.User.String()+"\x00"+q.Tag] != i {
 			continue
 		}
-		// The words are often a chat app's too, with its *bold*: a phone
-		// would show the stars.
-		payload := push.Payload{Title: plain.Unmarked(q.Title), Body: plain.Unmarked(q.Body), Link: q.Link, Tag: q.Tag, Unread: unread.of(q.User), Icon: q.Icon,
-			Business: tenant.String(), Kind: q.Kind}
-		if tenant == uuid.Nil {
-			payload.Business = "" // on You, in no business
+		chat := chats[q.Tag]
+		if payer := payers[q.Look.Payer]; payer != "" {
+			q.Body, q.Look.Who = fromPayer(payer, q.Body), payer
 		}
+		payload := s.payloadOf(q, tenant, in, chat)
+		payload.Unread = unread.of(q.User)
 		for _, t := range targets {
 			// A retry is not sent again to the devices that took it.
 			if t.User != q.User || !t.Takes(q.Kind) || slices.Contains(q.SentTo, t.ID) {
 				continue
 			}
+			payload := payload
+			payload.Act = s.actFor(tenant, t, chat)
 			wg.Add(1)
 			gate <- struct{}{}
 			go func() {

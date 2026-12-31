@@ -355,6 +355,7 @@ func (s *Server) phoneSignedIn(w http.ResponseWriter, r *http.Request, user uuid
 		s.fail(w, r, err)
 		return
 	}
+	s.tellNewSignin(w, r, user, bearer)
 	code := http.StatusOK
 	if out["status"] == "created" {
 		code = http.StatusCreated

@@ -6,7 +6,7 @@
 enum RouteScreen { none, conversation, customer, taskiem, invoice, bill, purchase, tradeOrder, storefrontOrder, ordersSettings, you, youPage, payments, paymentBatch, payroll, payrollPage, pages, money, supportAccess }
 
 /// A page of You (taskiem-for-everyone §7) a link opens.
-enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help }
+enum YouPage { chats, chat, newChat, wallet, orders, order, discover, business, person, requests, request, standing, group, groupInvites, help, payment, secure }
 
 /// A page of You: [id] is the chat (a business's, or a person's, a
 /// request's: people-chatting §7), the business (an order's, a profile's,
@@ -78,6 +78,8 @@ YouRoute? _youRouteOf(String path) {
     // standing: people-chatting, "safety and moderation").
     case 'settings':
       if (parts.length == 3 && parts[2] == 'standing') return r(YouPage.standing);
+      // "Not me" on a new sign-in's notification.
+      if (parts.length == 3 && parts[2] == 'secure') return r(YouPage.secure);
       return r(YouPage.chats);
     // Help from a person at Taskiem, and one question (a push of kind you,
     // tag support-{id}, and the link the chat answers with).
@@ -89,6 +91,11 @@ YouRoute? _youRouteOf(String path) {
     // or a payment ended is pushed with /you/wallet).
     case 'wallet':
       return parts.length == 2 ? r(YouPage.wallet) : null;
+    // One payment from the wallet (See receipt, Try again on its
+    // notification), over the wallet.
+    case 'payments':
+      final id = parts.length == 3 ? part(2) : null;
+      return id == null ? r(YouPage.wallet) : r(YouPage.payment, id);
     case 'orders':
       if (parts.length == 2) return r(YouPage.orders);
       if (parts.length != 4) return null;
@@ -211,6 +218,8 @@ AppRoute routeOf(String path) {
     };
     // Pay from wallet, pressed on WhatsApp or Telegram: the order opens with
     // the wallet's sheet (purchaseRouteOf reads it back).
+    // Pay on a bill's notification: the bill opens with its Pay pressed.
+    if (screen == RouteScreen.bill && uri.queryParameters['pay'] == '1') return (tab: tab, screen: screen, id: '$id?pay=1');
     if (screen == RouteScreen.purchase && uri.queryParameters['pay'] == 'wallet') return (tab: tab, screen: screen, id: '$id?pay=wallet');
     return (tab: tab, screen: screen, id: id);
   }

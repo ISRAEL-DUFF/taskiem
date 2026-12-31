@@ -10,6 +10,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/services.dart';
 
 import '../api/api.g.dart';
+import 'config.dart';
 import 'notify.dart';
 
 class FirebasePush implements PushPlatform {
@@ -23,6 +24,9 @@ class FirebasePush implements PushPlatform {
   String get platform => Platform.isIOS ? 'ios' : 'android';
 
   @override
+  int get draws => Platform.isAndroid ? 1 : 0;
+
+  @override
   Future<bool> start(AppConfigPushFcm v) async {
     if (_started) return true;
     final appId = Platform.isIOS ? v.appIdIos : v.appIdAndroid;
@@ -34,6 +38,8 @@ class FirebasePush implements PushPlatform {
           'app_id': appId,
           'project_id': v.projectId,
           'sender_id': v.senderId,
+          // Where a notification's picture is read, and its Reply sent.
+          'server': taskiemUrl,
         });
       }
       if (Firebase.apps.isEmpty) {
@@ -107,9 +113,27 @@ class FirebasePush implements PushPlatform {
 
   static Map<String, String> _data(RemoteMessage m) => {for (final e in m.data.entries) e.key: '${e.value}'};
 
+  // A tap on a notification the app drew itself (Android: Notes.kt), kept by
+  // MainActivity until taken.
+  final _drawnTaps = StreamController<Map<String, String>>.broadcast();
+
+  Future<Map<String, String>?> _takeTapped() async {
+    if (!Platform.isAndroid) return null;
+    return _native.invokeMapMethod<String, String>('take');
+  }
+
+  Future<void> _nativeCall(MethodCall call) async {
+    if (call.method != 'tapped') return;
+    final t = await _takeTapped();
+    if (t != null) _drawnTaps.add(t);
+  }
+
   @override
   Future<Map<String, String>?> openedFrom() async {
     try {
+      _native.setMethodCallHandler(_nativeCall);
+      final drawn = await _takeTapped();
+      if (drawn != null) return drawn;
       final m = await _m.getInitialMessage();
       return m == null ? null : _data(m);
     } on Object {
@@ -118,11 +142,22 @@ class FirebasePush implements PushPlatform {
   }
 
   @override
-  Stream<Map<String, String>> get opened => FirebaseMessaging.onMessageOpenedApp.map(_data);
+  Stream<Map<String, String>> get opened {
+    late final StreamController<Map<String, String>> all;
+    final subs = <StreamSubscription<Object?>>[];
+    all = StreamController(
+      onListen: () => subs
+        ..add(FirebaseMessaging.onMessageOpenedApp.map(_data).listen(all.add))
+        ..add(_drawnTaps.stream.listen(all.add)),
+      onCancel: () => Future.wait([for (final s in subs) s.cancel()]),
+    );
+    return all.stream;
+  }
 
   @override
   Stream<PushNote> get arrived => FirebaseMessaging.onMessage.map(
-    (m) => PushNote(title: m.notification?.title ?? 'Taskiem', body: m.notification?.body ?? '', data: _data(m)),
+    // One the app would have drawn itself comes with its words in the data.
+    (m) => PushNote(title: m.notification?.title ?? m.data['title'] as String? ?? 'Taskiem', body: m.notification?.body ?? m.data['body'] as String? ?? '', data: _data(m)),
   );
 
   @override
@@ -135,6 +170,15 @@ class FirebasePush implements PushPlatform {
   Future<void> clearShown() async {
     try {
       if (Platform.isAndroid) await _native.invokeMethod<void>('clear');
+    } on Object {
+      // Left in the tray.
+    }
+  }
+
+  @override
+  Future<void> seen(String tag) async {
+    try {
+      if (Platform.isAndroid && tag.isNotEmpty) await _native.invokeMethod<void>('seen', tag);
     } on Object {
       // Left in the tray.
     }

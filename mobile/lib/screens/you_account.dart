@@ -212,7 +212,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
     }
   }
 
-  static YouNotifications _with(YouNotifications n, {bool? messages, bool? updates, bool? offers, bool? people, bool? requests, bool? groups, bool? money}) =>
+  static YouNotifications _with(YouNotifications n, {bool? messages, bool? updates, bool? offers, bool? people, bool? requests, bool? groups, bool? money, bool? balance}) =>
       YouNotifications(
     messages: messages ?? n.messages,
     updates: updates ?? n.updates,
@@ -221,6 +221,7 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
     people: people ?? n.people,
     requests: requests ?? n.requests,
     money: money ?? n.money,
+    balance: balance ?? n.balance,
   );
 
   /// One kind on or off: shown at once, put back if refused.
@@ -322,14 +323,19 @@ class _YouNotificationsPageState extends State<YouNotificationsPage> {
               _turn('b-group', 'Groups', 'New messages in your groups. Invites come with message requests', n.groups, put((v) => PutMyNotificationsRequest(groups: v), (v) => _with(n, groups: v))),
             ],
           ),
-          // Your own wallet (personal-money.md): money coming in. How a
-          // withdrawal ended, and a change to your bank account, are always
+          // Your own wallet (personal-money.md): money coming in, and what
+          // the wallet holds said with it. A payment that did not go, how a
+          // withdrawal ended, and a change to your bank account are always
           // told.
           TkSection(
             title: 'Your wallet',
             inset: 56,
-            children: [_turn('b-money-in', 'Money coming in', 'When money comes into your Taskiem wallet', n.money, put((v) => PutMyNotificationsRequest(money: v), (v) => _with(n, money: v)))],
+            children: [
+              _turn('b-money-in', 'Money coming in', 'When money comes into your Taskiem wallet', n.money, put((v) => PutMyNotificationsRequest(money: v), (v) => _with(n, money: v))),
+              _turn('b-eye', 'Show my balance', 'With money coming in. Anyone who sees your phone can read it', n.balance, put((v) => PutMyNotificationsRequest(balance: v), (v) => _with(n, balance: v))),
+            ],
           ),
+          const TkQuiet('Payments that did not go and new sign-ins to your account are always told.'),
           const TkQuiet('These are for every phone you use Taskiem on. What is turned off still waits for you in the chat.'),
         ],
       ],

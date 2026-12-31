@@ -887,6 +887,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user, want
 		if method == "passkey" {
 			s.provedByPasskey(w, r, user, bearer)
 		}
+		s.tellNewSignin(w, r, user, bearer)
 		writeJSON(w, http.StatusOK, out)
 		return
 	case errors.Is(err, errNoMembership), errors.Is(err, errNotMember):
@@ -902,6 +903,7 @@ func (s *Server) startSession(w http.ResponseWriter, r *http.Request, user, want
 	if method == "passkey" {
 		s.provedByPasskey(w, r, user, bearer)
 	}
+	s.tellNewSignin(w, r, user, bearer)
 	out := map[string]any{"tenant_id": sess.tenant, "tenants": sess.tenants, "user_id": user, "personal": false}
 	s.deliverSession(w, bearer, sess.token, out)
 	writeJSON(w, http.StatusOK, out)

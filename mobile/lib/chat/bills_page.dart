@@ -5,6 +5,8 @@
 // how to pay it otherwise, its lines, paid outside Taskiem, a query, and
 // the messages about it.
 
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../api/api.g.dart' show SpendLabel;
@@ -124,7 +126,8 @@ Future<void> _push(BuildContext context, Widget page) => Navigator.of(context).p
 Future<void> openBills(BuildContext context, Auth auth) => _push(context, BillsPage(auth: auth));
 
 /// Opens one bill.
-Future<void> openBill(BuildContext context, Auth auth, String id) => _push(context, BillPage(auth: auth, id: id));
+/// [pay]: with its Pay pressed (its notification's button).
+Future<void> openBill(BuildContext context, Auth auth, String id, {bool pay = false}) => _push(context, BillPage(auth: auth, id: id, pay: pay));
 
 /// The bills from linked suppliers: those still to pay, by due date; then
 /// those paid.
@@ -441,7 +444,10 @@ class _BillsPageState extends State<_BillsPage> with Polling {
 
 /// One bill: what is left to pay first, then its lines.
 class BillPage extends StatelessWidget {
-  const BillPage({super.key, required this.auth, required this.id, this.backLabel = 'Back', this.follow = true, this.now});
+  const BillPage({super.key, required this.auth, required this.id, this.backLabel = 'Back', this.follow = true, this.now, this.pay = false});
+
+  /// Opens with its Pay pressed, once, where it can be paid from here.
+  final bool pay;
 
   /// The clock (a test sets it).
   final DateTime Function()? now;
@@ -514,10 +520,22 @@ class _BillPageState extends State<_BillPage> with Polling {
     return LineMark(how: _str(o['treatment']), label: label);
   }
 
+  Future<void> _pay(Map<String, dynamic> b) => payBill(context, auth: _auth, bill: _str(b['id']), onSent: _load, onHowToPay: (_, _) {});
+
+  /// Pay is still to be pressed for a page opened with it.
+  late bool _payNow = _page.pay;
+
   Future<void> _load() async {
     try {
       final b = (await _auth.transport.send('GET', billPath(_page.id)) as Map).cast<String, dynamic>();
-      if (mounted) setState(() => (_bill = b, _error = null));
+      if (!mounted) return;
+      setState(() => (_bill = b, _error = null));
+      if (_payNow) {
+        _payNow = false;
+        // As the button shows: allowed, and with a way to pay it.
+        final owed = _int(b['due_kobo']) > 0 && (b['ways_to_pay'] as List? ?? const []).isNotEmpty;
+        if (owed && _auth.can('invoice.manage')) unawaited(_pay(b));
+      }
       await _loadMarks(b);
     } on Object catch (e) {
       if (mounted) setState(() => _error = errorWords(e));
@@ -780,7 +798,7 @@ class _BillPageState extends State<_BillPage> with Polling {
                 TkCta(
                   label: 'Pay ${naira(_int(b['due_kobo']))}',
                   waits: false,
-                  onTap: () => payBill(this.context, auth: _auth, bill: _str(b['id']), onSent: _load, onHowToPay: (_, _) {}),
+                  onTap: () => _pay(b),
                 ),
                 const SizedBox(height: 12),
                 Text(

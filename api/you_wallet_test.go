@@ -349,7 +349,7 @@ func TestYouMoneyIn(t *testing.T) {
 		t.Fatalf("pushes: %d", svc.count("/tolu"))
 	}
 	p := br.decrypt(t, svc.bodies["/tolu"][0])
-	if p.Kind != push.KindYou || p.Body != "₦20,000 came in from Chidi Okeke" || p.Link != "/you/wallet" {
+	if p.Kind != push.KindYou || p.Title != "₦20,000 received" || p.Body != "From Chidi Okeke" || p.Link != "/you/wallet" {
 		t.Fatalf("the push: %+v", p)
 	}
 	// The same deposit heard again (iswallet's retry): told no more.

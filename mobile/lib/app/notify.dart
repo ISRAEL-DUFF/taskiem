@@ -21,6 +21,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 import '../api/api.g.dart';
 import '../api/transport.dart';
@@ -75,6 +76,10 @@ abstract class PushPlatform {
   /// "android" or "ios".
   String get platform;
 
+  /// What this app draws of a notification itself (the server's push.Draws):
+  /// 1 on Android (Notes.kt); 0, the phone shows a title and a line.
+  int get draws;
+
   Future<PushPermission> permission();
 
   /// Asks the person (Android 13 and later, iPhones).
@@ -103,6 +108,9 @@ abstract class PushPlatform {
 
   /// Takes the notifications shown off the phone (signing out).
   Future<void> clearShown();
+
+  /// Takes the notification [tag] off the phone: its chat is open.
+  Future<void> seen(String tag);
 }
 
 /// Whether [link] is a path of the app a notification may open (the
@@ -200,6 +208,7 @@ class PhoneNotifications extends ChangeNotifier {
   void show(String tag, Object by) {
     showing = tag;
     _showingBy = by;
+    unawaited(platform?.seen(tag));
   }
 
   /// [by] closes: what it showed, if nothing newer took its place.
@@ -213,6 +222,7 @@ class PhoneNotifications extends ChangeNotifier {
   String? _token;
   int _started = -1;
   final _subs = <StreamSubscription<Object?>>[];
+  AppLifecycleListener? _life;
 
   String get _tenant => '${auth.me?.tenantId ?? ''}';
 
@@ -282,6 +292,13 @@ class PhoneNotifications extends ChangeNotifier {
         ..add(p.opened.listen(_tapped))
         ..add(p.arrived.listen(_arrived))
         ..add(p.tokenChanged.listen((t) => _renew(t)));
+      // Back in the app on a conversation: what came for it meanwhile goes.
+      _life ??= AppLifecycleListener(
+        onResume: () {
+          final tag = showing;
+          if (tag != null) unawaited(p.seen(tag));
+        },
+      );
       final first = await p.openedFrom();
       // A tap for another business switches it: this session's start ends.
       if (first != null) await _tapped(first);
@@ -352,6 +369,7 @@ class PhoneNotifications extends ChangeNotifier {
         kind: 'fcm',
         token: token,
         platform: platform!.platform,
+        draws: platform!.draws,
         kinds: const [youKind],
         label: known ? null : name,
         known: known ? true : null,
@@ -412,6 +430,7 @@ class PhoneNotifications extends ChangeNotifier {
         kind: 'fcm',
         token: token,
         platform: platform!.platform,
+        draws: platform!.draws,
         label: known ? null : name,
         known: known ? true : null,
         replaces: replaces,
@@ -696,6 +715,7 @@ class PhoneNotifications extends ChangeNotifier {
   @override
   void dispose() {
     auth.removeListener(_authChanged);
+    _life?.dispose();
     for (final s in _subs) {
       s.cancel();
     }

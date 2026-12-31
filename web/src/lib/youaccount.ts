@@ -20,6 +20,8 @@ export interface YouNotifications {
   groups?: boolean;
   /** Money into the person's own Taskiem wallet (personal-money.md). */
   money?: boolean;
+  /** What the wallet holds, said with it: off until turned on. */
+  balance?: boolean;
 }
 
 /** The three kinds of push, in the order and words the page shows. */
@@ -31,6 +33,7 @@ export const NOTIFY_KINDS: { key: keyof YouNotifications; label: string; hint: s
   { key: "requests", label: "Message requests", hint: "Someone new writes to you for the first time, or invites you to a group." },
   { key: "groups", label: "Groups", hint: "Someone writes in one of your groups. A group you mute stays quiet, unless you are mentioned." },
   { key: "money", label: "Money coming in", hint: "Money comes into your Taskiem wallet." },
+  { key: "balance", label: "Show my balance", hint: "With money coming in. Anyone who sees your phone can read it." },
 ];
 
 /**
@@ -45,7 +48,7 @@ export function asksForPin(e: unknown): boolean {
 }
 
 /** What turning a kind off means, under the switches. */
-export const NOTIFY_OFF_WORDS = "A kind you turn off is not sent to your phone, by notification or by SMS. The message is still in the chat.";
+export const NOTIFY_OFF_WORDS = "A kind you turn off is not sent to your phone, by notification or by SMS. The message is still in the chat. Payments that did not go and new sign-ins to your account are always told.";
 
 /** One business that has the person's number (GET /v1/me/privacy). */
 export interface PrivacyBusiness {

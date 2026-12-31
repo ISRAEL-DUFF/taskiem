@@ -371,6 +371,7 @@ func (s *Server) appSignupTurn(w http.ResponseWriter, r *http.Request) {
 	out["done"] = true
 	out["tenant_id"] = sess.tenant
 	out["user_id"] = user
+	s.tellNewSignin(w, r, user, req.Bearer)
 	s.deliverSession(w, req.Bearer, sess.token, out)
 	writeJSON(w, http.StatusOK, out)
 }

@@ -606,6 +606,18 @@ func MessagesTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, p Page) 
 	return out, err
 }
 
+// UnreadTx is the newest of what the other side wrote in a conversation
+// that the business in scope has not read, newest first.
+func UnreadTx(ctx context.Context, tx pgx.Tx, tenant, link uuid.UUID, limit int) ([]Message, error) {
+	rows, err := tx.Query(ctx, `SELECT `+messageCols+messageFrom+`
+		WHERE m.tenant_id = $1 AND m.link_id = $2 AND m.hidden_at IS NULL AND NOT m.mine AND m.read_at IS NULL
+		ORDER BY m.created_at DESC, m.id DESC LIMIT $3`, tenant, link, limit)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) { return scanMessage(r) })
+}
+
 // messagesAroundTx is up to limit messages centred on one (the older half,
 // it, and the newer half), oldest first.
 func messagesAroundTx(ctx context.Context, tx pgx.Tx, tenant, link, pair uuid.UUID, limit int) ([]Message, error) {

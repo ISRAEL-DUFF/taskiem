@@ -587,7 +587,7 @@ func (s *Server) mirrorInvoice(ctx context.Context, seller, invoice uuid.UUID) (
 // tellBill tells the buyer's people who may pay of a new bill, in the bell
 // and in chat, in the buyer's own scope.
 func (s *Server) tellBill(ctx context.Context, buyer uuid.UUID, b links.Mirror, sent func(channel, addr, id string)) {
-	s.tellHoldersSent(ctx, buyer, []string{PermInvoiceManage, PermLinkManage}, "bill:"+b.Source.String(), "/bills",
+	s.tellHoldersSent(withLook(ctx, billLook(b)), buyer, []string{PermInvoiceManage, PermLinkManage}, "bill:"+b.Source.String(), "/bills",
 		func(l lang.Tag) (string, string) { return billWords(l, b) }, nil, sent)
 }
 
@@ -623,7 +623,7 @@ func (s *Server) tellPeopleSent(ctx context.Context, tenant uuid.UUID, pick func
 			return err
 		}
 		title, body := words(lang.EN)
-		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group}); err != nil {
+		if err := notices.AddTx(ctx, tx, tenant, users, notices.Notice{Kind: notices.Setup, Title: title, Body: body, Link: link, Group: group, Look: lookOfCtx(ctx)}); err != nil {
 			return err
 		}
 		for _, channel := range []string{"whatsapp", "telegram", "slack"} {
@@ -680,7 +680,7 @@ func (s *Server) tellNotice(ctx context.Context, tenant, from uuid.UUID, n links
 		} else {
 			card = s.billCards(ctx, n.Link, seller, buyer, n.Reference, n.Kind, n.Kind == "resolved", n.AmountKobo, n.Note)
 		}
-		s.tellHoldersSent(ctx, tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
+		s.tellHoldersSent(withLook(ctx, billNoticeLook(n, from, link)), tenant, []string{PermInvoiceManage, PermLinkManage}, "notice:"+n.ID.String(), link, func(l lang.Tag) (string, string) {
 			amount := ""
 			if n.AmountKobo != nil {
 				amount = invoicing.Naira(*n.AmountKobo)

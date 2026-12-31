@@ -813,7 +813,7 @@ class _HomeState extends State<_Home> with WidgetsBindingObserver {
       case RouteScreen.invoice:
         openInvoice(context, auth, id);
       case RouteScreen.bill:
-        openBill(context, auth, id);
+        openBill(context, auth, id.split('?').first, pay: id.endsWith('?pay=1'));
       case RouteScreen.purchase:
         final p = purchaseRouteOf(id);
         openPurchase(context, auth, p.id, pay: p.pay);

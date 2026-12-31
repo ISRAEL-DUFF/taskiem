@@ -66,6 +66,11 @@ class FakeFirebase implements PushPlatform {
   bool cleared = false;
   @override
   Future<void> clearShown() async => cleared = true;
+  @override
+  int get draws => 1;
+  final gone = <String>[];
+  @override
+  Future<void> seen(String tag) async => gone.add(tag);
 }
 
 http.Response _json(Object body, [int status = 200]) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json; charset=utf-8'});
@@ -360,6 +365,27 @@ void main() {
     fb.notes.add(const PushNote(title: 'Cherry', body: 'Hi', data: {'tag': 'def', 'link': '/chat?with=def'}));
     await pumpEventQueue();
     expect(said, ['Cherry']);
+  });
+
+  testWidgets('a phone that draws its own says so; opening a conversation, and coming back to it, clears its notification', (t) async {
+    final server = PushServer();
+    final (_, n, fb, _) = await signedIn(server);
+    await n.start();
+    await n.turnOn();
+    expect(server.calls.where((c) => c.method == 'PUT' && c.path == '/v1/me/push').map((c) => c.body!['draws']), [1, 1], reason: 'the business and You');
+    void awayAndBack() {
+      for (final a in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        t.binding.handleAppLifecycleStateChanged(a);
+      }
+    }
+
+    n.show('abc', fb);
+    expect(fb.gone, ['abc']);
+    awayAndBack();
+    expect(fb.gone, ['abc', 'abc'], reason: 'what came while it was away goes');
+    n.unshow(fb);
+    awayAndBack();
+    expect(fb.gone, hasLength(2), reason: 'nothing open, nothing cleared');
   });
 
   test('Android’s "Don’t allow" (it may ask again): nothing is turned on, and it is said', () async {

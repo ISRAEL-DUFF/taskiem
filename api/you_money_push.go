@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/israel-duff/taskiem/engine/chatlinks"
+	"github.com/israel-duff/taskiem/engine/db"
 	"github.com/israel-duff/taskiem/engine/history"
 	"github.com/israel-duff/taskiem/engine/invoicing"
 	"github.com/israel-duff/taskiem/engine/jobwatch"
@@ -23,7 +24,7 @@ import (
 
 // Money in, told (docs/spec/personal-money.md §2, phase 1): a person has
 // no digest or Today card, so money that lands in their wallet is pushed
-// to their devices on You: "₦20,000 came in from Chidi Okeke". Once per
+// to their devices on You: "₦20,000 received", "From Chidi Okeke". Once per
 // deposit (money_in_told), whichever way the money log heard it (the
 // webhook, or the look-back when one was lost), and only deposits the
 // money log recorded as settled in the last three days: its entries are
@@ -128,12 +129,24 @@ type moneyInPush struct {
 	tag string
 }
 
-// moneyInWords is a deposit's push: "₦20,000 came in from Chidi Okeke".
-func moneyInWords(m moneyInPush) string {
-	if m.payer != "" {
-		return invoicing.Naira(m.amount) + " came in from " + m.payer
+// balanceToTell is what the wallet holds, for a person who turned "Show
+// my balance" on; nil for anyone else, or when the bank does not say.
+func (s *Server) balanceToTell(ctx context.Context, tenant, person uuid.UUID, any bool) *int64 {
+	if !any {
+		return nil
 	}
-	return invoicing.Naira(m.amount) + " came in to your wallet"
+	var on bool
+	if err := db.InPersonTx(ctx, s.Store.Pool, person, func(tx pgx.Tx) error {
+		n, err := notifyTx(ctx, tx, person)
+		on = n.Balance
+		return err
+	}); err != nil || !on {
+		return nil
+	}
+	if n, ok := s.receiveBalance(ctx, tenant); ok {
+		return &n
+	}
+	return nil
 }
 
 // tellMoneyInOf marks the money space's untold deposits told and pushes
@@ -188,9 +201,11 @@ func (s *Server) tellMoneyInOf(ctx context.Context, tenant, person uuid.UUID) (i
 	if err != nil {
 		return 0, err
 	}
+	balance := s.balanceToTell(ctx, tenant, person, len(told) > 0)
 	for _, m := range told {
-		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: "Money in", Body: moneyInWords(m), Link: "/you/wallet", Tag: m.tag,
-			Kind: chatlinks.KindMoney}); err != nil {
+		p := moneyInWords(m, balance)
+		p.Link, p.Tag, p.Kind = "/you/wallet", m.tag, chatlinks.KindMoney
+		if _, err := s.PersonPusher().PushPerson(ctx, person, p); err != nil {
 			s.Logger.Warn("you: pushing money in", "err", err)
 		}
 	}
@@ -230,8 +245,7 @@ func (s *Server) TellWithdrawals(ctx context.Context) (int, error) {
 // went (its outcome, which the day's limits read) and pushes it to the
 // person, once.
 func (s *Server) tellWithdrawalsOf(ctx context.Context, tenant, person uuid.UUID) (int, error) {
-	type push struct{ tag, words string }
-	var told []push
+	var told []chatlinks.PersonPush
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT s.key, COALESCE(r.status, '') FROM money_space_spends s LEFT JOIN runs r ON r.id = s.run_id
 			WHERE s.tenant_id = $1 AND s.outcome IS NULL AND s.run_id IS NOT NULL AND (r.id IS NULL OR r.status IN ('completed', 'failed', 'cancelled'))
@@ -261,15 +275,17 @@ func (s *Server) tellWithdrawalsOf(ctx context.Context, tenant, person uuid.UUID
 				return err
 			}
 			sum := sha256.Sum256([]byte(e.key))
-			told = append(told, push{tag: "withdraw:" + hex.EncodeToString(sum[:8]), words: words})
+			p := withdrawPush(sp, outcome, words)
+			p.Link, p.Tag = "/you/wallet", "withdraw:"+hex.EncodeToString(sum[:8])
+			told = append(told, p)
 		}
 		return nil
 	})
 	if err != nil {
 		return 0, err
 	}
-	for _, m := range told {
-		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: "Withdrawal", Body: m.words, Link: "/you/wallet", Tag: m.tag}); err != nil {
+	for _, p := range told {
+		if _, err := s.PersonPusher().PushPerson(ctx, person, p); err != nil {
 			s.Logger.Warn("you: pushing a withdrawal", "err", err)
 		}
 	}
@@ -352,7 +368,7 @@ func withdrawOutcomeTx(ctx context.Context, tx pgx.Tx, run uuid.UUID, status str
 // Payments on You, told (docs/spec/personal-money.md, Phase 2 review
 // fixes): a payment or a purchase from the person's wallet that ends (paid,
 // failed, not known yet, sent back by the bank) is pushed to their devices
-// (unless they turned money pushes off) and said in their Taskiem chat on
+// (one that went through, unless they turned money pushes off) and said in their Taskiem chat on
 // You, once for each end: you_payment_ends is written in the transaction
 // that ended it (a trigger, 01000), so an end is told even when the server
 // stops right after. A payment not known yet is told again when it is.
@@ -405,7 +421,10 @@ func youPayEndWords(l lang.Tag, x payment) string {
 // said in their Taskiem chat on You (with it).
 func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID) (int, error) {
 	l := s.chooseLang(ctx, tenant, webAddr(person), "").Tag
-	type told struct{ id, push, chat string }
+	type told struct {
+		push chatlinks.PersonPush
+		chat string
+	}
 	var list []told
 	err := s.tenantTx(ctx, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT payment_id, status FROM you_payment_ends WHERE tenant_id = $1 AND told_at IS NULL
@@ -436,12 +455,14 @@ func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID
 				continue // known since: its own end is told
 			}
 			x.Status = e.status
-			push := youPayEndWords(l, x)
+			p := youPayPush(x)
+			sum := sha256.Sum256([]byte(e.id.String()))
+			p.Link, p.Tag = "/you/wallet", "pay:"+hex.EncodeToString(sum[:8])
 			// A purchase's token, in the chat only (not on a lock screen).
 			if err := s.billOpenTx(ctx, tx, tenant, &x); err != nil {
 				return err
 			}
-			list = append(list, told{id: e.id.String(), push: push, chat: youPayEndWords(l, x)})
+			list = append(list, told{push: p, chat: youPayEndWords(l, x)})
 		}
 		return nil
 	})
@@ -450,9 +471,7 @@ func (s *Server) tellYouPaymentsOf(ctx context.Context, tenant, person uuid.UUID
 	}
 	for _, m := range list {
 		s.keepHistory(ctx, tenant, person, "web", false, "text", m.chat, nil)
-		sum := sha256.Sum256([]byte(m.id))
-		if _, err := s.PersonPusher().PushPerson(ctx, person, chatlinks.PersonPush{Title: tr(l, "you.pay.push_title"), Body: m.push, Link: "/you/wallet",
-			Tag: "pay:" + hex.EncodeToString(sum[:8]), Kind: chatlinks.KindMoney}); err != nil {
+		if _, err := s.PersonPusher().PushPerson(ctx, person, m.push); err != nil {
 			s.Logger.Warn("you: pushing a payment's end", "err", err)
 		}
 	}

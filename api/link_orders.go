@@ -1180,6 +1180,10 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 		if told.Event == "delivered" {
 			perms = []string{PermTableEdit} // who records what came
 		}
+		seller := told.FromTenant
+		if sellerTold(told.Event) {
+			seller = told.Tenant
+		}
 		// The seller's counter to an offer (phase 7) is told as a deal.
 		words := "order.link." + told.Event
 		// To be paid now: its payment's own words, and the other side told
@@ -1195,7 +1199,16 @@ func (s *Server) tellOrder(ctx context.Context, t *links.Told, in links.StepIn) 
 			s.tellToPay(ctx, told, pay, link, sent) // chat_order_pay.go
 			return
 		}
-		s.tellHoldersSent(ctx, told.Tenant, perms, "order:"+told.Reference+":"+told.Event, link, func(l lang.Tag) (string, string) {
+		about := pay.push(orderPush{from: told.From, what: s.orderWhat(ctx, seller, told.Order), note: note, reference: told.Reference, face: told.FromTenant, link: link,
+			paysNow: told.Event == "ordered" && pay != nil})
+		if pay.missingBack(told.Event) {
+			about.missing = tr(lang.EN, "order.link.missing_back_note", pay.args(lang.EN)...)
+		}
+		tellCtx := ctx
+		if look, ok := orderLook(words, about); ok {
+			tellCtx = withLook(ctx, look)
+		}
+		s.tellHoldersSent(tellCtx, told.Tenant, perms, "order:"+told.Reference+":"+told.Event, link, func(l lang.Tag) (string, string) {
 			n := whatsapp.SafeText(note)
 			if told.Event == "ordered" && pay != nil {
 				n = strings.TrimSpace(n + ". " + tr(l, "order.link.pays_now_note"))

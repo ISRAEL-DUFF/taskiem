@@ -131,6 +131,22 @@
             <!-- The links go to app_links, not Flutter's own router. -->
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
+        <!-- Notifications the app draws itself (TaskiemMessaging.kt, Notes.kt),
+             in place of the plugin's own service, which it extends. -->
+        <service
+            android:name="io.flutter.plugins.firebase.messaging.FlutterFirebaseMessagingService"
+            tools:node="remove" />
+        <service
+            android:name=".TaskiemMessaging"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT"/>
+            </intent-filter>
+        </service>
+        <!-- Reply and Mark as read on a notification (NoteActions.kt). -->
+        <receiver
+            android:name=".NoteActions"
+            android:exported="false" />
         <!-- A notification sent without a kind goes to Business chats. -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"

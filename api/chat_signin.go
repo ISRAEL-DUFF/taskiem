@@ -401,6 +401,7 @@ func (s *Server) chatSigninFinish(w http.ResponseWriter, r *http.Request, user u
 			s.fail(w, r, perr)
 			return
 		}
+		s.tellNewSignin(w, r, user, bearer)
 		writeJSON(w, http.StatusOK, out)
 		return
 	case errors.Is(err, errNotMember):
@@ -425,6 +426,7 @@ func (s *Server) chatSigninFinish(w http.ResponseWriter, r *http.Request, user u
 	device := uaSummary(r.UserAgent())
 	tenant := sess.tenant
 	s.background(ctx, "chat sign-in told", func(ctx context.Context) { s.tellChatSignin(ctx, user, tenant, device) })
+	s.tellNewSignin(w, r, user, bearer)
 	out := map[string]any{"tenant_id": sess.tenant, "tenants": sess.tenants, "user_id": user}
 	s.deliverSession(w, bearer, sess.token, out)
 	writeJSON(w, http.StatusOK, out)
@@ -447,6 +449,7 @@ func (s *Server) chatSigninPersonal(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 	_ = s.auditEverywhere(ctx, user, "auth.chat_signin", map[string]any{"channel": channel, "how": how, "ip": clientIP(r), "personal": true, "second_proof": "required"})
+	s.tellNewSignin(w, r, user, bearer)
 	writeJSON(w, http.StatusOK, out)
 }
 

@@ -1034,6 +1034,7 @@ func (s *Server) finishSSO(w http.ResponseWriter, r *http.Request, c ssoConn, re
 		return
 	}
 	s.setSessionCookie(w, sess.token)
+	s.tellNewSignin(w, r, user, false)
 	http.Redirect(w, r, safeReturn(req.returnTo), http.StatusFound)
 }
 

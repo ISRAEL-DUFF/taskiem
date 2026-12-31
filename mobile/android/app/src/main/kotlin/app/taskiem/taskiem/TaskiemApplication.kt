@@ -39,6 +39,10 @@ class TaskiemApplication : Application() {
             // mention), and an invite to a group.
             "group" to "Groups",
             "group_invite" to "Invites to groups",
+            // The person's own wallet and sign-ins (Notes.kt): quieted apart
+            // from chats.
+            "money" to "Your money",
+            "security" to "Sign-ins and security",
         )
 
         fun makeChannels(context: Context) {
@@ -55,10 +59,14 @@ class TaskiemApplication : Application() {
             if (values == null) {
                 edit.clear()
             } else {
-                for (k in listOf("api_key", "app_id", "project_id", "sender_id")) edit.putString(k, values[k])
+                for (k in listOf("api_key", "app_id", "project_id", "sender_id", "server")) edit.putString(k, values[k])
             }
             edit.apply()
         }
+
+        /** The server the app talks to (lib/app/config.dart), once it has been opened. */
+        fun server(context: Context): String? =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("server", null)?.trimEnd('/')?.ifEmpty { null }
 
         fun startFirebase(context: Context) {
             try {

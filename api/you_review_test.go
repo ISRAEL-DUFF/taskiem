@@ -179,7 +179,7 @@ func TestYouWithdrawOutcomesAreTold(t *testing.T) {
 	if n, err := w.srv.TellWithdrawals(ctx); err != nil || n != 0 {
 		t.Fatalf("told again: %d %v", n, err)
 	}
-	if got := pushed(); len(got) != 1 || got[0] != "Withdrawal: ₦5,000 sent to GTBank ••6789." {
+	if got := pushed(); len(got) != 1 || got[0] != "₦5,000 sent: To GTBank ••6789" {
 		t.Fatalf("pushed: %q", got)
 	}
 	if one := tolu.must(200, "GET", "/v1/me/wallet/withdrawals/"+paid["run_id"].(string), nil); one["state"] != "paid" {
@@ -204,7 +204,7 @@ func TestYouWithdrawOutcomesAreTold(t *testing.T) {
 	if n, err := w.srv.TellWithdrawals(ctx); err != nil || n != 1 {
 		t.Fatalf("told the failure: %d %v", n, err)
 	}
-	if got := pushed(); len(got) != 2 || got[1] != "Withdrawal: ₦3,000 was not sent: your wallet's limit for today is reached. Nothing left your wallet." {
+	if got := pushed(); len(got) != 2 || got[1] != "₦3,000 was not sent: To GTBank ••6789. Your wallet's limit for today is reached. Nothing left your wallet." {
 		t.Fatalf("pushed: %q", got)
 	}
 	if one := tolu.must(200, "GET", "/v1/me/wallet/withdrawals/"+failed["run_id"].(string), nil); one["state"] != "failed" {
@@ -230,7 +230,7 @@ func TestYouWithdrawOutcomesAreTold(t *testing.T) {
 	if n, err := w.srv.TellWithdrawals(ctx); err != nil || n != 1 {
 		t.Fatalf("told the unknown: %d %v", n, err)
 	}
-	if got := pushed(); len(got) != 3 || !strings.Contains(got[2], "We cannot yet say whether ₦2,000 reached GTBank ••6789") {
+	if got := pushed(); len(got) != 3 || got[2] != "₦2,000 is not confirmed yet: To GTBank ••6789. Taskiem is checking with the bank." {
 		t.Fatalf("pushed: %q", got)
 	}
 	var outcome string
@@ -506,7 +506,7 @@ func TestYouMoneyInPushCanBeTurnedOff(t *testing.T) {
 	if n, err := w.srv.TellMoneyIn(ctx); err != nil || n != 1 {
 		t.Fatalf("told: %d %v", n, err)
 	}
-	if got := pushed(); len(got) != 1 || got[0] != "Money in: ₦2,000 came in from Chidi Okeke" {
+	if got := pushed(); len(got) != 1 || got[0] != "₦2,000 received: From Chidi Okeke" {
 		t.Fatalf("pushed: %q", got)
 	}
 }
@@ -549,7 +549,7 @@ func TestYouMoneyInToldWhatever(t *testing.T) {
 	if n, err := w.srv.TellMoneyIn(ctx); err != nil || n != 1 {
 		t.Fatalf("told: %d %v", n, err)
 	}
-	if got := pushed(); len(got) != 1 || got[0] != "Money in: ₦1,000 came in to your wallet" {
+	if got := pushed(); len(got) != 1 || got[0] != "₦1,000 received: Into your wallet" {
 		t.Fatalf("pushed: %q", got)
 	}
 }

@@ -863,7 +863,12 @@ func (s *Server) tellRefundWaits(ctx context.Context, r links.OrderRefund, statu
 		amount := r.AmountKobo
 		card := s.postCards(ctx, r.Link, cardSide{tenant: r.Seller, mine: true, card: links.DocCard{Doc: links.DocOrder, Event: event, Reference: r.Reference,
 			ID: r.Order.String(), AmountKobo: &amount, Pay: o.Pay, Later: o.Later}})
-		s.tellHoldersSent(ctx, r.Seller, []string{PermStorefrontManage}, "order:"+r.Reference+":"+event, "/trade-orders/"+r.Order.String(),
+		tellCtx := ctx
+		if look, ok := orderLook(words, orderPush{from: r.BuyerName, amount: storefront.FormatNaira(amount), short: storefront.FormatNaira(short), reference: r.Reference,
+			face: o.Buyer, link: "/trade-orders/" + r.Order.String()}); ok {
+			tellCtx = withLook(ctx, look)
+		}
+		s.tellHoldersSent(tellCtx, r.Seller, []string{PermStorefrontManage}, "order:"+r.Reference+":"+event, "/trade-orders/"+r.Order.String(),
 			func(l lang.Tag) (string, string) {
 				args := []string{"to", whatsapp.SafeText(r.BuyerName), "reference", r.Reference, "amount", storefront.FormatNaira(amount), "short", storefront.FormatNaira(short)}
 				return tr(l, "order.link."+event+"_title", args...), tr(l, words, args...)
@@ -959,6 +964,17 @@ func (x *payTold) missingBack(event string) bool {
 	return x != nil && (event == links.StepDelivered || event == links.StepAgree) && x.pay.Refund != nil && x.pay.Refund.Missing && x.pay.Refund.Status != stock.RefundSent
 }
 
+// push adds what is paid, and by when, to what a phone's notification says.
+func (x *payTold) push(p orderPush) orderPush {
+	if x != nil {
+		p.amount = x.amount
+		if x.by != nil {
+			p.by = soonWords(lang.EN, *x.by)
+		}
+	}
+	return p
+}
+
 func (x *payTold) args(l lang.Tag, args ...string) []string {
 	if x == nil {
 		return args
@@ -978,8 +994,10 @@ func (s *Server) tellPayNowOther(ctx context.Context, t links.Told, x *payTold) 
 		return // the seller is asked to send that one itself (tellRefundWaits)
 	}
 	words, link, perms, name := "order.link."+t.Event+"_seller", "/trade-orders/"+t.Order.String(), []string{PermOrders}, x.buyer
+	seller := t.FromTenant
 	if sellerTold(t.Event) {
 		words, link, perms = "order.link."+t.Event+"_buyer", "/purchases/"+t.Purchase.String(), []string{PermStorefrontManage}
+		seller = t.Tenant
 		_ = db.InTenantTx(ctx, s.Store.Pool, []uuid.UUID{t.Tenant}, func(tx pgx.Tx) error {
 			return tx.QueryRow(ctx, `SELECT name FROM tenants WHERE id = $1`, t.Tenant).Scan(&name)
 		})
@@ -990,6 +1008,9 @@ func (s *Server) tellPayNowOther(ctx context.Context, t links.Told, x *payTold) 
 	title := words + "_title"
 	if t.Event == "refunded" && x.pay.Refund != nil && x.pay.Refund.Missing {
 		words = "order.link.refunded_missing_seller"
+	}
+	if look, ok := orderLook(words, x.push(orderPush{from: name, what: s.orderWhat(ctx, seller, t.Order), reference: t.Reference, face: t.Tenant, link: link})); ok {
+		ctx = withLook(ctx, look)
 	}
 	s.tellHolders(ctx, t.FromTenant, perms, "order:"+t.Reference+":"+t.Event, link, func(l lang.Tag) (string, string) {
 		return tr(l, title, x.args(l, "from", name, "reference", t.Reference)...),

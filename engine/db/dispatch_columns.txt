@@ -1708,6 +1708,7 @@ user_devices.first_seen_at
 user_devices.last_signin_at
 user_devices.proved_at
 user_devices.proved_by
+user_devices.told_at
 user_devices.user_id
 user_phones.last_signin_at
 user_phones.number

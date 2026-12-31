@@ -158,6 +158,15 @@ void main() {
     expect(find.text('INV-0042 from Bayo Rice Mills'), findsOneWidget);
   });
 
+  testWidgets('Pay on a bill’s notification: it opens with its ways to pay up, once', (t) async {
+    final bill = {..._bill(), 'ways_to_pay': ['transfer', 'taskiem', 'checkout'], 'allow_part_payments': false, 'created_at': '2026-11-12T08:00:00Z', 'link': 'l1', 'supplier': 's1', 'uncounted_kobo': 0};
+    await open(t, (c) {
+      c.auth.me = Me.fromJson({...Fixture('chats').json('/v1/me'), 'permissions': ['invoice.read', 'invoice.manage']});
+      return BillPage(auth: c.auth, id: 'B1', follow: false, pay: true);
+    }, bill: bill);
+    expect(ModalRoute.of(t.element(find.text('Rice 50kg × 2')))!.isCurrent, isFalse, reason: 'its Pay sheet is over it');
+  });
+
   testWidgets('a bill: what it is for, and no setup to do before paying', (t) async {
     await open(t, (c) => BillPage(auth: c.auth, id: 'B1', follow: false));
     expect(find.text('9900 000 001'), findsOneWidget, reason: 'read out in groups');

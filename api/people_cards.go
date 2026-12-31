@@ -19,6 +19,7 @@ import (
 	"github.com/israel-duff/taskiem/engine/lang"
 	"github.com/israel-duff/taskiem/engine/ops"
 	"github.com/israel-duff/taskiem/engine/peoplechats"
+	"github.com/israel-duff/taskiem/engine/push"
 	"github.com/israel-duff/taskiem/engine/saved"
 	"github.com/israel-duff/taskiem/engine/storefront"
 )
@@ -869,7 +870,7 @@ func (s *Server) youNames(ctx context.Context, person uuid.UUID) ([]string, erro
 // devices: always, whatever they turned off.
 func (s *Server) tellBankChange(ctx context.Context, person uuid.UUID, words string) {
 	if _, err := s.PersonPusher().PushPerson(context.WithoutCancel(ctx), person, chatlinks.PersonPush{Title: "Your bank account", Body: words, Link: "/you/settings",
-		Tag: "bank-account"}); err != nil {
+		Tag: "bank-account", Look: push.Look{Sign: push.SignLock}}); err != nil {
 		s.Logger.Warn("you: pushing a bank account change", "err", err)
 	}
 }
