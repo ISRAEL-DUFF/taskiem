@@ -86,6 +86,7 @@ void main() {
     expect(find.text('Not reached twice'), findsOneWidget);
     await looks(t, 'sales-desk');
     expect(find.textContaining('Bola'), findsNothing);
+    expect(find.text('My pay'), findsOneWidget);
     await t.tap(find.text('Call back'));
     await settle(t);
     expect(asked.last, 'GET /v1/desk/orders?waiting=true');
@@ -136,6 +137,9 @@ void main() {
     expect(sent.last, {'action': 'try_again', 'day': '2026-12-29'});
     await openOrder();
     await t.tap(find.text('Close it'));
+    await settle(t);
+    expect(sent.last, isNot({'action': 'close'}), reason: 'asked first');
+    await t.tap(find.text('Close it').last);
     await settle(t);
     expect(sent.last, {'action': 'close'});
     await t.pump(const Duration(seconds: 8));

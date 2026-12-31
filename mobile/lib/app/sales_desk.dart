@@ -167,16 +167,8 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
     final large = MediaQuery.textScalerOf(context).scale(10) > 13;
     final orders = _orders;
     final name = widget.auth.me?.tenantName ?? 'Business';
-    final whose = Semantics(
-      header: true,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Desk', style: tkOpenType('Desk', size: 28, lineHeight: 1.2, color: t.text)),
-          Text(name, maxLines: large ? 3 : 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.muted)),
-        ],
-      ),
-    );
+    final whose = Text(name, maxLines: large ? 3 : 1, overflow: TextOverflow.ellipsis, style: tkText(size: 15, lineHeight: 1.4, color: t.muted));
+    final desk = Semantics(header: true, child: Text('Desk', style: tkOpenType('Desk', size: 28, lineHeight: 1.2, color: t.text)));
     final acts = [
       TkInWords(label: 'Refresh', size: 15.5, room: const EdgeInsets.symmetric(vertical: 13), onTap: _load),
       TkInWords(label: 'My pay', size: 15.5, room: const EdgeInsets.symmetric(vertical: 13), onTap: () => unawaited(openMyPay(context, widget.auth, backLabel: 'Back to the desk'))),
@@ -193,9 +185,16 @@ class _SalesDeskScreenState extends State<SalesDeskScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: large
-                    ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [whose, Wrap(spacing: 24, children: acts)])
-                    : Row(children: [Expanded(child: whose), const SizedBox(width: 12), acts[0], const SizedBox(width: 20), acts[1]]),
+                // Its name under all of it, so a long one is not cut for what acts.
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: large
+                      ? [desk, whose, Wrap(spacing: 24, children: acts)]
+                      : [
+                          Row(children: [Expanded(child: desk), for (final a in acts) Padding(padding: const EdgeInsets.only(left: 18), child: a)]),
+                          whose,
+                        ],
+                ),
               ),
               const SizedBox(height: 6),
               TkChips<String>(chips: const [('call', 'To call'), ('back', 'Call back'), ('failed', 'Not delivered')], on: _view, onPick: _show),
@@ -310,7 +309,7 @@ class _DeskOrderPageState extends State<DeskOrderPage> {
   }
 
   Future<void> _close() async {
-    if (await askSure(context, title: 'Close ${widget.reference}?', body: 'The order is cancelled and the buyer is told.', ok: 'Close it', cancel: 'Keep it', danger: true)) await _delivery('close');
+    if (await askSure(context, title: 'Close ${widget.reference}?', body: 'The order is cancelled and the buyer is told.', icon: 'b-bag', ok: 'Close it', cancel: 'Keep it', danger: true)) await _delivery('close');
   }
 
   Future<void> _delivery(String action, {String? day}) async {
