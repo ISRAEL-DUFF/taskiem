@@ -68,3 +68,8 @@ The voices are ElevenLabs', both AI: the storyteller of the films before it
 reading the phone was filmed to. The music is ElevenLabs' too: `audio/night.mp3`
 until she picks up her phone, then `audio/music.mp3`. The other sounds are made
 in `mix.py`.
+
+The voice and music files (`audio/*.mp3`) are not in the repository: the founder
+keeps them, in `taskiem-film-audio.zip`. Unzip it into the top folder of the
+repository before running `mix.py`; the chime comes from `smarto-card`, which is
+in the same zip.

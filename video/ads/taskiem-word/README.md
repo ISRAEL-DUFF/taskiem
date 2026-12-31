@@ -67,3 +67,8 @@ python3 parts.py $W/word-upright.mp4 $W/word-upright  # WhatsApp Status, under 9
 The voice is ElevenLabs' (eleven_v4, "Mama Adunni"), one take, cut only in its
 own silences. Two pieces of music made for the film (`audio/calls.mp3` until the
 canvas opens, `audio/music.mp3` after). The sounds are made in `mix.py`.
+
+The voice and music files (`audio/*.mp3`) are not in the repository: the founder
+keeps them, in `taskiem-film-audio.zip`. Unzip it into the top folder of the
+repository before running `mix.py`; the chime comes from `smarto-card`, which is
+in the same zip.

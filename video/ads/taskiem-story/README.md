@@ -78,3 +78,8 @@ voice, in one take (`audio/voice.mp3`); the music is ElevenLabs' too: a ticking
 piece while the work is done by hand (`audio/music-hand.mp3`), then the main
 one (`audio/music-main.mp3`). The other sounds are made in `mix.py`; the chime
 is `../smarto-card/audio/chime.mp3`.
+
+The voice and music files (`audio/*.mp3`) are not in the repository: the founder
+keeps them, in `taskiem-film-audio.zip`. Unzip it into the top folder of the
+repository before running `mix.py`; the chime comes from `smarto-card`, which is
+in the same zip.

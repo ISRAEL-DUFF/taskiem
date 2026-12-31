@@ -61,3 +61,7 @@ The voice is ElevenLabs' "Mama Adunni - Warm Nigerian Storyteller"
 (`eleven_v4`), an AI voice, in two takes (`audio/one.mp3`, `audio/two.mp3`;
 the time of each word in `audio/words.json`). The music is ElevenLabs' too, at
 100 beats a minute: `mix.py` goes back over whole bars, so it ends with the cut.
+
+The voice and music files (`audio/*.mp3`) are not in the repository: the founder
+keeps them, in `taskiem-film-audio.zip`. Unzip it into the top folder of the
+repository before running `mix.py`; nothing else needs them.
