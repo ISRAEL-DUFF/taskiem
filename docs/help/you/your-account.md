@@ -193,7 +193,7 @@ It is not in the settings on **You**. If you are in a business, switch to it, ta
 | When | Who gets it | How |
 | --- | --- | --- |
 | You ask to change your number | The new number, and the old one if you choose **Yes, send it a code** | A 6-digit code on WhatsApp, or by SMS |
-| Your number is changed | You | A message in your linked chat if you are in a business, and your confirmed email. It says what to do if it was not you |
+| Your number is changed | You | A message in your linked chat if you are in a business, and your confirmed email. In no business, a notification on your phones and browsers. It says what to do if it was not you |
 | Your number is changed | The old number | A message on WhatsApp, or by SMS. It shows only the last four digits of the new one |
 
 Businesses, staff and friends are not told about your new number. Tell them yourself. Nothing is sent when you change your photo or the colours.

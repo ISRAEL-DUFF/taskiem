@@ -36,3 +36,25 @@ func TestYouSignOutEverywhere(t *testing.T) {
 	tolu.must(401, "GET", "/v1/me", nil)
 	bola.must(200, "GET", "/v1/me", nil)
 }
+
+// Somebody with no business and no email, whose PIN was set, is told on
+// their devices and in their Taskiem chat on You, with what to do if it
+// was not them.
+func TestYouAccountChangeTold(t *testing.T) {
+	w := newYouPayWorld(t)
+	const number = "+2348031119083"
+	tolu, _, _, _ := w.person(t, number)
+	pushed := pushesOn(t, w.world, tolu, "/tolu")
+	tolu.must(202, "POST", "/v1/me/pin/code", map[string]any{"via": "sms"})
+	if g := tolu.must(200, "PUT", "/v1/me/pin", map[string]any{"pin": "4829", "code": w.sms.code(t, number)}); g["set"] != true {
+		t.Fatalf("set: %v", g)
+	}
+	w.srv.WaitBackground()
+	p := pushed()
+	if len(p) != 1 || !strings.Contains(p[0], "The PIN of your Taskiem account was set. If it was not you, type \"sign out everywhere\"") {
+		t.Fatalf("pushed: %q", p)
+	}
+	if m := fmt.Sprint(youChatMessages(t, tolu)); !strings.Contains(m, "The PIN of your Taskiem account was set.") {
+		t.Fatalf("in the chat: %s", m)
+	}
+}

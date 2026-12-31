@@ -1005,7 +1005,6 @@ On 31 December 2026 the web and chat steps on the 24 You pages were tried in dem
 
 | Problem | Where | Tried |
 | --- | --- | --- |
-| **Somebody not told.** A person with no business is told that their PIN was set, or that fingerprint paying was turned on, only by a confirmed email. Most who sign up by phone number have none, and You offers no way to add one, so they are told nothing: no SMS, no notification, nothing in their Taskiem chat on You. | `api/account_told.go:33` | Read only |
 | Removing a PIN, or a phone that pays by fingerprint, asks for no proof and tells nobody. Anybody holding the open phone or computer can do it. | `api/whatsapp_pin.go` (removeWhatsAppPin); `api/fingerprint_me.go` (removeMeFingerprint) | PIN on the web yes, the rest read only |
 | **Privacy.** Opening **Discover** on the phone asks for the person's location before Taskiem says why. The iPhone's own question now names Discover; Android's says nothing | `mobile/lib/chat/market.dart` (MarketPlace), `mobile/lib/chat/discover.dart` (`_loadHome`) | Read only |
 | The notice that somebody asked for a copy of your data goes only to a device with notifications on and to a checked email. A person with neither, which is most who signed up by phone, is told nothing | `api/data_copy.go:131-137` | Yes: as Kemi, nothing was sent |

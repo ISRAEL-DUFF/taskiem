@@ -230,10 +230,10 @@ You cannot remove a phone in chat. `sign out everywhere` signs out every phone a
 | When | Who | What it says |
 | --- | --- | --- |
 | You asked for a code | You, on your phone number | The code |
-| Your PIN was set or changed | You, by email if you confirmed one. In a business, also in your chat with Taskiem | "The PIN of your Taskiem account was set." |
+| Your PIN was set or changed | You, by email if you confirmed one. In a business, also in your chat with Taskiem. In no business, as a notification on your phones and browsers, and in your **Taskiem** chat on **You** | "The PIN of your Taskiem account was set." |
 | Fingerprint was turned on | The same | "Paying by fingerprint was turned on for your Taskiem account, on" and the phone's name |
 
-If you have no confirmed email and no business, you get no message about these two. No message is sent when a PIN or a phone is removed.
+If you have no business and no confirmed email, turn on notifications so you see these two at once. No message is sent when a PIN or a phone is removed.
 
 ## If something goes wrong
 

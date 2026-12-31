@@ -36,7 +36,17 @@ func (s *Server) tellAccountNow(ctx context.Context, user uuid.UUID, subject, id
 		s.tellPerson(ctx, user, tenants[0], func(l lang.Tag) string { return tr(l, id, args...) }, subject, body)
 		return
 	}
-	// In no business: no chat of Taskiem's to tell them on, but their email.
+	// In no business: on their devices, in their Taskiem chat on You once
+	// they have a wallet, and by email. A bank change has its own push
+	// (tellBankChange).
+	if !strings.HasPrefix(id, "account.told.bank_") {
+		s.tellYou(ctx, user, subject, body+" If it was not you, type \"sign out everywhere\" in the Taskiem chat on You.", "/you/settings", "account-changed")
+	}
+	if space, err := s.moneySpaceOf(ctx, user); err != nil {
+		s.Logger.Warn("account change told: the chat on You", "err", err)
+	} else if space != uuid.Nil {
+		s.keepHistory(ctx, space, user, "web", false, "text", tr(s.chooseLang(ctx, space, webAddr(user), "").Tag, id, args...), nil)
+	}
 	var email string
 	var verified bool
 	if err := db.InPersonTx(ctx, s.Store.Pool, user, func(tx pgx.Tx) error {
