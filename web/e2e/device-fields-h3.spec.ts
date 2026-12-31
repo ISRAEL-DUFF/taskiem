@@ -200,6 +200,8 @@ test("a site visit takes a location, a photo and a signature on the tool's sheet
   await proof.getByLabel("Proof: take or choose a photo").setInputFiles({ name: "work.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16]) });
   const signed = sheet.getByRole("group", { name: /Signed/ });
   const pad = signed.getByRole("img", { name: /sign here/ });
+  // What must be answered is asked first, so the pad is further down the sheet.
+  await pad.scrollIntoViewIfNeeded();
   const box = await pad.boundingBox();
   if (!box) throw new Error("no pad");
   await page.mouse.move(box.x + 20, box.y + 40);
