@@ -9,7 +9,7 @@ who_can_change: [owner, a role of your own with "Prepare payroll"]
 needs: [Payrolla connected by signing in (not with a key), a payroll that is not approved yet]
 on: [web, phone, chat]
 sources: [web/src/pages/PayrollRun.tsx, web/src/pages/Payslip.tsx, web/src/lib/payrollrun.ts, mobile/lib/chat/payroll_run.dart, api/payroll_runs.go, api/payroll_runs_chat.go, api/payroll_chat_words.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Bonuses and deductions

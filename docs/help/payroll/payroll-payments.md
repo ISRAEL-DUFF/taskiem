@@ -9,7 +9,7 @@ who_can_change: [owner or a role of your own with "Approve and pay the payroll",
 needs: [Payrolla connected by signing in (not with a key), a locked payroll, money in the Payrolla wallet]
 on: [web, phone, chat]
 sources: [web/src/pages/PayrollRun.tsx, web/src/lib/payrollrun.ts, web/src/lib/payroll.ts, mobile/lib/chat/payroll_run.dart, mobile/lib/chat/payroll_code.dart, api/payroll_payment.go, api/payroll_payment_chat.go, api/payroll_runs.go, api/payroll_runs_chat.go, api/payroll_connect.go, connectors/payrolla/payment.go, engine/payouts/payouts.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Payroll payments

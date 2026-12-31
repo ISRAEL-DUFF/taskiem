@@ -9,7 +9,7 @@ who_can_change: [owner, a role of your own with "Approve and pay the payroll" (t
 needs: [Payrolla connected by signing in, an account of your own in Payrolla that can get codes]
 on: [web, phone]
 sources: [web/src/pages/PayrollSettings.tsx, web/src/lib/payroll.ts, mobile/lib/chat/payroll_settings.dart, mobile/lib/chat/payroll_code.dart, mobile/lib/chat/payroll_page.dart, api/payroll_connect.go, api/server.go, engine/access/access.go, connectors/payrolla/connect.go]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Link your Payrolla account

@@ -9,7 +9,7 @@ who_can_change: [an owner or a role you made that may prepare asks; an approver 
 needs: [Payrolla connected, an approver who linked their own Payrolla account in Taskiem]
 on: [web, phone, chat]
 sources: [web/src/App.tsx, web/src/pages/PayrollTeam.tsx, web/src/pages/Payroll.tsx, web/src/lib/payrollteam.ts, mobile/lib/chat/payroll_team.dart, mobile/lib/chat/payroll_page.dart, api/payroll_team.go, api/payroll_connect.go, api/payroll_team_heard.go, api/payroll_bank_cards_live.go, api/payroll_chat_words.go, engine/alerts/tellpeople.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Account changes

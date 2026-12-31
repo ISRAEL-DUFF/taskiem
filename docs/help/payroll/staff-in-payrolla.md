@@ -9,7 +9,7 @@ who_can_change: [owner]
 needs: [Payrolla connected]
 on: [web, phone]
 sources: [web/src/pages/Payroll.tsx, web/src/pages/StaffPerson.tsx, web/src/lib/payroll.ts, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/team_pages.dart, api/payroll.go, api/payroll_team.go, api/payroll_team_heard.go, api/payroll_payment_chat.go, api/staff.go, api/server.go, engine/access/access.go]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Staff in Payrolla

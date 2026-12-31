@@ -9,7 +9,7 @@ who_can_change: [nobody in Taskiem; it is changed in Payrolla]
 needs: [Payrolla connected]
 on: [web, phone, chat]
 sources: [web/src/pages/PayrollSettings.tsx, web/src/pages/PayrollSchedules.tsx, web/src/lib/payroll.ts, mobile/lib/chat/payroll_schedules.dart, mobile/lib/chat/payroll_settings.dart, mobile/lib/chat/payments_page.dart, api/payroll_reports.go, api/payroll_reports_chat.go, api/payroll_connect.go, api/server.go, connectors/payrolla/reports.go, engine/access/access.go]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # How your payroll is set up

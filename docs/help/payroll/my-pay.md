@@ -9,7 +9,7 @@ who_can_change: [each person, for their own salary account; an approver then app
 needs: [a business that pays its people through Payrolla, your name in Payrolla linked to you in Taskiem, a phone number in Payrolla to change your account]
 on: [web, phone, chat]
 sources: [web/src/App.tsx, web/src/pages/PayrollTeam.tsx, web/src/pages/Payslip.tsx, web/src/pages/Payroll.tsx, web/src/lib/payrollteam.ts, mobile/lib/main.dart, mobile/lib/screens/you.dart, mobile/lib/chat/payroll_team.dart, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/payslip.dart, api/payroll_team.go, api/payroll_team_heard.go, api/payroll_payment.go, api/payroll_payment_chat.go, api/payroll_chat_words.go, api/chat_office_find.go, api/chat_confined.go, api/desk.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # My pay

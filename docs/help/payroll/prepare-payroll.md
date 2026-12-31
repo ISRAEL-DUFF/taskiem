@@ -9,7 +9,7 @@ who_can_change: [owner, a role of your own with "Prepare payroll"]
 needs: [Payrolla connected by signing in (not with a key)]
 on: [web, phone, chat]
 sources: [web/src/pages/Payroll.tsx, web/src/pages/PayrollRun.tsx, web/src/lib/payrollrun.ts, web/src/lib/payroll.ts, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/payroll_run.dart, api/payroll_runs.go, api/payroll_runs_chat.go, api/payroll_chat_words.go, api/payroll_cards_live.go, api/payroll.go, connectors/payrolla/runs.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Prepare a payroll

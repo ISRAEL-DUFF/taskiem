@@ -9,7 +9,7 @@ who_can_change: [nobody in Taskiem; Payrolla makes it]
 needs: [a business that pays its people through Payrolla, a payroll that is locked]
 on: [web, phone, chat]
 sources: [web/src/App.tsx, web/src/pages/Payslip.tsx, web/src/pages/PayrollRun.tsx, web/src/pages/PayrollTeam.tsx, web/src/lib/payroll.ts, mobile/lib/chat/payslip.dart, mobile/lib/chat/payroll_run.dart, mobile/lib/chat/payroll_page.dart, api/payroll_payment.go, api/payroll_payment_chat.go, api/chat_confined.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Payslips

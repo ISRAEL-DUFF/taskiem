@@ -9,7 +9,7 @@ who_can_change: [nobody changes anything on this page itself]
 needs: [Payrolla connected]
 on: [web, phone, chat]
 sources: [web/src/pages/Payroll.tsx, web/src/lib/payroll.ts, web/src/App.tsx, mobile/lib/chat/payroll_page.dart, mobile/lib/chat/payments_page.dart, api/payroll.go, api/payroll_runs.go, api/payroll_runs_chat.go, api/payroll_chat_words.go, api/chat_actions.go, engine/access/access.go, engine/lang/messages/en.json]
-verified: 5feccd753
+verified: f03e7c9a9
 ---
 
 # Payroll
