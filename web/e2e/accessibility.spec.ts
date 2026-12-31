@@ -1363,6 +1363,21 @@ for (const scheme of ["light", "dark"] as const)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 
+// A company's app at its link, signed out (business-apps.md §6.9): what it is, who runs it, and signing in to add it.
+for (const scheme of ["light", "dark"] as const)
+  test(`an app's link passes axe, ${scheme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
+    await page.route("**/v1/app-links/gorro", (r) =>
+      r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ handle: "gorro", name: "Gorro", about: "Savings, loans and Ajo", colour: "purple", business: "Gorro", checked_as: "Gorro Microfinance Bank Ltd", app: "https://taskiem.test/app" }) }),
+    );
+    await page.goto("/a/gorro");
+    await expect(page.getByTestId("app-link-sign-in")).toBeVisible();
+    const vs = await axe(page);
+    expect(vs, describe("/a/{handle}", vs)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  });
+
 // People chats' safety (people-chatting "As built: stage 5a gaps, safety and
 // moderation"): the operator console's moderators' screens (reports of
 // people and businesses, a report opened with its photo, held messages and

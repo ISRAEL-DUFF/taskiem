@@ -39,8 +39,8 @@ func TestContractPage(t *testing.T) {
 			t.Errorf("the page's document and the schema: %v", p)
 		}
 	}
-	if doc == nil || len(answers) != 15 {
-		t.Fatalf("the page has a document: %v, and %d answers, want 15", doc != nil, len(answers))
+	if doc == nil || len(answers) != 16 {
+		t.Fatalf("the page has a document: %v, and %d answers, want 16", doc != nil, len(answers))
 	}
 	for _, a := range answers {
 		_, err := bizapps.ReadReply(a, doc, nil)
@@ -49,6 +49,9 @@ func TestContractPage(t *testing.T) {
 		}
 		if err != nil && strings.Contains(string(a), `{"choices"`) {
 			_, err = bizapps.ReadChoices(a, doc, nil)
+		}
+		if err != nil && strings.Contains(string(a), `{"data"`) {
+			_, err = bizapps.ReadCall(a, doc, nil)
 		}
 		if err != nil && strings.Contains(string(a), `"kind"`) {
 			_, err = bizapps.ReadTell(a, doc, nil)

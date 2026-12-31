@@ -1566,6 +1566,7 @@ button.tk-fact:focus-visible { box-shadow: var(--ring); }
 .ba-link-about { margin: 0 0 18px; color: var(--muted); text-align: center; }
 .ba-link .ba-about { width: 100%; margin-bottom: 14px; }
 .notice.pc-app { margin: 0; padding: 10px 8px 10px 18px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--panel); color: var(--text); }
+.you-main .notice.pc-app { max-width: none; }
 .pc-app .icon-button { flex: none; border: 0; background: none; box-shadow: none; color: var(--muted); }
 .pc-app .grow > span { color: var(--muted); }
 .pc-app > svg { color: var(--muted); flex: none; width: 21px; height: 21px; }

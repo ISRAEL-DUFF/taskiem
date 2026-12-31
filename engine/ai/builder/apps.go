@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/israel-duff/taskiem/engine/ai"
-	"github.com/israel-duff/taskiem/engine/bizapps"
 )
 
 // Describe it for a business's app (docs/spec/business-apps.md §9.6): from
@@ -18,7 +17,9 @@ import (
 // can answer. It writes no workflow and no expression: Taskiem writes each
 // command's from the start, always read by who is asking.
 //
-// The model is told the goal and nothing of the business.
+// The model is told the goal and nothing of the business. This package reads
+// nothing of the draft itself: the API gives Read, for what reads it is
+// linked to the database, and the AI never is (engine/ai/imports_test.go).
 
 // AppRequest is one Describe it for an app.
 type AppRequest struct {
@@ -28,8 +29,9 @@ type AppRequest struct {
 
 // AppProposal is the review a person sees.
 type AppProposal struct {
-	Summary string         `json:"summary"`
-	Start   *bizapps.Start `json:"start"`
+	Summary string `json:"summary"`
+	// Start is the draft (a bizapps.Start), as Read gave it back.
+	Start json.RawMessage `json:"start"`
 	// Problems are what still stops the app being made.
 	Problems      []Problem `json:"problems"`
 	Warnings      []Warning `json:"warnings"`
@@ -40,11 +42,16 @@ type AppProposal struct {
 }
 
 // Valid reports whether the app may be made from it.
-func (p *AppProposal) Valid() bool { return p.Start != nil && len(p.Problems) == 0 }
+func (p *AppProposal) Valid() bool {
+	return len(p.Start) > 0 && string(p.Start) != "null" && len(p.Problems) == 0
+}
 
 // AppBuilder runs Describe it for apps.
 type AppBuilder struct {
-	Provider       ai.Provider
+	Provider ai.Provider
+	// Read reads a drafted app: what to keep of it, and what is wrong with
+	// it. An error is one that cannot be read at all.
+	Read           func(draft []byte) (json.RawMessage, []Problem, error)
 	Meter          Meter
 	Recorder       Recorder
 	Progress       func(stage string)
@@ -107,7 +114,7 @@ func appPrompt(req AppRequest) string {
 	return b.String()
 }
 
-func parseAppEnvelope(resp *ai.Response) (string, *bizapps.Start, error) {
+func parseAppEnvelope(resp *ai.Response) (summary, app string, err error) {
 	raw := resp.JSON
 	if raw == nil {
 		raw = json.RawMessage(strings.TrimSpace(resp.Text))
@@ -117,17 +124,12 @@ func parseAppEnvelope(resp *ai.Response) (string, *bizapps.Start, error) {
 		App     string `json:"app"`
 	}
 	if err := json.Unmarshal(raw, &env); err != nil {
-		return "", nil, fmt.Errorf("the answer is not the expected JSON: %w", err)
+		return "", "", fmt.Errorf("the answer is not the expected JSON: %w", err)
 	}
 	if strings.TrimSpace(env.App) == "" {
-		return "", nil, errors.New("the answer has no app")
+		return "", "", errors.New("the answer has no app")
 	}
-	st, err := bizapps.ReadStart([]byte(env.App))
-	if err != nil {
-		return "", nil, fmt.Errorf("the app field cannot be read: %w", err)
-	}
-	st.ID, st.Title, st.Line, st.Icon = "", "", "", "" // a ready-made one's
-	return env.Summary, st, nil
+	return env.Summary, env.App, nil
 }
 
 // Build drafts an app from req.Goal, with errors as PageBuilder.Build's.
@@ -135,34 +137,28 @@ func (b *AppBuilder) Build(ctx context.Context, req AppRequest) (*AppProposal, e
 	if strings.TrimSpace(req.Goal) == "" {
 		return nil, errors.New("a goal is required")
 	}
+	if b.Read == nil {
+		return nil, errors.New("nothing reads the drafts")
+	}
 	p := &AppProposal{}
+	var wrong []Problem
 	l := draftLoop{Provider: b.Provider, Meter: b.Meter, Recorder: b.Recorder, Progress: b.Progress, MaxCorrections: b.MaxCorrections, MaxTokens: b.MaxTokens, Effort: b.Effort}
 	d, err := l.run(ctx, []ai.SystemBlock{{Text: appInstructions, Cache: true}}, appPrompt(req), appEnvelopeSchema, "every app passes before it is made",
 		func(resp *ai.Response) error {
-			summary, st, err := parseAppEnvelope(resp)
-			if err == nil {
-				p.Summary, p.Start = summary, st
+			summary, app, err := parseAppEnvelope(resp)
+			if err != nil {
+				return err
 			}
-			return err
-		}, func() []Problem { return appDraftProblems(p.Start) })
+			st, probs, err := b.Read([]byte(app))
+			if err != nil {
+				return fmt.Errorf("the app field cannot be read: %w", err)
+			}
+			p.Summary, p.Start, wrong = summary, st, probs
+			return nil
+		}, func() []Problem { return wrong })
 	if d == nil {
 		return nil, err
 	}
 	p.Problems, p.Warnings, p.Rounds, p.ValidFirstTry, p.Usage, p.Model = d.Problems, d.Warnings, d.Rounds, d.ValidFirstTry, d.Usage, d.Model
 	return p, err
-}
-
-// appDraftProblems holds a draft to what making it will.
-func appDraftProblems(s *bizapps.Start) []Problem {
-	var out []Problem
-	for _, p := range s.Problems() {
-		out = append(out, Problem{Path: p.Path, Message: p.Message})
-	}
-	if s.System && len(s.Tables) > 0 {
-		out = append(out, Problem{Path: "/tables", Message: "Where system is true only the business's own system keeps anything: no tables."})
-	}
-	if !s.System && len(s.Tables) == 0 {
-		out = append(out, Problem{Path: "/tables", Message: "Give it the tables its commands work on, or set system to true."})
-	}
-	return out
 }

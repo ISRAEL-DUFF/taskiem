@@ -93,7 +93,7 @@ func (s *Server) businessAppStarts(w http.ResponseWriter, _ *http.Request) {
 func (s *Server) describeApp(w http.ResponseWriter, r *http.Request) {
 	s.describe(w, r, appDescribed, nil, func(id uuid.UUID, who aiActor, goal string) {
 		s.runDescribed(id, who, appDescribed, func(ctx context.Context, run describedRun) (*describedDraft, error) {
-			b := &builder.AppBuilder{Provider: s.AI.Provider, Meter: run.meter, Recorder: run.recorder, Progress: run.progress, Effort: s.AI.Effort, MaxTokens: s.AI.MaxTokens}
+			b := &builder.AppBuilder{Provider: s.AI.Provider, Read: readAppDraft, Meter: run.meter, Recorder: run.recorder, Progress: run.progress, Effort: s.AI.Effort, MaxTokens: s.AI.MaxTokens}
 			p, err := b.Build(ctx, builder.AppRequest{Goal: goal})
 			if p == nil {
 				return nil, err
@@ -101,6 +101,38 @@ func (s *Server) describeApp(w http.ResponseWriter, r *http.Request) {
 			return &describedDraft{proposal: p, rounds: p.Rounds, tokens: p.Usage.Total(), model: p.Model, valid: p.Valid()}, err
 		})
 	})
+}
+
+// readAppDraft reads an app the model drafted, and holds it to what making
+// it will.
+func readAppDraft(draft []byte) (json.RawMessage, []builder.Problem, error) {
+	st, err := bizapps.ReadStart(draft)
+	if err != nil {
+		return nil, nil, err
+	}
+	st.ID, st.Title, st.Line, st.Icon = "", "", "", "" // a ready-made one's
+	var out []builder.Problem
+	for _, p := range st.Problems() {
+		out = append(out, builder.Problem{Path: p.Path, Message: p.Message})
+	}
+	if st.System && len(st.Tables) > 0 {
+		out = append(out, builder.Problem{Path: "/tables", Message: "Where system is true only the business's own system keeps anything: no tables."})
+	}
+	if !st.System && len(st.Tables) == 0 {
+		out = append(out, builder.Problem{Path: "/tables", Message: "Give it the tables its commands work on, or set system to true."})
+	}
+	raw, err := json.Marshal(st)
+	return raw, out, err
+}
+
+// draftedStart is the start of a kept draft; nil when nothing was drafted.
+func draftedStart(p builder.AppProposal) (*bizapps.Start, error) {
+	var st *bizapps.Start
+	if len(p.Start) == 0 {
+		return nil, nil
+	}
+	err := json.Unmarshal(p.Start, &st)
+	return st, err
 }
 
 // getAppBuild is GET /v1/app/builds/{id}: how it stands and, once drafted,
@@ -134,11 +166,12 @@ func (s *Server) getAppBuild(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		v.Summary, v.Problems = prop.Summary, nonNil(prop.Problems)
-		if prop.Start != nil {
-			m := appStartWords(prop.Start)
+		st, err := draftedStart(prop)
+		if st != nil {
+			m := appStartWords(st)
 			v.Makes = &m
 		}
-		return nil
+		return err
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -183,7 +216,12 @@ func (s *Server) startBusinessApp(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusConflict, "This draft still has something wrong. Say it another way, or start from a ready-made one.")
 			return
 		}
-		st, from["build"] = prop.Start, req.Build.String()
+		var err error
+		if st, err = draftedStart(prop); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		from["build"] = req.Build.String()
 	case req.Build == nil:
 		var ok bool
 		if st, ok = bizapps.StartNamed(req.Start); !ok {

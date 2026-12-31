@@ -210,7 +210,7 @@ Thirty-four phone screens and seven web screens, light and dark, in `docs/spec/b
 
 ![Versions: who has which, everyone or some people first, back, and closing](business-apps/12-versions-light.webp)
 
-29. **Versions.** A new version goes to everyone, or to 5, 10, 25 or 50 people in 100 first. **Go back** puts the earlier one in everyone's hands. **Close it for good** takes a day, and people are told.
+29. **Versions.** A new version goes to everyone, or first to the company's own people, to 10 in 100, or to half. **Go back** puts the earlier one in everyone's hands. **Close it for good** takes a day, and people are told.
 
 ![Sharing: the QR code, the link, and the line in chats](business-apps/13-share-light.webp)
 
